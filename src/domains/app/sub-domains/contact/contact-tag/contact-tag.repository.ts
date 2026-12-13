@@ -22,11 +22,11 @@ import {
 import { contact_tags } from './contact-tag.schema.js';
 import type { ContactTagRow, ContactTagUsage, ContactTagUser } from './contact-tag.types.js';
 
-/** The unique indexes on a tag's name: any case (9-D2) and the older exact one (until contracted). */
-const TAG_NAME_UNIQUE_INDEXES: ReadonlySet<string> = new Set([
-  'idx_contact_tags_account_name_lower',
-  'idx_contact_tags_account_name',
-]);
+/**
+ * The unique index on a tag's name: the account's exact name. One name in any case (9-D2) is the
+ * code's to hold until the contract migration adds a `lower(name)` index (pending-and-deferred DS-2).
+ */
+const TAG_NAME_UNIQUE_INDEXES: ReadonlySet<string> = new Set(['idx_contact_tags_account_name']);
 
 /**
  * Whether a failed tag write broke the one-name-per-account rule (feat-launch-ui-api-gaps 9-D2),
@@ -71,9 +71,11 @@ const TAG_COLUMNS = {
  * @remarks
  * - **Algorithm:** every statement runs in the caller's organization unit and names
  *   `organization_id`. A name is unique per account in any case (feat-launch-ui-api-gaps 9-D2):
- *   the on-demand insert is `ON CONFLICT DO NOTHING` (any unique index), so two lists at once make
- *   one row and a name another row holds in another case makes none; the rename's clash check and
- *   the create's taken check compare `lower(name)`. The spelling read maps a typed name to the
+ *   the on-demand insert leaves out a name another row holds in another case and is
+ *   `ON CONFLICT DO NOTHING`, so two lists at once make one row; the rename's clash check and the
+ *   create's taken check compare `lower(name)` (the create under the account's add lock). No index
+ *   holds the rule yet (pending-and-deferred DS-2): two first adds of one name in two cases at the
+ *   same moment can make two rows, as before 9-D2 — the contract migration's clash check finds them. The spelling read maps a typed name to the
  *   account's own spelling of it (9-D5).
  * - **Failure modes:** none of its own; database errors propagate (the create's name conflict as a
  *   unique violation — {@link isContactTagNameConflict}).
@@ -119,7 +121,7 @@ export class ContactTagRepository {
 
   /**
    * Makes a gray row for each name that has none (CG2); a name another call made first — or that
-   * another row holds in another case (9-D2) — is skipped.
+   * another row, or an earlier name of the list, holds in another case (9-D2) — is skipped.
    */
   async insertMissing({
     organizationId,
@@ -131,10 +133,30 @@ export class ContactTagRepository {
     names: readonly string[];
   }): Promise<void> {
     if (names.length === 0) return;
+    // Case is folded by Postgres `lower()` only — the same fold the rename's and the create's checks
+    // use (JavaScript's `toLowerCase()` differs on letters such as "İ").
+    const result = await this.db().execute(sql`
+      SELECT picked.name FROM (
+        SELECT DISTINCT ON (lower(listed.name)) listed.name, listed.list_order
+        FROM unnest(${nameArrayOf(names)}) WITH ORDINALITY AS listed (name, list_order)
+        WHERE NOT EXISTS (
+          SELECT 1 FROM app.contact_tags AS tag
+          WHERE tag.organization_id = ${organizationId}
+            AND tag.channel_account_id = ${channelAccountId}
+            AND lower(tag.name) = lower(listed.name)
+        )
+        ORDER BY lower(listed.name), listed.list_order
+      ) AS picked
+      ORDER BY picked.list_order
+    `);
+    const missing = (
+      ((result as { rows?: unknown[] }).rows ?? result) as Array<{ name: string }>
+    ).map((row) => row.name);
+    if (missing.length === 0) return;
     await this.db()
       .insert(contact_tags)
       .values(
-        names.map((name) => ({
+        missing.map((name) => ({
           public_id: generatePublicId('contactTag'),
           organization_id: organizationId,
           channel_account_id: channelAccountId,
@@ -149,8 +171,9 @@ export class ContactTagRepository {
    * its account's public id.
    *
    * @remarks
-   * Failure modes: a unique violation on the name (another row holds it in any case — the create
-   * maps it with {@link isContactTagNameConflict}); a `public_id` collision is retried with a new id.
+   * Failure modes: a unique violation on the name (another row holds it exactly — the create maps
+   * it with {@link isContactTagNameConflict}; another case is the create's taken check, under the
+   * account's add lock); a `public_id` collision is retried with a new id.
    */
   async insert({
     organizationId,

@@ -162,6 +162,8 @@ describe('the two-factor challenge cookie and GET /auth/mfa/challenge (A-15)', (
     const challenge = (read.json() as { data: MfaChallengeBody }).data;
     expect(challenge.methods).toEqual(['totp', 'recovery_code']);
     expect(Object.keys(challenge).sort()).toEqual(['expires_at', 'methods']);
+    // A public route answering about one person's sign-in: never stored by a browser or proxy.
+    expect(read.headers['cache-control']).toBe('no-store, private');
     const expiresAt = Date.parse(challenge.expires_at);
     expect(expiresAt).toBeGreaterThan(Date.now());
     expect(expiresAt).toBeLessThanOrEqual(startedAt + MFA_SESSION_TTL_SECONDS * 1000 + 1000);

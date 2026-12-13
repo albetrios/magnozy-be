@@ -207,6 +207,7 @@ describe('compress.middleware — G2-7: private responses are never stored', () 
     testApiPath('/users/me?include=settings'),
     testApiPath('/users/me/settings'),
     testApiPath('/users/me/no-such-room'),
+    testApiPath('/auth/mfa/challenge'),
   ])('answers %s with Cache-Control: no-store, whatever its status', async (url) => {
     const app = await buildApp();
     const response = await app.inject({ method: 'GET', url });

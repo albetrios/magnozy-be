@@ -28,12 +28,12 @@ import {
  *
  * @remarks
  * - **Names, not keys:** contacts keep holding tag names (`app.contacts.tags`), and the counts stay
- *   in `app.contact_tag_counts`; this row adds identity and colour only. Unique per
- *   account on `lower(name)` (feat-launch-ui-api-gaps 9-D2, migration
- *   `20261213100900_app_contact_tags_name_unique_ignoring_case.sql`): "VIP" and "vip" are one tag,
- *   kept in the case it was given (L-D42) — the create route's conflict, the on-demand insert's
- *   `ON CONFLICT DO NOTHING` and the rename's clash check. The older case-sensitive unique index
- *   stays until its contract migration.
+ *   in `app.contact_tag_counts`; this row adds identity and colour only. One name per
+ *   account in any case (feat-launch-ui-api-gaps 9-D2): "VIP" and "vip" are one tag, kept in the
+ *   case it was given (L-D42) — held by the code (the create's account lock and taken check, the
+ *   on-demand insert's skip, the rename's clash check). The index stays case-sensitive in this
+ *   release: the release before names it as its `ON CONFLICT` target, so the `lower(name)` index
+ *   lands with the contract migration that drops it (pending-and-deferred DS-2).
  * - **Writers:** the deploy backfill (WC-3), the list's on-demand insert
  *   (`ON CONFLICT DO NOTHING`), the tag routes (create, rename, recolour, merge, delete).
  *   Hard-deleted — the contacts' tag events keep the history.
@@ -63,20 +63,15 @@ export const contact_tags = appSchema
     (table) => [
       // The external id.
       uniqueIndex('idx_contact_tags_public_id').on(table.public_id),
-      // One row per account and exact name. Superseded by the index below (9-D2); kept only because
-      // the release before feat-launch-ui-api-gaps names it as its on-demand insert's ON CONFLICT
-      // target — a later contract migration drops it (expand / contract).
+      // One row per account and exact name. One name in ANY case (feat-launch-ui-api-gaps 9-D2) is
+      // held by the code (the create's account lock, the on-demand insert's skip, the rename's clash
+      // check), not by an index yet: the release before names this index as its on-demand insert's
+      // ON CONFLICT target, so a `lower(name)` index lands with the contract migration that drops
+      // this one (expand / contract, pending-and-deferred DS-2).
       uniqueIndex('idx_contact_tags_account_name').on(
         table.organization_id,
         table.channel_account_id,
         table.name,
-      ),
-      // One row per account and name in ANY case (feat-launch-ui-api-gaps 9-D2): the create route's
-      // 409, the on-demand insert's ON CONFLICT DO NOTHING and the rename's clash check.
-      uniqueIndex('idx_contact_tags_account_name_lower').on(
-        table.organization_id,
-        table.channel_account_id,
-        sql`lower(${table.name})`,
       ),
       foreignKey({
         name: 'contact_tags_channel_account_fk',

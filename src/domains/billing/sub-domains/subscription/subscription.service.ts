@@ -155,16 +155,16 @@ function assertProviderPriceForStripeBackedPlanChange({
   }
 }
 
-/**
- * The 422 for a plan with no price for the interval asked for — none offered (Free has no yearly),
- * or none at Stripe in the workspace currency (routes-final § 3.9; reason
- * `plan_not_available_for_billing_cycle`).
- */
 /** The `409 no_open_invoice` of a payment retry with no invoice to pay (routes-final § 5, 5-D3). */
 function noOpenInvoiceError(): ConflictError {
   return new ConflictError('errors:noOpenInvoice').withReason('no_open_invoice');
 }
 
+/**
+ * The 422 for a plan with no price for the interval asked for — none offered (Free has no yearly),
+ * or none at Stripe in the workspace currency (routes-final § 3.9; reason
+ * `plan_not_available_for_billing_cycle`).
+ */
 function planNotAvailableForBillingCycleError(): UnprocessableEntityError {
   return new UnprocessableEntityError('errors:planNotAvailableForBillingCycle').withReason(
     'plan_not_available_for_billing_cycle',

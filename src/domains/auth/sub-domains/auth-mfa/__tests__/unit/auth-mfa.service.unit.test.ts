@@ -1159,6 +1159,13 @@ describe('MfaService', () => {
       expect(authMethodService.listMfaMethodsByUserId).not.toHaveBeenCalled();
     });
 
+    it('lets any other failure of the person read through — an outage is not "no challenge"', async () => {
+      const outage = new Error('connection terminated');
+      vi.mocked(userService.requireUserRecordByPublicId).mockRejectedValueOnce(outage);
+      await expect(service.readChallenge({ mfaSessionToken: 'cookie-token' })).rejects.toBe(outage);
+      expect(authMethodService.listMfaMethodsByUserId).not.toHaveBeenCalled();
+    });
+
     it('verifyLoginMfa finishes with the cookie ticket when the body carries no token', async () => {
       const result = await service.verifyLoginMfa({
         body: { totp_code: '123456' },

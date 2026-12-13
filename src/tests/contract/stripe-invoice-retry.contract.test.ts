@@ -123,8 +123,10 @@ describe('Stripe invoice retry contract (`stripe.client`)', () => {
       options: { idempotencyKey: 'invoice-pay:org_contract:retry-contract-key' },
     });
 
-    // No `payment_method` / `source`: Stripe charges the default card (5-D3).
-    expect(String(capturedBody ?? '')).not.toMatch(/payment_method|source/);
+    // No `payment_method` / `source`: Stripe charges the default card (5-D3). nock hands the form
+    // body over as a null-prototype object, so it is read through JSON, not String().
+    expect(capturedBody).toBeDefined();
+    expect(JSON.stringify(capturedBody)).not.toMatch(/payment_method|source/);
     StripeRetryInvoiceContractSchema.parse(invoicePayFixture);
     expect(paid.status).toBe('paid');
     expect(paid.id).toBe(invoiceId);

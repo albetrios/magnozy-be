@@ -22,95 +22,95 @@ route when it builds it and records any change in `AS-BUILT.md`; the built truth
 
 ## Users
 
-| # | Change | Method | Path | Access | Operation | Source |
-| --- | --- | --- | --- | --- | --- | --- |
-| RC-1 | CHANGED | PATCH | `/api/v1/users/me` | signed in (own profile) | B3 onboarding goal values | `intake-files/BRIEF.md:23` |
-| RC-2 | CHANGED | GET | `/api/v1/users/me` | signed in (own profile) | B3 onboarding goal values (read) | `intake-files/BRIEF.md:23` |
-| RC-3 | CHANGED | GET | `/api/v1/auth/me/context` | signed in | B3 onboarding goal values (read) | `intake-files/BRIEF.md:23` |
+| # | Change | Method | Path | Access | Operation | Source | Built |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| RC-1 | CHANGED | PATCH | `/api/v1/users/me` | signed in (own profile) | B3 onboarding goal values | `intake-files/BRIEF.md:23` | as planned · [R1](../AS-BUILT.md) · `b335bae` |
+| RC-2 | CHANGED | GET | `/api/v1/users/me` | signed in (own profile) | B3 onboarding goal values (read) | `intake-files/BRIEF.md:23` | as planned · [R1](../AS-BUILT.md) · `b335bae` |
+| RC-3 | CHANGED | GET | `/api/v1/auth/me/context` | signed in | B3 onboarding goal values (read) | `intake-files/BRIEF.md:23` | as planned · [R1](../AS-BUILT.md) · `b335bae` |
 
 ## Membership invitations
 
-| # | Change | Method | Path | Access | Operation | Source |
-| --- | --- | --- | --- | --- | --- | --- |
-| RC-4 | CHANGED | POST | `/api/v1/tenancy/membership-invitations/{membership_invitation_id}/preview` | public (emailed token) | B14 workspace slug in the invitation preview | `intake-files/BRIEF.md:69` |
+| # | Change | Method | Path | Access | Operation | Source | Built |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| RC-4 | CHANGED | POST | `/api/v1/tenancy/membership-invitations/{membership_invitation_id}/preview` | public (emailed token) | B14 workspace slug in the invitation preview | `intake-files/BRIEF.md:69` | as planned · [R2](../AS-BUILT.md) · `b335bae` |
 
 ## Trusted devices
 
-| # | Change | Method | Path | Access | Operation | Source |
-| --- | --- | --- | --- | --- | --- | --- |
-| RC-5 | NEW | DELETE | `/api/v1/auth/me/trusted-devices` | signed in + strong step-up | B13 revoke all trusted devices | `intake-files/BRIEF.md:67` |
+| # | Change | Method | Path | Access | Operation | Source | Built |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| RC-5 | NEW | DELETE | `/api/v1/auth/me/trusted-devices` | signed in + strong step-up | B13 revoke all trusted devices | `intake-files/BRIEF.md:67` | `DELETE /api/v1/auth/me/trusted-devices` · [R3](../AS-BUILT.md) · `b335bae` |
 
 ## Two-factor challenge
 
-| # | Change | Method | Path | Access | Operation | Source |
-| --- | --- | --- | --- | --- | --- | --- |
-| RC-6 | NEW | GET | `/api/v1/auth/mfa/challenge` | the two-factor challenge cookie | B16 read the pending two-factor challenge | `intake-files/BRIEF.md:78` |
-| RC-7 | CHANGED | POST | `/api/v1/auth/email/login` | public | B16 set the challenge cookie | `intake-files/BRIEF.md:78` |
-| RC-8 | CHANGED | GET | `/api/v1/auth/oauth/{provider}/callback` | public | B16 set the challenge cookie | `intake-files/BRIEF.md:78` |
-| RC-9 | CHANGED | POST | `/api/v1/auth/webauthn/authenticate/verify` | public | B16 set the challenge cookie | `intake-files/BRIEF.md:78` |
-| RC-10 | CHANGED | POST | `/api/v1/auth/mfa/login` | public | B16 finish the challenge from the cookie | `intake-files/BRIEF.md:78` |
+| # | Change | Method | Path | Access | Operation | Source | Built |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| RC-6 | NEW | GET | `/api/v1/auth/mfa/challenge` | the two-factor challenge cookie | B16 read the pending two-factor challenge | `intake-files/BRIEF.md:78` | `GET /api/v1/auth/mfa/challenge` · [R4](../AS-BUILT.md) · `b335bae` |
+| RC-7 | CHANGED | POST | `/api/v1/auth/email/login` | public | B16 set the challenge cookie | `intake-files/BRIEF.md:78` | as planned · [R4](../AS-BUILT.md) · `b335bae` |
+| RC-8 | CHANGED | GET | `/api/v1/auth/oauth/{provider}/callback` | public | B16 set the challenge cookie | `intake-files/BRIEF.md:78` | as planned · [R4](../AS-BUILT.md) · `b335bae` |
+| RC-9 | CHANGED | POST | `/api/v1/auth/webauthn/authenticate/verify` | public | B16 set the challenge cookie | `intake-files/BRIEF.md:78` | as planned · [R4](../AS-BUILT.md) · `b335bae` |
+| RC-10 | CHANGED | POST | `/api/v1/auth/mfa/login` | public | B16 finish the challenge from the cookie | `intake-files/BRIEF.md:78` | as planned · [R4](../AS-BUILT.md) · `b335bae` |
 
 ## Subscriptions
 
-| # | Change | Method | Path | Access | Operation | Source |
-| --- | --- | --- | --- | --- | --- | --- |
-| RC-11 | NEW | POST | `/api/v1/billing/subscriptions/{subscription_id}/retry-payment` | `subscription:manage` (team) | B7 retry a failed payment | `intake-files/BRIEF.md:41` |
+| # | Change | Method | Path | Access | Operation | Source | Built |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| RC-11 | NEW | POST | `/api/v1/billing/subscriptions/{subscription_id}/retry-payment` | `subscription:manage` (team) | B7 retry a failed payment | `intake-files/BRIEF.md:41` | `POST /api/v1/billing/subscriptions/{subscription_id}/retry-payment` · [R5](../AS-BUILT.md) · `b335bae` |
 
 ## Channel connection
 
-| # | Change | Method | Path | Access | Operation | Source |
-| --- | --- | --- | --- | --- | --- | --- |
-| RC-12 | CHANGED | POST | `/api/v1/app/social/channel-connections/{provider}/start` | `channel-account:manage` (team) | B1 Meta callback at `/callback/meta`; B15 ads access per connection | `intake-files/BRIEF.md:14`, `:74` |
-| RC-13 | CHANGED | POST | `/api/v1/app/social/channel-connections/{provider}/callback` | `channel-account:manage` (team) | B1 Meta callback at `/callback/meta` | `intake-files/BRIEF.md:14` |
-| RC-14 | CHANGED | POST | `/api/v1/app/social/channel-connections/{channel_connection_id}/reconnect` | `channel-account:manage` (team) | B15 ads access per connection | `intake-files/BRIEF.md:74` |
-| RC-15 | CHANGED | GET | `/api/v1/app/social/channel-connections/{provider}/connect-options` | `channel-account:read` (team) | B15 ads access per connection (6-A5); B1 | `intake-files/BRIEF.md:74`, `:14` |
-| RC-16 | ~~NEW~~ dropped ([D43](decisions.md)) | DELETE | `/api/v1/app/social/channel-connections/{channel_connection_id}/ad-access` | `channel-account:manage` (team) | B15 give ads access back (path 6-A3; the request said `/ads`) | `intake-files/BRIEF.md:75` |
+| # | Change | Method | Path | Access | Operation | Source | Built |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| RC-12 | CHANGED | POST | `/api/v1/app/social/channel-connections/{provider}/start` | `channel-account:manage` (team) | B1 Meta callback at `/callback/meta`; B15 ads access per connection | `intake-files/BRIEF.md:14`, `:74` | B1 only: returns to `<FRONTEND_URL>/callback/meta`; no `with_ads` (D43) · [R6](../AS-BUILT.md) · `b335bae` |
+| RC-13 | CHANGED | POST | `/api/v1/app/social/channel-connections/{provider}/callback` | `channel-account:manage` (team) | B1 Meta callback at `/callback/meta` | `intake-files/BRIEF.md:14` | as planned · [R6](../AS-BUILT.md) · `b335bae` |
+| RC-14 | CHANGED | POST | `/api/v1/app/social/channel-connections/{channel_connection_id}/reconnect` | `channel-account:manage` (team) | B15 ads access per connection | `intake-files/BRIEF.md:74` | not built: the change was B15 only (D43) |
+| RC-15 | CHANGED | GET | `/api/v1/app/social/channel-connections/{provider}/connect-options` | `channel-account:read` (team) | B15 ads access per connection (6-A5); B1 | `intake-files/BRIEF.md:74`, `:14` | B1 only: `is_configured` needs three settings; no `is_ads_login_offered` (D43) · [R6](../AS-BUILT.md) · `b335bae` |
+| RC-16 | ~~NEW~~ dropped ([D43](decisions.md)) | DELETE | `/api/v1/app/social/channel-connections/{channel_connection_id}/ad-access` | `channel-account:manage` (team) | B15 give ads access back (path 6-A3; the request said `/ads`) | `intake-files/BRIEF.md:75` | not built (D43) |
 
 ## Instagram account settings
 
-| # | Change | Method | Path | Access | Operation | Source |
-| --- | --- | --- | --- | --- | --- | --- |
-| RC-17 | CHANGED | PATCH | `/api/v1/app/social/instagram/accounts/{channel_account_id}/settings` | `instagram-account:manage` | B8 — hand-over and quiet-hours switches | `intake-files/BRIEF.md:45` |
-| RC-18 | CHANGED | GET | `/api/v1/app/social/channel-accounts/{channel_account_id}` | `channel-account:read` | B8 — the settings object returns both | `intake-files/BRIEF.md:47` |
-| RC-19 | CHANGED | POST | `/api/v1/app/social/channel-accounts/{channel_account_id}/pause` | `channel-account:manage` | B8 — the settings object returns both | `intake-files/BRIEF.md:47` |
-| RC-20 | CHANGED | POST | `/api/v1/app/social/channel-accounts/{channel_account_id}/resume` | `channel-account:manage` | B8 — the settings object returns both | `intake-files/BRIEF.md:47` |
-| RC-21 | CHANGED | GET | `/api/v1/app/social/instagram/accounts/{channel_account_id}/sending-status` | `instagram-account:read` | B8 — quiet hours shown as a lane wait | `intake-files/BRIEF.md:51` |
-| RC-22 | CHANGED | POST | `/api/v1/app/social/instagram/conversations/{instagram_conversation_id}/messages` | `contact:update` | B8 — hand-over on a team reply | `intake-files/BRIEF.md:48` |
+| # | Change | Method | Path | Access | Operation | Source | Built |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| RC-17 | CHANGED | PATCH | `/api/v1/app/social/instagram/accounts/{channel_account_id}/settings` | `instagram-account:manage` | B8 — hand-over and quiet-hours switches | `intake-files/BRIEF.md:45` | as planned · [R7](../AS-BUILT.md) · `b335bae` |
+| RC-18 | CHANGED | GET | `/api/v1/app/social/channel-accounts/{channel_account_id}` | `channel-account:read` | B8 — the settings object returns both | `intake-files/BRIEF.md:47` | as planned · [R7](../AS-BUILT.md) · `b335bae` |
+| RC-19 | CHANGED | POST | `/api/v1/app/social/channel-accounts/{channel_account_id}/pause` | `channel-account:manage` | B8 — the settings object returns both | `intake-files/BRIEF.md:47` | as planned · [R7](../AS-BUILT.md) · `b335bae` |
+| RC-20 | CHANGED | POST | `/api/v1/app/social/channel-accounts/{channel_account_id}/resume` | `channel-account:manage` | B8 — the settings object returns both | `intake-files/BRIEF.md:47` | as planned · [R7](../AS-BUILT.md) · `b335bae` |
+| RC-21 | CHANGED | GET | `/api/v1/app/social/instagram/accounts/{channel_account_id}/sending-status` | `instagram-account:read` | B8 — quiet hours shown as a lane wait | `intake-files/BRIEF.md:51` | as planned · [R7](../AS-BUILT.md) · `b335bae` |
+| RC-22 | CHANGED | POST | `/api/v1/app/social/instagram/conversations/{instagram_conversation_id}/messages` | `contact:update` | B8 — hand-over on a team reply | `intake-files/BRIEF.md:48` | as planned · [R7](../AS-BUILT.md) · `b335bae` |
 
 ## Instagram conversations
 
-| # | Change | Method | Path | Access | Operation | Source |
-| --- | --- | --- | --- | --- | --- | --- |
-| RC-23 | NEW | POST | `/api/v1/app/social/instagram/conversations/{instagram_conversation_id}/unread` | `contact:read` | B11 — mark a conversation unread | `intake-files/BRIEF.md:62` |
-| RC-24 | CHANGED | GET | `/api/v1/app/social/instagram/conversations/counts` | `contact:read` | B12 — account filter on counts | `intake-files/BRIEF.md:65` |
+| # | Change | Method | Path | Access | Operation | Source | Built |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| RC-23 | NEW | POST | `/api/v1/app/social/instagram/conversations/{instagram_conversation_id}/unread` | `contact:read` | B11 — mark a conversation unread | `intake-files/BRIEF.md:62` | `POST /api/v1/app/social/instagram/conversations/{instagram_conversation_id}/unread` · [R8](../AS-BUILT.md) · `b335bae` |
+| RC-24 | CHANGED | GET | `/api/v1/app/social/instagram/conversations/counts` | `contact:read` | B12 — account filter on counts | `intake-files/BRIEF.md:65` | as planned · [R8](../AS-BUILT.md) · `b335bae` |
 
 ## Contact tags
 
-| # | Change | Method | Path | Access | Operation | Source |
-| --- | --- | --- | --- | --- | --- | --- |
-| RC-25 | NEW | POST | `/api/v1/app/contact-tags` | `contact:update` | B4 — create a contact tag | `intake-files/BRIEF.md:26` |
-| RC-26 | CHANGED | GET | `/api/v1/app/contact-tags` | `contact:read` | B4 — the list shows tags with no contacts | `intake-files/BRIEF.md:29` |
+| # | Change | Method | Path | Access | Operation | Source | Built |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| RC-25 | NEW | POST | `/api/v1/app/contact-tags` | `contact:update` | B4 — create a contact tag | `intake-files/BRIEF.md:26` | `POST /api/v1/app/contact-tags` · [R9](../AS-BUILT.md) · `b335bae` |
+| RC-26 | CHANGED | GET | `/api/v1/app/contact-tags` | `contact:read` | B4 — the list shows tags with no contacts | `intake-files/BRIEF.md:29` | as planned · [R9](../AS-BUILT.md) · `b335bae` |
 
 ## Contact bulk deletions
 
-| # | Change | Method | Path | Access | Operation | Source |
-| --- | --- | --- | --- | --- | --- | --- |
-| RC-27 | CHANGED | POST | `/api/v1/app/contacts/bulk-deletions` | `contact:delete` | B17 — 10 s grace, returns its id | `intake-files/BRIEF.md:81` |
-| RC-28 | NEW | POST | `/api/v1/app/contacts/bulk-deletions/{contact_bulk_deletion_id}/restore` | `contact:delete` | B17 — undo inside the window | `intake-files/BRIEF.md:82` |
+| # | Change | Method | Path | Access | Operation | Source | Built |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| RC-27 | CHANGED | POST | `/api/v1/app/contacts/bulk-deletions` | `contact:delete` | B17 — 10 s grace, returns its id | `intake-files/BRIEF.md:81` | as planned · [R10](../AS-BUILT.md) · `b335bae` |
+| RC-28 | NEW | POST | `/api/v1/app/contacts/bulk-deletions/{contact_bulk_deletion_id}/restore` | `contact:delete` | B17 — undo inside the window | `intake-files/BRIEF.md:82` | `POST /api/v1/app/contacts/bulk-deletions/{contact_bulk_deletion_id}/restore` · [R10](../AS-BUILT.md) · `b335bae` |
 
 ## Broadcasts
 
-| # | Change | Method | Path | Access | Operation | Source |
-| --- | --- | --- | --- | --- | --- | --- |
-| RC-29 | NEW | POST | `/api/v1/app/broadcasts/{broadcast_id}/duplicate` | `automation:create` | B5 — duplicate a broadcast | `intake-files/BRIEF.md:31` |
-| RC-30 | NEW | GET | `/api/v1/app/broadcasts/{broadcast_id}/recipients` | `automation:read` | B6 — per-recipient report | `intake-files/BRIEF.md:34` |
+| # | Change | Method | Path | Access | Operation | Source | Built |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| RC-29 | NEW | POST | `/api/v1/app/broadcasts/{broadcast_id}/duplicate` | `automation:create` | B5 — duplicate a broadcast | `intake-files/BRIEF.md:31` | `POST /api/v1/app/broadcasts/{broadcast_id}/duplicate` · [R11](../AS-BUILT.md) · `b335bae` |
+| RC-30 | NEW | GET | `/api/v1/app/broadcasts/{broadcast_id}/recipients` | `automation:read` | B6 — per-recipient report | `intake-files/BRIEF.md:34` | `GET /api/v1/app/broadcasts/{broadcast_id}/recipients` · [R12](../AS-BUILT.md) · `b335bae` |
 
 ## Automations
 
-| # | Change | Method | Path | Access | Operation | Source |
-| --- | --- | --- | --- | --- | --- | --- |
-| RC-31 | CHANGED | GET | `/api/v1/app/automations` | `automation:read` | B9 — followers and messages counts per row | `intake-files/BRIEF.md:56` |
-| RC-32 | NEW | GET | `/api/v1/app/automations/suggestions` | `automation:read` | B19 — unused trigger types | `intake-files/BRIEF.md:85` |
+| # | Change | Method | Path | Access | Operation | Source | Built |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| RC-31 | CHANGED | GET | `/api/v1/app/automations` | `automation:read` | B9 — followers and messages counts per row | `intake-files/BRIEF.md:56` | as planned · [R13](../AS-BUILT.md) · `b335bae` |
+| RC-32 | NEW | GET | `/api/v1/app/automations/suggestions` | `automation:read` | B19 — unused trigger types | `intake-files/BRIEF.md:85` | `GET /api/v1/app/automations/suggestions` · [R13](../AS-BUILT.md) · `b335bae` |
 
 ## Before → after
 

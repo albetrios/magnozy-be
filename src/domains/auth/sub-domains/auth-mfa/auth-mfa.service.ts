@@ -239,7 +239,8 @@ export class MfaService {
    *   authenticator app with a stored secret and `recovery_code` when an unused recovery code
    *   remains — exactly what {@link MfaService.verifyLoginMfa} takes, in that order.
    * - **Failure modes:** no token, an unknown, spent, expired or malformed ticket, or a person no
-   *   longer found → `404` reason `mfa_challenge_not_found`.
+   *   longer found → `404` reason `mfa_challenge_not_found`; any other failure of the person's read
+   *   (the database down) propagates as itself.
    * - **Side effects:** none — the ticket's 5 minutes stand (reading never extends them) and nothing
    *   is written.
    * - **Notes:** no passkey (at sign-in a passkey is a first factor). `methods` is `[]` only for a
@@ -253,9 +254,14 @@ export class MfaService {
   }): Promise<MfaChallenge> {
     const ticket = await readMfaSession({ redis: this.redis, mfaSessionToken });
     if (!ticket) throw mfaChallengeNotFoundError();
+    // Only a person no longer found is "no challenge"; a database failure stays a failure (503),
+    // so the cookie of a live ticket is not cleared on an outage.
     const user = await this.userService
       .requireUserRecordByPublicId(ticket.user_public_id)
-      .catch(() => null);
+      .catch((error: unknown) => {
+        if (error instanceof NotFoundError) return null;
+        throw error;
+      });
     if (!user) throw mfaChallengeNotFoundError();
     const methods = await withAppDatabaseContext({
       scope: PRINCIPAL_SCOPE.VERIFIED({ userPublicId: user.public_id }),

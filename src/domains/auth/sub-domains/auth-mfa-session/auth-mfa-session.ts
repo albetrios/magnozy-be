@@ -95,7 +95,10 @@ export async function verifyMfaSession({
   if (!storedPayload) {
     throw mfaSessionInvalidError();
   }
-  return storedPayload;
+  // The ticket as its consumer read it before 4-D2: the recorded `expires_at` is the challenge
+  // read's business and is left out; anything else the payload carries passes through.
+  const { expires_at: _recordedExpiresAt, ...consumedPayload } = storedPayload;
+  return consumedPayload;
 }
 
 /**

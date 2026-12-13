@@ -157,15 +157,19 @@ describe('ContactTagRepository (database)', () => {
     ).toEqual([]);
   });
 
-  it('holds one row per account and name in any case (9-D2): the on-demand insert skips another case, the insert refuses it as a name conflict', async () => {
+  it('holds one row per account and name in any case (9-D2): the on-demand insert skips another case — of a row or of an earlier name in its list — and the insert refuses the exact name as a name conflict', async () => {
     await repository.insertMissing({ organizationId, channelAccountId, names: ['VIP'] });
-    await repository.insertMissing({ organizationId, channelAccountId, names: ['vip', 'Lead'] });
+    await repository.insertMissing({
+      organizationId,
+      channelAccountId,
+      names: ['vip', 'Lead', 'LEAD'],
+    });
     expect(
       (
         await repository.listByNames({
           organizationId,
           channelAccountId,
-          names: ['VIP', 'vip', 'Lead'],
+          names: ['VIP', 'vip', 'Lead', 'LEAD'],
         })
       )
         .map((row) => row.name)
@@ -178,7 +182,7 @@ describe('ContactTagRepository (database)', () => {
         organizationId,
         channelAccountId,
         channelAccountPublicId,
-        name: 'lead',
+        name: 'Lead',
         color: 'teal',
       });
     } catch (error) {

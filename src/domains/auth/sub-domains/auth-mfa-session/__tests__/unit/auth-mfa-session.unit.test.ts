@@ -153,12 +153,12 @@ describe('auth-mfa-session', () => {
     ).rejects.toBeInstanceOf(UnauthorizedError);
   });
 
-  it('verifyMfaSession accepts a ticket minted with expires_at and one minted before it', async () => {
+  it('verifyMfaSession accepts a ticket minted with expires_at and one minted before it, leaving out its expires_at', async () => {
     const current = { user_public_id: 'user_public_abc', expires_at: '2026-12-13T10:05:00.000Z' };
     vi.mocked(redis.getdel).mockResolvedValueOnce(JSON.stringify(current));
-    await expect(verifyMfaSession({ redis, mfaSessionToken: 'current-token' })).resolves.toEqual(
-      current,
-    );
+    await expect(verifyMfaSession({ redis, mfaSessionToken: 'current-token' })).resolves.toEqual({
+      user_public_id: 'user_public_abc',
+    });
     vi.mocked(redis.getdel).mockResolvedValueOnce(
       JSON.stringify({ user_public_id: 'user_public_abc' }),
     );

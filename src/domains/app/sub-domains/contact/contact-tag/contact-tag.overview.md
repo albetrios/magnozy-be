@@ -16,8 +16,9 @@ contact holds, and gave the contact sub-domain's tag adds the account's spelling
 ## Layout
 
 - `contact-tag.schema.ts` — the table: the organization (`CASCADE`), the account (composite key, `CASCADE`); one row
-  per account and name in any case (`idx_contact_tags_account_name_lower`, 9-D2 — the older exact-name index stays
-  until its contract migration); the public-id, name (trimmed, no comma, 1–50, case kept — L-D42) and colour checks;
+  per account and exact name (`idx_contact_tags_account_name`); one name in any case (9-D2) is held by the code — the
+  create's account lock and taken check, the on-demand insert's skip, the rename's clash check — until the contract
+  migration swaps in a `lower(name)` index (the release before names this one as its `ON CONFLICT` target); the public-id, name (trimmed, no comma, 1–50, case kept — L-D42) and colour checks;
   RLS
 - `contact-tag.constants.ts` — the ten colours (CG9), the default `gray`, the running-job window (10 minutes, L-D41),
   the merge cap (20), the audit resource; the create's cap is the list's `CONTACT_TAG_LIST_MAX_COUNT` (1,000, 9-D7)
@@ -31,7 +32,7 @@ contact holds, and gave the contact sub-domain's tag adds the account's spelling
 - `contact-tag.repository.ts` — the rows, locks, the create's add lock (`CONTACT_TAG` quota lock) and count, the
   running-job check, the counts, the spellings and the in-use reads over automations and segments
 - `contact-tag.dto.ts` / `.validator.ts` / `.serializer.ts` / `.types.ts` — the bodies and the `contact_tag` object
-- `__tests__/unit/` — the validator, the repository and the migration's clash check against the database;
+- `__tests__/unit/` — the validator and the repository against the database;
   `__tests__/integration/` — the create and routes 2–5 with their jobs run
 
 ## Key invariants
@@ -39,8 +40,8 @@ contact holds, and gave the contact sub-domain's tag adds the account's spelling
 - **One tag per name in any case, case kept** (9-D2, L-D42): "VIP" and "vip" are one tag, spelled as it was first
   given. The create refuses another case (`409 contact_tag_name_taken` on `name`); a rename into another tag's name in
   any case merges into it, a new case of its own name stays a rename (9-D6); the contact sub-domain's tag adds store
-  the account's spelling ("vip" → "VIP", 9-D5). The migration `20261213100900` stopped on accounts that held clashing
-  names.
+  the account's spelling ("vip" → "VIP", 9-D5). The code holds the rule in this release; the contract migration that
+  adds a `lower(name)` index stops first on any account holding clashing names (feat-launch-ui-api-gaps D45, DS-2).
 - **Every tag is listed** (9-D4): the list reads the account's rows left-joined to the counts, so a tag no contact
   holds shows with 0 (last), and a created tag shows at once.
 - **No `tag_added` from a rename or merge** (CG1): the `rename_tag` piece writes no tag events; a delete's `remove_tag`

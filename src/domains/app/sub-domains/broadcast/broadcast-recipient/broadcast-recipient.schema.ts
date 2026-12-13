@@ -33,6 +33,9 @@ function organizationArm(organizationId: unknown): ReturnType<typeof sql> {
   )`;
 }
 
+/** The start of a recipient's public id — `brr_` (11.B-D2) — for the database default. */
+const BROADCAST_RECIPIENT_PUBLIC_ID_START = `${PUBLIC_ID_PREFIXES.broadcastRecipient}_`;
+
 /**
  * `app.broadcast_recipients` — one person a broadcast goes to and what happened to her first message
  * (feat-instagram-dm-sending routes-final § 7.C, BC16, BC17; shared by every channel, P48). No soft
@@ -79,7 +82,7 @@ export const broadcast_recipients = appSchema
       public_id: varchar('public_id', { length: 28 })
         .notNull()
         .default(
-          sql`(${sqlLiteral(`${PUBLIC_ID_PREFIXES.broadcastRecipient}_`)} || left(replace(gen_random_uuid()::text, '-', ''), ${sqlLiteral(PUBLIC_ID_LENGTH)}))`,
+          sql`(${sqlLiteral(BROADCAST_RECIPIENT_PUBLIC_ID_START)} || left(replace(gen_random_uuid()::text, '-', ''), ${sqlLiteral(PUBLIC_ID_LENGTH)}))`,
         ),
       organization_id: bigint('organization_id', { mode: 'number' })
         .notNull()

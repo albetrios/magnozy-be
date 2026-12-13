@@ -56,6 +56,7 @@ erDiagram
   `support` (B3); stored answers mapped `capture_leads → email`, `drive_sales → sell`, `grow_community → comments`
   (D7, *pending your answer*).
 - **Open**: D7 — map (planned) or reset stored goals to none.
+- **Built** ([R1](../AS-BUILT.md), `b335bae`): `auth.users.goal` keeps its name and type; the allowed values are now `comments` · `email` · `sell` · `support`, stored answers mapped as planned (D7). Migration `20261213100100_auth_users_goal_values.sql` also adds the expand-phase trigger `trg_users_goal_values`, which maps an old value written by a not-yet-updated release; it is dropped in the next release (see `pending-and-deferred.md`).
 
 ```mermaid
 erDiagram
@@ -82,6 +83,7 @@ erDiagram
   - no plan gate (7-Q9);
   - window fixed (7-Q10, *pending your answer (D10)*).
 - **Stage:** CHANGE table, in sub-domain 7's row before its routes.
+- **Built** ([R7](../AS-BUILT.md), `b335bae`): `app.instagram_account_settings.is_hand_over_enabled` (boolean, default true) and `is_quiet_hours_enabled` (boolean, default false), as planned.
 
 ```mermaid
 erDiagram
@@ -106,6 +108,7 @@ erDiagram
 - **Replaced:** none.
 - **Open:** 7-Q2 (a new reason vs reusing `contact_excluded`).
 - **Stage:** CHANGE table, in sub-domain 7's row.
+- **Built** ([R7](../AS-BUILT.md), `b335bae`): `app.automation_runs.cancel_reason` takes `hand_over` (check `chk_automation_runs_cancel_reason`), as planned.
 
 ```mermaid
 erDiagram
@@ -130,6 +133,7 @@ erDiagram
 - **Replaced:** none.
 - **Open:** 7-Q6–7-Q8, *pending your answer (D10)*.
 - **Stage:** CHANGE table, in sub-domain 7's row.
+- **Built** ([R7](../AS-BUILT.md), `b335bae`): `app.instagram_send_lanes.wait_reason` takes `quiet_hours` (check `chk_instagram_send_lanes_wait_reason`), as planned.
 
 ```mermaid
 erDiagram
@@ -154,6 +158,7 @@ erDiagram
 - **Replaced:** the case-sensitive `idx_contact_tags_account_name`.
 - **Open:** 9-Q1–9-Q4, *pending your answer (D8)*.
 - **Stage:** CHANGE table, in sub-domain 9's row before its route.
+- **Built** ([R9](../AS-BUILT.md), `b335bae`, then restaged at Close — [D45](decisions.md)): **no change to the table in this release.** The `lower(name)` unique index and its clash check moved to the contract migration (DS-2 in `pending-and-deferred.md`), because the previous release's on-demand insert names the case-sensitive index as its `ON CONFLICT` target. 9-D2 is held by the code meanwhile.
 
 ```mermaid
 erDiagram
@@ -181,6 +186,7 @@ erDiagram
 - **Replaced:** none.
 - **Open:** 10-Q1 (prefix and param), 10-Q2.
 - **Stage:** CHANGE table, in sub-domain 10's row before its routes.
+- **Built** ([R10](../AS-BUILT.md), `b335bae`): `app.contact_bulk_actions.public_id` (`cbac_…`, varchar(28), unique) and status `cancelled`. `restore_until` is not a column: it is the start time plus 10 seconds, answered by the routes.
 
 ```mermaid
 erDiagram
@@ -210,6 +216,7 @@ erDiagram
 - **Replaced:** "never listed".
 - **Open:** 11.B-Q1–11.B-Q5.
 - **Stage:** CHANGE table, in sub-domain 11.B's row before its route.
+- **Built** ([R12](../AS-BUILT.md), `b335bae`): `app.broadcast_recipients.public_id` (`brr_…`, varchar(28), unique with `broadcast_started_at`) and `tapped_at`; indexes `idx_broadcast_recipients_public_id` and `idx_broadcast_recipients_report`.
 
 ```mermaid
 erDiagram
@@ -241,6 +248,7 @@ erDiagram
 - **Replaced:** none.
 - **Open:** 12-Q1–12-Q4.
 - **Stage:** CHANGE table, in sub-domain 12's row before its routes.
+- **Built** ([R13](../AS-BUILT.md), `b335bae`): `app.automation_counts.followers_gained` and `messages_sent` (`messages_sent` filled once from the last 365 days of sent DMs), as planned.
 
 ```mermaid
 erDiagram

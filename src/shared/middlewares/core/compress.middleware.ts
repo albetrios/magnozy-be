@@ -14,9 +14,12 @@ const PRIVATE_RESPONSE_CACHE_CONTROL = 'no-store, private';
 
 /**
  * Paths whose every response is private, whatever its body or status: the caller's own account
- * (`/api/v<n>/users/me…`). Query string ignored.
+ * (`/api/v<n>/users/me…`) and the pending two-factor step (`/api/v<n>/auth/mfa/challenge`, a public
+ * route read through the `mfa_challenge` cookie — feat-launch-ui-api-gaps 4-D3). Query string
+ * ignored.
  */
-const PRIVATE_RESPONSE_PATH_PATTERN = /^\/api\/v[1-9]\d*\/users\/me(?:[/?]|$)/;
+const PRIVATE_RESPONSE_PATH_PATTERN =
+  /^\/api\/v[1-9]\d*\/(?:users\/me|auth\/mfa\/challenge)(?:[/?]|$)/;
 
 /**
  * True when a response must never be stored by a browser, proxy or CDN (G2-7): it is under

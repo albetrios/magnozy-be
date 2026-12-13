@@ -828,10 +828,9 @@ function hasPaymentMethodToCharge({
   const { customer } = subscription;
   if (typeof customer === 'string') return true;
   if (customer.deleted) return false;
-  const liveCustomer = customer as Stripe.Customer;
   return (
-    isReferenceSet(liveCustomer.invoice_settings?.default_payment_method) ||
-    isReferenceSet(liveCustomer.default_source)
+    isReferenceSet(customer.invoice_settings?.default_payment_method) ||
+    isReferenceSet(customer.default_source)
   );
 }
 

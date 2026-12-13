@@ -98,6 +98,11 @@ export type StripePaymentRefusal =
   | { kind: 'authentication_required' }
   | { kind: 'card_declined'; declineCode: string | null; code: string | null };
 
+/** A Stripe error's code, or `null` when there is none: the SDK sets a missing one to `''`, not `undefined`. */
+function presentOrNull(value: string | undefined): string | null {
+  return value === undefined || value === '' ? null : value;
+}
+
 /**
  * Reads a payment refusal out of an error a Stripe charge threw — `null` when the error is not one
  * (an outage, a bad request, a record Stripe no longer has, not Stripe's at all).
@@ -125,8 +130,8 @@ export function classifyStripePaymentRefusal(error: unknown): StripePaymentRefus
   if (error instanceof Stripe.errors.StripeCardError) {
     return {
       kind: 'card_declined',
-      declineCode: error.decline_code ?? null,
-      code: error.code ?? null,
+      declineCode: presentOrNull(error.decline_code),
+      code: presentOrNull(error.code),
     };
   }
   return null;
