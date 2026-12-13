@@ -807,6 +807,16 @@ The canonical exports live under [src/shared/constants/](src/shared/constants/) 
   - Reordering `INSTAGRAM_SEND_REPAIR_DUTY_JOB_NAMES` moves the duties' seconds — `scheduler.unit.test.ts` pins them.
 - **Last reviewed**: 2026-12-01
 
+## INSTAGRAM_QUIET_HOURS_START_HOUR / INSTAGRAM_QUIET_HOURS_END_HOUR
+
+- **Value**: from 22:00 to before 08:00, in the organization's time zone (`tenancy.organizations.timezone`)
+- **Source**: [src/domains/app/sub-domains/instagram-sending/instagram-sending.constants.ts](src/domains/app/sub-domains/instagram-sending/instagram-sending.constants.ts) (domain-local constants)
+- **Rationale**: The quiet-hours window (feat-launch-ui-api-gaps D10, 7-D6–7-D8): with an account's `is_quiet_hours_enabled` on (default off), the slow lane holds its private replies — the opening DMs that answer a comment — while the organization's clock is in the window, so a contact is not messaged at night; one whose 7-day private-reply limit would end before 08:00 still goes, so quiet hours never drop a message. The lane sleeps until the next local 08:00 with wait reason `quiet_hours` (shown by the sending status), Postgres doing the time-zone and daylight-saving arithmetic, and the backlog drains at the normal pace from 08:00. Fixed and not editable (7-Q10); the reply, fast and broadcast lanes are never held.
+- **Consequences of change**:
+  - Widening the window → more replies wait overnight and a larger backlog drains at 08:00 at the opening hour limit's pace.
+  - Narrowing it → fewer held replies; a bound that is not a whole hour needs the read's hour check (`readQuietHours`) to compare minutes too.
+- **Last reviewed**: 2026-12-13
+
 ## INSTAGRAM_COMMENT_REPLY_CHECK_MAX_COUNT / INSTAGRAM_COMMENT_REPLY_CHECK_AFTER_MINUTES / INSTAGRAM_COMMENT_REPLY_CHECK_RETRY_MINUTES / INSTAGRAM_COMMENT_REPLY_CHECK_CAP_MINUTES
 
 - **Value**: 3 reads at +2, +6 and +15 minutes after the reply; an uncounted wait of 5 minutes; a 60-minute cap

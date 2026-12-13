@@ -12,6 +12,7 @@ import { listInstagramConversationNotesQueryDto } from '@/domains/app/sub-domain
 import { listInstagramCommentsQueryDto } from '@/domains/app/sub-domains/instagram-account/instagram-comment/instagram-comment.dto.js';
 import {
   instagramConversationChangesQueryDto,
+  instagramConversationCountsQueryDto,
   listInstagramConversationsQueryDto,
 } from '@/domains/app/sub-domains/instagram-conversation/instagram-conversation.dto.js';
 import { ListInstagramWebhookEventsQueryDto } from '@/domains/app/sub-domains/instagram-webhook/instagram-webhook-event/instagram-webhook-event.dto.js';
@@ -30,9 +31,11 @@ import {
 import { listChannelAccountsQueryDto } from '@/domains/app/sub-domains/channel-account/channel-account.dto.js';
 import {
   deleteAutomationQueryDto,
+  listAutomationSuggestionsQueryDto,
   listAutomationsQueryDto,
 } from '@/domains/app/sub-domains/automation/automation.dto.js';
 import { listBroadcastsQueryDto } from '@/domains/app/sub-domains/broadcast/broadcast.dto.js';
+import { listBroadcastRecipientsQueryDto } from '@/domains/app/sub-domains/broadcast/broadcast-recipient/broadcast-recipient.dto.js';
 import { listSegmentsQueryDto } from '@/domains/app/sub-domains/broadcast/broadcast-segment/broadcast-segment.dto.js';
 import { listSavedRepliesQueryDto } from '@/domains/app/sub-domains/saved-reply/saved-reply.dto.js';
 import { listContactPropertiesQueryDto } from '@/domains/app/sub-domains/contact/contact-property/contact-property.dto.js';
@@ -145,9 +148,13 @@ export const routeQuerySchemaMap: Record<string, ZodTypeAny> = {
     instagramAccountDiagnosticsQueryDto,
   // App: automations (routes-final § 3.A.8, routes 11 and 15).
   'GET /api/v1/app/automations': listAutomationsQueryDto,
+  // feat-launch-ui-api-gaps 12-D5: the suggestions' one account.
+  'GET /api/v1/app/automations/suggestions': listAutomationSuggestionsQueryDto,
   'DELETE /api/v1/app/automations/{automation_id}': deleteAutomationQueryDto,
   // App: the team inbox (feat-instagram-inbox routes-final § 2.A.8, routes 155 and 157).
   'GET /api/v1/app/social/instagram/conversations': listInstagramConversationsQueryDto,
+  // feat-launch-ui-api-gaps 8-D3 — the counts' optional account filter (route 156).
+  'GET /api/v1/app/social/instagram/conversations/counts': instagramConversationCountsQueryDto,
   'GET /api/v1/app/social/instagram/conversations/changes': instagramConversationChangesQueryDto,
   'GET /api/v1/app/social/instagram/conversations/{instagram_conversation_id}/messages':
     listInstagramConversationMessagesQueryDto,
@@ -163,6 +170,8 @@ export const routeQuerySchemaMap: Record<string, ZodTypeAny> = {
   'GET /api/v1/app/contact-properties': listContactPropertiesQueryDto,
   // App: broadcasts (feat-instagram-dm-sending routes-final § 7.A.8, route 70).
   'GET /api/v1/app/broadcasts': listBroadcastsQueryDto,
+  // App: a broadcast's recipient report (feat-launch-ui-api-gaps routes-final § 11.B.8, 11-R2).
+  'GET /api/v1/app/broadcasts/{broadcast_id}/recipients': listBroadcastRecipientsQueryDto,
 };
 
 /** Routes that must document `after` and `limit` query parameters in OpenAPI. */

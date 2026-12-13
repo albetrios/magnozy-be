@@ -1,4 +1,5 @@
 import type { OrganizationPrincipalDatabaseScope } from '@/infrastructure/database/contexts/database-context.js';
+import type { WorkerDatabaseHandle } from '@/infrastructure/queue/worker-runtime/worker-processor.util.js';
 import type { ContactRow } from '@/domains/app/sub-domains/contact/contact.repository.js';
 import type { AutomationRunIgnoredReason } from './automation-run.constants.js';
 
@@ -243,4 +244,17 @@ export interface AutomationRunKey {
   runId: number;
   /** `app.automation_runs.started_at` — the run's month part (AU36). */
   runStartedAt: Date;
+}
+
+/**
+ * The hand-over's stop (feat-launch-ui-api-gaps D9, 7-D2): the contact a team reply answered, in the
+ * reply's own unit of work — {@link AutomationRunService.cancelContactRunsForHandOver}.
+ */
+export interface AutomationRunHandOverInput {
+  /** The team reply's unit — the stop commits or rolls back with the reply. */
+  databaseHandle: WorkerDatabaseHandle;
+  /** `tenancy.organizations.id`. */
+  organizationId: number;
+  /** `app.contacts.id` — the conversation's contact. */
+  contactId: number;
 }

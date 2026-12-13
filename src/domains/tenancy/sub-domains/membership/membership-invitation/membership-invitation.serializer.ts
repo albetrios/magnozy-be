@@ -92,7 +92,8 @@ export function attachInvitationTokenEcho<
 /**
  * Shapes the invitation page's read (route 118, routes-final § 9.C.6). The invitee's email never
  * leaves: `email_matches` says only whether the signed-in caller's verified email is it, and is
- * `null` for a signed-out caller.
+ * `null` for a signed-out caller. The organization carries its `slug` (feat-launch-ui-api-gaps
+ * B14) — shown only to whoever holds the token, the same people who see its name.
  */
 export function serializeMembershipInvitationPreview(options: {
   row: MembershipInvitationPreviewRow;
@@ -102,7 +103,11 @@ export function serializeMembershipInvitationPreview(options: {
   const { row } = options;
   return {
     state: row.state,
-    organization: { name: row.organization_name, logo_color: row.organization_logo_color },
+    organization: {
+      name: row.organization_name,
+      logo_color: row.organization_logo_color,
+      slug: row.organization_slug,
+    },
     role_name: row.role_name,
     inviter_first_name: row.inviter_first_name,
     expires_at: row.expires_at.toISOString(),

@@ -103,6 +103,10 @@ function materializeOrganizationScopedPath(
   if (route.method === 'GET' && route.path.endsWith('/app/automations')) {
     return `${path}?channel_account_id=${publicIdPlaceholderFor('channelAccount')}`;
   }
+  // So do the suggestions (feat-launch-ui-api-gaps 12-D5).
+  if (route.method === 'GET' && route.path.endsWith('/app/automations/suggestions')) {
+    return `${path}?channel_account_id=${publicIdPlaceholderFor('channelAccount')}`;
+  }
   // The ad picker's ads read needs one ad account (feat-instagram-dm-sending route 15, P57).
   if (route.method === 'GET' && route.path.endsWith('/:channel_connection_id/ads')) {
     return `${path}?ad_account_id=1234567890123`;
@@ -171,6 +175,12 @@ const APP_WRITE_PAYLOADS: Readonly<Record<string, Record<string, unknown>>> = {
   // The saved-reply writes (feat-instagram-inbox R10, routes 171, 173).
   'POST /saved-replies': { title: 'Matrix saved reply', text: 'Thanks {first_name}!' },
   'PATCH /saved-replies/:saved_reply_id': { title: 'Matrix saved reply renamed' },
+  // The tag create (feat-launch-ui-api-gaps 9-R1): a valid name and colour on one account.
+  'POST /contact-tags': {
+    channel_account_id: publicIdPlaceholderFor('channelAccount'),
+    name: 'Matrix tag',
+    color: 'teal',
+  },
   // The tag screen's writes (feat-notifications-links-tags-and-inbox routes 3, 4).
   'PATCH /contact-tags/:contact_tag_id': { color: 'teal' },
   'POST /contact-tags/merge': {

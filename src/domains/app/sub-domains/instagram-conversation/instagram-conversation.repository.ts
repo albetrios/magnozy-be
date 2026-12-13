@@ -7,6 +7,7 @@ import {
   getTableColumns,
   gt,
   ilike,
+  inArray,
   isNull,
   ne,
   notInArray,
@@ -341,13 +342,20 @@ export class InstagramConversationRepository {
     };
   }
 
-  /** Route 156's badge counts in one statement; `mine` counts nothing without a membership. */
+  /**
+   * Route 156's badge counts in one statement; `mine` counts nothing without a membership. With
+   * `channelAccountId` (feat-launch-ui-api-gaps 8-D3) all four count that account's conversations
+   * only — served by `idx_instagram_conversations_channel_account`; absent, the organization's.
+   */
   async counts({
     organizationId,
     callerMembershipId,
+    channelAccountId,
   }: {
     organizationId: number;
     callerMembershipId: number | null;
+    /** The resolved account filter, or `undefined` for every account. */
+    channelAccountId?: number | undefined;
   }): Promise<InstagramConversationCounts> {
     const mine =
       callerMembershipId === null
@@ -362,7 +370,14 @@ export class InstagramConversationRepository {
       })
       .from(instagram_conversations)
       .innerJoin(contacts, CONTACT_JOIN)
-      .where(eq(instagram_conversations.organization_id, organizationId));
+      .where(
+        and(
+          eq(instagram_conversations.organization_id, organizationId),
+          channelAccountId === undefined
+            ? undefined
+            : eq(instagram_conversations.channel_account_id, channelAccountId),
+        ),
+      );
     const row = rows[0];
     return {
       unread: Number(row?.unread ?? 0),
@@ -448,6 +463,36 @@ export class InstagramConversationRepository {
       )
       .limit(1);
     return rows[0] ?? null;
+  }
+
+  /**
+   * The conversation public id (`igcv_…`) of each of a page's contacts, by contact id — the broadcast
+   * recipient report's channel reader (feat-launch-ui-api-gaps § 11.B-D4, wired by the app container
+   * so `broadcast/` names no channel, BC18). One statement through the unique
+   * `(organization_id, contact_id)` key; a contact with no conversation is absent. Read inside the
+   * caller's unit.
+   */
+  async findPublicIdsByContactIds({
+    organizationId,
+    contactIds,
+  }: {
+    organizationId: number;
+    contactIds: readonly number[];
+  }): Promise<Map<number, string>> {
+    if (contactIds.length === 0) return new Map();
+    const rows = await this.db()
+      .select({
+        contact_id: instagram_conversations.contact_id,
+        public_id: instagram_conversations.public_id,
+      })
+      .from(instagram_conversations)
+      .where(
+        and(
+          eq(instagram_conversations.organization_id, organizationId),
+          inArray(instagram_conversations.contact_id, [...contactIds]),
+        ),
+      );
+    return new Map(rows.map((row) => [row.contact_id, row.public_id]));
   }
 
   /**

@@ -26,11 +26,37 @@ function rowsOf<Row>(result: unknown): Row[] {
   return (Array.isArray(result) ? result : ((result as { rows?: unknown[] }).rows ?? [])) as Row[];
 }
 
-/** The row a piece locks: its key, state and committed cursor, and whether it holds a snapshot. */
+/**
+ * The row a piece locks: its key, state and committed cursor, whether it holds a snapshot, and how
+ * long a delete's grace window still runs.
+ */
 export type ContactBulkActionLockedRow = Pick<ContactBulkActionRow, 'id' | 'status' | 'cursor'> & {
   /** Whether `selected_contact_ids` is set — a delete's snapshot (feat-audience AU-D34). */
   has_selected_contact_ids: boolean;
+  /**
+   * Milliseconds until a delete's `restore_until` (`started_at` + the grace) on the database clock,
+   * rounded up; `0` once it passed and for every action but `delete` (feat-launch-ui-api-gaps 10-D2).
+   */
+  delete_grace_remaining_milliseconds: number;
 };
+
+/**
+ * A bulk delete the restore route locked by its public id (feat-launch-ui-api-gaps 10-D4): its state,
+ * whether a piece committed, its size and whether its grace window still runs.
+ */
+export interface ContactBulkDeletionLockedRow {
+  id: number;
+  public_id: string;
+  status: ContactBulkActionRow['status'];
+  cursor: string | null;
+  done_count: number;
+  /** How many contacts its snapshot holds (`0` without one) — the start answer's `matched_count`. */
+  matched_count: number;
+  /** When it ended — a `cancelled` row's cancel time; `null` while it runs. */
+  finished_at: Date | null;
+  /** Whether `now()` is still before `started_at` + the grace (the database clock). */
+  is_in_grace_window: boolean;
+}
 
 /** One id of a delete's snapshot a piece picked, with her public id (`null` if her row is gone). */
 export interface ContactBulkActionSelectedContact {
@@ -49,7 +75,9 @@ export interface ContactBulkActionSelectedContact {
  *   second reads the first's committed cursor. The scan is one keyset read by id across
  *   organizations, the cutoff from the database clock (K13). A delete's piece reads the next ids of
  *   its row's sorted snapshot after the cursor's id — never the whole array into the process; the
- *   snapshot is cleared (`NULL`) in the statement that ends the row `done` or `failed`.
+ *   snapshot is cleared (`NULL`) in the statement that ends the row `done` or `failed`. A bulk
+ *   delete's restore (feat-launch-ui-api-gaps 10-D4) locks the row by its public id — the same row
+ *   lock — and cancels it guarded on running, no cursor and nothing done.
  * - **Failure modes:** none of its own; a CHECK violation would be a caller's bug.
  * - **Side effects:** writes `app.contact_bulk_actions` only; the scan joins
  *   `tenancy.organizations` and `app.channel_accounts` for their public ids and state, the
@@ -69,12 +97,15 @@ export class ContactBulkActionRepository {
    * Route 21's or the bulk-deletions route's row (CT1, feat-audience CBC5): `running`, no cursor
    * yet, in the route's commit; the kind is one of route 21's actions or `delete`. A delete passes
    * its snapshot as `selectedContactIds` — the contact repository's `ARRAY(SELECT …)` of the matched
-   * ids (AU-D34), evaluated inside this one statement. Answers the row's id and how many ids the
-   * snapshot holds (`null` without one).
+   * ids (AU-D34), evaluated inside this one statement. Answers the row's id and public id, how many
+   * ids the snapshot holds (`null` without one) and its `started_at` (the transaction's `now()` — a delete's
+   * `restore_until` is that plus the grace, feat-launch-ui-api-gaps 10-D2). `publicId` is the
+   * caller's `generatePublicId('contactBulkAction')` (10-D1).
    */
   async insert({
     organizationId,
     channelAccountId,
+    publicId,
     token,
     action,
     tag,
@@ -85,6 +116,8 @@ export class ContactBulkActionRepository {
   }: {
     organizationId: number;
     channelAccountId: number;
+    /** `cbac_…`: the row's external id. */
+    publicId: string;
     token: string;
     action: ContactBulkActionKind;
     tag: string | null;
@@ -94,10 +127,16 @@ export class ContactBulkActionRepository {
     /** A delete's snapshot expression; `null` for the tag and pause actions. */
     selectedContactIds: SQL | null;
     actorUserPublicId: string | null;
-  }): Promise<{ id: number; selectedContactCount: number | null }> {
+  }): Promise<{
+    id: number;
+    publicId: string;
+    selectedContactCount: number | null;
+    startedAt: Date;
+  }> {
     const [row] = await this.db()
       .insert(contact_bulk_actions)
       .values({
+        public_id: publicId,
         organization_id: organizationId,
         channel_account_id: channelAccountId,
         token,
@@ -110,29 +149,39 @@ export class ContactBulkActionRepository {
       })
       .returning({
         id: contact_bulk_actions.id,
+        publicId: contact_bulk_actions.public_id,
         selectedContactCount: sql<
           number | null
         >`cardinality(${contact_bulk_actions.selected_contact_ids})`,
+        startedAt: contact_bulk_actions.started_at,
       });
     if (row === undefined) throw new Error('contact bulk action insert returned no row');
     return {
       id: row.id,
+      publicId: row.publicId,
       selectedContactCount:
         row.selectedContactCount === null ? null : Number(row.selectedContactCount),
+      startedAt: row.startedAt,
     };
   }
 
   /**
    * The action a piece works, locked `FOR UPDATE` for the piece's commit — whether it holds a
-   * snapshot, never the snapshot itself; `null` when there is no row (a tag or pause job added
-   * before the flag) — the piece then follows its job's own cursor.
+   * snapshot, never the snapshot itself — and, for a delete, the milliseconds left of its grace
+   * window on the database clock (`deleteGraceSeconds` after `started_at`, feat-launch-ui-api-gaps
+   * 10-D2); `null` when there is no row (a tag or pause job added before the flag) — the piece then
+   * follows its job's own cursor. The restore route takes the same lock, so a restore and a piece
+   * take turns.
    */
   async lockByToken({
     organizationId,
     token,
+    deleteGraceSeconds,
   }: {
     organizationId: number;
     token: string;
+    /** `CONTACT_BULK_DELETE_GRACE_SECONDS`: how long after `started_at` a delete erases nobody. */
+    deleteGraceSeconds: number;
   }): Promise<ContactBulkActionLockedRow | null> {
     const [row] = await this.db()
       .select({
@@ -140,6 +189,10 @@ export class ContactBulkActionRepository {
         status: contact_bulk_actions.status,
         cursor: contact_bulk_actions.cursor,
         has_selected_contact_ids: sql<boolean>`${contact_bulk_actions.selected_contact_ids} IS NOT NULL`,
+        delete_grace_remaining_milliseconds: sql<number>`(CASE WHEN ${contact_bulk_actions.action} = 'delete'
+          THEN greatest(0, ceil(extract(epoch FROM (${contact_bulk_actions.started_at}
+            + make_interval(secs => ${deleteGraceSeconds}) - now())) * 1000))
+          ELSE 0 END)::integer`,
       })
       .from(contact_bulk_actions)
       .where(
@@ -150,7 +203,84 @@ export class ContactBulkActionRepository {
       )
       .for('update')
       .limit(1);
-    return row ?? null;
+    if (row === undefined) return null;
+    return {
+      ...row,
+      delete_grace_remaining_milliseconds: Number(row.delete_grace_remaining_milliseconds),
+    };
+  }
+
+  /**
+   * A bulk delete by its public id, locked `FOR UPDATE` — the restore route's read
+   * (feat-launch-ui-api-gaps 10-D4), the same row lock a piece takes, so a restore and the first
+   * piece never interleave. Only `delete` rows of the organization: a tag or pause action's id
+   * answers `null` like an unknown one. `is_in_grace_window` compares `now()` with `started_at` +
+   * `graceSeconds` on the database clock.
+   */
+  async lockDeletionByPublicId({
+    organizationId,
+    publicId,
+    graceSeconds,
+  }: {
+    organizationId: number;
+    publicId: string;
+    /** `CONTACT_BULK_DELETE_GRACE_SECONDS`. */
+    graceSeconds: number;
+  }): Promise<ContactBulkDeletionLockedRow | null> {
+    const [row] = await this.db()
+      .select({
+        id: contact_bulk_actions.id,
+        public_id: contact_bulk_actions.public_id,
+        status: contact_bulk_actions.status,
+        cursor: contact_bulk_actions.cursor,
+        done_count: contact_bulk_actions.done_count,
+        matched_count: sql<number>`coalesce(cardinality(${contact_bulk_actions.selected_contact_ids}), 0)`,
+        finished_at: contact_bulk_actions.finished_at,
+        is_in_grace_window: sql<boolean>`now() < ${contact_bulk_actions.started_at} + make_interval(secs => ${graceSeconds})`,
+      })
+      .from(contact_bulk_actions)
+      .where(
+        and(
+          eq(contact_bulk_actions.organization_id, organizationId),
+          eq(contact_bulk_actions.public_id, publicId),
+          eq(contact_bulk_actions.action, 'delete'),
+        ),
+      )
+      .for('update')
+      .limit(1);
+    if (row === undefined) return null;
+    return { ...row, matched_count: Number(row.matched_count) };
+  }
+
+  /**
+   * Ends a bulk delete `cancelled` with its `finished_at` — the restore route's write
+   * (feat-launch-ui-api-gaps 10-D4, 10-D5), guarded on `running`, no cursor and nothing done, so it
+   * never cancels a delete a piece already erased from. The snapshot stays (a repeated restore
+   * answers the same `matched_count`); the 90-day clean-up deletes the row. Answers the cancel time,
+   * or `null` when the guard refused it.
+   */
+  async cancelDeletion({
+    organizationId,
+    bulkActionId,
+  }: {
+    organizationId: number;
+    bulkActionId: number;
+  }): Promise<Date | null> {
+    const [row] = await this.db()
+      .update(contact_bulk_actions)
+      .set({ status: 'cancelled', finished_at: sql`now()` })
+      .where(
+        and(
+          eq(contact_bulk_actions.organization_id, organizationId),
+          eq(contact_bulk_actions.id, bulkActionId),
+          eq(contact_bulk_actions.action, 'delete'),
+          eq(contact_bulk_actions.status, 'running'),
+          isNull(contact_bulk_actions.cursor),
+          eq(contact_bulk_actions.done_count, 0),
+        ),
+      )
+      .returning({ finished_at: contact_bulk_actions.finished_at });
+    return row?.finished_at ?? null;
   }
 
   /**
@@ -359,7 +489,7 @@ export class ContactBulkActionRepository {
   }
 }
 
-/** The clean-up's due rows: finished (`done` / `failed`) before `cutoff` (running rows have none). */
+/** The clean-up's due rows: finished (`done` / `failed` / `cancelled`) before `cutoff` (running rows have none). */
 function finishedBefore(cutoff: Date) {
   return sql`${contact_bulk_actions.finished_at} < ${cutoff.toISOString()}::timestamptz`;
 }

@@ -37,8 +37,9 @@ vi.mock('@/infrastructure/database/contexts/database-context.js', async (importO
  * is random and only its SHA-256 is stored, a new device keeps at most {@link TRUSTED_DEVICES_MAX}
  * live under the per-user lock, an absent cookie is refused without a query, and "sign out everywhere
  * else" keeps only this browser's hash. The list marks `is_current` by the cookie's hash and never
- * answers the hash; revoking one answers `was_current` or a 404 (change-sign-in TD2–TD4). The SQL is
- * covered by the trusted-device integration test.
+ * answers the hash; revoking one answers `was_current` or a 404 (change-sign-in TD2–TD4); revoking all
+ * keeps no device (feat-launch-ui-api-gaps 3-D1). The SQL is covered by the trusted-device
+ * integration test.
  */
 
 const NOW = new Date('2026-11-24T09:00:00.000Z');
@@ -359,5 +360,40 @@ describe('TrustedDeviceService.revokeOne', () => {
       statusCode: 404,
       messageParams: { resource: 'Trusted device' },
     });
+  });
+});
+
+/**
+ * The person's revoke-all (feat-launch-ui-api-gaps § 3, 3-D1, A-12): every live device ends, this
+ * browser's included — no kept cookie — after resolving the person, as the single revoke does.
+ */
+describe('TrustedDeviceService.revokeAll', () => {
+  it('resolves the person and ends every device in their verified scope, keeping none', async () => {
+    const { service, repository, userService } = setup();
+
+    const revoked = await service.revokeAll({ userPublicId: OWNER.public_id });
+
+    expect(userService.requireUserRecordByPublicId).toHaveBeenCalledWith(OWNER.public_id);
+    // No `exceptTokenHash`: this browser's device ends with the others.
+    expect(repository.revokeAllForUser).toHaveBeenCalledWith({ userId: OWNER.id });
+    expect(JSON.stringify(contextScopes[0])).toContain(OWNER.public_id);
+    expect(revoked).toEqual(['tdv_a0000000000000000000', 'tdv_b0000000000000000000']);
+  });
+
+  it('answers an empty list when nothing was live (the route still answers 204, 3-A2)', async () => {
+    const { service, repository } = setup();
+    repository.revokeAllForUser.mockResolvedValueOnce([]);
+
+    await expect(service.revokeAll({ userPublicId: OWNER.public_id })).resolves.toEqual([]);
+  });
+
+  it('is a 404 naming User for a deleted person, before any write', async () => {
+    const { service, repository, userService } = setup();
+    userService.requireUserRecordByPublicId.mockRejectedValueOnce(new NotFoundError('User'));
+
+    await expect(service.revokeAll({ userPublicId: OWNER.public_id })).rejects.toBeInstanceOf(
+      NotFoundError,
+    );
+    expect(repository.revokeAllForUser).not.toHaveBeenCalled();
   });
 });

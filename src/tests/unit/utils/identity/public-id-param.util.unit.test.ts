@@ -14,4 +14,18 @@ describe('validatePublicIdParam', () => {
       ValidationError,
     );
   });
+
+  it('with an entity, takes only that entity prefix', () => {
+    const publicId = generatePublicId('contactBulkAction');
+    expect(
+      validatePublicIdParam({ value: publicId, fieldName: 'id', entity: 'contactBulkAction' }),
+    ).toBe(publicId);
+    expect(() =>
+      validatePublicIdParam({
+        value: generatePublicId('contactTag'),
+        fieldName: 'id',
+        entity: 'contactBulkAction',
+      }),
+    ).toThrow(ValidationError);
+  });
 });

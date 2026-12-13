@@ -5,6 +5,7 @@ import type { InstagramConversationViewRow } from '@/domains/app/sub-domains/ins
 import {
   InstagramConversationMessageService,
   type InstagramConversationMessageServiceDependencies,
+  teamReplyChange,
 } from '@/domains/app/sub-domains/instagram-conversation/instagram-conversation-message/instagram-conversation-message.service.js';
 
 /** The repositories the service builds with `new`, and the untested-Meta-feature list. */
@@ -328,6 +329,69 @@ describe('InstagramConversationMessageService', () => {
       expect(answer).toMatchObject({ id: MESSAGE_PUBLIC_ID, send_status: 'sent' });
     });
 
+    describe('hand-over (feat-launch-ui-api-gaps D9, 7-D2, 7-D3)', () => {
+      /** The reply sent with a recording hand-over port. */
+      async function sendWithHandOver() {
+        const handOverPort = vi.fn(async () => 1);
+        await new InstagramConversationMessageService({
+          ...dependencies,
+          handOverPort,
+        } as unknown as InstagramConversationMessageServiceDependencies).sendTeamReply({
+          caller,
+          conversationPublicId: CONVERSATION_PUBLIC_ID,
+          input: replyInput(),
+        });
+        return handOverPort;
+      }
+
+      it('on (no settings row counts as on): stops her open runs in the reply’s unit before the conversation lock, and takes it', async () => {
+        dependencies.settingsService.findSettings.mockResolvedValue(null);
+
+        const handOverPort = await sendWithHandOver();
+
+        expect(dependencies.settingsService.findSettings).toHaveBeenCalledWith({
+          scope,
+          channelAccount: { organizationId: 7, channelAccountId: 5 },
+        });
+        expect(handOverPort).toHaveBeenCalledWith({
+          databaseHandle: {},
+          organizationId: 7,
+          contactId: 41,
+        });
+        const lockCall = mocks.conversations.findViewByPublicId.mock.calls.findIndex(
+          ([input]) => (input as { lock?: boolean }).lock === true,
+        );
+        expect(lockCall).toBeGreaterThanOrEqual(0);
+        expect(handOverPort.mock.invocationCallOrder[0]).toBeLessThan(
+          mocks.conversations.findViewByPublicId.mock.invocationCallOrder[lockCall]!,
+        );
+        expect(mocks.conversations.update).toHaveBeenCalledWith(
+          expect.objectContaining({
+            change: expect.objectContaining({
+              taken_by: 'team_member',
+              taken_by_membership_id: 61,
+            }),
+          }),
+        );
+      });
+
+      it('off: records the reply and waiting on her, but takes nothing and stops no run', async () => {
+        dependencies.settingsService.findSettings.mockResolvedValue({
+          is_hand_over_enabled: false,
+        });
+
+        const handOverPort = await sendWithHandOver();
+
+        expect(handOverPort).not.toHaveBeenCalled();
+        const [updateInput] = mocks.conversations.update.mock.calls[0] ?? [];
+        const change = (updateInput as { change: Record<string, unknown> }).change;
+        expect(change).toMatchObject({ state: 'waiting_on_contact' });
+        expect(change).not.toHaveProperty('taken_by');
+        expect(change).not.toHaveProperty('taken_by_membership_id');
+        expect(dependencies.metaClient.sendMessage).toHaveBeenCalled();
+      });
+    });
+
     it('answers 409 instagram_conversation_window_closed with window_ends_at outside the 24-hour window and saves nothing', async () => {
       const lastReceivedAt = new Date(Date.now() - CONTACT_CHAT_WINDOW_MS - 60_000);
       mocks.conversations.findViewByPublicId.mockResolvedValue(
@@ -623,5 +687,63 @@ describe('InstagramConversationMessageService', () => {
         service().sendMarkSeenOnOpen({ scope, conversation: conversationRow() }),
       ).resolves.toBe('failed');
     });
+  });
+});
+
+/**
+ * A team reply's conversation change by the account's hand-over switch (feat-launch-ui-api-gaps
+ * 7-D2, 7-D3, 7-C7): on — taken by the replier when nobody holds it; off — the times and
+ * `waiting_on_contact` only; a hold already there stays either way.
+ */
+describe('teamReplyChange', () => {
+  const sentAt = new Date('2026-12-13T10:00:00.000Z');
+
+  it('on: waiting on her, the times, and taken by the replier when nobody holds it', () => {
+    expect(
+      teamReplyChange({
+        conversation: conversationRow(),
+        membershipId: 61,
+        text: 'On its way',
+        sentAt,
+        isHandOverEnabled: true,
+      }),
+    ).toMatchObject({
+      state: 'waiting_on_contact',
+      last_team_message_at: sentAt,
+      first_response_at: sentAt,
+      taken_by: 'team_member',
+      taken_by_membership_id: 61,
+      taken_at: sentAt,
+    });
+  });
+
+  it('off: waiting on her and the times, nothing taken', () => {
+    const change = teamReplyChange({
+      conversation: conversationRow(),
+      membershipId: 61,
+      text: 'On its way',
+      sentAt,
+      isHandOverEnabled: false,
+    });
+
+    expect(change).toMatchObject({
+      state: 'waiting_on_contact',
+      last_team_message_at: sentAt,
+      last_response_at: sentAt,
+    });
+    expect(change).not.toHaveProperty('taken_by');
+    expect(change).not.toHaveProperty('taken_at');
+  });
+
+  it('on: a hold already there stays (no new take)', () => {
+    const change = teamReplyChange({
+      conversation: conversationRow({ taken_by: 'instagram_app', taken_at: sentAt }),
+      membershipId: 61,
+      text: null,
+      sentAt,
+      isHandOverEnabled: true,
+    });
+
+    expect(change).not.toHaveProperty('taken_by');
   });
 });

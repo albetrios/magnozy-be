@@ -19,7 +19,7 @@ const EXAMPLE = [
   'META_APP_ID=...',
   'META_APP_SECRET=',
   'META_CONFIG_ID=...',
-  'META_REDIRECT_URI=http://localhost:5173/auth/meta/callback',
+  'FRONTEND_URL=http://localhost:5173',
   'LOG_LEVEL=debug',
   '',
 ].join('\n');
@@ -51,7 +51,7 @@ describe('setup:local — third-party API keys for .env.local', () => {
         'META_APP_ID=instagram-app-id-from-file',
         'META_APP_SECRET=instagram-app-secret-from-file',
         'META_CONFIG_ID=meta-config-id-from-file',
-        'META_REDIRECT_URI=https://development.example.test/auth/meta/callback',
+        'FRONTEND_URL=https://development.example.test',
         'LOG_LEVEL=info',
       ].join('\n'),
     );
@@ -67,9 +67,10 @@ describe('setup:local — third-party API keys for .env.local', () => {
     expect(result.META_APP_SECRET).toBe('instagram-app-secret-from-file');
     // Not an external credential: the local value stays even though the source differs.
     expect(result.LOG_LEVEL).toBe('debug');
-    // Per environment, like the OAuth redirects: the local callback is never replaced by the
-    // development one, which would send a local connect to the hosted frontend.
-    expect(result.META_REDIRECT_URI).toBe('http://localhost:5173/auth/meta/callback');
+    // Per environment, like the OAuth redirects: the local frontend — and with it the Meta login's
+    // return page, `<FRONTEND_URL>/callback/meta` — is never replaced by the development one, which
+    // would send a local connect to the hosted frontend.
+    expect(result.FRONTEND_URL).toBe('http://localhost:5173');
   });
 
   it('falls back to the process environment, per key, when the env file is absent or lacks a key', () => {

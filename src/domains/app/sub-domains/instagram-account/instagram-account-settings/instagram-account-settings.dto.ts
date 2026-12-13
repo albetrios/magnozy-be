@@ -32,14 +32,16 @@ const extraStopWordsSchema = z
 
 /**
  * Body of `PATCH /app/social/instagram/accounts/{channel_account_id}/settings` (route 12,
- * routes-final § 2.B.8, IA12): any of the fourteen settings or the automation switch, at least one,
+ * routes-final § 2.B.8, IA12): any of the settings or the automation switch, at least one,
  * and an optional `expected_updated_at`.
  *
  * @remarks
  * Every limit is nullable — `null` clears it to the settings file's value. API ranges:
  * `opening_hour_limit` 1–700, `opening_day_limit` ≥ 1 (its bounds against the hour limit are checked
  * on the merged result), `fast_hour_limit` 1–20,000, `person_hour_limit` 5–100,
- * `broadcast_hour_limit` 1–2,000, each extra delay end 1–20 seconds — whole numbers only. Strict: an
+ * `broadcast_hour_limit` 1–2,000, each extra delay end 1–20 seconds — whole numbers only. The
+ * hand-over and quiet-hours switches (`is_hand_over_enabled`, `is_quiet_hours_enabled` —
+ * feat-launch-ui-api-gaps 7-D1) are booleans; neither is plan-gated (7-Q9). Strict: an
  * unknown field is a `400` — the five public-reply fields the launch had included (AC-3.9) — and so
  * is a body with no setting. The extra delay's both-or-neither and order, and the day limit's
  * bounds, are checked on the merged result against the saved row (`assertMergedSettingsValid`).
@@ -60,6 +62,8 @@ export const UpdateInstagramAccountSettingsDto = z
     is_mark_seen_on_open_enabled: z.boolean().optional(),
     extra_delay_seconds_min: ownerLimit({ min: 1, max: EXTRA_DELAY_MAX_SECONDS }),
     extra_delay_seconds_max: ownerLimit({ min: 1, max: EXTRA_DELAY_MAX_SECONDS }),
+    is_hand_over_enabled: z.boolean().optional(),
+    is_quiet_hours_enabled: z.boolean().optional(),
     expected_updated_at: expectedUpdatedAtSchema,
   })
   .strict()

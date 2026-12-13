@@ -25,6 +25,8 @@ export function buildInstagramAccountSettingsRow(
     is_mark_seen_on_open_enabled: false,
     extra_delay_seconds_min: null,
     extra_delay_seconds_max: null,
+    is_hand_over_enabled: true,
+    is_quiet_hours_enabled: false,
     updated_by_user_id: null,
     created_at: createdAt,
     updated_at: createdAt,

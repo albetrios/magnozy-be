@@ -8,9 +8,12 @@ import {
 import { databaseUpdatedAtTimestamp } from '@/shared/utils/infrastructure/database-timestamp.util.js';
 import type { ChannelAccountKey } from '@/domains/app/sub-domains/channel-account/channel-account.repository.js';
 import { organizations } from '@/domains/tenancy/sub-domains/organization/organization.schema.js';
+import { instagram_account_settings } from '@/domains/app/sub-domains/instagram-account/instagram-account-settings/instagram-account-settings.schema.js';
 import { instagram_send_lanes } from './instagram-send-lane.schema.js';
 import type { InstagramSendLanePaceUpdate } from './instagram-sending.types.js';
 import {
+  INSTAGRAM_QUIET_HOURS_END_HOUR,
+  INSTAGRAM_QUIET_HOURS_START_HOUR,
   INSTAGRAM_SEND_LANE_STATE,
   INSTAGRAM_SEND_LANES,
   INSTAGRAM_SEND_STOP_REASONS,
@@ -46,6 +49,22 @@ function paceColumnsOf(
  * `now()` there would stay behind and read as a late lane for ever (fix-fast-lane-next-run, F4).
  */
 const WOKEN_NEXT_RUN_AT = sql`CASE WHEN ${instagram_send_lanes.lane} = 'fast' THEN NULL::timestamptz ELSE now() END`;
+
+/**
+ * The sleeps a new due message may cut short (the one idle rule, fix-instagram-automation-test-run
+ * D19): a message's time (`not_before`, fix-slow-lane-held-wake P-D1) and quiet hours
+ * (`quiet_hours`, feat-launch-ui-api-gaps 7-D7) — the woken pick applies the window again, so it
+ * sends only a private reply whose limit ends before 08:00 (7-Q8) and sleeps again.
+ */
+const EARLY_WAKE_WAIT_REASONS: readonly InstagramSendWaitReason[] = ['not_before', 'quiet_hours'];
+
+/** What {@link InstagramSendLaneRepository.readQuietHours} answers for one account. */
+export interface InstagramQuietHoursReading {
+  /** The account's `is_quiet_hours_enabled` is on and its organization's clock is in the window. */
+  isQuiet: boolean;
+  /** The next local 08:00 (the window's end) while quiet; `null` otherwise. */
+  endsAt: Date | null;
+}
 
 /** One stop group as a quoted Postgres text literal (the groups are fixed constants, never input). */
 function quotedStopReason(reason: InstagramSendStopReason): string {
@@ -187,10 +206,13 @@ export class InstagramSendLaneRepository {
    * Marks these lanes due at `dueAt` (never before now) with a new turn, only while each is idle
    * (fix-instagram-automation-test-run SN1, D18, D19): `ready` or `sleeping` with no stop and either
    * no next run, or asleep on a message's time (`wait_reason` `not_before` — the 24-hour opening
-   * rule's held DM, a list message's wait) with a next run later than `dueAt`
-   * (fix-slow-lane-held-wake P-D1) — the repair's own idle rule (WC-13). A lane asleep on its box,
-   * gap, hour or day limit, a `working` or a `stopped` lane is never touched, so pacing and Meta's
-   * limits are kept; the new turn number leaves the old ticket idle. Answers the marked lanes.
+   * rule's held DM, a list message's wait) or on quiet hours (`quiet_hours`, feat-launch-ui-api-gaps
+   * 7-D7 — the pick applies the window again, so a private reply saved in the night whose limit ends
+   * before 08:00 still goes, 7-Q8) with a next run later than `dueAt` (fix-slow-lane-held-wake P-D1).
+   * The repair's idle rule (WC-13) wakes a `quiet_hours` lane only at its next run — it runs every
+   * minute and would re-pick a held lane all night. A lane asleep on its box, gap, hour or day
+   * limit, a `working` or a `stopped` lane is never touched, so pacing and Meta's limits are kept;
+   * the new turn number leaves the old ticket idle. Answers the marked lanes.
    */
   async markIdleLanesDue({
     lanes,
@@ -222,7 +244,7 @@ export class InstagramSendLaneRepository {
             isNull(instagram_send_lanes.next_run_at),
             and(
               eq(instagram_send_lanes.state, INSTAGRAM_SEND_LANE_STATE.SLEEPING),
-              eq(instagram_send_lanes.wait_reason, 'not_before'),
+              inArray(instagram_send_lanes.wait_reason, [...EARLY_WAKE_WAIT_REASONS]),
               sql`${instagram_send_lanes.next_run_at} > greatest(now(), ${dueAt.toISOString()}::timestamptz)`,
             ),
           ),
@@ -234,6 +256,53 @@ export class InstagramSendLaneRepository {
         turn_number: instagram_send_lanes.turn_number,
         next_run_at: instagram_send_lanes.next_run_at,
       });
+  }
+
+  /**
+   * Whether the account's quiet hours hold its private replies at `now` (feat-launch-ui-api-gaps
+   * 7-D7, 7-C6, D10): its `is_quiet_hours_enabled` is on and the organization's local hour —
+   * `now` in `tenancy.organizations.timezone`, read in the same statement as the day counts do — is
+   * from {@link INSTAGRAM_QUIET_HOURS_START_HOUR} (22) to before {@link INSTAGRAM_QUIET_HOURS_END_HOUR}
+   * (8); while quiet, `endsAt` is the next local 08:00. No settings row reads as off; an organization
+   * the scope cannot see reads as not quiet.
+   *
+   * @remarks
+   * Postgres does the time-zone arithmetic: the local wall clock's day plus 08:00, read back in the
+   * zone, so a daylight-saving night ends at the right instant. The instant is the turn's `now`, so
+   * one turn reads one clock (the clock watch holds the server within 2 s of Postgres, WC-23).
+   */
+  async readQuietHours({
+    organizationId,
+    channelAccountId,
+    now,
+  }: ChannelAccountKey & { now: Date }): Promise<InstagramQuietHoursReading> {
+    const localNow = sql`(${now.toISOString()}::timestamptz AT TIME ZONE ${organizations.timezone})`;
+    const localHour = sql`date_part('hour', ${localNow})`;
+    const startHour = sql.raw(String(INSTAGRAM_QUIET_HOURS_START_HOUR));
+    const endHour = sql.raw(String(INSTAGRAM_QUIET_HOURS_END_HOUR));
+    const rows = await this.db()
+      .select({
+        isEnabled: sql<boolean>`coalesce(${instagram_account_settings.is_quiet_hours_enabled}, false)`,
+        isWindow: sql<boolean>`(${localHour} >= ${startHour} OR ${localHour} < ${endHour})`,
+        endsAt: sql<string | Date>`((date_trunc('day', ${localNow})
+          + CASE WHEN ${localHour} < ${endHour} THEN interval '0 days' ELSE interval '1 day' END
+          + make_interval(hours => ${endHour})) AT TIME ZONE ${organizations.timezone})`,
+      })
+      .from(organizations)
+      .leftJoin(
+        instagram_account_settings,
+        and(
+          eq(instagram_account_settings.organization_id, organizations.id),
+          eq(instagram_account_settings.channel_account_id, channelAccountId),
+        ),
+      )
+      .where(eq(organizations.id, organizationId))
+      .limit(1);
+    const row = rows[0];
+    if (row === undefined || row.isEnabled !== true || row.isWindow !== true) {
+      return { isQuiet: false, endsAt: null };
+    }
+    return { isQuiet: true, endsAt: new Date(row.endsAt) };
   }
 
   /**

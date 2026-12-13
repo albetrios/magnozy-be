@@ -5,9 +5,13 @@ import { requireOrganizationPermission } from '@/shared/utils/auth/authorization
 import { APP_PERMISSIONS } from '@/domains/app/app.permissions.js';
 import type { BroadcastService } from './broadcast.service.js';
 import { createBroadcastController } from './broadcast.controller.js';
+import type { BroadcastRecipientService } from '@/domains/app/sub-domains/broadcast/broadcast-recipient/broadcast-recipient.service.js';
+import { createBroadcastRecipientController } from '@/domains/app/sub-domains/broadcast/broadcast-recipient/broadcast-recipient.controller.js';
+import { listBroadcastRecipientsQueryDto } from '@/domains/app/sub-domains/broadcast/broadcast-recipient/broadcast-recipient.dto.js';
 import {
   broadcastIdParamsDto,
   createBroadcastBodyDto,
+  duplicateBroadcastBodyDto,
   emptyBroadcastActionBodyDto,
   listBroadcastsQueryDto,
   sendBroadcastBodyDto,
@@ -20,26 +24,34 @@ const DRAFT_FIELDS_DESCRIPTION =
   'name (1–255 after trim; duplicates allowed); the audience — segment_id (a saved segment of the same account) or conditions (one-off, the segment condition tree: at most 2 levels, 20 conditions and 4,000 characters of JSON), never both, either may be empty in a draft; messages (0–3, in the automation message-list shape — text, image, cards, quick_replies, audio, file, post — each checked as an automation message, at most 64 KB; a message may hold versions — 1–3 bodies of its kind in place of its body, one drawn per person (version 1 always without the plan’s message_versions) — and a condition, always (the default) or no_reply: it goes only when she has not replied since the previous message, else it is skipped as replied and her next message goes; never no_reply on the first); start_automation_id (a live automation of the same account its button starts); skip_in_automation (a boolean, true when a new draft leaves it out: at a now or scheduled send, a person of the audience who is in an automation — holds an open run — when the audience is built is skipped, reason in_automation, and counted in matched and skipped; someone who starts a run after that still gets it; it has no effect on when_chat_opens, which always waits until her runs end; frozen once sent). A segment or automation that is not of this account, an automation of another account in the conditions, a skip_in_automation that is not a boolean, or a message’s own problem (each version’s own, count, versions_and_body, no_reply_first) answers 400.';
 
 /**
- * Returns the Fastify plugin that registers the broadcast routes (routes-final § 7.A, routes 70–76),
- * mounted under `/api/v1/app`: the list (70), a draft (71), one (72), edit (73), delete (74), send
- * (75) and cancel (76).
+ * Returns the Fastify plugin that registers the broadcast routes (routes-final § 7.A, routes 70–76;
+ * feat-launch-ui-api-gaps § 11.A, 11-R1, § 11.B, 11-R2), mounted under `/api/v1/app`: the list (70),
+ * a draft (71), one (72), edit (73), delete (74), send (75), cancel (76), the copy as a draft (11-R1,
+ * `POST /broadcasts/{broadcast_id}/duplicate`) and the recipient report (11-R2,
+ * `GET /broadcasts/{broadcast_id}/recipients`, handled by the `broadcast-recipient/` controller,
+ * 11-C1).
  *
  * @remarks
- * Gates (7.A.4, P20 — the automation codes): `automation:read` on 70, 72; `automation:create` on 71;
- * `automation:update` on 73, 75, 76; `automation:delete` on 74. The PRO `broadcasts` switch is the
- * service's (BC3). Route 75 declares `read_only`, so the one plan guard (`src/routes.ts`) runs on
- * it first; every write declares its `config.planGate` (change-plan-gates RG1).
- * 71 creates a row, 75 starts background work and 76 hands the broadcast to the end duty, so all
- * three need `X-Idempotency-Key` (`idempotencyRequired`, 7.7); 73 takes an optional
- * `expected_updated_at`. The writes carry the organization-scoped rate limit; the reads ride the
- * global limiter.
+ * Gates (7.A.4, P20 — the automation codes): `automation:read` on 70, 72 and the recipient report
+ * (11.B-D1); `automation:create` on 71
+ * and the copy (11-D1); `automation:update` on 73, 75, 76; `automation:delete` on 74. The PRO
+ * `broadcasts` switch is the service's (BC3). Route 75 declares `read_only`, so the one plan guard
+ * (`src/routes.ts`) runs on it first; every write declares its `config.planGate` (change-plan-gates
+ * RG1) — the copy the create's `feature:broadcasts` (a copy is a new broadcast, 11.A-D1).
+ * 71 and the copy create a row, 75 starts background work and 76 hands the broadcast to the end
+ * duty, so all four need `X-Idempotency-Key` (`idempotencyRequired`, 7.7, K4); 73 takes an
+ * optional `expected_updated_at`. The writes carry the organization-scoped rate limit; the reads
+ * ride the global limiter.
  */
 export function broadcastRoutes({
   broadcastService,
+  broadcastRecipientService,
 }: {
   broadcastService: BroadcastService;
+  broadcastRecipientService: BroadcastRecipientService;
 }): FastifyPluginAsync {
   const controller = createBroadcastController(broadcastService);
+  const recipientController = createBroadcastRecipientController(broadcastRecipientService);
 
   return async (app) => {
     const zodApplication = app.withTypeProvider<ZodTypeProvider>();
@@ -77,6 +89,27 @@ export function broadcastRoutes({
       },
       controller.createBroadcast,
     );
+    zodApplication.post<{ Params: { broadcast_id: string } }>(
+      '/broadcasts/:broadcast_id/duplicate',
+      {
+        onRequest: [app.authenticate],
+        preHandler: [requireOrganizationPermission(APP_PERMISSIONS.AUTOMATION_CREATE)],
+        config: {
+          idempotencyRequired: true,
+          ...ORGANIZATION_SCOPED_AUTHED_RATE_LIMIT.config,
+          planGate: { gates: ['feature:broadcasts'] },
+        },
+        schema: {
+          summary: 'Duplicate a broadcast',
+          description:
+            "Copies a broadcast of any status (draft, scheduled, sending, waiting for chats, done or cancelled) as a new draft on the same channel account: its messages (files by the same uploads), skip_in_automation and its audience — the saved segment while it is still there, else its conditions (a sent broadcast's copy of the audience); start_automation_id only while that automation is live, else none. The copy has mode now, no scheduled_at, ends_at or send times, all six numbers at 0 and the caller as its creator; nothing is sent until send, which checks everything again. An optional name (1–255 after trim) names it; without one (or with an empty body) it is named '<name> (copy)', the name cut so the whole fits 255. 400 on an empty or too long name or any other field. 404 broadcast_not_found when the broadcast is not this organization's or was deleted; 404 instagram_not_connected when its account is disconnected. A plan without broadcasts answers 403 plan_lacks_feature. Answers the new broadcast. Needs X-Idempotency-Key. Team organizations only. Requires AUTOMATION_CREATE permission.",
+          tags: ['Broadcasts'],
+          params: broadcastIdParamsDto,
+          body: duplicateBroadcastBodyDto,
+        },
+      },
+      controller.duplicateBroadcast,
+    );
     zodApplication.get<{ Params: { broadcast_id: string } }>(
       '/broadcasts/:broadcast_id',
       {
@@ -91,6 +124,22 @@ export function broadcastRoutes({
         },
       },
       controller.getBroadcast,
+    );
+    zodApplication.get<{ Params: { broadcast_id: string } }>(
+      '/broadcasts/:broadcast_id/recipients',
+      {
+        onRequest: [app.authenticate],
+        preHandler: [requireOrganizationPermission(APP_PERMISSIONS.AUTOMATION_READ)],
+        schema: {
+          summary: "List a broadcast's recipients",
+          description:
+            "Lists the people a broadcast went to, one row per recipient: id (brr_…), contact_id, username, full_name and profile_picture_url (all null once the contact was erased), status (waiting, sent, skipped or failed — a message Instagram took without confirming shows as sent), reason (only when skipped or failed, as stored), replied (she wrote back after it), tapped (she tapped one of its buttons or opened one of its tracked links — taps from before the report existed were not kept per person; earlier link clicks are), sent_at and conversation_id (her inbox conversation, null when she has none). Filter by one status: waiting, sent, skipped, failed, replied or tapped. Ordered waiting last, then newest sent_at first; page with after and limit (1–100, default 25). A draft or a broadcast never started answers an empty page. meta.recipients_kept_until is its start plus 90 days (null when not started): after it the rows are gone and the page is empty. 400 on an unknown status, a limit out of range or an after that is not this list's cursor. 404 broadcast_not_found when the broadcast is not this organization's or was deleted. Open on every plan. Team organizations only. Requires AUTOMATION_READ permission.",
+          tags: ['Broadcasts'],
+          params: broadcastIdParamsDto,
+          querystring: listBroadcastRecipientsQueryDto,
+        },
+      },
+      recipientController.listBroadcastRecipients,
     );
     zodApplication.patch<{ Params: { broadcast_id: string } }>(
       '/broadcasts/:broadcast_id',

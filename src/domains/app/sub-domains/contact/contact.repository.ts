@@ -2,7 +2,6 @@ import {
   and,
   asc,
   count,
-  desc,
   eq,
   getTableColumns,
   gt,
@@ -1393,12 +1392,15 @@ export class ContactRepository {
   }
 
   /**
-   * One account's tags with their live-contact counts, most first then A→Z (route 22, S7): each
-   * tag's folded count plus its pending deltas (fix-instagram-automation-test-run CT3) — a tag with
-   * only deltas is listed, a tag whose total is 0 or less is left out. One statement, so one
-   * snapshot: the fold moves a delta into its count in one transaction (`DELETE … RETURNING`), and
-   * this read sees each change exactly once, before or after the fold. With
-   * `BILLING_PERIOD_COUNTERS_ENABLED` off no delta is written and the answer is the counts alone.
+   * One account's tags with their live-contact counts, most first then A→Z (route 22, S7;
+   * feat-launch-ui-api-gaps 9-D4): every tag row of the account (`app.contact_tags`) — one no
+   * contact holds listed with 0, so an empty tag comes last — plus each name contacts hold that has
+   * no row yet (the tag service makes its row on read). A count is the folded count plus the
+   * pending deltas (fix-instagram-automation-test-run CT3); a name with no row whose total is 0 or
+   * less is left out, a row's count never reads below 0. One statement, so one snapshot: the fold
+   * moves a delta into its count in one transaction (`DELETE … RETURNING`), and this read sees each
+   * change exactly once, before or after the fold. With `BILLING_PERIOD_COUNTERS_ENABLED` off no
+   * delta is written and the counts are the folded ones alone.
    */
   async listTagCounts({
     organizationId,
@@ -1409,39 +1411,46 @@ export class ContactRepository {
     channelAccountId: number;
     limit: number;
   }): Promise<{ tag: string; contact_count: number }[]> {
-    const folded = this.db()
-      .select({ tag: contact_tag_counts.tag, contact_count: contact_tag_counts.contact_count })
-      .from(contact_tag_counts)
-      .where(
-        and(
-          eq(contact_tag_counts.organization_id, organizationId),
-          eq(contact_tag_counts.channel_account_id, channelAccountId),
-        ),
+    const result = await this.db().execute(sql`
+      WITH pending AS (
+        SELECT deltas.tag, sum(deltas.change)::integer AS change
+        FROM app.contact_tag_count_deltas AS deltas
+        WHERE deltas.organization_id = ${organizationId}
+          AND deltas.channel_account_id = ${channelAccountId}
+        GROUP BY deltas.tag
+      ),
+      folded AS (
+        SELECT counts.tag, counts.contact_count
+        FROM app.contact_tag_counts AS counts
+        WHERE counts.organization_id = ${organizationId}
+          AND counts.channel_account_id = ${channelAccountId}
+      ),
+      counted AS (
+        SELECT coalesce(folded.tag, pending.tag) AS tag,
+          (coalesce(folded.contact_count, 0) + coalesce(pending.change, 0))::integer AS contact_count
+        FROM folded
+        FULL JOIN pending ON pending.tag = folded.tag
+      ),
+      listed AS (
+        SELECT tags.name AS tag
+        FROM app.contact_tags AS tags
+        WHERE tags.organization_id = ${organizationId}
+          AND tags.channel_account_id = ${channelAccountId}
+        UNION
+        SELECT counted.tag FROM counted WHERE counted.contact_count > 0
       )
-      .as('folded');
-    const pending = this.db()
-      .select({
-        tag: contact_tag_count_deltas.tag,
-        change: sql<number>`sum(${contact_tag_count_deltas.change})::integer`.as('change'),
-      })
-      .from(contact_tag_count_deltas)
-      .where(
-        and(
-          eq(contact_tag_count_deltas.organization_id, organizationId),
-          eq(contact_tag_count_deltas.channel_account_id, channelAccountId),
-        ),
-      )
-      .groupBy(contact_tag_count_deltas.tag)
-      .as('pending');
-    const tag = sql<string>`coalesce(${folded.tag}, ${pending.tag})`;
-    const contactCount = sql<number>`(coalesce(${folded.contact_count}, 0) + coalesce(${pending.change}, 0))::integer`;
-    return this.db()
-      .select({ tag: tag.as('tag'), contact_count: contactCount.as('contact_count') })
-      .from(folded)
-      .fullJoin(pending, eq(folded.tag, pending.tag))
-      .where(sql`${contactCount} > 0`)
-      .orderBy(desc(contactCount), asc(tag))
-      .limit(limit);
+      SELECT listed.tag,
+        greatest(coalesce(counted.contact_count, 0), 0)::integer AS contact_count
+      FROM listed
+      LEFT JOIN counted ON counted.tag = listed.tag
+      ORDER BY contact_count DESC, listed.tag ASC
+      LIMIT ${limit}
+    `);
+    const rows = ((result as { rows?: unknown[] }).rows ?? result) as Array<{
+      tag: string;
+      contact_count: number;
+    }>;
+    return rows.map((row) => ({ tag: row.tag, contact_count: Number(row.contact_count) }));
   }
 
   /** One guarded update of a live contact, stamping `updated_at`; `null` when it is erased or absent. */

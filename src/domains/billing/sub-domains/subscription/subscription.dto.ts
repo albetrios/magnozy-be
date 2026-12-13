@@ -10,7 +10,7 @@ import { PAYMENT_METHOD_ID_PATTERN } from './subscription.constants.js';
  */
 const KEEP_CHANNEL_ACCOUNT_IDS_MAX = 10;
 
-/** Zod schema for the `:subscription_id` path param (get/update/change-plan/cancel/resume). */
+/** Zod schema for the `:subscription_id` path param (get/update/change-plan/cancel/resume/retry-payment). */
 export const subscriptionIdParamsDto = z
   .object({
     subscription_id: trimmedStringMinMax({ min: 1, max: 28 }),
@@ -29,8 +29,12 @@ export const paymentMethodIdParamsDto = z
   })
   .strict();
 
-/** Body of `POST /billing/payment-methods/:payment_method_id/default` (route 106): none — absent, `null` or `{}`. */
-export const emptyPaymentMethodBodyDto = z.object({}).strict().nullish();
+/**
+ * Body of the billing actions that take none — `POST /billing/payment-methods/:payment_method_id/default`
+ * (route 106) and `POST /billing/subscriptions/:subscription_id/retry-payment` (feat-launch-ui-api-gaps
+ * § 5.8): absent, `null` or `{}`; any field is a `400`.
+ */
+export const emptyBillingActionBodyDto = z.object({}).strict().nullish();
 
 /** The billing interval on the wire — lowercase (change-billing-and-team K3); stored upper-case. */
 const billingCycleDto = z.enum(['monthly', 'yearly']);

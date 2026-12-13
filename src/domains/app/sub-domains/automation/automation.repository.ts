@@ -46,6 +46,7 @@ import {
 import type { RecordDeleteReason } from '@/shared/constants/record-fields.constants.js';
 import { organizations } from '@/domains/tenancy/sub-domains/organization/organization.schema.js';
 import { channel_accounts } from '@/domains/app/sub-domains/channel-account/channel-account.schema.js';
+import { CHANNEL_ACCOUNT_STATUS } from '@/domains/app/sub-domains/channel-account/channel-account.constants.js';
 import {
   AUTOMATION_LAST_TRIGGERED_UPDATE_SECONDS,
   type AutomationStatus,
@@ -388,6 +389,46 @@ export class AutomationRepository {
         ),
       );
     return { channelAccountId, liveCount: row?.count ?? 0 };
+  }
+
+  /**
+   * The distinct trigger types of one account's live automations (feat-launch-ui-api-gaps 12-D5 —
+   * the suggestions): `live`, not deleted (a live one the system stopped still counts, 12-Q5), over
+   * `idx_automations_live_triggers`. `channelAccountId` is `null` when the account is not the
+   * organization's or is revoked (`404 channel_account_not_found`, 12-Q6).
+   */
+  async listLiveTriggerTypes({
+    organizationId,
+    channelAccountPublicId,
+  }: {
+    organizationId: number;
+    channelAccountPublicId: string;
+  }): Promise<{ channelAccountId: number | null; triggerTypes: string[] }> {
+    const accounts = await this.db()
+      .select({ id: channel_accounts.id })
+      .from(channel_accounts)
+      .where(
+        and(
+          eq(channel_accounts.organization_id, organizationId),
+          eq(channel_accounts.public_id, channelAccountPublicId),
+          ne(channel_accounts.connection_status, CHANNEL_ACCOUNT_STATUS.REVOKED),
+        ),
+      )
+      .limit(1);
+    const channelAccountId = accounts[0]?.id ?? null;
+    if (channelAccountId === null) return { channelAccountId, triggerTypes: [] };
+    const rows = await this.db()
+      .selectDistinct({ triggerType: automations.trigger_type })
+      .from(automations)
+      .where(
+        and(
+          eq(automations.organization_id, organizationId),
+          eq(automations.channel_account_id, channelAccountId),
+          eq(automations.status, 'live'),
+          LIVE_AUTOMATION,
+        ),
+      );
+    return { channelAccountId, triggerTypes: rows.map((row) => row.triggerType) };
   }
 
   /**

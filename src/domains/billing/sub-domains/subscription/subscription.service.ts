@@ -13,6 +13,7 @@ import { addMonths, type QuotaPeriod, resolveQuotaPeriod } from './subscription-
 import { INACTIVE_SUBSCRIPTION_STATUSES } from './subscription.repository.js';
 import {
   CARD_REQUIRED_SUBSCRIPTION_STATUSES,
+  PAYMENT_RETRY_SUBSCRIPTION_STATUSES,
   PLAN_ACCESS_STATE,
   STRIPE_SUBSCRIPTION_QUANTITY,
 } from './subscription.constants.js';
@@ -67,6 +68,7 @@ import type { SubscriptionRepository } from './subscription.repository.js';
 import type {
   BillingChannelAccountsPort,
   ChangePlanPreview,
+  PaymentRetryOutcome,
   PlanAccess,
   StripeSubscriptionOrderingState,
   SubscriptionCreateData,
@@ -158,6 +160,11 @@ function assertProviderPriceForStripeBackedPlanChange({
  * or none at Stripe in the workspace currency (routes-final § 3.9; reason
  * `plan_not_available_for_billing_cycle`).
  */
+/** The `409 no_open_invoice` of a payment retry with no invoice to pay (routes-final § 5, 5-D3). */
+function noOpenInvoiceError(): ConflictError {
+  return new ConflictError('errors:noOpenInvoice').withReason('no_open_invoice');
+}
+
 function planNotAvailableForBillingCycleError(): UnprocessableEntityError {
   return new UnprocessableEntityError('errors:planNotAvailableForBillingCycle').withReason(
     'plan_not_available_for_billing_cycle',
@@ -255,7 +262,7 @@ function subscriptionPublicStateChanged({
  *   worker-scoped handle.
  * - **Failure modes:** Throws {@link NotFoundError} when the organization,
  *   plan, or subscription cannot be loaded. The mutating operations (`create` /
- *   `changePlan` / `cancel` / `resume`) first reject a PERSONAL organization with
+ *   `changePlan` / `cancel` / `resume` / `retryPayment`) first reject a PERSONAL organization with
  *   422 via `assertTeamOrganization({ organization, capability: 'BILLING' })` — billing is a
  *   team-only action (a PERSONAL organization cannot manage billing). On `create`, throws
  *   {@link ConflictError} (`errors:subscriptionAlreadyExists`) when the
@@ -1916,6 +1923,68 @@ export class SubscriptionService {
     });
     if (!updated) throw new NotFoundError('Subscription');
     return updated;
+  }
+
+  /**
+   * Retries a past-due subscription's failed payment — the latest invoice charged again with the
+   * default card (feat-launch-ui-api-gaps routes-final § 5, B7, D21, 5-D1..5-D5).
+   *
+   * @remarks
+   * - **Algorithm:** inside the organization's context, reject a personal organization (422, before
+   *   the lookup, as resume does), find the subscription (404) and require `PAST_DUE` or `UNPAID`
+   *   (`PAYMENT_RETRY_SUBSCRIPTION_STATUSES`, else `409 subscription_not_past_due`); then, outside any
+   *   database context, the payment provider reads the Stripe subscription's latest invoice and pays
+   *   it, the client's `X-Idempotency-Key` forwarded as `invoice-pay:<organization>:<key>`.
+   * - **Failure modes:** no Stripe subscription, or no invoice to pay (none, draft or void) →
+   *   `409 no_open_invoice`; a record Stripe no longer has → `409 payment_provider_resource_missing`;
+   *   Stripe down → `503`. A refused card, no card on file and a 3-D Secure request are outcomes
+   *   (`failed`, `requires_action`), not errors.
+   * - **Side effects:** a Stripe charge. Nothing is written locally (sec-B4): Stripe's next
+   *   `customer.subscription.updated` moves the status through the webhook. The controller audits it.
+   * - **Notes:** returns the subscription row too, for the controller's audit event.
+   */
+  async retryPayment({
+    scope,
+    subscription_public_id,
+    idempotencyKey,
+  }: {
+    scope: OrganizationPrincipalDatabaseScope;
+    subscription_public_id: string;
+    idempotencyKey?: string | undefined;
+  }) {
+    const organization_public_id = scope.organizationPublicId;
+    const subscription = await withAppDatabaseContext({
+      scope,
+      callback: async () => {
+        const organization =
+          await this.organizationService.requireOrganizationByPublicId(organization_public_id);
+        // Personal organizations cannot manage billing — reject before the subscription
+        // lookup so a personal organization gets 422 (capability unavailable), not 404.
+        assertTeamOrganization({ organization, capability: 'BILLING' });
+        const row = await this.repository.findByPublicId(subscription_public_id, organization.id);
+        if (!row) throw new NotFoundError('Subscription');
+        if (!PAYMENT_RETRY_SUBSCRIPTION_STATUSES.has(row.status)) {
+          throw new ConflictError('errors:subscriptionNotPastDue').withReason(
+            'subscription_not_past_due',
+          );
+        }
+        return row;
+      },
+    });
+
+    if (!subscription.provider_subscription_id) throw noOpenInvoiceError();
+    // Stripe network calls — outside any database context.
+    const outcome: PaymentRetryOutcome | null =
+      await this.paymentProvider.retryLatestInvoicePayment({
+        providerSubscriptionId: subscription.provider_subscription_id,
+        idempotencyKey: buildStripeIdempotencyKey({
+          operation: 'invoice-pay',
+          organizationPublicId: organization_public_id,
+          clientKey: idempotencyKey,
+        }),
+      });
+    if (!outcome) throw noOpenInvoiceError();
+    return { subscription, outcome };
   }
 
   /**

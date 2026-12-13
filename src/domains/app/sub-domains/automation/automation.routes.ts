@@ -8,6 +8,7 @@ import type { AutomationTestService } from './automation-test.service.js';
 import { createAutomationController } from './automation.controller.js';
 import {
   automationIdParamsDto,
+  listAutomationSuggestionsQueryDto,
   createAutomationDto,
   deleteAutomationQueryDto,
   duplicateAutomationBodyDto,
@@ -36,14 +37,16 @@ const AUTOMATION_PRO_FEATURE_GATES = [
 /**
  * Returns the Fastify plugin that registers the automation routes (feat-instagram-dm-sending
  * routes-final § 4.A.7 — routes 27–35), mounted under `/api/v1/app`: list and save a draft
- * (`/automations`), read, save content and delete (`/automations/{automation_id}`), and the actions
+ * (`/automations`), the unused ways to start (`GET /automations/suggestions`, feat-launch-ui-api-gaps
+ * 12-R2 — a static path before the id routes), read, save content and delete
+ * (`/automations/{automation_id}`), and the actions
  * `go-live`, `pause`, `duplicate` and `keyword-test`, and its failed messages' summary and retry
  * (routes 36–37, over sub-domain 6's message service — M6, ROUTE row R19), and the draft keyword
  * test `POST /automations/keyword-test` (feat-automation-triggers AT11 — `automation:read`, no
  * idempotency, saves nothing).
  *
  * @remarks
- * Gates (4.A.4): `automation:read` on 27, 29, 35, 36; `automation:create` on 28, 34;
+ * Gates (4.A.4): `automation:read` on 27, 29, 35, 36 and the suggestions; `automation:create` on 28, 34;
  * `automation:update` on 30, 32, 33, 37; `automation:delete` on 31. Route 32 declares `read_only`
  * (AU4 (1), P10), so the one plan guard (`src/routes.ts`) runs on it first — create, edit, pause,
  * duplicate and delete stay open; every write declares its `config.planGate` (change-plan-gates
@@ -73,12 +76,28 @@ export function automationRoutes({
         schema: {
           summary: 'List automations',
           description:
-            "Lists one channel account's automations (channel_account_id required — an unknown one gives an empty page) — draft, live and paused — each with its status, way to start, automatic stop, all-time runs started and % tapped (taps and typed answers over runs), last trigger time and when it was last edited. Filter by status and trigger_type (each comma-separated) and q (the name, any case); sort by created_at (default, newest first), name (A to Z) or last_triggered_at (never-triggered last either way), order asc or desc. meta.totals carries the account's live count and all-time runs started. A deleted automation is never listed. Each row's steps return the message versions, conditions and hello wait as saved, and target_scope may read any_live or next_live. Team organizations only. Requires AUTOMATION_READ permission.",
+            "Lists one channel account's automations (channel_account_id required — an unknown one gives an empty page) — draft, live and paused — each with its status, way to start, automatic stop, all-time runs started and % tapped (taps and typed answers over runs), followers_count (runs whose follow check went from not following to following after the ask, counted from this release on) and messages_count (the DMs it sent — never public replies or follow checks; before this release, the last 365 days), last trigger time and when it was last edited. Filter by status and trigger_type (each comma-separated) and q (the name, any case); sort by created_at (default, newest first), name (A to Z) or last_triggered_at (never-triggered last either way), order asc or desc. meta.totals carries the account's live count and all-time runs started. A deleted automation is never listed. Each row's steps return the message versions, conditions and hello wait as saved, and target_scope may read any_live or next_live. Team organizations only. Requires AUTOMATION_READ permission.",
           tags: ['Automation'],
           querystring: listAutomationsQueryDto,
         },
       },
       controller.listAutomations,
+    );
+    // A static path, registered before `/automations/:automation_id` (feat-launch-ui-api-gaps 12-D5).
+    zodApplication.get(
+      '/automations/suggestions',
+      {
+        onRequest: [app.authenticate],
+        preHandler: [requireOrganizationPermission(APP_PERMISSIONS.AUTOMATION_READ)],
+        schema: {
+          summary: 'List automation suggestions',
+          description:
+            "Lists the ways to start that one channel account does not use yet (channel_account_id required): every trigger type with no live automation on the account — a draft or paused one does not count, a live one the system stopped does — in the order of the trigger types, each { trigger_type, reason: unused }. No pagination (at most 16). 400 on a missing or malformed channel_account_id; 404 channel_account_not_found when the account is not the organization's or is revoked. Reads the database only. Team organizations only (404 team_organization_required). Requires AUTOMATION_READ permission.",
+          tags: ['Automation'],
+          querystring: listAutomationSuggestionsQueryDto,
+        },
+      },
+      controller.listSuggestions,
     );
     zodApplication.post(
       '/automations',

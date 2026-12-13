@@ -45,6 +45,7 @@ src/
     │   │   │       └── worker/
     │   │   │       │   └── app-partition-upkeep.worker.unit.test.ts
     │   │   │   ├── app-contact-inbox.repository.db.unit.test.ts
+    │   │   │   ├── app-copy-name.util.unit.test.ts
     │   │   │   ├── app-partition-upkeep.db.unit.test.ts
     │   │   │   ├── app-partition-upkeep.processor.unit.test.ts
     │   │   │   ├── app-query-plans.db.unit.test.ts
@@ -211,25 +212,36 @@ src/
     │   │   │   │   │   └── broadcast.validator.unit.test.ts
     │   │   │   ├── broadcast-recipient/
     │   │   │   │   ├── __tests__/
+    │   │   │   │   │   ├── integration/
+    │   │   │   │   │   │   └── broadcast-recipient.integration.test.ts
     │   │   │   │   │   └── unit/
     │   │   │   │   │   │   ├── broadcast-audience.processor.db.unit.test.ts
     │   │   │   │   │   │   ├── broadcast-missing-automation.db.unit.test.ts
+    │   │   │   │   │   │   ├── broadcast-recipient-report-cursor.util.unit.test.ts
+    │   │   │   │   │   │   ├── broadcast-recipient-report.db.unit.test.ts
     │   │   │   │   │   │   ├── broadcast-recipient-split.db.unit.test.ts
     │   │   │   │   │   │   ├── broadcast-recipient-versions.db.unit.test.ts
     │   │   │   │   │   │   ├── broadcast-recipient.repository.db.unit.test.ts
+    │   │   │   │   │   │   ├── broadcast-recipient.serializer.unit.test.ts
     │   │   │   │   │   │   ├── broadcast-recipient.service.db.unit.test.ts
-    │   │   │   │   │   │   └── broadcast-recipient.service.unit.test.ts
+    │   │   │   │   │   │   ├── broadcast-recipient.service.unit.test.ts
+    │   │   │   │   │   │   └── broadcast-recipient.validator.unit.test.ts
     │   │   │   │   ├── queues/
     │   │   │   │   │   └── broadcast-audience.job.schema.ts
     │   │   │   │   ├── workers/
     │   │   │   │   │   └── broadcast-audience.processor.ts
     │   │   │   │   ├── broadcast-recipient-button-payload.util.ts
+    │   │   │   │   ├── broadcast-recipient-report-cursor.util.ts
     │   │   │   │   ├── broadcast-recipient.constants.ts
+    │   │   │   │   ├── broadcast-recipient.controller.ts
+    │   │   │   │   ├── broadcast-recipient.dto.ts
     │   │   │   │   ├── broadcast-recipient.overview.md
     │   │   │   │   ├── broadcast-recipient.repository.ts
     │   │   │   │   ├── broadcast-recipient.schema.ts
+    │   │   │   │   ├── broadcast-recipient.serializer.ts
     │   │   │   │   ├── broadcast-recipient.service.ts
-    │   │   │   │   └── broadcast-recipient.types.ts
+    │   │   │   │   ├── broadcast-recipient.types.ts
+    │   │   │   │   └── broadcast-recipient.validator.ts
     │   │   │   ├── broadcast-segment/
     │   │   │   │   ├── __tests__/
     │   │   │   │   │   ├── integration/
@@ -486,6 +498,7 @@ src/
     │   │   │   │   │   ├── integration/
     │   │   │   │   │   │   └── contact-tag.integration.test.ts
     │   │   │   │   │   └── unit/
+    │   │   │   │   │   │   ├── contact-tag-name-case-migration.db.unit.test.ts
     │   │   │   │   │   │   ├── contact-tag.repository.db.unit.test.ts
     │   │   │   │   │   │   ├── contact-tag.service.unit.test.ts
     │   │   │   │   │   │   └── contact-tag.validator.unit.test.ts
@@ -827,6 +840,7 @@ src/
     │   │   │   │   │   ├── integration/
     │   │   │   │   │   │   └── instagram-conversation-message.integration.test.ts
     │   │   │   │   │   └── unit/
+    │   │   │   │   │   │   ├── instagram-conversation-message-automation-count.db.unit.test.ts
     │   │   │   │   │   │   ├── instagram-conversation-message-change.db.unit.test.ts
     │   │   │   │   │   │   ├── instagram-conversation-message-file-copy.db.unit.test.ts
     │   │   │   │   │   │   ├── instagram-conversation-message-sent-content.db.unit.test.ts
@@ -933,6 +947,7 @@ src/
     │   │   │   │   │   ├── instagram-send-fence.db.unit.test.ts
     │   │   │   │   │   ├── instagram-send-lane.held-wake.db.unit.test.ts
     │   │   │   │   │   ├── instagram-send-lane.idle-wake.db.unit.test.ts
+    │   │   │   │   │   ├── instagram-send-lane.quiet-hours.db.unit.test.ts
     │   │   │   │   │   ├── instagram-send-lane.service.db.unit.test.ts
     │   │   │   │   │   ├── instagram-send-lane.util.unit.test.ts
     │   │   │   │   │   ├── instagram-send-pace.util.unit.test.ts
@@ -1223,6 +1238,7 @@ src/
     │   │   ├── app-table-clean-up.constants.ts
     │   │   └── app-table-clean-up.processor.ts
     │   ├── app-contact-inbox.repository.ts
+    │   ├── app-copy-name.util.ts
     │   ├── app-organization-active.repository.ts
     │   ├── app.channel-ports.ts
     │   ├── app.container.ts
@@ -1430,6 +1446,7 @@ src/
     │   │   ├── auth-mfa/
     │   │   │   ├── __tests__/
     │   │   │   │   ├── integration/
+    │   │   │   │   │   ├── auth-mfa-challenge.integration.test.ts
     │   │   │   │   │   └── auth-mfa.integration.test.ts
     │   │   │   │   └── unit/
     │   │   │   │   │   ├── auth-mfa-method.cascade.db.unit.test.ts
@@ -1709,6 +1726,7 @@ src/
     │   │   │       │   ├── subscription-payment-method.integration.test.ts
     │   │   │       │   ├── subscription-plan-state-check.integration.test.ts
     │   │   │       │   ├── subscription-refusals.integration.test.ts
+    │   │   │       │   ├── subscription-retry-payment.integration.test.ts
     │   │   │       │   ├── subscription-trial-move-down.integration.test.ts
     │   │   │       │   └── subscription.integration.test.ts
     │   │   │       └── unit/
@@ -1716,7 +1734,9 @@ src/
     │   │   │       │   ├── payment-provider.port.unit.test.ts
     │   │   │       │   ├── stripe-payment-provider.email.unit.test.ts
     │   │   │       │   ├── stripe-payment-provider.replay.unit.test.ts
+    │   │   │       │   ├── stripe-payment-provider.retry-payment.unit.test.ts
     │   │   │       │   ├── subscription-entitlement.util.unit.test.ts
+    │   │   │       │   ├── subscription-payment-retry.util.unit.test.ts
     │   │   │       │   ├── subscription-period.util.unit.test.ts
     │   │   │       │   ├── subscription-plan-change.util.unit.test.ts
     │   │   │       │   ├── subscription-plan-state.util.unit.test.ts
@@ -1729,6 +1749,7 @@ src/
     │   │   │       │   ├── subscription.repository.db.unit.test.ts
     │   │   │       │   ├── subscription.repository.stripe-sync.unit.test.ts
     │   │   │       │   ├── subscription.repository.unit.test.ts
+    │   │   │       │   ├── subscription.serializer.payment-retry.unit.test.ts
     │   │   │       │   ├── subscription.serializer.shape.unit.test.ts
     │   │   │       │   ├── subscription.serializer.unit.test.ts
     │   │   │       │   ├── subscription.service.account-reads.unit.test.ts
@@ -1755,6 +1776,7 @@ src/
     │   │   │   ├── payment-provider.port.ts
     │   │   │   ├── stripe-payment-provider.ts
     │   │   │   ├── subscription-entitlement.util.ts
+    │   │   │   ├── subscription-payment-retry.util.ts
     │   │   │   ├── subscription-period.util.ts
     │   │   │   ├── subscription-plan-change.util.ts
     │   │   │   ├── subscription-plan-state-audit.util.ts
@@ -2391,6 +2413,7 @@ src/
     │   │   │   │   │   └── user-tombstone-retention.worker.unit.test.ts
     │   │   │   ├── tombstone-repository-reads.unit.test.ts
     │   │   │   ├── user-dto-rules.property.unit.test.ts
+    │   │   │   ├── user-goal-values-migration.db.unit.test.ts
     │   │   │   ├── user-offboarding-reconcile.processor.unit.test.ts
     │   │   │   ├── user-offboarding-reconcile.worker.unit.test.ts
     │   │   │   ├── user-routes-rate-limit.policy.unit.test.ts
@@ -3244,6 +3267,9 @@ src/
     │   │   │   ├── customer.retrieve.default-pm.response.json
     │   │   │   ├── customer.update.default-pm.response.json
     │   │   │   ├── invoice.create-preview.response.json
+    │   │   │   ├── invoice.pay.card-declined.error.json
+    │   │   │   ├── invoice.pay.requires-action.error.json
+    │   │   │   ├── invoice.pay.response.json
     │   │   │   ├── invoices.list.response.json
     │   │   │   ├── payment-method.detach.response.json
     │   │   │   ├── payment-method.retrieve.response.json
@@ -3253,6 +3279,7 @@ src/
     │   │   │   ├── subscription.create.request.fields.json
     │   │   │   ├── subscription.create.response.json
     │   │   │   ├── subscription.retrieve.confirmation-secret.response.json
+    │   │   │   ├── subscription.retrieve.latest-invoice.response.json
     │   │   │   ├── subscription.retrieve.response.json
     │   │   │   ├── subscription.update.cancel-at-period-end.response.json
     │   │   │   ├── subscription.update.request.fields.json
@@ -3280,6 +3307,7 @@ src/
     │   ├── s3-object-storage-adapter.contract.test.ts
     │   ├── s3-object-storage-adapter.live.contract.test.ts
     │   ├── stripe-billing-account.contract.test.ts
+    │   ├── stripe-invoice-retry.contract.test.ts
     │   ├── stripe-webhook.contract.test.ts
     │   ├── stripe.contract.test.ts
     │   ├── stripe.live.contract.test.ts
@@ -3832,7 +3860,8 @@ src/
     │   │   ├── outbound/
     │   │   │   └── outbound-redaction.unit.test.ts
     │   │   ├── payment/
-    │   │   │   └── stripe-circuit-failure.unit.test.ts
+    │   │   │   ├── stripe-circuit-failure.unit.test.ts
+    │   │   │   └── stripe-payment-refusal.unit.test.ts
     │   │   ├── queue/
     │   │   │   ├── bullmq-connection-tls.unit.test.ts
     │   │   │   ├── bullmq-producer-connection.unit.test.ts

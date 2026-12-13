@@ -75,6 +75,8 @@ describe('serializeInstagramAccountSettings', () => {
         is_comment_reply_trigger_enabled: false,
         extra_delay_seconds_min: 2,
         extra_delay_seconds_max: 5,
+        is_hand_over_enabled: false,
+        is_quiet_hours_enabled: true,
         updated_at: new Date('2026-11-21T09:00:00.000Z'),
       }),
       channel_account: { is_automation_enabled: false, connected_at: OLD_ACCOUNT_CONNECTED_AT },
@@ -105,8 +107,24 @@ describe('serializeInstagramAccountSettings', () => {
       is_mark_seen_on_open_enabled: false,
       extra_delay_seconds_min: 2,
       extra_delay_seconds_max: 5,
+      is_hand_over_enabled: false,
+      is_quiet_hours_enabled: true,
       updated_by_user_id: 'usr_m7n2p5q8w1r4x9k3a1b2c',
       updated_at: '2026-11-21T09:00:00.000Z',
     });
+  });
+});
+
+describe('serializeInstagramAccountSettings — hand-over and quiet hours (feat-launch-ui-api-gaps 7-D1)', () => {
+  it('returns the two switches at their column defaults: hand-over on, quiet hours off', () => {
+    const output = serializeInstagramAccountSettings({
+      settings: buildInstagramAccountSettingsRow(),
+      channel_account: { is_automation_enabled: true, connected_at: OLD_ACCOUNT_CONNECTED_AT },
+      updated_by_user_public_id: null,
+      now: NOW,
+    });
+
+    expect(output.is_hand_over_enabled).toBe(true);
+    expect(output.is_quiet_hours_enabled).toBe(false);
   });
 });

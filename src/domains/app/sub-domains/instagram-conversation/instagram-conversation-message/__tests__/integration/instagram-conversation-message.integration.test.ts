@@ -26,6 +26,7 @@ import {
 import { connectInstagramAccountsThroughRoutes } from '@/domains/app/sub-domains/channel-connection/__tests__/factories/channel-connection.factory.js';
 import { insertContact } from '@/domains/app/sub-domains/contact/__tests__/factories/contact.factory.js';
 import { insertAutomation } from '@/domains/app/sub-domains/automation/__tests__/factories/automation.factory.js';
+import { insertAutomationRun } from '@/domains/app/sub-domains/automation/automation-run/__tests__/factories/automation-run.factory.js';
 import {
   type InstagramConversationFixtureRow,
   insertInstagramConversation,
@@ -333,6 +334,75 @@ describe('Instagram conversation message routes (thread, reply, reaction, typing
         .filter((part): part is string => typeof part === 'string' && part.length > 0)
         .join(' '),
     );
+  });
+
+  describe('hand-over (feat-launch-ui-api-gaps D9, 7-D2, 7-D3, A-8)', () => {
+    /** Her open automation run on the conversation's account. */
+    async function openRun() {
+      const automation = await insertAutomation({
+        organizationId: team.organization.id,
+        channelAccountId: conversation.channel_account_id,
+        status: 'live',
+      });
+      return insertAutomationRun({
+        organizationId: team.organization.id,
+        automationId: automation.id,
+        contactId: conversation.contact_id,
+      });
+    }
+
+    async function runOf(runId: number) {
+      const [row] = await operatorQuery<
+        Array<{ status: string; cancel_reason: string | null }>
+      >`SELECT status, cancel_reason FROM app.automation_runs WHERE id = ${runId}`;
+      return row;
+    }
+
+    async function setHandOver(isEnabled: boolean): Promise<void> {
+      await operatorQuery`
+        INSERT INTO app.instagram_account_settings (organization_id, channel_account_id,
+          is_hand_over_enabled)
+        VALUES (${team.organization.id}, ${conversation.channel_account_id}, ${isEnabled})
+        ON CONFLICT (organization_id, channel_account_id)
+        DO UPDATE SET is_hand_over_enabled = EXCLUDED.is_hand_over_enabled`;
+    }
+
+    async function reply(): Promise<InjectHttpResult> {
+      metaSend().reply(200, { message_id: 'mid.team.hand', recipient_id: contactInstagramUserId });
+      return request({
+        method: 'POST',
+        url: conversationPath(conversation.public_id, 'messages'),
+        payload: { text: 'I will take it from here.' },
+        idempotencyKey: randomUUID(),
+      });
+    }
+
+    it('on (the default): the reply takes the conversation and stops her open automation run `hand_over`', async () => {
+      const run = await openRun();
+
+      const response = await reply();
+
+      expect(response.statusCode, response.body).toBe(200);
+      expect(await runOf(run.id)).toEqual({ status: 'cancelled', cancel_reason: 'hand_over' });
+      expect(await readInstagramConversationRow(conversation.id)).toMatchObject({
+        state: 'waiting_on_contact',
+        taken_by: 'team_member',
+      });
+    });
+
+    it('off: the reply leaves the conversation free and her automation running', async () => {
+      await setHandOver(false);
+      const run = await openRun();
+
+      const response = await reply();
+
+      expect(response.statusCode, response.body).toBe(200);
+      expect(await runOf(run.id)).toEqual({ status: 'waiting', cancel_reason: null });
+      expect(await readInstagramConversationRow(conversation.id)).toMatchObject({
+        state: 'waiting_on_contact',
+        taken_by: null,
+      });
+    });
   });
 
   it('answers 409 instagram_conversation_window_closed with window_ends_at and saves nothing (165)', async () => {

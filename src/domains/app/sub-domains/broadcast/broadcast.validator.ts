@@ -8,6 +8,7 @@ import {
 import {
   type BroadcastMessages,
   createBroadcastBodyDto,
+  duplicateBroadcastBodyDto,
   emptyBroadcastActionBodyDto,
   listBroadcastsQueryDto,
   sendBroadcastBodyDto,
@@ -15,6 +16,7 @@ import {
 } from './broadcast.dto.js';
 import type {
   BroadcastCreateInput,
+  BroadcastDuplicateInput,
   BroadcastListQuery,
   BroadcastSendInput,
   BroadcastUpdateInput,
@@ -125,6 +127,20 @@ export function validateSendBroadcastBody(data: unknown): BroadcastSendInput {
     return { mode: 'when_chat_opens', openWaitDays: parsed.open_wait_days as number };
   }
   return { mode: 'now' };
+}
+
+/**
+ * Parses the copy's body (feat-launch-ui-api-gaps 11-R1, 11.A.8) with the strict
+ * {@link duplicateBroadcastBodyDto}: the optional `name`, trimmed — `{}` when it is left out (the
+ * service names the copy "<name> (copy)").
+ *
+ * @remarks
+ * Failure modes: `ValidationError` (`400`, `errors[].field` `name`) on a name empty or over 255
+ * after trim, or on any other field. An absent body is an empty one.
+ */
+export function validateDuplicateBroadcastBody(data: unknown): BroadcastDuplicateInput {
+  const parsed = parseWithSchema({ schema: duplicateBroadcastBodyDto, data: data ?? {} });
+  return parsed?.name === undefined ? {} : { name: parsed.name };
 }
 
 /**

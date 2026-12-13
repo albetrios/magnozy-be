@@ -622,5 +622,118 @@ describe('trusted devices and the 2FA sign-in step (routes 126, 144, 145)', () =
       expect(refused.statusCode, refused.body).toBe(400);
       expect(refused.body).toContain('trusted_device_id');
     });
+
+    /**
+     * Revoke all (feat-launch-ui-api-gaps § 3, B13, D24; acceptance A-12): every live device of the
+     * person ends, this browser's included, behind the same strong re-sign-in as revoking one.
+     */
+    describe('DELETE /auth/me/trusted-devices (revoke all)', () => {
+      function revokeAllDevices(options: { token: string; trustedDeviceToken?: string }) {
+        return injectAuthenticated(app, {
+          method: 'DELETE',
+          url: testApiPath('/auth/me/trusted-devices'),
+          token: options.token,
+          ...(options.trustedDeviceToken
+            ? { headers: { cookie: `${COOKIE}=${options.trustedDeviceToken}` } }
+            : {}),
+        });
+      }
+
+      it("A-12: ends every device, this browser's included, clears its cookie and audits one row", async () => {
+        const { user, token, sessionPublicId, secret } = await personWithTwoFactor();
+        const here = await signInAndTrust({ email: user.email, secret });
+        await trustedDeviceService.trustDevice({ owner: user, userAgent: 'laptop' });
+        await trustedDeviceService.trustDevice({ owner: user, userAgent: 'phone' });
+        const stranger = await createTestUser({ isEmailVerified: true });
+        const strangersDevice = await trustedDeviceService.trustDevice({
+          owner: stranger,
+          userAgent: 'not mine',
+        });
+        const liveBefore = (await liveTrustedDevices(user.id)).map((row) => row.public_id);
+        expect(liveBefore).toHaveLength(3);
+        await seedRecentStepUpForTestUser(user.public_id, sessionPublicId, 'mfa');
+
+        const revoked = await revokeAllDevices({ token, trustedDeviceToken: here.token });
+
+        expect(revoked.statusCode, revoked.body).toBe(204);
+        expect(revoked.body).toBe('');
+        const cleared = setCookie(revoked.headers, COOKIE);
+        expect(cleared).toMatch(/Max-Age=0|Expires=Thu, 01 Jan 1970/);
+        expect(cleared).toMatch(/Path=\/api\/v1\/auth/);
+        expect(await liveTrustedDevices(user.id)).toHaveLength(0);
+
+        const listed = await listDevices(token, here.token);
+        expect(listed.statusCode, listed.body).toBe(200);
+        expect((listed.json() as { data: unknown[] }).data).toEqual([]);
+
+        const audits = await revokeAudits();
+        expect(audits).toHaveLength(1);
+        const metadata = audits[0]?.metadata as { trusted_device_ids: string[]; reason: string };
+        expect(metadata.reason).toBe('revoked_all_by_user');
+        expect([...metadata.trusted_device_ids].sort()).toEqual([...liveBefore].sort());
+
+        // Another person's device is untouched.
+        expect((await liveTrustedDevices(stranger.id)).map((row) => row.public_id)).toEqual([
+          strangersDevice.public_id,
+        ]);
+
+        // 3-D4: this browser's next sign-in asks for the 2FA code; this session stays signed in.
+        const asked = await signIn(user.email, here.token);
+        expect(asked.statusCode, asked.body).toBe(200);
+        expect((asked.json() as { data: { mfa_required?: boolean } }).data.mfa_required).toBe(true);
+        expect((await listDevices(token)).statusCode).toBe(200);
+      });
+
+      it('A-12: without a re-sign-in, and with a weak one, it is a 403 and nothing ends', async () => {
+        const { user, token, sessionPublicId } = await signedInPerson({ factor: null });
+        const first = await trustedDeviceService.trustDevice({ owner: user, userAgent: 'one' });
+        const second = await trustedDeviceService.trustDevice({ owner: user, userAgent: 'two' });
+
+        const none = await revokeAllDevices({ token, trustedDeviceToken: first.token });
+        expect(none.statusCode, none.body).toBe(403);
+        expect(setCookie(none.headers, COOKIE)).toBeUndefined();
+
+        await seedRecentStepUpForTestUser(user.public_id, sessionPublicId, 'provisional_mfa');
+        const weak = await revokeAllDevices({ token });
+        expect(weak.statusCode, weak.body).toBe(403);
+
+        expect((await liveTrustedDevices(user.id)).map((row) => row.public_id).sort()).toEqual(
+          [first.public_id, second.public_id].sort(),
+        );
+        expect(await revokeAudits()).toHaveLength(0);
+      });
+
+      it('3-A2: nothing live answers 204 with no audit row, so a repeat is safe', async () => {
+        const { user, token } = await signedInPerson();
+
+        const empty = await revokeAllDevices({ token });
+        expect(empty.statusCode, empty.body).toBe(204);
+        // No cookie sent: no Set-Cookie clears one.
+        expect(setCookie(empty.headers, COOKIE)).toBeUndefined();
+        expect(await revokeAudits()).toHaveLength(0);
+
+        const device = await trustedDeviceService.trustDevice({ owner: user, userAgent: 'x' });
+        expect((await revokeAllDevices({ token })).statusCode).toBe(204);
+        expect(await revokeAudits()).toHaveLength(1);
+
+        const repeat = await revokeAllDevices({ token });
+        expect(repeat.statusCode, repeat.body).toBe(204);
+        expect(await revokeAudits()).toHaveLength(1);
+        expect(await liveTrustedDevices(user.id)).toHaveLength(0);
+        const [row] = await getOperatorDatabase()
+          .select({ revoked_at: trusted_devices.revoked_at })
+          .from(trusted_devices)
+          .where(eq(trusted_devices.public_id, device.public_id));
+        expect(row?.revoked_at).toBeInstanceOf(Date);
+      });
+
+      it('no access token is a 401', async () => {
+        const anonymous = await injectUnauthenticated(app, {
+          method: 'DELETE',
+          url: testApiPath('/auth/me/trusted-devices'),
+        });
+        expect(anonymous.statusCode).toBe(401);
+      });
+    });
   });
 });

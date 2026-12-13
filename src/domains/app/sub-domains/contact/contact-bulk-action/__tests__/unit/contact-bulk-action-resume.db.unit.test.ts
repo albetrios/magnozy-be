@@ -33,6 +33,7 @@ import {
 import { runContactBulkActionPiece } from '@/domains/app/sub-domains/contact/workers/contact-bulk-action.processor.js';
 import { runContactBulkActionResumeDuty } from '@/domains/app/sub-domains/contact/workers/contact-bulk-action-resume.processor.js';
 import {
+  endContactBulkDeletionGrace,
   insertContact,
   insertInstagramAccount,
   readContactRow,
@@ -195,6 +196,10 @@ describe('contact bulk action row and resume (database, AC-8)', () => {
       runInDatabaseSlot: slot,
       enqueuePiece: async ({ taskInput: added }) => {
         next = contactBulkActionTaskInputSchema.parse(JSON.parse(JSON.stringify(added)));
+      },
+      // These deletes run past their grace window (endContactBulkDeletionGrace): none goes back.
+      returnTicket: async (delayMilliseconds) => {
+        throw new Error(`unexpected return of the ticket for ${delayMilliseconds} ms`);
       },
     });
     return next;
@@ -375,6 +380,7 @@ describe('contact bulk action row and resume (database, AC-8)', () => {
         filter: leadFilter(),
       },
     });
+    await endContactBulkDeletionGrace(organization.id);
     expect(queued).toHaveLength(1);
     const first = firstPieceOf(queued[0]!);
     const [started] = await readActions();
@@ -420,9 +426,12 @@ describe('contact bulk action row and resume (database, AC-8)', () => {
     }
   });
 
-  /** Starts a bulk delete of every lead (the route's filter), answering the route's answer. */
-  function startLeadDeletion() {
-    return service.startBulkAction({
+  /**
+   * Starts a bulk delete of every lead (the route's filter), answering the route's answer; then ends
+   * its 10-second grace window unless `isInGraceWindow` (feat-launch-ui-api-gaps 10-D2).
+   */
+  async function startLeadDeletion({ isInGraceWindow = false } = {}) {
+    const result = await service.startBulkAction({
       caller: caller(),
       input: {
         channelAccountPublicId: account.public_id,
@@ -432,6 +441,8 @@ describe('contact bulk action row and resume (database, AC-8)', () => {
         filter: leadFilter(),
       },
     });
+    if (!isInGraceWindow) await endContactBulkDeletionGrace(organization.id);
+    return result;
   }
 
   it('a delete piece that fails mid-way rolls back with its cursor; the resumed chain and a stale retry erase each snapshot contact exactly once (AU-D34)', async () => {
@@ -482,7 +493,13 @@ describe('contact bulk action row and resume (database, AC-8)', () => {
 
     const result = await startLeadDeletion();
 
-    expect(result).toEqual({ action: 'delete', matched_count: 3, is_queued: true });
+    expect(result).toEqual({
+      action: 'delete',
+      matched_count: 3,
+      is_queued: true,
+      id: expect.stringMatching(/^cbac_[a-z0-9]{21}$/),
+      restore_until: expect.any(String),
+    });
     const [started] = await readActions();
     expect(started).toMatchObject({
       action: 'delete',
@@ -560,6 +577,37 @@ describe('contact bulk action row and resume (database, AC-8)', () => {
     // A failed row is never listed again.
     await runContactBulkActionResumeDuty({ context: context(), queue, runInDatabaseSlot: slot });
     expect(resumed).toEqual([]);
+  });
+
+  it('never lists a delete restored in its grace window: it stays cancelled past the start deadline, and its first piece erases nobody (feat-launch-ui-api-gaps 10-D5)', async () => {
+    const contacts = await leads(2);
+    const started = await startLeadDeletion({ isInGraceWindow: true });
+    const restored = await service.restoreBulkDeletion({
+      caller: caller(),
+      contactBulkDeletionPublicId: started.id!,
+    });
+    expect(restored.output).toMatchObject({
+      id: started.id,
+      status: 'cancelled',
+      matched_count: 2,
+    });
+    await backdateStart(CONTACT_BULK_DELETE_START_DEADLINE_SECONDS + 60);
+
+    const outcome = await runContactBulkActionResumeDuty({
+      context: context(),
+      queue,
+      runInDatabaseSlot: slot,
+    });
+
+    expect(outcome).toEqual({ done: 0, backlog: 0 });
+    expect(resumed).toEqual([]);
+    const [row] = await readActions();
+    expect(row).toMatchObject({ status: 'cancelled', cursor: null, done_count: 0 });
+    expect(await runPiece(firstPieceOf(queued[0]!))).toBeNull();
+    expect(erasedContactIds).toEqual([]);
+    for (const contact of contacts) {
+      expect(await readContactRow(contact.id)).toMatchObject({ deleted_at: null });
+    }
   });
 
   it.each([

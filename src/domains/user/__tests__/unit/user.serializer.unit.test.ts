@@ -13,7 +13,7 @@ const sampleRow = {
   presence: 'online',
   status: 'ACTIVE',
   instagram_handle: 'jane.doe',
-  goal: 'drive_sales',
+  goal: 'sell',
   onboarding_completed_at: new Date('2026-01-15T10:05:00.000Z'),
   created_at: new Date('2026-01-15T10:00:00.000Z'),
   updated_at: new Date('2026-01-16T10:00:00.000Z'),
@@ -30,7 +30,7 @@ describe('UserSerializer', () => {
       last_name: 'Doe',
       job_title: 'Engineer',
       instagram_handle: 'jane.doe',
-      goal: 'drive_sales',
+      goal: 'sell',
       avatar_url: null,
       presence: 'online',
       status: 'ACTIVE',
@@ -39,6 +39,13 @@ describe('UserSerializer', () => {
       updated_at: '2026-01-16T10:00:00.000Z',
     });
   });
+
+  it.each(['comments', 'email', 'sell', 'support', null])(
+    'passes the goal %s through as stored (feat-launch-ui-api-gaps B3)',
+    (goal) => {
+      expect(UserSerializer.one({ ...sampleRow, goal }).goal).toBe(goal);
+    },
+  );
 
   it('projects a null onboarding timestamp to onboarding_completed=false', () => {
     expect(UserSerializer.one({ ...sampleRow, onboarding_completed_at: null })).toMatchObject({

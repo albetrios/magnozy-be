@@ -15,9 +15,11 @@ in, and her activity times (`app.contacts` with its 1:1 `app.contact_activities`
 both through this sub-domain's service; the team lists one account's contacts (route 18,
 `GET /api/v1/app/contacts?channel_account_id=`), opens one (19), writes a note, tags and pauses her
 (20, `PATCH /contacts/{contact_id}`), runs one tag or pause on many (21,
-`POST /contacts/bulk-actions`), reads the account's tags with counts (22, `GET /contact-tags`),
+`POST /contacts/bulk-actions`), reads the account's tags with counts — every tag, one no contact holds too
+(22, `GET /contact-tags`, feat-launch-ui-api-gaps 9-D4),
 erases one at the person's request (23) or many (`POST /contacts/bulk-deletions`, feat-audience
-RC-6), shows "what happened" — our messages of about 30 days and
+RC-6 — undone inside its 10-second grace window by `POST /contacts/bulk-deletions/{contact_bulk_deletion_id}/restore`,
+feat-launch-ui-api-gaps § 10), shows "what happened" — our messages of about 30 days and
 her runs' history, merged newest first (24, `GET /contacts/{contact_id}/activity`) — and counts and
 retries her failed messages (25–26, `…/failed-messages/summary` · `/retry`), over her channel's
 sending port (`ChannelSendingPorts`, 6.B) and the run engine's reader (`ContactRunEventReader`),
@@ -83,8 +85,11 @@ in pages through `ContactService.readExportPage` (`ContactRepository.listExportP
 - `contact-tag-event/` — nested: `app.contact_tag_events`, one row per tag change written in its
   commit, handed to intake after it; no routes
 - [`contact-tag/`](contact-tag/contact-tag.overview.md) — nested: `app.contact_tags`, the tag screen's rows and
-  routes 3–5 (rename / recolour, merge, delete) of feat-notifications-links-tags-and-inbox § 2; its jobs are this
-  folder's bulk action (`rename_tag`, `remove_tag`)
+  routes 3–5 (rename / recolour, merge, delete) of feat-notifications-links-tags-and-inbox § 2 and the create
+  (`POST /contact-tags`, feat-launch-ui-api-gaps § 9); its jobs are this folder's bulk action (`rename_tag`,
+  `remove_tag`). Through `ContactServicePorts.tagCatalog` it also gives this folder's three tag adds (route 20's
+  `add_tags`, route 21's `add_tag`, the run's `addContactTags`) the account's spelling of a name in any case
+  ("vip" → "VIP", 9-D5)
 - `contact-property/` — nested: `app.contact_properties` and `app.contact_property_values`, routes RC-1 … RC-5
   (feat-audience § 1.B, R7); the contact service reads and writes her values through
   `ContactServicePorts.propertyValues` (`ContactPropertyValuesPort`, the property service — CT15, CT16), and the
@@ -100,7 +105,8 @@ in pages through `ContactService.readExportPage` (`ContactRepository.listExportP
   every minute, re-adds the next piece of a running action whose last piece is older than 2 minutes,
   the organization resolved first (K12); `workers/contact-tag-count-fold.processor.ts` — R5's fold
 - `contact.dto.ts`, `contact.validator.ts` — the list and tag-list queries, route 20's and 21's
-  bodies and the bulk erase's; the email, phone and tag rules (CT9)
+  bodies and the bulk erase's; the email, phone and tag rules (CT9) and `spellContactTags` (a tag add's
+  names as the account spells them, 9-D5)
 - `contact-chat-window.util.ts` / `contact-chat-window.repository.ts` — the one messaging-window rule
   (feat-automation-health AW3): 24 hours after her last DM or 7 days after her ad-started message, whichever
   ends later, each less 15 minutes — the end, open and start-of-the-later-window forms in TypeScript, and the
@@ -178,7 +184,18 @@ in pages through `ContactService.readExportPage` (`ContactRepository.listExportP
   fail too, it is logged `app.contact.bulk_action.enqueue_failed` and the row is left `running`
   with no cursor); the resume duty fails — never starts — a delete that has not started within
   `CONTACT_BULK_DELETE_START_DEADLINE_SECONDS` (15 minutes).
-  Answers `{ action: 'delete', matched_count, is_queued: true }`; one audit entry.
+  Answers `{ action: 'delete', matched_count, is_queued: true, id, restore_until }` — the row's
+  public id (`cbac_…`) and its `started_at` + `CONTACT_BULK_DELETE_GRACE_SECONDS` (10); one audit
+  entry. **The grace window (feat-launch-ui-api-gaps 10-D2, D12):** the first piece is queued 10 s
+  delayed, and a piece that runs before `restore_until` (the database clock) erases nobody and goes
+  back to the queue. **The restore (`POST /contacts/bulk-deletions/{contact_bulk_deletion_id}/restore`,
+  10-D4):** `contact:delete`, `X-Idempotency-Key`, the organization-keyed write limit, body `{}` or
+  none; the id must be a `cbac_…` id (`400` at `contact_bulk_deletion_id`). `restoreBulkDeletion`
+  locks the row by its public id (the lock its pieces take): none, or not a delete →
+  `404 contact_bulk_deletion_not_found`; `cancelled` → the same answer again; `running`, inside the
+  window, no cursor and nothing done → `cancelled` with `finished_at`; anything else →
+  `409 contact_bulk_deletion_started`. Answers `{ id, status: 'cancelled', matched_count,
+  cancelled_at }`; audit `app.contact.bulk_delete_restore` (INFO) once per cancel.
 - **The tag list (route 22, S7, P64):** the account is read back inside the organization's scope
   (`404 channel_account_not_found`), then one statement: each tag's `app.contact_tag_counts` row plus
   its pending `app.contact_tag_count_deltas` (summed `change`, same account), a tag with only deltas
@@ -198,7 +215,7 @@ in pages through `ContactService.readExportPage` (`ContactRepository.listExportP
   `channel` stay. A repeat is `404 contact_not_found`; nothing restores it.
 - **Team-only (3.5):** reads answer `404 team_organization_required` on a personal organization,
   writes `422`; gates `contact:read` (18, 19, 22), `contact:update` (20, 21 — Owner, Admin, Editor,
-  P20) and `contact:delete` (23 and the bulk erase — Owner, Admin).
+  P20) and `contact:delete` (23, the bulk erase and its restore — Owner, Admin).
 - **The list** searches username, full name, email and phone in one trigram expression led by the
   account (≥ 3 characters, every word, any case, a 2 s statement timeout — S6), filters by tags
   (with `tags_match`), follower range (`followers_min` / `followers_max`), email, phone, follow
@@ -293,7 +310,9 @@ An erased contact never returns to `live`; the same person's next event starts a
 None emitted. Audit entries (CT10), after commit, best-effort: `app.contact.update` (INFO,
 `changed_fields`), `app.contact.automations_pause` / `.automations_resume` (WARNING),
 `app.contact.bulk_action` (INFO, action and `matched_count`), `app.contact.bulk_delete` (WARNING,
-the account, `matched_count`, `selection` — one per request), `app.contact.delete` (WARNING).
+the account, the bulk delete's public id, `matched_count`, `selection` — one per request),
+`app.contact.bulk_delete_restore` (INFO, the public id and `matched_count` — once per cancel),
+`app.contact.delete` (WARNING).
 
 ## Failure modes
 
@@ -310,6 +329,7 @@ the account, `matched_count`, `selection` — one per request), `app.contact.del
 `CONTACT_EMAIL_MAX_LENGTH` (254), `CONTACT_SEARCH_MIN_LENGTH` (3),
 `CONTACT_SEARCH_STATEMENT_TIMEOUT_MS` (2,000), `CONTACT_TAG_CHANGE_MAX_COUNT` (20),
 `CONTACT_BULK_ACTION_IDS_MAX_COUNT` (500), `CONTACT_BULK_ACTION_MATCH_MAX_COUNT` (100,000),
-`CONTACT_BULK_ACTION_PIECE_SIZE` (500), `CONTACT_TAG_LIST_MAX_COUNT` (1,000),
+`CONTACT_BULK_ACTION_PIECE_SIZE` (500), `CONTACT_BULK_DELETE_GRACE_SECONDS` (10),
+`CONTACT_TAG_LIST_MAX_COUNT` (1,000),
 `CONTACT_LIST_TAGS_FILTER_MAX_COUNT` (10) in `contact.constants.ts`;
 `INTERNATIONAL_PHONE_NUMBER_PATTERN` in `src/shared/constants/record-fields.constants.ts`.

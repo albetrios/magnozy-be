@@ -6,9 +6,13 @@ import {
 import type { PlanPriceCurrency } from '@/domains/billing/sub-domains/plan/plan.constants.js';
 import type { OrganizationService } from '@/domains/tenancy/sub-domains/organization/organization.service.js';
 import type { PaymentProvider, PaymentProviderCreateResult } from './payment-provider.port.js';
+import type { PaymentRetryOutcome } from './subscription.types.js';
 import { omitUndefined } from '@/shared/utils/validation/omit-undefined.util.js';
 import {
   isStripeConfigured,
+  payStripeInvoice,
+  retrieveStripeSubscriptionLatestInvoice,
+  type StripeSubscriptionLatestInvoice,
   createStripeCustomer,
   createStripeSubscription,
   cancelStripeSubscription,
@@ -23,14 +27,27 @@ import {
 import { logger } from '@/shared/utils/infrastructure/logger.util.js';
 import { AppError, ConfigurationError } from '@/shared/errors/index.js';
 import { toClientFacingOutboundError } from '@/infrastructure/outbound/outbound-error.js';
+import { classifyStripePaymentRefusal } from '@/infrastructure/payment/stripe-error.util.js';
 import { env } from '@/shared/config/env.config.js';
-import { STRIPE_SUBSCRIPTION_QUANTITY } from './subscription.constants.js';
+import {
+  PAYMENT_RETRY_FAILURE_REASON,
+  PAYMENT_RETRY_STATUS,
+  STRIPE_SUBSCRIPTION_QUANTITY,
+} from './subscription.constants.js';
+import { toPaymentRetryFailureReason } from './subscription-payment-retry.util.js';
 
 /**
  * Stripe's `payment_behavior` on a plan-change swap: an invoice the swap makes at once must be paid,
  * or Stripe refuses the swap and changes nothing (a declined card → 422 `payment_declined`).
  */
 const PLAN_CHANGE_PAYMENT_BEHAVIOR = 'error_if_incomplete';
+
+/**
+ * The Stripe invoice statuses a payment retry charges (feat-launch-ui-api-gaps routes-final § 5,
+ * 5-D3, 5-A1): `open`, and `uncollectible` — Stripe pays those too. `paid` answers without a charge;
+ * none, `draft` or `void` is no invoice to pay.
+ */
+const RETRYABLE_INVOICE_STATUSES: ReadonlySet<string> = new Set(['open', 'uncollectible']);
 
 /**
  * The error a failed Stripe mutation surfaces as — the status it means rather than a blanket 503.
@@ -112,7 +129,10 @@ function wasIdempotentReplay(response: unknown): boolean {
  * Stripe webhook remains the reconciliation source of truth. A price swap that
  * Stripe answers as an idempotent replay is applied once more without the key:
  * after a compensation, the same-key retry would otherwise record a price Stripe
- * no longer bills (change-billing-and-team review).
+ * no longer bills (change-billing-and-team review). The payment retry
+ * (`retryLatestInvoicePayment`, feat-launch-ui-api-gaps § 5) answers a refused card and a payment
+ * needing the card holder's authentication as outcomes, never as errors; only an outage or a record
+ * Stripe no longer has throws.
  */
 export class StripePaymentProvider implements PaymentProvider {
   constructor(private readonly organizationService: OrganizationService) {}
@@ -395,6 +415,81 @@ export class StripePaymentProvider implements PaymentProvider {
       }
     } catch (error) {
       logger.error({ error }, 'stripe.subscription.change_plan.failed');
+      throw toPaymentProviderFailure(error);
+    }
+  }
+
+  /**
+   * Charges the subscription's latest invoice again (feat-launch-ui-api-gaps routes-final § 5,
+   * 5-C2): two Stripe calls — the subscription's latest invoice, then its pay — with the refusals
+   * mapped to outcomes before {@link toPaymentProviderFailure}.
+   */
+  async retryLatestInvoicePayment({
+    providerSubscriptionId,
+    idempotencyKey,
+  }: {
+    providerSubscriptionId: string;
+    idempotencyKey?: string | undefined;
+  }): Promise<PaymentRetryOutcome | null> {
+    if (!isStripeConfigured()) return null;
+    let latest: StripeSubscriptionLatestInvoice;
+    try {
+      latest = await retrieveStripeSubscriptionLatestInvoice({
+        subscriptionId: providerSubscriptionId,
+      });
+    } catch (error) {
+      logger.error({ error }, 'stripe.invoice.retry_read.failed');
+      throw toPaymentProviderFailure(error);
+    }
+    const { invoice, hasPaymentMethod } = latest;
+    if (!invoice) return null;
+    if (invoice.status === 'paid') {
+      return { status: PAYMENT_RETRY_STATUS.PAID, invoiceId: invoice.id };
+    }
+    if (!(invoice.status && RETRYABLE_INVOICE_STATUSES.has(invoice.status))) return null;
+    if (!hasPaymentMethod) {
+      return {
+        status: PAYMENT_RETRY_STATUS.FAILED,
+        invoiceId: invoice.id,
+        failureReason: PAYMENT_RETRY_FAILURE_REASON.NO_PAYMENT_METHOD,
+      };
+    }
+    try {
+      const paid = await payStripeInvoice({
+        invoiceId: invoice.id,
+        options: omitUndefined({ idempotencyKey }),
+      });
+      if (paid.status === 'paid') {
+        return { status: PAYMENT_RETRY_STATUS.PAID, invoiceId: paid.id };
+      }
+      // A card charge either pays or throws; an invoice still unpaid after the call is finished on
+      // Stripe's hosted page, which shows its real state.
+      return {
+        status: PAYMENT_RETRY_STATUS.REQUIRES_ACTION,
+        invoiceId: paid.id,
+        nextActionUrl: paid.hosted_invoice_url ?? invoice.hosted_invoice_url ?? null,
+      };
+    } catch (error) {
+      const refusal = classifyStripePaymentRefusal(error);
+      if (refusal?.kind === 'authentication_required') {
+        return {
+          status: PAYMENT_RETRY_STATUS.REQUIRES_ACTION,
+          invoiceId: invoice.id,
+          nextActionUrl: invoice.hosted_invoice_url ?? null,
+        };
+      }
+      if (refusal?.kind === 'card_declined') {
+        logger.info(
+          { providerSubscriptionId, invoiceId: invoice.id, declineCode: refusal.declineCode },
+          'stripe.invoice.pay.declined',
+        );
+        return {
+          status: PAYMENT_RETRY_STATUS.FAILED,
+          invoiceId: invoice.id,
+          failureReason: toPaymentRetryFailureReason(refusal),
+        };
+      }
+      logger.error({ error }, 'stripe.invoice.pay.failed');
       throw toPaymentProviderFailure(error);
     }
   }

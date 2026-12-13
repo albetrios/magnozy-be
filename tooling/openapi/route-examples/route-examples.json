@@ -5620,7 +5620,8 @@
           "state": "valid",
           "organization": {
             "name": "Example Organization",
-            "logo_color": "lavender"
+            "logo_color": "lavender",
+            "slug": "example-organization"
           },
           "role_name": "Editor",
           "inviter_first_name": "Example",

@@ -143,16 +143,32 @@ describe('Security: MFA', () => {
   });
 
   describe('POST /auth/mfa/login (public MFA login completion)', () => {
-    // NEGATIVE — missing mfa_session_token returns 400 / 422
-    it('should return 400 when mfa_session_token is missing from login body', async () => {
+    // NEGATIVE — no ticket at all (no mfa_session_token, no mfa_challenge cookie) returns 401.
+    // feat-launch-ui-api-gaps 4-D5 made the body field optional (the httpOnly cookie stands in),
+    // so a code alone is no longer a 400 — it still never mints a session.
+    it('should return 401 mfa_session_invalid when neither mfa_session_token nor the cookie is sent', async () => {
       const response = await injectUnauthenticated(app, {
         method: 'POST',
         url: testApiPath('/auth/mfa/login'),
         payload: { totp_code: '000000' },
       });
 
-      // Missing required field — DTO validation rejects with 400
-      expect(response.statusCode).toBe(400);
+      expect(response.statusCode).toBe(401);
+      expect((response.json() as { error?: { reason?: string } }).error?.reason).toBe(
+        'mfa_session_invalid',
+      );
+    });
+
+    // NEGATIVE — a forged mfa_challenge cookie is no ticket either.
+    it('should return 401 when the mfa_challenge cookie carries an unknown ticket', async () => {
+      const response = await injectUnauthenticated(app, {
+        method: 'POST',
+        url: testApiPath('/auth/mfa/login'),
+        payload: { totp_code: '000000' },
+        cookies: { mfa_challenge: 'forged-or-expired-mfa-challenge-ticket' },
+      });
+
+      expect(response.statusCode).toBe(401);
     });
 
     // NEGATIVE — invalid / expired MFA session token returns 401

@@ -8,6 +8,26 @@ export interface TrackedLinkForOpen {
   organizationId: number;
   /** The stored owner URL — the only place the redirect ever sends (§ 1.10). */
   targetUrl: string;
+  /** The contact the link was sent to. */
+  contactId: number;
+  /**
+   * The broadcast whose message carried the link; `null` for an automation's — a counted click on a
+   * broadcast's link is her tap (feat-launch-ui-api-gaps § 11.B-D3, D20).
+   */
+  broadcastId: number | null;
+}
+
+/**
+ * The broadcast recipient's tap the open stamps (feat-launch-ui-api-gaps § 11.B-D3, D20): called in
+ * the click's unit when a person's counted click is on a broadcast's link. The app container wires
+ * the broadcast recipient service.
+ */
+export interface TrackedLinkBroadcastTapPort {
+  recordLinkTap(input: {
+    organizationId: number;
+    broadcastId: number;
+    contactId: number;
+  }): Promise<void>;
 }
 
 /** One open of a tracked link, as the redirect records it (TL6). */

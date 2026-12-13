@@ -179,14 +179,16 @@ export async function recordLoginFailureAuditEvent({
 /**
  * Why trusted devices ended (`metadata.reason` of `auth.trusted_device.revoke`, AT4, AT17;
  * `revoked_by_user` — the person ended one on `DELETE /auth/me/trusted-devices/{trusted_device_id}`,
- * change-sign-in TD4; `email_changed` — the person moved their sign-in address and every device
- * but this browser's ended, change-sign-in EM11).
+ * change-sign-in TD4; `revoked_all_by_user` — the person ended every one, this browser's included,
+ * on `DELETE /auth/me/trusted-devices`, feat-launch-ui-api-gaps 3-D3; `email_changed` — the person
+ * moved their sign-in address and every device but this browser's ended, change-sign-in EM11).
  */
 export type TrustedDeviceRevokeReason =
   | 'over_limit'
   | 'mfa_off'
   | 'sign_out_everywhere_else'
   | 'revoked_by_user'
+  | 'revoked_all_by_user'
   | 'email_changed';
 
 /**

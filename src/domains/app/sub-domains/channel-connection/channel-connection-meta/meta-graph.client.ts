@@ -29,9 +29,11 @@ import {
   INSTAGRAM_OPAQUE_ID_MAX_LENGTH,
   type InstagramMessageAccessState,
 } from '@/shared/constants/instagram.constants.js';
+import { DEFAULT_FRONTEND_URL } from '@/shared/constants/index.js';
 import { ServiceUnavailableError } from '@/shared/errors/index.js';
 import { logger } from '@/shared/utils/infrastructure/logger.util.js';
 import { decryptFieldSecret } from '@/shared/utils/security/field-secret-encryption.util.js';
+import { withoutTrailingSlashes } from '@/shared/utils/text/trailing-slash.util.js';
 
 /**
  * The pinned Graph API version (routes-final § 1 MC2) — a code constant like Stripe's API version,
@@ -170,31 +172,54 @@ export function metaGraphCircuitOf(callClass: MetaGraphCallClass): CircuitBreake
   return metaGraphCircuit;
 }
 
-/** The four Meta app settings of MC3. */
+/**
+ * The frontend page Meta's login returns to, under `FRONTEND_URL` (feat-launch-ui-api-gaps 6-D1, D5)
+ * — beside Google's `/callback/google` and Apple's `/callback/apple`.
+ */
+export const META_LOGIN_RETURN_PATH = '/callback/meta';
+
+/**
+ * The three Meta app settings of MC3 (feat-launch-ui-api-gaps 6-D1) and the login's return page,
+ * which is built from `FRONTEND_URL`, never set on its own.
+ */
 export interface MetaAppSettings {
   appId: string;
   appSecret: string;
   configId: string;
+  /** `<FRONTEND_URL>/callback/meta` ({@link buildMetaLoginRedirectUri}). */
   redirectUri: string;
 }
 
 /**
- * Whether the four Meta app settings are set (`META_APP_ID`, `META_APP_SECRET`, `META_CONFIG_ID`,
- * `META_REDIRECT_URI`) — unset, the Instagram routes answer 503 `instagram_not_configured` (MC3),
- * and the Meta workers (the Instagram webhook's processing, the account check) stay off (WHC3).
+ * The Meta login's return page (feat-launch-ui-api-gaps 6-D1, D5): `<FRONTEND_URL>/callback/meta`,
+ * or `http://localhost:5173/callback/meta` while `FRONTEND_URL` is unset (`DEFAULT_FRONTEND_URL`) —
+ * the address the login sends Meta to and the code exchange sends again.
+ *
+ * @remarks
+ * Production requires `FRONTEND_URL` over https (the env schema's refine), so the derived address
+ * always has a value; trailing slashes of `FRONTEND_URL` are dropped so the path joins once. The owner
+ * registers this exact address as a valid OAuth redirect URI of the Meta app, per environment.
+ */
+export function buildMetaLoginRedirectUri(): string {
+  const frontendUrl = getEnv().FRONTEND_URL ?? DEFAULT_FRONTEND_URL;
+  return `${withoutTrailingSlashes(frontendUrl)}${META_LOGIN_RETURN_PATH}`;
+}
+
+/**
+ * Whether the three Meta app settings are set (`META_APP_ID`, `META_APP_SECRET`, `META_CONFIG_ID`;
+ * the return page is built from `FRONTEND_URL`, feat-launch-ui-api-gaps 6-D1) — unset, the Instagram
+ * routes answer 503 `instagram_not_configured` (MC3), and the Meta workers (the Instagram webhook's
+ * processing, the account check) stay off (WHC3, WC-2).
  */
 export function isMetaConfigured(): boolean {
   const environment = getEnv();
   return Boolean(
-    environment.META_APP_ID &&
-      environment.META_APP_SECRET &&
-      environment.META_CONFIG_ID &&
-      environment.META_REDIRECT_URI,
+    environment.META_APP_ID && environment.META_APP_SECRET && environment.META_CONFIG_ID,
   );
 }
 
 /**
- * Throws 503 `instagram_not_configured` when any of the four Meta app settings is unset — for a
+ * Throws 503 `instagram_not_configured` when any of the three Meta app settings is unset — for a
  * route that calls Meta with a stored token only (the post and story pickers, IA16), so it fails
  * closed as the exchanges do.
  */
@@ -221,17 +246,18 @@ function instagramNotConfiguredError(): ServiceUnavailableError {
 }
 
 /**
- * The four Meta app settings, or a 503 `instagram_not_configured` when any is unset (MC3) — read by
- * the login address and the code exchange (`meta-login.ts`).
+ * The three Meta app settings and the login's return page built from `FRONTEND_URL`
+ * ({@link buildMetaLoginRedirectUri}, feat-launch-ui-api-gaps 6-D1), or a 503
+ * `instagram_not_configured` when a setting is unset (MC3) — read by the login address and the code
+ * exchange (`meta-login.ts`).
  */
 export function readMetaAppSettings(): MetaAppSettings {
   const environment = getEnv();
   const appId = environment.META_APP_ID;
   const appSecret = environment.META_APP_SECRET;
   const configId = environment.META_CONFIG_ID;
-  const redirectUri = environment.META_REDIRECT_URI;
-  if (!(appId && appSecret && configId && redirectUri)) throw instagramNotConfiguredError();
-  return { appId, appSecret, configId, redirectUri };
+  if (!(appId && appSecret && configId)) throw instagramNotConfiguredError();
+  return { appId, appSecret, configId, redirectUri: buildMetaLoginRedirectUri() };
 }
 
 /**

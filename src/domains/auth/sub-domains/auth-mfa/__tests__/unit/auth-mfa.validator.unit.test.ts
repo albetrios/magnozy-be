@@ -29,6 +29,25 @@ describe('mfa.validator', () => {
     });
   });
 
+  it('validateMfaLoginVerify accepts a body without mfa_session_token — the mfa_challenge cookie stands in (4-D5)', () => {
+    expect(validateMfaLoginVerify({ totp_code: '654321' })).toEqual({ totp_code: '654321' });
+    expect(validateMfaLoginVerify({ recovery_code: 'K7MPQ2XR9TWA' })).toEqual({
+      recovery_code: 'K7MPQ2XR9TWA',
+    });
+  });
+
+  it('validateMfaLoginVerify still refuses an empty or oversized mfa_session_token', () => {
+    expect(() => validateMfaLoginVerify({ mfa_session_token: '', totp_code: '654321' })).toThrow(
+      ValidationError,
+    );
+    expect(() => validateMfaLoginVerify({ mfa_session_token: '   ', totp_code: '654321' })).toThrow(
+      ValidationError,
+    );
+    expect(() =>
+      validateMfaLoginVerify({ mfa_session_token: 'a'.repeat(129), totp_code: '654321' }),
+    ).toThrow(ValidationError);
+  });
+
   it('validateMfaLoginVerify rejects when neither totp_code nor recovery_code is present', () => {
     expect(() => validateMfaLoginVerify({ mfa_session_token: 'session-token' })).toThrow(
       ValidationError,

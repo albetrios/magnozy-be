@@ -84,6 +84,16 @@ export const MAX_ACTIVE_SESSIONS_PER_USER = 30;
 export const MAX_MFA_VERIFICATION_ATTEMPTS = 10;
 
 /**
+ * The longest MFA session token the API reads — the body's `mfa_session_token` and the
+ * `mfa_challenge` cookie alike.
+ *
+ * @remarks
+ * A minted token is 64 hex characters (32 random bytes); the bound leaves room and keeps a
+ * longer value from ever reaching Redis. Read by the sign-in body schema and the cookie reader.
+ */
+export const MFA_SESSION_TOKEN_MAX_LENGTH = 128;
+
+/**
  * How many leading bits of an IPv6 address one rate-limit bucket covers: a /64, the smallest
  * allocation an ISP hands a single customer site (D-3 — see `rateLimitIpKey`).
  */

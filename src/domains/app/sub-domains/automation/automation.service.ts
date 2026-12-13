@@ -41,6 +41,8 @@ import { can } from '@/domains/billing/sub-domains/entitlement/entitlement-snaps
 import type { EntitlementSnapshot } from '@/domains/billing/sub-domains/entitlement/entitlement.types.js';
 import type { PlanFeatureKey } from '@/domains/billing/sub-domains/plan/plan.constants.js';
 import type { AutomationChannelAccount } from '@/domains/app/sub-domains/channel-account/channel-account.types.js';
+import { channelAccountNotFoundError } from '@/domains/app/sub-domains/channel-account/channel-account-error.util.js';
+import { buildCopyName } from '@/domains/app/app-copy-name.util.js';
 import {
   AUTOMATION_CATCH_ALL_TRIGGER_TYPES,
   AUTOMATION_ANY_KEYWORD_TRIGGER_TYPES,
@@ -48,7 +50,6 @@ import {
   AUTOMATION_KEYWORD_SHARED_WARNINGS_MAX_COUNT,
   AUTOMATION_STATE_CHANGE_COOLDOWN_SECONDS,
   AUTOMATION_DEFAULT_SORT,
-  AUTOMATION_DUPLICATE_NAME_SUFFIX,
   AUTOMATION_NAME_MAX_LENGTH,
   AUTOMATION_NEXT_TARGET_SCOPES,
   AUTOMATION_STARTER_QUESTIONS_MAX_COUNT,
@@ -71,7 +72,11 @@ import {
 } from '@/domains/app/sub-domains/automation/automation-run/automation-run-matching.util.js';
 import type { AutomationOpenBackfillReader } from './automation-backfill/automation-backfill.types.js';
 import type { AutomationReplyStateService } from './automation-reply-state.service.js';
-import { serializeAutomation, serializeAutomationListRow } from './automation.serializer.js';
+import {
+  serializeAutomation,
+  serializeAutomationListRow,
+  serializeAutomationSuggestions,
+} from './automation.serializer.js';
 import type {
   AutomationActionInput,
   AutomationDuplicateInput,
@@ -91,6 +96,8 @@ import type {
   AutomationProblem,
   AutomationAttachmentUploadPort,
   AutomationStarterQuestionSyncQueue,
+  AutomationSuggestionOutput,
+  AutomationSuggestionsInput,
   AutomationUpdateInput,
   AutomationWarning,
   AutomationWithWarningsOutput,
@@ -389,7 +396,8 @@ export class AutomationService {
    *
    * @remarks
    * Algorithm: one unit — the team check, the account's live count (an unknown account is an empty
-   * page), the keyset page, the page's slot sums, the account's all-time runs. Failure modes:
+   * page), the keyset page, the page's slot sums (with each row's `followers_count` and
+   * `messages_count`, feat-launch-ui-api-gaps 12-D4), the account's all-time runs. Failure modes:
    * `404 team_organization_required`. Side effects: none.
    */
   async listAutomations({ scope, query }: AutomationListInput): Promise<AutomationPageOutput> {
@@ -418,7 +426,7 @@ export class AutomationService {
           organizationId: organization.id,
           query: { ...query, sort, order: query.order ?? defaultAutomationOrder(sort) },
         });
-        const counts = await this.countService.readCounts({
+        const { counts, totals } = await this.countService.readListCounts({
           scope,
           organizationId: organization.id,
           automationIds: page.items.map((row) => row.id),
@@ -434,6 +442,7 @@ export class AutomationService {
               automation: row,
               channel_account_public_id: row.channel_account_public_id,
               counts: counts.get(row.id),
+              totals: totals.get(row.id),
             }),
           ),
           limit: page.limit,
@@ -441,6 +450,40 @@ export class AutomationService {
           next_cursor: page.next_cursor,
           totals: { live_count: liveCount, runs_started: runsStarted },
         };
+      },
+    });
+  }
+
+  /**
+   * The ways to start one account does not use yet (`GET /automations/suggestions`,
+   * feat-launch-ui-api-gaps 12-D5, D25): every trigger type with no live automation on the account,
+   * in `AUTOMATION_TRIGGER_TYPES` order, each `reason: "unused"`.
+   *
+   * @remarks
+   * Algorithm: one unit — the team check, the account read, one read of the distinct live trigger
+   * types (`idx_automations_live_triggers`), then {@link serializeAutomationSuggestions}. A live
+   * automation the system stopped still counts as live (12-Q5); a draft or paused one does not.
+   * Failure modes: `404 team_organization_required`; `404 channel_account_not_found` when the
+   * account is not the organization's or is revoked (12-Q6). Side effects: none.
+   */
+  async listSuggestions({
+    scope,
+    channelAccountPublicId,
+  }: AutomationSuggestionsInput): Promise<AutomationSuggestionOutput[]> {
+    return withAppDatabaseContext({
+      scope,
+      callback: async () => {
+        const organization = await this.organizationService.requireOrganizationByPublicId(
+          scope.organizationPublicId,
+        );
+        assertTeamOrganizationForRead({ organization });
+        const { channelAccountId, triggerTypes } =
+          await this.automationRepository.listLiveTriggerTypes({
+            organizationId: organization.id,
+            channelAccountPublicId,
+          });
+        if (channelAccountId === null) throw channelAccountNotFoundError();
+        return serializeAutomationSuggestions(triggerTypes);
       },
     });
   }
@@ -1145,8 +1188,8 @@ export class AutomationService {
         });
         if (source === null) throw automationNotFoundError();
         const fields = toWritableFields(source);
-        const suffixRoom = AUTOMATION_NAME_MAX_LENGTH - AUTOMATION_DUPLICATE_NAME_SUFFIX.length;
-        fields.name = `${source.name.slice(0, suffixRoom)}${AUTOMATION_DUPLICATE_NAME_SUFFIX}`;
+        // The one copy name of the app domain (feat-launch-ui-api-gaps 11.A-C2): never splits an emoji.
+        fields.name = buildCopyName({ name: source.name, maxLength: AUTOMATION_NAME_MAX_LENGTH });
         // The new lines, when sent, replace the copied ones (AL9, L-D9).
         if (publicReplyTexts !== undefined) fields.public_reply_texts = publicReplyTexts;
         if (AUTOMATION_NEXT_TARGET_SCOPES.includes(fields.target_scope)) {

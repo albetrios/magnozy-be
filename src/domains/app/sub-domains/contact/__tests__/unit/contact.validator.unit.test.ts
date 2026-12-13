@@ -6,6 +6,7 @@ import {
   normalizeContactPhone,
   normalizeContactTag,
   readStoredContactFilter,
+  spellContactTags,
   validateContactBulkActionBody,
   validateListContactTagsQuery,
   validateListContactsQuery,
@@ -553,5 +554,43 @@ describe('mergeContactTags (addContactTags, CT9)', () => {
       addedTags: [],
       droppedTags: ['new'],
     });
+  });
+});
+
+describe('spellContactTags (the tag adds, feat-launch-ui-api-gaps 9-D5)', () => {
+  it("replaces a name by the account's spelling of it and keeps the others as normalised", () => {
+    expect(
+      spellContactTags({
+        names: ['vip', ' New, lead ', 'Gold'],
+        spellings: new Map([
+          ['vip', 'VIP'],
+          ['Gold', 'Gold'],
+        ]),
+      }),
+    ).toEqual(['VIP', 'New  lead', 'Gold']);
+  });
+
+  it('keeps one of the names the spelling made the same, the first in order', () => {
+    expect(
+      spellContactTags({
+        names: ['vip', 'VIP', 'Vip', 'lead', 'lead'],
+        spellings: new Map([
+          ['vip', 'VIP'],
+          ['Vip', 'VIP'],
+        ]),
+      }),
+    ).toEqual(['VIP', 'lead']);
+  });
+
+  it('drops an empty name and answers [] for none', () => {
+    expect(spellContactTags({ names: [' , ', '  '], spellings: new Map() })).toEqual([]);
+    expect(spellContactTags({ names: [], spellings: new Map() })).toEqual([]);
+  });
+
+  it('without spellings it only normalises (no catalog wired)', () => {
+    expect(spellContactTags({ names: ['a,b', 'x'.repeat(60)], spellings: new Map() })).toEqual([
+      'a b',
+      'x'.repeat(50),
+    ]);
   });
 });

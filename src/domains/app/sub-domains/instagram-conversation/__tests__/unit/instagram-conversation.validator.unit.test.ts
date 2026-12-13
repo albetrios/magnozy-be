@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   validateEmptyInstagramConversationActionBody,
   validateInstagramConversationChangesQuery,
+  validateInstagramConversationCountsQuery,
   validateListInstagramConversationsQuery,
   validateMarkInstagramConversationReadBody,
   validateUpdateInstagramConversationBody,
@@ -64,6 +65,31 @@ describe('instagram-conversation.validator', () => {
     });
   });
 
+  describe('validateInstagramConversationCountsQuery (route 156, feat-launch-ui-api-gaps 8-D3)', () => {
+    it('takes no filter, or one channel account id', () => {
+      expect(validateInstagramConversationCountsQuery({})).toEqual({
+        channelAccountPublicId: undefined,
+      });
+      expect(
+        validateInstagramConversationCountsQuery({
+          channel_account_id: 'cha_abcdefghij0123456789k',
+        }),
+      ).toEqual({ channelAccountPublicId: 'cha_abcdefghij0123456789k' });
+    });
+
+    it('refuses an id that is not a cha_… on channel_account_id (8-E3) and an unknown parameter', () => {
+      for (const channelAccountId of ['igcv_abcdefghij0123456789k', 'cha_short', '']) {
+        expect(
+          fieldsOf(() =>
+            validateInstagramConversationCountsQuery({ channel_account_id: channelAccountId }),
+          ),
+          channelAccountId,
+        ).toEqual(['channel_account_id']);
+      }
+      expect(() => validateInstagramConversationCountsQuery({ state: 'open' })).toThrow();
+    });
+  });
+
   it('requires since on route 157', () => {
     expect(validateInstagramConversationChangesQuery({ since: 'abc' })).toEqual({ since: 'abc' });
     expect(fieldsOf(() => validateInstagramConversationChangesQuery({}))).toEqual(['since']);
@@ -117,7 +143,7 @@ describe('instagram-conversation.validator', () => {
     });
   });
 
-  it('reads route 162’s optional message id and the empty action bodies', () => {
+  it('reads route 162’s optional message id and the empty action bodies (take, release, unread)', () => {
     expect(validateMarkInstagramConversationReadBody(undefined)).toEqual({
       upToMessagePublicId: undefined,
     });
@@ -128,6 +154,7 @@ describe('instagram-conversation.validator', () => {
       fieldsOf(() => validateMarkInstagramConversationReadBody({ up_to_message_id: 'igcv_x' })),
     ).toEqual(['up_to_message_id']);
     expect(() => validateEmptyInstagramConversationActionBody(undefined)).not.toThrow();
+    expect(() => validateEmptyInstagramConversationActionBody({})).not.toThrow();
     expect(() => validateEmptyInstagramConversationActionBody({ force: true })).toThrow();
   });
 });

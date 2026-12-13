@@ -1,5 +1,6 @@
 import { contactRowChatWindowEndsAt } from './contact-chat-window.util.js';
 import type {
+  ContactBulkDeletionRestoredOutput,
   ContactDetailOutput,
   ContactOutput,
   ContactPropertyValueOutput,
@@ -214,4 +215,22 @@ export function serializeContactTagCount(row: {
   contact_count: number;
 }): ContactTagCountOutput {
   return { tag: row.tag, contact_count: row.contact_count };
+}
+
+/**
+ * Maps a cancelled bulk delete to the restore route's answer (feat-launch-ui-api-gaps 10-6): its
+ * public id, status `cancelled`, how many contacts it had matched and when it was cancelled (ISO).
+ * Pure; never fails.
+ */
+export function serializeContactBulkDeletionRestored(row: {
+  public_id: string;
+  matched_count: number;
+  cancelled_at: Date;
+}): ContactBulkDeletionRestoredOutput {
+  return {
+    id: row.public_id,
+    status: 'cancelled',
+    matched_count: row.matched_count,
+    cancelled_at: row.cancelled_at.toISOString(),
+  };
 }

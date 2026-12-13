@@ -223,7 +223,7 @@ export const userRoutesPlugin: FastifyPluginAsync = async (app) => {
       schema: {
         summary: 'Update current user profile',
         description:
-          "Updates the authenticated user's profile fields (name, avatar). Email changes require verification.",
+          "Updates the authenticated user's profile fields (name, job title, avatar, and onboarding's instagram_handle and goal — `comments`, `email`, `sell` or `support`, `null` when skipped; any other goal is a 400 on body.goal). Email changes require verification.",
         tags: ['User'],
         body: UpdateMeDto,
       },

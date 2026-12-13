@@ -6,6 +6,7 @@ import {
   OAUTH_LINK_INTENT,
   SUPPORTED_OAUTH_PROVIDERS,
 } from '@/domains/auth/sub-domains/auth-method/oauth/oauth.types.js';
+import { MFA_SESSION_TOKEN_MAX_LENGTH } from '@/shared/constants/security.constants.js';
 
 /** Zod schema for the `POST /api/v1/auth/email/send-code` request body. */
 export const EmailSendCodeDto = z
@@ -162,10 +163,17 @@ export const MfaRecoveryCodesRegenerateDto = z.object({}).strict();
 /** Inferred input type of {@link MfaRecoveryCodesRegenerateDto}. */
 export type MfaRecoveryCodesRegenerateInput = z.infer<typeof MfaRecoveryCodesRegenerateDto>;
 
-/** Public login MFA step after the first factor (email code, OAuth or passkey) — no JWT yet. */
+/**
+ * Public login MFA step after the first factor (email code, OAuth or passkey) — no JWT yet.
+ * `mfa_session_token` is optional (feat-launch-ui-api-gaps 4-D5): without it the httpOnly
+ * `mfa_challenge` cookie carries the ticket; the body wins when both are sent.
+ */
 export const MfaLoginVerifyDto = z
   .object({
-    mfa_session_token: trimmedStringMinMax({ min: 1, max: 128 }),
+    mfa_session_token: trimmedStringMinMax({
+      min: 1,
+      max: MFA_SESSION_TOKEN_MAX_LENGTH,
+    }).optional(),
     totp_code: z.string().trim().length(6).regex(/^\d+$/).optional(),
     recovery_code: trimmedStringMinMax({ min: 8, max: 64 }).optional(),
     /** "Trust this device for 30 days" (AT17) — a right code then sets the `trusted_device` cookie. */
@@ -176,7 +184,7 @@ export const MfaLoginVerifyDto = z
     message: 'errors:validation.totpOrRecoveryCodeRequired',
     path: ['totp_code'],
   });
-/** Inferred input type of {@link MfaLoginVerifyDto}; exactly one of `totp_code` or `recovery_code` is required. */
+/** Inferred input type of {@link MfaLoginVerifyDto}; one of `totp_code` or `recovery_code` is required, `mfa_session_token` is optional (the cookie stands in). */
 export type MfaLoginVerifyInput = z.infer<typeof MfaLoginVerifyDto>;
 
 // Note: Refresh token is now session-based via httpOnly cookie.

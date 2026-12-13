@@ -37,7 +37,9 @@ import {
   insertAutomation,
   expireAutomationStateChangeLock,
   readAutomationRow,
+  revokeInstagramAccount,
 } from '@/domains/app/sub-domains/automation/__tests__/factories/automation.factory.js';
+import { AUTOMATION_TRIGGER_TYPES } from '@/domains/app/sub-domains/automation/automation.constants.js';
 import { AutomationRepository } from '@/domains/app/sub-domains/automation/automation.repository.js';
 
 /** The error body of a refusal. */
@@ -385,6 +387,139 @@ describe('Automation routes 27–35 (shared automations, § 4.A)', () => {
       expect(dataOf<unknown[]>(drafts)).toHaveLength(1);
       const unknown = await list(`channel_account_id=${generatePublicId('channelAccount')}`);
       expect(dataOf<unknown[]>(unknown)).toEqual([]);
+    });
+  });
+
+  describe('route 27 — the followers and messages counts (feat-launch-ui-api-gaps D11, 12-D4, A-9)', () => {
+    it('gives each list row its all-time followers_count and messages_count, 0 for a row never counted', async () => {
+      const live = await insertAutomation({
+        organizationId: team.organization.id,
+        channelAccountId: account.channel_account_id,
+        status: 'live',
+        name: 'Counted',
+      });
+      await createDraft({ name: 'Never counted' });
+      await operatorQuery`
+        INSERT INTO app.automation_counts (organization_id, automation_id, slot, runs_started, followers_gained, messages_sent)
+        VALUES (${team.organization.id}, ${live.id}, 0, 10, 3, 40),
+               (${team.organization.id}, ${live.id}, 7, 2, 1, 5)`;
+
+      const response = await list(`channel_account_id=${account.public_id}&sort=name&order=asc`);
+
+      expect(response.statusCode).toBe(200);
+      expect(
+        dataOf<Array<Record<string, unknown>>>(response).map((row) => [
+          row.name,
+          row.followers_count,
+          row.messages_count,
+        ]),
+      ).toEqual([
+        ['Counted', 4, 45],
+        ['Never counted', 0, 0],
+      ]);
+      // List rows only (12-Q4): the automation object keeps its own counts.
+      const detail = dataOf(await read(live.public_id));
+      expect(detail).not.toHaveProperty('followers_count');
+      expect(detail).not.toHaveProperty('messages_count');
+    });
+  });
+
+  describe('GET /app/automations/suggestions — the ways to start an account does not use (feat-launch-ui-api-gaps D25, 12-D5, A-17)', () => {
+    function suggestions(query: string, token = team.ownerToken) {
+      return injectAuthenticated(app, {
+        method: 'GET',
+        url: `${AUTOMATIONS_PATH}/suggestions${query === '' ? '' : `?${query}`}`,
+        token,
+      });
+    }
+
+    it('answers every trigger type with no live automation on the account, in the list order', async () => {
+      const onAccount = (overrides: Record<string, unknown>) =>
+        insertAutomation({
+          organizationId: team.organization.id,
+          channelAccountId: account.channel_account_id,
+          ...overrides,
+        });
+      await onAccount({ status: 'live', trigger_type: 'comment' });
+      await onAccount({ status: 'live', trigger_type: 'story_reply' });
+      // Not live: a paused one, a draft and a deleted live one leave their type unused.
+      await onAccount({ status: 'paused', trigger_type: 'shared_post' });
+      await onAccount({ status: 'draft', trigger_type: 'story_mention' });
+      await onAccount({ status: 'live', trigger_type: 'story_repost', deleted_at: new Date() });
+      // Another account's live automation never counts for this one.
+      const otherAccount = await insertInstagramAccount({ organizationId: team.organization.id });
+      await insertAutomation({
+        organizationId: team.organization.id,
+        channelAccountId: otherAccount.channel_account_id,
+        status: 'live',
+        trigger_type: 'story_mention',
+      });
+
+      const response = await suggestions(
+        `channel_account_id=${account.public_id}`,
+        team.viewerToken,
+      );
+
+      expect(response.statusCode).toBe(200);
+      const rows = dataOf<Array<{ trigger_type: string; reason: string }>>(response);
+      expect(rows.map((row) => row.trigger_type)).toEqual(
+        AUTOMATION_TRIGGER_TYPES.filter((type) => type !== 'comment' && type !== 'story_reply'),
+      );
+      expect(new Set(rows.map((row) => row.reason))).toEqual(new Set(['unused']));
+      expect(rows.every((row) => Object.keys(row).sort().join() === 'reason,trigger_type')).toBe(
+        true,
+      );
+    });
+
+    it('answers all trigger types for an account with no live automation', async () => {
+      const response = await suggestions(`channel_account_id=${account.public_id}`);
+
+      expect(response.statusCode).toBe(200);
+      expect(
+        dataOf<Array<{ trigger_type: string }>>(response).map((row) => row.trigger_type),
+      ).toEqual([...AUTOMATION_TRIGGER_TYPES]);
+    });
+
+    it('answers 400 without channel_account_id, with a malformed one, or with an unknown field', async () => {
+      for (const query of [
+        '',
+        'channel_account_id=not-an-id',
+        `channel_account_id=${account.public_id}&status=live`,
+      ]) {
+        expect((await suggestions(query)).statusCode, query).toBe(400);
+      }
+    });
+
+    it("answers 404 channel_account_not_found for an unknown, another organization's or a revoked account (12-Q6)", async () => {
+      const other = await createInstagramTeam();
+      const foreignAccount = await insertInstagramAccount({
+        organizationId: other.organization.id,
+      });
+      const revokedAccount = await insertInstagramAccount({
+        organizationId: team.organization.id,
+      });
+      await revokeInstagramAccount({
+        organizationId: team.organization.id,
+        instagramAccountId: revokedAccount.id,
+      });
+      for (const accountPublicId of [
+        generatePublicId('channelAccount'),
+        foreignAccount.public_id,
+        revokedAccount.public_id,
+      ]) {
+        const response = await suggestions(`channel_account_id=${accountPublicId}`);
+        expect(response.statusCode, accountPublicId).toBe(404);
+        expect(errorOf(response).reason).toBe('channel_account_not_found');
+      }
+    });
+
+    it('is team-only: a personal organization reads 404 team_organization_required', async () => {
+      const personal = await createPersonalOrganizationWithInstagramCodes({
+        permissionCodes: ['automation:read'],
+      });
+      const response = await suggestions(`channel_account_id=${account.public_id}`, personal.token);
+      expect(response.statusCode).toBe(404);
+      expect(errorOf(response).reason).toBe('team_organization_required');
     });
   });
 

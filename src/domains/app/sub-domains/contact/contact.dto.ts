@@ -456,8 +456,19 @@ export const contactAutomationOutcomesQueryDto = z
   .object({ automation_id: automationIdSchema.optional() })
   .strict();
 
-/** Route 26's body (CT15): strictly empty — absent or `{}`. */
+/**
+ * Route 26's body (CT15), and the bulk delete restore's (feat-launch-ui-api-gaps 10-8): strictly
+ * empty — absent or `{}`.
+ */
 export const emptyContactActionBodyDto = z.object({}).strict().nullish();
+
+/**
+ * Path of `POST /app/contacts/bulk-deletions/{contact_bulk_deletion_id}/restore`
+ * (feat-launch-ui-api-gaps 10-D4); the controller checks the `cbac_` prefix.
+ */
+export const contactBulkDeletionIdParamsDto = z
+  .object({ contact_bulk_deletion_id: trimmedStringMinMax({ min: 1, max: 28 }) })
+  .strict();
 
 /** The parsed query of {@link listContactsQueryDto}. */
 export type ListContactsQueryInput = z.infer<typeof listContactsQueryDto>;

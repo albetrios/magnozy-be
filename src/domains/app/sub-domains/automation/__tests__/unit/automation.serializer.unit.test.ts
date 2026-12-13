@@ -4,8 +4,13 @@ import {
   buildAutomationLinkUrl,
   serializeAutomation,
   serializeAutomationListRow,
+  serializeAutomationSuggestions,
 } from '@/domains/app/sub-domains/automation/automation.serializer.js';
-import { sumAutomationCounts } from '@/domains/app/sub-domains/automation/automation-count.service.js';
+import {
+  sumAutomationCounts,
+  sumAutomationListTotals,
+} from '@/domains/app/sub-domains/automation/automation-count.service.js';
+import { AUTOMATION_TRIGGER_TYPES } from '@/domains/app/sub-domains/automation/automation.constants.js';
 import type { AutomationCountRow } from '@/domains/app/sub-domains/automation/automation-count.repository.js';
 import type { AutomationSteps } from '@/domains/app/sub-domains/automation/automation-steps.dto.js';
 
@@ -68,6 +73,8 @@ function slot(overrides: Partial<AutomationCountRow>): AutomationCountRow {
     runs_started: 0,
     taps: 0,
     typed_answers: 0,
+    followers_gained: 0,
+    messages_sent: 0,
     runs_by_version: {},
     taps_by_version: {},
     typed_by_version: {},
@@ -161,5 +168,75 @@ describe('automation serializer and counts (feat-instagram-dm-sending § 4.A.6, 
       tapped_percent: 50,
       updated_at: CREATED_AT.toISOString(),
     });
+  });
+});
+
+describe('the list row counts and the suggestions (feat-launch-ui-api-gaps § 12)', () => {
+  it('A-9: sums followers_gained and messages_sent over the slots, per automation (12-D4)', () => {
+    const totals = sumAutomationListTotals([
+      slot({ slot: 0, followers_gained: 2, messages_sent: 40 }),
+      slot({ slot: 11, followers_gained: 1, messages_sent: 5 }),
+      slot({ automation_id: 8, messages_sent: 3 }),
+    ]);
+    expect(totals.get(7)).toEqual({ followersGained: 3, messagesSent: 45 });
+    expect(totals.get(8)).toEqual({ followersGained: 0, messagesSent: 3 });
+    expect(totals.get(9)).toBeUndefined();
+  });
+
+  it('A-9: the list row carries followers_count and messages_count — 0 and 0 before any (12-D4)', () => {
+    const counts = {
+      runs_started: 10,
+      taps: 4,
+      typed_answers: 1,
+      tapped_percent: 50,
+      by_version: {},
+    };
+    expect(
+      serializeAutomationListRow({
+        automation: row(),
+        channel_account_public_id: 'cha_x',
+        counts,
+        totals: { followersGained: 4, messagesSent: 31 },
+      }),
+    ).toMatchObject({ runs_started: 10, followers_count: 4, messages_count: 31 });
+    expect(
+      serializeAutomationListRow({
+        automation: row(),
+        channel_account_public_id: 'cha_x',
+        counts: undefined,
+      }),
+    ).toMatchObject({ followers_count: 0, messages_count: 0 });
+  });
+
+  it('keeps the two totals off the automation object (12-Q4)', () => {
+    const automation = serializeAutomation({
+      automation: row(),
+      channel_account_public_id: 'cha_x',
+      created_by_user_public_id: null,
+      updated_by_user_public_id: null,
+      counts: undefined,
+      pro_parts_off: [],
+      username: null,
+    });
+    expect(automation).not.toHaveProperty('followers_count');
+    expect(automation).not.toHaveProperty('messages_count');
+    expect(automation.counts).not.toHaveProperty('followers_gained');
+  });
+
+  it('A-17: suggests every trigger type with no live automation, in the list order (12-D5)', () => {
+    const suggestions = serializeAutomationSuggestions(['comment', 'dm_keyword', 'comment']);
+    expect(suggestions.map((suggestion) => suggestion.trigger_type)).toEqual(
+      AUTOMATION_TRIGGER_TYPES.filter((type) => type !== 'comment' && type !== 'dm_keyword'),
+    );
+    expect(new Set(suggestions.map((suggestion) => suggestion.reason))).toEqual(
+      new Set(['unused']),
+    );
+  });
+
+  it('A-17: suggests all 16 with none live, none with all live, and ignores an unknown type', () => {
+    expect(serializeAutomationSuggestions([])).toHaveLength(AUTOMATION_TRIGGER_TYPES.length);
+    expect(serializeAutomationSuggestions([...AUTOMATION_TRIGGER_TYPES, 'retired_kind'])).toEqual(
+      [],
+    );
   });
 });

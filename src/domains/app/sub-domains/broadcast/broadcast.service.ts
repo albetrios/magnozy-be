@@ -29,7 +29,8 @@ import { getPostgresErrorCode } from '@/shared/utils/infrastructure/postgres-err
 import { isPostgresStatementTimeoutError } from '@/shared/utils/infrastructure/timeout-error.util.js';
 import { SEGMENT_BACKGROUND_COUNT_STATEMENT_TIMEOUT_MS } from '@/domains/app/sub-domains/broadcast/broadcast-segment/broadcast-segment.constants.js';
 import { assertRecordNotChangedSince } from '@/shared/utils/validation/record-fields.util.js';
-import { BROADCAST_STATUS_BY_MODE } from './broadcast.constants.js';
+import { buildCopyName } from '@/domains/app/app-copy-name.util.js';
+import { BROADCAST_NAME_MAX_LENGTH, BROADCAST_STATUS_BY_MODE } from './broadcast.constants.js';
 import type { BroadcastMessages } from './broadcast.dto.js';
 import type {
   BroadcastDraftValues,
@@ -41,6 +42,7 @@ import type {
   BroadcastAccountRead,
   BroadcastCaller,
   BroadcastCreateInput,
+  BroadcastDuplicateInput,
   BroadcastFeatureCheck,
   BroadcastListQuery,
   BroadcastOutput,
@@ -83,6 +85,14 @@ function transitionNotAllowedError(): ConflictError {
   );
 }
 
+/**
+ * `404 instagram_not_connected` — route 71 and the copy (11.A-E3): the account is not the
+ * organization's, or is `revoked`.
+ */
+function accountNotConnectedError(): NotFoundError {
+  return new NotFoundError('Instagram account').withReason('instagram_not_connected');
+}
+
 /** `409 instagram_not_connected` — route 75 on a `revoked` or `error` account (7.A.9). */
 function accountNotConnectedConflict(): ConflictError {
   return new ConflictError('errors:notFound', { resource: 'Instagram account' }).withReason(
@@ -111,16 +121,21 @@ function jsonTextOf(value: unknown): string {
 
 /**
  * The broadcast service (feat-instagram-dm-sending routes-final § 7.A — routes 70–76): one
- * account's broadcasts — the draft, the send with its copy of the audience, the cancel and delete.
+ * account's broadcasts — the draft, the send with its copy of the audience, the cancel and delete;
+ * and the copy of a broadcast as a new draft (feat-launch-ui-api-gaps § 11.A, 11-R1).
  *
  * @remarks
  * Algorithm:
  * - Routes run in the caller's organization scope (`withAppDatabaseContext`), team-only (7.5):
  *   reads answer `404 team_organization_required` on a personal organization, writes `422`.
- * - Create (71) and send (75) ask 1B's one feature check for `broadcasts` first (BC3) and check the
- *   messages' kinds against the account's channel (`422 channel_lacks_feature`, BC18); reading,
- *   editing a draft, cancelling and deleting stay open, so drafts survive a move down (D57). The
- *   read-only plan guard (`403 organization_read_only`) is route 75's pre-handler.
+ * - Create (71), the copy (11-R1) and send (75) ask 1B's one feature check for `broadcasts` first
+ *   (BC3) and check the messages' kinds against the account's channel (`422
+ *   channel_lacks_feature`, BC18); reading, editing a draft, cancelling and deleting stay open, so
+ *   drafts survive a move down (D57). The read-only plan guard (`403 organization_read_only`) is
+ *   route 75's pre-handler.
+ * - The copy (11.A-D2) takes the source's messages, `skip_in_automation`, its segment while it is
+ *   live (else its conditions — a sent broadcast's frozen copy) and its button automation while it
+ *   is live; everything a send sets is left at its default, so the copy is a fresh draft.
  * - The audience is a live segment of the account (`segment_id`) or one-off conditions (BC8) — every
  *   automation they name the account's (`400`, through the one condition service, feat-audience
  *   BS2); the button's `start_automation_id` a live automation of the account (`400`). Each
@@ -132,8 +147,8 @@ function jsonTextOf(value: unknown): string {
  *   the draft. After the commit the send queue (R46) adds the audience task
  *   (`now`) or the matched count (`when_chat_opens`).
  *
- * Failure modes: `404 broadcast_not_found`, `404 instagram_not_connected` (71), `400` on a field,
- * `403 plan_lacks_feature` (and the feature check's other refusals), `409 broadcast_not_draft`,
+ * Failure modes: `404 broadcast_not_found`, `404 instagram_not_connected` (71, the copy), `400` on
+ * a field, `403 plan_lacks_feature` (and the feature check's other refusals), `409 broadcast_not_draft`,
  * `409 record_changed`, `409 broadcast_active`, `409 transition_not_allowed`, `409
  * instagram_not_connected` (75), `422 broadcast_incomplete`,
  * `404 team_organization_required` / `422` on a personal organization.
@@ -259,7 +274,7 @@ export class BroadcastService {
           account: { channelAccountPublicId: input.channelAccountPublicId },
         });
         if (found === null || found.connection_status === 'revoked') {
-          throw new NotFoundError('Instagram account').withReason('instagram_not_connected');
+          throw accountNotConnectedError();
         }
         return { organizationId: organization, account: found };
       },
@@ -283,6 +298,79 @@ export class BroadcastService {
           channelAccount: account,
           name: input.name,
           values,
+          createdByUserId: await this.resolveUserInternalId(caller.userPublicId),
+        });
+        const view = await this.broadcastRepository.findLiveView({
+          organizationId,
+          broadcastId: row.id,
+        });
+        return this.serializeRow(view as BroadcastViewRow);
+      },
+    });
+  }
+
+  /**
+   * Copies a broadcast of any status as a new draft (`POST …/duplicate`, feat-launch-ui-api-gaps
+   * 11-R1, 11.A-D1–D5, D19): the same account, messages and `skip_in_automation`, its audience and
+   * its button automation while they are still there; the given name, else "<name> (copy)".
+   *
+   * @remarks
+   * Algorithm: a unit for the team check (`422`), the source (`404 broadcast_not_found` — not the
+   * organization's, or deleted) and its account (gone or `revoked` → `404 instagram_not_connected`,
+   * as route 71); the feature check for `broadcasts` and the messages' kinds (as route 71); then one
+   * unit — the copy's values (`resolveCopyValues`) and the insert as a
+   * `draft` with mode `now`, no send time, the six numbers 0 and the caller as creator (the
+   * columns' defaults). The copy's conditions are not re-checked here: a gone reference in them is
+   * the send's `422 broadcast_incomplete`, as on any draft (11.10).
+   * Failure modes: `404 broadcast_not_found`, `404 instagram_not_connected`, `403
+   * plan_lacks_feature` (and the feature check's other refusals), `422 channel_lacks_feature`,
+   * `422` on a personal organization. Side effects: one row; the audit entry is the controller's.
+   */
+  async duplicateBroadcast({
+    caller,
+    broadcastPublicId,
+    input,
+  }: {
+    caller: BroadcastCaller;
+    broadcastPublicId: string;
+    input: BroadcastDuplicateInput;
+  }): Promise<BroadcastOutput> {
+    const { organizationId, source, account } = await withAppDatabaseContext({
+      scope: caller.scope,
+      callback: async () => {
+        const organization = await this.requireWritableOrganizationId(caller.scope);
+        const found = await this.broadcastRepository.findLiveByPublicId({
+          organizationId: organization,
+          broadcastPublicId,
+        });
+        if (found === null) throw broadcastNotFoundError();
+        const sourceAccount = await this.accountRead({
+          scope: caller.scope,
+          organizationId: organization,
+          account: { channelAccountId: found.channel_account_id },
+        });
+        if (sourceAccount === null || sourceAccount.connection_status === 'revoked') {
+          throw accountNotConnectedError();
+        }
+        return { organizationId: organization, source: found, account: sourceAccount };
+      },
+    });
+    await this.assertBroadcastsFeature({
+      scope: caller.scope,
+      organizationId,
+      account,
+      messages: source.messages,
+    });
+    return withAppDatabaseContext({
+      scope: caller.scope,
+      callback: async () => {
+        const row = await this.broadcastRepository.insert({
+          organizationId,
+          channelAccount: account,
+          name:
+            input.name ??
+            buildCopyName({ name: source.name, maxLength: BROADCAST_NAME_MAX_LENGTH }),
+          values: await this.resolveCopyValues({ organizationId, source }),
           createdByUserId: await this.resolveUserInternalId(caller.userPublicId),
         });
         const view = await this.broadcastRepository.findLiveView({
@@ -842,6 +930,47 @@ export class BroadcastService {
       startAutomationPublicId: input.startAutomationPublicId,
     });
     return { ...values, ...segmentValues, ...conditionValues, ...startValues };
+  }
+
+  /**
+   * The draft values of a copy (11.A-D2, 11.A-Q1, 11.A-Q2): the source's messages and
+   * `skip_in_automation`; its audience — the saved segment while it is a live segment of the
+   * account, else the source's conditions (a draft's one-off tree, a sent broadcast's frozen copy;
+   * `null` when it had none), so a copy keeps one audience at most (`chk_broadcasts_conditions`);
+   * its button automation only while it is a live automation of the account, else none.
+   */
+  private async resolveCopyValues({
+    organizationId,
+    source,
+  }: {
+    organizationId: number;
+    source: BroadcastViewRow;
+  }): Promise<BroadcastDraftValues> {
+    const segment =
+      source.segment_public_id === null
+        ? null
+        : await this.segmentRepository.findLiveByPublicId({
+            organizationId,
+            segmentPublicId: source.segment_public_id,
+          });
+    const audience: Pick<BroadcastDraftValues, 'segment_id' | 'conditions'> =
+      segment !== null && segment.channel_account_id === source.channel_account_id
+        ? { segment_id: segment.id, conditions: null }
+        : { segment_id: null, conditions: source.conditions };
+    const startAutomationId =
+      source.start_automation_public_id === null
+        ? null
+        : await this.broadcastRepository.findLiveAccountAutomationId({
+            organizationId,
+            channelAccountId: source.channel_account_id,
+            automationPublicId: source.start_automation_public_id,
+          });
+    return {
+      messages: source.messages,
+      skip_in_automation: source.skip_in_automation,
+      ...audience,
+      start_automation_id: startAutomationId,
+    };
   }
 
   /** A draft's segment (route 71, 73): a live segment of the account, `400` on `segment_id`; it clears the conditions. */

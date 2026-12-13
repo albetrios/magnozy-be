@@ -1,5 +1,10 @@
 import { randomInt } from 'node:crypto';
-import type { OrganizationPrincipalDatabaseScope } from '@/infrastructure/database/contexts/database-context.js';
+import {
+  type OrganizationPrincipalDatabaseScope,
+  withAppDatabaseContext,
+} from '@/infrastructure/database/contexts/database-context.js';
+import type { OrganizationService } from '@/domains/tenancy/sub-domains/organization/organization.service.js';
+import { assertTeamOrganizationForRead } from '@/domains/tenancy/sub-domains/organization/organization-capability.js';
 import { env } from '@/shared/config/env.config.js';
 import type {
   ChannelBroadcastMessageResultInput,
@@ -25,6 +30,7 @@ import { BroadcastSegmentConditionService } from '@/domains/app/sub-domains/broa
 import { logger } from '@/shared/utils/infrastructure/logger.util.js';
 import { BROADCAST_ACTIVE_STATUSES } from '@/domains/app/sub-domains/broadcast/broadcast.constants.js';
 import { BroadcastRepository } from '@/domains/app/sub-domains/broadcast/broadcast.repository.js';
+import { broadcastNotFoundError } from '@/domains/app/sub-domains/broadcast/broadcast.service.js';
 import {
   BROADCAST_AUDIENCE_PIECE_SIZE,
   type BroadcastRecipientStatus,
@@ -36,11 +42,24 @@ import {
   BroadcastRecipientRepository,
   type BroadcastRecipientRow,
 } from './broadcast-recipient.repository.js';
+import {
+  broadcastRecipientReportFingerprint,
+  parseBroadcastRecipientReportCursor,
+} from './broadcast-recipient-report-cursor.util.js';
+import {
+  broadcastRecipientsKeptUntil,
+  serializeBroadcastRecipient,
+} from './broadcast-recipient.serializer.js';
 import type {
   BroadcastAudiencePieceInput,
   BroadcastAudiencePieceResult,
   BroadcastChatOpenedOutcome,
+  BroadcastRecipientConversationReaders,
   BroadcastRecipientKey,
+  BroadcastRecipientListQuery,
+  BroadcastRecipientPageOutput,
+  BroadcastRecipientReportBroadcast,
+  BroadcastRecipientReportRow,
   BroadcastRecipientSkipInput,
 } from './broadcast-recipient.types.js';
 
@@ -94,8 +113,9 @@ function countByBroadcast(broadcastIds: readonly number[]): Map<number, number> 
 /**
  * The recipients of broadcasts (feat-instagram-dm-sending routes-final § 7.C — BC16–BC18; ROUTE row
  * R23): the audience build's pieces, the "when her chat opens" row, each result of a broadcast
- * message, the skips of her erasure, pause, a cancel or a move down, and her first reply — every
- * move with the broadcast's numbers in the same commit. Messages go through the account's channel's
+ * message, the skips of her erasure, pause, a cancel or a move down, her first reply and her first
+ * tap — every move with the broadcast's numbers in the same commit — and the recipient report
+ * (feat-launch-ui-api-gaps § 11.B, D20). Messages go through the account's channel's
  * `ChannelSendingPort` only (BC18): this service names no channel and never picks a lane.
  *
  * @remarks
@@ -143,6 +163,16 @@ export class BroadcastRecipientService {
        * fresh one — it is stateless.
        */
       conditionService?: BroadcastSegmentConditionService;
+      /**
+       * The organization read behind the recipient report's team check (feat-launch-ui-api-gaps
+       * § 11.B); absent (a unit test of the sending side), the report is not wired.
+       */
+      organizationService?: Pick<OrganizationService, 'requireOrganizationByPublicId'> | undefined;
+      /**
+       * Each channel's conversation reader for the report's `conversation_id` (11.B-D4); absent, or
+       * no reader for the broadcast's channel, every row's is `null`.
+       */
+      conversationReaders?: BroadcastRecipientConversationReaders | undefined;
     },
   ) {
     this.conditionService = options.conditionService ?? new BroadcastSegmentConditionService();
@@ -791,26 +821,182 @@ export class BroadcastRecipientService {
   }
 
   /**
-   * Adds 1 to a broadcast's `taps` (§ 7.A.10, BC8) — intake's, after the run engine, in the tap's
-   * unit (the one lock order: contact → automation → runs, then the broadcast).
+   * Adds 1 to a broadcast's `taps` (§ 7.A.10, BC8) and stamps her `tapped_at` once
+   * (feat-launch-ui-api-gaps § 11.B-D3, D20) — intake's, after the run engine, in the tap's unit (the
+   * one lock order: contact → automation → runs, then the broadcast, then her recipient row).
    *
    * @remarks
-   * Algorithm: one guarded `UPDATE`. Failure modes: database errors roll the caller's unit back.
-   * Side effects: the broadcast's `taps`. Notes: the event is final once, so a tap counts once.
+   * Algorithm: one guarded `UPDATE` of the broadcast's numbers, then her row's `tapped_at` set only
+   * while empty. Failure modes: database errors roll the caller's unit back. Side effects: the
+   * broadcast's `taps`; her recipient row's `tapped_at` on her first tap (none when she has no row —
+   * an old broadcast past its keep). Notes: the event is final once, so a tap counts once in `taps`;
+   * a second tap of hers adds to `taps` but leaves `tapped_at` as first set.
    */
   async recordBroadcastTap({
     databaseHandle,
     organizationId,
     broadcastId,
+    contactId,
   }: {
     databaseHandle: ChannelPortDatabaseHandle;
     organizationId: number;
     broadcastId: number;
+    /** The contact who tapped — her recipient row takes `tapped_at`. */
+    contactId: number;
   }): Promise<void> {
-    await new BroadcastRecipientRepository(databaseHandle).addToBroadcastNumbers({
+    const repository = new BroadcastRecipientRepository(databaseHandle);
+    await repository.addToBroadcastNumbers({
       organizationId,
       broadcastId,
       change: { taps: 1 },
+    });
+    await repository.markTapped({ organizationId, broadcastId, contactId });
+  }
+
+  /**
+   * A counted click on one of the broadcast's tracked links (feat-launch-ui-api-gaps § 11.B-D3, D20)
+   * — the tracked-link open's, in the click's unit: her `tapped_at`, set once.
+   *
+   * @remarks
+   * Algorithm: one `UPDATE … WHERE tapped_at IS NULL` on her row. Failure modes: database errors roll
+   * the caller's unit back (the open itself fails open). Side effects: her recipient row's
+   * `tapped_at` on her first tap or click; nothing when she has no row. Notes: the broadcast's
+   * `taps` counts button taps only (§ 7.A.10) — a click does not add to it.
+   */
+  async recordLinkTap({
+    databaseHandle,
+    organizationId,
+    broadcastId,
+    contactId,
+  }: BroadcastRecipientKey): Promise<void> {
+    await new BroadcastRecipientRepository(databaseHandle).markTapped({
+      organizationId,
+      broadcastId,
+      contactId,
+    });
+  }
+
+  /**
+   * Each live contact's conversation public id on one report page, by recipient row id — through the
+   * broadcast's channel's reader (11.B-D4, BC18); empty without one.
+   */
+  private async readConversationPublicIds({
+    organizationId,
+    broadcast,
+    rows,
+  }: {
+    organizationId: number;
+    broadcast: BroadcastRecipientReportBroadcast;
+    rows: readonly BroadcastRecipientReportRow[];
+  }): Promise<Map<number, string>> {
+    const reader =
+      this.options.conversationReaders?.[
+        broadcast.channel as keyof BroadcastRecipientConversationReaders
+      ];
+    const contactIdOfRow = new Map(
+      rows.flatMap((row) => (row.contact_public_id === null ? [] : [[row.id, row.contact_id]])),
+    );
+    if (reader === undefined || contactIdOfRow.size === 0) return new Map();
+    const byContact = await reader({
+      organizationId,
+      contactIds: [...new Set(contactIdOfRow.values())],
+    });
+    const byRow = new Map<number, string>();
+    for (const [rowId, contactId] of contactIdOfRow) {
+      const conversationPublicId = byContact.get(contactId);
+      if (conversationPublicId !== undefined) byRow.set(rowId, conversationPublicId);
+    }
+    return byRow;
+  }
+
+  /**
+   * The broadcast's recipient report (feat-launch-ui-api-gaps § 11.B — `GET
+   * /app/broadcasts/{broadcast_id}/recipients`): one row per recipient, filtered by one status,
+   * waiting last, then newest first, paged by `after`.
+   *
+   * @remarks
+   * - **Algorithm:** one unit in the caller's organization scope — the team check, the live broadcast
+   *   (`404` when absent, deleted or another organization's), the cursor read against this broadcast
+   *   and filter, then one keyset page of its week part. A draft or a broadcast never started has no
+   *   recipients: an empty page (11.B-D8). Every answer carries `recipients_kept_until` (its start +
+   *   90 days, `null` when not started), so the screen can say when the report expired (11.B-Q5).
+   * - **Failure modes:** `404 team_organization_required` (a personal organization), `404
+   *   broadcast_not_found`, `400 invalid_field` on `after` (a cursor not minted for this broadcast
+   *   and filter).
+   * - **Side effects:** none.
+   * - **Notes:** a row may move while paging (`waiting` → `sent`); the keyset never repeats a row but
+   *   one may move past the cursor (11.B.10).
+   */
+  async listRecipients({
+    scope,
+    broadcastPublicId,
+    query,
+  }: {
+    scope: OrganizationPrincipalDatabaseScope;
+    broadcastPublicId: string;
+    query: BroadcastRecipientListQuery;
+  }): Promise<BroadcastRecipientPageOutput> {
+    const { organizationService } = this.options;
+    if (organizationService === undefined) {
+      throw new Error('broadcast recipient: the organization reader is not wired');
+    }
+    return withAppDatabaseContext({
+      scope,
+      callback: async () => {
+        const organization = await organizationService.requireOrganizationByPublicId(
+          scope.organizationPublicId,
+        );
+        assertTeamOrganizationForRead({ organization });
+        const repository = new BroadcastRecipientRepository();
+        const broadcast = await repository.findReportBroadcast({
+          organizationId: organization.id,
+          broadcastPublicId,
+        });
+        if (broadcast === null) throw broadcastNotFoundError();
+        const filterFingerprint = broadcastRecipientReportFingerprint({
+          broadcastPublicId,
+          status: query.status,
+        });
+        const cursor = parseBroadcastRecipientReportCursor({
+          after: query.after,
+          filterFingerprint,
+        });
+        const recipientsKeptUntil = broadcastRecipientsKeptUntil(broadcast.startedAt);
+        if (broadcast.startedAt === null) {
+          return {
+            items: [],
+            limit: query.limit,
+            has_more: false,
+            next_cursor: null,
+            recipients_kept_until: recipientsKeptUntil,
+          };
+        }
+        const page = await repository.listReport({
+          organizationId: organization.id,
+          broadcast,
+          status: query.status,
+          limit: query.limit,
+          cursor,
+          filterFingerprint,
+        });
+        const conversationPublicIds = await this.readConversationPublicIds({
+          organizationId: organization.id,
+          broadcast,
+          rows: page.items,
+        });
+        return {
+          items: page.items.map((row) =>
+            serializeBroadcastRecipient({
+              row,
+              conversationPublicId: conversationPublicIds.get(row.id) ?? null,
+            }),
+          ),
+          limit: page.limit,
+          has_more: page.has_more,
+          next_cursor: page.next_cursor,
+          recipients_kept_until: recipientsKeptUntil,
+        };
+      },
     });
   }
 }

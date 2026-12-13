@@ -77,3 +77,57 @@ export function toClientFacingStripeError(error: unknown): AppError | null | und
   }
   return null;
 }
+
+/**
+ * The Stripe error codes that mean a payment needs the card holder's authentication (3-D Secure)
+ * before it can go through (feat-launch-ui-api-gaps routes-final § 5, 5-A4):
+ * `invoice_payment_intent_requires_action` — what `invoices.pay` answers when the invoice's
+ * PaymentIntent asks for an action — and `authentication_required`, the card decline an off-session
+ * charge gets when the bank wants the card holder present.
+ */
+const STRIPE_AUTHENTICATION_REQUIRED_CODES: ReadonlySet<string> = new Set([
+  'invoice_payment_intent_requires_action',
+  'authentication_required',
+]);
+
+/**
+ * A Stripe payment refusal, read from the error a charge threw: the card holder must authenticate,
+ * or the card was declined (with Stripe's `decline_code` and `code`, either may be absent).
+ */
+export type StripePaymentRefusal =
+  | { kind: 'authentication_required' }
+  | { kind: 'card_declined'; declineCode: string | null; code: string | null };
+
+/**
+ * Reads a payment refusal out of an error a Stripe charge threw — `null` when the error is not one
+ * (an outage, a bad request, a record Stripe no longer has, not Stripe's at all).
+ *
+ * @remarks
+ * - **Algorithm:** a Stripe error whose `code` or `decline_code` is in
+ *   {@link STRIPE_AUTHENTICATION_REQUIRED_CODES}, or whose PaymentIntent is `requires_action`, is
+ *   `authentication_required` — whatever its class; then any `StripeCardError` is `card_declined`.
+ * - **Failure modes:** none — pure predicate. The authentication code is the one Stripe documents for
+ *   `invoices.pay`; it is not yet confirmed against a live 3-D Secure test card on the pinned API
+ *   version (5-A4).
+ * - **Side effects:** none.
+ * - **Notes:** lives beside {@link toClientFacingStripeError} so the domain never imports Stripe's
+ *   error classes; the payment retry answers both refusals as a `200` outcome, not an error.
+ */
+export function classifyStripePaymentRefusal(error: unknown): StripePaymentRefusal | null {
+  if (!(error instanceof Stripe.errors.StripeError)) return null;
+  if (
+    STRIPE_AUTHENTICATION_REQUIRED_CODES.has(error.code ?? '') ||
+    STRIPE_AUTHENTICATION_REQUIRED_CODES.has(error.decline_code ?? '') ||
+    error.payment_intent?.status === 'requires_action'
+  ) {
+    return { kind: 'authentication_required' };
+  }
+  if (error instanceof Stripe.errors.StripeCardError) {
+    return {
+      kind: 'card_declined',
+      declineCode: error.decline_code ?? null,
+      code: error.code ?? null,
+    };
+  }
+  return null;
+}

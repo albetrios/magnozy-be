@@ -17,6 +17,7 @@ import {
   AUTOMATION_KEYWORD_MATCHES,
   AUTOMATION_NEXT_POST_STATUSES,
   AUTOMATION_STATUSES,
+  AUTOMATION_SUGGESTION_REASONS,
   AUTOMATION_TARGET_SCOPES,
   AUTOMATION_TRIGGER_TYPES,
   AUTOMATION_WINDOW_STATES,
@@ -64,6 +65,8 @@ export const instagramAccountSettingsSchema = {
     is_mark_seen_on_open_enabled: { type: 'boolean' },
     extra_delay_seconds_min: nullableLimit(20),
     extra_delay_seconds_max: nullableLimit(20),
+    is_hand_over_enabled: { type: 'boolean' },
+    is_quiet_hours_enabled: { type: 'boolean' },
     updated_by_user_id: { type: 'string', nullable: true },
     updated_at: { type: 'string', format: 'date-time' },
   },
@@ -92,6 +95,8 @@ export const instagramAccountSettingsExample = {
   is_mark_seen_on_open_enabled: false,
   extra_delay_seconds_min: null,
   extra_delay_seconds_max: null,
+  is_hand_over_enabled: true,
+  is_quiet_hours_enabled: false,
   updated_by_user_id: null,
   updated_at: '2026-11-21T09:00:00.000Z',
 };
@@ -325,7 +330,7 @@ export const channelConnectStartSchema = {
 
 export const channelConnectStartExample = {
   login_url:
-    'https://www.facebook.com/dialog/oauth?client_id=1234567890&config_id=987654321&redirect_uri=https%3A%2F%2Fapp.example.com%2Fconnect%2Fmeta&response_type=code&state=Vh3k-example-state-43-characters-long-aaaaa&prompt=login',
+    'https://www.facebook.com/dialog/oauth?client_id=1234567890&config_id=987654321&redirect_uri=https%3A%2F%2Fapp.example.com%2Fcallback%2Fmeta&response_type=code&state=Vh3k-example-state-43-characters-long-aaaaa&prompt=login',
   state_expires_at: '2026-11-24T09:10:00.000Z',
 };
 
@@ -968,16 +973,46 @@ export const contactDetailExample = {
   },
 };
 
-// Mirrors serializeContactTagCount (route 22).
+// Mirrors serializeContactTagListEntry (the tag list and, with `contact_count` 0, the create
+// answer — feat-launch-ui-api-gaps § 9): a tag with no contacts is listed too, last.
 export const contactTagCountSchema = {
   type: 'object',
   properties: {
-    tag: { type: 'string' },
-    contact_count: { type: 'integer', minimum: 1 },
+    id: { type: 'string', example: 'ctag_k3j9x2m4p7q1r8s5t6u0v' },
+    name: { type: 'string', minLength: 1, maxLength: 50 },
+    tag: { type: 'string', description: 'The same as name; kept for older clients.' },
+    color: { type: 'string' },
+    contact_count: { type: 'integer', minimum: 0 },
+    updated_at: { type: 'string', format: 'date-time' },
+    used_by: {
+      type: 'object',
+      properties: {
+        automation_count: { type: 'integer', minimum: 0 },
+        segment_count: { type: 'integer', minimum: 0 },
+      },
+    },
   },
 };
 
-export const contactTagCountExample = { tag: 'giveaway', contact_count: 312 };
+export const contactTagCountExample = {
+  id: 'ctag_k3j9x2m4p7q1r8s5t6u0v',
+  name: 'giveaway',
+  tag: 'giveaway',
+  color: 'violet',
+  contact_count: 312,
+  updated_at: '2026-12-13T09:30:00.000Z',
+  used_by: { automation_count: 1, segment_count: 0 },
+};
+
+export const contactTagCreatedExample = {
+  ...contactTagCountExample,
+  id: 'ctag_n2b7c5d1f8g3h6j4k9m0p',
+  name: 'vip',
+  tag: 'vip',
+  color: 'amber',
+  contact_count: 0,
+  used_by: { automation_count: 0, segment_count: 0 },
+};
 
 // Route 21's answer (CT7), and the bulk-deletions route's with action `delete` (feat-audience CB9).
 export const contactBulkActionResultSchema = {
@@ -989,6 +1024,15 @@ export const contactBulkActionResultSchema = {
     },
     matched_count: { type: 'integer', minimum: 0 },
     is_queued: { type: 'boolean' },
+    id: {
+      type: 'string',
+      description: 'A bulk deletion only: its id (cbac_…), the restore route parameter.',
+    },
+    restore_until: {
+      type: 'string',
+      format: 'date-time',
+      description: 'A bulk deletion only: when its 10-second undo window ends.',
+    },
   },
 };
 
@@ -1002,6 +1046,26 @@ export const contactBulkDeletionResultExample = {
   action: 'delete',
   matched_count: 312,
   is_queued: true,
+  id: 'cbac_a1b2c3d4e5f6g7h8i9j0k',
+  restore_until: '2026-12-13T09:30:10.000Z',
+};
+
+// Mirrors serializeContactBulkDeletionRestored (feat-launch-ui-api-gaps 10-6).
+export const contactBulkDeletionRestoredSchema = {
+  type: 'object',
+  properties: {
+    id: { type: 'string' },
+    status: { type: 'string', enum: ['cancelled'] },
+    matched_count: { type: 'integer', minimum: 0 },
+    cancelled_at: { type: 'string', format: 'date-time' },
+  },
+};
+
+export const contactBulkDeletionRestoredExample = {
+  id: 'cbac_a1b2c3d4e5f6g7h8i9j0k',
+  status: 'cancelled',
+  matched_count: 312,
+  cancelled_at: '2026-12-13T09:30:04.000Z',
 };
 
 // feat-automation-health routes 5–6 (§ 2.6): an automation's health — all null while not live.
@@ -1663,6 +1727,9 @@ export const automationListRowSchema = {
     health: automationHealthSummarySchema,
     runs_started: { type: 'integer', minimum: 0 },
     tapped_percent: { type: 'number', nullable: true },
+    // feat-launch-ui-api-gaps D11, 12-D4: all-time followers gained and DMs sent — list rows only.
+    followers_count: { type: 'integer', minimum: 0 },
+    messages_count: { type: 'integer', minimum: 0 },
     last_triggered_at: { type: 'string', format: 'date-time', nullable: true },
     updated_at: { type: 'string', format: 'date-time' },
     created_at: { type: 'string', format: 'date-time' },
@@ -1683,9 +1750,28 @@ export const automationListRowExample = {
   health: { status: 'healthy', reason: null, since: '2026-12-01T09:00:00.000Z' },
   runs_started: 1300,
   tapped_percent: 51,
+  followers_count: 84,
+  messages_count: 2470,
   last_triggered_at: '2026-11-21T09:00:00.000Z',
   updated_at: '2026-11-21T08:30:00.000Z',
   created_at: '2026-11-21T08:00:00.000Z',
+};
+
+/**
+ * One row of `GET /app/automations/suggestions` — a way to start the account has no live
+ * automation of (feat-launch-ui-api-gaps D25, 12-D5).
+ */
+export const automationSuggestionSchema = {
+  type: 'object',
+  properties: {
+    trigger_type: { type: 'string', enum: [...AUTOMATION_TRIGGER_TYPES] },
+    reason: { type: 'string', enum: [...AUTOMATION_SUGGESTION_REASONS] },
+  },
+};
+
+export const automationSuggestionExample = {
+  trigger_type: 'story_reply',
+  reason: 'unused',
 };
 
 /** `meta.totals` of route 27 — the account's live count and all-time runs (AU10). */
@@ -1801,7 +1887,16 @@ export const instagramSendingStatusSchema = {
           wait_reason: {
             type: 'string',
             nullable: true,
-            enum: ['box', 'gap', 'hour_limit', 'day_limit', 'not_before', 'stop', 'test'],
+            enum: [
+              'box',
+              'gap',
+              'hour_limit',
+              'day_limit',
+              'not_before',
+              'stop',
+              'test',
+              'quiet_hours',
+            ],
           },
           next_send_at: nullableDateTime,
           stop: {
@@ -2216,6 +2311,61 @@ export const broadcastExample = {
   created_by_user_id: 'usr_a1b2c3d4e5f6g7h8i9j0k',
   created_at: '2026-11-25T09:30:00.000Z',
   updated_at: '2026-11-25T10:00:00.000Z',
+};
+
+// ── Broadcast recipient (feat-launch-ui-api-gaps routes-final § 11.B.6, 11-R2) ──
+// Mirrors serializeBroadcastRecipient key for key.
+export const broadcastRecipientSchema = {
+  type: 'object',
+  properties: {
+    id: { type: 'string', description: 'brr_… — never a path parameter' },
+    contact_id: { type: 'string', nullable: true, description: 'con_…; null once erased' },
+    username: { type: 'string', nullable: true },
+    full_name: { type: 'string', nullable: true },
+    profile_picture_url: { type: 'string', nullable: true },
+    status: {
+      type: 'string',
+      enum: ['waiting', 'sent', 'skipped', 'failed'],
+      description: 'a message Instagram took without confirming shows as sent',
+    },
+    reason: {
+      type: 'string',
+      nullable: true,
+      description: 'only when skipped or failed, as stored',
+    },
+    replied: { type: 'boolean' },
+    tapped: {
+      type: 'boolean',
+      description: 'a tap on one of its buttons or an open of one of its tracked links',
+    },
+    sent_at: { type: 'string', format: 'date-time', nullable: true },
+    conversation_id: { type: 'string', nullable: true, description: 'igcv_…' },
+  },
+};
+
+export const broadcastRecipientExample = {
+  id: 'brr_m4k8x2p7q9r3t1v5a1b2c',
+  contact_id: 'con_p3k8x2m7q9r4t1v5a1b2c',
+  username: 'maya.makes',
+  full_name: 'Maya Lopez',
+  profile_picture_url: 'https://scontent.cdninstagram.com/v/maya.jpg',
+  status: 'sent',
+  reason: null,
+  replied: true,
+  tapped: true,
+  sent_at: '2026-11-25T10:02:11.000Z',
+  conversation_id: 'igcv_h2j4k6m8n1p3q5r7s9t0u',
+};
+
+/** The recipient report's extra `meta` field (11.B-D8, 11.B-Q5). */
+export const broadcastRecipientsKeptUntilMetaProperty = {
+  recipients_kept_until: {
+    type: 'string',
+    format: 'date-time',
+    nullable: true,
+    description:
+      'the broadcast start plus 90 days — after it the rows are gone; null while it never started',
+  },
 };
 
 // ── Instagram conversation (feat-instagram-inbox routes-final § 2.A.6, routes 155–162) ──

@@ -6,6 +6,7 @@ import {
   META_ASSIGNED_ACCOUNTS_MAX_PAGES,
   META_GRAPH_BASE_URL,
   META_GRAPH_VERSION,
+  buildMetaLoginRedirectUri,
 } from '@/domains/app/sub-domains/channel-connection/channel-connection-meta/meta-graph.client.js';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { metaGraphCircuit } from '@/infrastructure/resilience/circuit-breaker.js';
@@ -194,6 +195,9 @@ describe('Channel connection routes', () => {
       const data = dataOf<{ login_url: string; state_expires_at: string }>(response);
       const loginUrl = new URL(data.login_url);
       expect(loginUrl.origin + loginUrl.pathname).toBe('https://www.facebook.com/dialog/oauth');
+      // feat-launch-ui-api-gaps 6-D1 (A-1): the return page is <FRONTEND_URL>/callback/meta.
+      expect(loginUrl.searchParams.get('redirect_uri')).toBe(buildMetaLoginRedirectUri());
+      expect(loginUrl.searchParams.get('redirect_uri')).toMatch(/\/callback\/meta$/);
       expect(loginUrl.searchParams.get('prompt')).toBe('login');
       expect(loginUrl.searchParams.get('response_type')).toBe('code');
       expect(loginUrl.searchParams.get('state')).toMatch(/^[A-Za-z0-9_-]{43}$/);
@@ -917,15 +921,17 @@ describe('Channel connection routes', () => {
         else process.env.META_PAGE_CONFIG_ID = savedPageConfig;
         resetEnvCacheForTests();
       }
-      const saved = process.env.META_REDIRECT_URI;
-      delete process.env.META_REDIRECT_URI;
+      // feat-launch-ui-api-gaps 6-D1: three settings decide — the return page is built from
+      // FRONTEND_URL, so the login configuration is what an unconfigured Meta lacks here.
+      const saved = process.env.META_CONFIG_ID;
+      delete process.env.META_CONFIG_ID;
       resetEnvCacheForTests();
       try {
         const unconfigured = await read(team.ownerToken);
         expect(unconfigured.statusCode).toBe(200);
         expect(dataOf<{ is_configured: boolean }>(unconfigured).is_configured).toBe(false);
       } finally {
-        process.env.META_REDIRECT_URI = saved;
+        process.env.META_CONFIG_ID = saved;
         resetEnvCacheForTests();
       }
     });

@@ -339,11 +339,13 @@ Use a **distinct `SCALAR_SLUG` per environment** (e.g. `meepzo-be-dev` vs `meepz
 **Used for:** connecting an organization's business portfolio through Meta's Unified Login (Facebook Login for
 Business — one login for Instagram, Facebook Pages and ads), every Graph call's `appsecret_proof`, and checking Meta's
 signed requests and the Instagram webhook's `X-Hub-Signature-256`. Every call goes through the one Meta client
-(`src/domains/app/sub-domains/channel-connection/channel-connection-meta/`). All five settings are optional in every
+(`src/domains/app/sub-domains/channel-connection/channel-connection-meta/`). All four settings are optional in every
 environment, production included, and the app still boots without them: each Instagram route that needs one of the
-four app settings answers `503 instagram_not_configured` (Meta's deauthorize and data-deletion callbacks need only
-`META_APP_SECRET`), and without the webhook's verify token Meta's subscription check answers
-`503 instagram_webhook_not_configured`. An app secret or a verify token that is set must be at least 32 characters, or
+three app settings (`META_APP_ID`, `META_APP_SECRET`, `META_CONFIG_ID`) answers `503 instagram_not_configured` (Meta's
+deauthorize and data-deletion callbacks need only `META_APP_SECRET`), and without the webhook's verify token Meta's
+subscription check answers `503 instagram_webhook_not_configured`. The login's return page is no setting: it is the
+frontend's `<FRONTEND_URL>/callback/meta` page, built from `FRONTEND_URL` like Google's and Apple's `/callback` pages
+(`META_REDIRECT_URI` is gone — feat-launch-ui-api-gaps D5). An app secret or a verify token that is set must be at least 32 characters, or
 the app does not boot: the secret is the key that proves Meta signed a request, so a placeholder left in an environment
 stops the boot instead of letting anyone sign a delivery. `.env.example` ships both blank. (The connect routes moved to
 Unified Login with ROUTE row R3 of `iterations/feat-instagram-dm-sending-2026-11-23-oxak/`; the launch's Instagram Login
@@ -355,7 +357,6 @@ connect, its hosts and its scopes are gone.)
 | `META_APP_SECRET`   | **App secret** (App settings → Basic; a GitHub Secret, at least 32 characters — Meta's are 32) — the one secret for the code exchange, `appsecret_proof` and both signatures. Unset, every route that needs it answers 503. |
 | `META_CONFIG_ID`    | **Configuration ID** of the Facebook Login for Business configuration (a GitHub Variable — not secret): which permissions and assets the login asks for. |
 | `META_PAGE_CONFIG_ID` | **Optional** (default unset): a **second** configuration's ID (a GitHub Variable — not secret) that also requests the account's linked **Facebook Page** and `pages_show_list` (Advanced Access needed). Meta's temporary Unified Login limit: an account shared without its Page may get no `messages` webhooks; the subscription check flags it and the owner reconnects with `with_page: true` (routes 1 / 40), which uses this configuration. Unset, `with_page: true` answers `400 instagram_page_login_not_configured`; the default login is unaffected. |
-| `META_REDIRECT_URI` | The frontend's `/auth/meta/callback` page (a GitHub Variable), registered on the app exactly.  |
 | `META_WEBHOOK_VERIFY_TOKEN` | **You choose it** (a GitHub Secret, at least 32 characters — e.g. `openssl rand -hex 32`) and type it as the webhook's **Verify token** (step 5); Meta sends it back as `hub.verify_token`. Unset, Meta's subscription check answers `503 instagram_webhook_not_configured`. |
 
 **Steps (Meta App Dashboard):**
@@ -373,11 +374,12 @@ connect, its hosts and its scopes are gone.)
    A connect that still receives a dated token (Meta's exchange names `expires_in`) logs the warning
    `app.channel_connection.token_dated` with the configuration id — the configuration drifted from **Never expires**;
    fix it in the App Dashboard and ask that client to reconnect ([fix F4](../../iterations/fix-meta-unified-login-2026-11-26-ceuy/KICKOFF.md)).
-   **Settings** → **Valid OAuth redirect URIs**: add the frontend callback of every
-   environment — e.g. `https://app.example.com/auth/meta/callback` — and put that environment's one
-   value in `META_REDIRECT_URI`. It must match character for character: the code exchange sends it
-   again. For a local frontend, register `http://localhost:5173/auth/meta/callback` (the
-   `.env.example` value), or a public https tunnel address if the dashboard refuses it.
+   **Settings** → **Valid OAuth redirect URIs**: add the frontend's return page of every
+   environment — `<FRONTEND_URL>/callback/meta`, e.g. `https://app.example.com/callback/meta`. The API
+   builds it from that environment's `FRONTEND_URL` (trailing slashes dropped; unset, the default
+   `http://localhost:5173`), and it must match character for character: the code exchange sends it
+   again. For a local frontend, register `http://localhost:5173/callback/meta`, or a public https
+   tunnel address (set as `FRONTEND_URL`) if the dashboard refuses it.
 4. **App Review** → **Permissions and features**: the three permissions connect needs (below).
    Until the app has Advanced Access to them, only people with a role on the app (**App roles**)
    can log in and connect their business's Instagram accounts.
@@ -398,19 +400,19 @@ connect, its hosts and its scopes are gone.)
    page (`FRONTEND_URL`). Without `META_APP_SECRET` both answer
    `503 instagram_not_configured`.
 
-**The redirect URI, one per environment.** Each value is the frontend's
-`/auth/meta/callback` page of that environment, and each must also be listed under the app's
-**OAuth redirect URIs** (step 3):
+**The return page, one per environment.** It is the frontend's `/callback/meta` page under that
+environment's `FRONTEND_URL`, and each must be listed under the app's **OAuth redirect URIs**
+(step 3):
 
-| Environment | `META_REDIRECT_URI` | Set in |
+| Environment | Return page (`<FRONTEND_URL>/callback/meta`) | `FRONTEND_URL` set in |
 | --- | --- | --- |
-| local | `http://localhost:5173/auth/meta/callback` (the `.env.example` value) | `.env.local` |
-| development | the development frontend's `https://…/auth/meta/callback` | `.env.development`, pushed with `pnpm github:sync development` |
-| production | the production frontend's `https://…/auth/meta/callback` | `.env.production`, pushed with `pnpm github:sync production` |
+| local | `http://localhost:5173/callback/meta` | `.env.local` (or unset — the default) |
+| development | the development frontend's `https://…/callback/meta` | `.env.development`, pushed with `pnpm github:sync development` |
+| production | the production frontend's `https://…/callback/meta` | `.env.production`, pushed with `pnpm github:sync production` |
 
-The hosted values — all five settings, and `META_PAGE_CONFIG_ID` when set — reach their GitHub Environment only through
+The hosted values — all four settings, and `META_PAGE_CONFIG_ID` when set — reach their GitHub Environment only through
 `pnpm github:sync <environment>`: `META_APP_SECRET` and `META_WEBHOOK_VERIFY_TOKEN` as
-Secrets, `META_APP_ID`, `META_CONFIG_ID`, `META_PAGE_CONFIG_ID` (when set) and `META_REDIRECT_URI` as Variables (their half of `.env.example`
+Secrets, `META_APP_ID`, `META_CONFIG_ID` and `META_PAGE_CONFIG_ID` (when set) as Variables (their half of `.env.example`
 decides which).
 
 **The permissions connect needs** (`META_REQUIRED_PERMISSIONS` in
@@ -434,7 +436,7 @@ same three fields (step 5), or no event arrives.
 **Locally:** `pnpm setup:local` copies `META_APP_ID`, `META_APP_SECRET` and `META_CONFIG_ID` from
 `.env.development` (or your environment variables) while `.env.local` still holds the
 `.env.example` placeholder — the secret is blank there, and an older file's `...` (refused as too
-short) is set back to blank; `META_REDIRECT_URI` is per environment and is never copied, and
+short) is set back to blank; the return page needs no setting (`<FRONTEND_URL>/callback/meta`), and
 `META_WEBHOOK_VERIFY_TOKEN` is yours to choose, at least 32 characters (`.env.example` leaves it
 blank, so the subscription check answers 503 until you set one; a webhook pointed at your machine
 through a tunnel is verified with whatever token you typed into the dashboard). Tests never use these: the
@@ -482,7 +484,7 @@ OAUTH_APPLE_KEY_ID=...
 OAUTH_APPLE_REDIRECT_URI=https://api.example.com/api/v1/auth/oauth/apple/callback
 META_APP_ID=...
 META_CONFIG_ID=...
-META_REDIRECT_URI=https://app.example.com/auth/meta/callback
+# The Meta login returns to <FRONTEND_URL>/callback/meta — no setting of its own.
 ```
 
 No third party offers a single "create all env vars" CLI; use the steps above

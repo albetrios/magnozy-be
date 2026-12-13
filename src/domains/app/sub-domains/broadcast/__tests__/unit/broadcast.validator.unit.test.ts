@@ -3,6 +3,7 @@ import { ValidationError } from '@/shared/errors/index.js';
 import { publicIdPlaceholderFor } from '@/shared/utils/identity/public-id.util.js';
 import {
   validateCreateBroadcastBody,
+  validateDuplicateBroadcastBody,
   validateEmptyBroadcastAction,
   validateListBroadcastsQuery,
   validateSendBroadcastBody,
@@ -242,6 +243,24 @@ describe('broadcast validator (routes-final § 7.A.8, BC8, BC10)', () => {
       ),
     ).toEqual(['status']);
     expect(fieldsOf(() => validateListBroadcastsQuery({}))).toEqual(['channel_account_id']);
+  });
+
+  it('parses the copy body: an optional trimmed name, strict (feat-launch-ui-api-gaps 11.A.8, 11.A-E1)', () => {
+    expect(validateDuplicateBroadcastBody(undefined)).toEqual({});
+    expect(validateDuplicateBroadcastBody(null)).toEqual({});
+    expect(validateDuplicateBroadcastBody({})).toEqual({});
+    expect(validateDuplicateBroadcastBody({ name: '  Spring resend  ' })).toEqual({
+      name: 'Spring resend',
+    });
+    expect(validateDuplicateBroadcastBody({ name: 'n'.repeat(255) })).toEqual({
+      name: 'n'.repeat(255),
+    });
+    expect(fieldsOf(() => validateDuplicateBroadcastBody({ name: '   ' }))).toEqual(['name']);
+    expect(fieldsOf(() => validateDuplicateBroadcastBody({ name: 'n'.repeat(256) }))).toEqual([
+      'name',
+    ]);
+    expect(fieldsOf(() => validateDuplicateBroadcastBody({ name: null }))).toEqual(['name']);
+    expect(fieldsOf(() => validateDuplicateBroadcastBody({ status: 'draft' }))).not.toEqual([]);
   });
 
   it('takes a strictly empty cancel body', () => {

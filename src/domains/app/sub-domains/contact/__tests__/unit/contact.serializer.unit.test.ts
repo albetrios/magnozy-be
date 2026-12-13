@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   serializeContact,
+  serializeContactBulkDeletionRestored,
   serializeContactDetail,
   serializeContactTagCount,
 } from '@/domains/app/sub-domains/contact/contact.serializer.js';
@@ -260,6 +261,23 @@ describe('serializeContactTagCount', () => {
     expect(serializeContactTagCount({ tag: 'vip', contact_count: 4 })).toEqual({
       tag: 'vip',
       contact_count: 4,
+    });
+  });
+});
+
+describe('serializeContactBulkDeletionRestored (feat-launch-ui-api-gaps 10-6)', () => {
+  it('names exactly id, status cancelled, matched_count and cancelled_at — no internal id', () => {
+    expect(
+      serializeContactBulkDeletionRestored({
+        public_id: 'cbac_a1b2c3d4e5f6g7h8i9j0k',
+        matched_count: 12,
+        cancelled_at: new Date('2026-12-13T09:00:04.000Z'),
+      }),
+    ).toEqual({
+      id: 'cbac_a1b2c3d4e5f6g7h8i9j0k',
+      status: 'cancelled',
+      matched_count: 12,
+      cancelled_at: '2026-12-13T09:00:04.000Z',
     });
   });
 });

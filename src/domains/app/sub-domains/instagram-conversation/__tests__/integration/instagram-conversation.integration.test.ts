@@ -79,12 +79,13 @@ interface ConversationAnswer {
 
 /**
  * Routes 155–162 of the team inbox (feat-instagram-inbox routes-final § 2.A, ROUTE row R7) over
- * HTTP: the list and its filters, the counts, the changes poll and its cursor, one conversation,
- * the change (state, assignment, snooze, `record_changed`), take / release with their conflicts,
- * mark read, the Viewer's reads and refused writes, the audit entries, team-only, and another
- * organization's conversation (404, unchanged).
+ * HTTP: the list and its filters, the counts (and their account filter — feat-launch-ui-api-gaps
+ * § 8, A-11), the changes poll and its cursor, one conversation, the change (state, assignment,
+ * snooze, `record_changed`), take / release with their conflicts, mark read, mark unread (A-10),
+ * the Viewer's reads and refused writes, the audit entries, team-only, and another organization's
+ * conversation (404, unchanged).
  */
-describe('Instagram conversation routes (list, counts, changes, open, change, take, release, read)', () => {
+describe('Instagram conversation routes (list, counts, changes, open, change, take, release, read, unread)', () => {
   let app: FastifyInstance;
   let team: InstagramTeamFixture;
   let account: { id: number; public_id: string; channel_account_id: number };
@@ -314,6 +315,88 @@ describe('Instagram conversation routes (list, counts, changes, open, change, ta
       expect(
         dataOf(await request({ method: 'GET', url: `${CONVERSATIONS_PATH}/counts` })),
       ).toMatchObject({ unread: 0, mine: 0, unassigned: 1 });
+    });
+
+    it('counts one account with channel_account_id, the whole organization without it, and zeros for an unknown account (feat-launch-ui-api-gaps A-11, 8-D3, 8-Q2)', async () => {
+      // A second account of the team: one unread, waiting-on-us conversation the Editor holds.
+      const secondAccount = await insertInstagramAccount({ organizationId: team.organization.id });
+      const secondContact = await insertContact({
+        organizationId: team.organization.id,
+        instagramAccountId: secondAccount.id,
+        username: 'sam.lee',
+      });
+      const editorMembership = await readMembership({
+        organizationId: team.organization.id,
+        userId: team.editor.id,
+      });
+      await insertInstagramConversation({
+        organizationId: team.organization.id,
+        channelAccountId: secondAccount.channel_account_id,
+        contactId: secondContact.id,
+        state: 'waiting_on_us',
+        unread_count: 4,
+        taken_by: 'team_member',
+        taken_by_membership_id: editorMembership.id,
+        taken_at: new Date(),
+      });
+      const countsOf = async (query: string) => {
+        const response = await request({
+          method: 'GET',
+          url: `${CONVERSATIONS_PATH}/counts${query}`,
+          token: team.viewerToken,
+        });
+        expect(response.statusCode, query).toBe(200);
+        return dataOf(response);
+      };
+      expect(await countsOf('')).toEqual({ unread: 2, mine: 0, unassigned: 1, waiting_on_us: 2 });
+      expect(await countsOf(`?channel_account_id=${account.public_id}`)).toEqual({
+        unread: 1,
+        mine: 0,
+        unassigned: 1,
+        waiting_on_us: 1,
+      });
+      expect(await countsOf(`?channel_account_id=${secondAccount.public_id}`)).toEqual({
+        unread: 1,
+        mine: 0,
+        unassigned: 0,
+        waiting_on_us: 1,
+      });
+      // "mine" is the caller's, filtered by the account too.
+      const editorCounts = await request({
+        method: 'GET',
+        url: `${CONVERSATIONS_PATH}/counts?channel_account_id=${secondAccount.public_id}`,
+      });
+      expect(dataOf(editorCounts)).toMatchObject({ mine: 1 });
+      // An unknown id, and another organization's account, answer all four 0 (8-Q2).
+      const otherTeam = await createInstagramTeam();
+      const otherAccount = await insertInstagramAccount({
+        organizationId: otherTeam.organization.id,
+      });
+      for (const unknown of ['cha_000000000000000000000', otherAccount.public_id]) {
+        expect(await countsOf(`?channel_account_id=${unknown}`), unknown).toEqual({
+          unread: 0,
+          mine: 0,
+          unassigned: 0,
+          waiting_on_us: 0,
+        });
+      }
+    });
+
+    it('refuses a channel_account_id that is not a cha_… id, and an unknown parameter, with 400 (8-E3)', async () => {
+      for (const query of ['channel_account_id=igcv_000000000000000000000', 'state=open']) {
+        const response = await request({
+          method: 'GET',
+          url: `${CONVERSATIONS_PATH}/counts?${query}`,
+        });
+        expect(response.statusCode, query).toBe(400);
+      }
+      const invalid = await request({
+        method: 'GET',
+        url: `${CONVERSATIONS_PATH}/counts?channel_account_id=nope`,
+      });
+      expect(errorOf(invalid).errors?.map((entry) => entry.field)).toContain(
+        'querystring.channel_account_id',
+      );
     });
 
     it('polls changes from a first time, then from next_since — trailing the newest change by the settle horizon — and asks for a reload after 24 hours', async () => {
@@ -594,6 +677,107 @@ describe('Instagram conversation routes (list, counts, changes, open, change, ta
       expect(dataOf<ConversationAnswer>(textAndReactions).unread_count).toBe(1);
     });
 
+    it('marks unread: the list, the counts and the poll show it, a repeat keeps the count, and a read sets it back (feat-launch-ui-api-gaps A-10, 8-D1–8-D2, 8-Q3)', async () => {
+      const read = await request({
+        method: 'POST',
+        url: conversationPath(conversation.public_id, 'read'),
+        token: team.viewerToken,
+      });
+      expect(dataOf<ConversationAnswer>(read).unread_count).toBe(0);
+      const readRow = await readInstagramConversationRow(conversation.id);
+      const lastReadAt = readRow?.last_read_at;
+      expect(lastReadAt).toBeInstanceOf(Date);
+      expect(
+        dataOf<unknown[]>(
+          await request({ method: 'GET', url: `${CONVERSATIONS_PATH}?is_unread=true` }),
+        ),
+      ).toHaveLength(0);
+      expect(
+        dataOf(await request({ method: 'GET', url: `${CONVERSATIONS_PATH}/counts` })),
+      ).toMatchObject({ unread: 0 });
+
+      // Unread — by a Viewer (contact:read, as /read), with no body and with an empty one. The poll
+      // cursor sits just past the read's change, so only the unread's own change can report it.
+      const since = new Date((readRow?.updated_at.getTime() ?? 0) + 1).toISOString();
+      const unread = await request({
+        method: 'POST',
+        url: conversationPath(conversation.public_id, 'unread'),
+        token: team.viewerToken,
+      });
+      expect(unread.statusCode).toBe(200);
+      expect(dataOf<ConversationAnswer>(unread)).toMatchObject({
+        id: conversation.public_id,
+        unread_count: 1,
+      });
+      const unreadRow = await readInstagramConversationRow(conversation.id);
+      expect(unreadRow?.unread_count).toBe(1);
+      // The last real read is kept (8-D2); updated_at is bumped for the poll.
+      expect(unreadRow?.last_read_at?.getTime()).toBe(lastReadAt?.getTime());
+      expect(unreadRow?.updated_at.getTime()).toBeGreaterThan(readRow?.updated_at.getTime() ?? 0);
+      // Unread in the list's filter and in the counts (A-10); the poll reports it.
+      const unreadPage = dataOf<ConversationAnswer[]>(
+        await request({ method: 'GET', url: `${CONVERSATIONS_PATH}?is_unread=true` }),
+      );
+      expect(unreadPage.map((item) => item.id)).toEqual([conversation.public_id]);
+      expect(
+        dataOf(await request({ method: 'GET', url: `${CONVERSATIONS_PATH}/counts` })),
+      ).toMatchObject({ unread: 1 });
+      expect(
+        dataOf(
+          await request({
+            method: 'GET',
+            url: `${CONVERSATIONS_PATH}/counts?channel_account_id=${account.public_id}`,
+          }),
+        ),
+      ).toMatchObject({ unread: 1 });
+      const changes = await request({
+        method: 'GET',
+        url: `${CONVERSATIONS_PATH}/changes?since=${encodeURIComponent(since)}`,
+      });
+      expect(dataOf<ConversationAnswer[]>(changes).map((item) => item.id)).toContain(
+        conversation.public_id,
+      );
+
+      // A repeat — and one on a conversation with more unread — keeps the count (greatest, 8-Q3).
+      const repeat = await request({
+        method: 'POST',
+        url: conversationPath(conversation.public_id, 'unread'),
+        payload: {},
+      });
+      expect(repeat.statusCode).toBe(200);
+      expect(dataOf<ConversationAnswer>(repeat).unread_count).toBe(1);
+      await operatorQuery`
+        UPDATE app.instagram_conversations SET unread_count = 5 WHERE id = ${conversation.id}`;
+      const kept = await request({
+        method: 'POST',
+        url: conversationPath(conversation.public_id, 'unread'),
+      });
+      expect(dataOf<ConversationAnswer>(kept).unread_count).toBe(5);
+
+      // Unread then read: back to 0 as today (8.10).
+      const readAgain = await request({
+        method: 'POST',
+        url: conversationPath(conversation.public_id, 'read'),
+      });
+      expect(dataOf<ConversationAnswer>(readAgain).unread_count).toBe(0);
+      // No audit entry, as mark read (8-D1).
+      const audits = await operatorQuery<Array<{ action: string }>>`
+        SELECT action FROM audit.outbox
+        WHERE organization_public_id = ${team.organization.public_id}
+          AND action LIKE 'app.instagram_conversation.%'`;
+      expect(audits).toEqual([]);
+    });
+
+    it('refuses a body on mark unread with 400 (strict empty body, 8-D1)', async () => {
+      const response = await request({
+        method: 'POST',
+        url: conversationPath(conversation.public_id, 'unread'),
+        payload: { unread_count: 3 },
+      });
+      expect(response.statusCode).toBe(400);
+      expect((await readInstagramConversationRow(conversation.id))?.unread_count).toBe(2);
+    });
+
     it("refuses the Viewer's change, take and release with 403", async () => {
       for (const [method, action, payload] of [
         ['PATCH', undefined, { state: 'closed' }],
@@ -783,6 +967,7 @@ describe('Instagram conversation routes (list, counts, changes, open, change, ta
       await request({ method: 'POST', url: conversationPath(foreign.public_id, 'take') }),
       await request({ method: 'POST', url: conversationPath(foreign.public_id, 'release') }),
       await request({ method: 'POST', url: conversationPath(foreign.public_id, 'read') }),
+      await request({ method: 'POST', url: conversationPath(foreign.public_id, 'unread') }),
     ];
     for (const attempt of attempts) {
       expect(attempt.statusCode).toBe(404);
@@ -815,5 +1000,13 @@ describe('Instagram conversation routes (list, counts, changes, open, change, ta
       token: personal.token,
     });
     expect(markRead.statusCode).toBe(422);
+    // Mark unread (feat-launch-ui-api-gaps 8-E2) is a write too: 422, and nothing written.
+    const markUnread = await request({
+      method: 'POST',
+      url: conversationPath(conversation.public_id, 'unread'),
+      token: personal.token,
+    });
+    expect(markUnread.statusCode).toBe(422);
+    expect((await readInstagramConversationRow(conversation.id))?.unread_count).toBe(2);
   });
 });

@@ -209,4 +209,36 @@ describe('GET /api/v1/auth/oauth/:provider/callback — Integration', () => {
       .where(eq(users.email, 'oauth-callback@example.com'));
     expect(claimed?.verified).toBe(true);
   });
+  it('feat-launch-ui-api-gaps A-15: a 2FA sign-in through Google also writes the mfa_challenge cookie', async () => {
+    const first = await signInWithGoogle();
+    expect(first.statusCode, first.body).toBe(200);
+    await getOperatorDatabase()
+      .update(users)
+      .set({ is_mfa_enabled: true })
+      .where(eq(users.email, 'oauth-callback@example.com'));
+
+    const challenged = await signInWithGoogle();
+
+    expect(challenged.statusCode, challenged.body).toBe(200);
+    const { mfa_required: mfaRequired, mfa_session_token: ticket } = (
+      challenged.json() as { data: { mfa_required?: boolean; mfa_session_token: string } }
+    ).data;
+    expect(mfaRequired).toBe(true);
+    // The body is unchanged; the same ticket rides the httpOnly cookie scoped to /auth/mfa.
+    expect(challenged.cookies.mfa_challenge).toBe(ticket);
+    expect(challenged.cookies.session_id).toBeUndefined();
+    const setCookieHeader = challenged.headers['set-cookie'];
+    const setCookies = Array.isArray(setCookieHeader) ? setCookieHeader : [setCookieHeader ?? ''];
+    const challengeCookie = setCookies.find((cookie) => cookie.startsWith('mfa_challenge='));
+    expect(challengeCookie).toMatch(/;\s*HttpOnly/i);
+    expect(challengeCookie).toMatch(/;\s*Path=\/api\/v1\/auth\/mfa(;|$)/);
+
+    // The reload read answers through that cookie.
+    const read = await injectUnauthenticated(app, {
+      method: 'GET',
+      url: testApiPath('/auth/mfa/challenge'),
+      cookies: { mfa_challenge: ticket },
+    });
+    expect(read.statusCode, read.body).toBe(200);
+  });
 });

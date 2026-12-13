@@ -18,7 +18,13 @@ import {
   TrackedLinkService,
 } from '@/domains/app/sub-domains/tracked-link/tracked-link.service.js';
 
-const LINK = { id: 7, organizationId: 3, targetUrl: 'https://shop.example.com/a' };
+const LINK = {
+  id: 7,
+  organizationId: 3,
+  targetUrl: 'https://shop.example.com/a',
+  contactId: 11,
+  broadcastId: null as number | null,
+};
 const OPEN = {
   code: 'k3x9m2p7q4w8',
   isHeadRequest: false,
@@ -95,6 +101,64 @@ describe('TrackedLinkService.openTrackedLink', () => {
 
   it('still redirects when the record fails (fail-open, TL8)', async () => {
     repository.recordClick.mockRejectedValueOnce(new Error('lock timeout'));
+    await expect(service.openTrackedLink(OPEN)).resolves.toEqual({
+      targetUrl: LINK.targetUrl,
+      recorded: null,
+    });
+  });
+});
+
+/**
+ * A broadcast link's counted click is her tap (feat-launch-ui-api-gaps routes-final § 11.B-D3, D20):
+ * the recipient's stamp is called in the click's unit only for a person's counted click on a
+ * broadcast's link — never for an automation's link, a repeat open, or a crawler.
+ */
+describe('TrackedLinkService.openTrackedLink — the broadcast tap', () => {
+  const BROADCAST_LINK = { ...LINK, broadcastId: 77 };
+
+  function serviceWith({ link, isCounted }: { link: typeof LINK; isCounted: boolean }): {
+    service: TrackedLinkService;
+    recordLinkTap: ReturnType<typeof vi.fn>;
+  } {
+    const repository = {
+      ...repositoryStub(),
+      findLinkForOpen: vi.fn(async () => link),
+      recordClick: vi.fn(async () => ({ isCounted })),
+    };
+    const recordLinkTap = vi.fn(async () => undefined);
+    const service = new TrackedLinkService(
+      repository as unknown as TrackedLinkRepository,
+      { mayRecord: vi.fn(async () => true) },
+      { recordLinkTap },
+    );
+    return { service, recordLinkTap };
+  }
+
+  it('stamps the recipient on a person’s counted click of a broadcast link', async () => {
+    const { service, recordLinkTap } = serviceWith({ link: BROADCAST_LINK, isCounted: true });
+    await service.openTrackedLink(OPEN);
+    expect(recordLinkTap).toHaveBeenCalledWith({
+      organizationId: 3,
+      broadcastId: 77,
+      contactId: 11,
+    });
+  });
+
+  it('stamps nothing on a repeat open, a crawler or an automation link', async () => {
+    const repeat = serviceWith({ link: BROADCAST_LINK, isCounted: false });
+    await repeat.service.openTrackedLink(OPEN);
+    const crawler = serviceWith({ link: BROADCAST_LINK, isCounted: false });
+    await crawler.service.openTrackedLink({ ...OPEN, isHeadRequest: true });
+    const automation = serviceWith({ link: LINK, isCounted: true });
+    await automation.service.openTrackedLink(OPEN);
+    for (const { recordLinkTap } of [repeat, crawler, automation]) {
+      expect(recordLinkTap).not.toHaveBeenCalled();
+    }
+  });
+
+  it('still redirects when the stamp fails (fail-open, TL8)', async () => {
+    const { service, recordLinkTap } = serviceWith({ link: BROADCAST_LINK, isCounted: true });
+    recordLinkTap.mockRejectedValueOnce(new Error('lock timeout'));
     await expect(service.openTrackedLink(OPEN)).resolves.toEqual({
       targetUrl: LINK.targetUrl,
       recorded: null,

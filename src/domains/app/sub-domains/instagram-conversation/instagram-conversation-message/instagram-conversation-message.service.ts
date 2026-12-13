@@ -32,6 +32,7 @@ import {
 } from '@/domains/app/sub-domains/channel-connection/channel-connection-meta/meta-graph.client.js';
 import { describeMetaGraphError } from '@/domains/app/sub-domains/channel-connection/channel-connection-meta/meta-graph-error.util.js';
 import { instagramUnavailableError } from '@/domains/app/sub-domains/instagram-account/instagram-account-error.util.js';
+import { createWorkerInstagramAccountSettingsRepository } from '@/domains/app/sub-domains/instagram-account/instagram-account-settings/instagram-account-settings.repository.js';
 import type { InstagramAccountSettingsService } from '@/domains/app/sub-domains/instagram-account/instagram-account-settings/instagram-account-settings.service.js';
 import type { InstagramAttachmentService } from '@/domains/app/sub-domains/instagram-sending/instagram-attachment/instagram-attachment.service.js';
 import type { InstagramAttachmentFilePort } from '@/domains/app/sub-domains/instagram-sending/instagram-attachment/instagram-attachment.types.js';
@@ -81,6 +82,8 @@ import type {
   AppliedConversationMessageChange,
   InstagramInboundFilePort,
   InboundConversationMessageFileCopy,
+  InstagramConversationHandOverPort,
+  InstagramConversationAutomationMessageCountPort,
 } from './instagram-conversation-message.types.js';
 import { InstagramConversationNoticeService } from '@/domains/app/sub-domains/instagram-conversation/instagram-conversation-notice.service.js';
 
@@ -217,6 +220,18 @@ export interface InstagramConversationMessageServiceDependencies {
    * 100 / 2534037 records it, as the send core's refusals do; absent → nothing.
    */
   routingPort?: Pick<InstagramAccountExtensionService, 'recordRoutingOwnedElsewhere'> | undefined;
+  /**
+   * The hand-over's stop (feat-launch-ui-api-gaps D9, 7-C3): a team reply with the account's
+   * `is_hand_over_enabled` on cancels the contact's open automation runs (`hand_over`) in its own
+   * unit; late-bound by the app container to the run service; absent → nothing stops.
+   */
+  handOverPort?: InstagramConversationHandOverPort | undefined;
+  /**
+   * The automation's sent-DM count (feat-launch-ui-api-gaps D11, 12-C3): an automation's DM the
+   * result save writes adds one to its `messages_sent` in the same unit, once per Meta id;
+   * late-bound by the app container to the automation count service; absent → nothing is counted.
+   */
+  automationMessageCountPort?: InstagramConversationAutomationMessageCountPort | undefined;
 }
 
 /** `404 instagram_conversation_not_found` (2.9). */
@@ -389,16 +404,20 @@ export class InstagramConversationMessageService implements InstagramConversatio
    * A team member's reply, sent directly (route 165, I-D9, I-D10, CV5, CV6).
    *
    * @remarks
-   * Algorithm: the guards (see the class); the file's Meta id (kept or uploaded); one unit saving the
-   * reply `sending` with the conversation's change — `waiting_on_contact`, `last_team_message_at`,
-   * the response times, auto-assigned to the replier when nobody holds it (CV6); Meta's send after
+   * Algorithm: the guards (see the class); the account's hand-over switch (`is_hand_over_enabled`,
+   * no settings row → on — feat-launch-ui-api-gaps D9, 7-D2, 7-D3); the file's Meta id (kept or
+   * uploaded); one unit saving the reply `sending` with the conversation's change —
+   * `waiting_on_contact`, `last_team_message_at`, the response times and, with hand-over on, taken
+   * by the replier when nobody holds it (CV6) — and, with hand-over on, the contact's open automation
+   * runs cancelled `hand_over` first (the hand-over port, before the conversation lock: contact →
+   * automations → runs → conversation, the intake's and the result save's order); Meta's send after
    * the commit (a file, then the text); a second unit saving `sent` with Meta's id or `failed`.
    * Failure modes: as the class lists — a send that reached nothing answers `503` (Meta down or busy,
    * the reply `failed`) or `409` (a stop it found). Once any part may have reached Meta the reply
    * comes back as a `200` the idempotency key replays — `failed` `no_answer` (maybe delivered, never
    * resent), `sent` `text_not_sent` (the file went, the text did not) — and a database failure after
    * Meta answered is logged, never answered (see `settleTeamReply`). Side effects: one message row,
-   * the conversation row, Meta calls.
+   * the conversation row, the contact's cancelled runs (hand-over on), Meta calls.
    */
   async sendTeamReply({
     caller,
@@ -422,6 +441,10 @@ export class InstagramConversationMessageService implements InstagramConversatio
         return { organizationId, conversation, membershipId, ...reply };
       },
     });
+    const isHandOverEnabled = await this.readHandOverSwitch({
+      scope,
+      conversation: prepared.conversation,
+    });
     const access = await this.readGuardedAccess({ scope, conversation: prepared.conversation });
     const file =
       input.uploadPublicId === undefined
@@ -431,6 +454,9 @@ export class InstagramConversationMessageService implements InstagramConversatio
     const saved = await withAppDatabaseContext({
       scope,
       callback: async (databaseHandle) => {
+        if (isHandOverEnabled) {
+          await this.stopRunsForHandOver({ databaseHandle, conversation: prepared.conversation });
+        }
         const conversationRepository = new InstagramConversationRepository();
         const locked = await conversationRepository.findViewByPublicId({
           organizationId: prepared.organizationId,
@@ -474,6 +500,7 @@ export class InstagramConversationMessageService implements InstagramConversatio
             membershipId: prepared.membershipId,
             text: prepared.text,
             sentAt,
+            isHandOverEnabled,
           }),
         });
         return message;
@@ -518,6 +545,45 @@ export class InstagramConversationMessageService implements InstagramConversatio
       saved,
       settlement,
       isSettled,
+    });
+  }
+
+  /**
+   * The account's hand-over switch for a team reply (feat-launch-ui-api-gaps D9, 7-C3):
+   * `is_hand_over_enabled`, a missing settings row read as on (its column default).
+   */
+  private async readHandOverSwitch({
+    scope,
+    conversation,
+  }: {
+    scope: OrganizationPrincipalDatabaseScope;
+    conversation: InstagramConversationViewRow;
+  }): Promise<boolean> {
+    const settings = await this.dependencies.settingsService.findSettings({
+      scope,
+      channelAccount: {
+        organizationId: conversation.organization_id,
+        channelAccountId: conversation.channel_account_id,
+      },
+    });
+    return settings?.is_hand_over_enabled !== false;
+  }
+
+  /**
+   * The hand-over's stop (7-D2) in the team reply's unit, before its conversation lock: the
+   * contact's open automation runs cancelled `hand_over` through the hand-over port.
+   */
+  private async stopRunsForHandOver({
+    databaseHandle,
+    conversation,
+  }: {
+    databaseHandle: Parameters<InstagramConversationHandOverPort>[0]['databaseHandle'];
+    conversation: InstagramConversationViewRow;
+  }): Promise<void> {
+    await this.dependencies.handOverPort?.({
+      databaseHandle,
+      organizationId: conversation.organization_id,
+      contactId: conversation.contact_id,
     });
   }
 
@@ -1117,12 +1183,14 @@ export class InstagramConversationMessageService implements InstagramConversatio
    * The intake's write of an echo the account sent from the Instagram app (CV4) — a message of
    * `sender_type: instagram_app`, unless it is ours (a team reply's echo matched by Meta's id, or one
    * still `sending` in the last two minutes) — and the Instagram app takes the conversation unless a
-   * team member holds it (CV4, ROUTE row R11).
+   * team member holds it (CV4, ROUTE row R11) or the account's `is_hand_over_enabled` is off
+   * (feat-launch-ui-api-gaps 7-D4, 7-C4; no settings row → on). It never stops a run (7-Q4).
    *
    * @remarks
    * Algorithm: the Meta-id look-up, her live contact (none → nothing stored), the lock-or-create,
-   * the in-flight team reply check, the insert, the newest message. Failure modes: a database error rolls the event back. Side effects: one
-   * message row and the conversation row.
+   * the in-flight team reply check, the insert, the hand-over switch, the newest message. Failure
+   * modes: a database error rolls the event back. Side effects: one message row and the
+   * conversation row.
    */
   async recordInstagramAppMessage(
     input: RecordInstagramAppConversationMessageInput,
@@ -1171,9 +1239,17 @@ export class InstagramConversationMessageService implements InstagramConversatio
     if (inserted === null) return;
     // The takeover (CV4, WC-4 — ROUTE row R11): the owner typed in the Instagram app, so every
     // automation DM to her waits; a member's hold stays theirs, and each new app message refreshes
-    // the Instagram app's hold (the 24-hour idle release reads `taken_at`).
+    // the Instagram app's hold (the 24-hour idle release reads `taken_at`). With the account's
+    // hand-over off nothing is taken (7-D4).
+    const settings = await createWorkerInstagramAccountSettingsRepository(
+      input.databaseHandle,
+    ).findByChannelAccount({
+      organizationId: input.organizationId,
+      channelAccountId: input.channelAccountId,
+    });
+    const isHandOverEnabled = settings?.is_hand_over_enabled !== false;
     const takeover: InstagramConversationChange =
-      conversation.taken_by === 'team_member'
+      !isHandOverEnabled || conversation.taken_by === 'team_member'
         ? {}
         : { taken_by: 'instagram_app', taken_by_membership_id: null, taken_at: input.sentAt };
     await conversations.update({
@@ -1198,8 +1274,9 @@ export class InstagramConversationMessageService implements InstagramConversatio
    * @remarks
    * Algorithm: the Meta-id look-up, the lock-or-create, the insert with the copies and what it sent
    * beyond the text (`sent_content`, A4 IX1 — dropped to `null` past the 16 KB check, so the save
-   * never fails on it), the newest message. Failure modes: a database error rolls the result save
-   * back. Side effects: one message row and the conversation row.
+   * never fails on it), the day counts, an automation's `messages_sent` (feat-launch-ui-api-gaps
+   * 12-D3), the newest message. Failure modes: a database error rolls the result save back. Side
+   * effects: one message row, the conversation row and the counts.
    */
   async recordSentMessage(input: RecordSentConversationMessageInput): Promise<void> {
     const messages = new InstagramConversationMessageRepository(input.databaseHandle);
@@ -1265,6 +1342,7 @@ export class InstagramConversationMessageService implements InstagramConversatio
           : { id: input.automationRunId, startedAt: input.automationRunStartedAt },
       counts: { dms_sent: 1 },
     });
+    await this.countAutomationMessage(input);
     await conversations.update({
       organizationId: input.organizationId,
       conversationId: conversation.id,
@@ -1274,6 +1352,27 @@ export class InstagramConversationMessageService implements InstagramConversatio
         senderType: input.senderType,
         text: input.text,
       }),
+    });
+  }
+
+  /**
+   * The automation's own all-time `messages_sent` +1 for a DM it sent (feat-launch-ui-api-gaps D11,
+   * 12-D3), in the result save's unit — only the save that inserted the message calls it, so once per
+   * Meta id. A broadcast's DM is the broadcast's, never counted to an automation (12-Q3).
+   */
+  private async countAutomationMessage(input: RecordSentConversationMessageInput): Promise<void> {
+    if (
+      input.senderType !== 'automation' ||
+      input.automationId === null ||
+      input.automationRunId === null
+    ) {
+      return;
+    }
+    await this.dependencies.automationMessageCountPort?.({
+      databaseHandle: input.databaseHandle,
+      organizationId: input.organizationId,
+      automationId: input.automationId,
+      automationRunId: input.automationRunId,
     });
   }
 
@@ -2154,19 +2253,30 @@ function newestMessageChange({
   };
 }
 
-/** A team reply's change of its conversation (CV5, CV6): waiting on her, the times, auto-assigned. */
-function teamReplyChange({
+/**
+ * A team reply's change of its conversation (CV5, CV6): waiting on her, the times, and — with the
+ * account's hand-over on (feat-launch-ui-api-gaps D9, 7-D2, 7-D3) — taken by the replier when nobody
+ * holds it; with it off nothing is taken (a hold already there stays).
+ *
+ * @remarks
+ * Algorithm: the newest-message fields, `waiting_on_contact`, the response times, the take when on
+ * and free. Failure modes: none (pure). Side effects: none — the caller writes the change.
+ */
+export function teamReplyChange({
   conversation,
   membershipId,
   text,
   sentAt,
+  isHandOverEnabled,
 }: {
   conversation: InstagramConversationViewRow;
   membershipId: number;
   text: string | null;
   sentAt: Date;
+  /** The account's `is_hand_over_enabled` (no settings row → `true`). */
+  isHandOverEnabled: boolean;
 }): InstagramConversationChange {
-  const isNobodyHolding = conversation.taken_by === null;
+  const isNobodyHolding = isHandOverEnabled && conversation.taken_by === null;
   return {
     ...newestMessageChange({ conversation, sentAt, senderType: 'team_member', text }),
     state: 'waiting_on_contact',

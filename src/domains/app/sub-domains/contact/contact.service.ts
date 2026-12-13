@@ -25,10 +25,12 @@ import {
 import type { OrganizationPrincipalDatabaseScope } from '@/infrastructure/database/contexts/database-context.js';
 import type { WorkerDatabaseHandle } from '@/infrastructure/queue/worker-runtime/worker-processor.util.js';
 import {
+  ConflictError,
   NotFoundError,
   ServiceUnavailableError,
   UnprocessableEntityError,
 } from '@/shared/errors/index.js';
+import { generatePublicId } from '@/shared/utils/identity/public-id.util.js';
 import { logger } from '@/shared/utils/infrastructure/logger.util.js';
 import { runEnqueueAfterCommit } from '@/core/events/event-bus.js';
 import { noteContactDetailsLeft } from '@/domains/notify/sub-domains/notification/notification-notice.service.js';
@@ -41,6 +43,7 @@ import { assertRecordNotChangedSince } from '@/shared/utils/validation/record-fi
 import {
   CONTACT_BULK_ACTION_MATCH_MAX_COUNT,
   CONTACT_BULK_ACTION_PIECE_SIZE,
+  CONTACT_BULK_DELETE_GRACE_SECONDS,
   CONTACT_BULK_DELETE_PIECE_SIZE,
   CONTACT_DEFAULT_SORT,
   CONTACT_FULL_NAME_MAX_LENGTH,
@@ -62,6 +65,7 @@ import {
 } from './contact.repository.js';
 import {
   serializeContact,
+  serializeContactBulkDeletionRestored,
   serializeContactDetail,
   serializeContactTagCount,
 } from './contact.serializer.js';
@@ -80,6 +84,7 @@ import type {
   ContactBulkActionPieceInput,
   ContactBulkActionPieceResult,
   ContactBulkActionQueue,
+  ContactBulkDeletionRestoreResult,
   ContactCallerMembershipResolver,
   ContactCollectedValueResult,
   ContactDeleteInput,
@@ -119,6 +124,7 @@ import {
   normalizeContactPhone,
   readContactFilter,
   readStoredContactFilter,
+  spellContactTags,
 } from './contact.validator.js';
 import {
   type ContactBulkActionLockedRow,
@@ -183,9 +189,13 @@ export interface ContactServicePorts {
   automationTraceReader?: ContactAutomationTraceReader;
   /**
    * The tag rows (feat-notifications-links-tags-and-inbox § 2, CG2): the tag list's rows and use,
-   * and the `rename_tag` source row's delete at its last piece.
+   * the `rename_tag` source row's delete at its last piece, and the account's spelling of a name
+   * for the three tag adds (feat-launch-ui-api-gaps 9-D5) — none wired → names stored as typed.
    */
-  tagCatalog?: Pick<ContactTagService, 'describeTagCounts' | 'deleteRenamedSourceRow'>;
+  tagCatalog?: Pick<
+    ContactTagService,
+    'describeTagCounts' | 'deleteRenamedSourceRow' | 'resolveTagSpellings'
+  >;
   /**
    * Routes 18–20's `counts.link_clicks` (feat-notifications-links-tags-and-inbox BT3) — the tracked
    * links' batched count for the page; none wired → every contact reads 0.
@@ -298,6 +308,24 @@ function bulkActionUnavailableError(): ServiceUnavailableError {
   );
 }
 
+/**
+ * `404 contact_bulk_deletion_not_found` — no bulk delete of the organization has this public id (a
+ * tag or pause action's id included — feat-launch-ui-api-gaps 10-D4).
+ */
+function contactBulkDeletionNotFoundError(): NotFoundError {
+  return new NotFoundError('Contact bulk deletion').withReason('contact_bulk_deletion_not_found');
+}
+
+/**
+ * `409 contact_bulk_deletion_started` — the bulk delete already erased from its snapshot, ended, or
+ * its grace window is over (feat-launch-ui-api-gaps 10-D4, 10-Q2): it can no longer be undone.
+ */
+function contactBulkDeletionStartedError(): ConflictError {
+  return new ConflictError('errors:contactBulkDeletionStarted', {
+    seconds: CONTACT_BULK_DELETE_GRACE_SECONDS,
+  }).withReason('contact_bulk_deletion_started');
+}
+
 /** `422 contact_bulk_too_many` when route 21's selection matches more than 100,000 contacts (P66). */
 function assertBulkMatchCount(matchedCount: number): void {
   if (matchedCount > CONTACT_BULK_ACTION_MATCH_MAX_COUNT) {
@@ -394,11 +422,60 @@ interface BulkPieceRefusal {
 interface StartedBulkAction {
   /** The count — or a delete's snapshot size, the set its pieces erase (AU-D34). */
   matchedCount: number;
+  /** The action's tag — an `add_tag`'s as the account spells it (9-D5); `null` without one. */
+  tag: string | null;
   /** A delete's click time (ISO, the database clock — CB5); absent otherwise. */
   selectedAt?: string;
   organizationId: number;
   /** The action row's id; `null` without a row (a tag or pause action with the flag off). */
   bulkActionId: number | null;
+  /** The action row's public id and `started_at` (the commit's `now()`); absent without a row. */
+  row?: { publicId: string; startedAt: Date };
+}
+
+/**
+ * The bulk start's answer (route 21, CT7; the bulk-deletions route, feat-audience CB9): a bulk
+ * delete's adds its public id and `restore_until` — its `started_at` plus
+ * {@link CONTACT_BULK_DELETE_GRACE_SECONDS} (feat-launch-ui-api-gaps 10-D3); route 21's never does.
+ */
+function bulkActionStartedOutput({
+  action,
+  started,
+}: {
+  action: ContactBulkActionInput['action'];
+  started: StartedBulkAction;
+}): ContactBulkActionOutput {
+  const output = { action, matched_count: started.matchedCount, is_queued: true as const };
+  if (action !== 'delete' || started.row === undefined) return output;
+  const restoreUntil = started.row.startedAt.getTime() + CONTACT_BULK_DELETE_GRACE_SECONDS * 1000;
+  return {
+    ...output,
+    id: started.row.publicId,
+    restore_until: new Date(restoreUntil).toISOString(),
+  };
+}
+
+/**
+ * What a piece's locked row decides before any work (feat-launch-ui-api-gaps 10-D2, 10-D4): no
+ * longer `running` (`done`, `failed`, or a delete restored in its grace window — `cancelled`) → an
+ * empty last piece; a delete still before its `restore_until` → nobody erased, nothing committed,
+ * the job goes back to the queue for the rest of the window; otherwise (or without a row) `null` —
+ * work the piece.
+ */
+function pieceResultBeforeWork(
+  bulkAction: ContactBulkActionLockedRow | null,
+): ContactBulkActionPieceResult | null {
+  if (bulkAction === null) return null;
+  if (bulkAction.status !== 'running') {
+    return { changedCount: 0, lastContactPublicId: bulkAction.cursor, isLastPiece: true };
+  }
+  if (bulkAction.delete_grace_remaining_milliseconds <= 0) return null;
+  return {
+    changedCount: 0,
+    lastContactPublicId: bulkAction.cursor,
+    isLastPiece: false,
+    graceRemainingMilliseconds: bulkAction.delete_grace_remaining_milliseconds,
+  };
 }
 
 /** The contact columns the erase body reads (CT11, feat-audience CTC16): her id, provider id and tags. */
@@ -880,7 +957,8 @@ export class ContactService implements ContactTagJobPort {
    * Algorithm: one unit of work — the team check (`422`); the live contact locked `FOR NO KEY
    * UPDATE` (`404 contact_not_found`); `expected_updated_at` older than the row → `409
    * record_changed`; the tags removed then added (a held tag is not added twice, an absent one not
-   * removed), more than 50 → `422 contact_tag_limit`; the note; the pause — on: `automations_off_at`
+   * removed; an added name takes the account's spelling of it in any case — "vip" → "VIP",
+   * feat-launch-ui-api-gaps 9-D5), more than 50 → `422 contact_tag_limit`; the note; the pause — on: `automations_off_at`
    * now and the user, then each pause step with `contact_excluded`; off: both cleared, nothing
    * restarted; `properties` through the property port (feat-audience CT16 — her account's
    * properties locked `FOR SHARE`, `422 contact_property_not_found` for an unknown key, then `422
@@ -921,7 +999,12 @@ export class ContactService implements ContactTagJobPort {
         });
         const tagChange = applyOwnerTagChange({
           heldTags: contact.tags,
-          addTags: input.addTags,
+          // 9-D5: "vip" is stored as the account's "VIP".
+          addTags: await this.spellTagsForAccount({
+            organizationId,
+            channelAccountId: contact.channel_account_id,
+            names: input.addTags,
+          }),
           removeTags: input.removeTags,
         });
         if (tagChange.tags.length > CONTACT_TAGS_MAX_COUNT) {
@@ -1001,7 +1084,9 @@ export class ContactService implements ContactTagJobPort {
    * organization (`404 channel_account_not_found`); the filter built by the audience filter port as
    * the list builds it (feat-audience CB1 — tree errors `400` at `body.filter.conditions…`;
    * `assignee=me` is the caller's membership, CT4); the live contacts the ids or the filter select
-   * counted up to 100,001 — more than 100,000 → `422 contact_bulk_too_many`. A delete always writes
+   * counted up to 100,001 — more than 100,000 → `422 contact_bulk_too_many`. An `add_tag` takes the
+   * account's spelling of its tag in any case (feat-launch-ui-api-gaps 9-D5) for its row and its
+   * job. A delete always writes
    * its `app.contact_bulk_actions` row, whatever `RESUME_SWEEPS_ENABLED` (feat-audience AU-D34): its
    * click time `selectedAt` on the database clock (CB5) and its snapshot — the matched contacts'
    * ids, ascending, at most 100,000, read and stored by the row's one `INSERT … ARRAY(SELECT …)` —
@@ -1014,7 +1099,11 @@ export class ContactService implements ContactTagJobPort {
    * ({@link enqueueFirstRowBackedPiece}). Failure modes: as listed; without a row (flag off, a tag
    * or pause action) an enqueue error propagates (nothing was changed); with one, see
    * {@link enqueueFirstRowBackedPiece}; `503 contact_bulk_action_unavailable` without a queue port
-   * (a unit test). Side effects: one queued job; the action row (a delete's with its snapshot).
+   * (a unit test). A delete's row gets its public id (`generatePublicId('contactBulkAction')`) and
+   * its first piece is queued `CONTACT_BULK_DELETE_GRACE_SECONDS` delayed; its answer adds `id` and
+   * `restore_until` (`started_at` + the grace — feat-launch-ui-api-gaps 10-D2, 10-D3), until which
+   * {@link restoreBulkDeletion} cancels it. Side effects: one queued job; the action row (a delete's
+   * with its snapshot).
    */
   async startBulkAction({
     caller,
@@ -1042,6 +1131,17 @@ export class ContactService implements ContactTagJobPort {
           channelAccountPublicId: input.channelAccountPublicId,
         });
         if (channelAccountId === null) throw channelAccountNotFoundError();
+        // 9-D5: an `add_tag` stores the account's spelling of its tag ("vip" → "VIP").
+        const tag =
+          input.action === 'add_tag' && input.tag !== null
+            ? ((
+                await this.spellTagsForAccount({
+                  organizationId: organization.id,
+                  channelAccountId,
+                  names: [input.tag],
+                })
+              )[0] ?? input.tag)
+            : input.tag;
         const filter = input.filter === null ? null : readContactFilter(input.filter);
         const selection = {
           organizationId: organization.id,
@@ -1066,7 +1166,7 @@ export class ContactService implements ContactTagJobPort {
           cap: CONTACT_BULK_ACTION_MATCH_MAX_COUNT + 1,
         });
         if (bulkActionToken === undefined) {
-          return { matchedCount: count, organizationId: organization.id, bulkActionId: null };
+          return { matchedCount: count, tag, organizationId: organization.id, bulkActionId: null };
         }
         assertBulkMatchCount(count);
         // A delete's click time on the database clock, and its snapshot: the ids its pieces erase.
@@ -1074,9 +1174,10 @@ export class ContactService implements ContactTagJobPort {
         const row = await this.bulkActionRepository.insert({
           organizationId: organization.id,
           channelAccountId,
+          publicId: generatePublicId('contactBulkAction'),
           token: bulkActionToken,
           action: input.action,
-          tag: input.tag,
+          tag,
           selection: {
             contactPublicIds: input.contactPublicIds,
             filter: input.filter,
@@ -1092,9 +1193,11 @@ export class ContactService implements ContactTagJobPort {
         });
         return {
           matchedCount: row.selectedContactCount ?? count,
+          tag,
           ...(clickedAt === undefined ? {} : { selectedAt: clickedAt }),
           organizationId: organization.id,
           bulkActionId: row.id,
+          row: { publicId: row.publicId, startedAt: row.startedAt },
         };
       },
     });
@@ -1105,11 +1208,15 @@ export class ContactService implements ContactTagJobPort {
       organizationPublicId: caller.scope.organizationPublicId,
       channelAccountPublicId: input.channelAccountPublicId,
       action: input.action,
-      tag: input.tag,
+      tag: started.tag,
       contactPublicIds: input.contactPublicIds,
       filter: input.filter,
       ...(started.selectedAt === undefined ? {} : { selectedAt: started.selectedAt }),
       actorUserPublicId: caller.userPublicId,
+      // 10-D2: a delete's first piece waits out the grace window in the queue.
+      ...(isDelete
+        ? { firstPieceDelayMilliseconds: CONTACT_BULK_DELETE_GRACE_SECONDS * 1000 }
+        : {}),
     };
     if (bulkActionToken === undefined || started.bulkActionId === null) {
       await queue.enqueueContactBulkAction(jobInput);
@@ -1122,7 +1229,72 @@ export class ContactService implements ContactTagJobPort {
         bulkActionId: started.bulkActionId,
       });
     }
-    return { action: input.action, matched_count: started.matchedCount, is_queued: true };
+    return bulkActionStartedOutput({ action: input.action, started });
+  }
+
+  /**
+   * Undoes a bulk delete inside its grace window
+   * (`POST /app/contacts/bulk-deletions/{contact_bulk_deletion_id}/restore`, feat-launch-ui-api-gaps
+   * routes-final § 10, 10-D4): the delete ends `cancelled` and nobody is erased.
+   *
+   * @remarks
+   * - **Algorithm:** one unit of work — the team check (`422`); the delete's row locked `FOR UPDATE`
+   *   by its public id inside the organization, the lock its pieces take, so the restore and the
+   *   first piece take turns (no row, or not a delete → `404 contact_bulk_deletion_not_found`).
+   *   Already `cancelled` → the same answer again (`isCancelledNow` false). `running`, still inside
+   *   its grace window on the database clock (`now()` < `started_at` +
+   *   {@link CONTACT_BULK_DELETE_GRACE_SECONDS}), no cursor and nothing done → `cancelled` with its
+   *   `finished_at` (`isCancelledNow` true). Anything else — a piece committed, the row ended `done`
+   *   or `failed`, or the window is over even though no piece ran yet (10-Q2) →
+   *   `409 contact_bulk_deletion_started`.
+   * - **Failure modes:** as listed; a database error rolls the unit back (the delete still runs).
+   * - **Side effects:** the row's `status` and `finished_at`. The queued piece is left in the queue:
+   *   it finds the row `cancelled` under the lock and ends, erasing nobody.
+   */
+  async restoreBulkDeletion({
+    caller,
+    contactBulkDeletionPublicId,
+  }: {
+    caller: ContactCaller;
+    contactBulkDeletionPublicId: string;
+  }): Promise<ContactBulkDeletionRestoreResult> {
+    return withAppDatabaseContext({
+      scope: caller.scope,
+      callback: async (): Promise<ContactBulkDeletionRestoreResult> => {
+        const organization = await this.organizationService.requireOrganizationByPublicId(
+          caller.scope.organizationPublicId,
+        );
+        assertTeamOrganization({ organization, capability: 'INSTAGRAM' });
+        const deletion = await this.bulkActionRepository.lockDeletionByPublicId({
+          organizationId: organization.id,
+          publicId: contactBulkDeletionPublicId,
+          graceSeconds: CONTACT_BULK_DELETE_GRACE_SECONDS,
+        });
+        if (deletion === null) throw contactBulkDeletionNotFoundError();
+        const restored = (cancelledAt: Date) =>
+          serializeContactBulkDeletionRestored({
+            public_id: deletion.public_id,
+            matched_count: deletion.matched_count,
+            cancelled_at: cancelledAt,
+          });
+        if (deletion.status === 'cancelled' && deletion.finished_at !== null) {
+          return { output: restored(deletion.finished_at), isCancelledNow: false };
+        }
+        const isUndoable =
+          deletion.status === 'running' &&
+          deletion.is_in_grace_window &&
+          deletion.cursor === null &&
+          deletion.done_count === 0;
+        if (!isUndoable) throw contactBulkDeletionStartedError();
+        const cancelledAt = await this.bulkActionRepository.cancelDeletion({
+          organizationId: organization.id,
+          bulkActionId: deletion.id,
+        });
+        // The row is locked and matched the guard: a refusal here is not reachable.
+        if (cancelledAt === null) throw contactBulkDeletionStartedError();
+        return { output: restored(cancelledAt), isCancelledNow: true };
+      },
+    });
   }
 
   /**
@@ -1194,8 +1366,12 @@ export class ContactService implements ContactTagJobPort {
    * Algorithm: one unit in the job's scope (the organization, and the acting user so the pause names
    * her): the account read back (gone → an empty last piece); the action row locked `FOR UPDATE` by
    * the job's `bulkActionToken` — a delete's always (its row holds its snapshot), a tag or pause
-   * piece's with `RESUME_SWEEPS_ENABLED` (fix-dm-engine-hardening R11, CT1) — no longer `running` →
-   * an empty last piece; its committed cursor replaces the job's, so a resumed or repeated piece
+   * piece's with `RESUME_SWEEPS_ENABLED` (fix-dm-engine-hardening R11, CT1) — no longer `running`
+   * (`done`, `failed`, or a delete restored in its grace window: `cancelled`,
+   * feat-launch-ui-api-gaps 10-D4) → an empty last piece; a delete still before its `restore_until`
+   * (`started_at` + {@link CONTACT_BULK_DELETE_GRACE_SECONDS}, the database clock, 10-D2) → nobody
+   * erased, nothing committed, `graceRemainingMilliseconds` set so the job goes back to the queue;
+   * its committed cursor replaces the job's, so a resumed or repeated piece
    * starts where the last commit ended and never redoes done work. A tag or pause piece
    * ({@link workBulkChangePiece}) re-reads the stored filter strictly and builds it by the audience
    * filter port (feat-audience CB1; `assignee=me` resolved on every piece for the acting user, CB2 —
@@ -1246,15 +1422,13 @@ export class ContactService implements ContactTagJobPort {
             ? await this.bulkActionRepository.lockByToken({
                 organizationId,
                 token: input.bulkActionToken,
+                deleteGraceSeconds: CONTACT_BULK_DELETE_GRACE_SECONDS,
               })
             : null;
-        if (bulkAction !== null && bulkAction.status !== 'running') {
-          return {
-            changedCount: 0,
-            lastContactPublicId: bulkAction.cursor,
-            isLastPiece: true,
-          };
-        }
+        // Done, failed or cancelled (10-D4): nobody more; a delete in its grace window (10-D2):
+        // nobody yet, the job goes back to the queue.
+        const resultBeforeWork = pieceResultBeforeWork(bulkAction);
+        if (resultBeforeWork !== null) return resultBeforeWork;
         const afterContactPublicId =
           bulkAction === null ? input.afterContactPublicId : bulkAction.cursor;
         const isDelete = input.action === 'delete';
@@ -1682,6 +1856,7 @@ export class ContactService implements ContactTagJobPort {
     await this.bulkActionRepository.insert({
       organizationId: input.organizationId,
       channelAccountId: input.channelAccountId,
+      publicId: generatePublicId('contactBulkAction'),
       token,
       action: input.action,
       tag: input.tag,
@@ -1770,15 +1945,19 @@ export class ContactService implements ContactTagJobPort {
 
   /**
    * One account's tags with how many live contacts hold each (route 22, CT8, S7): most first, then
-   * A→Z, up to `limit`.
+   * A→Z, up to `limit` — a tag no contact holds included with 0, so it comes last
+   * (feat-launch-ui-api-gaps 9-D4).
    *
    * @remarks
    * Algorithm: one unit of work — the team check; the account read back inside the organization
-   * (`404 channel_account_not_found`, CTQ1); one statement reading `app.contact_tag_counts` plus
-   * the account's pending `app.contact_tag_count_deltas` (with `BILLING_PERIOD_COUNTERS_ENABLED` a
-   * tag commit only appends a delta, folded within a minute — fix-instagram-automation-test-run
-   * CT3), a tag at 0 or less left out — so a change shows at once, flag on or off (no cache: S7
-   * replaces CT8's 60 s copy, P123). Failure modes: as listed. Side effects: none.
+   * (`404 channel_account_not_found`, CTQ1); one statement reading the account's tag rows
+   * (`app.contact_tags`, each listed — 0 when nobody holds it) and the names its contacts hold —
+   * `app.contact_tag_counts` plus the pending `app.contact_tag_count_deltas` (with
+   * `BILLING_PERIOD_COUNTERS_ENABLED` a tag commit only appends a delta, folded within a minute —
+   * fix-instagram-automation-test-run CT3), a name with no row at 0 or less left out — so a change
+   * or a new tag shows at once, flag on or off (no cache: S7 replaces CT8's 60 s copy, P123); then
+   * the tag catalog makes the rows a held name lacks and adds each tag's use. Failure modes: as
+   * listed. Side effects: the catalog's on-demand rows.
    */
   async listContactTags({
     scope,
@@ -2203,6 +2382,36 @@ export class ContactService implements ContactTagJobPort {
   }
 
   /**
+   * The tags to add as the account spells them (feat-launch-ui-api-gaps 9-D5, 9-Q2): each name
+   * normalized, then mapped through the tag catalog to the account's tag of the same name in any
+   * case — so "vip" lands as "VIP" and no count hides behind a name with no row — repeats kept once.
+   * In the caller's unit (on the job's handle when given); without the catalog port the names are
+   * only normalized.
+   */
+  private async spellTagsForAccount({
+    organizationId,
+    channelAccountId,
+    names,
+    databaseHandle,
+  }: {
+    organizationId: number;
+    channelAccountId: number;
+    names: readonly string[];
+    databaseHandle?: WorkerDatabaseHandle;
+  }): Promise<string[]> {
+    const normalized = spellContactTags({ names, spellings: new Map() });
+    const catalog = this.ports.tagCatalog;
+    if (catalog === undefined || normalized.length === 0) return normalized;
+    const spellings = await catalog.resolveTagSpellings({
+      organizationId,
+      channelAccountId,
+      names: normalized,
+      ...(databaseHandle === undefined ? {} : { databaseHandle }),
+    });
+    return spellContactTags({ names: normalized, spellings });
+  }
+
+  /**
    * One contact's tag change in the caller's unit: the account's tag counts moved (S7) and one event
    * per tag handed to the tag-event port (3.B — `ContactTagEventService`, in the same unit).
    */
@@ -2588,8 +2797,10 @@ export class ContactService implements ContactTagJobPort {
    * `automation`) in the same unit. Returns the contact, or `null` once erased.
    *
    * @remarks
-   * Algorithm: the live contact locked `FOR NO KEY UPDATE` first, then its tags read from that
-   * locked row and merged in memory (`mergeContactTags`), then one guarded update when a tag was
+   * Algorithm: the live contact locked `FOR NO KEY UPDATE` first, then each new tag mapped to the
+   * account's spelling of it in any case (feat-launch-ui-api-gaps 9-D5, on the job's handle), then
+   * its tags read from that locked row and merged in memory (`mergeContactTags`), then one guarded
+   * update when a tag was
    * added, the counts (S7) and the events (3.B, R11). The lock is the one the owner's change (routes
    * 20, 21) and a bulk piece take, so a tag change made meanwhile commits first and is merged, never
    * overwritten (B-03); another run of the same account cannot race it (D15). The run's update took
@@ -2619,7 +2830,14 @@ export class ContactService implements ContactTagJobPort {
       strength: 'no key update',
     });
     if (contact === null) return null;
-    const merged = mergeContactTags({ heldTags: contact.tags, newTags: tags });
+    // 9-D5: the account's spelling of each tag ("vip" → "VIP"), read on the job's handle.
+    const spelled = await this.spellTagsForAccount({
+      organizationId,
+      channelAccountId: contact.channel_account_id,
+      names: tags,
+      databaseHandle,
+    });
+    const merged = mergeContactTags({ heldTags: contact.tags, newTags: spelled });
     if (merged.droppedTags.length > 0) {
       logger.warn(
         { contactPublicId: contact.public_id, droppedTagCount: merged.droppedTags.length },

@@ -787,6 +787,137 @@ export async function listStripeInvoices({
 }
 
 /**
+ * A Stripe subscription's latest invoice and whether Stripe has a payment method to charge it with
+ * — the read behind the payment retry (feat-launch-ui-api-gaps routes-final § 5, 5-D3, 5-A3).
+ */
+export type StripeSubscriptionLatestInvoice = {
+  /** The subscription's `latest_invoice` (expanded), or `null` when it has none. */
+  invoice: Stripe.Invoice | null;
+  /**
+   * Whether a paying method is on file, in Stripe's own order: the invoice's default, the
+   * subscription's, then the customer's invoice default or default source.
+   */
+  hasPaymentMethod: boolean;
+};
+
+/** Whether an expandable Stripe reference (an id or, expanded, the object) is set. */
+function isReferenceSet(reference: unknown): boolean {
+  return reference !== null && reference !== undefined;
+}
+
+/**
+ * Whether Stripe has something to charge a subscription's invoice with — the invoice's
+ * `default_payment_method` / `default_source`, the subscription's, or the customer's invoice default
+ * or default source (the customer expanded). A customer left unexpanded answers `true`: Stripe decides.
+ */
+function hasPaymentMethodToCharge({
+  subscription,
+  invoice,
+}: {
+  subscription: Stripe.Subscription;
+  invoice: Stripe.Invoice | null;
+}): boolean {
+  if (
+    isReferenceSet(invoice?.default_payment_method) ||
+    isReferenceSet(invoice?.default_source) ||
+    isReferenceSet(subscription.default_payment_method) ||
+    isReferenceSet(subscription.default_source)
+  ) {
+    return true;
+  }
+  const { customer } = subscription;
+  if (typeof customer === 'string') return true;
+  if (customer.deleted) return false;
+  const liveCustomer = customer as Stripe.Customer;
+  return (
+    isReferenceSet(liveCustomer.invoice_settings?.default_payment_method) ||
+    isReferenceSet(liveCustomer.default_source)
+  );
+}
+
+/**
+ * Retrieves a Stripe subscription's latest invoice, with whether a payment method is on file to pay
+ * it — the first of the payment retry's two Stripe calls (feat-launch-ui-api-gaps routes-final § 5,
+ * 5-C1).
+ *
+ * @remarks
+ * - **Algorithm:** one `subscriptions.retrieve` expanding `latest_invoice` and `customer`, so the
+ *   invoice's status, id and `hosted_invoice_url` and every default payment method Stripe would charge
+ *   come back in the same answer.
+ * - **Failure modes:** Stripe's errors propagate unwrapped through {@link outboundCall} — a
+ *   subscription Stripe no longer has is `resource_missing` (the caller's `409`).
+ * - **Side effects:** none — a read, bounded by `STRIPE_HTTP_TIMEOUT_MS` and not retried by the SDK.
+ */
+export async function retrieveStripeSubscriptionLatestInvoice({
+  subscriptionId,
+  requestId,
+}: {
+  subscriptionId: string;
+  requestId?: string | undefined;
+}): Promise<StripeSubscriptionLatestInvoice> {
+  return outboundCall(
+    buildOutboundCallOptions({
+      name: 'stripe',
+      requestId,
+      enforceAbortTimeout: false,
+      rethrowIf: (error) => error instanceof Stripe.errors.StripeError,
+      operation: async () => {
+        const stripe = getStripeClient();
+        const subscription = await stripe.subscriptions.retrieve(
+          subscriptionId,
+          { expand: ['latest_invoice', 'customer'] },
+          { timeout: env.STRIPE_HTTP_TIMEOUT_MS, maxNetworkRetries: 0 },
+        );
+        const latestInvoice = subscription.latest_invoice;
+        const invoice = latestInvoice && typeof latestInvoice !== 'string' ? latestInvoice : null;
+        return { invoice, hasPaymentMethod: hasPaymentMethodToCharge({ subscription, invoice }) };
+      },
+    }),
+  );
+}
+
+/**
+ * Pays an open (or uncollectible) Stripe invoice with its default payment method — the second of the
+ * payment retry's two Stripe calls (feat-launch-ui-api-gaps routes-final § 5, 5-C1). No
+ * `payment_method` is passed, so Stripe charges the default card; the caller's key is forwarded as
+ * Stripe's native idempotency key.
+ *
+ * @remarks
+ * - **Algorithm:** one `invoices.pay(invoiceId, {})` under `idempotencyKey`. Stripe's default
+ *   `off_session` is kept.
+ * - **Failure modes:** a refused card is a `StripeCardError` (its `decline_code`); a payment that
+ *   needs the card holder's authentication answers an error whose `code` is
+ *   `invoice_payment_intent_requires_action`; both propagate unwrapped for the caller to map. A
+ *   card refusal never counts against the `stripe` circuit (`countsStripeErrorAsCircuitFailure`).
+ * - **Side effects:** charges the customer's default payment method. The same key replays Stripe's
+ *   first answer, the refusal included, so a second try needs a new key.
+ */
+export async function payStripeInvoice({
+  invoiceId,
+  options,
+}: {
+  invoiceId: string;
+  options?: { requestId?: string; idempotencyKey?: string } | undefined;
+}): Promise<Stripe.Invoice> {
+  return outboundCall(
+    buildOutboundCallOptions({
+      name: 'stripe',
+      requestId: options?.requestId,
+      enforceAbortTimeout: false,
+      rethrowIf: (error) => error instanceof Stripe.errors.StripeError,
+      operation: async () => {
+        const stripe = getStripeClient();
+        return stripe.invoices.pay(
+          invoiceId,
+          {},
+          options?.idempotencyKey ? { idempotencyKey: options.idempotencyKey } : undefined,
+        );
+      },
+    }),
+  );
+}
+
+/**
  * Lists card payment methods saved on a Stripe customer.
  */
 export async function listStripePaymentMethods({

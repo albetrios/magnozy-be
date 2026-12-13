@@ -125,6 +125,24 @@ describe('validateUpdateInstagramAccountSettings', () => {
     });
   });
 
+  it('accepts the hand-over and quiet-hours switches alone (feat-launch-ui-api-gaps 7-D1, 7-R1)', () => {
+    expect(validateUpdateInstagramAccountSettings({ is_hand_over_enabled: false })).toEqual({
+      is_hand_over_enabled: false,
+    });
+    expect(
+      validateUpdateInstagramAccountSettings({
+        is_hand_over_enabled: true,
+        is_quiet_hours_enabled: true,
+      }),
+    ).toEqual({ is_hand_over_enabled: true, is_quiet_hours_enabled: true });
+  });
+
+  it('refuses a switch that is not a boolean, on its own field (7-E1)', () => {
+    expect(refusedFields({ is_hand_over_enabled: 'yes' })).toEqual(['is_hand_over_enabled']);
+    expect(refusedFields({ is_quiet_hours_enabled: null })).toEqual(['is_quiet_hours_enabled']);
+    expect(refusedFields({ is_quiet_hours_enabled: 1 })).toEqual(['is_quiet_hours_enabled']);
+  });
+
   it('refuses an empty body, expected_updated_at alone, and a body that is not an object', () => {
     expect(() => validateUpdateInstagramAccountSettings({})).toThrow(ValidationError);
     expect(() =>

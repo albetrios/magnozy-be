@@ -1,4 +1,25 @@
 /**
+ * The 2FA methods the pending sign-in step accepts (`GET /auth/mfa/challenge`,
+ * feat-launch-ui-api-gaps 4-D4) — exactly what `POST /auth/mfa/login` takes, listed in this order.
+ * No passkey: at sign-in a passkey is a first factor, never the second.
+ */
+export const MFA_CHALLENGE_METHOD = {
+  TOTP: 'totp',
+  RECOVERY_CODE: 'recovery_code',
+} as const;
+
+/** One value of {@link MFA_CHALLENGE_METHOD}. */
+export type MfaChallengeMethod = (typeof MFA_CHALLENGE_METHOD)[keyof typeof MFA_CHALLENGE_METHOD];
+
+/** The pending 2FA step of a sign-in, read without spending its ticket (4-D3). */
+export interface MfaChallenge {
+  /** `totp` and / or `recovery_code`, in that order; `[]` only for a person who must use 2FA and has none. */
+  methods: MfaChallengeMethod[];
+  /** When the ticket ends — 5 minutes after the first factor; reading never extends it. */
+  expires_at: Date;
+}
+
+/**
  * Email verification-code send result.
  *
  * The raw verification code is intentionally absent — it is dispatched only via

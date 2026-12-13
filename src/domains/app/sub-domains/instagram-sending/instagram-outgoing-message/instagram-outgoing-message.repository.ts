@@ -138,6 +138,19 @@ function rowsOf<Row>(result: unknown): Row[] {
   return (Array.isArray(result) ? result : ((result as { rows?: unknown[] }).rows ?? [])) as Row[];
 }
 
+/** A private reply's 7-day limit as a Postgres interval (`INSTAGRAM_PRIVATE_REPLY_EXPIRY_MILLISECONDS`). */
+const PRIVATE_REPLY_EXPIRY_INTERVAL = sql`make_interval(secs => ${INSTAGRAM_PRIVATE_REPLY_EXPIRY_MILLISECONDS / 1000})`;
+
+/**
+ * The slow pick's quiet-hours bound (feat-launch-ui-api-gaps 7-D7, 7-Q8): with `expiresBefore`, only
+ * a row (`m`) whose private-reply limit ends before it; without, every row.
+ */
+function expiresBeforeCondition(expiresBefore: Date | undefined): ReturnType<typeof sql> {
+  return expiresBefore === undefined
+    ? sql`true`
+    : sql`m.trigger_occurred_at + ${PRIVATE_REPLY_EXPIRY_INTERVAL} < ${expiresBefore.toISOString()}::timestamptz`;
+}
+
 /** The message column each kind of cancel or skip selection matches on. */
 const SELECTION_COLUMNS = {
   run: instagram_outgoing_messages.automation_run_id,
@@ -192,7 +205,6 @@ function personFinalErrorCondition(): SQL {
  * failed-messages summary and the automation outcomes' retry hint (feat-automation-health AO7).
  */
 export function instagramFailedMessageVerdictSql(): SQL {
-  const privateReplyExpiry = sql`make_interval(secs => ${INSTAGRAM_PRIVATE_REPLY_EXPIRY_MILLISECONDS / 1000})`;
   const commentReplyExpiry = sql`make_interval(secs => ${INSTAGRAM_COMMENT_REPLY_EXPIRY_MILLISECONDS / 1000})`;
   return sql`CASE
     WHEN m.owner_retry_at IS NOT NULL THEN 'already_retried'
@@ -201,7 +213,7 @@ export function instagramFailedMessageVerdictSql(): SQL {
       OR c.automations_off_at IS NOT NULL OR ${personFinalErrorCondition()} THEN 'final_for_person'
     WHEN a.stopped_reason = 'bad_text' THEN 'text_refused'
     WHEN m.channel = 'private_reply'
-      AND (m.trigger_occurred_at IS NULL OR m.trigger_occurred_at + ${privateReplyExpiry} <= now()) THEN 'too_old'
+      AND (m.trigger_occurred_at IS NULL OR m.trigger_occurred_at + ${PRIVATE_REPLY_EXPIRY_INTERVAL} <= now()) THEN 'too_old'
     WHEN m.channel IN ('comment_reply', 'comment_hide')
       AND (m.trigger_occurred_at IS NULL OR m.trigger_occurred_at + ${commentReplyExpiry} <= now()) THEN 'too_old'
     WHEN m.channel = 'direct'
@@ -1437,7 +1449,7 @@ export class InstagramOutgoingMessageRepository {
     lastExpiresAt: Date | null;
     newLastHour: number;
   }> {
-    const expiry = sql`make_interval(secs => ${INSTAGRAM_PRIVATE_REPLY_EXPIRY_MILLISECONDS / 1000})`;
+    const expiry = PRIVATE_REPLY_EXPIRY_INTERVAL;
     const result = await this.db().execute(sql`
       SELECT greatest(ceil(extract(epoch FROM (m.trigger_occurred_at + ${expiry}
                  - ${now.toISOString()}::timestamptz)) / 3600), 0)::int AS hours_left,
@@ -1480,17 +1492,23 @@ export class InstagramOutgoingMessageRepository {
    * the account its newest waiting opening under `newSince` (a new comment) and its oldest one
    * before it (an old comment), each only once its `not_before` is over and made after the
    * automation's `cancelled_before_at`; then the newest of the new ones and the oldest of the old.
+   * With `expiresBefore` (quiet hours, feat-launch-ui-api-gaps 7-D7, 7-Q8) only a message whose
+   * 7-day private-reply limit (`trigger_occurred_at` + `INSTAGRAM_PRIVATE_REPLY_EXPIRY_MILLISECONDS`)
+   * ends before it is a candidate.
    */
   async listSlowPickCandidates({
     organizationId,
     channelAccountId,
     now,
     newSince,
+    expiresBefore,
   }: {
     organizationId: number;
     channelAccountId: number;
     now: Date;
     newSince: Date;
+    /** Quiet hours: only a message whose limit ends before this (the window's end). */
+    expiresBefore?: Date | undefined;
   }): Promise<{
     newest: InstagramOutgoingMessagePickCandidate | null;
     oldest: InstagramOutgoingMessagePickCandidate | null;
@@ -1510,6 +1528,7 @@ export class InstagramOutgoingMessageRepository {
             ? sql`m.trigger_occurred_at >= ${newSince.toISOString()}::timestamptz`
             : sql`m.trigger_occurred_at < ${newSince.toISOString()}::timestamptz`
         }
+        AND ${expiresBeforeCondition(expiresBefore)}
       ORDER BY m.trigger_occurred_at ${isNew ? sql`DESC` : sql`ASC`}, m.id
       LIMIT 1`;
     const result = await this.db().execute(sql`
@@ -1809,18 +1828,23 @@ export class InstagramOutgoingMessageRepository {
 
   /**
    * The earliest future `not_before` of the account's waiting rows of a lane (plan §28.5 rule 1:
-   * the lane sleeps until then), or `null` when nothing waits for a time.
+   * the lane sleeps until then), or `null` when nothing waits for a time. With `expiresBefore`
+   * (quiet hours, feat-launch-ui-api-gaps 7-D7) only rows whose 7-day private-reply limit ends
+   * before it count.
    */
   async findEarliestWaitingNotBefore({
     organizationId,
     channelAccountId,
     lane,
     now,
+    expiresBefore,
   }: {
     organizationId: number;
     channelAccountId: number;
     lane: InstagramSendLane;
     now: Date;
+    /** Quiet hours: only a row whose limit ends before this (the window's end). */
+    expiresBefore?: Date | undefined;
   }): Promise<Date | null> {
     const [row] = await this.db()
       .select({ at: sql<string | null>`min(${instagram_outgoing_messages.not_before})` })
@@ -1832,6 +1856,9 @@ export class InstagramOutgoingMessageRepository {
           eq(instagram_outgoing_messages.lane, lane),
           eq(instagram_outgoing_messages.status, 'waiting'),
           sql`${instagram_outgoing_messages.not_before} > ${now.toISOString()}::timestamptz`,
+          expiresBefore === undefined
+            ? undefined
+            : sql`${instagram_outgoing_messages.trigger_occurred_at} + ${PRIVATE_REPLY_EXPIRY_INTERVAL} < ${expiresBefore.toISOString()}::timestamptz`,
         ),
       );
     return row?.at === null || row?.at === undefined ? null : new Date(row.at);

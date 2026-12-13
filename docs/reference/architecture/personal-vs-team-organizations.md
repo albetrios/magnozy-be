@@ -140,12 +140,13 @@ not listed operates on the active organization regardless of type.
 | `GET /billing/subscriptions/{subscription_id}/change-plan/preview` | **422**                      | 200 team · **422** personal | 200                       |
 | `POST /billing/subscriptions/{subscription_id}/cancel`      | **422**                             | 200 team · **422** personal | 200                       |
 | `POST /billing/subscriptions/{subscription_id}/resume`      | **422**                             | 200 team · **422** personal | 200                       |
+| `POST /billing/subscriptions/{subscription_id}/retry-payment` | **422**                           | 200 team · **422** personal | 200                       |
 
 The 422s come from the organization-type guard: `personalOrganizationNoMembers`
 (invitations / memberships), `personalOrganizationNoRoles` (roles),
 `personalOrganizationImmutable` (delete / transfer-ownership),
 `personalOrganizationNoBilling` (payment-method setup and subscription create / change-plan and
-its preview / cancel / resume — a personal organization cannot manage billing). The restore 404 is not the guard:
+its preview / cancel / resume / retry-payment — a personal organization cannot manage billing). The restore 404 is not the guard:
 a personal workspace has no removed member to restore. All other routes — auth,
 `/users/*`, the rest of `/tenancy/organization/*` (settings, logo, api-keys, audit-logs,
 notification-policies, membership / role reads, leave), the rest of `/billing/*` (plan

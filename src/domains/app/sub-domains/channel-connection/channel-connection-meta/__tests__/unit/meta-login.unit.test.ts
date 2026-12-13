@@ -3,17 +3,74 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   META_GRAPH_BASE_URL,
   META_GRAPH_VERSION,
+  buildMetaLoginRedirectUri,
 } from '@/domains/app/sub-domains/channel-connection/channel-connection-meta/meta-graph.client.js';
 import {
   buildMetaLoginUrl,
   exchangeMetaLoginCode,
 } from '@/domains/app/sub-domains/channel-connection/channel-connection-meta/meta-login.js';
 import { getEnv, resetEnvCacheForTests } from '@/shared/config/env.config.js';
+import { DEFAULT_FRONTEND_URL } from '@/shared/constants/index.js';
 import { decryptFieldSecret } from '@/shared/utils/security/field-secret-encryption.util.js';
 
 afterEach(() => {
   expect(nock.pendingMocks()).toEqual([]);
   nock.cleanAll();
+});
+
+/** Runs `check` with `FRONTEND_URL` set to `value` (unset for `undefined`), then puts it back. */
+async function withFrontendUrl(
+  value: string | undefined,
+  check: () => void | Promise<void>,
+): Promise<void> {
+  const saved = process.env.FRONTEND_URL;
+  if (value === undefined) delete process.env.FRONTEND_URL;
+  else process.env.FRONTEND_URL = value;
+  resetEnvCacheForTests();
+  try {
+    await check();
+  } finally {
+    if (saved === undefined) delete process.env.FRONTEND_URL;
+    else process.env.FRONTEND_URL = saved;
+    resetEnvCacheForTests();
+  }
+}
+
+describe('the Meta return page from FRONTEND_URL (feat-launch-ui-api-gaps 6-D1, A-1)', () => {
+  it('is <FRONTEND_URL>/callback/meta, a trailing slash dropped', async () => {
+    await withFrontendUrl('https://app.example.test', () => {
+      expect(buildMetaLoginRedirectUri()).toBe('https://app.example.test/callback/meta');
+    });
+    await withFrontendUrl('https://app.example.test/', () => {
+      expect(buildMetaLoginRedirectUri()).toBe('https://app.example.test/callback/meta');
+    });
+  });
+
+  it('falls back to the local frontend while FRONTEND_URL is unset', async () => {
+    await withFrontendUrl(undefined, () => {
+      expect(buildMetaLoginRedirectUri()).toBe(`${DEFAULT_FRONTEND_URL}/callback/meta`);
+    });
+  });
+
+  it('sends the same derived page from the login address and the code exchange', async () => {
+    await withFrontendUrl('https://app.example.test', async () => {
+      const loginUrl = new URL(buildMetaLoginUrl({ state: 'state-three', configId: 'any' }));
+      expect(loginUrl.searchParams.get('redirect_uri')).toBe(
+        'https://app.example.test/callback/meta',
+      );
+      nock(META_GRAPH_BASE_URL)
+        .get(`/${META_GRAPH_VERSION}/oauth/access_token`)
+        .query(
+          (query) =>
+            query.redirect_uri === 'https://app.example.test/callback/meta' &&
+            query.code === 'the-derived-code',
+        )
+        .reply(200, { access_token: 'derived-token', token_type: 'bearer' });
+      await expect(exchangeMetaLoginCode({ code: 'the-derived-code' })).resolves.toMatchObject({
+        expiresAt: null,
+      });
+    });
+  });
 });
 
 describe('buildMetaLoginUrl (MC4)', () => {
@@ -26,7 +83,7 @@ describe('buildMetaLoginUrl (MC4)', () => {
     expect(Object.fromEntries(url.searchParams)).toEqual({
       client_id: environment.META_APP_ID,
       config_id: environment.META_CONFIG_ID,
-      redirect_uri: environment.META_REDIRECT_URI,
+      redirect_uri: buildMetaLoginRedirectUri(),
       response_type: 'code',
       state: 'state-one',
       prompt: 'login',
@@ -64,7 +121,7 @@ describe('exchangeMetaLoginCode (MC5 step 2)', () => {
       .query({
         client_id: environment.META_APP_ID ?? '',
         client_secret: environment.META_APP_SECRET ?? '',
-        redirect_uri: environment.META_REDIRECT_URI ?? '',
+        redirect_uri: buildMetaLoginRedirectUri(),
         code: 'the-code',
       })
       .reply(200, { access_token: 'system-user-token', token_type: 'bearer' });

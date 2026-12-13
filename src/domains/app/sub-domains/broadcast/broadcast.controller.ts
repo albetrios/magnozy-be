@@ -16,13 +16,14 @@ import type { BroadcastService } from './broadcast.service.js';
 import type { BroadcastCaller } from './broadcast.types.js';
 import {
   validateCreateBroadcastBody,
+  validateDuplicateBroadcastBody,
   validateEmptyBroadcastAction,
   validateListBroadcastsQuery,
   validateSendBroadcastBody,
   validateUpdateBroadcastBody,
 } from './broadcast.validator.js';
 
-/** A request on one broadcast (routes 72–76). */
+/** A request on one broadcast (routes 72–76 and the copy, 11-R1). */
 type BroadcastRequest = FastifyRequest<{ Params: { broadcast_id: string } }>;
 
 /** The `{broadcast_id}` path id, validated. */
@@ -38,43 +39,44 @@ function broadcastCallerOf(request: FastifyRequest): BroadcastCaller {
   };
 }
 
+/** One audit entry of a broadcast route (resource `broadcast`), after the commit, best-effort. */
+async function recordBroadcastAudit({
+  request,
+  action,
+  severity,
+  metadata,
+}: {
+  request: FastifyRequest;
+  action: string;
+  severity: 'INFO' | 'WARNING';
+  metadata: Record<string, unknown>;
+}): Promise<void> {
+  await recordScopedAuditEvent({
+    request,
+    input: {
+      ...buildAuditActorFields(requirePrincipal(request)),
+      action,
+      resource_type: BROADCAST_AUDIT_RESOURCE_TYPE,
+      organizationPublicId: requireOrganizationScope(request).organizationPublicId,
+      severity,
+      metadata,
+    },
+  });
+}
+
 /**
- * Builds the handler map for the broadcast routes (routes-final § 7.A — routes 70–76): reads the
- * organization scope, validates the query, path id or body, calls {@link BroadcastService} and
- * shapes the answer.
+ * Builds the handler map for the broadcast routes (routes-final § 7.A — routes 70–76; the copy,
+ * feat-launch-ui-api-gaps 11-R1): reads the organization scope, validates the query, path id or
+ * body, calls {@link BroadcastService} and shapes the answer.
  *
  * @remarks
  * Audit (BC6, K9), each after the commit, best-effort, public ids and field names only:
- * `app.broadcast.create` (INFO), `app.broadcast.update` (INFO, `changed_fields`, only when something
- * changed), `app.broadcast.delete` (WARNING), `app.broadcast.send` (INFO, `mode`) and
- * `app.broadcast.cancel` (WARNING, `previous_status`). The reads write none.
+ * `app.broadcast.create` (INFO), `app.broadcast.duplicate` (INFO, the copy's and the source's ids,
+ * 11.A-D1), `app.broadcast.update` (INFO, `changed_fields`, only when something changed),
+ * `app.broadcast.delete` (WARNING), `app.broadcast.send` (INFO, `mode`) and `app.broadcast.cancel`
+ * (WARNING, `previous_status`). The reads write none.
  */
 export function createBroadcastController(service: BroadcastService) {
-  /** One audit entry of a broadcast route (resource `broadcast`). */
-  async function recordBroadcastAudit({
-    request,
-    action,
-    severity,
-    metadata,
-  }: {
-    request: FastifyRequest;
-    action: string;
-    severity: 'INFO' | 'WARNING';
-    metadata: Record<string, unknown>;
-  }): Promise<void> {
-    await recordScopedAuditEvent({
-      request,
-      input: {
-        ...buildAuditActorFields(requirePrincipal(request)),
-        action,
-        resource_type: BROADCAST_AUDIT_RESOURCE_TYPE,
-        organizationPublicId: requireOrganizationScope(request).organizationPublicId,
-        severity,
-        metadata,
-      },
-    });
-  }
-
   return {
     listBroadcasts: async (request: FastifyRequest, _reply: FastifyReply) => {
       const page = await service.listBroadcasts({
@@ -110,6 +112,25 @@ export function createBroadcastController(service: BroadcastService) {
         severity: 'INFO',
         metadata: {
           broadcast_public_id: data.id,
+          channel_account_public_id: data.channel_account_id,
+        },
+      });
+      return successResponse({ data, request_id: getRequestIdentifier(request) });
+    },
+    duplicateBroadcast: async (request: BroadcastRequest, _reply: FastifyReply) => {
+      const sourcePublicId = broadcastPublicIdOf(request);
+      const data = await service.duplicateBroadcast({
+        caller: broadcastCallerOf(request),
+        broadcastPublicId: sourcePublicId,
+        input: validateDuplicateBroadcastBody(request.body),
+      });
+      await recordBroadcastAudit({
+        request,
+        action: 'app.broadcast.duplicate',
+        severity: 'INFO',
+        metadata: {
+          broadcast_public_id: data.id,
+          source_broadcast_public_id: sourcePublicId,
           channel_account_public_id: data.channel_account_id,
         },
       });

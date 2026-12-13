@@ -22,6 +22,7 @@ import type { AutomationService } from './automation.service.js';
 import type { AutomationTestService } from './automation-test.service.js';
 import type { AutomationWarning } from './automation.types.js';
 import {
+  validateListAutomationSuggestionsQuery,
   validateCreateAutomation,
   validateDeleteAutomationQuery,
   validateDuplicateAutomation,
@@ -90,15 +91,16 @@ async function recordAutomationAudit({
 
 /**
  * Builds the handler map for the automation routes (feat-instagram-dm-sending routes-final § 4.A —
- * routes 27–35): reads the organization scope and the actor, validates the query, path id or body,
- * calls {@link AutomationService} (route 35: {@link AutomationTestService}) and shapes the answer.
+ * routes 27–35 — and the suggestions, feat-launch-ui-api-gaps 12-R2): reads the organization scope
+ * and the actor, validates the query, path id or body, calls {@link AutomationService} (route 35:
+ * {@link AutomationTestService}) and shapes the answer.
  *
  * @remarks
  * Audit (AU7, K9), resource type `automation`, each after the write commits, best-effort:
  * `app.automation.create`, `.update` (`changed_fields` — names, never values), `.delete`
  * (`delete_reason`, `cancelled_run_count`), `.go_live`, `.pause` (`mode`), `.duplicate`
  * (`source_automation_public_id`). A go-live or pause that changed nothing (a repeat, AU3) writes
- * none. The reads and the automation test write no audit entry.
+ * none. The reads (the suggestions too) and the automation test write no audit entry.
  */
 export function createAutomationController({
   service,
@@ -119,6 +121,13 @@ export function createAutomationController({
         pagination: { per_page: page.limit, next: page.next_cursor, has_more: page.has_more },
         extraMeta: { totals: page.totals },
       });
+    },
+    listSuggestions: async (request: FastifyRequest, _reply: FastifyReply) => {
+      const suggestions = await service.listSuggestions({
+        scope: requireOrganizationScope(request),
+        ...validateListAutomationSuggestionsQuery(request.query),
+      });
+      return successResponse({ data: suggestions, request_id: getRequestIdentifier(request) });
     },
     createAutomation: async (request: FastifyRequest, _reply: FastifyReply) => {
       const automation = await service.createAutomation({

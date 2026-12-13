@@ -20,7 +20,11 @@ import {
 import type { InstagramOutgoingMessageService } from './instagram-outgoing-message/instagram-outgoing-message.service.js';
 import { isInstagramChatWindowOpen } from './instagram-outgoing-message/instagram-outgoing-message.util.js';
 import type { InstagramSendComposeService } from './instagram-send-compose.service.js';
-import type { InstagramSendLaneRow } from './instagram-send-lane.repository.js';
+import {
+  type InstagramQuietHoursReading,
+  InstagramSendLaneRepository,
+  type InstagramSendLaneRow,
+} from './instagram-send-lane.repository.js';
 import {
   type InstagramPaceRandom,
   isNewCommentPlace,
@@ -99,6 +103,10 @@ export async function readInstagramEffectiveLimits({
  *   30 minutes → `expired`; she erased, opted out or excluded → `skipped`; her window open now → moved
  *   to the fast lane as a DM (its ticket added); an opening DM to her in the last 24 hours → its
  *   `not_before` moved to that + 24 h (D8). Nothing can go now → the earliest `not_before`.
+ *   Quiet hours (feat-launch-ui-api-gaps D10, 7-D6–7-D8): with the account's switch on and the
+ *   organization's clock from 22:00 to before 08:00 ({@link InstagramSendLaneRepository.readQuietHours}),
+ *   only a reply whose 7-day limit ends before that 08:00 is picked; nothing such → the lane sleeps
+ *   until 08:00 with wait reason `quiet_hours`.
  *   `composeMessage` — {@link InstagramSendComposeService}. `nextTurnAt` — the next box
  *   ({@link planNextOpeningTurn}; twice as long at half speed or Meta's 80 %).
  * - **Failure modes:** database errors propagate to the core (the ticket goes back before the
@@ -148,8 +156,8 @@ export class InstagramSlowLaneRules implements InstagramSendLaneRules {
    * The slow lane's pick (see the class).
    *
    * @remarks
-   * Algorithm: as the class says. Failure modes: database errors propagate. Side effects: the
-   * passed-over messages.
+   * Algorithm: as the class says — the quiet-hours read once per turn, after the box check.
+   * Failure modes: database errors propagate. Side effects: the passed-over messages.
    */
   async pickNextMessage({
     scope,
@@ -167,6 +175,16 @@ export class InstagramSlowLaneRules implements InstagramSendLaneRules {
     const notYet = this.boxSecondNotReached({ lane, now });
     if (notYet !== null) return { key: null, nextRunAt: notYet, waitReason: 'box' };
     const repository = () => new InstagramOutgoingMessageRepository();
+    const quiet = await withAppDatabaseContext({
+      scope,
+      callback: () =>
+        new InstagramSendLaneRepository().readQuietHours({
+          organizationId: target.organizationId,
+          channelAccountId: target.channelAccountId,
+          now,
+        }),
+    });
+    const expiresBefore = quiet.endsAt ?? undefined;
     const place = nextSlowPickPlace(lane.pick_count);
     for (let pick = 0; pick < SLOW_LANE_SETTINGS.picksPerTurn; pick += 1) {
       const candidates = await withAppDatabaseContext({
@@ -179,6 +197,7 @@ export class InstagramSlowLaneRules implements InstagramSendLaneRules {
             newSince: new Date(
               now.getTime() - SLOW_LANE_SETTINGS.newCommentMinutes * MILLISECONDS_PER_MINUTE,
             ),
+            expiresBefore,
           }),
       });
       const candidate = this.chooseCandidate({ ...candidates, place, now });
@@ -191,9 +210,10 @@ export class InstagramSlowLaneRules implements InstagramSendLaneRules {
               channelAccountId: target.channelAccountId,
               lane: 'slow',
               now,
+              expiresBefore,
             }),
         });
-        return { key: null, nextRunAt, waitReason: nextRunAt === null ? null : 'not_before' };
+        return this.sleepWhenNothingGoes({ scope, target, nextRunAt, quiet });
       }
       const key = {
         organizationId: target.organizationId,
@@ -209,6 +229,44 @@ export class InstagramSlowLaneRules implements InstagramSendLaneRules {
       nextRunAt: new Date(now.getTime() + SLOW_LANE_SETTINGS.pickAgainMilliseconds),
       waitReason: 'box',
     };
+  }
+
+  /**
+   * The lane's sleep when no candidate can go now: outside quiet hours the earliest `not_before`
+   * (none → idle); inside them that `not_before` when a reply expiring in the window waits for it
+   * and comes before the window's end, else the window's end (`quiet_hours`, 7-D7) while any slow
+   * message still waits — what waits then goes at the normal pace — and idle when none does.
+   */
+  private async sleepWhenNothingGoes({
+    scope,
+    target,
+    nextRunAt,
+    quiet,
+  }: {
+    scope: OrganizationPrincipalDatabaseScope;
+    target: InstagramSendLaneTarget;
+    nextRunAt: Date | null;
+    quiet: InstagramQuietHoursReading;
+  }): Promise<InstagramSendPick> {
+    if (quiet.endsAt === null) {
+      return { key: null, nextRunAt, waitReason: nextRunAt === null ? null : 'not_before' };
+    }
+    if (nextRunAt !== null && nextRunAt.getTime() < quiet.endsAt.getTime()) {
+      return { key: null, nextRunAt, waitReason: 'not_before' };
+    }
+    if (nextRunAt === null) {
+      const waiting = await withAppDatabaseContext({
+        scope,
+        callback: () =>
+          new InstagramOutgoingMessageRepository().countWaitingByLane({
+            organizationId: target.organizationId,
+            channelAccountId: target.channelAccountId,
+          }),
+      });
+      const isSlowWaiting = waiting.some((row) => row.lane === 'slow' && row.count > 0);
+      if (!isSlowWaiting) return { key: null, nextRunAt: null, waitReason: null };
+    }
+    return { key: null, nextRunAt: quiet.endsAt, waitReason: 'quiet_hours' };
   }
 
   /** The box second and the 1.5 s gap (plan §28.1 step 5, §28.3 rule 4): when, or `null` = now. */

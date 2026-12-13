@@ -27,8 +27,9 @@ export type ExternalCredential = {
  * @remarks
  * Deliberately not listed: `SENTRY_DSN` (local errors would count against the hosted project's
  * quota), OAuth clients (their redirect URIs are registered per environment, so a
- * copied client would not complete a local login), `META_REDIRECT_URI` (per environment too —
- * the local value ships in `.env.example` and must also be registered on the Instagram app), and
+ * copied client would not complete a local login — the Meta login's return page needs no key: it is
+ * built from `FRONTEND_URL` as `<FRONTEND_URL>/callback/meta`, and the local address must also be
+ * registered on the Meta app), and
  * CAPTCHA (local CAPTCHA uses Cloudflare's test keys — `--with-captcha`). The Instagram app ID and
  * secret ARE copied: the webhook and Meta's signed requests are checked with that one secret. Add a
  * key here when a new integration needs an account value locally.

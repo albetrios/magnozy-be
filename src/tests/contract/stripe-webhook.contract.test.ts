@@ -100,6 +100,7 @@ describe('Stripe webhook ingestion contract (`constructStripeWebhookEvent` + Str
       previewPriceChange: async () => null,
       detachPaymentMethod: async () => {},
       setDefaultPaymentMethod: async () => {},
+      retryLatestInvoicePayment: async () => null,
     },
   );
   const webhookEventHandlerServiceOutbound = new StripeWebhookService(

@@ -26,7 +26,6 @@
  * bucket whose name says production, and any lane but the contract slice.
  */
 import nock from 'nock';
-import { DEFAULT_FRONTEND_URL } from '@/shared/constants/index.js';
 
 /** `host` or `host:port` of this machine — the only destinations a Vitest run may connect to. */
 const LOOPBACK_HOST = /^(localhost|127\.0\.0\.1|\[::1\]|::1)(:\d+)?$/;
@@ -70,7 +69,6 @@ function useFakeProviderKeys(): void {
   process.env.META_APP_ID = 'test-meta-app-id';
   process.env.META_APP_SECRET = 'test-meta-app-secret-for-nock-stubs-only';
   process.env.META_CONFIG_ID = 'test-meta-config-id';
-  process.env.META_REDIRECT_URI = `${DEFAULT_FRONTEND_URL}/auth/meta/callback`;
 
   for (const key of ['S3_ENDPOINT', 'SENTRY_DSN', 'POSTHOG_KEY', 'POSTHOG_HOST']) {
     delete process.env[key];

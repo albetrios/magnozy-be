@@ -1,5 +1,6 @@
 /** Auth and user resource schemas. */
 import { LIVE_AUTH_METHOD_TYPES } from '@/domains/auth/sub-domains/auth-method/auth-method.constants.js';
+import { USER_GOALS } from '@/domains/user/user.constants.js';
 import { loadConfig } from '@tooling/setup/common/config.js';
 
 /** TOTP issuer used in example provisioning URIs — matches the runtime issuer. */
@@ -25,9 +26,10 @@ export const userSchema = {
     goal: {
       type: 'string',
       nullable: true,
-      enum: ['capture_leads', 'drive_sales', 'grow_community', null],
-      description: 'Possible values: capture_leads | drive_sales | grow_community | null',
-      example: 'capture_leads',
+      // The one list behind the CHECK and the DTO enum (feat-launch-ui-api-gaps B3, § 1-D4).
+      enum: [...USER_GOALS, null],
+      description: `What the person wants first. Possible values: ${USER_GOALS.join(' | ')} | null (skipped)`,
+      example: 'email',
     },
     avatar_url: { type: 'string', nullable: true },
     presence: { type: 'string', enum: ['online', 'busy', 'away'] },
@@ -50,7 +52,7 @@ export const userExample = {
   first_name: 'John',
   last_name: 'Doe',
   instagram_handle: 'john.doe',
-  goal: 'capture_leads',
+  goal: 'email',
   avatar_url: 'https://cdn.example.com/avatars/john-doe.jpg',
   presence: 'online',
   status: 'ACTIVE',
@@ -296,6 +298,34 @@ export const mfaEnrollSchema = {
 export const mfaEnrollExample = {
   secret: 'JBSWY3DPEHPK3PXP',
   provisioning_uri: `otpauth://totp/${TOTP_ISSUER_EXAMPLE}:john.doe%40example.com?secret=JBSWY3DPEHPK3PXP&issuer=${TOTP_ISSUER_EXAMPLE}`,
+};
+
+// ── MFA Challenge (feat-launch-ui-api-gaps § 4.6) ──
+/**
+ * The pending 2FA step of a sign-in (`GET /auth/mfa/challenge`): the methods `POST /auth/mfa/login`
+ * takes for this person and when the ticket ends. Never the ticket itself.
+ */
+export const mfaChallengeSchema = {
+  type: 'object',
+  properties: {
+    methods: {
+      type: 'array',
+      items: { type: 'string', enum: ['totp', 'recovery_code'] },
+      description:
+        'totp (a live authenticator app) and recovery_code (an unused recovery code), in that order; [] only for a person whose organization requires 2FA and who has none.',
+    },
+    expires_at: {
+      type: 'string',
+      format: 'date-time',
+      description:
+        'When the ticket ends — 5 minutes after the first factor; reading never extends it.',
+    },
+  },
+};
+
+export const mfaChallengeExample = {
+  methods: ['totp', 'recovery_code'],
+  expires_at: '2026-12-13T10:05:00.000Z',
 };
 
 // ── MFA Verified ──

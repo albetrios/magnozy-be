@@ -1,9 +1,10 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { Redis } from 'ioredis';
 import { UnauthorizedError } from '@/shared/errors/index.js';
 import { MFA_SESSION_TTL_SECONDS } from '@/shared/constants/index.js';
 import {
   createMfaSession,
+  readMfaSession,
   verifyMfaSession,
   MFA_SESSION_KEY_PREFIX,
 } from '@/domains/auth/sub-domains/auth-mfa-session/auth-mfa-session.js';
@@ -11,20 +12,35 @@ import {
 describe('auth-mfa-session', () => {
   const redis = {
     set: vi.fn(),
+    get: vi.fn(),
+    pttl: vi.fn(),
     getdel: vi.fn(),
+    del: vi.fn(),
   } as unknown as Redis;
 
   beforeEach(() => {
     vi.mocked(redis.set).mockReset();
+    vi.mocked(redis.get).mockReset();
+    vi.mocked(redis.pttl).mockReset();
     vi.mocked(redis.getdel).mockReset();
+    vi.mocked(redis.del).mockReset();
   });
 
-  it('createMfaSession stores user_public_id JSON payload with TTL', async () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('createMfaSession stores user_public_id and expires_at (now + TTL) with the TTL (4-D2)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-13T10:00:00.000Z'));
     const token = await createMfaSession({ redis, userPublicId: 'user_public_abc' });
     expect(token).toMatch(/^[a-f0-9]{64}$/);
     expect(redis.set).toHaveBeenCalledWith(
-      expect.stringContaining(MFA_SESSION_KEY_PREFIX),
-      JSON.stringify({ user_public_id: 'user_public_abc' }),
+      `${MFA_SESSION_KEY_PREFIX}${token}`,
+      JSON.stringify({
+        user_public_id: 'user_public_abc',
+        expires_at: '2026-12-13T10:05:00.000Z',
+      }),
       'EX',
       MFA_SESSION_TTL_SECONDS,
     );
@@ -137,6 +153,30 @@ describe('auth-mfa-session', () => {
     ).rejects.toBeInstanceOf(UnauthorizedError);
   });
 
+  it('verifyMfaSession accepts a ticket minted with expires_at and one minted before it', async () => {
+    const current = { user_public_id: 'user_public_abc', expires_at: '2026-12-13T10:05:00.000Z' };
+    vi.mocked(redis.getdel).mockResolvedValueOnce(JSON.stringify(current));
+    await expect(verifyMfaSession({ redis, mfaSessionToken: 'current-token' })).resolves.toEqual(
+      current,
+    );
+    vi.mocked(redis.getdel).mockResolvedValueOnce(
+      JSON.stringify({ user_public_id: 'user_public_abc' }),
+    );
+    await expect(verifyMfaSession({ redis, mfaSessionToken: 'legacy-token' })).resolves.toEqual({
+      user_public_id: 'user_public_abc',
+    });
+  });
+
+  it('verifyMfaSession rejects a payload whose expires_at is not a string, consuming it', async () => {
+    vi.mocked(redis.getdel).mockResolvedValueOnce(
+      JSON.stringify({ user_public_id: 'user_public_abc', expires_at: 1_765_620_300 }),
+    );
+    await expect(verifyMfaSession({ redis, mfaSessionToken: 'bad-expiry' })).rejects.toMatchObject({
+      reason: 'mfa_session_invalid',
+    });
+    expect(redis.getdel).toHaveBeenCalledOnce();
+  });
+
   it('verifyMfaSession lets exactly one of two concurrent consumes succeed (atomic GETDEL)', async () => {
     // Simulate Redis GETDEL atomicity: only the first caller observes the value,
     // every subsequent caller observes null because the key is already gone.
@@ -156,5 +196,103 @@ describe('auth-mfa-session', () => {
     const rejected = results.filter((result) => result.status === 'rejected');
     expect(fulfilled).toHaveLength(1);
     expect(rejected).toHaveLength(1);
+  });
+});
+
+/**
+ * feat-launch-ui-api-gaps 4-D2, 4-D3: `GET /auth/mfa/challenge` reads a ticket with a plain `GET` —
+ * never `GETDEL` or `DEL` — so the 2FA sign-in still completes afterwards.
+ */
+describe('readMfaSession (read without spending)', () => {
+  const redis = {
+    get: vi.fn(),
+    pttl: vi.fn(),
+    getdel: vi.fn(),
+    del: vi.fn(),
+  } as unknown as Redis;
+
+  beforeEach(() => {
+    vi.mocked(redis.get).mockReset();
+    vi.mocked(redis.pttl).mockReset();
+    vi.mocked(redis.getdel).mockReset();
+    vi.mocked(redis.del).mockReset();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-13T10:01:00.000Z'));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('answers whose ticket it is and its recorded expires_at, and never spends it', async () => {
+    vi.mocked(redis.get).mockResolvedValue(
+      JSON.stringify({ user_public_id: 'user_public_abc', expires_at: '2026-12-13T10:05:00.000Z' }),
+    );
+    const ticket = await readMfaSession({ redis, mfaSessionToken: 'live-token' });
+    expect(ticket).toEqual({
+      user_public_id: 'user_public_abc',
+      expires_at: new Date('2026-12-13T10:05:00.000Z'),
+    });
+    expect(redis.get).toHaveBeenCalledWith(`${MFA_SESSION_KEY_PREFIX}live-token`);
+    expect(redis.getdel).not.toHaveBeenCalled();
+    expect(redis.del).not.toHaveBeenCalled();
+    expect(redis.pttl).not.toHaveBeenCalled();
+  });
+
+  it('answers a ticket minted before 4-D2 (no expires_at) from the key’s remaining time', async () => {
+    vi.mocked(redis.get).mockResolvedValue(JSON.stringify({ user_public_id: 'user_public_abc' }));
+    vi.mocked(redis.pttl).mockResolvedValue(120_000);
+    const ticket = await readMfaSession({ redis, mfaSessionToken: 'legacy-token' });
+    expect(ticket).toEqual({
+      user_public_id: 'user_public_abc',
+      expires_at: new Date('2026-12-13T10:03:00.000Z'),
+    });
+    expect(redis.pttl).toHaveBeenCalledWith(`${MFA_SESSION_KEY_PREFIX}legacy-token`);
+    expect(redis.getdel).not.toHaveBeenCalled();
+  });
+
+  it('answers null for a legacy ticket whose key is already gone or has no expiry', async () => {
+    vi.mocked(redis.get).mockResolvedValue(JSON.stringify({ user_public_id: 'user_public_abc' }));
+    vi.mocked(redis.pttl).mockResolvedValueOnce(-2).mockResolvedValueOnce(-1);
+    await expect(readMfaSession({ redis, mfaSessionToken: 'gone' })).resolves.toBeNull();
+    await expect(readMfaSession({ redis, mfaSessionToken: 'no-expiry' })).resolves.toBeNull();
+  });
+
+  it('answers null for a recorded expires_at already past', async () => {
+    vi.mocked(redis.get).mockResolvedValue(
+      JSON.stringify({ user_public_id: 'user_public_abc', expires_at: '2026-12-13T10:00:59.000Z' }),
+    );
+    await expect(readMfaSession({ redis, mfaSessionToken: 'ended' })).resolves.toBeNull();
+  });
+
+  it('falls back to the remaining time when the recorded expires_at is not a date', async () => {
+    vi.mocked(redis.get).mockResolvedValue(
+      JSON.stringify({ user_public_id: 'user_public_abc', expires_at: 'not-a-date' }),
+    );
+    vi.mocked(redis.pttl).mockResolvedValue(60_000);
+    await expect(readMfaSession({ redis, mfaSessionToken: 'odd' })).resolves.toEqual({
+      user_public_id: 'user_public_abc',
+      expires_at: new Date('2026-12-13T10:02:00.000Z'),
+    });
+  });
+
+  it('answers null without a Redis call when there is no token', async () => {
+    await expect(readMfaSession({ redis, mfaSessionToken: undefined })).resolves.toBeNull();
+    await expect(readMfaSession({ redis, mfaSessionToken: '' })).resolves.toBeNull();
+    expect(redis.get).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['an unknown, spent or expired ticket', null],
+    ['malformed JSON', '{not-json'],
+    [
+      'a payload without user_public_id',
+      JSON.stringify({ expires_at: '2026-12-13T10:05:00.000Z' }),
+    ],
+    ['an array', JSON.stringify([{ user_public_id: 'user_public_abc' }])],
+  ])('answers null for %s', async (_label, stored) => {
+    vi.mocked(redis.get).mockResolvedValue(stored);
+    await expect(readMfaSession({ redis, mfaSessionToken: 'token-abc' })).resolves.toBeNull();
+    expect(redis.getdel).not.toHaveBeenCalled();
   });
 });

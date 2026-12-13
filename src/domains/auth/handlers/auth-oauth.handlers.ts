@@ -10,6 +10,7 @@ import {
   readOauthNonceCookie,
   sendOauthProviderNotImplementedResponse,
   setOauthNonceCookie,
+  setMfaChallengeCookie,
   setSessionCookie,
   readTrustedDeviceCookie,
 } from '@/domains/auth/auth.http.util.js';
@@ -32,7 +33,7 @@ type AuthOauthHandlersDependencies = Pick<AuthContainer, 'oauthService'>;
 /** HTTP status of Apple's form callback — the one named exception to the method→status policy (P85). */
 const APPLE_FORM_CALLBACK_STATUS = 303;
 
-/** Builds the OAuth Fastify handlers: `listOauthProviders`, `oauthRedirect` (provider authorize URL; link mode binds the signed-in person, AT12), `appleFormCallback` (Apple's form post → `303` to the app page, AT10), and `oauthCallback` (state consumption + session minting, or in link mode the linked way). The redirect and callback translate `NotImplementedError` to a typed 501 via {@link sendOauthProviderNotImplementedResponse}. */
+/** Builds the OAuth Fastify handlers: `listOauthProviders`, `oauthRedirect` (provider authorize URL; link mode binds the signed-in person, AT12), `appleFormCallback` (Apple's form post → `303` to the app page, AT10), and `oauthCallback` (state consumption + session minting — or, when 2FA is due, the `mfa_challenge` cookie beside the body's ticket — or in link mode the linked way). The redirect and callback translate `NotImplementedError` to a typed 501 via {@link sendOauthProviderNotImplementedResponse}. */
 export function createAuthOauthHandlers({ oauthService }: AuthOauthHandlersDependencies) {
   return {
     oauthRedirect: async (
@@ -129,6 +130,8 @@ export function createAuthOauthHandlers({ oauthService }: AuthOauthHandlersDepen
       }
 
       if ('mfa_required' in data) {
+        // feat-launch-ui-api-gaps 4-D1: the ticket also rides the httpOnly mfa_challenge cookie.
+        setMfaChallengeCookie({ reply, token: data.mfa_session_token });
         return successResponse({
           data: AuthSerializer.mfaRequired(data),
           request_id: getRequestIdentifier(request),

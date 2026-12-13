@@ -89,6 +89,11 @@ export const billingRouteResponses: Record<string, ResponseDefinition> = {
     }),
     example: null,
   },
+  'POST /api/v1/billing/subscriptions/{subscription_id}/retry-payment': {
+    statusCode: 200,
+    schema: wrapSuccess(schemas.paymentRetrySchema, schemas.paymentRetryExample),
+    example: null,
+  },
 
   // ── Cards (routes-final § 8.C — routes 104–106) ──
   'GET /api/v1/billing/payment-methods': {

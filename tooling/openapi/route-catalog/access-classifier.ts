@@ -31,6 +31,13 @@ export function classifyAccess(snippet: string, permissionMap: Map<string, strin
     return 'TOKEN: session-cookie';
   }
 
+  // `GET /auth/mfa/challenge` (feat-launch-ui-api-gaps § 4) carries no `app.authenticate` either:
+  // its credential is the httpOnly `mfa_challenge` cookie the first factor set (no cookie, or a dead
+  // ticket, answers 404). Like refresh it is cookie-guarded, never PUBLIC.
+  if (snippet.includes("'/mfa/challenge'") || snippet.includes('"/mfa/challenge"')) {
+    return 'TOKEN: mfa-challenge-cookie';
+  }
+
   if (!snippet.includes('app.authenticate')) {
     return 'PUBLIC';
   }

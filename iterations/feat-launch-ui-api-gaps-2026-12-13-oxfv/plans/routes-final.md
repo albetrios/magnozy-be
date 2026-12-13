@@ -1,7 +1,6 @@
 # Meepzo API — final routes, sub-domain by sub-domain (feat-launch-ui-api-gaps)
 
-**Route review — rev 1, awaiting your OK (2026-12-13).** Per [D2](decisions.md) every sub-domain was drafted without a
-stop and waits for one combined review; none is final yet, so this file carries no "Route review final" line.
+**Route review final — 2026-12-13.** Every sub-domain is confirmed ([D41](decisions.md)); the frontend may build on these routes.
 
 Started from `feat/launch-ui-api-gaps` at `main` `72f4263` (2026-12-13). Twelve sub-domains change, none is new: the
 user's onboarding goal, the invitation (email link, workspace slug), trusted devices (revoke all), the two-factor
@@ -22,18 +21,18 @@ while you were away ([D2](decisions.md)) — the final review confirms or change
 
 | # | Sub-domain | Folder (`src/domains/…`) | Paths | Routes | Builds on | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | Users | `user/` (domain root) | `/users/me`, `/auth/me/context` | 0 new, 3 changed | — | **rev 1 — awaiting your OK** (1-D2 rests on D7, *pending your answer*) |
-| 2 | Membership invitations | `tenancy/sub-domains/membership/membership-invitation/` | `/tenancy/membership-invitations/{membership_invitation_id}/preview` (+ the invitation email) | 0 new, 1 changed | organizations (slug) | **rev 1 — awaiting your OK** |
-| 3 | Trusted devices | `auth/sub-domains/auth-trusted-device/` | `/auth/me/trusted-devices` | 1 new, 0 changed | users | **rev 1 — awaiting your OK** |
-| 4 | Two-factor challenge | `auth/sub-domains/auth-mfa/`, `auth/sub-domains/auth-mfa-session/` | `/auth/mfa/challenge`, `/auth/mfa/login`, `/auth/email/login`, `/auth/oauth/{provider}/callback`, `/auth/webauthn/authenticate/verify` | 1 new, 4 changed | users; 3 (a trusted device still skips the step) | **rev 1 — awaiting your OK** |
-| 5 | Subscriptions | `billing/sub-domains/subscription/` (+ `src/infrastructure/payment/stripe.client.ts`) | `/billing/subscriptions/{subscription_id}/retry-payment` | 1 new, 0 changed | organizations; Stripe | **rev 1 — awaiting your OK** |
-| 6 | Channel connection | `app/sub-domains/channel-connection/` (+ `channel-connection-meta/`) | `/app/social/channel-connections/{provider}/start`, `/{provider}/callback`, `/{provider}/connect-options`, `/{channel_connection_id}/reconnect`, `/{channel_connection_id}/ad-access` | 1 new, 4 changed | channel accounts (scopes); the env schema | **rev 1 — awaiting your OK** (6-D1 on D5, 6-D2–6-D4 on D13, *pending your answer*) |
-| 7 | Instagram account settings | `app/sub-domains/instagram-account/instagram-account-settings/` (+ behaviour in `instagram-conversation/instagram-conversation-message/`, `automation/automation-run/`, `instagram-sending/`) | `/app/social/instagram/accounts/{channel_account_id}/settings`, `…/sending-status`, `/app/social/channel-accounts/{channel_account_id}` (+ `pause`, `resume`), `/app/social/instagram/conversations/{instagram_conversation_id}/messages` | 0 new, 6 changed | channel accounts, conversations, automation runs, sending lanes, the organization's time zone | **rev 1 — awaiting your OK** |
-| 8 | Instagram conversations | `app/sub-domains/instagram-conversation/` | `/app/social/instagram/conversations/{instagram_conversation_id}/unread`, `…/conversations/counts` | 1 new, 1 changed | channel accounts | **rev 1 — awaiting your OK** |
-| 9 | Contact tags | `app/sub-domains/contact/contact-tag/` (+ the list in `contact/`) | `/app/contact-tags` | 1 new, 1 changed | channel accounts, contacts | **rev 1 — awaiting your OK** |
-| 10 | Contact bulk deletions | `app/sub-domains/contact/contact-bulk-action/` (+ routes in `contact/`) | `/app/contacts/bulk-deletions` (+ `/{contact_bulk_deletion_id}/restore`) | 1 new, 1 changed | contacts | **rev 1 — awaiting your OK** |
-| 11 | Broadcasts | `app/sub-domains/broadcast/` (+ nested `broadcast-recipient/`) | `/app/broadcasts/{broadcast_id}/duplicate`, `/app/broadcasts/{broadcast_id}/recipients` | 2 new, 0 changed | 12 (live automations), contacts, conversations, segments, tracked links | **rev 1 — nested sub-domains 11.A–11.B, awaiting your OK** |
-| 12 | Automations | `app/sub-domains/automation/` | `/app/automations`, `/app/automations/suggestions` | 1 new, 1 changed | automation runs, conversation messages, channel accounts | **rev 1 — awaiting your OK** |
+| 1 | Users | `user/` (domain root) | `/users/me`, `/auth/me/context` | 0 new, 3 changed | — | **final (rev 1, confirmed 2026-12-13)**  |
+| 2 | Membership invitations | `tenancy/sub-domains/membership/membership-invitation/` | `/tenancy/membership-invitations/{membership_invitation_id}/preview` (+ the invitation email) | 0 new, 1 changed | organizations (slug) | **final (rev 1, confirmed 2026-12-13)** |
+| 3 | Trusted devices | `auth/sub-domains/auth-trusted-device/` | `/auth/me/trusted-devices` | 1 new, 0 changed | users | **final (rev 1, confirmed 2026-12-13)** |
+| 4 | Two-factor challenge | `auth/sub-domains/auth-mfa/`, `auth/sub-domains/auth-mfa-session/` | `/auth/mfa/challenge`, `/auth/mfa/login`, `/auth/email/login`, `/auth/oauth/{provider}/callback`, `/auth/webauthn/authenticate/verify` | 1 new, 4 changed | users; 3 (a trusted device still skips the step) | **final (rev 1, confirmed 2026-12-13)** |
+| 5 | Subscriptions | `billing/sub-domains/subscription/` (+ `src/infrastructure/payment/stripe.client.ts`) | `/billing/subscriptions/{subscription_id}/retry-payment` | 1 new, 0 changed | organizations; Stripe | **final (rev 1, confirmed 2026-12-13)** |
+| 6 | Channel connection | `app/sub-domains/channel-connection/` (+ `channel-connection-meta/`) | `/app/social/channel-connections/{provider}/start`, `/{provider}/callback`, `/{provider}/connect-options`, `/{channel_connection_id}/reconnect`, `/{channel_connection_id}/ad-access` | 1 new, 4 changed | channel accounts (scopes); the env schema | **final (rev 1, confirmed 2026-12-13)** (6-D1 on D5, 6-D2–6-D4 on D13, *pending your answer*) |
+| 7 | Instagram account settings | `app/sub-domains/instagram-account/instagram-account-settings/` (+ behaviour in `instagram-conversation/instagram-conversation-message/`, `automation/automation-run/`, `instagram-sending/`) | `/app/social/instagram/accounts/{channel_account_id}/settings`, `…/sending-status`, `/app/social/channel-accounts/{channel_account_id}` (+ `pause`, `resume`), `/app/social/instagram/conversations/{instagram_conversation_id}/messages` | 0 new, 6 changed | channel accounts, conversations, automation runs, sending lanes, the organization's time zone | **final (rev 1, confirmed 2026-12-13)** |
+| 8 | Instagram conversations | `app/sub-domains/instagram-conversation/` | `/app/social/instagram/conversations/{instagram_conversation_id}/unread`, `…/conversations/counts` | 1 new, 1 changed | channel accounts | **final (rev 1, confirmed 2026-12-13)** |
+| 9 | Contact tags | `app/sub-domains/contact/contact-tag/` (+ the list in `contact/`) | `/app/contact-tags` | 1 new, 1 changed | channel accounts, contacts | **final (rev 1, confirmed 2026-12-13)** |
+| 10 | Contact bulk deletions | `app/sub-domains/contact/contact-bulk-action/` (+ routes in `contact/`) | `/app/contacts/bulk-deletions` (+ `/{contact_bulk_deletion_id}/restore`) | 1 new, 1 changed | contacts | **final (rev 1, confirmed 2026-12-13)** |
+| 11 | Broadcasts | `app/sub-domains/broadcast/` (+ nested `broadcast-recipient/`) | `/app/broadcasts/{broadcast_id}/duplicate`, `/app/broadcasts/{broadcast_id}/recipients` | 2 new, 0 changed | 12 (live automations), contacts, conversations, segments, tracked links | **final (rev 1, confirmed 2026-12-13)** |
+| 12 | Automations | `app/sub-domains/automation/` | `/app/automations`, `/app/automations/suggestions` | 1 new, 1 changed | automation runs, conversation messages, channel accounts | **final (rev 1, confirmed 2026-12-13)** |
 
 Domain total: **10 new routes, 22 changed**, nothing removed. No new folder and no new table; eight existing tables
 change (one in `auth`, seven in `app`), plus one preview function in `tenancy`.
@@ -141,7 +140,7 @@ report is in `broadcast-recipient/`. Sub-domain 12's counts stay in `automation/
 
 ---
 
-## 1. Users — rev 1 (2026-12-13) — awaiting your OK
+## 1. Users — final (rev 1, confirmed 2026-12-13)
 
 Code: the **`user` domain root** — `src/domains/user/` (the user is the domain's main record at its root; its
 sub-domains `user-settings/`, `user-notification-preferences/`, `user-data-export/`, `user-bug-report/` do not change).
@@ -253,7 +252,7 @@ None — the change sits at the domain root; no sub-domain of `user` changes.
 
 ---
 
-## 2. Membership invitations — rev 1 (2026-12-13) — awaiting your OK
+## 2. Membership invitations — final (rev 1, confirmed 2026-12-13)
 
 Code: the **`membership-invitation` nested sub-domain** of `membership` —
 `tenancy/sub-domains/membership/membership-invitation/` (folder root; its routes are registered in
@@ -355,7 +354,7 @@ None — `membership-invitation/` is itself a nested sub-domain of `membership`;
 
 ---
 
-## 3. Trusted devices — rev 1 (2026-12-13) — awaiting your OK
+## 3. Trusted devices — final (rev 1, confirmed 2026-12-13)
 
 Code: the **`auth-trusted-device` sub-domain** — `auth/sub-domains/auth-trusted-device/` (folder root); the route is
 registered in `auth/auth.routes.ts`, its handler in `auth/handlers/auth-trusted-device.handlers.ts`.
@@ -457,7 +456,7 @@ None.
 
 ---
 
-## 4. Two-factor challenge — rev 1 (2026-12-13) — awaiting your OK
+## 4. Two-factor challenge — final (rev 1, confirmed 2026-12-13)
 
 Code: the **`auth-mfa` and `auth-mfa-session` sub-domains** — `auth/sub-domains/auth-mfa/`,
 `auth/sub-domains/auth-mfa-session/` (the ticket store), with the shared first-factor gate
@@ -574,7 +573,7 @@ None — both folders are sub-domains of `auth` with no nested sub-domain.
 
 ---
 
-## 5. Subscriptions — rev 1 (2026-12-13) — awaiting your OK
+## 5. Subscriptions — final (rev 1, confirmed 2026-12-13)
 
 Code: the **`subscription` sub-domain** — `billing/sub-domains/subscription/` (folder root), with the Stripe adapter
 `subscription/stripe-payment-provider.ts` and the client `src/infrastructure/payment/stripe.client.ts`.
@@ -683,7 +682,11 @@ None changed.
 
 ---
 
-## 6. Channel connection — rev 1 (2026-12-13) — awaiting your OK
+## 6. Channel connection — final (rev 1, confirmed 2026-12-13)
+
+> **Scope change after the build ([D43](decisions.md), 2026-12-13):** the user dropped B15. Everything below
+> about the ads login configuration, `with_ads`, `is_ads_login_offered` and `DELETE …/ad-access` (6-D2–6-D6, 6-A3–6-A8)
+> is **not built**; only B1 (the Meta return page from `FRONTEND_URL`) stands.
 
 Code: the **`channel-connection` sub-domain** — `app/sub-domains/channel-connection/` (folder root) with its shared Meta
 client `channel-connection-meta/` (`meta-login.ts`, `meta-graph.client.ts`); also the env schema
@@ -825,7 +828,7 @@ None changed — `channel-connection-meta/` is shared code of this folder, chang
 
 ---
 
-## 7. Instagram account settings — rev 1 (2026-12-13) — awaiting your OK
+## 7. Instagram account settings — final (rev 1, confirmed 2026-12-13)
 
 Code: the **`instagram-account-settings` sub-domain** — `app/sub-domains/instagram-account/instagram-account-settings/`
 (folder root). The two switches live here; the behaviour they switch lives in three other folders, listed in 7.11:
@@ -965,7 +968,7 @@ none — no new folder; the behaviour lands in the folders 7.11 names.
 
 ---
 
-## 8. Instagram conversations — rev 1 (2026-12-13) — awaiting your OK
+## 8. Instagram conversations — final (rev 1, confirmed 2026-12-13)
 
 Code: the **`instagram-conversation` sub-domain** — `app/sub-domains/instagram-conversation/` (folder root).
 
@@ -1062,7 +1065,7 @@ none — both routes are the conversation's own.
 
 ---
 
-## 9. Contact tags — rev 1 (2026-12-13) — awaiting your OK
+## 9. Contact tags — final (rev 1, confirmed 2026-12-13)
 
 Code: the **`contact-tag` sub-domain** — `app/sub-domains/contact/contact-tag/`; the tag list stays in the contact
 folder root (`contact/contact.routes.ts:138–151`).
@@ -1175,7 +1178,7 @@ none — `contact-tag/` is itself the contact sub-domain's nested folder; no new
 
 ---
 
-## 10. Contact bulk deletions — rev 1 (2026-12-13) — awaiting your OK
+## 10. Contact bulk deletions — final (rev 1, confirmed 2026-12-13)
 
 Code: the **`contact-bulk-action` sub-domain** — `app/sub-domains/contact/contact-bulk-action/`; the routes stay in
 `contact/contact.routes.ts` beside the bulk delete (116–131).
@@ -1278,7 +1281,7 @@ none — `contact-bulk-action/` is the contact sub-domain's nested folder; no ne
 
 ---
 
-## 11. Broadcasts — rev 1 (2026-12-13) — nested sub-domains 11.A–11.B; awaiting your OK
+## 11. Broadcasts — final (rev 1, confirmed 2026-12-13) — nested sub-domains 11.A–11.B
 
 Code: the **`broadcast` sub-domain** — `app/sub-domains/broadcast/` (folder root: the broadcast; nested
 `broadcast-recipient/`).
@@ -1358,10 +1361,10 @@ See 11.A.9 and 11.B.9.
 
 | Nested sub-domain | Folder (`src/domains/app/sub-domains/broadcast/…`) | Tables | Routes | Status |
 | --- | --- | --- | --- | --- |
-| 11.A Broadcasts | folder root | `app.broadcasts` | 11-R1 | awaiting your OK |
-| 11.B Broadcast recipients | `broadcast-recipient/` | `app.broadcast_recipients` | 11-R2 | awaiting your OK |
+| 11.A Broadcasts | folder root | `app.broadcasts` | 11-R1 | final (rev 1, confirmed 2026-12-13) |
+| 11.B Broadcast recipients | `broadcast-recipient/` | `app.broadcast_recipients` | 11-R2 | final (rev 1, confirmed 2026-12-13) |
 
-### 11.A Broadcasts — `broadcast/` (folder root) — awaiting your OK
+### 11.A Broadcasts — `broadcast/` (folder root) — final (rev 1, confirmed 2026-12-13)
 
 #### 11.A.1 Decisions
 
@@ -1427,7 +1430,7 @@ Broadcast — unchanged.
 | 11.A-C2 | 11.A-D4: the copy-name helper moved out of `automation.service.ts` into one app-level helper both services call; the suffix constant shared |
 | 11.A-C3 | Tests: integration (copy of a sent broadcast → draft, no schedule, zero numbers, same account / audience / messages / `skip_in_automation`, name ends " (copy)"; given name kept; a 255-character name cut; deleted source `404`) |
 
-### 11.B Broadcast recipients — `broadcast-recipient/` — awaiting your OK
+### 11.B Broadcast recipients — `broadcast-recipient/` — final (rev 1, confirmed 2026-12-13)
 
 #### 11.B.1 Decisions
 
@@ -1512,7 +1515,7 @@ As 11.5.
 
 ---
 
-## 12. Automations — rev 1 (2026-12-13) — awaiting your OK
+## 12. Automations — final (rev 1, confirmed 2026-12-13)
 
 Code: the **`automation` sub-domain** — `app/sub-domains/automation/` (folder root), counted from the run engine
 (`automation-run/`) and the conversation-message save.

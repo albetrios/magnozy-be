@@ -205,7 +205,8 @@ export class InstagramSendLaneService
    * @remarks
    * - **Algorithm:** `dueAt` later than now → nothing. Else one guarded write in the scope's unit
    *   ({@link InstagramSendLaneRepository.markIdleLanesDue}: only an idle lane — `ready` or
-   *   `sleeping` with no stop and no next run, or asleep on `not_before` with a later next run —
+   *   `sleeping` with no stop and no next run, or asleep on `not_before` or `quiet_hours`
+   *   (feat-launch-ui-api-gaps 7-D7 — the pick applies the window again) with a later next run —
    *   gets a new turn, due now); then, when it moved, one
    *   `instagram-send-slow` ticket for that turn, delayed to its `next_run_at`.
    * - **Failure modes:** a database or Redis error is logged (`app.instagram_send.enqueue_failed`)
@@ -269,7 +270,8 @@ export class InstagramSendLaneService
    *
    * @remarks
    * Algorithm: one unit marks the idle slow-queue lanes (`ready` or `sleeping`, no stop, no next run
-   * or asleep on `not_before` — {@link InstagramSendLaneRepository.markIdleLanesDue}) due now with a
+   * or asleep on `not_before` or `quiet_hours` — {@link InstagramSendLaneRepository.markIdleLanesDue})
+   * due now with a
    * new turn
    * (fix-instagram-automation-test-run D18: an idle `ready` lane is not one {@link wakeLanes}
    * moves); then the wake's unit, then one read of the lanes; per due slow-queue lane, one

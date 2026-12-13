@@ -161,7 +161,8 @@
     "insightRangeTooOld": "Elige fechas de los últimos {{months}} meses",
     "insightRangeFuture": "Elige fechas hasta hoy",
     "contactTagName": "Escribe un nombre de etiqueta de 1 a 50 caracteres",
-    "contactTagMergeSources": "Elige de 1 a 20 etiquetas distintas para combinar, sin la etiqueta de destino"
+    "contactTagMergeSources": "Elige de 1 a 20 etiquetas distintas para combinar, sin la etiqueta de destino",
+    "contactTagNameTaken": "Otra etiqueta de esta cuenta ya tiene este nombre, en mayúsculas o minúsculas"
   },
   "missingSessionCookie": "Falta la cookie de sesión",
   "disposableEmail": "Este dominio de correo no está permitido.",
@@ -355,7 +356,9 @@
     "Saved reply": "Respuesta guardada",
     "Contact property": "Propiedad de contacto",
     "Contact export": "Exportación de contactos",
-    "Instagram media": "Publicación de Instagram"
+    "Instagram media": "Publicación de Instagram",
+    "Two-factor challenge": "la verificación en dos pasos",
+    "Contact bulk deletion": "la eliminación masiva de contactos"
   },
   "emailCodeWrong": "Ese código no es correcto. Revisa el último correo que enviamos e inténtalo de nuevo.",
   "emailCodeExpired": "Ese código ha caducado. Pide un código nuevo.",
@@ -457,5 +460,18 @@
   "instagramMessageMaybeDelivered": "Es posible que esta respuesta ya haya llegado al contacto. Confirma para enviarla de nuevo.",
   "instagramAccountSendingStopped": "Esta cuenta de Instagram no puede enviar ahora. Vuelve a conectarla o revisa su acceso.",
   "metaUsageWait": "Instagram nos pidió ir más despacio. Inténtalo de nuevo en un momento.",
-  "trackedLinkUnavailable": "Este enlace no se puede abrir ahora. Inténtalo de nuevo en un momento."
+  "trackedLinkUnavailable": "Este enlace no se puede abrir ahora. Inténtalo de nuevo en un momento.",
+  "subscriptionNotPastDue": "Solo una suscripción con el pago vencido o impagada puede reintentar su pago.",
+  "noOpenInvoice": "Esta suscripción no tiene ninguna factura pendiente que pagar.",
+  "paymentRetryFailed": {
+    "declined": "Tu tarjeta fue rechazada. Prueba con otra tarjeta o contacta con tu banco.",
+    "insufficientFunds": "Tu tarjeta no tiene fondos suficientes. Prueba con otra tarjeta.",
+    "expiredCard": "Tu tarjeta ha caducado. Añade una tarjeta nueva e inténtalo de nuevo.",
+    "incorrectCvc": "No se aceptó el código de seguridad de tu tarjeta. Actualiza la tarjeta e inténtalo de nuevo.",
+    "processingError": "No se pudo cobrar tu tarjeta por un error de procesamiento. Inténtalo de nuevo en un momento.",
+    "noPaymentMethod": "No hay ninguna tarjeta registrada. Añade una tarjeta e inténtalo de nuevo."
+  },
+  "contactTagNameTaken": "Esta cuenta ya tiene una etiqueta con este nombre.",
+  "contactTagLimitReached": "Una cuenta puede tener como máximo {{max}} etiquetas. Elimina una antes de añadir otra.",
+  "contactBulkDeletionStarted": "Esta eliminación masiva ya empezó a borrar contactos o su plazo de {{seconds}} segundos para deshacerla terminó. Ya no se puede deshacer."
 }

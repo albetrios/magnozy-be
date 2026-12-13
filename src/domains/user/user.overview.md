@@ -8,7 +8,7 @@ User profile, settings, notification preferences, and GDPR data export. The doma
 
 What it owns:
 
-- The `users` table (email, status, profile fields — onboarding's `instagram_handle` and `goal` included, feat-instagram-dm-sending UN3 — `deleted_at` for soft-delete).
+- The `users` table (email, status, profile fields — onboarding's `instagram_handle` and `goal` included, feat-instagram-dm-sending UN3 — `deleted_at` for soft-delete). `goal` is one of `USER_GOALS` — `comments` · `email` · `sell` · `support` — or `null` when skipped (feat-launch-ui-api-gaps B3); migration `20261213100100` mapped the stored `capture_leads` → `email`, `drive_sales` → `sell`, `grow_community` → `comments` (D7), and its expand-phase trigger `trg_users_goal_values` maps an old value the previous release still writes until the contract step drops it.
 - The `user_settings`, `user_notification_preferences`, and `user_data_exports` resource tables.
 - The GDPR export pipeline that produces a downloadable bundle of every row this user owns across the platform.
 - The `GET /api/v1/users/me` and the user profile / settings / preferences APIs, and `POST /api/v1/users/me/email-confirmation` (the confirm-your-email link — the token flow is auth's `EmailConfirmationService`, injected into the user routes; the link's page posts to `POST /auth/email/confirm`).

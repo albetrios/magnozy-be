@@ -12,10 +12,14 @@ import {
   recordScopedAuditEvent,
 } from '@/shared/utils/infrastructure/audit-request-context.util.js';
 import { CONTACT_TAG_AUDIT_RESOURCE } from './contact-tag.constants.js';
-import { serializeContactTagChange } from './contact-tag.serializer.js';
+import {
+  serializeContactTagChange,
+  serializeContactTagListEntry,
+} from './contact-tag.serializer.js';
 import type { ContactTagService } from './contact-tag.service.js';
 import type { ContactTagCaller } from './contact-tag.types.js';
 import {
+  validateCreateContactTagBody,
   validateMergeContactTagsBody,
   validateUpdateContactTagBody,
 } from './contact-tag.validator.js';
@@ -41,13 +45,14 @@ function contactTagCallerOf(request: FastifyRequest): ContactTagCaller {
 
 /**
  * Builds the handler map for the tag routes (feat-notifications-links-tags-and-inbox routes-final
- * § 2 — routes 3–5): validates the path id or body, calls {@link ContactTagService} and shapes the
- * answer — the tag with its `job`, and `meta.warnings` (CG8) on a rename or merge.
+ * § 2 — routes 3–5; feat-launch-ui-api-gaps § 9 — the create): validates the path id or body, calls
+ * {@link ContactTagService} and shapes the answer — the created tag as a list entry; the changed
+ * tag with its `job`, and `meta.warnings` (CG8) on a rename or merge.
  *
  * @remarks
  * Audit, each after the commit, best-effort, public ids only (never a tag name — it may carry
- * personal words): `app.contact_tag.update` (INFO), `app.contact_tag.merge` (WARNING) and
- * `app.contact_tag.delete` (WARNING).
+ * personal words): `app.contact_tag.create` (INFO), `app.contact_tag.update` (INFO),
+ * `app.contact_tag.merge` (WARNING) and `app.contact_tag.delete` (WARNING).
  */
 export function createContactTagController(service: ContactTagService) {
   /** One audit entry of a tag route (resource `contact_tag`). */
@@ -76,6 +81,21 @@ export function createContactTagController(service: ContactTagService) {
   }
 
   return {
+    createContactTag: async (request: FastifyRequest, _reply: FastifyReply) => {
+      const input = validateCreateContactTagBody(request.body);
+      const entry = await service.createTag({ caller: contactTagCallerOf(request), input });
+      const data = serializeContactTagListEntry(entry);
+      await recordContactTagAudit({
+        request,
+        action: 'app.contact_tag.create',
+        severity: 'INFO',
+        metadata: {
+          contact_tag_public_id: data.id,
+          channel_account_public_id: input.channelAccountPublicId,
+        },
+      });
+      return successResponse({ data, request_id: getRequestIdentifier(request) });
+    },
     updateContactTag: async (request: ContactTagRequest, _reply: FastifyReply) => {
       const contactTagPublicId = contactTagPublicIdOf(request);
       const input = validateUpdateContactTagBody(request.body);

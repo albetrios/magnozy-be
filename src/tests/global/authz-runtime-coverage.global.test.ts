@@ -65,6 +65,8 @@ const RUNTIME_COVERAGE: Readonly<Record<string, string>> = {
     'cross-organization-mutation: subscription change-plan',
   'POST /api/v1/billing/subscriptions/:subscription_id/resume':
     'cross-organization-mutation: subscription resume',
+  'POST /api/v1/billing/subscriptions/:subscription_id/retry-payment':
+    'cross-organization-mutation: subscription retry-payment',
   'PATCH /api/v1/notify/webhooks/:webhook_id': 'cross-organization-mutation: webhook PATCH',
   'POST /api/v1/notify/webhooks/:webhook_id/test': 'cross-organization-mutation: webhook test',
   'PATCH /api/v1/tenancy/organization/api-keys/:api_key_id':
@@ -81,6 +83,10 @@ const RUNTIME_COVERAGE: Readonly<Record<string, string>> = {
   // organization's contact → 404 contact_not_found, and reads the row back unchanged.
   'GET /api/v1/app/contacts/:contact_id': 'cross-organization-resource: contact',
   'PATCH /api/v1/app/contacts/:contact_id': 'cross-organization-mutation: contact PATCH',
+  // feat-launch-ui-api-gaps R10: contact.integration.test.ts restores another organization's bulk
+  // deletion → 404 contact_bulk_deletion_not_found, and the deletion is not cancelled.
+  'POST /api/v1/app/contacts/bulk-deletions/:contact_bulk_deletion_id/restore':
+    'cross-organization-mutation: contact bulk deletion restore',
   // Launch R9: automation.integration.test.ts reads, edits and deletes another organization's
   // automation → 404 automation_not_found, and reads the row back unchanged.
   'GET /api/v1/app/automations/:automation_id': 'cross-organization-resource: automation',
@@ -125,6 +131,14 @@ const RUNTIME_COVERAGE: Readonly<Record<string, string>> = {
   'POST /api/v1/app/broadcasts/:broadcast_id/send': 'cross-organization-mutation: broadcast send',
   'POST /api/v1/app/broadcasts/:broadcast_id/cancel':
     'cross-organization-mutation: broadcast cancel',
+  // feat-launch-ui-api-gaps R11: broadcast.integration.test.ts copies another organization's
+  // broadcast → 404 broadcast_not_found, and no row is added in either organization.
+  'POST /api/v1/app/broadcasts/:broadcast_id/duplicate':
+    'cross-organization-mutation: broadcast duplicate',
+  // feat-launch-ui-api-gaps R12: broadcast-recipient.integration.test.ts lists another
+  // organization's broadcast's recipients → 404 broadcast_not_found.
+  'GET /api/v1/app/broadcasts/:broadcast_id/recipients':
+    'cross-organization-resource: broadcast recipients',
   // feat-instagram-dm-sending R13: automation.integration.test.ts runs the four actions on another
   // organization's automation → 404 automation_not_found, and reads the row back unchanged.
   'POST /api/v1/app/automations/:automation_id/go-live':
@@ -308,6 +322,10 @@ const RUNTIME_COVERAGE: Readonly<Record<string, string>> = {
     'cross-organization-mutation: instagram conversation release',
   'POST /api/v1/app/social/instagram/conversations/:instagram_conversation_id/read':
     'cross-organization-mutation: instagram conversation read',
+  // feat-launch-ui-api-gaps R8: the same suite marks another organization's conversation unread
+  // → 404 instagram_conversation_not_found, its unread count unchanged.
+  'POST /api/v1/app/social/instagram/conversations/:instagram_conversation_id/unread':
+    'cross-organization-mutation: instagram conversation unread',
   // feat-instagram-inbox R8: instagram-conversation-message.integration.test.ts reads another
   // organization's messages, replies, reacts and sends typing there → 404
   // instagram_conversation_not_found, and finds no message written.

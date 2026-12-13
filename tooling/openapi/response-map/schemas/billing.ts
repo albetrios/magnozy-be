@@ -219,6 +219,43 @@ export const changePlanPreviewExample = {
   recurring_amount: '23988.00',
 };
 
+// ── Payment retry (feat-launch-ui-api-gaps routes-final § 5.6, B7, D21) ──
+export const paymentRetrySchema = {
+  type: 'object',
+  description:
+    "How the retry of the past-due subscription's latest invoice went — `paid`, `failed` and `requires_action` are all a 200.",
+  properties: {
+    status: {
+      type: 'string',
+      enum: ['paid', 'failed', 'requires_action'],
+      description:
+        '`paid`: the invoice is paid (or already was — nothing charged); `failed`: the card was refused or no card is on file; `requires_action`: the card holder must confirm the payment (3-D Secure) on `next_action_url`.',
+    },
+    invoice_id: {
+      type: 'string',
+      description: "Stripe's invoice id (`in_…`), as `GET /billing/invoices` shows it.",
+    },
+    next_action_url: {
+      type: 'string',
+      format: 'uri',
+      nullable: true,
+      description: "Stripe's hosted invoice page when `requires_action`; else null.",
+    },
+    failure_message: {
+      type: 'string',
+      description:
+        'Present only when `failed`: why, translated into the request language (never Stripe’s own text).',
+    },
+  },
+  required: ['status', 'invoice_id', 'next_action_url'],
+};
+
+export const paymentRetryExample = {
+  status: 'requires_action',
+  invoice_id: 'in_1Q2w3E4r5T6y7U8i9O0p',
+  next_action_url: 'https://invoice.stripe.com/i/acct_example/test_example',
+};
+
 // ── Stripe webhook acknowledgement (protocol-owned 200) ──
 // ── Plan access (owner decision D3: read-only mode for unpaid organizations) ──
 export const planAccessSchema = {

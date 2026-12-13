@@ -56,7 +56,11 @@ Routes that set or clear the cookie include login, email verification-code verif
 callback, the passkey verify), by `DELETE /auth/me/sessions` (which keeps this browser's trusted
 device) and by `POST /auth/me/email-change/confirm` (which keeps it too: the email-change routes sit
 under `/auth/me`, not `/users/me`, because a browser never sends this cookie outside `/api/v1/auth` —
-change-sign-in EM1); cleared when the last 2FA factor is removed.
+change-sign-in EM1); cleared when the last 2FA factor is removed, by
+`DELETE /auth/me/trusted-devices/{trusted_device_id}` when the revoked device was this browser's, and
+by `DELETE /auth/me/trusted-devices` (revoke all, feat-launch-ui-api-gaps 3-D3) whenever the request
+sent the cookie — that route sits under `/auth/me` because only an answer under the cookie's path
+can clear it.
 
 | Property | Value | Notes |
 | --- | --- | --- |
@@ -70,6 +74,30 @@ change-sign-in EM1); cleared when the last 2FA factor is removed.
 It never signs anyone in by itself: it only lets the 2FA step be skipped after a first factor, never
 for a `super_admin` or a person in an organization that requires 2FA, and the session it opens has
 no proved second factor.
+
+### `mfa_challenge` (httpOnly, 5 minutes)
+
+The pending 2FA step of a sign-in (feat-launch-ui-api-gaps § 4, B16): set by every first factor that
+answers `mfa_required` — `POST /auth/email/login`, the OAuth callback, `POST /auth/webauthn/authenticate/verify`
+— carrying the same ticket as the body's `mfa_session_token`, so a reload can resume the step.
+`GET /auth/mfa/challenge` reads it without spending the ticket (`{ methods, expires_at }`);
+`POST /auth/mfa/login` takes it when the body has no `mfa_session_token` (the body wins). Cleared when
+`POST /auth/mfa/login` succeeds, when it fails after spending this cookie's ticket (a body
+validation error spends nothing and keeps it; a body naming another tab's ticket leaves it alone),
+and when `GET /auth/mfa/challenge` finds no live ticket (404 `mfa_challenge_not_found`).
+
+| Property | Value | Notes |
+| --- | --- | --- |
+| **Name** | `mfa_challenge` | The Redis ticket token (`mfa:session:<token>`, 64 hex characters; at most 128 accepted). |
+| **Path** | `/api/v1/auth/mfa` | Sent only to the two 2FA sign-in routes, never to the rest of `/auth`. |
+| **HttpOnly** | `true` | Never readable by page scripts; the body still carries the ticket for SPAs that keep it in memory. |
+| **Secure** | `COOKIE_SECURE` | As the session cookie. |
+| **SameSite** | `strict` (`none` when `COOKIE_SAMESITE=none`) | The trusted-device / OAuth-nonce rule: a browser ignores a non-`none` cookie set on a cross-site `fetch` answer. |
+| **Max-Age** | 300 seconds | `MFA_SESSION_TTL_SECONDS` — the ticket's Redis TTL; reading never extends either. |
+
+It never signs anyone in by itself: it only stands in for the body's ticket, which still needs a
+right TOTP or recovery code, and a ticket is spent by the first `POST /auth/mfa/login` that reaches
+it, right or wrong.
 
 ### Refresh-secret rotation and reuse detection
 

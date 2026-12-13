@@ -140,6 +140,7 @@ import type {
   AutomationRunVersionNumbers,
   AutomationMentionRunInput,
   AutomationTagRunInput,
+  AutomationRunHandOverInput,
 } from './automation-run.types.js';
 
 /**
@@ -269,6 +270,15 @@ type AutomationRunEnd =
   | { status: 'cancelled'; reason: AutomationRunCancelReason };
 
 /**
+ * The reasons a contact's open runs are cancelled together: her erase, her pause, her stop word, and
+ * a team reply under hand-over (feat-launch-ui-api-gaps D9, 7-D2).
+ */
+type AutomationRunContactCancelReason = Extract<
+  AutomationRunCancelReason,
+  'contact_deleted' | 'contact_excluded' | 'opted_out' | 'hand_over'
+>;
+
+/**
  * Which runs one {@link AutomationRunService.endRun} ends (fix-dm-engine-hardening AU1): one locked
  * run, or the open runs of an automation (its delete) or of a contact (her erase or pause), or the
  * hourly 7-day cancel's runs (the pre-`SCALED_SWEEPS_ENABLED` path).
@@ -279,7 +289,7 @@ type AutomationRunEndSelection =
   | {
       kind: 'contact';
       contactId: number;
-      reason: 'contact_deleted' | 'contact_excluded' | 'opted_out';
+      reason: AutomationRunContactCancelReason;
     }
   | { kind: 'expired'; runIds: readonly number[]; waitingSinceBefore: Date };
 
@@ -956,6 +966,42 @@ export class AutomationRunService {
       organizationId,
       contactId,
       reason,
+    });
+  }
+
+  /**
+   * The hand-over's stop (feat-launch-ui-api-gaps D9, 7-D2, 7-C5): a team reply with the account's
+   * `is_hand_over_enabled` on cancels the contact's open runs, cancel reason `hand_over`, inside the
+   * reply's own unit of work. Answers how many runs it cancelled.
+   *
+   * @remarks
+   * - **Algorithm:** her contact locked `FOR KEY SHARE` (`lockLiveContact`) — an erased or missing
+   *   contact → 0, nothing to stop; then the automations of her open runs `FOR KEY SHARE` and the
+   *   cancel through {@link endRun} (keys deleted, `status_changed` events and comment-log ends
+   *   written) — the one lock order (D47): contact → automations → runs. The caller takes it before
+   *   it locks the conversation, the order the result save keeps (run, then conversation).
+   * - **Failure modes:** a database error throws and rolls the reply back.
+   * - **Side effects:** the cancelled runs, their keys, events and logs. Their waiting messages stay
+   *   `waiting` (held by the take; released when the conversation is, 7-D5); the end hook does not
+   *   fire — the chat is the team's now.
+   * - **Notes:** turning hand-over on stops nothing retroactively — only the next team reply does.
+   */
+  async cancelContactRunsForHandOver({
+    databaseHandle,
+    organizationId,
+    contactId,
+  }: AutomationRunHandOverInput): Promise<number> {
+    const contact = await this.dependencies.contactService.lockLiveContact({
+      databaseHandle,
+      organizationId,
+      contactId,
+    });
+    if (contact === null) return 0;
+    return this.cancelOpenRunsOfContact({
+      repositories: this.bindRepositories(databaseHandle),
+      organizationId,
+      contactId,
+      reason: 'hand_over',
     });
   }
 
@@ -3303,7 +3349,9 @@ export class AutomationRunService {
    * A follow check's result: two tries, both failed = "following" (D12); only "not following" asks.
    * Meta's real answer (`following` / `not_following`) is saved on her contact with the result's
    * time, in this unit (fix-instagram-automation-test-run AR5); a check that could not read the
-   * follow saves nothing.
+   * follow saves nothing. A `following` after the run asked (`follow_asks` > 0) is the flip — the
+   * automation's `followers_gained` +1 in this unit (feat-launch-ui-api-gaps D11, 12-D2); a first
+   * check that finds her following already gained nothing.
    */
   private async applyFollowCheckResult({
     unit,
@@ -3330,6 +3378,19 @@ export class AutomationRunService {
     if (result === 'sent' && reason === 'not_following') {
       await this.saveFollowAsk({ unit, run, automation });
       return;
+    }
+    if (result === 'sent' && reason === 'following' && (run.version_numbers.follow_asks ?? 0) > 0) {
+      // She followed after the ask — not following → following (feat-launch-ui-api-gaps D11, 12-D2).
+      await this.dependencies.countService.increment({
+        scope: unit.scope,
+        increment: {
+          organizationId: unit.organizationId,
+          automationId: automation.id,
+          automationRunId: run.id,
+          counter: 'followers_gained',
+          versionKey: null,
+        },
+      });
     }
     await this.updateCommentLog({ unit, run, changes: { follow_status: 'done' } });
     // The check sent her nothing: the next step goes at once (plan §30.2 step 13).
@@ -3881,9 +3942,9 @@ export class AutomationRunService {
   }
 
   /**
-   * Cancels her open runs with a reason (erase or pause): the lock order, then the cancel. Its
-   * reasons never fire the end hook, so its unit carries no hook handle (the repositories are
-   * already bound to the caller's handle).
+   * Cancels her open runs with a reason (erase, pause or hand-over): the lock order, then the
+   * cancel; answers how many. Its reasons never fire the end hook, so its unit carries no hook handle
+   * (the repositories are already bound to the caller's handle).
    */
   private async cancelOpenRunsOfContact({
     repositories,
@@ -3894,8 +3955,8 @@ export class AutomationRunService {
     repositories: Omit<AutomationRunRepositories, 'databaseHandle'>;
     organizationId: number;
     contactId: number;
-    reason: 'contact_deleted' | 'contact_excluded' | 'opted_out';
-  }): Promise<void> {
+    reason: AutomationRunContactCancelReason;
+  }): Promise<number> {
     await repositories.automations.lockForRunChanges({
       organizationId,
       automationIds: await repositories.openKeys.listAutomationIdsOfContact({
@@ -3903,11 +3964,12 @@ export class AutomationRunService {
         contactId,
       }),
     });
-    await this.endRun({
+    const cancelled = await this.endRun({
       unit: { ...repositories, organizationId, now: new Date() },
       selection: { kind: 'contact', contactId, reason },
       end: { status: 'cancelled', reason },
     });
+    return cancelled.length;
   }
 
   /**

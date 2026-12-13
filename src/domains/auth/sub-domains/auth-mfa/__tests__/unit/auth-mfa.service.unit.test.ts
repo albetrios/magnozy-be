@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { RateLimitedError, UnauthorizedError } from '@/shared/errors/index.js';
+import { NotFoundError, RateLimitedError, UnauthorizedError } from '@/shared/errors/index.js';
 import { TOTP_ISSUER } from '@/shared/constants/project-identity.constants.js';
 import { PROVISIONAL_FACTOR_PERIOD_SECONDS } from '@/shared/constants/security.constants.js';
 import { MfaService } from '@/domains/auth/sub-domains/auth-mfa/auth-mfa.service.js';
@@ -7,6 +7,11 @@ import type { UserService } from '@/domains/user/user.service.js';
 import type { AuthMethodService } from '@/domains/auth/sub-domains/auth-method/auth-method.service.js';
 import type { AuthSessionService } from '@/domains/auth/sub-domains/auth-session/auth-session.service.js';
 import { signAccessToken } from '@/shared/utils/security/jwt.util.js';
+import {
+  readMfaSession,
+  verifyMfaSession,
+} from '@/domains/auth/sub-domains/auth-mfa-session/auth-mfa-session.js';
+import { hasUnusedMfaRecoveryCode } from '@/domains/auth/sub-domains/auth-mfa/auth-mfa-recovery-code.repository.js';
 
 vi.mock('otplib', () => ({
   generateSecret: () => 'TESTSECRET',
@@ -40,10 +45,12 @@ vi.mock('@/domains/auth/auth.validator.js', () => ({
 vi.mock('@/domains/auth/sub-domains/auth-mfa-session/auth-mfa-session.js', () => ({
   createMfaSession: vi.fn().mockResolvedValue('session-token'),
   verifyMfaSession: vi.fn().mockResolvedValue({ user_public_id: 'user_public' }),
+  readMfaSession: vi.fn().mockResolvedValue(null),
 }));
 
 vi.mock('@/domains/auth/sub-domains/auth-mfa/auth-mfa-recovery-code.repository.js', () => ({
   consumeMfaRecoveryCode: vi.fn().mockResolvedValue(false),
+  hasUnusedMfaRecoveryCode: vi.fn().mockResolvedValue(false),
   hashMfaRecoveryCode: (plain: string) => `HASHED:${plain}`,
   insertMfaRecoveryCodes: vi.fn().mockResolvedValue(undefined),
   invalidateAllUnusedRecoveryCodesForUser: vi.fn().mockResolvedValue(undefined),
@@ -1077,6 +1084,111 @@ describe('MfaService', () => {
       await expect(
         service.hasSettledSecondFactor({ owner, sessionPublicId: 'ses_this' }),
       ).resolves.toBe(false);
+    });
+  });
+  /**
+   * feat-launch-ui-api-gaps § 4 (B16, A-15): `GET /auth/mfa/challenge` reads the pending ticket without
+   * spending it, and `POST /auth/mfa/login` takes the `mfa_challenge` cookie when the body has no token.
+   */
+  describe('R4 — the two-factor challenge read and the cookie fallback (4-D1, 4-D3, 4-D5)', () => {
+    const expiresAt = new Date('2026-12-13T10:05:00.000Z');
+
+    beforeEach(() => {
+      vi.mocked(verifyMfaSession).mockResolvedValue({ user_public_id: 'user_public' });
+      vi.mocked(readMfaSession).mockResolvedValue({
+        user_public_id: 'user_public',
+        expires_at: expiresAt,
+      });
+      vi.mocked(hasUnusedMfaRecoveryCode).mockResolvedValue(false);
+      vi.mocked(authMethodService.listMfaMethodsByUserId).mockResolvedValue([] as never);
+    });
+
+    it('answers the authenticator app first, then recovery codes, with the ticket expiry', async () => {
+      vi.mocked(authMethodService.listMfaMethodsByUserId).mockResolvedValueOnce([
+        { method_type: 'MFA_TOTP', encrypted_secret: 'TESTSECRET' },
+      ] as never);
+      vi.mocked(hasUnusedMfaRecoveryCode).mockResolvedValueOnce(true);
+
+      await expect(service.readChallenge({ mfaSessionToken: 'cookie-token' })).resolves.toEqual({
+        methods: ['totp', 'recovery_code'],
+        expires_at: expiresAt,
+      });
+      expect(readMfaSession).toHaveBeenCalledWith({ redis, mfaSessionToken: 'cookie-token' });
+      expect(authMethodService.listMfaMethodsByUserId).toHaveBeenCalledWith(user.id);
+      expect(hasUnusedMfaRecoveryCode).toHaveBeenCalledWith(user.id);
+      // Read, never spent: the consuming GETDEL path is not touched.
+      expect(verifyMfaSession).not.toHaveBeenCalled();
+      expect(redis.getdel).not.toHaveBeenCalled();
+    });
+
+    it('answers only recovery codes when no authenticator app holds a secret', async () => {
+      vi.mocked(authMethodService.listMfaMethodsByUserId).mockResolvedValueOnce([
+        { method_type: 'MFA_TOTP', encrypted_secret: null },
+        { method_type: 'OAUTH', encrypted_secret: 'x' },
+      ] as never);
+      vi.mocked(hasUnusedMfaRecoveryCode).mockResolvedValueOnce(true);
+
+      const challenge = await service.readChallenge({ mfaSessionToken: 'cookie-token' });
+      expect(challenge.methods).toEqual(['recovery_code']);
+    });
+
+    it('answers an empty method list when the person has neither (finishing is then impossible)', async () => {
+      const challenge = await service.readChallenge({ mfaSessionToken: 'cookie-token' });
+      expect(challenge).toEqual({ methods: [], expires_at: expiresAt });
+    });
+
+    it('refuses 404 mfa_challenge_not_found when there is no live ticket', async () => {
+      vi.mocked(readMfaSession).mockResolvedValueOnce(null);
+      await expect(service.readChallenge({ mfaSessionToken: undefined })).rejects.toBeInstanceOf(
+        NotFoundError,
+      );
+      vi.mocked(readMfaSession).mockResolvedValueOnce(null);
+      await expect(service.readChallenge({ mfaSessionToken: 'spent-token' })).rejects.toMatchObject(
+        { statusCode: 404, reason: 'mfa_challenge_not_found' },
+      );
+      expect(userService.requireUserRecordByPublicId).not.toHaveBeenCalled();
+    });
+
+    it('refuses 404 mfa_challenge_not_found when the ticket’s person is gone', async () => {
+      vi.mocked(userService.requireUserRecordByPublicId).mockRejectedValueOnce(
+        new NotFoundError('User'),
+      );
+      await expect(
+        service.readChallenge({ mfaSessionToken: 'cookie-token' }),
+      ).rejects.toMatchObject({ statusCode: 404, reason: 'mfa_challenge_not_found' });
+      expect(authMethodService.listMfaMethodsByUserId).not.toHaveBeenCalled();
+    });
+
+    it('verifyLoginMfa finishes with the cookie ticket when the body carries no token', async () => {
+      const result = await service.verifyLoginMfa({
+        body: { totp_code: '123456' },
+        cookieMfaSessionToken: 'cookie-token',
+        ipAddress: '127.0.0.1',
+      });
+      expect(result.access_token).toBe('access-token');
+      expect(verifyMfaSession).toHaveBeenCalledWith({ redis, mfaSessionToken: 'cookie-token' });
+    });
+
+    it('verifyLoginMfa spends the body token when both are sent — the body wins', async () => {
+      await service.verifyLoginMfa({
+        body: { mfa_session_token: 'body-token', totp_code: '123456' },
+        cookieMfaSessionToken: 'cookie-token',
+        ipAddress: '127.0.0.1',
+      });
+      expect(verifyMfaSession).toHaveBeenCalledWith({ redis, mfaSessionToken: 'body-token' });
+    });
+
+    it('verifyLoginMfa hands an empty token to the ticket check when neither is sent (401)', async () => {
+      vi.mocked(verifyMfaSession).mockRejectedValueOnce(
+        new UnauthorizedError('errors:mfaInvalidOrExpiredSession').withReason(
+          'mfa_session_invalid',
+        ),
+      );
+      await expect(
+        service.verifyLoginMfa({ body: { totp_code: '123456' }, ipAddress: '127.0.0.1' }),
+      ).rejects.toMatchObject({ statusCode: 401, reason: 'mfa_session_invalid' });
+      expect(verifyMfaSession).toHaveBeenCalledWith({ redis, mfaSessionToken: '' });
+      expect(authSessionService.createSessionForUser).not.toHaveBeenCalled();
     });
   });
 });

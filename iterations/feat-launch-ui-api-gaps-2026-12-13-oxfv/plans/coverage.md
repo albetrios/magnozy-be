@@ -23,10 +23,10 @@ Mode **initial** (Baseline `none`), Intake mode **brief** from scratch — the s
 | `BRIEF.md:65` | B12 account filter on counts | `operations.conversation-counts-account-filter` | `conversation-unread-and-counts` | `BRIEF.md:158` | covered |
 | `BRIEF.md:67` | B13 revoke all trusted devices | `access.revoke-all-trusted-devices` | `revoke-all-trusted-devices` | `BRIEF.md:159` | covered |
 | `BRIEF.md:69` | B14 slug in the invitation preview | `operations.invitation-preview-slug` | `invitation-link-and-slug` | `BRIEF.md:160` | covered |
-| `BRIEF.md:74` | B15 ads access per connection | `integrations.meta-ads-consent`, `operations.channel-connection-ads-revoke` | `ads-access` | `BRIEF.md:161` | covered (D13 pending) |
+| `BRIEF.md:74` | B15 ads access per connection | `integrations.meta-ads-consent`, `operations.channel-connection-ads-revoke` | `ads-access` | `BRIEF.md:161` | out-of-scope ([D43](decisions.md) — dropped by the user after the build) |
 | `BRIEF.md:78` | B16 read the pending two-factor challenge | `access.mfa-challenge-cookie` | `mfa-challenge-read` | `BRIEF.md:163` | covered |
 | `BRIEF.md:81` | B17 restore bulk-deleted contacts | `background.bulk-delete-grace`, `operations.bulk-delete-restore`, `data.contact-bulk-deletion-public-id` | `bulk-delete-undo` | `BRIEF.md:165` | covered |
-| `BRIEF.md:84` | B18 new-follower trigger | — | — | — | out-of-scope ([D15](decisions.md), pending) |
+| `BRIEF.md:84` | B18 new-follower trigger | — | — | — | out-of-scope ([D15](decisions.md), [D44](decisions.md)) |
 | `BRIEF.md:85` | B19 automation suggestions | `operations.automation-suggestions` | `automation-suggestions` | `BRIEF.md:167` | covered |
 | `BRIEF.md:91` | Q1 notification kinds | — | — | — | out-of-scope ([D17](decisions.md) — answer only) |
 | `BRIEF.md:92` | Q2 DMs-this-month window | — | — | — | out-of-scope ([D26](decisions.md) — answer only) |

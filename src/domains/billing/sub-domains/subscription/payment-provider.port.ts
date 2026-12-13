@@ -1,6 +1,7 @@
 import type { OrganizationBillingContext } from '@/domains/tenancy/sub-domains/organization/organization.types.js';
 import type { PlanRecord } from '@/domains/billing/sub-domains/plan/plan.service.js';
 import type { PlanPriceCurrency } from '@/domains/billing/sub-domains/plan/plan.constants.js';
+import type { PaymentRetryOutcome } from './subscription.types.js';
 
 /**
  * Authoritative initial state and identifiers returned by {@link PaymentProvider.createSubscription}.
@@ -121,6 +122,19 @@ export interface PaymentProvider {
     paymentMethodId: string;
     idempotencyKey?: string | undefined;
   }): Promise<void>;
+
+  /**
+   * Charges the subscription's latest invoice again with its default payment method — the payment
+   * retry (feat-launch-ui-api-gaps routes-final § 5, 5-D3, 5-D4). An already-paid invoice answers
+   * `paid` with nothing charged; a refused card or no card on file answers `failed` with its reason,
+   * and a payment that needs the card holder's confirmation `requires_action` with the provider's hosted
+   * invoice page. `null` when there is no invoice to pay (none, a draft or a void one) or the provider
+   * is not configured. A provider outage or a record it no longer has throws.
+   */
+  retryLatestInvoicePayment(options: {
+    providerSubscriptionId: string;
+    idempotencyKey?: string | undefined;
+  }): Promise<PaymentRetryOutcome | null>;
 
   compensateFailedCreate(providerSubscriptionId: string): Promise<void>;
 

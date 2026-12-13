@@ -179,5 +179,8 @@ apart (MCC10). Team organizations only: a write on a personal one is `422`, a re
   webhooks), kept in the state and stored by the callback like any `config_id`. Unset →
   `400 instagram_page_login_not_configured` (`errors[].field` `with_page`). The token's expiry is the
   configuration's: choose "never expires" in the Meta dashboard (P359).
+- **The return page** (feat-launch-ui-api-gaps D5, 6-D1): `<FRONTEND_URL>/callback/meta`
+  (`buildMetaLoginRedirectUri`, the default frontend when `FRONTEND_URL` is unset) — the login address and the code
+  exchange send the same; there is no `META_REDIRECT_URI`.
 - **A reconnect moves accounts** (MC6): every not-revoked account of the organization the business still assigns is
   attached to the connection and goes `connected`; a connection a move left without accounts is revoked with its token.

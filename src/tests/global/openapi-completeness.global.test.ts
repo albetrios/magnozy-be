@@ -18,6 +18,52 @@ function isBareGenericObjectSchema(schema: unknown): boolean {
   return keys.length === 1 && record.type === 'object';
 }
 
+/**
+ * The cookie-authenticated routes, each with its own OpenAPI security scheme and no bearer: refresh
+ * (the session cookie + CSRF header) and the pending 2FA step's read (feat-launch-ui-api-gaps § 4).
+ */
+const COOKIE_SECURITY_SCHEMES = [
+  { scheme: 'sessionCookie', pathSuffix: '/auth/refresh', routeName: 'refresh' },
+  {
+    scheme: 'mfaChallengeCookie',
+    pathSuffix: '/auth/mfa/challenge',
+    routeName: 'the challenge read',
+  },
+] as const;
+
+/** Whether an operation's `security` list names `scheme`. */
+function advertisesScheme(security: unknown[] | undefined, scheme: string): boolean {
+  return (
+    Array.isArray(security) &&
+    security.some((entry) => entry !== null && typeof entry === 'object' && scheme in entry)
+  );
+}
+
+/**
+ * A cookie scheme must sit on its own route only, and that route must advertise it (never fall
+ * back to bearerAuth). Answers the mismatches and whether the route is authenticated by its cookie.
+ */
+function cookieSchemeMismatches(options: {
+  routeKey: string;
+  path: string;
+  security: unknown[] | undefined;
+}): { mismatches: string[]; authenticatedByCookie: boolean } {
+  const mismatches: string[] = [];
+  let authenticatedByCookie = false;
+  for (const { scheme, pathSuffix, routeName } of COOKIE_SECURITY_SCHEMES) {
+    const hasScheme = advertisesScheme(options.security, scheme);
+    const isSchemeRoute = options.path.endsWith(pathSuffix);
+    if (hasScheme && !isSchemeRoute) {
+      mismatches.push(`${options.routeKey} advertises ${scheme} but is not ${routeName}`);
+    }
+    if (isSchemeRoute && !hasScheme) {
+      mismatches.push(`${options.routeKey} must advertise the ${scheme} scheme`);
+    }
+    if (isSchemeRoute && hasScheme) authenticatedByCookie = true;
+  }
+  return { mismatches, authenticatedByCookie };
+}
+
 function normalizeOpenApiPath(path: string): string {
   if (path.length > 1 && path.endsWith('/')) {
     return path.slice(0, -1);
@@ -82,28 +128,20 @@ describe('OpenAPI completeness', () => {
       const openApiPath = normalizeOpenApiPath(route.path.replace(/:([^/]+)/g, '{$1}'));
       const operation = securityByKey[openApiPath]?.[route.method.toLowerCase()];
       if (!operation) continue; // existence is covered by the completeness test above
-      const hasBearer =
-        Array.isArray(operation.security) &&
-        operation.security.some((s) => s && typeof s === 'object' && 'bearerAuth' in s);
-      const hasSessionCookie =
-        Array.isArray(operation.security) &&
-        operation.security.some((s) => s && typeof s === 'object' && 'sessionCookie' in s);
+      const hasBearer = advertisesScheme(operation.security, 'bearerAuth');
       const isPublic = route.access === 'public';
-      const isSessionCookieRoute = route.path.endsWith('/auth/refresh');
       if (isPublic && hasBearer) {
         mismatches.push(`${route.method} ${openApiPath} is PUBLIC but advertises bearerAuth`);
       }
-      // Refresh authenticates via the session cookie + CSRF header (its own scheme); the cookie
-      // scheme must not creep onto any other route, and refresh must not fall back to bearerAuth.
-      if (hasSessionCookie && !isSessionCookieRoute) {
-        mismatches.push(
-          `${route.method} ${openApiPath} advertises sessionCookie but is not refresh`,
-        );
-      }
-      if (isSessionCookieRoute && !hasSessionCookie) {
-        mismatches.push(`${route.method} ${openApiPath} must advertise the sessionCookie scheme`);
-      }
-      if (!(isPublic || hasBearer || (isSessionCookieRoute && hasSessionCookie))) {
+      // Refresh and the 2FA challenge read authenticate by their own cookie scheme; neither scheme
+      // may creep onto any other route, and neither route may fall back to bearerAuth.
+      const cookieCheck = cookieSchemeMismatches({
+        routeKey: `${route.method} ${openApiPath}`,
+        path: route.path,
+        security: operation.security,
+      });
+      mismatches.push(...cookieCheck.mismatches);
+      if (!(isPublic || hasBearer || cookieCheck.authenticatedByCookie)) {
         mismatches.push(`${route.method} ${openApiPath} is ${route.access} but has no bearerAuth`);
       }
     }

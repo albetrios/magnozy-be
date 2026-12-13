@@ -267,3 +267,45 @@ export interface ChangePlanPreviewOutput {
   amount_due_now: string;
   recurring_amount: string;
 }
+
+/**
+ * How a payment retry ended (feat-launch-ui-api-gaps routes-final § 5.6, 5-D4): `paid`, `failed` (the
+ * card was refused or none is on file) or `requires_action` (the card holder must confirm on the
+ * provider's page). All three are a `200` answer.
+ */
+export type PaymentRetryStatus = 'paid' | 'failed' | 'requires_action';
+
+/**
+ * Why a payment retry failed (5-D4, 5-A2, 5-A3) — the provider's decline code narrowed to the ones
+ * with their own message; `declined` for every other refusal, `no_payment_method` when no card is on
+ * file. It picks the translated `failure_message`; the provider's own text never reaches the client.
+ */
+export type PaymentRetryFailureReason =
+  | 'declined'
+  | 'insufficient_funds'
+  | 'expired_card'
+  | 'incorrect_cvc'
+  | 'processing_error'
+  | 'no_payment_method';
+
+/**
+ * The payment provider's answer to a retry of a subscription's latest invoice
+ * (`PaymentProvider.retryLatestInvoicePayment`, 5-C2) — before serialization. `invoiceId` is the
+ * provider's own invoice id (Stripe's `in_…`, as `GET /billing/invoices` shows it).
+ */
+export type PaymentRetryOutcome =
+  | { status: 'paid'; invoiceId: string }
+  | { status: 'failed'; invoiceId: string; failureReason: PaymentRetryFailureReason }
+  | { status: 'requires_action'; invoiceId: string; nextActionUrl: string | null };
+
+/**
+ * The public body of a payment retry (routes-final § 5.6) — snake_case; `next_action_url` is the
+ * provider's hosted invoice page when `requires_action`, else `null`; `failure_message` is present only
+ * when `failed`.
+ */
+export interface PaymentRetryOutput {
+  status: PaymentRetryStatus;
+  invoice_id: string;
+  next_action_url: string | null;
+  failure_message?: string;
+}

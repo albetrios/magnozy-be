@@ -35,7 +35,8 @@ function hashCurrentToken(currentToken: string | undefined): string | null {
  *   {@link TrustedDeviceService.acceptTrustedDevice} matches a cookie against the person's live rows
  *   (setting `last_used_at`, never moving `expires_at`). {@link TrustedDeviceService.listForUser}
  *   answers the person's live rows with `is_current` (change-sign-in TD2, TD3); the `revoke*`
- *   methods end rows early — one by id (TD4), or all of them.
+ *   methods end rows early — one by id (TD4), or all of them (the person's revoke-all,
+ *   feat-launch-ui-api-gaps § 3, and the callers that end them all).
  * - **Failure modes:** a cookie that matches nothing (another person's, an expired or a revoked
  *   one, garbage) is simply not accepted; {@link TrustedDeviceService.revokeOne} raises
  *   `NotFoundError('Trusted device')` when the id is not a live device of this person.
@@ -48,7 +49,7 @@ function hashCurrentToken(currentToken: string | undefined): string | null {
 export class TrustedDeviceService {
   constructor(
     private readonly repository: TrustedDeviceRepository,
-    /** Resolves the person from the token's public id for the two `/auth/me/trusted-devices` routes (TD1). */
+    /** Resolves the person from the token's public id for the `/auth/me/trusted-devices` routes (TD1). */
     private readonly userService: Pick<UserService, 'requireUserRecordByPublicId'>,
   ) {}
 
@@ -189,5 +190,25 @@ export class TrustedDeviceService {
       throw new NotFoundError('Trusted device');
     }
     return { was_current: revoked.token_hash === hashCurrentToken(options.currentToken) };
+  }
+
+  /**
+   * Revokes every live trusted device of the person, this browser's included (feat-launch-ui-api-gaps
+   * § 3, 3-D1, D24); answers the public ids it ended — empty when nothing was live.
+   *
+   * @remarks
+   * - **Algorithm:** resolves the person from `userPublicId`, as {@link TrustedDeviceService.revokeOne}
+   *   does, then {@link TrustedDeviceService.revokeAllForUser} with no kept cookie — one
+   *   `UPDATE … SET revoked_at = now()` on their unrevoked rows under their verified scope.
+   * - **Failure modes:** `NotFoundError('User')` from the user lookup for a deleted person. Nothing
+   *   live is not an error (3-A2): the answer is `[]` and the route still answers `204`.
+   * - **Side effects:** sets `revoked_at` on the person's `auth.trusted_devices` rows. Sessions are
+   *   untouched (3-D4, TD5): every browser stays signed in and its next sign-in asks for the 2FA code.
+   * - **Notes:** the strong re-sign-in is the route's pre-handler; the cookie clear and the audit row
+   *   (`revoked_all_by_user`) are the handler's. No security email (3-A1), like the single revoke.
+   */
+  async revokeAll(options: { userPublicId: string }): Promise<string[]> {
+    const user = await this.userService.requireUserRecordByPublicId(options.userPublicId);
+    return this.revokeAllForUser({ owner: { id: user.id, public_id: user.public_id } });
   }
 }

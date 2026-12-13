@@ -21,6 +21,8 @@ import {
   type SoftwareWebauthnCredential,
 } from '@/tests/helpers/webauthn-authenticator.helper.js';
 import { webauthn_credentials } from '@/domains/auth/sub-domains/auth-webauthn/webauthn-credential.schema.js';
+import { users } from '@/domains/user/user.schema.js';
+import { eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 
 /** The browser origin the passkey ceremonies run on — the `ALLOWED_ORIGINS` entry from `src/tests/setup.ts`. */
@@ -294,5 +296,48 @@ describe('Auth e2e: WebAuthn passkey enrolment and sign-in', () => {
     const storedCredentials = await getOperatorDatabase().select().from(webauthn_credentials);
     expect(storedCredentials).toHaveLength(1);
     expect(storedCredentials[0]?.credential_id).toBe(credential.credentialId);
+  });
+  it('feat-launch-ui-api-gaps A-15: a passkey sign-in that still owes 2FA writes the mfa_challenge cookie', async () => {
+    const { user, token, sessionPublicId } = await createSignedInUser(
+      'webauthn-passkey-two-factor@example.com',
+    );
+    await seedRecentStepUpForTestUser(user.public_id, sessionPublicId);
+    const credential = createSoftwareWebauthnCredential();
+    const registration = await registerPasskey({ token, credential });
+    expect(registration.response.statusCode).toBe(200);
+    await getOperatorDatabase()
+      .update(users)
+      .set({ is_mfa_enabled: true })
+      .where(eq(users.public_id, user.public_id));
+
+    const authenticationOptions = await requestAuthenticationOptions(user.email);
+    const signInResponse = await submitAssertion({
+      challenge_token: authenticationOptions.challenge_token,
+      response: createSoftwareAuthenticationResponse({
+        credential,
+        requestOptions: authenticationOptions.options,
+        origin: BROWSER_ORIGIN,
+        userHandle: registration.userHandle,
+      }),
+    });
+
+    expect(signInResponse.statusCode, signInResponse.body).toBe(200);
+    const body = signInResponse.json() as {
+      data: { mfa_required?: boolean; mfa_session_token: string; access_token?: string };
+    };
+    expect(body.data.mfa_required).toBe(true);
+    expect(body.data.access_token).toBeUndefined();
+    // The same ticket rides the httpOnly cookie, scoped to /auth/mfa; no session cookie yet.
+    expect(signInResponse.cookies.mfa_challenge).toBe(body.data.mfa_session_token);
+    expect(signInResponse.cookies.session_id).toBeUndefined();
+
+    const read = await injectUnauthenticated(app, {
+      method: 'GET',
+      url: testApiPath('/auth/mfa/challenge'),
+      cookies: { mfa_challenge: body.data.mfa_session_token },
+    });
+    expect(read.statusCode, read.body).toBe(200);
+    // A passkey is the first factor here, never a second-step method.
+    expect((read.json() as { data: { methods: string[] } }).data.methods).not.toContain('passkey');
   });
 });

@@ -64,7 +64,7 @@ route when it builds it and records any change in `AS-BUILT.md`; the built truth
 | RC-13 | CHANGED | POST | `/api/v1/app/social/channel-connections/{provider}/callback` | `channel-account:manage` (team) | B1 Meta callback at `/callback/meta` | `intake-files/BRIEF.md:14` |
 | RC-14 | CHANGED | POST | `/api/v1/app/social/channel-connections/{channel_connection_id}/reconnect` | `channel-account:manage` (team) | B15 ads access per connection | `intake-files/BRIEF.md:74` |
 | RC-15 | CHANGED | GET | `/api/v1/app/social/channel-connections/{provider}/connect-options` | `channel-account:read` (team) | B15 ads access per connection (6-A5); B1 | `intake-files/BRIEF.md:74`, `:14` |
-| RC-16 | NEW | DELETE | `/api/v1/app/social/channel-connections/{channel_connection_id}/ad-access` | `channel-account:manage` (team) | B15 give ads access back (path 6-A3; the request said `/ads`) | `intake-files/BRIEF.md:75` |
+| RC-16 | ~~NEW~~ dropped ([D43](decisions.md)) | DELETE | `/api/v1/app/social/channel-connections/{channel_connection_id}/ad-access` | `channel-account:manage` (team) | B15 give ads access back (path 6-A3; the request said `/ads`) | `intake-files/BRIEF.md:75` |
 
 ## Instagram account settings
 

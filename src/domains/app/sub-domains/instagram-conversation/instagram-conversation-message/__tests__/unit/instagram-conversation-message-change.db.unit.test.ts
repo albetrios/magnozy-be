@@ -279,6 +279,29 @@ describe('InstagramConversationMessageService — message changes and the takeov
     expect(await takenBy()).toBe('instagram_app');
   });
 
+  it('an echo typed in the Instagram app takes nothing with the account’s hand-over off; the message is kept (feat-launch-ui-api-gaps 7-D4)', async () => {
+    await operatorQuery`
+      INSERT INTO app.instagram_account_settings (organization_id, channel_account_id,
+        is_hand_over_enabled)
+      VALUES (${organizationId}, ${channelAccountId}, false)`;
+
+    await service.recordInstagramAppMessage({
+      databaseHandle: handle(),
+      organizationId,
+      channelAccountId,
+      contactInstagramUserId: contact.instagram_user_id ?? '',
+      metaMessageId: 'm_app_off',
+      text: 'typed in the app',
+      sentAt: new Date(),
+    });
+
+    expect(await takenBy()).toBeNull();
+    const rows = await operatorQuery<Array<{ sender_type: string }>>`
+      SELECT sender_type FROM app.instagram_conversation_messages
+      WHERE meta_message_id = 'm_app_off'`;
+    expect(rows).toEqual([{ sender_type: 'instagram_app' }]);
+  });
+
   it('a member’s hold stays the member’s when the Instagram app echoes', async () => {
     await operatorQuery`
       UPDATE app.instagram_conversations

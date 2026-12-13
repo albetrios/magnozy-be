@@ -46,6 +46,19 @@ describe('contact routes rate-limit policy (audit #14)', () => {
     expect(block).not.toContain('...EXPENSIVE_AUTHED_RATE_LIMIT');
   });
 
+  it('POST /contacts/bulk-deletions/{contact_bulk_deletion_id}/restore has ORGANIZATION_SCOPED_AUTHED_RATE_LIMIT (feat-launch-ui-api-gaps 10-D4)', () => {
+    const block = findRouteBlock({
+      routesFile: 'src/domains/app/sub-domains/contact/contact.routes.ts',
+      httpMethod: 'post',
+      urlLiteral: '/contacts/bulk-deletions/:contact_bulk_deletion_id/restore',
+    });
+
+    // One row-status write: the organization-keyed write budget, never a user-or-IP bucket.
+    expect(block).toContain('...ORGANIZATION_SCOPED_AUTHED_RATE_LIMIT.config');
+    expect(block).toContain('idempotencyRequired: true');
+    expect(block).toContain('APP_PERMISSIONS.CONTACT_DELETE');
+  });
+
   it('POST /contact-exports has EXPENSIVE_ORGANIZATION_SCOPED_AUTHED_RATE_LIMIT (up to 100,000 rows)', () => {
     const block = findRouteBlock({
       routesFile: 'src/domains/app/sub-domains/contact/contact-export/contact-export.routes.ts',

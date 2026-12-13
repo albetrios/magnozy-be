@@ -640,9 +640,12 @@ describe('ContactService', () => {
       const deleteInput = { ...input, action: 'delete' as const, tag: null };
 
       beforeEach(() => {
-        insertSpy = vi
-          .spyOn(ContactBulkActionRepository.prototype, 'insert')
-          .mockResolvedValue({ id: 9, selectedContactCount: 12 });
+        insertSpy = vi.spyOn(ContactBulkActionRepository.prototype, 'insert').mockResolvedValue({
+          id: 9,
+          publicId: 'cbac_a1b2c3d4e5f6g7h8i9j0k',
+          selectedContactCount: 12,
+          startedAt: new Date('2026-12-13T09:00:00.000Z'),
+        });
         markFailedSpy = vi.spyOn(ContactBulkActionRepository.prototype, 'markFailed');
       });
       afterEach(() => {
@@ -691,6 +694,158 @@ describe('ContactService', () => {
           'app.contact.bulk_action.enqueue_failed',
         );
       });
+    });
+
+    describe("a bulk delete's grace window (feat-launch-ui-api-gaps 10-D1–10-D3)", () => {
+      let insertSpy: ReturnType<typeof vi.spyOn>;
+      const deleteInput = { ...input, action: 'delete' as const, tag: null };
+      const startedAt = new Date('2026-12-13T09:00:00.000Z');
+      const rowPublicId = 'cbac_a1b2c3d4e5f6g7h8i9j0k';
+
+      beforeEach(() => {
+        insertSpy = vi
+          .spyOn(ContactBulkActionRepository.prototype, 'insert')
+          .mockResolvedValue({ id: 9, publicId: rowPublicId, selectedContactCount: 12, startedAt });
+      });
+      afterEach(() => {
+        insertSpy.mockRestore();
+      });
+
+      it('writes a cbac_ public id, queues the first piece 10 s delayed and answers id and restore_until', async () => {
+        const result = await service.startBulkAction({ caller, input: deleteInput });
+
+        // The service writes a fresh cbac_ id; the answer is the row's.
+        expect(insertSpy).toHaveBeenCalledWith(
+          expect.objectContaining({ publicId: expect.stringMatching(/^cbac_[a-z0-9]{21}$/) }),
+        );
+        expect(result).toEqual({
+          action: 'delete',
+          matched_count: 12,
+          is_queued: true,
+          id: rowPublicId,
+          restore_until: '2026-12-13T09:00:10.000Z',
+        });
+        expect(bulkActionQueue?.enqueueContactBulkAction).toHaveBeenCalledWith(
+          expect.objectContaining({ action: 'delete', firstPieceDelayMilliseconds: 10_000 }),
+        );
+      });
+
+      it('leaves route 21 without a delay, an id or restore_until (10-D3)', async () => {
+        env.RESUME_SWEEPS_ENABLED = true;
+
+        const result = await service.startBulkAction({ caller, input });
+
+        expect(result).toEqual({ action: 'add_tag', matched_count: 12, is_queued: true });
+        expect(bulkActionQueue?.enqueueContactBulkAction).toHaveBeenCalledWith(
+          expect.not.objectContaining({ firstPieceDelayMilliseconds: expect.anything() }),
+        );
+      });
+    });
+  });
+
+  describe('restoreBulkDeletion (feat-launch-ui-api-gaps 10-D4)', () => {
+    const caller = { scope, userPublicId: 'usr_owner' };
+    const publicId = 'cbac_a1b2c3d4e5f6g7h8i9j0k';
+    const cancelledAt = new Date('2026-12-13T09:00:04.000Z');
+    let lockSpy: ReturnType<typeof vi.spyOn>;
+    let cancelSpy: ReturnType<typeof vi.spyOn>;
+
+    function lockedDeletion(overrides: Record<string, unknown> = {}) {
+      return {
+        id: 9,
+        public_id: publicId,
+        status: 'running',
+        cursor: null,
+        done_count: 0,
+        matched_count: 12,
+        finished_at: null,
+        is_in_grace_window: true,
+        ...overrides,
+      };
+    }
+
+    beforeEach(() => {
+      lockSpy = vi
+        .spyOn(ContactBulkActionRepository.prototype, 'lockDeletionByPublicId')
+        .mockResolvedValue(lockedDeletion() as never);
+      cancelSpy = vi
+        .spyOn(ContactBulkActionRepository.prototype, 'cancelDeletion')
+        .mockResolvedValue(cancelledAt);
+    });
+    afterEach(() => {
+      lockSpy.mockRestore();
+      cancelSpy.mockRestore();
+    });
+
+    it('cancels a running delete inside its window, before any piece', async () => {
+      const result = await service.restoreBulkDeletion({
+        caller,
+        contactBulkDeletionPublicId: publicId,
+      });
+
+      expect(result).toEqual({
+        output: {
+          id: publicId,
+          status: 'cancelled',
+          matched_count: 12,
+          cancelled_at: '2026-12-13T09:00:04.000Z',
+        },
+        isCancelledNow: true,
+      });
+      expect(lockSpy).toHaveBeenCalledWith({ organizationId: 7, publicId, graceSeconds: 10 });
+      expect(cancelSpy).toHaveBeenCalledWith({ organizationId: 7, bulkActionId: 9 });
+    });
+
+    it('answers a cancelled delete again without writing (a repeated restore)', async () => {
+      lockSpy.mockResolvedValue(
+        lockedDeletion({ status: 'cancelled', finished_at: cancelledAt }) as never,
+      );
+
+      const result = await service.restoreBulkDeletion({
+        caller,
+        contactBulkDeletionPublicId: publicId,
+      });
+
+      expect(result.isCancelledNow).toBe(false);
+      expect(result.output.cancelled_at).toBe('2026-12-13T09:00:04.000Z');
+      expect(cancelSpy).not.toHaveBeenCalled();
+    });
+
+    it('answers 404 contact_bulk_deletion_not_found when no delete has the id', async () => {
+      lockSpy.mockResolvedValue(null);
+
+      const error = await service
+        .restoreBulkDeletion({ caller, contactBulkDeletionPublicId: publicId })
+        .catch((caught: unknown) => caught);
+
+      expect(error).toBeInstanceOf(NotFoundError);
+      expect((error as NotFoundError).reason).toBe('contact_bulk_deletion_not_found');
+    });
+
+    it.each([
+      ['a piece committed', { cursor: 'con_p3k8w2m9x4r7n1v5a1b2c', done_count: 100 }],
+      ['the window is over though no piece ran (10-Q2)', { is_in_grace_window: false }],
+      ['it ended done', { status: 'done', finished_at: cancelledAt }],
+      ['it ended failed', { status: 'failed', finished_at: cancelledAt }],
+    ])('answers 409 contact_bulk_deletion_started when %s', async (_case, overrides) => {
+      lockSpy.mockResolvedValue(lockedDeletion(overrides) as never);
+
+      const error = await service
+        .restoreBulkDeletion({ caller, contactBulkDeletionPublicId: publicId })
+        .catch((caught: unknown) => caught);
+
+      expect(error).toBeInstanceOf(ConflictError);
+      expect((error as ConflictError).reason).toBe('contact_bulk_deletion_started');
+      expect(cancelSpy).not.toHaveBeenCalled();
+    });
+
+    it('answers 422 on a personal organization before any read', async () => {
+      organization.type = 'PERSONAL';
+
+      await expect(
+        service.restoreBulkDeletion({ caller, contactBulkDeletionPublicId: publicId }),
+      ).rejects.toBeInstanceOf(UnprocessableEntityError);
+      expect(lockSpy).not.toHaveBeenCalled();
     });
   });
 

@@ -9,7 +9,7 @@ beforeAll(async () => {
 
 describe('invitationTemplate HTML escaping', () => {
   const baseData = {
-    acceptUrl: 'https://app.example.com/accept-invite/abc?token=signed',
+    acceptUrl: 'https://app.example.com/invite/abc?token=signed',
     expiresInDays: 7,
   };
 
@@ -46,11 +46,22 @@ describe('invitationTemplate HTML escaping', () => {
     expect(html).toContain('<strong>Acme Corporation</strong>');
   });
 
+  it('links the button and the plain-text copy to the invite page it is given (B2)', () => {
+    const html = invitationTemplate({
+      ...baseData,
+      inviterName: 'Alice',
+      organizationName: 'Acme',
+    });
+
+    expect(html).toContain('href="https://app.example.com/invite/abc?token=signed"');
+    expect(html).toContain('>https://app.example.com/invite/abc?token=signed</p>');
+  });
+
   it('encodes & in acceptUrl as &amp; in the href attribute and text node', () => {
     const html = invitationTemplate({
       inviterName: 'Alice',
       organizationName: 'Acme',
-      acceptUrl: 'https://app.example.com/accept-invite/abc?token=t1&ref=email',
+      acceptUrl: 'https://app.example.com/invite/abc?token=t1&ref=email',
       expiresInDays: 7,
     });
 

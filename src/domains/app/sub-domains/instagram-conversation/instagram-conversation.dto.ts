@@ -20,6 +20,14 @@ const memberIdSchema = z
   .regex(publicIdPatternFor('membership'), 'errors:validation.invalidPublicId');
 
 /**
+ * A well-formed `cha_…` id — the account filter of the list (155) and the counts (156); an unknown
+ * one answers an empty page or zeros in the service.
+ */
+const channelAccountIdSchema = z
+  .string()
+  .regex(publicIdPatternFor('channelAccount'), 'errors:validation.invalidPublicId');
+
+/**
  * Query of `GET /app/social/instagram/conversations` (route 155, 2.A.8): cursor paging (`limit`
  * 1–100, `after`), `state`, `assignee` (`me`, `none` or a `mem_…` id), `is_unread`,
  * `is_window_closing`, `channel_account_id`, `tag` and `q` (a username, 2–64). Strict.
@@ -32,10 +40,7 @@ export const listInstagramConversationsQueryDto = cursorPaginationSchema
       .optional(),
     is_unread: queryFlagSchema.optional(),
     is_window_closing: queryFlagSchema.optional(),
-    channel_account_id: z
-      .string()
-      .regex(publicIdPatternFor('channelAccount'), 'errors:validation.invalidPublicId')
-      .optional(),
+    channel_account_id: channelAccountIdSchema.optional(),
     tag: z.string().trim().min(1).max(CONTACT_TAG_MAX_LENGTH).optional(),
     q: z
       .string()
@@ -50,6 +55,15 @@ export const listInstagramConversationsQueryDto = cursorPaginationSchema
 export type ListInstagramConversationsQueryInput = z.infer<
   typeof listInstagramConversationsQueryDto
 >;
+
+/**
+ * Query of `GET /app/social/instagram/conversations/counts` (route 156; feat-launch-ui-api-gaps
+ * 8-D3): an optional `channel_account_id` (`cha_…`) — that account's counts; absent, the whole
+ * organization's. Strict.
+ */
+export const instagramConversationCountsQueryDto = z
+  .object({ channel_account_id: channelAccountIdSchema.optional() })
+  .strict();
 
 /**
  * Query of `GET /app/social/instagram/conversations/changes` (route 157, CV7): `since` — the last
@@ -108,5 +122,8 @@ export const markInstagramConversationReadBodyDto = z
   .strict()
   .nullish();
 
-/** Body of take and release (routes 160, 161): none — an empty or absent body. */
+/**
+ * Body of take, release (routes 160, 161) and mark unread (feat-launch-ui-api-gaps 8-R1): none — an
+ * empty or absent body.
+ */
 export const emptyInstagramConversationActionBodyDto = z.object({}).strict().nullish();

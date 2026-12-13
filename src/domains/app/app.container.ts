@@ -139,6 +139,7 @@ import { SavedReplyRepository } from './sub-domains/saved-reply/saved-reply.repo
 import { SavedReplyService } from './sub-domains/saved-reply/saved-reply.service.js';
 import { TrackedLinkRepository } from './sub-domains/tracked-link/tracked-link.repository.js';
 import { TrackedLinkService } from './sub-domains/tracked-link/tracked-link.service.js';
+import type { TrackedLinkBroadcastTapPort } from './sub-domains/tracked-link/tracked-link.types.js';
 import { createRedisTrackedLinkClickRecordLimiter } from './sub-domains/tracked-link/tracked-link-click/tracked-link-click-record-limiter.js';
 import {
   type InstagramConversationFilePort,
@@ -169,7 +170,11 @@ import { InstagramSendingService } from './sub-domains/instagram-sending/instagr
 import { InstagramOutgoingMessageService } from './sub-domains/instagram-sending/instagram-outgoing-message/instagram-outgoing-message.service.js';
 import { InstagramSendAccessService } from './sub-domains/instagram-sending/instagram-send-access.service.js';
 import { InstagramAttachmentService } from './sub-domains/instagram-sending/instagram-attachment/instagram-attachment.service.js';
-import type { InstagramInboundFilePort } from './sub-domains/instagram-conversation/instagram-conversation-message/instagram-conversation-message.types.js';
+import type {
+  InstagramConversationAutomationMessageCountPort,
+  InstagramConversationHandOverPort,
+  InstagramInboundFilePort,
+} from './sub-domains/instagram-conversation/instagram-conversation-message/instagram-conversation-message.types.js';
 import type { InstagramAttachmentFilePort } from './sub-domains/instagram-sending/instagram-attachment/instagram-attachment.types.js';
 import type { InstagramSendWork } from './sub-domains/instagram-sending/instagram-sending.types.js';
 import { InstagramSendComposeService } from './sub-domains/instagram-sending/instagram-send-compose.service.js';
@@ -301,11 +306,12 @@ export type AppContainer = {
    * compose step's link upsert.
    */
   trackedLinkService: TrackedLinkService;
-  /** Broadcasts (§ 7.A, ROUTE row R22): routes 70–76, the send, the segment delete's draft step. */
+  /** Broadcasts (§ 7.A, ROUTE row R22): routes 70–76 and the copy route, the send, the segment delete's draft step. */
   broadcastService: BroadcastService;
   /**
    * Broadcast recipients (§ 7.C, ROUTE row R23): the audience piece (R46's task), the "when her chat
-   * opens" row (R47), each broadcast message's result (6's result save), the skips and her reply.
+   * opens" row (R47), each broadcast message's result (6's result save), the skips, her reply, her
+   * tap, and the recipient report (feat-launch-ui-api-gaps § 11.B).
    */
   broadcastRecipientService: BroadcastRecipientService;
   /**
@@ -513,8 +519,11 @@ function createBroadcastServices({
  */
 function createInstagramSendingServices({
   quotaPeriodReader,
+  broadcastRecipientService,
 }: {
   quotaPeriodReader?: MessageQuotaPeriodReader | undefined;
+  /** A broadcast link's counted click stamps the recipient's tap (feat-launch-ui-api-gaps 11.B-D3). */
+  broadcastRecipientService?: TrackedLinkBroadcastTapPort | undefined;
 }) {
   const instagramSendLaneService = new InstagramSendLaneService(
     new InstagramSendLaneRepository(),
@@ -560,6 +569,7 @@ function createInstagramSendingServices({
     trackedLinkService: new TrackedLinkService(
       new TrackedLinkRepository(),
       createRedisTrackedLinkClickRecordLimiter(),
+      broadcastRecipientService,
     ),
     messageMonthCountService,
     channelConnectionUsageService,
@@ -1094,6 +1104,8 @@ function createChannelSendingServices(late: {
   lanes: () => Pick<InstagramSendLaneService, 'markIdleLaneDue'>;
   /** The plan read of a broadcast recipient's version draw (feat-automation-messages M-D21). */
   entitlementService: ChannelAccountEntitlementService;
+  /** The recipient report's team check (feat-launch-ui-api-gaps § 11.B). */
+  organizationService: OrganizationService;
 }): {
   instagramOutgoingMessageService: InstagramOutgoingMessageService;
   channelSendingPorts: ChannelSendingPorts;
@@ -1123,6 +1135,11 @@ function createChannelSendingServices(late: {
     sendingPorts: channelSendingPorts,
     entitlementService: late.entitlementService,
     conditionService: segmentConditionService,
+    organizationService: late.organizationService,
+    // The recipient report's conversation_id — the inbox's reader (feat-launch-ui-api-gaps 11.B-D4).
+    conversationReaders: {
+      instagram: (input) => new InstagramConversationRepository().findPublicIdsByContactIds(input),
+    },
   });
   return { instagramOutgoingMessageService, channelSendingPorts, broadcastRecipientService };
 }
@@ -1519,6 +1536,8 @@ function createInstagramConversationServices({
   instagramAccountSettingsService,
   messageFilePort,
   inboundFilePort,
+  handOverPort,
+  automationMessageCountPort,
 }: {
   organizationService: OrganizationService;
   sending: ReturnType<typeof createInstagramSendingServices>;
@@ -1528,6 +1547,10 @@ function createInstagramConversationServices({
   instagramAccountSettingsService: InstagramAccountSettingsService;
   messageFilePort: InstagramAttachmentFilePort | undefined;
   inboundFilePort: InstagramInboundFilePort | undefined;
+  /** The hand-over's stop of her open runs (feat-launch-ui-api-gaps D9, 7-C3). */
+  handOverPort: InstagramConversationHandOverPort;
+  /** An automation's sent DM on its `messages_sent` (feat-launch-ui-api-gaps D11, 12-C3). */
+  automationMessageCountPort: InstagramConversationAutomationMessageCountPort;
 }): Pick<
   AppContainer,
   | 'instagramConversationService'
@@ -1558,6 +1581,10 @@ function createInstagramConversationServices({
     dayCounts: addAnalyticsDayCounts,
     // A team reply refused with 2534037 records the routing fact (fix-loose-ends R2).
     routingPort: new InstagramAccountExtensionService(new InstagramAccountRepository()),
+    // A team reply under hand-over stops her open runs (feat-launch-ui-api-gaps D9, 7-C3).
+    handOverPort,
+    // An automation's sent DM adds to its `messages_sent` (feat-launch-ui-api-gaps D11, 12-C3).
+    automationMessageCountPort,
   });
   return {
     instagramConversationService: new InstagramConversationService(
@@ -1756,10 +1783,18 @@ function createInboxServices({
   channelConnection,
   instagramAccountSettingsService,
   files,
+  handOverPort,
+  automationMessageCountPort,
 }: {
   organizationService: OrganizationService;
   sending: ReturnType<typeof createInstagramSendingServices>;
   instagramAccountService: InstagramAccountService;
+  /** The hand-over's stop of her open runs (feat-launch-ui-api-gaps D9) — late-bound to the runs. */
+  handOverPort: Parameters<typeof createInstagramConversationServices>[0]['handOverPort'];
+  /** An automation's sent DM on its `messages_sent` (feat-launch-ui-api-gaps D11) — late-bound. */
+  automationMessageCountPort: Parameters<
+    typeof createInstagramConversationServices
+  >[0]['automationMessageCountPort'];
   channelConnection: {
     channelConnectionService: Parameters<
       typeof createInstagramConversationServices
@@ -1786,8 +1821,28 @@ function createInboxServices({
     ...channelConnection,
     instagramAccountSettingsService,
     ...files,
+    handOverPort,
+    automationMessageCountPort,
   });
   return { sendAccess, conversations };
+}
+
+/**
+ * The team inbox's two ports into the automations, which are built after it — `automation` is read
+ * when a port is called, never at build time: a team reply under hand-over stops her open runs
+ * (feat-launch-ui-api-gaps D9), and an automation's sent DM adds to its `messages_sent` (D11, 12-C3).
+ */
+function inboxAutomationPortsOf(
+  automation: () => Pick<
+    ReturnType<typeof createAutomationServices>,
+    'automationRunService' | 'automationCountService'
+  >,
+): Pick<Parameters<typeof createInboxServices>[0], 'handOverPort' | 'automationMessageCountPort'> {
+  return {
+    handOverPort: (input) => automation().automationRunService.cancelContactRunsForHandOver(input),
+    automationMessageCountPort: (input) =>
+      automation().automationCountService.countMessageSent(input),
+  };
 }
 
 /**
@@ -1818,9 +1873,10 @@ export function createAppContainer({
       conversationMessages: () => conversations.instagramConversationMessageService,
       lanes: () => sending.instagramSendLaneService,
       entitlementService,
+      organizationService,
     });
   const { channelConnectionRepository, channelConnectionTokenService } = createConnectionToken();
-  const sending = createInstagramSendingServices({ quotaPeriodReader });
+  const sending = createInstagramSendingServices({ quotaPeriodReader, broadcastRecipientService });
   const {
     instagramAccountSettingsService,
     instagramAccountService,
@@ -1862,6 +1918,7 @@ export function createAppContainer({
     channelConnection: { channelConnectionService, channelAccountService },
     instagramAccountSettingsService,
     files: { messageFilePort, inboundFilePort },
+    ...inboxAutomationPortsOf(() => automation), // late-bound: the automations are built below
   });
   // The automations, their runs and the contacts (§ 3, § 5).
   const { contactErasureSteps, ...automation } = createAutomationServices({

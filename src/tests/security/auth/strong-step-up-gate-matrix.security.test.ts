@@ -84,6 +84,8 @@ const STRONG_STEP_UP_ROUTES: readonly StrongRoute[] = [
   { method: 'DELETE', path: '/auth/me/trusted-devices/:trusted_device_id', caller: 'person' },
   // 204 — no other session to end.
   { method: 'DELETE', path: '/auth/me/sessions', caller: 'person' },
+  // 204 — no trusted device to end (feat-launch-ui-api-gaps 3-A2).
+  { method: 'DELETE', path: '/auth/me/trusted-devices', caller: 'person' },
   // 400 email_unchanged — the person's current address.
   {
     method: 'POST',

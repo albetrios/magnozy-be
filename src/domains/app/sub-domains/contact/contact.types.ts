@@ -192,13 +192,46 @@ export interface ContactTagCountOutput {
 
 /**
  * Route 21's answer (CT7), and the bulk-deletions route's with `action: 'delete'` (feat-audience
- * CB9) — one shape, so the screen handles both alike.
+ * CB9) — one shape, so the screen handles both alike. A bulk delete's adds `id` and `restore_until`
+ * (feat-launch-ui-api-gaps 10-D3); route 21's never carries them.
  */
 export interface ContactBulkActionOutput {
   action: ContactBulkActionKind;
   matched_count: number;
   /** Always `true`: the job is queued. */
   is_queued: true;
+  /** A bulk delete's public id (`cbac_…`) — the restore route's `{contact_bulk_deletion_id}`. */
+  id?: string;
+  /**
+   * A bulk delete's undo deadline (ISO): its `started_at` plus `CONTACT_BULK_DELETE_GRACE_SECONDS`.
+   * Nobody is erased before it; until then the restore route cancels the delete.
+   */
+  restore_until?: string;
+}
+
+/**
+ * The restore route's answer (feat-launch-ui-api-gaps 10-6): the bulk delete, now `cancelled`, how
+ * many contacts it had matched (all still in place) and when it was cancelled. A repeated restore
+ * answers the same.
+ */
+export interface ContactBulkDeletionRestoredOutput {
+  /** The bulk delete's public id (`cbac_…`). */
+  id: string;
+  status: 'cancelled';
+  matched_count: number;
+  /** When the delete was cancelled (ISO) — its row's `finished_at`. */
+  cancelled_at: string;
+}
+
+/**
+ * What the restore service answers (feat-launch-ui-api-gaps 10-D4): the route's answer and whether
+ * this call cancelled the delete (`false` for a repeated restore), so the controller audits the
+ * cancel once.
+ */
+export interface ContactBulkDeletionRestoreResult {
+  output: ContactBulkDeletionRestoredOutput;
+  /** `true` when this call moved the row to `cancelled`. */
+  isCancelledNow: boolean;
 }
 
 /**
@@ -645,6 +678,12 @@ export interface ContactBulkActionJobInput {
    * row).
    */
   bulkActionToken?: string;
+  /**
+   * How long the queue holds the first piece before a worker may take it (feat-launch-ui-api-gaps
+   * 10-D2): a bulk delete's grace, `CONTACT_BULK_DELETE_GRACE_SECONDS` in milliseconds; absent for
+   * every other action and for every later or resumed piece. Never part of the job's data.
+   */
+  firstPieceDelayMilliseconds?: number;
 }
 
 /**
@@ -705,6 +744,11 @@ export interface ContactBulkActionPieceResult {
    * written before the snapshot: nobody was erased and the row, if any, ended `failed`.
    */
   isSnapshotMissing?: boolean;
+  /**
+   * Set when a delete's piece ran before its `restore_until` (feat-launch-ui-api-gaps 10-D2): nobody
+   * was erased, nothing committed, and the job goes back to the queue for this many milliseconds.
+   */
+  graceRemainingMilliseconds?: number;
 }
 
 /**

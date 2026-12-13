@@ -1,0 +1,8 @@
+{
+  "error": {
+    "type": "card_error",
+    "code": "invoice_payment_intent_requires_action",
+    "message": "This payment requires additional user action before it can be completed successfully. Payment can be completed using the PaymentIntent associated with the invoice.",
+    "doc_url": "https://stripe.com/docs/error-codes/invoice-payment-intent-requires-action"
+  }
+}

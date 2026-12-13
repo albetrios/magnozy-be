@@ -4,6 +4,8 @@ import { enterOnCommitScope, eventBus } from '@/core/events/event-bus.js';
 import { MEMBERSHIP_INVITATION_EVENT } from '@/domains/tenancy/sub-domains/membership/membership-invitation/events/membership-invitation.events.js';
 import { logger } from '@/shared/utils/infrastructure/logger.util.js';
 import { registerMembershipInvitationEventHandlers } from '@/domains/tenancy/sub-domains/membership/membership-invitation/events/membership-invitation.event-handlers.js';
+import { env } from '@/shared/config/env.config.js';
+import { DEFAULT_FRONTEND_URL } from '@/shared/constants/index.js';
 
 const recordOutboxEmailMock = vi.fn();
 const dispatchOutboxEmailMock = vi.fn();
@@ -66,26 +68,34 @@ describe('tenancy membership-invitation event handlers', () => {
     expect(dispatchOutboxEmailMock).toHaveBeenCalledWith({ mailOutboxToken: 99 });
   });
 
-  it('links the invitation to the frontend accept page, not the API route', async () => {
-    await emitAndFlushOnCommit({
-      type: MEMBERSHIP_INVITATION_EVENT.CREATED,
-      payload: {
-        email: 'invitee@example.com',
-        organization_name: 'Acme Corp',
-        inviter_name: 'usr_inviter',
-        token: 'secret-token',
-        invitation_public_id: 'inv_01test',
-        expires_in_days: 7,
-      },
-      timestamp: new Date(),
-    });
+  it.each([MEMBERSHIP_INVITATION_EVENT.CREATED, MEMBERSHIP_INVITATION_EVENT.RESENT])(
+    'links the invitation to the frontend invite page, not the API route (%s, B2)',
+    async (type) => {
+      await emitAndFlushOnCommit({
+        type,
+        payload: {
+          email: 'invitee@example.com',
+          organization_name: 'Acme Corp',
+          inviter_name: 'usr_inviter',
+          token: 'secret-token',
+          invitation_public_id: 'inv_01test',
+          expires_in_days: 7,
+        },
+        timestamp: new Date(),
+      });
 
-    const emailArg = recordOutboxEmailMock.mock.calls[0]?.[0] as { html?: string } | undefined;
-    // The CTA must point at the meepzo-fe accept page (/accept-invite/:id?token=), which forwards the
-    // token to POST /invitations/:id/accept — NOT the API path (a browser GET 404s there).
-    expect(emailArg?.html).toContain('/accept-invite/inv_01test?token=secret-token');
-    expect(emailArg?.html).not.toContain('/invitations/inv_01test/accept');
-  });
+      const emailArg = recordOutboxEmailMock.mock.calls[0]?.[0] as { html?: string } | undefined;
+      // feat-launch-ui-api-gaps B2 (A-2): the CTA points at the meepzo-fe invite page
+      // (<FRONTEND_URL>/invite/:id?token=), which previews the invitation and forwards the token to
+      // POST /membership-invitations/:id/accept — NOT the API path (a browser GET 404s there).
+      const frontendUrl = env.FRONTEND_URL ?? DEFAULT_FRONTEND_URL;
+      expect(emailArg?.html).toContain(
+        `href="${frontendUrl}/invite/inv_01test?token=secret-token"`,
+      );
+      expect(emailArg?.html).not.toContain('/accept-invite/');
+      expect(emailArg?.html).not.toContain('/invitations/inv_01test/accept');
+    },
+  );
 
   it('records outbox and dispatches after commit on tenancy.membership_invitation.resent', async () => {
     enterOnCommitScope();

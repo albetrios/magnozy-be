@@ -395,6 +395,15 @@ describe('InstagramAccountSettingsService', () => {
       expect(lanePort.wakeLanes).toHaveBeenCalledWith({ scope, ...channelAccount });
     });
 
+    it('wakes the lanes after a quiet-hours change, never after a hand-over change (feat-launch-ui-api-gaps 7-D8)', async () => {
+      const { service, lanePort } = setup();
+
+      await service.updateSettings(updateInput({ changes: { is_hand_over_enabled: false } }));
+      expect(lanePort.wakeLanes).not.toHaveBeenCalled();
+      await service.updateSettings(updateInput({ changes: { is_quiet_hours_enabled: true } }));
+      expect(lanePort.wakeLanes).toHaveBeenCalledWith({ scope, ...channelAccount });
+    });
+
     it('does not wake the lanes when a limit is sent with its saved value', async () => {
       const { service, lanePort } = setup({ saved: settingsRow({ fast_hour_limit: 500 }) });
 

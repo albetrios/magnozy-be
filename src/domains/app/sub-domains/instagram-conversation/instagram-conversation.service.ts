@@ -160,8 +160,9 @@ function nextChangesCursor({
 }
 
 /**
- * The team inbox's conversations (feat-instagram-inbox routes-final § 2.A, routes 155–162): the
- * list, the badge counts, the changes poll, one conversation, its change, take, release and read.
+ * The team inbox's conversations (feat-instagram-inbox routes-final § 2.A, routes 155–162; mark
+ * unread and the counts' account filter — feat-launch-ui-api-gaps § 8): the list, the badge counts,
+ * the changes poll, one conversation, its change, take, release, read and unread.
  *
  * @remarks
  * - **Algorithm:** each route is one `withAppDatabaseContext` unit: the team check (a read's
@@ -174,7 +175,8 @@ function nextChangesCursor({
  *   instagram_conversation_message_not_found`; an API key taking a conversation `403
  *   membership_required`.
  * - **Side effects:** the writes change one conversation row and bump its `updated_at` (route
- *   157's poll reads it). Route 162's mark seen on open reaches Meta through the message service
+ *   157's poll reads it). Mark unread (8-R1) sends nothing to Meta (D23). Route 162's mark seen
+ *   on open reaches Meta through the message service
  *   ({@link InstagramConversationMarkSeenSender}); typing is the message routes' (ROUTE row R8).
  *   A release — route 161, or route 159 unassigning or closing a held one — wakes her held
  *   messages after the commit ({@link InstagramConversationHeldMessageWaker}, IA2).
@@ -241,15 +243,11 @@ export class InstagramConversationService {
           if (membershipId === null) return empty;
           takenByMembershipId = membershipId;
         }
-        let channelAccountId: number | undefined;
-        if (query.channelAccountPublicId !== undefined) {
-          const found = await this.conversationRepository.findChannelAccountId({
-            organizationId,
-            channelAccountPublicId: query.channelAccountPublicId,
-          });
-          if (found === null) return empty;
-          channelAccountId = found;
-        }
+        const channelAccountId = await this.resolveChannelAccountFilter({
+          organizationId,
+          channelAccountPublicId: query.channelAccountPublicId,
+        });
+        if (channelAccountId === null) return empty;
         const now = new Date();
         const page = await this.conversationRepository.list({
           organizationId,
@@ -276,16 +274,22 @@ export class InstagramConversationService {
   }
 
   /**
-   * The inbox badge counts (route 156): unread, mine, unassigned, waiting on us.
+   * The inbox badge counts (route 156): unread, mine, unassigned, waiting on us — of one account
+   * with `channelAccountPublicId` (feat-launch-ui-api-gaps 8-D3), else of the whole organization.
    *
    * @remarks
-   * Algorithm: one unit — the team check, the caller's membership (none for an API key: `mine` is
-   * 0), one counting statement. Failure modes: `404 team_organization_required`. Side effects: none.
+   * Algorithm: one unit — the team check; the account filter resolved as the list resolves it (an
+   * unknown or another organization's `cha_…` answers all four 0, as the list answers an empty page
+   * — 8-Q2); the caller's membership (none for an API key: `mine` is 0); one counting statement.
+   * Failure modes: `404 team_organization_required`. Side effects: none.
    */
   async getCounts({
     caller,
+    channelAccountPublicId,
   }: {
     caller: InstagramConversationCaller;
+    /** `cha_…` — count only that account's conversations; `undefined` for every account. */
+    channelAccountPublicId?: string | undefined;
   }): Promise<InstagramConversationCountsOutput> {
     return withAppDatabaseContext({
       scope: caller.scope,
@@ -294,9 +298,25 @@ export class InstagramConversationService {
           scope: caller.scope,
           isWrite: false,
         });
+        const channelAccountId = await this.resolveChannelAccountFilter({
+          organizationId,
+          channelAccountPublicId,
+        });
+        if (channelAccountId === null) {
+          return serializeInstagramConversationCounts({
+            unread: 0,
+            mine: 0,
+            unassigned: 0,
+            waiting_on_us: 0,
+          });
+        }
         const callerMembershipId = await this.findCallerMembershipId({ organizationId, caller });
         return serializeInstagramConversationCounts(
-          await this.conversationRepository.counts({ organizationId, callerMembershipId }),
+          await this.conversationRepository.counts({
+            organizationId,
+            callerMembershipId,
+            channelAccountId,
+          }),
         );
       },
     });
@@ -661,6 +681,44 @@ export class InstagramConversationService {
   }
 
   /**
+   * Marks a conversation unread for the team (feat-launch-ui-api-gaps 8-R1, D23): its unread count
+   * becomes at least 1; nothing goes to Meta.
+   *
+   * @remarks
+   * Algorithm: one unit — the write check as route 162 (`contact:read` at the route, a team
+   * organization — a personal one answers `422`), the locked row (`FOR UPDATE`), then the unread
+   * count written as `greatest(unread_count, 1)` (8-D1) — computed on the locked row, so an
+   * already-unread conversation keeps its count (8-Q3); `last_read_at` stays the last real read
+   * (8-D2). Failure modes: `404 instagram_conversation_not_found` (another organization's, or the
+   * contact erased); `422` on a personal organization. Side effects: one row; `updated_at` bumped,
+   * so route 157's poll reports it. No Meta call, no audit entry (as route 162). Safe to repeat.
+   */
+  async markConversationUnread({
+    caller,
+    conversationPublicId,
+  }: {
+    caller: InstagramConversationCaller;
+    conversationPublicId: string;
+  }): Promise<InstagramConversationOutput> {
+    return withAppDatabaseContext({
+      scope: caller.scope,
+      callback: async () => {
+        const organizationId = await this.requireTeamOrganizationId({
+          scope: caller.scope,
+          isWrite: true,
+        });
+        const locked = await this.lockConversation({ organizationId, conversationPublicId });
+        await this.conversationRepository.update({
+          organizationId,
+          conversationId: locked.id,
+          change: { unread_count: Math.max(locked.unread_count, 1) },
+        });
+        return this.readConversation({ organizationId, conversationPublicId, now: new Date() });
+      },
+    });
+  }
+
+  /**
    * Her held messages woken once the release's unit commits (IA2): registered as an after-commit
    * task (`runEnqueueAfterCommit`), so over HTTP it runs in the request's `onResponse` flush, after
    * the answer is sent, and never when the unit rolls back. The send lane service then promotes her
@@ -720,6 +778,25 @@ export class InstagramConversationService {
     if (isWrite) assertTeamOrganization({ organization, capability: 'INSTAGRAM' });
     else assertTeamOrganizationForRead({ organization });
     return organization.id;
+  }
+
+  /**
+   * The account filter of the list (155) and the counts (156): `undefined` with no filter, the
+   * account's internal id, or `null` when the `cha_…` is not one of this organization's (the caller
+   * answers an empty page or zeros).
+   */
+  private async resolveChannelAccountFilter({
+    organizationId,
+    channelAccountPublicId,
+  }: {
+    organizationId: number;
+    channelAccountPublicId: string | undefined;
+  }): Promise<number | null | undefined> {
+    if (channelAccountPublicId === undefined) return undefined;
+    return this.conversationRepository.findChannelAccountId({
+      organizationId,
+      channelAccountPublicId,
+    });
   }
 
   /** The caller's active membership here, or `null` (an API key, or no membership). */

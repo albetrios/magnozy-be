@@ -22,6 +22,7 @@ import {
   mergeAutomationForUpdate,
   validateCreateAutomation,
   validateDeleteAutomationQuery,
+  validateListAutomationSuggestionsQuery,
   validateListAutomationsQuery,
   validatePauseAutomation,
   validateUpdateAutomation,
@@ -316,6 +317,20 @@ describe('automation validator (feat-instagram-dm-sending § 4.A)', () => {
         trigger_type: 'comment',
       }),
     ).toMatchObject({ statuses: ['live', 'paused'], triggerTypes: ['comment'] });
+  });
+
+  it('the suggestions need exactly one account id (feat-launch-ui-api-gaps 12-D5)', () => {
+    expect(
+      validateListAutomationSuggestionsQuery({ channel_account_id: CHANNEL_ACCOUNT_ID }),
+    ).toEqual({ channelAccountPublicId: CHANNEL_ACCOUNT_ID });
+    for (const query of [
+      {},
+      { channel_account_id: 'not-an-id' },
+      { channel_account_id: generatePublicId('automation') },
+      { channel_account_id: CHANNEL_ACCOUNT_ID, status: 'live' },
+    ]) {
+      expect(() => validateListAutomationSuggestionsQuery(query)).toThrow(ValidationError);
+    }
   });
 
   it('route 31 takes no reason, but other needs a note (AU16, P11, AC-6.18)', () => {

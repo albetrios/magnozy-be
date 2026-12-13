@@ -54,6 +54,8 @@ interface SettingsAnswer {
   is_mark_seen_on_open_enabled: boolean;
   extra_delay_seconds_min: number | null;
   extra_delay_seconds_max: number | null;
+  is_hand_over_enabled: boolean;
+  is_quiet_hours_enabled: boolean;
   updated_by_user_id: string | null;
   updated_at: string;
 }
@@ -82,6 +84,8 @@ const NEW_ACCOUNT_SETTINGS = {
   is_mark_seen_on_open_enabled: false,
   extra_delay_seconds_min: null,
   extra_delay_seconds_max: null,
+  is_hand_over_enabled: true,
+  is_quiet_hours_enabled: false,
   updated_by_user_id: null,
 };
 
@@ -375,6 +379,74 @@ describe('Instagram account settings route (route 12)', () => {
         'opening_hour_limit',
       ]);
     });
+  });
+
+  describe('hand-over and quiet hours (feat-launch-ui-api-gaps 7-D1, A-8)', () => {
+    it('reads both switches at their defaults, saves them and reads them back on the account (7-R1, 7-R2)', async () => {
+      const { id, settings } = await connectAccount();
+      expect(settings.is_hand_over_enabled).toBe(true);
+      expect(settings.is_quiet_hours_enabled).toBe(false);
+
+      const response = await patchSettings({
+        accountId: id,
+        payload: { is_hand_over_enabled: false, is_quiet_hours_enabled: true },
+      });
+
+      expect(response.statusCode, response.body).toBe(200);
+      expect(dataOf(response)).toEqual({
+        ...NEW_ACCOUNT_SETTINGS,
+        is_hand_over_enabled: false,
+        is_quiet_hours_enabled: true,
+        updated_by_user_id: expect.any(String),
+        updated_at: expect.any(String),
+      });
+      const read = await readAccount(id);
+      expect(
+        (read.json() as { data: { instagram: { settings: SettingsAnswer } } }).data.instagram
+          .settings,
+      ).toMatchObject({ is_hand_over_enabled: false, is_quiet_hours_enabled: true });
+      const rows = await operatorQuery<
+        Array<{ is_hand_over_enabled: boolean; is_quiet_hours_enabled: boolean }>
+      >`SELECT is_hand_over_enabled, is_quiet_hours_enabled FROM app.instagram_account_settings
+        WHERE organization_id = ${team.organization.id}`;
+      expect(rows).toEqual([{ is_hand_over_enabled: false, is_quiet_hours_enabled: true }]);
+    });
+
+    it('turns them back and keeps every other setting (no plan gate, 7-Q9)', async () => {
+      const { id } = await connectAccount();
+      await patchSettings({
+        accountId: id,
+        payload: { is_hand_over_enabled: false, is_quiet_hours_enabled: true },
+      });
+
+      const response = await patchSettings({
+        accountId: id,
+        payload: { is_hand_over_enabled: true, is_quiet_hours_enabled: false },
+      });
+
+      expect(response.statusCode, response.body).toBe(200);
+      expect(dataOf(response)).toMatchObject({
+        is_hand_over_enabled: true,
+        is_quiet_hours_enabled: false,
+        is_comment_reply_trigger_enabled: true,
+      });
+    });
+
+    it.each([
+      ['is_hand_over_enabled', 'yes'],
+      ['is_quiet_hours_enabled', null],
+    ])(
+      'refuses %s that is not a boolean with 400, naming the field (7-E1)',
+      async (field, value) => {
+        const { id } = await connectAccount();
+
+        const response = await patchSettings({ accountId: id, payload: { [field]: value } });
+
+        expect(response.statusCode).toBe(400);
+        expect(refusedFields(response)).toContain(field);
+        expect(await settingsAudit()).toEqual([]);
+      },
+    );
   });
 
   describe('400 — the body', () => {

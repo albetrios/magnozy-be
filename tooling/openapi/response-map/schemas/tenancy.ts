@@ -444,6 +444,13 @@ export const invitationPreviewSchema = {
       properties: {
         name: { type: 'string' },
         logo_color: { type: 'string', enum: ['sky', 'lavender', 'sage', 'peach', 'slate'] },
+        slug: {
+          type: 'string',
+          nullable: true,
+          description:
+            "The organization's slug (feat-launch-ui-api-gaps B14) — null only for a personal organization, which never invites.",
+          example: 'glow-studio',
+        },
       },
     },
     role_name: { type: 'string' },
@@ -461,7 +468,7 @@ export const invitationPreviewSchema = {
 
 export const invitationPreviewExample = {
   state: 'valid',
-  organization: { name: 'Glow Studio', logo_color: 'lavender' },
+  organization: { name: 'Glow Studio', logo_color: 'lavender', slug: 'glow-studio' },
   role_name: 'Editor',
   inviter_first_name: 'Jane',
   expires_at: '2026-02-21T10:30:00.000Z',

@@ -1,4 +1,18 @@
-import { and, asc, eq, gt, inArray, isNull, lte, sql, type SQL } from 'drizzle-orm';
+import {
+  type AnyColumn,
+  and,
+  asc,
+  desc,
+  eq,
+  gt,
+  inArray,
+  isNotNull,
+  isNull,
+  lte,
+  or,
+  sql,
+  type SQL,
+} from 'drizzle-orm';
 import {
   type RequestScopedPostgresDatabase,
   assertWorkerDatabaseContext,
@@ -16,11 +30,23 @@ import { contactChatWindowOpenSql } from '@/domains/app/sub-domains/contact/cont
 import { contactHoldsOpenRunSql } from '@/domains/app/sub-domains/contact/contact-open-run.repository.js';
 import { broadcasts } from '@/domains/app/sub-domains/broadcast/broadcast.schema.js';
 import { automations } from '@/domains/app/sub-domains/automation/automation.schema.js';
+import { cursorTimestampSelection } from '@/shared/utils/http/pagination.util.js';
+import { finishKeysetPage } from '@/shared/utils/http/list-query.util.js';
+import { generatePublicId } from '@/shared/utils/identity/public-id.util.js';
 import type {
   BroadcastRecipientReason,
+  BroadcastRecipientReportFilter,
   BroadcastRecipientStatus,
 } from './broadcast-recipient.constants.js';
+import { broadcastRecipientReportSortValue } from './broadcast-recipient-report-cursor.util.js';
 import { broadcast_recipients } from './broadcast-recipient.schema.js';
+import type {
+  BroadcastRecipientReportBroadcast,
+  BroadcastRecipientReportCursor,
+  BroadcastRecipientReportListInput,
+  BroadcastRecipientReportPage,
+  BroadcastRecipientReportRow,
+} from './broadcast-recipient.types.js';
 
 /** One `app.broadcast_recipients` row as Drizzle reads it. */
 export type BroadcastRecipientRow = typeof broadcast_recipients.$inferSelect;
@@ -73,6 +99,54 @@ const PARENT_COLUMNS = {
   skip_in_automation: broadcasts.skip_in_automation,
 };
 
+/** The report's first sort key (11.B-D7): `true` for a `waiting` row, which the report lists last. */
+const REPORT_IS_WAITING = sql<boolean>`(${broadcast_recipients.status} = 'waiting')`;
+
+/**
+ * The report's second sort key (11.B-D7): when her message went, or when the row last moved — the
+ * expression `idx_broadcast_recipients_report` indexes.
+ */
+const REPORT_SORT_TIMESTAMP = sql`coalesce(${broadcast_recipients.sent_at}, ${broadcast_recipients.updated_at})`;
+
+/** The contact is still there (an erased contact's row shows no contact fields, 11.B-Q2). */
+const CONTACT_NOT_ERASED = sql`${contacts.deleted_at} IS NULL`;
+
+/** A contact field shown only while the contact is not erased. */
+function shownWhileNotErased(column: AnyColumn): SQL<string | null> {
+  return sql<string | null>`CASE WHEN ${CONTACT_NOT_ERASED} THEN ${column} END`;
+}
+
+/** The report's one `status` filter (11.B-D6): `sent` takes `unknown`; `replied` / `tapped` any status. */
+function reportFilterCondition(
+  status: BroadcastRecipientReportFilter | undefined,
+): SQL | undefined {
+  switch (status) {
+    case undefined:
+      return undefined;
+    case 'sent':
+      return inArray(broadcast_recipients.status, ['sent', 'unknown']);
+    case 'replied':
+      return isNotNull(broadcast_recipients.replied_at);
+    case 'tapped':
+      return isNotNull(broadcast_recipients.tapped_at);
+    default:
+      return eq(broadcast_recipients.status, status);
+  }
+}
+
+/**
+ * The rows after the report's cursor (11.B-D7): after a `waiting` row, the waiting rows further down
+ * `(sort timestamp, public id)`; after a settled row, the settled rows further down and every waiting
+ * row (they come last).
+ */
+function reportCursorCondition(cursor: BroadcastRecipientReportCursor | null): SQL | undefined {
+  if (cursor === null) return undefined;
+  const afterCursor = sql`(${REPORT_SORT_TIMESTAMP}, ${broadcast_recipients.public_id}) < (${cursor.sortTimestamp}::timestamptz, ${cursor.publicId})`;
+  return cursor.isWaiting
+    ? and(REPORT_IS_WAITING, afterCursor)
+    : or(REPORT_IS_WAITING, afterCursor);
+}
+
 /** A recipient's once-per-person key in SQL. */
 function recipientKey({
   organizationId,
@@ -93,7 +167,8 @@ function recipientKey({
 /**
  * Drizzle access to `app.broadcast_recipients` (feat-instagram-dm-sending routes-final § 7.C — BC16,
  * BC17): the audience piece's read of the account's contacts, the once-per-person insert, each status
- * move as one guarded `UPDATE`, and the broadcast's numbers moved in the same commit.
+ * move as one guarded `UPDATE`, the broadcast's numbers moved in the same commit, and the recipient
+ * report's keyset read with the once-only tap stamp (feat-launch-ui-api-gaps § 11.B, D20).
  *
  * @remarks
  * - **Algorithm:** every statement names `organization_id` (tenant isolation does not rest on RLS
@@ -452,6 +527,9 @@ export class BroadcastRecipientRepository {
       .insert(broadcast_recipients)
       .values(
         contactIds.map((contactId) => ({
+          // The report's id (11.B-D2) — 21 random characters, so the once-per-person conflict is
+          // the only one an insert meets.
+          public_id: generatePublicId('broadcastRecipient'),
           organization_id: organizationId,
           channel_account_id: channelAccountId,
           broadcast_id: broadcastId,
@@ -720,6 +798,143 @@ export class BroadcastRecipientRepository {
       .update(broadcasts)
       .set(values)
       .where(and(eq(broadcasts.organization_id, organizationId), eq(broadcasts.id, broadcastId)));
+  }
+
+  /**
+   * The broadcast the recipient report reads (feat-launch-ui-api-gaps § 11.B-D7, D8): its id, its
+   * start and its recipients' split key — `null` when it is not this organization's or is deleted.
+   */
+  async findReportBroadcast({
+    organizationId,
+    broadcastPublicId,
+  }: {
+    organizationId: number;
+    broadcastPublicId: string;
+  }): Promise<BroadcastRecipientReportBroadcast | null> {
+    const [row] = await this.db()
+      .select({
+        id: broadcasts.id,
+        channel: broadcasts.channel,
+        startedAt: broadcasts.started_at,
+        splitKey: sql<string>`COALESCE(${broadcasts.started_at}, ${broadcasts.created_at})::text`,
+      })
+      .from(broadcasts)
+      .where(
+        and(
+          eq(broadcasts.organization_id, organizationId),
+          eq(broadcasts.public_id, broadcastPublicId),
+          isNull(broadcasts.deleted_at),
+        ),
+      )
+      .limit(1);
+    return row ?? null;
+  }
+
+  /**
+   * One page of a broadcast's recipient report (11.B-D4, D6, D7): each recipient with her contact's
+   * display fields, waiting last, then newest first.
+   *
+   * @remarks
+   * - **Algorithm:** reads only the broadcast's week part (`broadcast_started_at` = its split key),
+   *   through `idx_broadcast_recipients_report` — `ORDER BY (status = 'waiting'), coalesce(sent_at,
+   *   updated_at) DESC, public_id DESC` with the cursor's row comparison; `limit + 1` rows, the page
+   *   built by `finishKeysetPage` (the cursor carries the sort timestamp as `created_at`, the waiting
+   *   mark as `sort_value`, and the public id).
+   * - **Joins:** her contact (`(organization_id, contact_id)`, the existing key) — an erased
+   *   contact's fields read `null`. Her conversation is the channel's, read by the service through
+   *   its conversation reader (BC18: `broadcast/` names no channel).
+   */
+  async listReport(
+    input: BroadcastRecipientReportListInput,
+  ): Promise<BroadcastRecipientReportPage> {
+    const rows = (await this.db()
+      .select({
+        id: broadcast_recipients.id,
+        public_id: broadcast_recipients.public_id,
+        contact_id: broadcast_recipients.contact_id,
+        status: broadcast_recipients.status,
+        reason: broadcast_recipients.reason,
+        sent_at: broadcast_recipients.sent_at,
+        updated_at: broadcast_recipients.updated_at,
+        replied_at: broadcast_recipients.replied_at,
+        tapped_at: broadcast_recipients.tapped_at,
+        is_waiting: REPORT_IS_WAITING,
+        contact_public_id: shownWhileNotErased(contacts.public_id),
+        username: shownWhileNotErased(contacts.username),
+        full_name: shownWhileNotErased(contacts.full_name),
+        profile_picture_url: shownWhileNotErased(contacts.profile_picture_url),
+        cursor_created_at: cursorTimestampSelection(REPORT_SORT_TIMESTAMP),
+      })
+      .from(broadcast_recipients)
+      .innerJoin(
+        contacts,
+        and(
+          eq(contacts.organization_id, broadcast_recipients.organization_id),
+          eq(contacts.id, broadcast_recipients.contact_id),
+        ),
+      )
+      .where(
+        and(
+          eq(broadcast_recipients.organization_id, input.organizationId),
+          eq(broadcast_recipients.broadcast_id, input.broadcast.id),
+          eq(
+            broadcast_recipients.broadcast_started_at,
+            sql`${input.broadcast.splitKey}::timestamptz`,
+          ),
+          reportFilterCondition(input.status),
+          reportCursorCondition(input.cursor),
+        ),
+      )
+      .orderBy(
+        asc(REPORT_IS_WAITING),
+        desc(REPORT_SORT_TIMESTAMP),
+        desc(broadcast_recipients.public_id),
+      )
+      .limit(input.limit + 1)) as BroadcastRecipientReportRow[];
+    const page = finishKeysetPage({
+      rows,
+      args: {
+        limit: input.limit,
+        sortValueFor: broadcastRecipientReportSortValue,
+        filterFingerprint: input.filterFingerprint,
+      },
+    });
+    return {
+      items: page.items,
+      limit: page.limit,
+      has_more: page.has_more,
+      next_cursor: page.next_cursor,
+    };
+  }
+
+  /**
+   * Her first tap on the broadcast (11.B-D3, D20): `tapped_at` = now on her row when it has none —
+   * set once, so a second tap or click changes nothing. Answers whether this call set it.
+   *
+   * @remarks
+   * `updated_at` is left as it is: an `unknown` row shows `updated_at` as its `sent_at` and the
+   * report orders by it (11.B-D5, D7), so a tap must not move the moment her result was saved.
+   */
+  async markTapped({
+    organizationId,
+    broadcastId,
+    contactId,
+  }: {
+    organizationId: number;
+    broadcastId: number;
+    contactId: number;
+  }): Promise<boolean> {
+    const rows = await this.db()
+      .update(broadcast_recipients)
+      .set({ tapped_at: sql`now()` })
+      .where(
+        and(
+          recipientKey({ organizationId, broadcastId, contactId }),
+          isNull(broadcast_recipients.tapped_at),
+        ),
+      )
+      .returning({ id: broadcast_recipients.id });
+    return rows.length > 0;
   }
 
   /**

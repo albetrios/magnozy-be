@@ -83,7 +83,12 @@ export const appRoutesPlugin: FastifyPluginAsync = async (app) => {
       automationTestService: appDomain.automationTestService,
     }),
   );
-  await app.register(broadcastRoutes({ broadcastService: appDomain.broadcastService }));
+  await app.register(
+    broadcastRoutes({
+      broadcastService: appDomain.broadcastService,
+      broadcastRecipientService: appDomain.broadcastRecipientService,
+    }),
+  );
   await app.register(broadcastSegmentRoutes(appDomain.broadcastSegmentService));
   await app.register(instagramConversationRoutes(appDomain.instagramConversationService));
   await app.register(

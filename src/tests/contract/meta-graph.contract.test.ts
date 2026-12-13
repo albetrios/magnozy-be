@@ -41,6 +41,7 @@ import {
   subscribeInstagramWebhookFields,
   unsubscribeInstagramWebhookFields,
   uploadInstagramMessageAttachment,
+  buildMetaLoginRedirectUri,
 } from '@/domains/app/sub-domains/channel-connection/channel-connection-meta/meta-graph.client.js';
 import { exchangeMetaLoginCode } from '@/domains/app/sub-domains/channel-connection/channel-connection-meta/meta-login.js';
 import { AUTOMATION_BUTTON_TITLE_MAX_LENGTH } from '@/domains/app/sub-domains/automation/automation.constants.js';
@@ -374,7 +375,8 @@ describe('Meta outbound contract (`meta-graph.client`)', () => {
         .query({
           client_id: String(environment.META_APP_ID),
           client_secret: String(environment.META_APP_SECRET),
-          redirect_uri: String(environment.META_REDIRECT_URI),
+          // feat-launch-ui-api-gaps 6-D1 (A-1): the return page built from FRONTEND_URL.
+          redirect_uri: buildMetaLoginRedirectUri(),
           code: 'AQB-contract-code',
         })
         .reply(200, (interceptedUri: string) => {
@@ -1428,6 +1430,7 @@ describe('Meta outbound contract (`meta-graph.client`)', () => {
         }),
       ).resolves.toBeUndefined();
       await expect(unsubscribeInstagramWebhookFields(subscriptionOptions)).resolves.toBeUndefined();
+      expect(buildMetaLoginRedirectUri()).toMatch(/\/callback\/meta$/);
     });
 
     test("a direct message and a private reply post Meta's recipient and message shapes to /messages as JSON", async () => {

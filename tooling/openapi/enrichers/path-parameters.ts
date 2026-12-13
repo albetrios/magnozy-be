@@ -51,10 +51,12 @@ const ENTITY_LABELS: Record<PublicIdEntity, string> = {
   trialAccount: 'trial account',
   instagramMessage: 'Instagram message',
   broadcast: 'broadcast',
+  broadcastRecipient: 'broadcast recipient',
   organizationEntitlementOverride: 'entitlement override',
   healthProblem: 'health problem',
   contactProperty: 'contact property',
   contactExport: 'contact export',
+  contactBulkAction: 'contact bulk deletion',
 };
 
 /** Stable, realistic 21-char example core (alphabet [a-z0-9]). */

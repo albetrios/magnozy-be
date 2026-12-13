@@ -65,7 +65,9 @@ export const UpdateMeDto = z
       .enum(USER_GOALS)
       .nullable()
       .optional()
-      .describe('What the person wants first: `capture_leads`, `drive_sales` or `grow_community`.'),
+      .describe(
+        'What the person wants first: `comments`, `email`, `sell` or `support`; `null` when skipped.',
+      ),
     avatar_key: trimmedString()
       .max(512)
       .refine((key) => key.startsWith('avatars/'), {

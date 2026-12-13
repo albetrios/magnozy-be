@@ -1,13 +1,53 @@
-import { and, eq, inArray, type SQL, sql } from 'drizzle-orm';
+import { and, count, eq, inArray, ne, type SQL, sql } from 'drizzle-orm';
+import type { WorkerDatabaseHandle } from '@/infrastructure/queue/worker-runtime/worker-processor.util.js';
 import {
   type RequestScopedPostgresDatabase,
+  assertWorkerDatabaseContext,
   resolveRepositoryDatabaseHandle,
 } from '@/infrastructure/database/contexts/database-context-runtime.js';
+import {
+  acquireResourceQuotaLock,
+  RESOURCE_QUOTA_LOCK_NAMESPACE,
+} from '@/infrastructure/database/resource-quota-lock.util.js';
 import { generatePublicId } from '@/shared/utils/identity/public-id.util.js';
+import {
+  getPostgresConstraintName,
+  runInsertWithPublicIdentifierRetry,
+} from '@/shared/utils/infrastructure/postgres-error.util.js';
 import { channel_accounts } from '@/domains/app/sub-domains/channel-account/channel-account.schema.js';
-import { CONTACT_TAG_CHANGE_RUNNING_WINDOW_MINUTES } from './contact-tag.constants.js';
+import {
+  CONTACT_TAG_CHANGE_RUNNING_WINDOW_MINUTES,
+  type ContactTagColor,
+} from './contact-tag.constants.js';
 import { contact_tags } from './contact-tag.schema.js';
 import type { ContactTagRow, ContactTagUsage, ContactTagUser } from './contact-tag.types.js';
+
+/** The unique indexes on a tag's name: any case (9-D2) and the older exact one (until contracted). */
+const TAG_NAME_UNIQUE_INDEXES: ReadonlySet<string> = new Set([
+  'idx_contact_tags_account_name_lower',
+  'idx_contact_tags_account_name',
+]);
+
+/**
+ * Whether a failed tag write broke the one-name-per-account rule (feat-launch-ui-api-gaps 9-D2),
+ * from the violated index's name.
+ *
+ * @remarks
+ * Failure modes: none — `false` is the answer. Side effects: none. Notes: the create route turns
+ * `true` into `409 contact_tag_name_taken`, so a lost race answers what its pre-check answers.
+ */
+export function isContactTagNameConflict(error: unknown): boolean {
+  const constraint = getPostgresConstraintName(error);
+  return constraint !== undefined && TAG_NAME_UNIQUE_INDEXES.has(constraint);
+}
+
+/** The account's live tag names as a `text[]` literal of bound values. */
+function nameArrayOf(names: readonly string[]): SQL {
+  return sql`ARRAY[${sql.join(
+    names.map((name) => sql`${name}`),
+    sql`, `,
+  )}]::text[]`;
+}
 
 /** The columns a tag read returns: the row and its account's public id. */
 const TAG_COLUMNS = {
@@ -30,10 +70,15 @@ const TAG_COLUMNS = {
  *
  * @remarks
  * - **Algorithm:** every statement runs in the caller's organization unit and names
- *   `organization_id`. The on-demand insert is `ON CONFLICT DO NOTHING` on
- *   `(organization_id, channel_account_id, name)`, so two lists at once make one row.
- * - **Failure modes:** none of its own; database errors propagate.
- * - **Side effects:** writes `app.contact_tags` only; the in-use and running reads are read-only.
+ *   `organization_id`. A name is unique per account in any case (feat-launch-ui-api-gaps 9-D2):
+ *   the on-demand insert is `ON CONFLICT DO NOTHING` (any unique index), so two lists at once make
+ *   one row and a name another row holds in another case makes none; the rename's clash check and
+ *   the create's taken check compare `lower(name)`. The spelling read maps a typed name to the
+ *   account's own spelling of it (9-D5).
+ * - **Failure modes:** none of its own; database errors propagate (the create's name conflict as a
+ *   unique violation — {@link isContactTagNameConflict}).
+ * - **Side effects:** writes `app.contact_tags` only; the in-use, running, count and spelling reads
+ *   are read-only; the create's add lock is a transaction-scoped advisory lock.
  */
 export class ContactTagRepository {
   constructor(private readonly databaseHandle?: RequestScopedPostgresDatabase) {}
@@ -72,7 +117,10 @@ export class ContactTagRepository {
       );
   }
 
-  /** Makes a gray row for each name that has none (CG2); a name another call made first is kept. */
+  /**
+   * Makes a gray row for each name that has none (CG2); a name another call made first — or that
+   * another row holds in another case (9-D2) — is skipped.
+   */
   async insertMissing({
     organizationId,
     channelAccountId,
@@ -93,9 +141,195 @@ export class ContactTagRepository {
           name,
         })),
       )
-      .onConflictDoNothing({
-        target: [contact_tags.organization_id, contact_tags.channel_account_id, contact_tags.name],
-      });
+      .onConflictDoNothing();
+  }
+
+  /**
+   * Inserts one tag the create route asked for (feat-launch-ui-api-gaps 9-D1) and returns it with
+   * its account's public id.
+   *
+   * @remarks
+   * Failure modes: a unique violation on the name (another row holds it in any case — the create
+   * maps it with {@link isContactTagNameConflict}); a `public_id` collision is retried with a new id.
+   */
+  async insert({
+    organizationId,
+    channelAccountId,
+    channelAccountPublicId,
+    name,
+    color,
+  }: {
+    organizationId: number;
+    channelAccountId: number;
+    channelAccountPublicId: string;
+    name: string;
+    color: ContactTagColor;
+  }): Promise<ContactTagRow> {
+    const rows = await runInsertWithPublicIdentifierRetry({
+      insert: () =>
+        this.db()
+          .insert(contact_tags)
+          .values({
+            public_id: generatePublicId('contactTag'),
+            organization_id: organizationId,
+            channel_account_id: channelAccountId,
+            name,
+            color,
+          })
+          .returning(),
+    });
+    const row = rows[0];
+    if (row === undefined) throw new Error('contact tag insert returned no row');
+    return { ...row, channel_account_public_id: channelAccountPublicId };
+  }
+
+  /** The organization's channel account with this public id (any status), or `null` (9-E2). */
+  async findChannelAccountId({
+    organizationId,
+    channelAccountPublicId,
+  }: {
+    organizationId: number;
+    channelAccountPublicId: string;
+  }): Promise<number | null> {
+    const rows = await this.db()
+      .select({ id: channel_accounts.id })
+      .from(channel_accounts)
+      .where(
+        and(
+          eq(channel_accounts.organization_id, organizationId),
+          eq(channel_accounts.public_id, channelAccountPublicId),
+        ),
+      )
+      .limit(1);
+    return rows[0]?.id ?? null;
+  }
+
+  /**
+   * Serializes the account's tag creates until this transaction ends (9-D7's cap) — the shared
+   * transaction-scoped quota lock, keyed on `<organization id>:<channel account id>`.
+   */
+  async lockAccountAdds({
+    organizationId,
+    channelAccountId,
+  }: {
+    organizationId: number;
+    channelAccountId: number;
+  }): Promise<void> {
+    await acquireResourceQuotaLock({
+      namespace: RESOURCE_QUOTA_LOCK_NAMESPACE.CONTACT_TAG,
+      key: `${organizationId}:${channelAccountId}`,
+      databaseHandle: this.db(),
+    });
+  }
+
+  /** How many tag rows the account has (9-D7's cap). */
+  async countForAccount({
+    organizationId,
+    channelAccountId,
+  }: {
+    organizationId: number;
+    channelAccountId: number;
+  }): Promise<number> {
+    const rows = await this.db()
+      .select({ value: count() })
+      .from(contact_tags)
+      .where(
+        and(
+          eq(contact_tags.organization_id, organizationId),
+          eq(contact_tags.channel_account_id, channelAccountId),
+        ),
+      );
+    return Number(rows[0]?.value ?? 0);
+  }
+
+  /**
+   * The spellings of `name` the account's live contacts hold now — equal to it ignoring case, the
+   * folded count plus the pending deltas above 0 (as the list reads them), most held first. A name
+   * nobody holds reads `[]`.
+   */
+  async findHeldSpellings({
+    organizationId,
+    channelAccountId,
+    name,
+  }: {
+    organizationId: number;
+    channelAccountId: number;
+    name: string;
+  }): Promise<string[]> {
+    const result = await this.db().execute(sql`
+      SELECT held.tag AS name
+      FROM (
+        SELECT counts.tag, counts.contact_count AS change FROM app.contact_tag_counts AS counts
+        WHERE counts.organization_id = ${organizationId}
+          AND counts.channel_account_id = ${channelAccountId}
+          AND lower(counts.tag) = lower(${name})
+        UNION ALL
+        SELECT deltas.tag, deltas.change FROM app.contact_tag_count_deltas AS deltas
+        WHERE deltas.organization_id = ${organizationId}
+          AND deltas.channel_account_id = ${channelAccountId}
+          AND lower(deltas.tag) = lower(${name})
+      ) AS held
+      GROUP BY held.tag
+      HAVING sum(held.change) > 0
+      ORDER BY sum(held.change) DESC, held.tag
+    `);
+    const rows = ((result as { rows?: unknown[] }).rows ?? result) as Array<{ name: string }>;
+    return rows.map((row) => row.name);
+  }
+
+  /**
+   * The account's own spelling of each name (feat-launch-ui-api-gaps 9-D5): the tag row equal to
+   * it ignoring case; else the spelling its live contacts hold most (counts plus pending deltas
+   * above 0); else the name as given. A name held exactly keeps its spelling. Keyed by the name
+   * as given.
+   */
+  async findSpellings({
+    organizationId,
+    channelAccountId,
+    names,
+  }: {
+    organizationId: number;
+    channelAccountId: number;
+    names: readonly string[];
+  }): Promise<Map<string, string>> {
+    if (names.length === 0) return new Map();
+    const result = await this.db().execute(sql`
+      SELECT listed.name,
+        coalesce(
+          (
+            SELECT tag.name FROM app.contact_tags AS tag
+            WHERE tag.organization_id = ${organizationId}
+              AND tag.channel_account_id = ${channelAccountId}
+              AND lower(tag.name) = lower(listed.name)
+            ORDER BY (tag.name = listed.name) DESC, tag.id
+            LIMIT 1
+          ),
+          (
+            SELECT held.tag FROM (
+              SELECT counts.tag, counts.contact_count AS change FROM app.contact_tag_counts AS counts
+              WHERE counts.organization_id = ${organizationId}
+                AND counts.channel_account_id = ${channelAccountId}
+                AND lower(counts.tag) = lower(listed.name)
+              UNION ALL
+              SELECT deltas.tag, deltas.change FROM app.contact_tag_count_deltas AS deltas
+              WHERE deltas.organization_id = ${organizationId}
+                AND deltas.channel_account_id = ${channelAccountId}
+                AND lower(deltas.tag) = lower(listed.name)
+            ) AS held
+            GROUP BY held.tag
+            HAVING sum(held.change) > 0
+            ORDER BY (held.tag = listed.name) DESC, sum(held.change) DESC, held.tag
+            LIMIT 1
+          ),
+          listed.name
+        ) AS spelling
+      FROM unnest(${nameArrayOf(names)}) AS listed (name)
+    `);
+    const rows = ((result as { rows?: unknown[] }).rows ?? result) as Array<{
+      name: string;
+      spelling: string;
+    }>;
+    return new Map(rows.map((row) => [row.name, row.spelling]));
   }
 
   /** This organization's tags by public id, locked `FOR UPDATE` (a change reads them first). */
@@ -157,22 +391,29 @@ export class ContactTagRepository {
       .orderBy(contact_tags.id);
   }
 
-  /** The account's row of this name, locked `FOR UPDATE`, or `null` (the rename's clash check). */
+  /**
+   * The account's row of this name in ANY case (feat-launch-ui-api-gaps 9-D2, 9-D6), locked
+   * `FOR UPDATE`, or `null` — the rename's clash check (leaving out the renamed tag itself, so a
+   * new case of its own name stays a rename) and the create's taken check.
+   */
   async lockByName({
     organizationId,
     channelAccountId,
     name,
+    exceptContactTagId,
   }: {
     organizationId: number;
     channelAccountId: number;
     name: string;
+    exceptContactTagId?: number;
   }): Promise<ContactTagRow | null> {
     const [row] = await this.lockThenRead({
       organizationId,
       where: and(
         eq(contact_tags.organization_id, organizationId),
         eq(contact_tags.channel_account_id, channelAccountId),
-        eq(contact_tags.name, name),
+        sql`lower(${contact_tags.name}) = lower(${name})`,
+        exceptContactTagId === undefined ? undefined : ne(contact_tags.id, exceptContactTagId),
       ),
     });
     return row ?? null;
@@ -246,10 +487,7 @@ export class ContactTagRepository {
     names: readonly string[];
   }): Promise<Map<string, number>> {
     if (names.length === 0) return new Map();
-    const nameArray = sql`ARRAY[${sql.join(
-      names.map((name) => sql`${name}`),
-      sql`, `,
-    )}]::text[]`;
+    const nameArray = nameArrayOf(names);
     const result = await this.db().execute(sql`
       SELECT listed.name,
         (
@@ -356,10 +594,7 @@ export class ContactTagRepository {
               WHERE btrim(named.value #>> '{}') = listed.name
             )
         ) AS segment_count
-      FROM unnest(${sql`ARRAY[${sql.join(
-        names.map((name) => sql`${name}`),
-        sql`, `,
-      )}]::text[]`}) AS listed (name)
+      FROM unnest(${nameArrayOf(names)}) AS listed (name)
     `);
     const rows = ((result as { rows?: unknown[] }).rows ?? result) as Array<{
       name: string;
@@ -420,4 +655,18 @@ export class ContactTagRepository {
       ((result as { rows?: unknown[] }).rows ?? result) as ContactTagUser[];
     return { automations: rowsOf(automationResult), segments: rowsOf(segmentResult) };
   }
+}
+
+/**
+ * {@link ContactTagRepository} on a worker job's handle (the run's tag step reads the account's
+ * spellings in its unit, feat-launch-ui-api-gaps 9-D5).
+ *
+ * @remarks
+ * Failure modes: throws outside an organization-scoped worker context. Side effects: none.
+ */
+export function createWorkerContactTagRepository(
+  databaseHandle: WorkerDatabaseHandle,
+): ContactTagRepository {
+  assertWorkerDatabaseContext(['organization']);
+  return new ContactTagRepository(databaseHandle);
 }

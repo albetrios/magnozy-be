@@ -14,6 +14,7 @@ import {
 } from '@/domains/app/sub-domains/contact/contact.dto.js';
 import {
   createBroadcastBodyDto,
+  duplicateBroadcastBodyDto,
   emptyBroadcastActionBodyDto,
   sendBroadcastBodyDto,
   updateBroadcastBodyDto,
@@ -44,6 +45,7 @@ import {
   sendInstagramTeamReplyBodyDto,
 } from '@/domains/app/sub-domains/instagram-conversation/instagram-conversation-message/instagram-conversation-message.dto.js';
 import {
+  createContactTagBodyDto,
   mergeContactTagsBodyDto,
   updateContactTagBodyDto,
 } from '@/domains/app/sub-domains/contact/contact-tag/contact-tag.dto.js';
@@ -136,7 +138,7 @@ import { putMemberRolePermissionsDto } from '@/domains/tenancy/sub-domains/membe
 import {
   CreateSubscriptionDto,
   ChangePlanDto,
-  emptyPaymentMethodBodyDto,
+  emptyBillingActionBodyDto,
 } from '@/domains/billing/sub-domains/subscription/subscription.dto.js';
 import { SetEntitlementOverrideDto } from '@/domains/billing/sub-domains/entitlement/entitlement.dto.js';
 
@@ -252,7 +254,8 @@ export const routeSchemaMap: Record<string, ZodTypeAny> = {
   // ── Billing: Subscriptions ──
   'POST /api/v1/billing/subscriptions': CreateSubscriptionDto,
   'POST /api/v1/billing/subscriptions/{subscription_id}/change-plan': ChangePlanDto,
-  'POST /api/v1/billing/payment-methods/{payment_method_id}/default': emptyPaymentMethodBodyDto,
+  'POST /api/v1/billing/subscriptions/{subscription_id}/retry-payment': emptyBillingActionBodyDto,
+  'POST /api/v1/billing/payment-methods/{payment_method_id}/default': emptyBillingActionBodyDto,
   'POST /api/v1/billing/entitlement-overrides': SetEntitlementOverrideDto,
 
   // ── Webhooks ──
@@ -304,11 +307,16 @@ export const routeSchemaMap: Record<string, ZodTypeAny> = {
   'PATCH /api/v1/app/contacts/{contact_id}': updateContactBodyDto,
   'POST /api/v1/app/contacts/bulk-actions': contactBulkActionBodyDto,
   'POST /api/v1/app/contacts/bulk-deletions': contactBulkDeletionBodyDto,
+  // The bulk delete's undo inside its grace window (feat-launch-ui-api-gaps 10-R2): `{}` or none.
+  'POST /api/v1/app/contacts/bulk-deletions/{contact_bulk_deletion_id}/restore':
+    emptyContactActionBodyDto,
   // App: segments (DM-sending routes-final § 7.B.8, routes 78, 80 and 82).
   'POST /api/v1/app/segments': createSegmentBodyDto,
   'PATCH /api/v1/app/segments/{segment_id}': updateSegmentBodyDto,
   'POST /api/v1/app/segments/audience-count': segmentAudienceCountBodyDto,
-  // App: contact tags (feat-notifications-links-tags-and-inbox routes 3–4).
+  // App: contact tags (feat-notifications-links-tags-and-inbox routes 3–4; the create,
+  // feat-launch-ui-api-gaps 9-R1).
+  'POST /api/v1/app/contact-tags': createContactTagBodyDto,
   'PATCH /api/v1/app/contact-tags/{contact_tag_id}': updateContactTagBodyDto,
   'POST /api/v1/app/contact-tags/merge': mergeContactTagsBodyDto,
   // App: saved replies (feat-instagram-inbox routes-final § 3.8, routes 171 and 173).
@@ -344,11 +352,16 @@ export const routeSchemaMap: Record<string, ZodTypeAny> = {
     emptyInstagramConversationActionBodyDto,
   'POST /api/v1/app/social/instagram/conversations/{instagram_conversation_id}/read':
     markInstagramConversationReadBodyDto,
+  // feat-launch-ui-api-gaps 8-R1 — mark unread: the strict empty body.
+  'POST /api/v1/app/social/instagram/conversations/{instagram_conversation_id}/unread':
+    emptyInstagramConversationActionBodyDto,
   // App: broadcasts (DM-sending routes-final § 7.A.8, routes 71, 73, 75 and 76).
   'POST /api/v1/app/broadcasts': createBroadcastBodyDto,
   'PATCH /api/v1/app/broadcasts/{broadcast_id}': updateBroadcastBodyDto,
   'POST /api/v1/app/broadcasts/{broadcast_id}/send': sendBroadcastBodyDto,
   'POST /api/v1/app/broadcasts/{broadcast_id}/cancel': emptyBroadcastActionBodyDto,
+  // The copy (feat-launch-ui-api-gaps § 11.A.8, 11-R1): an optional name.
+  'POST /api/v1/app/broadcasts/{broadcast_id}/duplicate': duplicateBroadcastBodyDto,
   // The failed-message retries (routes 26 and 37, ROUTE R19): strictly empty bodies.
   'POST /api/v1/app/contacts/{contact_id}/failed-messages/retry': emptyContactActionBodyDto,
   'POST /api/v1/app/automations/{automation_id}/failed-messages/retry': emptyAutomationActionDto,

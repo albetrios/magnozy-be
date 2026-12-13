@@ -289,7 +289,7 @@ export function membershipRoutes(deps: MembershipRoutesDeps): FastifyPluginAsync
         schema: {
           summary: 'Preview invitation',
           description:
-            "What the invitation page shows, for whoever holds the emailed token (sent in the body, not the URL): state (valid, accepted, expired, or revoked — a declined invitation too), the organization (name, logo_color), role_name, inviter_first_name, expires_at, signed_in, and email_matches — whether the signed-in, verified email is the invited one (null when signed out; the invitee's email is never returned). An unknown id or a wrong token is a 404. Public, with an optional bearer; 30 requests a minute per IP. Saves nothing.",
+            "What the invitation page shows, for whoever holds the emailed token (sent in the body, not the URL): state (valid, accepted, expired, or revoked — a declined invitation too), the organization (name, logo_color, and slug — null only for a personal organization, which never invites), role_name, inviter_first_name, expires_at, signed_in, and email_matches — whether the signed-in, verified email is the invited one (null when signed out; the invitee's email is never returned). An unknown id or a wrong token is a 404. Public, with an optional bearer; 30 requests a minute per IP. Saves nothing.",
           tags: ['Invitation'],
           params: membershipInvitationIdParamsDto,
           body: previewMembershipInvitationDto,

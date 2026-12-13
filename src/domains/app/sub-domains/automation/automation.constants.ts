@@ -411,6 +411,35 @@ export const AUTOMATION_QUICK_REPLY_MAX_LENGTH = 20;
 /** The count slots of `app.automation_counts` (AU19): slot = the run's id mod 16. */
 export const AUTOMATION_COUNT_SLOTS = 16;
 
+/**
+ * The counters of `app.automation_counts` split per step version (AU19): runs started, hello taps,
+ * typed answers — each with its `*_by_version` object.
+ */
+export const AUTOMATION_VERSIONED_COUNTERS = ['runs_started', 'taps', 'typed_answers'] as const;
+
+/** One value of {@link AUTOMATION_VERSIONED_COUNTERS}. */
+export type AutomationVersionedCounter = (typeof AUTOMATION_VERSIONED_COUNTERS)[number];
+
+/**
+ * The counters of `app.automation_counts` kept as one total, never per version
+ * (feat-launch-ui-api-gaps D11, 12-D1, 12-Q2): `followers_gained` — runs whose follow check went
+ * not following → following, from the release on; `messages_sent` — the DMs the automation sent
+ * (no public reply, hide or follow check; a broadcast's DM is the broadcast's).
+ */
+export const AUTOMATION_TOTAL_COUNTERS = ['followers_gained', 'messages_sent'] as const;
+
+/** One value of {@link AUTOMATION_TOTAL_COUNTERS}. */
+export type AutomationTotalCounter = (typeof AUTOMATION_TOTAL_COUNTERS)[number];
+
+/**
+ * Why `GET /app/automations/suggestions` suggests a way to start (feat-launch-ui-api-gaps 12-D5,
+ * D25): `unused` — no live automation of that trigger type on the account.
+ */
+export const AUTOMATION_SUGGESTION_REASONS = ['unused'] as const;
+
+/** One value of {@link AUTOMATION_SUGGESTION_REASONS}. */
+export type AutomationSuggestionReason = (typeof AUTOMATION_SUGGESTION_REASONS)[number];
+
 /** How old `last_triggered_at` must be before a run start moves it (`LAST_TRIGGERED_UPDATE_SECONDS`, AU19). */
 export const AUTOMATION_LAST_TRIGGERED_UPDATE_SECONDS = 60;
 

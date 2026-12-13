@@ -112,7 +112,10 @@ describe('MFA Sub-Domain — Integration', () => {
       expect(response.statusCode).toBe(401);
     });
 
-    it('should no longer expose the removed public /auth/mfa/challenge route', async () => {
+    // The old public POST that verified a code by user id stays gone. feat-launch-ui-api-gaps § 4
+    // added only a GET at this path — the cookie-guarded read of the pending step, which spends
+    // nothing (auth-mfa-challenge.integration.test.ts).
+    it('should no longer expose the removed public POST /auth/mfa/challenge route', async () => {
       const response = await injectUnauthenticated(app, {
         method: 'POST',
         url: testApiPath('/auth/mfa/challenge'),

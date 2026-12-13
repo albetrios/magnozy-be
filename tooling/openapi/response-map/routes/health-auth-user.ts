@@ -183,6 +183,11 @@ export const healthAuthUserRouteResponses: Record<string, ResponseDefinition> = 
     schema: wrapSuccess(schemas.mfaVerifiedSchema, { verified: true }),
     example: null,
   },
+  'GET /api/v1/auth/mfa/challenge': {
+    statusCode: 200,
+    schema: wrapSuccess(schemas.mfaChallengeSchema, schemas.mfaChallengeExample),
+    example: null,
+  },
   'POST /api/v1/auth/mfa/login': {
     statusCode: 200,
     schema: wrapSuccess(schemas.accessTokenSchema, schemas.accessTokenExample),
@@ -333,6 +338,7 @@ export const healthAuthUserRouteResponses: Record<string, ResponseDefinition> = 
     ]),
     example: null,
   },
+  'DELETE /api/v1/auth/me/trusted-devices': { statusCode: 204, schema: null, example: null },
   'DELETE /api/v1/auth/me/trusted-devices/{trusted_device_id}': {
     statusCode: 204,
     schema: null,

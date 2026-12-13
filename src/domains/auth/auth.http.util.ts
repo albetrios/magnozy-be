@@ -4,8 +4,13 @@ import { NotImplementedError } from '@/shared/errors/index.js';
 import { translateRequestMessage } from '@/shared/utils/i18n/translate-request.util.js';
 import { env } from '@/shared/config/env.config.js';
 import { deriveSecretsSubKey } from '@/shared/utils/security/secrets-sub-key.util.js';
-import { OAUTH_STATE_TTL_SECONDS, SECONDS_PER_DAY } from '@/shared/constants/ttl.constants.js';
+import {
+  MFA_SESSION_TTL_SECONDS,
+  OAUTH_STATE_TTL_SECONDS,
+  SECONDS_PER_DAY,
+} from '@/shared/constants/ttl.constants.js';
 import { TRUSTED_DEVICE_DAYS } from '@/domains/auth/sub-domains/auth-trusted-device/auth-trusted-device.constants.js';
+import { MFA_SESSION_TOKEN_MAX_LENGTH } from '@/shared/constants/security.constants.js';
 
 /** Name of the httpOnly cookie that carries the opaque session public id used for refresh and auth-route flows. */
 export const SESSION_COOKIE_NAME = 'session_id';
@@ -18,6 +23,21 @@ export const CSRF_HEADER_NAME = 'x-csrf-token';
 const SESSION_COOKIE_PATH = '/api/v1/auth';
 /** Cookie path scoping the OAuth nonce cookie to the OAuth callback surface (`/api/v1/auth/oauth`). */
 const OAUTH_COOKIE_PATH = '/api/v1/auth/oauth';
+/** Cookie path scoping the MFA challenge cookie to the 2FA step (`/api/v1/auth/mfa`: its read and the 2FA sign-in). */
+const MFA_COOKIE_PATH = '/api/v1/auth/mfa';
+
+/**
+ * `SameSite` for the short-lived auth cookies set on a `fetch` answer (the trusted device, the OAuth
+ * nonce, the MFA challenge): the cookie's own `sameSite`, or `none` when the deployment's cookies
+ * are cross-site (`COOKIE_SAMESITE=none`). Per RFC 6265bis a browser IGNORES a non-`none` cookie
+ * arriving on a cross-site subresource response — it is never stored — so a cross-site SPA needs
+ * `none` for these to work at all (`Secure` is then enforced by the env schema).
+ */
+function getCrossSiteAwareSameSite<SameSite extends 'lax' | 'strict'>(
+  sameSite: SameSite,
+): 'none' | SameSite {
+  return env.COOKIE_SAMESITE === 'none' ? 'none' : sameSite;
+}
 
 /** Generates a cryptographically random CSRF token (32 bytes, base64url-encoded). */
 export function generateCsrfToken(): string {
@@ -194,7 +214,7 @@ export function getTrustedDeviceCookieOptions() {
   return {
     httpOnly: true,
     secure: env.COOKIE_SECURE,
-    sameSite: getOauthNonceSameSite(),
+    sameSite: getCrossSiteAwareSameSite('lax'),
     path: SESSION_COOKIE_PATH,
     maxAge: TRUSTED_DEVICE_DAYS * SECONDS_PER_DAY,
   };
@@ -222,32 +242,83 @@ export function clearTrustedDeviceCookie(reply: FastifyReply): void {
   reply.clearCookie(TRUSTED_DEVICE_COOKIE_NAME, getTrustedDeviceCookieOptions());
 }
 
+/**
+ * Name of the short-lived httpOnly cookie carrying the pending 2FA step's ticket — the same token as
+ * the first factor's `mfa_session_token` (feat-launch-ui-api-gaps 4-D1), so a reloaded page can read
+ * the step (`GET /auth/mfa/challenge`) and finish it (`POST /auth/mfa/login`).
+ */
+export const MFA_CHALLENGE_COOKIE_NAME = 'mfa_challenge';
+
+/**
+ * Cookie attributes of {@link MFA_CHALLENGE_COOKIE_NAME}: httpOnly, `Secure` per `COOKIE_SECURE`,
+ * scoped to `/api/v1/auth/mfa` (the challenge read and the 2FA sign-in, nothing else), lasting the
+ * ticket's `MFA_SESSION_TTL_SECONDS` (5 minutes).
+ *
+ * @remarks
+ * `SameSite` is `strict` (4-A1) — or `none` when the deployment's cookies are cross-site
+ * (`COOKIE_SAMESITE=none`), the trusted-device / OAuth-nonce rule: a browser never stores a
+ * `strict` cookie set on a cross-site `fetch` answer. Shared by the set and clear paths so a clear
+ * always lands.
+ */
+export function getMfaChallengeCookieOptions() {
+  return {
+    httpOnly: true,
+    secure: env.COOKIE_SECURE,
+    sameSite: getCrossSiteAwareSameSite('strict'),
+    path: MFA_COOKIE_PATH,
+    maxAge: MFA_SESSION_TTL_SECONDS,
+  };
+}
+
+/** Writes the MFA challenge cookie carrying the ticket token the first factor minted (4-D1). */
+export function setMfaChallengeCookie({
+  reply,
+  token,
+}: {
+  reply: FastifyReply;
+  token: string;
+}): void {
+  reply.setCookie(MFA_CHALLENGE_COOKIE_NAME, token, getMfaChallengeCookieOptions());
+}
+
+/**
+ * Reads the MFA challenge cookie from the request; `undefined` when absent, empty or longer than a
+ * ticket token can be (the body field's bound, `MFA_SESSION_TOKEN_MAX_LENGTH`).
+ */
+export function readMfaChallengeCookie(request: FastifyRequest): string | undefined {
+  const token = request.cookies?.[MFA_CHALLENGE_COOKIE_NAME];
+  return typeof token === 'string' &&
+    token.length > 0 &&
+    token.length <= MFA_SESSION_TOKEN_MAX_LENGTH
+    ? token
+    : undefined;
+}
+
+/** Removes the MFA challenge cookie (its ticket was spent, or is no longer live). */
+export function clearMfaChallengeCookie(reply: FastifyReply): void {
+  reply.clearCookie(MFA_CHALLENGE_COOKIE_NAME, getMfaChallengeCookieOptions());
+}
+
 /** Name of the short-lived httpOnly cookie that binds an OAuth callback to the browser that started the authorize flow. */
 export const OAUTH_NONCE_COOKIE_NAME = 'oauth_nonce';
 
 /**
- * Builds cookie options for {@link OAUTH_NONCE_COOKIE_NAME}: httpOnly, `sameSite=lax` so the
- * cookie survives the top-level navigation back from the provider, scoped to the OAuth callback
- * path, and expiring with the Redis `state` TTL.
+ * Cookie attributes for {@link OAUTH_NONCE_COOKIE_NAME} — httpOnly, scoped to the OAuth callback
+ * path, expiring with the Redis `state` TTL — shared by the set and clear paths so they always
+ * match (a `clearCookie` only lands when `path` and `sameSite` are identical).
+ *
+ * @remarks
+ * `SameSite` is never `strict` — that would block the cookie on the provider's top-level redirect
+ * back to us — so `lax`; but `lax` is not enough when the SPA is cross-site: this cookie is SET on
+ * the response to a cross-site `fetch` (the SPA calls `GET /auth/oauth/:provider` via XHR), so it is
+ * `none` then ({@link getCrossSiteAwareSameSite}). A dropped nonce makes `consumeOAuthState` fail
+ * closed with 401 — availability, never a login-CSRF bypass.
  */
-/**
- * `SameSite` for the OAuth nonce cookie. Never `strict` — that would block the cookie on the
- * provider's top-level redirect back to us. But `lax` is not enough either when the SPA is
- * cross-site: this cookie is SET on the response to a cross-site `fetch` (the SPA calls
- * `GET /auth/oauth/:provider` via XHR), and per RFC 6265bis a browser IGNORES a non-`none`
- * cookie arriving in that context. It is never stored, so the callback reads no nonce and
- * `consumeOAuthState` fails closed with 401 — availability, never a login-CSRF bypass.
- */
-function getOauthNonceSameSite(): 'none' | 'lax' {
-  return env.COOKIE_SAMESITE === 'none' ? 'none' : 'lax';
-}
-
-/** Cookie attributes for the OAuth nonce cookie — shared by the set and clear paths so they always match (a `clearCookie` only lands when `path` and `sameSite` are identical). */
 export function getOauthNonceCookieOptions() {
   return {
     httpOnly: true,
     secure: env.COOKIE_SECURE,
-    sameSite: getOauthNonceSameSite(),
+    sameSite: getCrossSiteAwareSameSite('lax'),
     path: OAUTH_COOKIE_PATH,
     maxAge: OAUTH_STATE_TTL_SECONDS,
   };

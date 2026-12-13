@@ -412,6 +412,46 @@ describe('InstagramSendingRepairService (database)', () => {
     expect(laneTickets).toHaveLength(1);
   });
 
+  /** feat-launch-ui-api-gaps 7-D7, WC-4: a lane asleep on quiet hours, in the one idle rule. */
+  it('leaves a lane asleep on quiet hours until its 08:00, then wakes it with work (7-D7)', async () => {
+    await operatorQuery`
+      UPDATE app.instagram_send_lanes SET state = 'sleeping', wait_reason = 'quiet_hours',
+        next_run_at = now() + interval '6 hours'
+      WHERE channel_account_id = ${account.channel_account_id} AND lane = 'slow'`;
+    await insertInstagramOutgoingMessage({
+      run,
+      channelAccountId: account.channel_account_id,
+      message_type: 'opening_message',
+      message_number: null,
+      lane: 'slow',
+      channel: 'private_reply',
+      status: 'waiting',
+      reason: null,
+      not_before: new Date(Date.now() - MINUTE),
+    });
+
+    // Inside the window: the held lane keeps its sleep — never re-picked every minute of the night.
+    expect((await service.repairLostTurns(context())).done).toBe(0);
+    expect(await laneOf('slow')).toMatchObject({
+      state: 'sleeping',
+      turn_number: 0,
+      wait_reason: 'quiet_hours',
+    });
+    expect(laneTickets).toEqual([]);
+
+    // 08:00 has come: the repair gives it its turn.
+    await operatorQuery`
+      UPDATE app.instagram_send_lanes SET next_run_at = now() - interval '10 seconds'
+      WHERE channel_account_id = ${account.channel_account_id} AND lane = 'slow'`;
+    expect((await service.repairLostTurns(context())).done).toBe(1);
+    expect(await laneOf('slow')).toMatchObject({
+      state: 'ready',
+      turn_number: 1,
+      wait_reason: null,
+    });
+    expect(laneTickets).toEqual([expect.objectContaining({ lane: 'slow', turnNumber: 1 })]);
+  });
+
   /** fix-dm-engine-hardening SN10, SN13, WC-15 (`FAIR_SENDING_ENABLED` on in the harness). */
   it('wakes a held lane with work once the account test is free — never an idle one, a held test or an inactive organization (WC-15, SN13)', async () => {
     await operatorQuery`
