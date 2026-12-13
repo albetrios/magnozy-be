@@ -58,13 +58,21 @@ const EXEMPT_KEYS_BY_FILE: Record<string, ReadonlySet<string>> = {
   // snake_case `link_url`, never emitted as response keys; the options of the effective match mode
   // and window-state helpers (feat-automation-triggers), read to build `keyword_match` and
   // `window_state`.
+  // …and the suggestions serializer's input (feat-launch-ui-api-gaps D25), the trigger types live
+  // automations use — read to build `trigger_type` rows, never emitted.
   'src/domains/app/sub-domains/automation/automation.serializer.ts': new Set([
     'triggerType',
     'refCode',
     'keywordMatch',
     'activeStartsAt',
     'activeEndsAt',
+    'liveTriggerTypes',
   ]),
+  // The recipient report's serializer inputs (feat-launch-ui-api-gaps § 11.B, R12): the stored
+  // status mapped to the shown `status`, and the conversation's public id emitted as
+  // `conversation_id` — never response keys themselves.
+  'src/domains/app/sub-domains/broadcast/broadcast-recipient/broadcast-recipient.serializer.ts':
+    new Set(['storedStatus', 'conversationPublicId']),
 };
 
 /** A line-leading `<identifier>:` declares an object/schema property or a type field. */
