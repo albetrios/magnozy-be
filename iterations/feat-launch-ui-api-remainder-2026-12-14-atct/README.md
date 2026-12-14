@@ -9,7 +9,7 @@
 | Opened | 2026-12-14 |
 | Branch | feat/launch-ui-api-remainder |
 | Baseline | none |
-| Status | ready-for-approval |
+| Status | implementing |
 | Summary | — |
 | Drop placed | 2026-12-14 |
 | Drop source | /tmp/claude-0/s/075195943859/scratchpad/be-brief/BRIEF.md |
@@ -21,3 +21,5 @@
 ## History
 
 - 2026-12-14 · planning → ready-for-approval · — · Claude
+- 2026-12-14 · ready-for-approval → approved · — · Claude
+- 2026-12-14 · approved → implementing · — · Claude
