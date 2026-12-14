@@ -70,6 +70,56 @@ export interface AutomationPostLinkingAccount {
   postsSince: Date;
 }
 
+/**
+ * The list's columns of `app.automations`: every column but `steps` (up to 64 KB — the list reads
+ * only the summary paths of it, 5-D2).
+ */
+const AUTOMATION_LIST_COLUMNS = (() => {
+  const { steps: _steps, ...columns } = getTableColumns(automations);
+  return columns;
+})();
+
+/** Whether the hello ("Say hello first") is on — its `on` flag, absent read as off. */
+const HELLO_ON = sql`coalesce((${automations.steps} -> 'hello' ->> 'on')::boolean, false)`;
+
+/** The hello's first version (`null` when none). */
+const HELLO_FIRST_VERSION = sql`(${automations.steps} -> 'hello' -> 'versions' -> 0)`;
+
+/** The first message of `steps.messages` (`null` when none). */
+const FIRST_MESSAGE = sql`(${automations.steps} -> 'messages' -> 0)`;
+
+/** The first message's body: its first version when it has versions, else the message's own fields. */
+const FIRST_MESSAGE_BODY = sql`coalesce(${FIRST_MESSAGE} -> 'versions' -> 0, ${FIRST_MESSAGE})`;
+
+/**
+ * The summary of a list row (feat-launch-ui-api-remainder 5-D1, 5-D2, D15) as computed columns of
+ * the list's one query — no per-row read, the steps object never shipped (K6):
+ * - `summary_first_message` — the hello's first version text when the hello is on, else the first
+ *   message's text (its first version's when it has versions) for a `text` or `quick_replies`
+ *   message; `null` for another kind, no message or an empty text.
+ * - `summary_first_button_title` — that message's first button: the hello's first button, a text
+ *   message's first link button, a cards message's first card button or a quick-replies message's
+ *   first reply; `null` when none or empty.
+ * - `summary_message_count` — the messages in `steps.messages`, plus one when the hello is on.
+ */
+const AUTOMATION_LIST_SUMMARY_COLUMNS = {
+  summary_first_message: sql<string | null>`nullif(CASE
+      WHEN ${HELLO_ON} THEN ${HELLO_FIRST_VERSION} ->> 'text'
+      WHEN ${FIRST_MESSAGE} ->> 'kind' IN ('text', 'quick_replies') THEN ${FIRST_MESSAGE_BODY} ->> 'text'
+    END, '')`,
+  summary_first_button_title: sql<string | null>`nullif(CASE
+      WHEN ${HELLO_ON} THEN ${HELLO_FIRST_VERSION} -> 'buttons' -> 0 ->> 'title'
+      WHEN ${FIRST_MESSAGE} ->> 'kind' = 'text' THEN ${FIRST_MESSAGE_BODY} -> 'buttons' -> 0 ->> 'title'
+      WHEN ${FIRST_MESSAGE} ->> 'kind' = 'cards' THEN ${FIRST_MESSAGE_BODY} -> 'cards' -> 0 ->> 'button_title'
+      WHEN ${FIRST_MESSAGE} ->> 'kind' = 'quick_replies' THEN ${FIRST_MESSAGE_BODY} -> 'replies' ->> 0
+    END, '')`,
+  summary_message_count: sql<number>`(CASE
+      WHEN jsonb_typeof(${automations.steps} -> 'messages') = 'array'
+        THEN jsonb_array_length(${automations.steps} -> 'messages')
+      ELSE 0
+    END + CASE WHEN ${HELLO_ON} THEN 1 ELSE 0 END)::int`,
+};
+
 /** `updated_at` for every change of an automation — never before the row's `created_at`. */
 const automationUpdatedAtTimestamp = databaseUpdatedAtTimestamp(automations.created_at);
 
@@ -91,11 +141,23 @@ export type AutomationWithAccountRow = AutomationRow & {
 };
 
 /**
- * An automation list row: the automation, its account's public id, the cursor timestamp
- * (`created_at`) and the `last_triggered_at` sort value as microsecond text (`null` when never
- * triggered).
+ * The list row's summary columns (feat-launch-ui-api-remainder 5-D1, 5-D2, D15), computed in the
+ * list's one query from `steps`: the first message's text and first button title (`null` when none
+ * or empty) and the message count.
  */
-export type AutomationListRow = AutomationWithAccountRow &
+export interface AutomationListSummaryColumns {
+  summary_first_message: string | null;
+  summary_first_button_title: string | null;
+  summary_message_count: number;
+}
+
+/**
+ * An automation list row: the automation without its `steps` object (5-D2 — only the summary
+ * columns read from it), its account's public id, the cursor timestamp (`created_at`) and the
+ * `last_triggered_at` sort value as microsecond text (`null` when never triggered).
+ */
+export type AutomationListRow = Omit<AutomationWithAccountRow, 'steps'> &
+  AutomationListSummaryColumns &
   CursorTimestampRow & {
     cursor_last_triggered_at: string | null;
   };
@@ -280,7 +342,8 @@ export class AutomationRepository {
   /**
    * One page of one account's live automations (route 27, AU10): the status and kind filters, `q`
    * over the name (trigram index), the keyset sort — `created_at`, `name`, `last_triggered_at`
-   * nulls last both ways.
+   * nulls last both ways — each row with its summary columns and without its `steps`
+   * (feat-launch-ui-api-remainder 5-D2: one query per page, K6).
    */
   async list({
     organizationId,
@@ -339,7 +402,8 @@ export class AutomationRepository {
       });
     const rows = (await this.db()
       .select({
-        ...getTableColumns(automations),
+        ...AUTOMATION_LIST_COLUMNS,
+        ...AUTOMATION_LIST_SUMMARY_COLUMNS,
         channel_account_public_id: channel_accounts.public_id,
         cursor_created_at: cursorTimestampSelection(automations.created_at),
         cursor_last_triggered_at: cursorTimestampSelection(automations.last_triggered_at) as SQL<

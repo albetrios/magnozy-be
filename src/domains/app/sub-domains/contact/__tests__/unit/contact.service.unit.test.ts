@@ -150,6 +150,8 @@ const emptyListQuery: ContactListQuery = {
   isWindowOpen: undefined,
   followersMin: undefined,
   followersMax: undefined,
+  username: undefined,
+  inAnyAutomation: undefined,
   conditionsText: undefined,
 };
 

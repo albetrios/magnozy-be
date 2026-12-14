@@ -158,7 +158,7 @@ describe('automation serializer and counts (feat-instagram-dm-sending § 4.A.6, 
   it('shapes the list row with its runs and % tapped (AU10)', () => {
     expect(
       serializeAutomationListRow({
-        automation: row({ status: 'draft' }),
+        automation: listRow({ status: 'draft' }),
         channel_account_public_id: 'cha_x',
         counts: { runs_started: 10, taps: 4, typed_answers: 1, tapped_percent: 50, by_version: {} },
       }),
@@ -168,6 +168,56 @@ describe('automation serializer and counts (feat-instagram-dm-sending § 4.A.6, 
       tapped_percent: 50,
       updated_at: CREATED_AT.toISOString(),
     });
+  });
+});
+
+/** A list row as route 27's query reads it: no `steps`, the three summary columns (5-D2). */
+function listRow(
+  overrides: Parameters<typeof row>[0] & {
+    summary_first_message?: string | null;
+    summary_first_button_title?: string | null;
+    summary_message_count?: number;
+  } = {},
+) {
+  const {
+    summary_first_message = null,
+    summary_first_button_title = null,
+    summary_message_count = 0,
+    ...rowOverrides
+  } = overrides;
+  const { steps: _steps, ...columns } = row(rowOverrides);
+  return { ...columns, summary_first_message, summary_first_button_title, summary_message_count };
+}
+
+describe('the list row summary (feat-launch-ui-api-remainder 5-D1, D15)', () => {
+  it('carries the keywords as saved and the summary columns the query computed', () => {
+    expect(
+      serializeAutomationListRow({
+        automation: listRow({
+          keywords: ['price', 'link'],
+          summary_first_message: 'Hi! Want the link?',
+          summary_first_button_title: 'Send it',
+          summary_message_count: 3,
+        }),
+        channel_account_public_id: 'cha_x',
+        counts: undefined,
+      }).summary,
+    ).toEqual({
+      keywords: ['price', 'link'],
+      first_message: 'Hi! Want the link?',
+      first_button_title: 'Send it',
+      message_count: 3,
+    });
+  });
+
+  it('answers an empty draft as no keywords, no message, no button and 0', () => {
+    expect(
+      serializeAutomationListRow({
+        automation: listRow({ keywords: [] }),
+        channel_account_public_id: 'cha_x',
+        counts: undefined,
+      }).summary,
+    ).toEqual({ keywords: [], first_message: null, first_button_title: null, message_count: 0 });
   });
 });
 
@@ -193,7 +243,7 @@ describe('the list row counts and the suggestions (feat-launch-ui-api-gaps § 12
     };
     expect(
       serializeAutomationListRow({
-        automation: row(),
+        automation: listRow(),
         channel_account_public_id: 'cha_x',
         counts,
         totals: { followersGained: 4, messagesSent: 31 },
@@ -201,7 +251,7 @@ describe('the list row counts and the suggestions (feat-launch-ui-api-gaps § 12
     ).toMatchObject({ runs_started: 10, followers_count: 4, messages_count: 31 });
     expect(
       serializeAutomationListRow({
-        automation: row(),
+        automation: listRow(),
         channel_account_public_id: 'cha_x',
         counts: undefined,
       }),

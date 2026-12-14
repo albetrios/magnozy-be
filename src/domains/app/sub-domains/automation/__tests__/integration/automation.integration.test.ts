@@ -424,6 +424,105 @@ describe('Automation routes 27–35 (shared automations, § 4.A)', () => {
     });
   });
 
+  describe('route 27 — the list summary (feat-launch-ui-api-remainder 5-D1, 5-D2, D15, A-6)', () => {
+    it('summarises the hello on or off, versions, cards, quick replies and an empty draft', async () => {
+      const own = (name: string, columns: Record<string, unknown>) =>
+        insertAutomation({
+          organizationId: team.organization.id,
+          channelAccountId: account.channel_account_id,
+          name,
+          ...columns,
+        });
+      await own('A hello on', {
+        trigger_type: 'comment',
+        keywords: ['price', 'link'],
+        steps: completeAutomationSteps(),
+      });
+      await own('B hello off, versions', {
+        trigger_type: 'dm_keyword',
+        keywords: ['menu'],
+        steps: {
+          hello: { on: false, versions: [{ text: 'Not shown', buttons: [] }] },
+          messages: [
+            {
+              kind: 'text',
+              wait_minutes: 0,
+              versions: [
+                { text: 'First version', buttons: [{ title: 'Go', url: 'https://example.com' }] },
+                { text: 'Second version' },
+              ],
+            },
+            { kind: 'image', wait_minutes: 5 },
+          ],
+        },
+      });
+      await own('C cards', {
+        trigger_type: 'comment',
+        steps: {
+          messages: [
+            { kind: 'cards', wait_minutes: 0, cards: [{ title: 'Shoe', button_title: 'Buy' }] },
+          ],
+        },
+      });
+      await own('D quick replies', {
+        trigger_type: 'comment',
+        steps: {
+          messages: [
+            { kind: 'quick_replies', wait_minutes: 0, text: 'Pick one', replies: ['Yes', 'No'] },
+          ],
+        },
+      });
+      await own('E empty draft', { trigger_type: 'story_reply', steps: {} });
+      await own('F empty text', {
+        trigger_type: 'comment',
+        steps: { messages: [{ kind: 'text', wait_minutes: 0, text: '' }] },
+      });
+
+      const response = await list(`channel_account_id=${account.public_id}&sort=name&order=asc`);
+
+      expect(response.statusCode).toBe(200);
+      const rows = dataOf<Array<Record<string, unknown>>>(response);
+      expect(rows.map((row) => [row.name, row.summary])).toEqual([
+        [
+          'A hello on',
+          {
+            keywords: ['price', 'link'],
+            first_message: 'Thanks for your comment!',
+            first_button_title: 'Send it',
+            message_count: 2,
+          },
+        ],
+        [
+          'B hello off, versions',
+          {
+            keywords: ['menu'],
+            first_message: 'First version',
+            first_button_title: 'Go',
+            message_count: 2,
+          },
+        ],
+        [
+          'C cards',
+          { keywords: [], first_message: null, first_button_title: 'Buy', message_count: 1 },
+        ],
+        [
+          'D quick replies',
+          { keywords: [], first_message: 'Pick one', first_button_title: 'Yes', message_count: 1 },
+        ],
+        [
+          'E empty draft',
+          { keywords: [], first_message: null, first_button_title: null, message_count: 0 },
+        ],
+        [
+          'F empty text',
+          { keywords: [], first_message: null, first_button_title: null, message_count: 1 },
+        ],
+      ]);
+      // The list row never carries the steps object (5-D2).
+      expect(rows.every((row) => !('steps' in row))).toBe(true);
+    });
+  });
+
   describe('GET /app/automations/suggestions — the ways to start an account does not use (feat-launch-ui-api-gaps D25, 12-D5, A-17)', () => {
     function suggestions(query: string, token = team.ownerToken) {
       return injectAuthenticated(app, {

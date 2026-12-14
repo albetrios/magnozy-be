@@ -359,6 +359,12 @@ export const appRouteResponses: Record<string, ResponseDefinition> = {
     ]),
     example: null,
   },
+  // feat-launch-ui-api-remainder D16, 6-D1: the onboarding checklist's four booleans.
+  'GET /api/v1/app/onboarding/checklist': {
+    statusCode: 200,
+    schema: wrapSuccess(schemas.onboardingChecklistSchema, schemas.onboardingChecklistExample),
+    example: null,
+  },
   'POST /api/v1/app/automations': {
     statusCode: 200,
     schema: wrapSuccess(schemas.automationSchema, schemas.automationExample),

@@ -234,6 +234,25 @@ describe('validateListContactsQuery (route 18)', () => {
     expect(query.isWindowOpen).toBeUndefined();
   });
 
+  it('reads username without spaces and a leading @, and in_any_automation as a boolean (feat-launch-ui-api-remainder 4-D1, 4-D2)', () => {
+    expect(listQuery({ username: ' @Ana ', in_any_automation: 'true' })).toMatchObject({
+      username: 'Ana',
+      inAnyAutomation: true,
+    });
+    expect(listQuery({ in_any_automation: 'false' })).toMatchObject({ inAnyAutomation: false });
+    expect(listQuery()).toMatchObject({ username: undefined, inAnyAutomation: undefined });
+    expect(listQuery({ username: 'a'.repeat(30) }).username).toBe('a'.repeat(30));
+  });
+
+  it.each([
+    [{ username: '' }, 'username'],
+    [{ username: '@' }, 'username'],
+    [{ username: 'a'.repeat(31) }, 'username'],
+    [{ in_any_automation: 'yes' }, 'in_any_automation'],
+  ])('refuses %j at its parameter (feat-launch-ui-api-remainder 4.9)', (query, field) => {
+    expect(refusedFields(query)).toContain(field);
+  });
+
   it('refuses the unknown parameters search and instagram_account_id (strict)', () => {
     expect(() => listQuery({ search: 'jordan' })).toThrow(ValidationError);
     expect(() => listQuery({ instagram_account_id: ACCOUNT_ID })).toThrow(ValidationError);
@@ -398,11 +417,27 @@ describe('validateContactBulkActionBody (route 21)', () => {
     });
   });
 
+  it('takes username and in_any_automation in a bulk filter, and a stored copy reads back the same (feat-launch-ui-api-remainder 4.10)', () => {
+    const filter = validateContactBulkActionBody({
+      channel_account_id: ACCOUNT_ID,
+      action: 'add_tag',
+      tag: 'vip',
+      filter: { username: '@ana', in_any_automation: 'false' },
+    }).filter;
+    expect(filter).toEqual({ username: 'ana', in_any_automation: 'false' });
+    expect(readStoredContactFilter(JSON.parse(JSON.stringify(filter)))).toMatchObject({
+      username: 'ana',
+      inAnyAutomation: false,
+    });
+  });
+
   it.each<[Record<string, unknown>, string]>([
     [{ tags_match: 'any' }, 'tags_match without tags'],
     [{ followers_min: 11, followers_max: 10 }, 'a minimum above the maximum'],
     [{ followers_min: null }, 'a null bound'],
     [{ followers_max: -1 }, 'a negative bound'],
+    [{ username: 'a'.repeat(31) }, 'a username past 30 characters'],
+    [{ in_any_automation: true }, 'in_any_automation as a JSON boolean, not its text'],
   ])('refuses a filter of %j — %s (feat-audience CT5, CT6)', (filter) => {
     expect(
       refusedFieldsOf(() =>

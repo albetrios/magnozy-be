@@ -181,6 +181,24 @@ export interface AutomationHealthSummaryOutput {
   since: string | null;
 }
 
+/**
+ * A list row's summary (feat-launch-ui-api-remainder 5-D1, D15): what the row shows without opening
+ * the automation.
+ */
+export interface AutomationListSummaryOutput {
+  /** The automation's keywords as saved; `[]` for a way to start without keywords. */
+  keywords: string[];
+  /**
+   * The hello's first version text when the hello is on, else the first message's text (a `text` or
+   * `quick_replies` message, its first version's when it has versions); `null` when none.
+   */
+  first_message: string | null;
+  /** That message's first button (link button, card button or quick reply); `null` when none. */
+  first_button_title: string | null;
+  /** The messages in its list, plus one when the hello is on; `0` for a draft without any. */
+  message_count: number;
+}
+
 /** The Automation list row of route 27 (routes-final § 4.A.6). */
 export interface AutomationListRowOutput {
   id: string;
@@ -201,6 +219,8 @@ export interface AutomationListRowOutput {
   followers_count: number;
   /** The DMs it sent, all time — filled from the last 365 days before the release (12-D3, 12-Q1). */
   messages_count: number;
+  /** Keywords, first message, first button title and message count (feat-launch-ui-api-remainder 5-D1). */
+  summary: AutomationListSummaryOutput;
   last_triggered_at: string | null;
   updated_at: string;
   created_at: string;

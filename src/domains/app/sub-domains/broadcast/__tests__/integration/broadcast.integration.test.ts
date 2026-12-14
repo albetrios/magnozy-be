@@ -380,6 +380,39 @@ describe('Broadcast routes (list, draft, open, edit, delete, send, cancel)', () 
       expect(errorOf(late).reason).toBe('broadcast_not_draft');
     });
 
+    it('drafts, edits and sends with an any-automation and a username condition (feat-launch-ui-api-remainder 3-D1, 3-D2, A-5)', async () => {
+      const anyAutomation = { op: 'and', items: [{ field: 'automation', state: 'ran' }] };
+      const broadcast = await createBroadcast({
+        messages: [TEXT_MESSAGE],
+        conditions: anyAutomation,
+      });
+      expect(broadcast.conditions).toEqual(anyAutomation);
+      const edited = await patch(broadcast.id, {
+        conditions: {
+          op: 'or',
+          items: [
+            { field: 'automation', state: 'never' },
+            { field: 'username', match: 'is', value: ' @Ana ' },
+          ],
+        },
+      });
+      expect(edited.statusCode, edited.body).toBe(200);
+      expect(dataOf<BroadcastAnswer>(edited).conditions).toEqual({
+        op: 'or',
+        items: [
+          { field: 'automation', state: 'never' },
+          { field: 'username', match: 'is', value: 'Ana' },
+        ],
+      });
+      const sent = await send(broadcast.id);
+      expect(sent.statusCode, sent.body).toBe(200);
+      expect(dataOf<BroadcastAnswer>(sent).status).toBe('sending');
+      const badMatch = await patch(broadcast.id, {
+        conditions: { op: 'and', items: [{ field: 'username', match: 'starts', value: 'a' }] },
+      });
+      expect(badMatch.statusCode).toBe(400);
+    });
+
     it('carries skip_in_automation — true by default, an explicit false, changed only while a draft, on every read (feat-audience BC1, AU-D12)', async () => {
       expect((await createBroadcast()).skip_in_automation).toBe(true);
       expect((await createBroadcast({ skip_in_automation: false })).skip_in_automation).toBe(false);

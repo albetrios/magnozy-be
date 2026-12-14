@@ -27,6 +27,8 @@ import {
   SEGMENT_PROPERTY_WITHIN_LAST_DAYS_MAX,
   SEGMENT_TAG_MATCHES,
   SEGMENT_TAG_VALUES_MAX_COUNT,
+  SEGMENT_USERNAME_MATCHES,
+  SEGMENT_USERNAME_MAX_LENGTH,
 } from './broadcast-segment-condition.constants.js';
 
 /** A well-formed `aut_…` id — checked to be the account's in the condition service (BC12). */
@@ -51,13 +53,15 @@ const tagsConditionSchema = z
 
 /**
  * `automation`: what she did with one of the account's automations — over its runs of the last 90
- * days for the six states, over every stored run for `ran` (BC12, feat-audience R1);
- * `message_number` goes with `got_message` only, and is required there.
+ * days for the six states, over every stored run for `ran` (BC12, feat-audience R1); without
+ * `automation_id`, the same over the runs of any automation of the account
+ * (feat-launch-ui-api-remainder 3-D1, D13); `message_number` goes with `got_message` only, and is
+ * required there.
  */
 const automationConditionSchema = z
   .object({
     field: z.literal('automation'),
-    automation_id: automationIdSchema,
+    automation_id: automationIdSchema.optional(),
     state: z.enum(SEGMENT_AUTOMATION_STATES),
     message_number: z.number().int().min(1).max(SEGMENT_MESSAGE_NUMBER_MAX).optional(),
   })
@@ -87,6 +91,24 @@ const cameInConditionSchema = z
     },
     { path: ['value'], message: 'errors:validation.segmentCameInValue' },
   );
+
+/**
+ * `username`: her Instagram handle contains (`contains`) or is (`is`) `value`, in any case
+ * (feat-launch-ui-api-remainder 3-D2, D14). `value` is trimmed and a leading `@` dropped, then
+ * 1–30 characters (Instagram's handle limit); a contact without a username never matches.
+ */
+const usernameConditionSchema = z
+  .object({
+    field: z.literal('username'),
+    match: z.enum(SEGMENT_USERNAME_MATCHES),
+    value: z
+      .string()
+      .trim()
+      .overwrite((handle) => handle.replace(/^@/, ''))
+      .min(1)
+      .max(SEGMENT_USERNAME_MAX_LENGTH),
+  })
+  .strict();
 
 /**
  * `commented`: she commented on one post (an Instagram media id) or any, within `days` (all time
@@ -294,6 +316,7 @@ export const segmentConditionSchema = z.discriminatedUnion('field', [
   flagConditionSchema('followed_by_account'),
   propertyConditionSchema,
   clickedLinkConditionSchema,
+  usernameConditionSchema,
 ]);
 
 /** A second-level group: conditions only — a group inside it would be a third level (BC12). */

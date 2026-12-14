@@ -1763,6 +1763,16 @@ export const automationListRowSchema = {
     // feat-launch-ui-api-gaps D11, 12-D4: all-time followers gained and DMs sent — list rows only.
     followers_count: { type: 'integer', minimum: 0 },
     messages_count: { type: 'integer', minimum: 0 },
+    // feat-launch-ui-api-remainder 5-D1, D15: keywords, first message, first button and message count.
+    summary: {
+      type: 'object',
+      properties: {
+        keywords: { type: 'array', items: { type: 'string' } },
+        first_message: { type: 'string', nullable: true },
+        first_button_title: { type: 'string', nullable: true },
+        message_count: { type: 'integer', minimum: 0 },
+      },
+    },
     last_triggered_at: { type: 'string', format: 'date-time', nullable: true },
     updated_at: { type: 'string', format: 'date-time' },
     created_at: { type: 'string', format: 'date-time' },
@@ -1785,6 +1795,12 @@ export const automationListRowExample = {
   tapped_percent: 51,
   followers_count: 84,
   messages_count: 2470,
+  summary: {
+    keywords: ['guide'],
+    first_message: 'Thanks for your comment! Want the guide?',
+    first_button_title: 'Send it',
+    message_count: 2,
+  },
   last_triggered_at: '2026-11-21T09:00:00.000Z',
   updated_at: '2026-11-21T08:30:00.000Z',
   created_at: '2026-11-21T08:00:00.000Z',
@@ -1805,6 +1821,27 @@ export const automationSuggestionSchema = {
 export const automationSuggestionExample = {
   trigger_type: 'story_reply',
   reason: 'unused',
+};
+
+/**
+ * `GET /app/onboarding/checklist` — whether the organization has done each first step
+ * (feat-launch-ui-api-remainder D16, 6-D1).
+ */
+export const onboardingChecklistSchema = {
+  type: 'object',
+  properties: {
+    account_connected: { type: 'boolean' },
+    first_automation_live: { type: 'boolean' },
+    first_inbox_reply: { type: 'boolean' },
+    first_broadcast_sent: { type: 'boolean' },
+  },
+};
+
+export const onboardingChecklistExample = {
+  account_connected: true,
+  first_automation_live: true,
+  first_inbox_reply: false,
+  first_broadcast_sent: false,
 };
 
 /** `meta.totals` of route 27 — the account's live count and all-time runs (AU10). */
