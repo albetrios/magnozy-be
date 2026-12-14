@@ -594,6 +594,18 @@ export const appRouteResponses: Record<string, ResponseDefinition> = {
     example: null,
   },
 
+  // ── AI writer (feat-launch-ui-api-remainder routes-final § 8, R11) ──
+  'POST /api/v1/app/ai/suggestions': {
+    statusCode: 200,
+    schema: wrapSuccess(schemas.aiSuggestionsSchema, schemas.aiSuggestionsExample),
+    example: null,
+  },
+  'POST /api/v1/app/ai/broadcast-message': {
+    statusCode: 200,
+    schema: wrapSuccess(schemas.aiBroadcastMessageSchema, schemas.aiBroadcastMessageExample),
+    example: null,
+  },
+
   // ── Contact properties (feat-audience routes-final § 1.B, RC-1 … RC-5) ──
   'GET /api/v1/app/contact-properties': {
     statusCode: 200,

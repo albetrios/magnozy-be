@@ -224,6 +224,8 @@
   "DELETE /api/v1/app/segments/:segment_id": "team",
   "GET /api/v1/app/saved-replies": "team",
   "POST /api/v1/app/saved-replies": "team",
+  "POST /api/v1/app/ai/suggestions": "team",
+  "POST /api/v1/app/ai/broadcast-message": "team",
   "GET /api/v1/app/saved-replies/:saved_reply_id": "team",
   "PATCH /api/v1/app/saved-replies/:saved_reply_id": "team",
   "DELETE /api/v1/app/saved-replies/:saved_reply_id": "team",

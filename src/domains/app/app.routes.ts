@@ -24,6 +24,7 @@ import { instagramConversationRoutes } from './sub-domains/instagram-conversatio
 import { instagramConversationMessageRoutes } from './sub-domains/instagram-conversation/instagram-conversation-message/instagram-conversation-message.routes.js';
 import { instagramConversationNoteRoutes } from './sub-domains/instagram-conversation/instagram-conversation-note/instagram-conversation-note.routes.js';
 import { savedReplyRoutes } from './sub-domains/saved-reply/saved-reply.routes.js';
+import { aiWriterRoutes } from './sub-domains/ai-writer/ai-writer.routes.js';
 import { trackedLinkRoutes } from './sub-domains/tracked-link/tracked-link.routes.js';
 import { automationBackfillRoutes } from './sub-domains/automation/automation-backfill/automation-backfill.routes.js';
 import { instagramSendingRoutes } from './sub-domains/instagram-sending/instagram-sending.routes.js';
@@ -98,6 +99,7 @@ export const appRoutesPlugin: FastifyPluginAsync = async (app) => {
   );
   await app.register(instagramConversationNoteRoutes(appDomain.instagramConversationNoteService));
   await app.register(savedReplyRoutes(appDomain.savedReplyService));
+  await app.register(aiWriterRoutes(appDomain.aiWriterService));
   await app.register(automationBackfillRoutes(appDomain.automationBackfillService));
   await app.register(
     instagramWebhookRoutes({

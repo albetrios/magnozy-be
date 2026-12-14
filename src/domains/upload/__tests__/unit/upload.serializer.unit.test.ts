@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { serializeUploadCreate } from '@/domains/upload/upload.serializer.js';
+import { serializeUploadCreate, serializeUploadRead } from '@/domains/upload/upload.serializer.js';
 
 describe('serializeUploadCreate', () => {
   it('maps presign response fields', () => {
@@ -42,5 +42,26 @@ describe('serializeUploadCreate', () => {
     expect(
       serializeUploadCreate({ ...base, upload_method: 'POST', fields: { key: 'k' } }),
     ).toMatchObject({ upload_method: 'POST', fields: { key: 'k' } });
+  });
+});
+
+describe('serializeUploadRead', () => {
+  it('adds download_url to the detail, keeping every detail field', () => {
+    const detail = {
+      id: 'upl_k7x9m2pqr4w8n1v3a1b2c',
+      file_name: 'draft-picture.png',
+      mime_type: 'image/png',
+      file_size: 2048,
+      status: 'UPLOADED',
+      storage_provider: 's3',
+      organization_id: 'org_k7x9m2pqr4w8n1v3a1b2c',
+      created_at: '2026-12-14T00:00:00.000Z',
+      updated_at: '2026-12-14T00:00:00.000Z',
+    };
+
+    expect(serializeUploadRead({ detail, download_url: 'https://storage.example/signed' })).toEqual(
+      { ...detail, download_url: 'https://storage.example/signed' },
+    );
+    expect(serializeUploadRead({ detail, download_url: null }).download_url).toBeNull();
   });
 });

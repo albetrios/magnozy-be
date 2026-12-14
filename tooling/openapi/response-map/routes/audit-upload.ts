@@ -20,7 +20,7 @@ export const auditUploadRouteResponses: Record<string, ResponseDefinition> = {
   'DELETE /api/v1/uploads/{upload_id}': { statusCode: 204, schema: null, example: null },
   'GET /api/v1/uploads/{upload_id}': {
     statusCode: 200,
-    schema: wrapSuccess(schemas.uploadObjectSchema, schemas.uploadObjectExample),
+    schema: wrapSuccess(schemas.uploadReadObjectSchema, schemas.uploadReadObjectExample),
     example: null,
   },
   'POST /api/v1/uploads/{upload_id}/confirm': {

@@ -156,6 +156,8 @@
   "POST /api/v1/app/segments": 200,
   "POST /api/v1/app/segments/audience-count": 200,
   "POST /api/v1/app/saved-replies": 200,
+  "POST /api/v1/app/ai/suggestions": 200,
+  "POST /api/v1/app/ai/broadcast-message": 200,
   "POST /api/v1/app/contact-properties": 200,
   "POST /api/v1/app/contact-exports": 200,
   "POST /api/v1/app/social/channel-accounts/:channel_account_id/pause": 200,

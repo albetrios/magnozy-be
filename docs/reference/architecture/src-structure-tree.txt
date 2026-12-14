@@ -56,6 +56,24 @@ src/
     │   ├── seed/
     │   │   └── index.ts
     │   ├── sub-domains/
+    │   │   ├── ai-writer/
+    │   │   │   ├── __tests__/
+    │   │   │   │   ├── integration/
+    │   │   │   │   │   └── ai-writer.integration.test.ts
+    │   │   │   │   └── unit/
+    │   │   │   │   │   ├── ai-writer.controller.unit.test.ts
+    │   │   │   │   │   ├── ai-writer.service.unit.test.ts
+    │   │   │   │   │   └── local-ai-writer.unit.test.ts
+    │   │   │   ├── ai-writer.constants.ts
+    │   │   │   ├── ai-writer.controller.ts
+    │   │   │   ├── ai-writer.dto.ts
+    │   │   │   ├── ai-writer.overview.md
+    │   │   │   ├── ai-writer.port.ts
+    │   │   │   ├── ai-writer.routes.ts
+    │   │   │   ├── ai-writer.service.ts
+    │   │   │   ├── ai-writer.types.ts
+    │   │   │   ├── ai-writer.validator.ts
+    │   │   │   └── local-ai-writer.ts
     │   │   ├── automation/
     │   │   │   ├── __tests__/
     │   │   │   │   ├── factories/

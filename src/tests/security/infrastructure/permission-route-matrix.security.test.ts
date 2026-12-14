@@ -175,6 +175,9 @@ const APP_WRITE_PAYLOADS: Readonly<Record<string, Record<string, unknown>>> = {
   // The saved-reply writes (feat-instagram-inbox R10, routes 171, 173).
   'POST /saved-replies': { title: 'Matrix saved reply', text: 'Thanks {first_name}!' },
   'PATCH /saved-replies/:saved_reply_id': { title: 'Matrix saved reply renamed' },
+  // The AI writer (feat-launch-ui-api-remainder R11, routes-final § 8): valid bodies.
+  'POST /ai/suggestions': { target: 'keywords', trigger_type: 'comment' },
+  'POST /ai/broadcast-message': { channel_account_id: publicIdPlaceholderFor('channelAccount') },
   // The tag create (feat-launch-ui-api-gaps 9-R1): a valid name and colour on one account.
   'POST /contact-tags': {
     channel_account_id: publicIdPlaceholderFor('channelAccount'),

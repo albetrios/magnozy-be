@@ -1,5 +1,5 @@
 import type { UploadRow } from './upload.repository.js';
-import type { UploadCreateOutput, UploadDetailOutput } from './upload.types.js';
+import type { UploadCreateOutput, UploadDetailOutput, UploadReadOutput } from './upload.types.js';
 
 /**
  * Shapes the `POST /api/v1/uploads` response from the presigned URL flow,
@@ -53,4 +53,18 @@ export function serializeUploadDetail({
     created_at: row.created_at.toISOString(),
     updated_at: row.updated_at.toISOString(),
   };
+}
+
+/**
+ * Shapes the `GET /api/v1/uploads/{upload_id}` body: the {@link serializeUploadDetail} fields plus
+ * `download_url` (a short-lived signed read, or `null` — the service decides when one is issued).
+ */
+export function serializeUploadRead({
+  detail,
+  download_url,
+}: {
+  detail: UploadDetailOutput;
+  download_url: string | null;
+}): UploadReadOutput {
+  return { ...detail, download_url };
 }

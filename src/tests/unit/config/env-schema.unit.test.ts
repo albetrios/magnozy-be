@@ -335,6 +335,36 @@ describe('env-schema', () => {
   // Dropping reserved-domain recipients (example.com, *.test, …) before Resend is a local-work
   // convenience — production hands every recipient to Resend. Stated as an allowlist so a target
   // added to the enum later is refused by default.
+  // Category-A feature flag (D51): `off` is the static production-safe default, and production may
+  // turn on `local` — the deterministic template writer calls no external service.
+  describe('AI_WRITER_PROVIDER', () => {
+    it('defaults to off so the AI writer routes stay hidden', () => {
+      const parsed = envSchema.parse({ ...commonRequiredBase, NODE_ENV: 'local' });
+      expect(parsed.AI_WRITER_PROVIDER).toBe('off');
+    });
+
+    it('accepts local on every target, production included', () => {
+      for (const base of [
+        { ...commonRequiredBase, NODE_ENV: 'local' },
+        { ...commonRequiredBase, NODE_ENV: 'development' },
+        productionRequiredBase,
+      ]) {
+        const result = envSchema.safeParse({ ...base, AI_WRITER_PROVIDER: 'local' });
+        expect(result.success, `${base.NODE_ENV} should accept local`).toBe(true);
+      }
+    });
+
+    it('rejects an unknown provider', () => {
+      const result = envSchema.safeParse({
+        ...commonRequiredBase,
+        NODE_ENV: 'local',
+        AI_WRITER_PROVIDER: 'openai',
+      });
+      expect(result.success).toBe(false);
+      expect(JSON.stringify(result.error?.issues)).toContain('AI_WRITER_PROVIDER');
+    });
+  });
+
   describe('MAIL_RESERVED_DOMAIN_SKIP_ENABLED', () => {
     it('defaults to false so every recipient goes to Resend', () => {
       const parsed = envSchema.parse({ ...commonRequiredBase, NODE_ENV: 'local' });

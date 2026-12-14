@@ -139,6 +139,7 @@ import { InstagramConversationRepository } from './sub-domains/instagram-convers
 import { InstagramConversationService } from './sub-domains/instagram-conversation/instagram-conversation.service.js';
 import { SavedReplyRepository } from './sub-domains/saved-reply/saved-reply.repository.js';
 import { SavedReplyService } from './sub-domains/saved-reply/saved-reply.service.js';
+import { AiWriterService } from './sub-domains/ai-writer/ai-writer.service.js';
 import { TrackedLinkRepository } from './sub-domains/tracked-link/tracked-link.repository.js';
 import { TrackedLinkService } from './sub-domains/tracked-link/tracked-link.service.js';
 import type { TrackedLinkBroadcastTapPort } from './sub-domains/tracked-link/tracked-link.types.js';
@@ -305,6 +306,8 @@ export type AppContainer = {
   instagramCommentService: InstagramCommentService;
   /** The organization's saved replies (feat-instagram-inbox § 3, ROUTE row R10): routes 170–174. */
   savedReplyService: SavedReplyService;
+  /** The AI writer (feat-launch-ui-api-remainder § 8, R11): its two suggestion routes. */
+  aiWriterService: AiWriterService;
   /**
    * The tracked links (feat-notifications-links-tags-and-inbox § 1, R2–R3): the public redirect and the
    * compose step's link upsert.
@@ -1985,11 +1988,7 @@ export function createAppContainer({
     instagramWebhookService,
     channelSendingPorts,
     instagramSendingService,
-    ...createBroadcastServices({
-      organizationService,
-      channelAccountService,
-      messageFilePort,
-    }),
+    ...createBroadcastServices({ organizationService, channelAccountService, messageFilePort }),
     broadcastRecipientService,
     instagramOutgoingMessageService,
     ...sendAccess,
@@ -2002,6 +2001,7 @@ export function createAppContainer({
       channelConnectionTokenService,
       commentService: conversations.instagramCommentService,
     }),
+    aiWriterService: new AiWriterService(organizationService, channelAccountService),
   };
   // WC-38 (ROUTE row R52): billing's plan-state change → the plan-change task, in both processes.
   registerInstagramPlanChangeEventHandlers();

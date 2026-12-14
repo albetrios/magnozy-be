@@ -2187,6 +2187,31 @@ export const savedReplyExample = {
   updated_at: '2026-11-24T10:00:00.000Z',
 };
 
+// ── AI writer (feat-launch-ui-api-remainder routes-final § 8, R11) ──
+// Mirror the controller's two answers key for key: a list target answers 3–5 suggestions, a
+// single-text target (hello, follow, message) exactly one.
+export const aiSuggestionsSchema = {
+  type: 'object',
+  properties: {
+    suggestions: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 5 },
+  },
+};
+
+export const aiSuggestionsExample = {
+  suggestions: ['price', 'shipping', 'info'],
+};
+
+export const aiBroadcastMessageSchema = {
+  type: 'object',
+  properties: {
+    text: { type: 'string', maxLength: 1000 },
+  },
+};
+
+export const aiBroadcastMessageExample = {
+  text: 'Hi! News from us: Spring sale. Reply to this message and we will send you the details.',
+};
+
 // ── Contact property (feat-audience routes-final § 1.B.6) ──
 // Mirrors serializeContactProperty key for key.
 export const contactPropertySchema = {
