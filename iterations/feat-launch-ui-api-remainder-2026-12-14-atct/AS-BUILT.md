@@ -29,8 +29,9 @@ none yet
 ## Summary
 
 - **Planned, not built:** none — R1–R12 built; R13 (Close) done except the owner's real-Meta check of the two new
-  Graph reads (owner-only; [`plans/pending-and-deferred.md`](plans/pending-and-deferred.md) OQ-1, OQ-2) and A-11
-  (meepzo-fe's full E2E suite against this branch — see [`plans/acceptance.md`](plans/acceptance.md)).
+  Graph reads (owner-only; [`plans/pending-and-deferred.md`](plans/pending-and-deferred.md) OQ-1, OQ-2). A-11
+  is met: meepzo-fe's full E2E suite against this branch, 301 passed and 0 failed (see
+  [`plans/acceptance.md`](plans/acceptance.md)).
 - **Built, not planned:** (1) another organization's upload answers `404` on get, confirm and delete under every
   connection role, not only under RLS ([D50](plans/decisions.md), R9); (2) the automation list no longer selects
   `steps` at all (R7); (3) the contact list's `username` filter runs under the search's 2 s statement timeout (R6,
