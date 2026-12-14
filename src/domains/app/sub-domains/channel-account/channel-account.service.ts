@@ -334,6 +334,7 @@ export class ChannelAccountService
               profile_picture_url: instagramById.get(account.id)?.profile_picture_url ?? null,
               has_lane_stop: activeStop != null,
               instagram_message_access: instagramRow(account.id),
+              instagram_followers_count: instagramById.get(account.id)?.followers_count ?? null,
             }),
           );
         }

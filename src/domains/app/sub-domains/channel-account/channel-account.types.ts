@@ -36,9 +36,13 @@ export interface ChannelAccountSummaryOutput {
   connected_at: string;
   /**
    * The Instagram part the menu needs (feat-meta-connect-flow IG4): the last "Allow access to
-   * messages" answer; `null` for an account of another channel.
+   * messages" answer, and the stored follower count (launch-ui-api-remainder 2-D1, `null` when
+   * the extension has none); `null` for an account of another channel.
    */
-  instagram: { message_access: InstagramMessageAccessOutput } | null;
+  instagram: {
+    message_access: InstagramMessageAccessOutput;
+    followers_count: number | null;
+  } | null;
 }
 
 /** The stop that holds most of the account's lanes (1B.6 `active_stop`) — sub-domain 6's. */

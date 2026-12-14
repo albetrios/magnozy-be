@@ -131,7 +131,10 @@ export const channelAccountSummarySchema = {
     instagram: {
       type: 'object',
       nullable: true,
-      properties: { message_access: instagramMessageAccessSchema },
+      properties: {
+        message_access: instagramMessageAccessSchema,
+        followers_count: { type: 'integer', minimum: 0, nullable: true },
+      },
     },
   },
 };
@@ -148,7 +151,7 @@ export const channelAccountSummaryExample = {
   is_automation_enabled: true,
   has_sending_stop: false,
   connected_at: '2026-11-21T09:00:00.000Z',
-  instagram: { message_access: instagramMessageAccessExample },
+  instagram: { message_access: instagramMessageAccessExample, followers_count: 1204 },
 };
 
 export const channelAccountSchema = {
