@@ -423,7 +423,9 @@ describe('Security: Tenant isolation', () => {
       expect(response.statusCode).toBe(403);
     });
 
-    it('returns 403 when GET targets an upload in another organization', async () => {
+    // Another organization's upload is not found (404) on every connection role — the answer RLS
+    // gives the application role, no existence signal (feat-launch-ui-api-remainder D50, A-8).
+    it('returns 404 when GET targets an upload in another organization', async () => {
       const fixture = await seedTwoOrganizationsWithSubscriptions();
       const uploadInB = await seedUploadForOrganization({
         userId: fixture.userB.id,
@@ -436,13 +438,13 @@ describe('Security: Tenant isolation', () => {
         token: fixture.userA.token,
       });
 
-      expect(response.statusCode).toBe(403);
+      expect(response.statusCode).toBe(404);
       expect(response.json()).not.toMatchObject({
         data: expect.objectContaining({ publicId: uploadInB.public_id }),
       });
     });
 
-    it('returns 403 when DELETE targets an upload in another organization and row remains', async () => {
+    it('returns 404 when DELETE targets an upload in another organization and row remains', async () => {
       const fixture = await seedTwoOrganizationsWithSubscriptions();
       const uploadInB = await seedUploadForOrganization({
         userId: fixture.userB.id,
@@ -455,7 +457,7 @@ describe('Security: Tenant isolation', () => {
         token: fixture.userA.token,
       });
 
-      expect(response.statusCode).toBe(403);
+      expect(response.statusCode).toBe(404);
 
       const [row] = await database
         .select({ deleted_at: uploads.deleted_at })

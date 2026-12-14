@@ -502,6 +502,124 @@ describe('Upload Domain — Integration', () => {
     });
   });
 
+  describe('GET /api/v1/uploads/:publicId — download_url (7-D1, 7-D2, A-8)', () => {
+    async function organizationMember() {
+      await seedPermissions([UPLOAD_PERMISSIONS.UPLOAD_MANAGE]);
+      const member = await createTestUser();
+      const organization = await createTestOrganization({ ownerUserId: member.id });
+      const role = await createRoleWithPermissions({
+        organizationId: organization.id,
+        permissionCodes: [UPLOAD_PERMISSIONS.UPLOAD_MANAGE],
+      });
+      await createMembership({
+        userId: member.id,
+        organizationId: organization.id,
+        roleId: role.id,
+      });
+      const token = await generateTestToken({
+        userId: member.public_id,
+        organizationPublicId: organization.public_id,
+      });
+      return { member, organization, token };
+    }
+
+    async function seedOrganizationRow(options: {
+      userInternalId: number;
+      organizationInternalId: number;
+      organizationPublicId: string;
+      status: 'PENDING' | 'UPLOADED';
+    }): Promise<string> {
+      const publicId = generatePublicId('upload');
+      const finalKey = `organization-file/${options.organizationPublicId}/${publicId}.png`;
+      await getOperatorDatabase()
+        .insert(uploads)
+        .values({
+          public_id: publicId,
+          user_id: options.userInternalId,
+          organization_id: options.organizationInternalId,
+          file_name: 'draft-picture.png',
+          file_key: options.status === 'PENDING' ? `pending/${finalKey}` : finalKey,
+          mime_type: 'image/png',
+          file_size: 2048,
+          storage_provider: 's3',
+          bucket: SEEDED_BUCKET,
+          status: options.status,
+          metadata: { purpose: 'ORGANIZATION_FILE', target: 'ORGANIZATION' },
+          uploaded_at: options.status === 'UPLOADED' ? new Date() : null,
+        });
+      return publicId;
+    }
+
+    function readUpload(token: string, publicId: string) {
+      return injectAuthenticated(app, {
+        method: 'GET',
+        url: testApiPath(`/uploads/${publicId}`),
+        token,
+      });
+    }
+
+    it('answers a signed read link for a confirmed upload of the active organization', async () => {
+      const { member, organization, token } = await organizationMember();
+      const publicId = await seedOrganizationRow({
+        userInternalId: member.id,
+        organizationInternalId: organization.id,
+        organizationPublicId: organization.public_id,
+        status: 'UPLOADED',
+      });
+
+      const response = await readUpload(token, publicId);
+
+      expect(response.statusCode, response.body).toBe(200);
+      const data = (response.json() as { data: { download_url: string | null } }).data;
+      expect(data).toMatchObject({ id: publicId, organization_id: organization.public_id });
+      expect(data.download_url).toEqual(expect.stringMatching(/^https?:\/\//));
+      expect(data.download_url).toContain('X-Amz-Expires=');
+    });
+
+    it('answers download_url null for a pending upload of the organization', async () => {
+      const { member, organization, token } = await organizationMember();
+      const publicId = await seedOrganizationRow({
+        userInternalId: member.id,
+        organizationInternalId: organization.id,
+        organizationPublicId: organization.public_id,
+        status: 'PENDING',
+      });
+
+      const response = await readUpload(token, publicId);
+
+      expect(response.statusCode, response.body).toBe(200);
+      expect((response.json() as { data: { download_url: unknown } }).data.download_url).toBeNull();
+    });
+
+    it('answers download_url null for a personal upload', async () => {
+      const user = await createTestUser();
+      const token = await generateTestToken({ userId: user.public_id });
+      const { publicId } = await seedUploadedRow(user.id);
+
+      const response = await readUpload(token, publicId);
+
+      expect(response.statusCode, response.body).toBe(200);
+      expect((response.json() as { data: { download_url: unknown } }).data.download_url).toBeNull();
+    });
+
+    it("answers 404 for another organization's confirmed upload, with no link", async () => {
+      const { token } = await organizationMember();
+      const stranger = await createTestUser();
+      const otherOrganization = await createTestOrganization({ ownerUserId: stranger.id });
+      const publicId = await seedOrganizationRow({
+        userInternalId: stranger.id,
+        organizationInternalId: otherOrganization.id,
+        organizationPublicId: otherOrganization.public_id,
+        status: 'UPLOADED',
+      });
+
+      const response = await readUpload(token, publicId);
+
+      expect(response.statusCode, response.body).toBe(404);
+      expect(response.body).not.toContain('download_url');
+    });
+  });
+
   describe('organization uploads are authorized like every organization route', () => {
     async function memberWithUploadManage(options: { mfaRequired: boolean }) {
       await seedPermissions([UPLOAD_PERMISSIONS.UPLOAD_MANAGE]);

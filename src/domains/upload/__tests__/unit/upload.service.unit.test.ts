@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
   ConflictError,
   ForbiddenError,
@@ -9,6 +9,7 @@ import { ExternalServiceError } from '@/infrastructure/outbound/index.js';
 import { CircuitBreakerOpenError } from '@/infrastructure/resilience/circuit-breaker.js';
 import { UploadService } from '@/domains/upload/upload.service.js';
 import { generatePublicId } from '@/shared/utils/identity/public-id.util.js';
+import { PRESIGNED_URL_EXPIRY_SECONDS } from '@/shared/constants/ttl.constants.js';
 import type { UploadRepository } from '@/domains/upload/upload.repository.js';
 import type { UserService } from '@/domains/user/user.service.js';
 import type { OrganizationService } from '@/domains/tenancy/sub-domains/organization/organization.service.js';
@@ -226,6 +227,73 @@ describe('UploadService', () => {
   it('getUpload returns serialized upload', async () => {
     const result = await service.getUpload({ public_id: uploadPublicId, principal });
     expect(result.id).toBe(uploadPublicId);
+  });
+
+  it('getUpload signs no link for a pending upload or a personal upload (7-D2)', async () => {
+    const pending = await service.getUpload({ public_id: uploadPublicId, principal });
+    expect(pending.download_url).toBeNull();
+
+    vi.mocked(repository.findByPublicId).mockResolvedValueOnce({
+      ...uploadRow,
+      status: 'UPLOADED',
+    } as never);
+    const personal = await service.getUpload({ public_id: uploadPublicId, principal });
+    expect(personal.download_url).toBeNull();
+    expect(objectStorage.createPresignedDownloadUrl).not.toHaveBeenCalled();
+  });
+
+  it("getUpload signs a 15-minute link under the file name for a confirmed upload of the caller's organization", async () => {
+    vi.mocked(repository.findByPublicId).mockResolvedValueOnce({
+      ...uploadRow,
+      status: 'UPLOADED',
+      organization_id: 10,
+    } as never);
+    vi.mocked(objectStorage.createPresignedDownloadUrl).mockResolvedValueOnce(
+      'https://storage.example/signed',
+    );
+
+    const result = await service.getUpload({ public_id: uploadPublicId, principal });
+
+    expect(result.download_url).toBe('https://storage.example/signed');
+    expect(objectStorage.createPresignedDownloadUrl).toHaveBeenCalledWith({
+      key: uploadRow.file_key,
+      expiresInSeconds: PRESIGNED_URL_EXPIRY_SECONDS,
+      fileName: uploadRow.file_name,
+    });
+  });
+
+  it('getUpload answers download_url null when signing fails, without failing the read', async () => {
+    vi.mocked(repository.findByPublicId).mockResolvedValueOnce({
+      ...uploadRow,
+      status: 'UPLOADED',
+      organization_id: 10,
+    } as never);
+    vi.mocked(objectStorage.createPresignedDownloadUrl).mockRejectedValueOnce(
+      new Error('signing failed'),
+    );
+
+    const result = await service.getUpload({ public_id: uploadPublicId, principal });
+
+    expect(result.id).toBe(uploadPublicId);
+    expect(result.download_url).toBeNull();
+  });
+
+  it("getUpload 404s another organization's upload before any permission check or signing (D50)", async () => {
+    vi.mocked(repository.findByPublicId).mockResolvedValueOnce({
+      ...uploadRow,
+      status: 'UPLOADED',
+      organization_id: 11,
+    } as never);
+    vi.mocked(organizationService.findOrganizationByInternalId).mockResolvedValueOnce({
+      id: 11,
+      public_id: 'org_other',
+    } as never);
+
+    await expect(
+      service.getUpload({ public_id: uploadPublicId, principal }),
+    ).rejects.toBeInstanceOf(NotFoundError);
+    expect(authorizeOrganization).not.toHaveBeenCalled();
+    expect(objectStorage.createPresignedDownloadUrl).not.toHaveBeenCalled();
   });
 
   it('deleteUpload removes upload for user', async () => {
@@ -930,6 +998,13 @@ describe('UploadService', () => {
   describe('UploadService writes reuse the scope that found the row', () => {
     const ORGANIZATION_PUBLIC_ID = 'org_activeorganization01';
 
+    afterEach(() => {
+      vi.mocked(organizationService.findOrganizationByInternalId).mockResolvedValue({
+        id: 10,
+        public_id: 'org_public',
+      } as never);
+    });
+
     async function simulateRlsArms() {
       const { withAppDatabaseContext } = await import(
         '@/infrastructure/database/contexts/database-context.js'
@@ -957,6 +1032,11 @@ describe('UploadService', () => {
         file_key: `pending/${uploadRow.file_key}`,
         status: 'PENDING',
       };
+      // The row belongs to the active organization (another organization's row is a 404, D50).
+      vi.mocked(organizationService.findOrganizationByInternalId).mockResolvedValue({
+        id: 10,
+        public_id: ORGANIZATION_PUBLIC_ID,
+      } as never);
       // The owner arm cannot see an organization-scoped row; the tenant arm can.
       vi.mocked(repository.findByPublicId).mockImplementation((async () =>
         activeScope?.organizationPublicId ? organizationRow : null) as never);

@@ -41,7 +41,7 @@ export const uploadRoutesPlugin: FastifyPluginAsync = async (app) => {
       schema: {
         summary: 'Get upload metadata',
         description:
-          'Returns metadata for a previously requested upload owned by the authenticated user.',
+          'Returns metadata for a previously requested upload owned by the authenticated user or by the active organization. download_url is a signed read link valid 15 minutes, set only for a confirmed upload of the active organization (null for a pending upload, a personal upload, or when signing failed). Another organization’s upload is not found (404).',
         tags: ['Upload'],
         params: uploadPublicIdParamDto,
       },
