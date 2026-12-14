@@ -120,10 +120,13 @@ export async function smokeLogin(): Promise<{ accessToken: string }> {
   }
   // Passwords are off (P84): sign in by email code — send-code signs an unknown email up and, under
   // the harness TEST_MODE, echoes the code. Clear the 60 s send spacing so a re-run is not refused.
-  const { redisConnection } = await import('@/infrastructure/cache/redis.client.js');
+  // The shared client is lazy with no offline queue: connect first, or this DEL — the process's
+  // first Redis command — fails with "Stream isn't writeable".
+  const { connectRedis, redisConnection } = await import('@/infrastructure/cache/redis.client.js');
   const { emailCodeSendCooldownKey } = await import(
     '@/domains/auth/sub-domains/auth-method/email-login.service.js'
   );
+  await connectRedis();
   await redisConnection.del(emailCodeSendCooldownKey(demoEmail));
   const sent = await smokeFetch('/api/v1/auth/email/send-code', {
     method: 'POST',
