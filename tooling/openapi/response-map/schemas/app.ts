@@ -282,6 +282,13 @@ export const channelConnectionSchema = {
     id: { type: 'string' },
     provider: { type: 'string', enum: ['meta'] },
     client_business_id: { type: 'string' },
+    business_name: {
+      type: 'string',
+      nullable: true,
+      maxLength: 200,
+      description:
+        "The business portfolio's name as Meta last answered it (read at connect and at each token check); null until known",
+    },
     login_type: { type: 'string', enum: ['unified'] },
     status: { type: 'string', enum: ['connected', 'error', 'revoked'] },
     status_changed_at: { type: 'string', format: 'date-time' },
@@ -303,6 +310,7 @@ export const channelConnectionExample = {
   id: 'chc_q4w8n1v3a1b2ck7x9m2pr',
   provider: 'meta',
   client_business_id: '5550001234567890',
+  business_name: 'Handmade Shop Studio',
   login_type: 'unified',
   status: 'connected',
   status_changed_at: '2026-11-24T09:00:00.000Z',

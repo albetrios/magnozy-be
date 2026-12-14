@@ -25,6 +25,7 @@ import {
   readMetaAppSettings,
   readMetaPageConfigId,
   readMetaBusinessIdentity,
+  readMetaBusinessName,
   readMetaGrantedPermissions,
 } from '@/domains/app/sub-domains/channel-connection/channel-connection-meta/meta-graph.client.js';
 import { describeMetaGraphError } from '@/domains/app/sub-domains/channel-connection/channel-connection-meta/meta-graph-error.util.js';
@@ -46,6 +47,7 @@ import { CHANNEL_ACCOUNT_UNIQUE_INDEXES } from '@/domains/app/sub-domains/channe
 import { instagramReconnectRequiredError } from '@/domains/app/sub-domains/instagram-account/instagram-account-error.util.js';
 import {
   CHANNEL_CONNECTION_AD_ACCESS,
+  CHANNEL_CONNECTION_BUSINESS_NAME_MAX_LENGTH,
   CHANNEL_CONNECTION_STATUS,
   META_ADS_PERMISSION,
   META_PERMISSION_NAMES_MAX,
@@ -180,6 +182,8 @@ interface ChannelConnectionLogin {
   clientBusinessId: string;
   /** The token's Meta system user (`/me` `id`, F3), or `null`. */
   providerUserId: string | null;
+  /** The business portfolio's name (1-D2), or `null` when Meta refused or answered none. */
+  businessName: string | null;
   assignedAccounts: MetaAssignedInstagramAccount[];
   /** Whether Meta's assigned list was read whole (P353) — only then are missing accounts marked. */
   isAssignedListComplete: boolean;
@@ -519,6 +523,7 @@ export class ChannelConnectionService {
       provider,
       clientBusinessId: login.clientBusinessId,
       providerUserId: login.providerUserId,
+      businessName: login.businessName,
       // P356: the configuration the login address carried, kept in its one-use state.
       configId: payload.config_id,
       scopes: [...new Set(login.grantedPermissions)].slice(0, META_PERMISSION_NAMES_MAX),
@@ -1380,6 +1385,11 @@ export class ChannelConnectionService {
         encryptedAccessToken,
         requestId,
       });
+      const businessName = await this.readBusinessNameBestEffort({
+        encryptedAccessToken,
+        clientBusinessId,
+        requestId,
+      });
       const { accounts: assignedAccounts, isComplete: isAssignedListComplete } =
         await listMetaAssignedInstagramAccounts({ encryptedAccessToken, requestId });
       const grantedPermissions = await readMetaGrantedPermissions({
@@ -1391,6 +1401,7 @@ export class ChannelConnectionService {
         tokenExpiresAt,
         clientBusinessId,
         providerUserId,
+        businessName,
         assignedAccounts,
         isAssignedListComplete,
         grantedPermissions,
@@ -1398,6 +1409,36 @@ export class ChannelConnectionService {
     } catch (error) {
       this.logFailedConnect({ requestId, step: 'read', error });
       throw toChannelConnectRouteError({ error, isCodeSpent: true });
+    }
+  }
+
+  /**
+   * The business portfolio's name at connect (feat-launch-ui-api-remainder 1-D2, D10): one Meta read
+   * after the identity read; a refusal, an outage or an empty name answers `null` — logged, never a
+   * failed connect (the upsert then keeps a stored name).
+   */
+  private async readBusinessNameBestEffort({
+    encryptedAccessToken,
+    clientBusinessId,
+    requestId,
+  }: {
+    encryptedAccessToken: string;
+    clientBusinessId: string;
+    requestId: string;
+  }): Promise<string | null> {
+    try {
+      return await readMetaBusinessName({
+        encryptedAccessToken,
+        clientBusinessId,
+        maxLength: CHANNEL_CONNECTION_BUSINESS_NAME_MAX_LENGTH,
+        requestId,
+      });
+    } catch (error) {
+      logger.warn(
+        { requestId, failure: describeMetaGraphError(error) },
+        'app.channel_connection.business_name_unread',
+      );
+      return null;
     }
   }
 

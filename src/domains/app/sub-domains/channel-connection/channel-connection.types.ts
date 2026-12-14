@@ -23,6 +23,11 @@ export interface ChannelConnectionOutput {
   id: string;
   provider: ChannelConnectionProvider;
   client_business_id: string;
+  /**
+   * The business portfolio's name as Meta last answered it (feat-launch-ui-api-remainder 1-D1), or
+   * `null` until known — read at connect and at each token check.
+   */
+  business_name: string | null;
   login_type: string;
   status: ChannelConnectionStatus;
   status_changed_at: string;

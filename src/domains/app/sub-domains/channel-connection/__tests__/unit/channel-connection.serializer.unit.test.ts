@@ -19,6 +19,7 @@ function connectionRow(overrides: Partial<ChannelConnectionRow> = {}): ChannelCo
     provider: 'meta',
     client_business_id: '5550001234567890',
     provider_user_id: '10001',
+    business_name: 'Acme Shop Portfolio',
     config_id: '1234567890',
     login_type: 'unified',
     status: 'connected',
@@ -60,6 +61,7 @@ describe('serializeChannelConnection', () => {
       id: 'chc_abcdefghij0123456789k',
       provider: 'meta',
       client_business_id: '5550001234567890',
+      business_name: 'Acme Shop Portfolio',
       login_type: 'unified',
       status: 'connected',
       status_changed_at: '2026-11-24T09:00:00.000Z',
@@ -84,6 +86,15 @@ describe('serializeChannelConnection', () => {
       updated_at: '2026-11-24T09:00:00.000Z',
     });
     expect(responseBodyContainsSecretFields(JSON.stringify({ data: output }))).toBe(false);
+  });
+
+  it('serves a business name not read yet as null (feat-launch-ui-api-remainder 1-D1)', () => {
+    const output = serializeChannelConnection({
+      connection: connectionRow({ business_name: null }),
+      connected_by_user_public_id: null,
+      accounts: [],
+    });
+    expect(output.business_name).toBeNull();
   });
 
   it('reads ads access from the granted ads_read permission (MC13)', () => {

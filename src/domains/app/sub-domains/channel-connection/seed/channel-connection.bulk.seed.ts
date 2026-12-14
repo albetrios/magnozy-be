@@ -2,7 +2,8 @@
  * Channel connection bulk seeder — gives every demo team organization in the registry one Meta
  * connection (`app.channel_connections`) with its token (`app.channel_connection_tokens`), as a
  * callback leaves them (routes-final § 1 MC5, MCC7): status `connected`, the three required
- * permissions granted, a `system_user` token that never ends.
+ * permissions granted, a `system_user` token that never ends, and a business portfolio name
+ * (feat-launch-ui-api-remainder 1C1) so Settings › Connected accounts shows one without Meta.
  *
  * The token is a fixed placeholder encrypted with `encryptFieldSecret` — never a real-looking Meta
  * token, and never decrypted here. Meta refuses it on the first call, as it would any dead token.
@@ -25,6 +26,19 @@ const SEEDED_ACCESS_TOKEN_PLACEHOLDER = 'seed-placeholder-not-a-meta-token';
 /** The login configuration id every seeded connection names (not a real one). */
 const SEEDED_CONFIG_ID = '1000000000000001';
 
+/** The business portfolio names seeded connections take in turn (made up, never a real business). */
+const SEEDED_BUSINESS_NAMES = [
+  'Handmade Shop Studio',
+  'Northwind Coffee Co.',
+  'Bloom & Thread',
+  'Lumen Fitness',
+] as const;
+
+/** A seeded connection's business portfolio name, chosen by the organization id. */
+export function seededBusinessName(organizationId: number): string {
+  return SEEDED_BUSINESS_NAMES[organizationId % SEEDED_BUSINESS_NAMES.length] ?? 'Demo Business';
+}
+
 /** A seeded connection's business id, derived from the organization id: digits behind a `7`. */
 export function seededClientBusinessId(organizationId: number): string {
   return `7${String(organizationId).padStart(15, '0')}`;
@@ -41,6 +55,7 @@ async function seedChannelConnectionForOrganization(organization: SeededOrg): Pr
       organization_id: organization.id,
       provider: 'meta',
       client_business_id: clientBusinessId,
+      business_name: seededBusinessName(organization.id),
       config_id: SEEDED_CONFIG_ID,
       scopes: [...META_REQUIRED_PERMISSIONS],
       connected_by_user_id: organization.ownerUserId,

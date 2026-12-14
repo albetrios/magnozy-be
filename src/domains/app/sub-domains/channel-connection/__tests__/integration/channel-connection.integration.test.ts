@@ -39,6 +39,7 @@ import {
 } from '@/domains/app/sub-domains/instagram-account/__tests__/factories/instagram-account.factory.js';
 import {
   CHANNEL_CONNECTIONS_PATH,
+  TEST_META_BUSINESS_NAME,
   TEST_META_SYSTEM_USER_TOKEN,
   type TestAssignedAccount,
   channelAccountPickPath,
@@ -318,6 +319,50 @@ describe('Channel connection routes', () => {
       expect((await callback({ state: await start() })).statusCode).toBe(200);
       const [kept] = await readChannelConnectionRows(team.organization.id);
       expect(kept?.provider_user_id).toBe('20002');
+    });
+
+    it("stores the business portfolio's name and answers it; a reconnect whose name read is refused or empty keeps it (1-D1, 1-D2, A-3)", async () => {
+      const clientBusinessId = nextClientBusinessId();
+      const account = nextAccount();
+      const businessNameOf = (response: InjectHttpResult) =>
+        dataOf<{ channel_connection: { business_name: string | null } }>(response)
+          .channel_connection.business_name;
+      mockMetaLogin({ clientBusinessId, assignedAccounts: [account] });
+      const first = await callback({ state: await start() });
+      expect(first.statusCode, first.body).toBe(200);
+      expect(businessNameOf(first)).toBe(TEST_META_BUSINESS_NAME);
+      const [connected] = await readChannelConnectionRows(team.organization.id);
+      expect(connected?.business_name).toBe(TEST_META_BUSINESS_NAME);
+
+      // A new name is stored on the next connect, trimmed.
+      mockMetaLogin({ clientBusinessId, assignedAccounts: [account], businessName: '  Renamed  ' });
+      const renamed = await callback({ state: await start() });
+      expect(renamed.statusCode, renamed.body).toBe(200);
+      expect(businessNameOf(renamed)).toBe('Renamed');
+
+      // D10: a refused read and an empty answer never fail the connect and keep the stored name.
+      mockMetaLogin({ clientBusinessId, assignedAccounts: [account], businessName: 'refused' });
+      const refused = await callback({ state: await start() });
+      expect(refused.statusCode, refused.body).toBe(200);
+      expect(businessNameOf(refused)).toBe('Renamed');
+      mockMetaLogin({ clientBusinessId, assignedAccounts: [account], businessName: null });
+      const unnamed = await callback({ state: await start() });
+      expect(unnamed.statusCode, unnamed.body).toBe(200);
+      expect(businessNameOf(unnamed)).toBe('Renamed');
+    });
+
+    it('answers business_name null for a first connect whose name read Meta refuses (D10)', async () => {
+      mockMetaLogin({
+        clientBusinessId: nextClientBusinessId(),
+        assignedAccounts: [nextAccount()],
+        businessName: 'refused',
+      });
+      const response = await callback({ state: await start() });
+      expect(response.statusCode, response.body).toBe(200);
+      expect(
+        dataOf<{ channel_connection: { business_name: string | null } }>(response)
+          .channel_connection.business_name,
+      ).toBeNull();
     });
 
     it('keeps no end for a token Meta names none for (a configuration whose token never ends)', async () => {
@@ -1053,9 +1098,15 @@ describe('Channel connection routes', () => {
       expect(list.body).not.toContain('encrypted_access_token');
       const connections =
         dataOf<
-          Array<{ id: string; channel_accounts: Array<{ channel: string; display_name: string }> }>
+          Array<{
+            id: string;
+            business_name: string | null;
+            channel_accounts: Array<{ channel: string; display_name: string }>;
+          }>
         >(list);
       expect(connections).toHaveLength(1);
+      // 1-D1 (A-3): the list carries the portfolio name the connect read.
+      expect(connections[0]?.business_name).toBe(TEST_META_BUSINESS_NAME);
       expect(connections[0]?.channel_accounts[0]).toMatchObject({
         channel: 'instagram',
         display_name: `@${account.username}`,
@@ -1067,6 +1118,9 @@ describe('Channel connection routes', () => {
         token: team.editorToken,
       });
       expect(one.statusCode).toBe(200);
+      expect(dataOf<{ business_name: string | null }>(one).business_name).toBe(
+        TEST_META_BUSINESS_NAME,
+      );
 
       const otherTeam = await createInstagramTeam();
       const foreign = await injectAuthenticated(app, {

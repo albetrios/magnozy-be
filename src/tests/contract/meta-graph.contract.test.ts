@@ -28,6 +28,7 @@ import {
   readInstagramWebhookSubscribedFields,
   debugMetaToken,
   readMetaBusinessIdentity,
+  readMetaBusinessName,
   readMetaAdInstagramMediaId,
   readMetaGrantedPermissions,
   probeInstagramMessageAccess,
@@ -140,6 +141,9 @@ import meSuccessFixture from './fixtures/meta-graph/instagram-account.success.re
 import meWrappedSuccessFixture from './fixtures/meta-graph/instagram-account.wrapped.success.response.json' with {
   type: 'json',
 };
+import businessNameSuccessFixture from './fixtures/meta-graph/business-name.success.response.json' with {
+  type: 'json',
+};
 import meClientBusinessSuccessFixture from './fixtures/meta-graph/me-client-business.success.response.json' with {
   type: 'json',
 };
@@ -208,6 +212,7 @@ registerThirdPartyContractTestIsolationHooks();
  * | --- | --- |
  * | `unified-login-access-token.success`, `oauth-access-token.error` | Facebook Login for Business — the code exchange `GET /oauth/access_token` (`access_token`, `token_type`; a used code is Graph's `OAuthException` code 100) — developers.facebook.com/docs/facebook-login/facebook-login-for-business, docs/facebook-login/guides/advanced/manual-flow |
  * | `me-client-business.success` | `GET /me?fields=client_business_id` of a business-integration system user token — docs/facebook-login/facebook-login-for-business (Business Integration System User access tokens) |
+ * | `business-name.success` | `GET /{client_business_id}?fields=name` — the Business node's `name` (docs/marketing-api/reference/business); feat-launch-ui-api-remainder 1-D2. **Unverified** for a business-integration system user token (1-Q1, D10) — the owner's real-login check settles it; a refusal keeps the stored name |
  * | `assigned-instagram-accounts.success` | the system user's `assigned_instagram_accounts` edge (`id`, `username`, cursor paging) — docs/marketing-api/reference/system-user |
  * | `permissions.success` | `GET /me/permissions` (`permission`, `status` granted / declined) — docs/graph-api/reference/user/permissions |
  * | `debug-token.success` | `GET /debug_token?input_token&access_token=<app token>` → `data` with `type`, `is_valid`, `scopes`, `granular_scopes` (`scope`, `target_ids`) — docs/graph-api/reference/debug_token; the fallback when `/me/permissions` names nothing (fix-meta-unified-login F1) — which of the two answers for a system-user token is still owner test O1 |
@@ -487,6 +492,38 @@ describe('Meta outbound contract (`meta-graph.client`)', () => {
         'instagram_manage_comments',
       ]);
       for (const url of interceptedUrls) expectUrlWithoutToken(url);
+    });
+
+    test("the business portfolio's name is read by its id with the token in Authorization only, trimmed and cut; no name → null (1-D2)", async () => {
+      z.object({ id: z.string().regex(/^\d+$/), name: z.string().min(1) }).parse(
+        businessNameSuccessFixture,
+      );
+      let interceptedUrl = '';
+      const businessPath = `${GRAPH_VERSION_PATH}/${businessNameSuccessFixture.id}`;
+      graphWithAccountToken()
+        .get(businessPath)
+        .query((query) => query.fields === 'name' && Boolean(query.appsecret_proof))
+        .reply(200, (interceptedUri: string) => {
+          interceptedUrl = readInterceptedUrl({ interceptedUri, baseUrl: META_GRAPH_BASE_URL });
+          return businessNameSuccessFixture;
+        })
+        .get(businessPath)
+        .query(true)
+        .reply(200, { id: businessNameSuccessFixture.id, name: `  ${'x'.repeat(250)}  ` })
+        .get(businessPath)
+        .query(true)
+        .reply(200, { id: businessNameSuccessFixture.id, name: '   ' });
+      const read = () =>
+        readMetaBusinessName({
+          encryptedAccessToken: encryptedAccountAccessToken,
+          clientBusinessId: businessNameSuccessFixture.id,
+          maxLength: 200,
+        });
+
+      await expect(read()).resolves.toBe(businessNameSuccessFixture.name);
+      expectUrlWithoutToken(interceptedUrl);
+      await expect(read()).resolves.toBe('x'.repeat(200));
+      await expect(read()).resolves.toBeNull();
     });
 
     test('debug_token sends the stored token as input_token and the app token in Authorization (fix-dm-engine-hardening CC1)', async () => {

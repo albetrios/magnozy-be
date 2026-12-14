@@ -18,6 +18,7 @@ const {
   metaClient: {
     listMetaAssignedInstagramAccounts: vi.fn(),
     readInstagramAccountProfile: vi.fn(),
+    readMetaBusinessName: vi.fn(),
     readMetaGrantedPermissions: vi.fn(),
   },
   enqueueChecksMock: vi.fn(),
@@ -174,6 +175,7 @@ beforeEach(() => {
     id: 5,
     public_id: CONNECTION_PUBLIC_ID,
     organization_id: 7,
+    client_business_id: '5550001234567890',
     status: 'connected',
   });
   connectionRepository.recordTokenCheck.mockResolvedValue(true);
@@ -195,6 +197,7 @@ beforeEach(() => {
     isComplete: true,
   });
   metaClient.readInstagramAccountProfile.mockResolvedValue(profileOf());
+  metaClient.readMetaBusinessName.mockResolvedValue('Acme Portfolio');
 });
 
 describe('classifyChannelConnectionTokenCheckFailure', () => {
@@ -322,8 +325,36 @@ describe('processChannelConnectionTokenCheckJob', () => {
       organizationId: 7,
       channelConnectionId: 5,
       lastCheckError: null,
+      businessName: 'Acme Portfolio',
+    });
+    // 1-D2 (WC-1): the portfolio's name, read with the connection's token and business id.
+    expect(metaClient.readMetaBusinessName).toHaveBeenCalledWith({
+      encryptedAccessToken: STORED_CIPHERTEXT,
+      clientBusinessId: '5550001234567890',
+      maxLength: 200,
+      requestId: 'token-check-test',
+      recordUsage: undefined,
     });
     expect(connectionService.markConnectionBroken).not.toHaveBeenCalled();
+  });
+
+  it('keeps the stored business name when Meta refuses the name read or answers none, and still passes (D10, WC-1)', async () => {
+    for (const answer of [() => Promise.reject(refused()), () => Promise.resolve(null)]) {
+      connectionRepository.recordTokenCheck.mockClear();
+      metaClient.readMetaBusinessName.mockImplementationOnce(answer);
+
+      await expect(runCheck()).resolves.toMatchObject({ outcome: 'checked' });
+
+      // No `businessName` key: the stamp leaves the stored name as it is.
+      expect(connectionRepository.recordTokenCheck.mock.calls[0]?.[0]).not.toHaveProperty(
+        'businessName',
+      );
+      expect(connectionRepository.recordTokenCheck.mock.calls[0]?.[0]).toMatchObject({
+        organizationId: 7,
+        channelConnectionId: 5,
+        lastCheckError: null,
+      });
+    }
   });
 
   it('breaks an account missing from the list alone (`account_not_shared`), never calling its profile', async () => {

@@ -56,9 +56,9 @@ export function serializeNotSharedAnyMoreAsset(
 }
 
 /**
- * The Channel connection object (routes-final § 1.6): its business, status, granted permissions,
- * who connected it and when, the last check and its error codes, and its not-revoked accounts.
- * Never the token.
+ * The Channel connection object (routes-final § 1.6): its business and the business's name
+ * (feat-launch-ui-api-remainder 1-D1), status, granted permissions, who connected it and when, the
+ * last check and its error codes, and its not-revoked accounts. Never the token.
  */
 export function serializeChannelConnection({
   connection,
@@ -73,6 +73,7 @@ export function serializeChannelConnection({
     id: connection.public_id,
     provider: connection.provider as ChannelConnectionProvider,
     client_business_id: connection.client_business_id,
+    business_name: connection.business_name,
     login_type: connection.login_type,
     status: connection.status as ChannelConnectionStatus,
     status_changed_at: connection.status_changed_at.toISOString(),

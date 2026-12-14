@@ -2330,6 +2330,47 @@ export async function readMetaBusinessIdentity({
   };
 }
 
+/**
+ * Reads a business portfolio's name (`GET /{client_business_id}?fields=name`,
+ * feat-launch-ui-api-remainder 1-D2, D10) with the connection's token — at connect, after
+ * {@link readMetaBusinessIdentity}, and at each token check.
+ *
+ * @remarks
+ * - **Algorithm:** one Graph read with the token in `Authorization` and `appsecret_proof`; `name` from
+ *   the flat body or `data[0]` (D33), trimmed and cut to `maxLength` characters (code points).
+ * - **Failure modes:** `MetaGraphApiError` (`refused` when the token may not read the portfolio). The
+ *   callers never fail on it: a refusal keeps the stored name.
+ * - **Side effects:** one Meta call; its usage goes to `recordUsage`.
+ * - **Notes:** `null` when Meta's answer has no name or only spaces. **Unverified** for a business
+ *   integration system user token (1-Q1): Meta documents `name` on the Business node
+ *   (`marketing-api/reference/business`); the owner's real-login check settles it.
+ */
+export async function readMetaBusinessName({
+  encryptedAccessToken,
+  clientBusinessId,
+  maxLength,
+  requestId,
+  recordUsage,
+}: MetaConnectionReadOptions & {
+  /** Meta's `client_business_id`, digits. */
+  clientBusinessId: string;
+  /** The longest name kept; a longer one is cut. */
+  maxLength: number;
+}): Promise<string | null> {
+  const answer = readInstagramAnswerRecord(
+    await callMetaGraphWithToken<unknown>({
+      encryptedAccessToken,
+      path: encodeURIComponent(clientBusinessId),
+      query: { fields: 'name' },
+      requestId,
+      recordUsage,
+    }),
+  );
+  const name = typeof answer.name === 'string' ? answer.name.trim() : '';
+  // Cut by code point, so a cut never splits a surrogate pair.
+  return name.length === 0 ? null : Array.from(name).slice(0, maxLength).join('');
+}
+
 /** What Meta's `debug_token` says of a stored token (fix-dm-engine-hardening CC1). */
 export interface MetaTokenDebugAnswer {
   /** `data.is_valid` — `false` when Meta no longer accepts the token (removed app, expired, …). */

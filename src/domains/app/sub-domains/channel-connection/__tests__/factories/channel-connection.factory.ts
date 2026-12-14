@@ -80,9 +80,13 @@ export interface TestAssignedAccount {
   username: string;
 }
 
+/** The business portfolio name every mocked login answers unless a test names another. */
+export const TEST_META_BUSINESS_NAME = 'Test Business Portfolio';
+
 /**
- * Mocks the callback's Meta calls with nock: the code exchange, `client_business_id`, the assigned
- * Instagram accounts and the granted permissions.
+ * Mocks the callback's Meta calls with nock: the code exchange, `client_business_id`, the business
+ * portfolio's name (feat-launch-ui-api-remainder 1-D2), the assigned Instagram accounts and the
+ * granted permissions.
  */
 export function mockMetaLogin({
   clientBusinessId,
@@ -91,6 +95,7 @@ export function mockMetaLogin({
   exchange = 'success',
   expiresInSeconds,
   systemUserId = '10001',
+  businessName = TEST_META_BUSINESS_NAME,
 }: {
   clientBusinessId: string;
   assignedAccounts: readonly TestAssignedAccount[];
@@ -100,6 +105,8 @@ export function mockMetaLogin({
   expiresInSeconds?: number;
   /** The `/me` `id` — the token's Meta system user (fix-meta-unified-login F3); `null` answers none. */
   systemUserId?: string | null;
+  /** The portfolio's `name`; `null` answers none, `refused` answers Graph's code 100 (1-D2). */
+  businessName?: string | null | 'refused';
 }): nock.Scope {
   const graph = nock(META_GRAPH_BASE_URL)
     .get(`/${META_GRAPH_VERSION}/oauth/access_token`)
@@ -124,6 +131,16 @@ export function mockMetaLogin({
       client_business_id: clientBusinessId,
       ...(systemUserId === null ? {} : { id: systemUserId }),
     })
+    .get(`/${META_GRAPH_VERSION}/${clientBusinessId}`)
+    .query((query) => query.fields === 'name')
+    .reply(
+      businessName === 'refused' ? 400 : 200,
+      businessName === 'refused'
+        ? {
+            error: { message: 'Unsupported get request.', type: 'GraphMethodException', code: 100 },
+          }
+        : { id: clientBusinessId, ...(businessName === null ? {} : { name: businessName }) },
+    )
     .get(`/${META_GRAPH_VERSION}/me/assigned_instagram_accounts`)
     .query(true)
     .reply(200, { data: assignedAccounts })
