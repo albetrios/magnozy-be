@@ -4,14 +4,30 @@ One row per `BRIEF.md` acceptance criterion. Result and Evidence are filled at C
 
 | Item | Source | Result | Evidence |
 | --- | --- | --- | --- |
-| A-1 — Channel-account list rows carry `instagram.followers_count` (number or null). | `intake-files/BRIEF.md:70` | | |
-| A-2 — Ad-account rows carry `automations_count` (the organization's ad-comment automations on that ad account; 0 when none). | `intake-files/BRIEF.md:71` | | |
-| A-3 — Channel connections (list, detail) and the connect callback's `channel_connection` carry `business_name` (null until known). | `intake-files/BRIEF.md:72` | | |
-| A-4 — Connect callback accounts carry `name` and `followers_count`. | `intake-files/BRIEF.md:73` | | |
-| A-5 — A segment `automation` condition without `automation_id` matches contacts in any automation; a `username` condition filters by handle; the contacts list honours `username` and `in_any_automation`. | `intake-files/BRIEF.md:74` | | |
-| A-6 — Automation list rows carry `summary` with keywords, first message, first button title and message count. | `intake-files/BRIEF.md:76` | | |
-| A-7 — `GET /app/onboarding/checklist` answers the four booleans. | `intake-files/BRIEF.md:77` | | |
-| A-8 — `GET /uploads/{upload_id}` answers a `download_url` for a confirmed upload of the organization; 404 otherwise (another organization's upload). | `intake-files/BRIEF.md:78` | | |
-| A-9 — Both AI routes answer with `AI_WRITER_PROVIDER=local`, and 404 (`ai_writer_disabled`) with `off`. | `intake-files/BRIEF.md:79` | | |
-| A-10 — Route catalog, OpenAPI, permission matrix, RLS and docs updated; the selected tests, application-role tests and SonarQube green. | `intake-files/BRIEF.md:80` | | |
-| A-11 — meepzo-fe's full E2E suite (316 tests) passes against this branch. | `intake-files/BRIEF.md:82` | | |
+| A-1 — Channel-account list rows carry `instagram.followers_count` (number or null). | `intake-files/BRIEF.md:70` | Met | R4 · `channel-account.integration.test.ts` "carries each row's stored Instagram follower count (launch-ui-api-remainder A-1)"; `channel-account.serializer.unit.test.ts` (2-D1). Always a number for an Instagram row (column `NOT NULL DEFAULT 0`, AS-BUILT Standing deviations) |
+| A-2 — Ad-account rows carry `automations_count` (the organization's ad-comment automations on that ad account; 0 when none). | `intake-files/BRIEF.md:71` | Met | R3 · `channel-connection-ad-picker.integration.test.ts` "counts each ad account's ad-comment automations from one batched read … (1-D4, D9, A-2)"; contract `meta-graph.contract.test.ts` "the ads' ad accounts" (batch read, bisect). Real-Meta read unverified — `pending-and-deferred.md` OQ-2 |
+| A-3 — Channel connections (list, detail) and the connect callback's `channel_connection` carry `business_name` (null until known). | `intake-files/BRIEF.md:72` | Met | R1 · migration `20261214091937`; `channel-connection.integration.test.ts` "stores the business portfolio's name and answers it; a reconnect … keeps it (A-3)" and "answers business_name null for a first connect whose name read Meta refuses"; `channel-connection-token-check.integration.test.ts` (WC-1, A-3); contract test of `readMetaBusinessName`. Real-Meta read unverified — OQ-1 |
+| A-4 — Connect callback accounts carry `name` and `followers_count`. | `intake-files/BRIEF.md:73` | Met | R2 · `channel-connection.integration.test.ts` "answers each callback account's name and followers from Meta's read, null when Meta leaves them out; route 151 stays without them (A-4)"; contract fixture `assigned-instagram-accounts.success.response.json` |
+| A-5 — A segment `automation` condition without `automation_id` matches contacts in any automation; a `username` condition filters by handle; the contacts list honours `username` and `in_any_automation`. | `intake-files/BRIEF.md:74` | Met | R5, R6 · `broadcast-segment.integration.test.ts` and `broadcast.integration.test.ts` (any-automation and username conditions, A-5); `broadcast-segment-condition.repository.db.unit.test.ts` (any automation and username); `contact.integration.test.ts` `username` and `in_any_automation` (A-5) |
+| A-6 — Automation list rows carry `summary` with keywords, first message, first button title and message count. | `intake-files/BRIEF.md:76` | Met | R7 · `automation.integration.test.ts` "route 27 — the list summary (A-6)"; `automation.repository.db.unit.test.ts` "reads the list page with the summary columns and without the steps object, in one query (K6)" |
+| A-7 — `GET /app/onboarding/checklist` answers the four booleans. | `intake-files/BRIEF.md:77` | Met | R8 · `onboarding-checklist.integration.test.ts` (each boolean false → true, another organization never counts, 403 / 404 `team_organization_required`); `onboarding-checklist-rls.security.test.ts` as `meepzo_be_app` |
+| A-8 — `GET /uploads/{upload_id}` answers a `download_url` for a confirmed upload of the organization; 404 otherwise (another organization's upload). | `intake-files/BRIEF.md:78` | Met | R9 · `upload.integration.test.ts` "download_url (A-8)": confirmed → signed link, pending → `null`, personal → `null`, another organization → `404`; `tenant-isolation.security.test.ts` GET / DELETE of another organization's upload `404` (D50) |
+| A-9 — Both AI routes answer with `AI_WRITER_PROVIDER=local`, and 404 (`ai_writer_disabled`) with `off`. | `intake-files/BRIEF.md:79` | Met | R10, R11 · `ai-writer.integration.test.ts` (answers with `local`; "answers 404 ai_writer_disabled on both routes while the writer is off, before validation"; stores nothing); `env-schema.unit.test.ts` "AI_WRITER_PROVIDER" (default `off`) |
+| A-10 — Route catalog, OpenAPI, permission matrix, RLS and docs updated; the selected tests, application-role tests and SonarQube green. | `intake-files/BRIEF.md:80` | Met | Route catalog `docs/routes.txt` (286 routes), OpenAPI en/es, permission matrix (`permission-route-matrix.security.test.ts`), RLS (`onboarding-checklist-rls.security.test.ts`), overviews and env docs (R12). Gates: `pnpm ci:local --selected` on `57fd7c5` — every static step and the build green, its tests 16 environment failures (429s from a shared local Redis) in `auth-enforcement.security.test.ts`, that file alone 268/268 green; after `754f530`: `pnpm test:fast` 9,820 tests green, `pnpm test:rls-role` 256 files / 2,600 tests green, `pnpm sonar:scan` 0 issues / 0 hotspots (3 findings of the first scan fixed in `754f530`). Detail: `plans/test-report.md`, the test-selection-log row |
+| A-11 — meepzo-fe's full E2E suite (316 tests) passes against this branch. | `intake-files/BRIEF.md:82` | Not met at Close — rerun needed | meepzo-fe's full E2E suite (the coordinator's run against this branch, ended 13:10 2026-12-14, on `57fd7c5`'s behaviour): 297 passed, 3 flaky, 15 skipped, **1 failed** — `organization-settings.e2e.test.ts:112` "an API key can be created, revealed once, and then listed": the step-up code send answered `429` instead of `200` (rate limiting on the shared local Redis, the same environment cause as A-10's security failures). A clean rerun is the coordinator's |
+
+## The /goal's condition (checked at Close, 2026-12-14)
+
+The user's `/goal` ("create new iteration for the same in backend and resolve everything", [D20](decisions.md)) has the
+Close as its condition. One line per criterion:
+
+- Every ROUTE row done — R1–R13 in `AS-BUILT.md` with a `Reviewed` cell; R13's owner Meta check is owner-only
+  (`pending-and-deferred.md` OQ-1, OQ-2). **Met, with that owner item open.**
+- Close gates — `pnpm ci:local --selected` static steps and build green on `57fd7c5`; tests: environment miss
+  (A-10); `pnpm test:rls-role` green (2,600 tests) and `pnpm sonar:scan` clean on the final tree. **Met, with the
+  recorded environment miss** (no `tests:db-bound` stamp).
+- `/be-pre-merge-review` — no critical or major finding (minor and nit reported to the coordinator). **Met.**
+- `plans/acceptance.md` — A-1–A-10 met; **A-11 not met** (1 E2E failure on a `429`, rerun needed).
+- `plans/frontend-route-map.md` — sections 1, 2, 4 by hand; section 3 generated, `--check` passes. **Met.**
+- `AS-BUILT.md` Summary and Standing deviations; `plans/pending-and-deferred.md`; `plans/test-report.md` and the
+  test-selection-log row. **Met.**
