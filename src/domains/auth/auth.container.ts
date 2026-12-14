@@ -39,7 +39,7 @@ export type AuthContainer = {
   mfaService: MfaService;
   webauthnService: WebauthnService;
   authSessionService: AuthSessionService;
-  /** The 30-day trusted devices: list and revoke one (change-sign-in TD1, routes 10–11). */
+  /** The 30-day trusted devices: list, revoke one (change-sign-in TD1, routes 10–11) and revoke all (feat-launch-ui-api-gaps § 3). */
   trustedDeviceService: TrustedDeviceService;
   authMeContextService: AuthMeContextService;
 };

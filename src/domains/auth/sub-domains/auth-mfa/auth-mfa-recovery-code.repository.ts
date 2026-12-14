@@ -51,6 +51,21 @@ export async function invalidateAllUnusedRecoveryCodesForUser(userId: number): P
 }
 
 /**
+ * Whether `userId` still holds an unused recovery code — the pending 2FA step then offers
+ * `recovery_code` (`GET /auth/mfa/challenge`, feat-launch-ui-api-gaps 4-D4). One row at most, on the
+ * partial index `idx_mfa_recovery_codes_user_unused`. RLS-gated by `app.current_user_public_id`, so
+ * callers must invoke this inside `withAppDatabaseContext (user scope)`.
+ */
+export async function hasUnusedMfaRecoveryCode(userId: number): Promise<boolean> {
+  const rows = await getRequestDatabase()
+    .select({ id: mfa_recovery_codes.id })
+    .from(mfa_recovery_codes)
+    .where(and(eq(mfa_recovery_codes.user_id, userId), isNull(mfa_recovery_codes.used_at)))
+    .limit(1);
+  return rows.length > 0;
+}
+
+/**
  * Atomically consumes a recovery code for `userId`: sets `used_at` only when the row is still unused;
  * returns `true` on success and `false` on unknown / already-consumed codes. Enforces the single-use
  * invariant via the UPDATE filter. `auth.mfa_recovery_codes` is FORCE RLS keyed on

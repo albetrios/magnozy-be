@@ -5,6 +5,7 @@ import { createTestUser } from '@/tests/factories/user.factory.js';
 import {
   consumeMfaRecoveryCode,
   hashMfaRecoveryCode,
+  hasUnusedMfaRecoveryCode,
 } from '@/domains/auth/sub-domains/auth-mfa/auth-mfa-recovery-code.repository.js';
 import { mfa_recovery_codes } from '@/domains/auth/sub-domains/auth-mfa/auth-mfa-recovery-code.schema.js';
 
@@ -65,5 +66,35 @@ describe('mfa-recovery-code.repository — single-use enforcement', () => {
 
     const winners = results.filter((value) => value === true);
     expect(winners).toHaveLength(1);
+  });
+});
+
+/** feat-launch-ui-api-gaps § 4 (A-15): the challenge read lists `recovery_code` only while one is unspent. */
+describe('mfa-recovery-code.repository — hasUnusedMfaRecoveryCode', () => {
+  beforeEach(async () => {
+    await cleanupDatabase();
+  });
+
+  it('is false for a person with no recovery codes', async () => {
+    const user = await createTestUser({ email: 'no-recovery-codes@example.com' });
+    expect(await hasUnusedMfaRecoveryCode(user.id)).toBe(false);
+  });
+
+  it('is true while one code is unspent and false once the last one is consumed', async () => {
+    const user = await createTestUser({ email: 'last-recovery-code@example.com' });
+    await seedRecoveryCode(user.id, 'ONLY-CODE');
+    expect(await hasUnusedMfaRecoveryCode(user.id)).toBe(true);
+
+    expect(await consumeMfaRecoveryCode(user.id, 'ONLY-CODE')).toBe(true);
+    expect(await hasUnusedMfaRecoveryCode(user.id)).toBe(false);
+  });
+
+  it('never counts another person’s unspent code', async () => {
+    const owner = await createTestUser({ email: 'recovery-owner@example.com' });
+    const stranger = await createTestUser({ email: 'recovery-stranger@example.com' });
+    await seedRecoveryCode(owner.id, 'OWNER-CODE');
+
+    expect(await hasUnusedMfaRecoveryCode(stranger.id)).toBe(false);
+    expect(await hasUnusedMfaRecoveryCode(owner.id)).toBe(true);
   });
 });

@@ -1,9 +1,11 @@
 import { insertChannelAccount } from '@/domains/app/sub-domains/channel-account/__tests__/factories/channel-account.factory.js';
-import { and, eq, getTableColumns } from 'drizzle-orm';
+import { and, eq, getTableColumns, sql } from 'drizzle-orm';
 import { generatePublicId } from '@/shared/utils/identity/public-id.util.js';
 import { instagram_accounts } from '@/domains/app/sub-domains/instagram-account/instagram-account.schema.js';
 import { contacts } from '@/domains/app/sub-domains/contact/contact.schema.js';
 import { contact_activities } from '@/domains/app/sub-domains/contact/contact-activity.schema.js';
+import { contact_bulk_actions } from '@/domains/app/sub-domains/contact/contact-bulk-action/contact-bulk-action.schema.js';
+import { CONTACT_BULK_DELETE_GRACE_SECONDS } from '@/domains/app/sub-domains/contact/contact.constants.js';
 import {
   type ContactRow,
   createWorkerContactRepository,
@@ -25,6 +27,14 @@ export const CONTACT_BULK_ACTIONS_PATH = testApiPath('/app/contacts/bulk-actions
 
 /** `POST /app/contacts/bulk-deletions` (feat-audience RC-6 — the bulk erase). */
 export const CONTACT_BULK_DELETIONS_PATH = testApiPath('/app/contacts/bulk-deletions');
+
+/**
+ * `POST /app/contacts/bulk-deletions/{contact_bulk_deletion_id}/restore` (feat-launch-ui-api-gaps
+ * 10-D4).
+ */
+export function contactBulkDeletionRestorePath(contactBulkDeletionPublicId: string): string {
+  return `${CONTACT_BULK_DELETIONS_PATH}/${contactBulkDeletionPublicId}/restore`;
+}
 
 /** `GET /app/contact-tags` (route 22). */
 export const CONTACT_TAGS_PATH = testApiPath('/app/contact-tags');
@@ -262,4 +272,23 @@ export async function foldPendingTagCountDeltas(organizationId: number): Promise
   return new ContactRepository(
     getOperatorDatabase() as unknown as RequestScopedPostgresDatabase,
   ).foldTagCountDeltas(organizationId);
+}
+
+/**
+ * Ends the grace window of the organization's bulk deletes (feat-launch-ui-api-gaps 10-D2): moves
+ * their `started_at` back past `CONTACT_BULK_DELETE_GRACE_SECONDS`, as if the 10 seconds had gone
+ * by — a test then runs their pieces at once instead of waiting.
+ */
+export async function endContactBulkDeletionGrace(organizationId: number): Promise<void> {
+  await getOperatorDatabase()
+    .update(contact_bulk_actions)
+    .set({
+      started_at: sql`${contact_bulk_actions.started_at} - make_interval(secs => ${CONTACT_BULK_DELETE_GRACE_SECONDS + 1})`,
+    })
+    .where(
+      and(
+        eq(contact_bulk_actions.organization_id, organizationId),
+        eq(contact_bulk_actions.action, 'delete'),
+      ),
+    );
 }

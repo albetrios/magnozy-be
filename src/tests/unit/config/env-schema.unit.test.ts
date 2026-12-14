@@ -105,17 +105,17 @@ describe('env-schema', () => {
     const instagramApp = {
       META_APP_ID: 'instagram-app-id',
       META_APP_SECRET: 'instagram-app-secret-of-32-chars',
-      META_REDIRECT_URI: 'https://app.example.com/auth/instagram/callback',
+      META_CONFIG_ID: 'instagram-config-id',
     };
 
     it('lets production boot without them — the Instagram routes answer 503 instead', () => {
       const parsed = envSchema.parse(productionRequiredBase);
       expect(parsed.META_APP_ID).toBeUndefined();
       expect(parsed.META_APP_SECRET).toBeUndefined();
-      expect(parsed.META_REDIRECT_URI).toBeUndefined();
+      expect(parsed.META_CONFIG_ID).toBeUndefined();
     });
 
-    it('reads all three when set, in production too', () => {
+    it('reads them all when set, in production too', () => {
       const parsed = envSchema.parse({ ...productionRequiredBase, ...instagramApp });
       expect(parsed).toMatchObject(instagramApp);
     });
@@ -128,16 +128,15 @@ describe('env-schema', () => {
       },
     );
 
-    it('refuses an META_REDIRECT_URI that is not an absolute URL', () => {
-      const parsed = envSchema.safeParse({
+    // feat-launch-ui-api-gaps 6-D1 (D5, A-1): the return page is built from FRONTEND_URL
+    // (`<FRONTEND_URL>/callback/meta`), so META_REDIRECT_URI is no setting any more.
+    it('has no META_REDIRECT_URI — the Meta return page comes from FRONTEND_URL', () => {
+      expect(envSchemaKeys).not.toContain('META_REDIRECT_URI');
+      const parsed = envSchema.parse({
         ...commonRequiredBase,
-        META_REDIRECT_URI: '/auth/instagram/callback',
-      });
-      expect(parsed.success).toBe(false);
-      const issue = parsed.success
-        ? undefined
-        : parsed.error.issues.find((candidate) => candidate.path.includes('META_REDIRECT_URI'));
-      expect(issue).toBeDefined();
+        META_REDIRECT_URI: 'https://app.example.com/auth/meta/callback',
+      }) as Record<string, unknown>;
+      expect(parsed).not.toHaveProperty('META_REDIRECT_URI');
     });
 
     it.each(['META_APP_ID', 'META_APP_SECRET'])('refuses a blank %s', (key) => {

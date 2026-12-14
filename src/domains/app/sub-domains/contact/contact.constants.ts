@@ -88,6 +88,24 @@ export type ContactBulkActionKind = (typeof CONTACT_BULK_ACTION_KINDS)[number];
 export const CONTACT_BULK_DELETE_PIECE_SIZE = 100;
 
 /**
+ * How long a bulk delete waits before its first piece may erase anyone (feat-launch-ui-api-gaps
+ * routes-final § 10, 10-D2, D12): 10 seconds from its row's `started_at`. That moment is its
+ * `restore_until`, computed and never stored. Until then
+ * `POST /app/contacts/bulk-deletions/{contact_bulk_deletion_id}/restore` cancels it and nobody is
+ * erased. The first piece is queued this long delayed. A piece that still runs before
+ * `restore_until` on the database clock erases nobody and is put back for the rest of the window.
+ *
+ * @remarks
+ * Rationale: the screen's Undo toast stays up about this long, and a delete is final once a piece
+ * has run. Ten seconds is long enough to press Undo and short enough that the erase still feels
+ * immediate. Consequences of change: longer means every bulk delete starts later and the Undo
+ * toast must stay up longer (the screen times it from `restore_until`); shorter leaves too little
+ * time to undo a mistaken click. Mirrored in the route descriptions, `response-codes.md`
+ * (`contact_bulk_deletion_started`) and `data-lifecycle-deletion.md`. Last reviewed: 2026-12-13.
+ */
+export const CONTACT_BULK_DELETE_GRACE_SECONDS = 10;
+
+/**
  * How long a bulk delete may wait for its first piece (15 minutes from its row's `started_at`): a
  * `running` delete row older than this with no piece committed — no cursor, nothing done — is ended
  * `failed` by the resume duty instead of re-queued, erasing nobody (feat-audience AU-D34).
@@ -112,7 +130,11 @@ export const CONTACT_BULK_DELETE_START_DEADLINE_SECONDS = 15 * 60;
  */
 export const CONTACT_BULK_ACTION_KEEP_DAYS = 90;
 
-/** The tag list's page size: default and most (route 22, CT8). */
+/**
+ * The tag list's page size: default and most (route 22, CT8) — and the most tags the create route
+ * lets one account hold (`POST /app/contact-tags`, feat-launch-ui-api-gaps 9-D7 → `409
+ * resource_limit_reached`), so every tag fits one page.
+ */
 export const CONTACT_TAG_LIST_MAX_COUNT = 1000;
 
 /** Route 24's page size (CT14): at most 100 entries. */

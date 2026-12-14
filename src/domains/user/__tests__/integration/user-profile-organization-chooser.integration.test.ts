@@ -18,6 +18,7 @@ import { insertChannelAccount } from '@/domains/app/sub-domains/channel-account/
 import { insertAutomation } from '@/domains/app/sub-domains/automation/__tests__/factories/automation.factory.js';
 import { generatePublicId } from '@/shared/utils/identity/public-id.util.js';
 import { operatorQuery } from '@/tests/helpers/operator-database.js';
+import { USER_GOALS } from '@/domains/user/user.constants.js';
 
 /**
  * feat-instagram-dm-sending § 11.A (ROUTE R34): onboarding's handle and goal on the profile
@@ -85,18 +86,18 @@ describe('§ 11.A — the person and the organization chooser', () => {
         method: 'PATCH',
         path: '/users/me',
         token,
-        body: { instagram_handle: '@Jane.Doe_42', goal: 'drive_sales' },
+        body: { instagram_handle: '@Jane.Doe_42', goal: 'sell' },
       });
       expect(saved.statusCode, saved.body).toBe(200);
       expect((saved.json() as { data: unknown }).data).toMatchObject({
         instagram_handle: 'jane.doe_42',
-        goal: 'drive_sales',
+        goal: 'sell',
       });
 
       const read = await call({ method: 'GET', path: '/users/me', token });
       expect((read.json() as { data: unknown }).data).toMatchObject({
         instagram_handle: 'jane.doe_42',
-        goal: 'drive_sales',
+        goal: 'sell',
       });
 
       const cleared = await call({
@@ -122,6 +123,10 @@ describe('§ 11.A — the person and the organization chooser', () => {
         { instagram_handle: 'a'.repeat(31) },
         { instagram_handle: '@' },
         { goal: 'get_famous' },
+        // The three values before the launch UI's four (feat-launch-ui-api-gaps B3, 1-E1).
+        { goal: 'capture_leads' },
+        { goal: 'drive_sales' },
+        { goal: 'grow_community' },
       ]) {
         const response = await call({ method: 'PATCH', path: '/users/me', token, body });
         expect(response.statusCode, `${JSON.stringify(body)} → ${response.body}`).toBe(400);
@@ -141,6 +146,56 @@ describe('§ 11.A — the person and the organization chooser', () => {
         body: { instagram_handle: `@${'b'.repeat(30)}` },
       });
       expect(longest.statusCode, longest.body).toBe(200);
+    });
+  });
+
+  describe('feat-launch-ui-api-gaps R1 — the four goals (B3, routes-final § 1, A-3)', () => {
+    it.each([...USER_GOALS, null])(
+      'saves the goal %s and answers it on GET /users/me and GET /auth/me/context',
+      async (goal) => {
+        const user = await createTestUser();
+        const token = await login(user.email);
+
+        const saved = await call({ method: 'PATCH', path: '/users/me', token, body: { goal } });
+        expect(saved.statusCode, saved.body).toBe(200);
+        expect((saved.json() as { data: { goal: unknown } }).data.goal).toBe(goal);
+
+        const profile = await call({ method: 'GET', path: '/users/me', token });
+        expect(profile.statusCode, profile.body).toBe(200);
+        expect((profile.json() as { data: { goal: unknown } }).data.goal).toBe(goal);
+
+        const context = await call({ method: 'GET', path: '/auth/me/context', token });
+        expect(context.statusCode, context.body).toBe(200);
+        expect((context.json() as { data: { user: { goal: unknown } } }).data.user.goal).toBe(goal);
+      },
+    );
+
+    it('refuses capture_leads with 400 on body.goal and keeps the saved goal', async () => {
+      const user = await createTestUser();
+      const token = await login(user.email);
+      const saved = await call({
+        method: 'PATCH',
+        path: '/users/me',
+        token,
+        body: { goal: 'comments' },
+      });
+      expect(saved.statusCode, saved.body).toBe(200);
+
+      const refused = await call({
+        method: 'PATCH',
+        path: '/users/me',
+        token,
+        body: { goal: 'capture_leads' },
+      });
+      expect(refused.statusCode, refused.body).toBe(400);
+      expect(
+        (refused.json() as { error: { errors: { field: string }[] } }).error.errors.map(
+          (error) => error.field,
+        ),
+      ).toContain('body.goal');
+
+      const profile = await call({ method: 'GET', path: '/users/me', token });
+      expect((profile.json() as { data: { goal: unknown } }).data.goal).toBe('comments');
     });
   });
 

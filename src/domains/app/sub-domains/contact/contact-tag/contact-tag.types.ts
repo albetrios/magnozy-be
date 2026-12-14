@@ -32,6 +32,13 @@ export interface ContactTagCaller {
   userPublicId: string;
 }
 
+/** The create's parsed body (feat-launch-ui-api-gaps 9-D1): the account, the name and its colour. */
+export interface ContactTagCreateInput {
+  channelAccountPublicId: string;
+  name: string;
+  color: ContactTagColor;
+}
+
 /** The job a tag change started (§ 2.5): whether it was queued and how many contacts it matched. */
 export interface ContactTagJobOutput {
   is_queued: boolean;

@@ -161,7 +161,8 @@
     "insightRangeTooOld": "Choose dates within the last {{months}} months",
     "insightRangeFuture": "Choose dates up to today",
     "contactTagName": "Write a tag name of 1 to 50 characters",
-    "contactTagMergeSources": "Pick 1 to 20 different tags to merge, not the target tag"
+    "contactTagMergeSources": "Pick 1 to 20 different tags to merge, not the target tag",
+    "contactTagNameTaken": "Another tag of this account already has this name, in any case"
   },
   "missingSessionCookie": "Missing session cookie",
   "disposableEmail": "This email domain is not allowed.",
@@ -355,7 +356,9 @@
     "Saved reply": "Saved reply",
     "Contact property": "Contact property",
     "Contact export": "Contact export",
-    "Instagram media": "Instagram media"
+    "Instagram media": "Instagram media",
+    "Two-factor challenge": "Two-factor challenge",
+    "Contact bulk deletion": "Contact bulk deletion"
   },
   "emailCodeWrong": "That code is not right. Check the latest email we sent and try again.",
   "emailCodeExpired": "That code has expired. Ask for a new code.",
@@ -457,5 +460,18 @@
   "instagramMessageMaybeDelivered": "This reply may already have reached the contact. Confirm to send it again.",
   "instagramAccountSendingStopped": "This Instagram account cannot send right now. Reconnect it or check its access.",
   "metaUsageWait": "Instagram asked us to slow down. Try again in a moment.",
-  "trackedLinkUnavailable": "This link can't be opened right now. Please try again in a moment."
+  "trackedLinkUnavailable": "This link can't be opened right now. Please try again in a moment.",
+  "subscriptionNotPastDue": "Only a past-due or unpaid subscription can retry its payment.",
+  "noOpenInvoice": "This subscription has no unpaid invoice to pay.",
+  "paymentRetryFailed": {
+    "declined": "Your card was declined. Try another card or contact your bank.",
+    "insufficientFunds": "Your card has insufficient funds. Try another card.",
+    "expiredCard": "Your card has expired. Add a new card and try again.",
+    "incorrectCvc": "Your card's security code was not accepted. Update the card and try again.",
+    "processingError": "Your card could not be charged because of a processing error. Try again in a moment.",
+    "noPaymentMethod": "There is no card on file. Add a card and try again."
+  },
+  "contactTagNameTaken": "This account already has a tag with this name.",
+  "contactTagLimitReached": "An account can have at most {{max}} tags. Delete one before adding another.",
+  "contactBulkDeletionStarted": "This bulk deletion has already started erasing contacts, or its {{seconds}}-second undo window is over. It can no longer be undone."
 }

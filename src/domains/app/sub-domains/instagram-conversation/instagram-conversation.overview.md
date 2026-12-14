@@ -14,7 +14,9 @@ conversation messages (2.B, R3) and the notes (2.C, R4) followed; ROUTE row R7 b
 counts, the changes poll, one conversation, its change, take, release, mark read); ROUTE row R8 the messages' routes
 163–166, mark seen on open's Meta call and the lazy create on every writer's first message
 (`lockOrCreateForContact`); the note routes 167–169 at R9; ROUTE row R12 the two notices (CV10) and R13 the
-erase of a contact's or an account's conversations with their copied files (CV11, I-D6).
+erase of a contact's or an account's conversations with their copied files (CV11, I-D6). feat-launch-ui-api-gaps
+(`iterations/feat-launch-ui-api-gaps-2026-12-13-oxfv/`, routes-final § 8, ROUTE row R8) added mark unread and the
+counts' account filter.
 
 ## Layout
 
@@ -27,7 +29,8 @@ erase of a contact's or an account's conversations with their copied files (CV11
 - `instagram-conversation-note/` — the team's notes, soft-deleted (2.C, ROUTE row R4; routes 167–169, R9) —
   [overview](instagram-conversation-note/instagram-conversation-note.overview.md)
 - `instagram-conversation.routes.ts` / `.controller.ts` / `.service.ts` / `.repository.ts` / `.dto.ts` /
-  `.validator.ts` / `.serializer.ts` / `.types.ts` — routes 155–162 (R7)
+  `.validator.ts` / `.serializer.ts` / `.types.ts` — routes 155–162 (R7), mark unread and the counts' account
+  filter (feat-launch-ui-api-gaps R8)
 - `instagram-conversation-notice.service.ts` / `.repository.ts` / `.constants.ts` — the team inbox's two notices
   (CV10, R12): a new DM (`instagram.conversation_new_message`, from the intake's write; at most one per conversation per 15-minute slot, NT5) and a window closing within
   two hours (`instagram.conversation_window_closing`) — each to the holder while she is an active member, else to
@@ -51,7 +54,7 @@ erase of a contact's or an account's conversations with their copied files (CV11
   (feat-notifications-links-tags-and-inbox R8, L-D75) — and the late file copy re-added (WC-6, WC-10–WC-12 — R11)
 - `__tests__/unit/` — the table's database suite, the validator and serializer suites, the notices, the erase,
   the upkeep and the log-redaction policy (K2)
-- `__tests__/integration/` — routes 155–162 over HTTP
+- `__tests__/integration/` — routes 155–162 and mark unread over HTTP
 - `__tests__/factories/` — a conversation, a message, a membership read
 
 ## Routes
@@ -59,13 +62,14 @@ erase of a contact's or an account's conversations with their copied files (CV11
 | # | Method | Path (under `/api/v1/app/social/instagram/conversations`) | Gate |
 | --- | --- | --- | --- |
 | 155 | GET | `` (root) — the list, newest message first | `contact:read` |
-| 156 | GET | `/counts` — unread, mine, unassigned, waiting on us | `contact:read` |
+| 156 | GET | `/counts?channel_account_id=` — unread, mine, unassigned, waiting on us; of one account with the optional filter (an unknown one → all 0), else the organization's (8-R2) | `contact:read` |
 | 157 | GET | `/changes?since=` — the poll (CV7) | `contact:read` |
 | 158 | GET | `/{instagram_conversation_id}` | `contact:read` |
 | 159 | PATCH | `/{instagram_conversation_id}` — state, holder, snooze | `contact:update` |
 | 160 | POST | `/{instagram_conversation_id}/take` | `contact:update` |
 | 161 | POST | `/{instagram_conversation_id}/release` | `contact:update` |
 | 162 | POST | `/{instagram_conversation_id}/read` | `contact:read` |
+| 8-R1 | POST | `/{instagram_conversation_id}/unread` — unread count at least 1, nothing to Meta (feat-launch-ui-api-gaps R8) | `contact:read` |
 
 The messages under a conversation — the thread (164, with `sent_content` and a typed `tap` since
 feat-notifications-links-tags-and-inbox R7), the team reply (165), the reaction (166), typing (163) and
@@ -78,6 +82,10 @@ R8) — live in the nested [messages](instagram-conversation-message/instagram-c
 - **One unread rule** (fix-mark-read-reactions): a kind in `INSTAGRAM_CONVERSATION_UNCOUNTED_MESSAGE_KINDS`
   (a reaction) never counts as unread — the intake adds nothing for it, and route 162's recount with
   `up_to_message_id` leaves it out, so the badge means the same however it was set.
+- **Mark unread is the read's mirror** (feat-launch-ui-api-gaps 8-D1, D23): the same gate, team-only `422`, no
+  key and no audit; it sets the unread count to `greatest(unread_count, 1)` on the locked row (an unread one keeps
+  its count), keeps `last_read_at` (the last real read, 8-D2), bumps `updated_at` for the poll and sends nothing to
+  Meta. A later read sets it back to 0 (and sends `mark_seen` when the account's switch is on).
 - **The holder in step** (CV4): no take time without a holder; the Instagram app never names a member.
 - **Take is not a steal**: another member's conversation answers `409 instagram_conversation_taken` (reassign
   through route 159); the Instagram app's is taken over; a repeat take changes nothing.

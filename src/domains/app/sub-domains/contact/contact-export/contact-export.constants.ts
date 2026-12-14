@@ -2,6 +2,7 @@
  * The contact CSV export's vocabulary and limits (feat-audience routes-final § 1.D, CE1–CE9, CEC2): a
  * leaf file of values, so the schema, the service and the job read the same statuses, caps and ages.
  */
+import { CONTACT_BULK_ACTION_MATCH_MAX_COUNT } from '@/domains/app/sub-domains/contact/contact.constants.js';
 import { CONTACT_PROPERTY_RESERVED_KEYS } from '@/domains/app/sub-domains/contact/contact-property/contact-property.constants.js';
 
 /** The export's statuses (1.D.3): `pending` → `processing` → `completed` or `failed`. */
@@ -33,12 +34,14 @@ export type ContactExportErrorCode = (typeof CONTACT_EXPORT_ERROR_CODES)[number]
  *
  * @remarks
  * Rationale: the CSV is built in one buffer and uploaded with one `putObject` — 100,000 rows are
- * about 30–50 MB, bounded further by one running export per requester and account (CE3); it is
- * also the bulk selection's cap (`CONTACT_BULK_ACTION_MATCH_MAX_COUNT`). Consequences of change:
- * increasing → a larger buffer in the worker and a longer build (the per-page counts grow with
- * it); decreasing → more exports cut short. Last reviewed: 2026-12-09.
+ * about 30–50 MB, bounded further by one running export per requester and account (CE3). It is
+ * the bulk selection's cap (`CONTACT_BULK_ACTION_MATCH_MAX_COUNT`, 100,000), read from there so the
+ * two cannot drift apart. Consequences of change: raising that cap needs its CHECK migration and
+ * raises this one with it → a larger buffer in the worker and a longer build (the per-page counts
+ * grow with it), and the export's own `row_count` CHECK must follow; to cap exports lower, give this
+ * constant its own value again → more exports cut short. Last reviewed: 2026-12-14.
  */
-export const CONTACT_EXPORT_MAX_ROWS = 100_000;
+export const CONTACT_EXPORT_MAX_ROWS = CONTACT_BULK_ACTION_MATCH_MAX_COUNT;
 
 /**
  * How many contacts one build page reads (CE4): each page is one short organization-scoped unit of

@@ -56,6 +56,8 @@ export class TrackedLinkRepository {
         id: tracked_links.id,
         organizationId: tracked_links.organization_id,
         targetUrl: tracked_links.target_url,
+        contactId: tracked_links.contact_id,
+        broadcastId: tracked_links.broadcast_id,
       })
       .from(tracked_links)
       .where(

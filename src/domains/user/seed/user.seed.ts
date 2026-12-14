@@ -100,9 +100,9 @@ export async function seedDemoUser({
     email,
     first_name: options?.first_name ?? 'Demo',
     last_name: options?.last_name ?? 'User',
-    // The onboarding fields the demo profile shows (feat-instagram-dm-sending UN3).
+    // The onboarding fields the demo profile shows (feat-instagram-dm-sending UN3; goal B3).
     instagram_handle: 'demo.creator',
-    goal: 'capture_leads',
+    goal: 'email',
     onboarding_completed_at: new Date(),
   });
 }

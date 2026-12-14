@@ -82,8 +82,9 @@ instagram_not_connected` for another organization's, a revoked or a non-Instagra
   154's `on` answer that ended a stop calls it with no contact (IA3, F3).
   `markIdleLaneDue` (fix-instagram-automation-test-run SN1, D19) is the one "mark an idle lane due" write
   (`markIdleLanesDue`: only `ready` / `sleeping` with no stop and either no next run or asleep on a later message's
-  time — `wait_reason` `not_before`, the 24-hour opening rule's held DM, fix-slow-lane-held-wake P-D1 — the repair's
-  idle rule): after the
+  time — `wait_reason` `not_before`, the 24-hour opening rule's held DM, fix-slow-lane-held-wake P-D1, or
+  `quiet_hours`, feat-launch-ui-api-gaps 7-D7, whose pick applies the window again — the repair's
+  idle rule, which wakes a `quiet_hours` lane only once its `next_run_at`, the window's 08:00, has come): after the
   commit of a slow or reply message due now the lane gets a new turn now and its ticket; a message dated later
   marks nothing (D28 — its own far `next_run_at` would hold back a message due now saved after it; the turn's
   `findEarliestWaitingNotBefore` or the repair takes it); a lane asleep on its box, gap, hour or day limit, `working`
@@ -230,7 +231,14 @@ instagram_not_connected` for another organization's, a revoked or a non-Instagra
   left), checks each again (expired, erased, opted out, excluded → ended with the engine told; window open → moved to
   the fast lane with its ticket; an opening to her in the last 24 h → `not_before` + 24 h, D8). Her opening is a
   hello or any private reply — a no-hello run's first step too (`isInstagramOpeningDirectMessage`,
-  fix-private-reply-person-gap).
+  fix-private-reply-person-gap). Quiet hours (feat-launch-ui-api-gaps D10, 7-D6–7-D8): with the account's
+  `is_quiet_hours_enabled` on and the organization's clock (`tenancy.organizations.timezone`) from 22:00 to before
+  08:00 (`INSTAGRAM_QUIET_HOURS_START_HOUR` / `_END_HOUR`; `InstagramSendLaneRepository.readQuietHours`, once per
+  turn on the turn's clock, Postgres doing the time-zone and daylight-saving arithmetic), the pick takes only a reply
+  whose 7-day limit ends before that 08:00 (the slow pick's `expiresBefore` bound); nothing such → the lane sleeps
+  until 08:00 with wait reason `quiet_hours`, which route 63 shows; at 08:00 the backlog drains at the normal pace.
+  Nothing is dropped; the reply, fast and broadcast lanes are never held. A settings change of the switch wakes the
+  account's lanes after commit (7-D8).
 - `instagram-reply-lane.service.ts` — `InstagramReplyLaneRules` (R43, WC-6): hides and "Reply like a person" OFF
   replies at once (a hide only after its reply ended), ON replies at their automation's hashed box second (10–100 an
   hour) and 20 s after the account's last ON reply — an hour limit of `0` ("no cap", change-automation-lifecycle AL7)

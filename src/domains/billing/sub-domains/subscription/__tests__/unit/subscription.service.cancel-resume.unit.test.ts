@@ -27,7 +27,7 @@ vi.mock('@/infrastructure/database/contexts/database-context.js', async (importO
   };
 });
 
-import { NotFoundError, UnprocessableEntityError } from '@/shared/errors/index.js';
+import { ConflictError, NotFoundError, UnprocessableEntityError } from '@/shared/errors/index.js';
 import {
   PRINCIPAL_SCOPE,
   type OrganizationPrincipalDatabaseScope,
@@ -38,6 +38,7 @@ import type { PlanService } from '@/domains/billing/sub-domains/plan/plan.servic
 import { buildTestPlanPrices } from '@/tests/factories/plan-price.factory.js';
 import type { SubscriptionRepository } from '@/domains/billing/sub-domains/subscription/subscription.repository.js';
 import type { PaymentProvider } from '@/domains/billing/sub-domains/subscription/payment-provider.port.js';
+import type { PaymentRetryOutcome } from '@/domains/billing/sub-domains/subscription/subscription.types.js';
 
 const organization = {
   id: 1,
@@ -107,6 +108,10 @@ function buildService() {
     previewPriceChange: vi.fn().mockResolvedValue(null),
     detachPaymentMethod: vi.fn().mockResolvedValue(undefined),
     setDefaultPaymentMethod: vi.fn().mockResolvedValue(undefined),
+    retryLatestInvoicePayment: vi.fn().mockResolvedValue({
+      status: 'paid',
+      invoiceId: 'in_provider',
+    } as PaymentRetryOutcome | null),
   } satisfies PaymentProvider;
 
   const service = new SubscriptionService(
@@ -312,4 +317,128 @@ describe('SubscriptionService cancel / resume / changePlan guards', () => {
       expect(repository.update).not.toHaveBeenCalled();
     },
   );
+});
+
+/**
+ * The payment retry's guards (feat-launch-ui-api-gaps routes-final § 5, 5-D1..5-D5): only a past-due
+ * or unpaid subscription reaches the provider, the client key is forwarded prefixed per organization,
+ * nothing is written locally, and no invoice to pay is `409 no_open_invoice`.
+ */
+describe('SubscriptionService.retryPayment guards (feat-launch-ui-api-gaps § 5)', () => {
+  let context: ReturnType<typeof buildService>;
+
+  beforeEach(() => {
+    context = buildService();
+  });
+
+  it.each([['PAST_DUE'], ['UNPAID']] as const)(
+    'retries a %s subscription through the provider with the key prefixed invoice-pay:<organization>:<key>',
+    async (status) => {
+      const { service, repository, paymentProvider } = context;
+      vi.mocked(repository.findByPublicId).mockResolvedValueOnce({
+        ...baseSubscriptionRow,
+        status,
+      } as never);
+
+      const result = await service.retryPayment({
+        scope,
+        subscription_public_id: 'sub_public',
+        idempotencyKey: 'client-key-0123456789',
+      });
+
+      expect(paymentProvider.retryLatestInvoicePayment).toHaveBeenCalledWith({
+        providerSubscriptionId: 'sub_provider',
+        idempotencyKey: 'invoice-pay:org_public:client-key-0123456789',
+      });
+      expect(result.outcome).toEqual({ status: 'paid', invoiceId: 'in_provider' });
+      expect(result.subscription.public_id).toBe('sub_public');
+      // 5-D5: the status is Stripe's to move, through the webhook.
+      expect(repository.update).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([['ACTIVE'], ['TRIALING'], ['INCOMPLETE'], ['CANCELED']] as const)(
+    'refuses a %s subscription — 409 subscription_not_past_due, before any provider call',
+    async (status) => {
+      const { service, repository, paymentProvider } = context;
+      vi.mocked(repository.findByPublicId).mockResolvedValueOnce({
+        ...baseSubscriptionRow,
+        status,
+      } as never);
+
+      const failure = service.retryPayment({ scope, subscription_public_id: 'sub_public' });
+
+      await expect(failure).rejects.toBeInstanceOf(ConflictError);
+      await expect(failure).rejects.toMatchObject({ reason: 'subscription_not_past_due' });
+      expect(paymentProvider.retryLatestInvoicePayment).not.toHaveBeenCalled();
+    },
+  );
+
+  it('answers 409 no_open_invoice for a subscription with no Stripe subscription, calling no provider', async () => {
+    const { service, repository, paymentProvider } = context;
+    vi.mocked(repository.findByPublicId).mockResolvedValueOnce({
+      ...baseSubscriptionRow,
+      status: 'PAST_DUE',
+      provider_subscription_id: null,
+    } as never);
+
+    await expect(
+      service.retryPayment({ scope, subscription_public_id: 'sub_public' }),
+    ).rejects.toMatchObject({ reason: 'no_open_invoice' });
+    expect(paymentProvider.retryLatestInvoicePayment).not.toHaveBeenCalled();
+  });
+
+  it('answers 409 no_open_invoice when the provider finds no invoice to pay', async () => {
+    const { service, repository, paymentProvider } = context;
+    vi.mocked(repository.findByPublicId).mockResolvedValueOnce({
+      ...baseSubscriptionRow,
+      status: 'PAST_DUE',
+    } as never);
+    vi.mocked(paymentProvider.retryLatestInvoicePayment).mockResolvedValueOnce(null);
+
+    await expect(
+      service.retryPayment({ scope, subscription_public_id: 'sub_public' }),
+    ).rejects.toMatchObject({ reason: 'no_open_invoice' });
+  });
+
+  it('passes a refused card through as the outcome, not an error', async () => {
+    const { service, repository, paymentProvider } = context;
+    vi.mocked(repository.findByPublicId).mockResolvedValueOnce({
+      ...baseSubscriptionRow,
+      status: 'UNPAID',
+    } as never);
+    const declined: PaymentRetryOutcome = {
+      status: 'failed',
+      invoiceId: 'in_provider',
+      failureReason: 'insufficient_funds',
+    };
+    vi.mocked(paymentProvider.retryLatestInvoicePayment).mockResolvedValueOnce(declined);
+
+    const result = await service.retryPayment({ scope, subscription_public_id: 'sub_public' });
+
+    expect(result.outcome).toEqual(declined);
+  });
+
+  it('answers 404 for a subscription that is not this organization’s', async () => {
+    const { service, repository, paymentProvider } = context;
+    vi.mocked(repository.findByPublicId).mockResolvedValueOnce(null as never);
+
+    await expect(
+      service.retryPayment({ scope, subscription_public_id: 'sub_public' }),
+    ).rejects.toBeInstanceOf(NotFoundError);
+    expect(paymentProvider.retryLatestInvoicePayment).not.toHaveBeenCalled();
+  });
+
+  it('refuses a personal organization — 422, before the subscription lookup', async () => {
+    const { service, organizationService, repository } = context;
+    vi.mocked(organizationService.requireOrganizationByPublicId).mockResolvedValueOnce({
+      ...organization,
+      type: 'PERSONAL',
+    } as never);
+
+    await expect(
+      service.retryPayment({ scope, subscription_public_id: 'sub_public' }),
+    ).rejects.toBeInstanceOf(UnprocessableEntityError);
+    expect(repository.findByPublicId).not.toHaveBeenCalled();
+  });
 });

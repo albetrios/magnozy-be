@@ -40,7 +40,7 @@ type InviteAnswer = { data: { results: InviteLine[]; invited_count: number } };
 type PreviewAnswer = {
   data: {
     state: string;
-    organization: { name: string; logo_color: string };
+    organization: { name: string; logo_color: string; slug: string | null };
     role_name: string;
     inviter_first_name: string | null;
     expires_at: string;
@@ -319,6 +319,35 @@ describe('Members and invitations — invite several, preview, counts per role (
         email_matches: true,
       });
       expect(['sky', 'lavender', 'sage', 'peach', 'slate']).toContain(data.organization.logo_color);
+    });
+
+    it("names the organization's slug beside its name and colour, every other field as before (feat-launch-ui-api-gaps B14, A-13)", async () => {
+      const { organization, invitationPublicId, token } = await invited({
+        email: `invitee-${randomUUID()}@example.com`,
+      });
+      const response = await preview({ invitationPublicId, token });
+      expect(response.statusCode, response.body).toBe(200);
+      const { data } = response.json() as PreviewAnswer;
+      expect(organization.slug).toMatch(/^invite-team-/);
+      expect(data.organization).toEqual({
+        name: 'Invite Team',
+        logo_color: organization.logo_color,
+        slug: organization.slug,
+      });
+      expect(Object.keys(data).sort()).toEqual([
+        'email_matches',
+        'expires_at',
+        'inviter_first_name',
+        'organization',
+        'role_name',
+        'signed_in',
+        'state',
+      ]);
+
+      // A wrong token still reads nothing — the slug included.
+      const wrongToken = await preview({ invitationPublicId, token: 'b'.repeat(64) });
+      expect(wrongToken.statusCode, wrongToken.body).toBe(404);
+      expect(wrongToken.body).not.toContain(organization.slug!);
     });
 
     it('valid, signed in with another account: email_matches false', async () => {

@@ -113,6 +113,8 @@ export function serializeInstagramAccountSettings({
     is_mark_seen_on_open_enabled: settings.is_mark_seen_on_open_enabled,
     extra_delay_seconds_min: settings.extra_delay_seconds_min,
     extra_delay_seconds_max: settings.extra_delay_seconds_max,
+    is_hand_over_enabled: settings.is_hand_over_enabled,
+    is_quiet_hours_enabled: settings.is_quiet_hours_enabled,
     updated_by_user_id: updated_by_user_public_id,
     updated_at: settings.updated_at.toISOString(),
   };

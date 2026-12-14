@@ -64,6 +64,14 @@ export interface BroadcastUpdateInput extends BroadcastWritableInput {
   expectedUpdatedAt?: string | undefined;
 }
 
+/**
+ * The copy's body as the service reads it (`POST …/duplicate`, feat-launch-ui-api-gaps 11-R1,
+ * 11.A-D4): the given name, trimmed; left out, the copy is named "<name> (copy)".
+ */
+export interface BroadcastDuplicateInput {
+  name?: string | undefined;
+}
+
 /** Route 75's body as the service reads it (BC10). */
 export type BroadcastSendInput =
   | { mode: 'now' }

@@ -15,5 +15,7 @@ describe('PaymentProvider port', () => {
     expect(typeof provider.compensatePlanChange).toBe('function');
     // change-billing-and-team SB3: the change preview's one provider read.
     expect(typeof provider.previewPriceChange).toBe('function');
+    // feat-launch-ui-api-gaps routes-final § 5 (B7): the payment retry's read-and-charge.
+    expect(typeof provider.retryLatestInvoicePayment).toBe('function');
   });
 });

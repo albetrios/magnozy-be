@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   attachInvitationTokenEcho,
   serializeMembershipInvitation,
+  serializeMembershipInvitationPreview,
 } from '@/domains/tenancy/sub-domains/membership/membership-invitation/membership-invitation.serializer.js';
+import type { MembershipInvitationPreviewRow } from '@/domains/tenancy/sub-domains/membership/membership-invitation/membership-invitation.types.js';
 
 const createdAt = new Date('2026-01-01T00:00:00.000Z');
 
@@ -64,6 +66,51 @@ describe('membership-invitation serializer', () => {
           issued: { debug_invitation_token: 'raw-token' },
         }),
       ).toBe(active);
+    });
+  });
+
+  describe('serializeMembershipInvitationPreview (route 118; slug since feat-launch-ui-api-gaps B14)', () => {
+    const previewRow: MembershipInvitationPreviewRow = {
+      state: 'valid',
+      organization_name: 'Glow Studio',
+      organization_logo_color: 'lavender',
+      organization_slug: 'glow-studio',
+      role_name: 'Editor',
+      inviter_first_name: 'Jane',
+      expires_at: new Date('2026-02-21T10:30:00.000Z'),
+      invitee_email: 'invitee@example.com',
+    };
+
+    it("answers the organization's name, tile colour and slug, never the invitee's email", () => {
+      const output = serializeMembershipInvitationPreview({
+        row: previewRow,
+        signed_in: true,
+        email_matches: true,
+      });
+      expect(output).toEqual({
+        state: 'valid',
+        organization: { name: 'Glow Studio', logo_color: 'lavender', slug: 'glow-studio' },
+        role_name: 'Editor',
+        inviter_first_name: 'Jane',
+        expires_at: '2026-02-21T10:30:00.000Z',
+        signed_in: true,
+        email_matches: true,
+      });
+      expect(JSON.stringify(output)).not.toContain('invitee@example.com');
+    });
+
+    it('passes a null slug through and answers email_matches null when signed out', () => {
+      expect(
+        serializeMembershipInvitationPreview({
+          row: { ...previewRow, organization_slug: null },
+          signed_in: false,
+          email_matches: true,
+        }),
+      ).toMatchObject({
+        organization: { name: 'Glow Studio', logo_color: 'lavender', slug: null },
+        signed_in: false,
+        email_matches: null,
+      });
     });
   });
 });

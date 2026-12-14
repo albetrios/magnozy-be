@@ -133,6 +133,16 @@ export function buildRouteSmokeCases(
           expectSuccess: declaredSuccessStatus(route),
         };
       }
+      // `GET /auth/mfa/challenge` (TOKEN: mfa-challenge-cookie, feat-launch-ui-api-gaps 4-E1): with
+      // no `mfa_challenge` cookie there is no pending 2FA step to read — a 404, never the read.
+      if (route.path.endsWith('/auth/mfa/challenge')) {
+        return {
+          route,
+          materializedPath,
+          expectUnauthenticated: 404,
+          expectSuccess: declaredSuccessStatus(route),
+        };
+      }
       return {
         route,
         materializedPath,

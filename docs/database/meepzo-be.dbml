@@ -211,7 +211,9 @@ Note app.automation_comment_logs {
 
 Table app.automation_counts {
   automation_id bigint [not null]
+  followers_gained bigint [not null]
   id bigint [pk, increment]
+  messages_sent bigint [not null]
   organization_id bigint [not null]
   runs_by_version jsonb [not null]
   runs_started bigint [not null]
@@ -402,7 +404,8 @@ Note app.automations {
 }
 
 Table app.broadcast_recipients {
-  _unparsed text [note: 'column list not parsed — see migrations']
+  public_id varchar(28) [not null]
+  tapped_at timestamptz
 }
 
 Note app.broadcast_recipients {
@@ -585,6 +588,7 @@ Table app.contact_bulk_actions {
   id bigint [pk, increment]
   last_piece_at timestamptz [not null]
   organization_id bigint [not null]
+  public_id varchar(28) [not null]
   selected_contact_ids bigint
   selection jsonb [not null]
   started_at timestamptz [not null]
@@ -806,9 +810,11 @@ Table app.instagram_account_settings {
   id bigint [pk, increment]
   is_automatic_notice_enabled boolean [not null]
   is_comment_reply_trigger_enabled boolean [not null]
+  is_hand_over_enabled boolean [not null]
   is_mark_seen_after_reply_enabled boolean [not null]
   is_mark_seen_on_open_enabled boolean [not null]
   is_once_per_person_per_post_enabled boolean [not null]
+  is_quiet_hours_enabled boolean [not null]
   opening_day_limit int
   opening_hour_limit smallint
   organization_id bigint [not null]

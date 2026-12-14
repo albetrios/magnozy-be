@@ -261,6 +261,14 @@ export function buildOpenApiDocument(localeStrings: OpenApiLocaleStrings): OpenA
             'HttpOnly session cookie set at login; required by the token refresh endpoint ' +
             'together with the X-CSRF-Token header (double-submit CSRF).',
         },
+        mfaChallengeCookie: {
+          type: 'apiKey',
+          in: 'cookie',
+          name: 'mfa_challenge',
+          description:
+            'HttpOnly cookie set by a first-factor sign-in when 2FA is due (path /api/v1/auth/mfa, ' +
+            '5 minutes); carries the pending 2FA ticket read by the challenge endpoint.',
+        },
       },
       schemas: getMcpComponentSchemas(),
     },

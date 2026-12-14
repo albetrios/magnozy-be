@@ -28,7 +28,7 @@ gate `instagram-account:manage`, team-only) changes it; event processing and the
 - `instagram-account-settings.service.ts` — `createDefaultSettings` (joins the pick's transaction),
   `findSettings` and `updateSettings` (route 12) over the channel account port and the lane port
 - `instagram-account-settings.routes.ts` / `.controller.ts` / `.dto.ts` / `.validator.ts` — route 12:
-  the strict body (fourteen optional settings and the automation switch, at least one, nullable
+  the strict body (sixteen optional settings and the automation switch, at least one, nullable
   limits, `expected_updated_at`), the merged extra-delay and day-limit checks, the audit entry after
   commit
 - `instagram-account-settings.serializer.ts` / `.types.ts` — the settings object (2.B.6) with
@@ -63,8 +63,17 @@ gate `instagram-account:manage`, team-only) changes it; event processing and the
   that turns none on reads no plan.
 - **A stale save is refused**: an `expected_updated_at` older than the saved row answers
   `409 record_changed` (`assertRecordNotChangedSince`, D43). The row is read `FOR UPDATE`.
-- **After commit, a changed limit gives the lanes a new turn** through the lane port (sub-domain 6's lane
-  service, wired at R18); the switches and stop words count for new events only.
+- **After commit, a changed limit or quiet-hours switch gives the lanes a new turn** through the lane
+  port (sub-domain 6's lane service, wired at R18; `LANE_WAKE_FIELDS`, feat-launch-ui-api-gaps
+  7-D8); the other switches and stop words count for new events and the next team reply only.
+- **Hand-over and quiet hours** (feat-launch-ui-api-gaps D9, D10, 7-D1): two booleans, not
+  plan-gated (7-Q9), with constant column defaults so an existing account reads today's behaviour.
+  `is_hand_over_enabled` (default `true`) — a team reply takes the conversation and stops the
+  contact's open automation runs (`hand_over`); off, it takes nothing and stops nothing, and an
+  Instagram-app reply takes nothing (the conversation-message sub-domain reads it).
+  `is_quiet_hours_enabled` (default `false`) — the slow lane holds private replies from 22:00 to
+  08:00 in the organization's time zone (wait reason `quiet_hours`), except one whose 7-day limit
+  ends before 08:00 (sub-domain 6 reads it). The window is fixed and not returned (7-Q10).
 - **Works on an `error` account**; a revoked, another organization's or a non-Instagram account
   answers `404 channel_account_not_found`. Team-only: a personal organization answers `422`.
 - **Audit**: `app.instagram_account_settings.update` (INFO, resource type `instagram_account`, the

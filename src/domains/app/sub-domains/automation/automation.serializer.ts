@@ -1,5 +1,6 @@
 import type { ChannelFeature } from '@/domains/app/sub-domains/channel-account/channel-account-capabilities.constants.js';
 import {
+  AUTOMATION_TRIGGER_TYPES,
   type AutomationAlsoStartFrom,
   type AutomationDefaultReplyMode,
   type AutomationMentionSource,
@@ -19,7 +20,9 @@ import type {
   AutomationCountsOutput,
   AutomationHealthSummaryOutput,
   AutomationListRowOutput,
+  AutomationListTotals,
   AutomationOutput,
+  AutomationSuggestionOutput,
 } from './automation.types.js';
 
 /** The `app.automations` columns the automation object reads. */
@@ -220,8 +223,9 @@ export function serializeAutomation({
 
 /**
  * Shapes one automation as the Automation list row of route 27 (routes-final § 4.A.6): its all-time
- * `runs_started` and `tapped_percent` (D61) from the summed slot rows; a draft's `updated_at`
- * ("edited 1h ago").
+ * `runs_started` and `tapped_percent` (D61) from the summed slot rows, and its `followers_count` and
+ * `messages_count` (feat-launch-ui-api-gaps 12-D4 — 0 before any); a draft's `updated_at` ("edited
+ * 1h ago").
  *
  * @remarks
  * Pure.
@@ -230,11 +234,14 @@ export function serializeAutomationListRow({
   automation,
   channel_account_public_id,
   counts,
+  totals,
   now = new Date(),
 }: {
   automation: AutomationSerializableRow;
   channel_account_public_id: string;
   counts: AutomationCountsOutput | undefined;
+  /** The two list-only totals (12-D4); absent → 0 and 0. */
+  totals?: AutomationListTotals | undefined;
   /** The time `window_state` is read at (AT5); defaults to now. */
   now?: Date;
 }): AutomationListRowOutput {
@@ -249,8 +256,27 @@ export function serializeAutomationListRow({
     health: healthOf(automation),
     runs_started: counts?.runs_started ?? 0,
     tapped_percent: counts?.tapped_percent ?? null,
+    followers_count: totals?.followersGained ?? 0,
+    messages_count: totals?.messagesSent ?? 0,
     last_triggered_at: toIso(automation.last_triggered_at),
     updated_at: automation.updated_at.toISOString(),
     created_at: automation.created_at.toISOString(),
   };
+}
+
+/**
+ * Shapes `GET /app/automations/suggestions` (feat-launch-ui-api-gaps 12-D5, D25): every way to start
+ * of {@link AUTOMATION_TRIGGER_TYPES}, in its order, that no live automation of the account uses —
+ * each `{ trigger_type, reason: "unused" }`.
+ *
+ * @remarks
+ * Pure. A stored trigger type outside the list is ignored; at most 16 rows.
+ */
+export function serializeAutomationSuggestions(
+  liveTriggerTypes: readonly string[],
+): AutomationSuggestionOutput[] {
+  const used = new Set(liveTriggerTypes);
+  return AUTOMATION_TRIGGER_TYPES.filter((triggerType) => !used.has(triggerType)).map(
+    (triggerType) => ({ trigger_type: triggerType, reason: 'unused' }),
+  );
 }

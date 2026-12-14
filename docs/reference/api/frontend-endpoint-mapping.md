@@ -151,13 +151,13 @@ raw source fields:
 - Use `is_current` to badge the active session and to avoid offering "revoke" on it
   (`DELETE /auth/me/sessions/:session_id` refuses the current session with `409` — use logout instead).
 
-### Trusted devices — list and revoke one
+### Trusted devices — list, revoke one, revoke all
 
 The browsers that skip the 2FA code at sign-in for 30 days ("Trust this device" on `POST /auth/mfa/login`):
 
 - **List:** `GET /auth/me/trusted-devices` → `[{ id, browser, device, user_agent, is_current, created_at, last_used_at, expires_at }]`, newest first, live only, at most 10 — `is_current` by this browser's httpOnly `trusted_device` cookie (send `credentials: 'include'`); no IP or place
 - **Revoke one:** `DELETE /auth/me/trusted-devices/:trusted_device_id` (the `tdv_…` id) → `204` after a **strong** step-up; revoking this browser's own device is allowed and clears its cookie; the browser's sessions stay signed in
-- No "revoke all": `DELETE /auth/me/sessions` already ends every trusted device but this browser's — see [frontend-auth-guide.md](frontend-auth-guide.md) › Trusted devices: list, revoke one
+- **Revoke all:** `DELETE /auth/me/trusted-devices` → `204` after the same **strong** step-up; ends every trusted device, this browser's included (clears its cookie); `204` also when nothing was live; sessions stay signed in, no email — `DELETE /auth/me/sessions` still ends every trusted device but this browser's; see [frontend-auth-guide.md](frontend-auth-guide.md) › Trusted devices: list, revoke one, revoke all
 
 ### Email change — ask, confirm, cancel
 

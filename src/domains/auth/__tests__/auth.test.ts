@@ -389,6 +389,21 @@ describe('Auth Domain — Route gates (e2e)', () => {
     });
   });
 
+  // feat-launch-ui-api-gaps § 4: the cookie-guarded read of the pending 2FA step (A-15 in
+  // auth-mfa-challenge.integration.test.ts covers the 200 path).
+  describe('GET /api/v1/auth/mfa/challenge', () => {
+    it('should return 404 mfa_challenge_not_found without the mfa_challenge cookie', async () => {
+      const response = await injectUnauthenticated(app, {
+        method: 'GET',
+        url: testApiPath('/auth/mfa/challenge'),
+      });
+      expect(response.statusCode).toBe(404);
+      expect((response.json() as { error?: { reason?: string } }).error?.reason).toBe(
+        'mfa_challenge_not_found',
+      );
+    });
+  });
+
   describe('POST /api/v1/auth/me/mfa/enroll', () => {
     it('should return 401 without authentication', async () => {
       const response = await injectUnauthenticated(app, {

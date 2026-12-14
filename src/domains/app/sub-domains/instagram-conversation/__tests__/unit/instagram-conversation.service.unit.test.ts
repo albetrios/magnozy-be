@@ -120,7 +120,8 @@ async function reasonOf(promise: Promise<unknown>): Promise<string | undefined> 
 /**
  * The team inbox's conversation service (feat-instagram-inbox routes-final § 2.A, routes 155–162)
  * with the repository mocked: the team check, the assignee and account filters, the changes
- * cursor, the 404, the change rules, take / release and mark read.
+ * cursor, the 404, the change rules, take / release, mark read, and feat-launch-ui-api-gaps § 8's
+ * mark unread and per-account counts.
  */
 describe('InstagramConversationService', () => {
   let repository: Record<string, ReturnType<typeof vi.fn>>;
@@ -207,7 +208,33 @@ describe('InstagramConversationService', () => {
         unassigned: 3,
         waiting_on_us: 4,
       });
-      expect(repository.counts).toHaveBeenCalledWith({ organizationId: 7, callerMembershipId: 11 });
+      expect(repository.counts).toHaveBeenCalledWith({
+        organizationId: 7,
+        callerMembershipId: 11,
+        channelAccountId: undefined,
+      });
+      expect(repository.findChannelAccountId).not.toHaveBeenCalled();
+    });
+
+    it('counts one account with channel_account_id, resolved as the list resolves it (8-D3)', async () => {
+      await service().getCounts({ caller, channelAccountPublicId: 'cha_abcdefghij0123456789k' });
+      expect(repository.findChannelAccountId).toHaveBeenCalledWith({
+        organizationId: 7,
+        channelAccountPublicId: 'cha_abcdefghij0123456789k',
+      });
+      expect(repository.counts).toHaveBeenCalledWith({
+        organizationId: 7,
+        callerMembershipId: 11,
+        channelAccountId: 3,
+      });
+    });
+
+    it("answers all four 0 for an unknown or another organization's account, as the list answers an empty page (8-Q2)", async () => {
+      repository.findChannelAccountId?.mockResolvedValueOnce(null);
+      await expect(
+        service().getCounts({ caller, channelAccountPublicId: 'cha_abcdefghij0123456789k' }),
+      ).resolves.toEqual({ unread: 0, mine: 0, unassigned: 0, waiting_on_us: 0 });
+      expect(repository.counts).not.toHaveBeenCalled();
     });
 
     it('polls changes after a first-poll time, and asks for a full reload past 24 hours', async () => {
@@ -430,6 +457,70 @@ describe('InstagramConversationService', () => {
         ),
       ).toBe('instagram_conversation_message_not_found');
       expect(markSeen).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('8-R1 — mark unread (feat-launch-ui-api-gaps, D23)', () => {
+    it('sets a read conversation to 1 unread, keeps last_read_at and sends nothing to Meta', async () => {
+      repository.findViewByPublicId?.mockResolvedValueOnce(
+        conversationRow({ unread_count: 0, last_read_at: at }),
+      );
+      await service().markConversationUnread({
+        caller,
+        conversationPublicId: CONVERSATION_PUBLIC_ID,
+      });
+      expect(repository.findViewByPublicId).toHaveBeenNthCalledWith(1, {
+        organizationId: 7,
+        conversationPublicId: CONVERSATION_PUBLIC_ID,
+        lock: true,
+      });
+      expect(repository.update).toHaveBeenCalledWith({
+        organizationId: 7,
+        conversationId: 4,
+        change: { unread_count: 1 },
+      });
+      expect(markSeen).not.toHaveBeenCalled();
+    });
+
+    it('keeps the count of a conversation already unread (greatest, 8-Q3)', async () => {
+      repository.findViewByPublicId?.mockResolvedValueOnce(conversationRow({ unread_count: 3 }));
+      await service().markConversationUnread({
+        caller,
+        conversationPublicId: CONVERSATION_PUBLIC_ID,
+      });
+      expect(repository.update).toHaveBeenCalledWith(
+        expect.objectContaining({ change: { unread_count: 3 } }),
+      );
+    });
+
+    it('answers the conversation read back after the write', async () => {
+      repository.findViewByPublicId
+        ?.mockResolvedValueOnce(conversationRow({ unread_count: 0 }))
+        .mockResolvedValueOnce(conversationRow({ unread_count: 1 }));
+      await expect(
+        service().markConversationUnread({ caller, conversationPublicId: CONVERSATION_PUBLIC_ID }),
+      ).resolves.toMatchObject({ id: CONVERSATION_PUBLIC_ID, unread_count: 1 });
+    });
+
+    it('answers 404 instagram_conversation_not_found and writes nothing', async () => {
+      repository.findViewByPublicId?.mockResolvedValueOnce(null);
+      expect(
+        await reasonOf(
+          service().markConversationUnread({
+            caller,
+            conversationPublicId: CONVERSATION_PUBLIC_ID,
+          }),
+        ),
+      ).toBe('instagram_conversation_not_found');
+      expect(repository.update).not.toHaveBeenCalled();
+    });
+
+    it('answers 422 for a personal organization (a write, as mark read)', async () => {
+      organizationType = 'PERSONAL';
+      await expect(
+        service().markConversationUnread({ caller, conversationPublicId: CONVERSATION_PUBLIC_ID }),
+      ).rejects.toMatchObject({ statusCode: 422 });
+      expect(repository.update).not.toHaveBeenCalled();
     });
   });
 });

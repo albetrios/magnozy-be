@@ -3,6 +3,7 @@ import { parseWithSchema } from '@/shared/utils/validation/parse-with-schema.uti
 import {
   emptyInstagramConversationActionBodyDto,
   instagramConversationChangesQueryDto,
+  instagramConversationCountsQueryDto,
   listInstagramConversationsQueryDto,
   markInstagramConversationReadBodyDto,
   updateInstagramConversationBodyDto,
@@ -41,6 +42,21 @@ export function validateListInstagramConversationsQuery(
     limit: parsed.limit,
     after: parsed.after,
   };
+}
+
+/**
+ * Parses route 156's query (feat-launch-ui-api-gaps 8-D3) with the strict
+ * {@link instagramConversationCountsQueryDto}: the optional account filter.
+ *
+ * @remarks
+ * Failure modes: `ValidationError` (`400 invalid_field`, `errors[].field` `channel_account_id`) on
+ * an id that is not a `cha_…` (8-E3), or on an unknown parameter.
+ */
+export function validateInstagramConversationCountsQuery(data: unknown): {
+  channelAccountPublicId: string | undefined;
+} {
+  const parsed = parseWithSchema({ schema: instagramConversationCountsQueryDto, data });
+  return { channelAccountPublicId: parsed.channel_account_id };
 }
 
 /**
@@ -106,7 +122,8 @@ export function validateMarkInstagramConversationReadBody(data: unknown): {
 }
 
 /**
- * Parses take's and release's body (routes 160, 161): none.
+ * Parses take's, release's (routes 160, 161) and mark unread's (feat-launch-ui-api-gaps 8-R1) body:
+ * none.
  *
  * @remarks
  * Failure modes: `ValidationError` (`400`) on any field.

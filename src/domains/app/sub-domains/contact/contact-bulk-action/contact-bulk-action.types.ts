@@ -1,7 +1,11 @@
 import type { ContactSelection } from '@/domains/app/sub-domains/contact/contact.types.js';
 
-/** The states of a bulk action row (fix-dm-engine-hardening R11, routes-final § 4.3). */
-export const CONTACT_BULK_ACTION_STATUSES = ['running', 'done', 'failed'] as const;
+/**
+ * The states of a bulk action row (fix-dm-engine-hardening R11, routes-final § 4.3). `cancelled` is
+ * a bulk delete restored inside its grace window, before any piece ran (feat-launch-ui-api-gaps
+ * routes-final § 10, 10-D5). Every state but `running` is finished and has its `finished_at`.
+ */
+export const CONTACT_BULK_ACTION_STATUSES = ['running', 'done', 'failed', 'cancelled'] as const;
 
 /** One of {@link CONTACT_BULK_ACTION_STATUSES}. */
 export type ContactBulkActionStatus = (typeof CONTACT_BULK_ACTION_STATUSES)[number];

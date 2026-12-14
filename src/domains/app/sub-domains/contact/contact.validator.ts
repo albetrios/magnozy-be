@@ -275,6 +275,37 @@ export function normalizeContactTag(value: string): string | null {
 }
 
 /**
+ * The tags to add as the contact's account spells them (feat-launch-ui-api-gaps 9-D5, 9-C4): each
+ * name through {@link normalizeContactTag}, then replaced by the account's own spelling of it
+ * (`spellings`, keyed by the normalized name — "vip" → "VIP" when the account has "VIP"); an empty
+ * name is dropped and a repeat — also one the spelling made a repeat — is kept once, the first.
+ *
+ * @remarks
+ * - **Algorithm:** one pass in order; a name with no spelling keeps its own.
+ * - **Failure modes:** none — never throws.
+ * - **Side effects:** none; the caller reads `spellings` from the tag catalog first.
+ */
+export function spellContactTags({
+  names,
+  spellings,
+}: {
+  names: readonly string[];
+  spellings: ReadonlyMap<string, string>;
+}): string[] {
+  const spelled: string[] = [];
+  const seen = new Set<string>();
+  for (const name of names) {
+    const normalized = normalizeContactTag(name);
+    if (normalized === null) continue;
+    const tag = spellings.get(normalized) ?? normalized;
+    if (seen.has(tag)) continue;
+    seen.add(tag);
+    spelled.push(tag);
+  }
+  return spelled;
+}
+
+/**
  * The tags a contact holds after a run adds `newTags` (CT10, `addContactTags`): the tags it held,
  * then each new one it does not hold yet, in order, up to 50; past 50 a new tag is dropped.
  *

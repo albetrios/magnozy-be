@@ -17,10 +17,11 @@ export const META_LOGIN_DIALOG_URL = 'https://www.facebook.com/dialog/oauth';
  * @remarks
  * - **Algorithm:** `https://www.facebook.com/dialog/oauth?client_id&config_id&redirect_uri
  *   &response_type=code&state&prompt=login` — `prompt=login` always asks her to log in again.
- * - **Failure modes:** any of the four Meta settings unset → 503 `instagram_not_configured`.
+ * - **Failure modes:** any of the three Meta settings unset → 503 `instagram_not_configured`.
  * - **Side effects:** none.
  * - **Notes:** `state` is the one-use value `channel-connection-state.ts` minted, and `configId`
- *   the configuration it carries (P356, P358); the app secret is never in the address.
+ *   the configuration it carries (P356, P358); `redirect_uri` is `<FRONTEND_URL>/callback/meta`
+ *   (feat-launch-ui-api-gaps 6-D1); the app secret is never in the address.
  */
 export function buildMetaLoginUrl({
   state,
@@ -59,12 +60,13 @@ function readExpiresInSeconds(value: unknown): number | null {
 }
 
 /**
- * Exchanges the code Meta sent to `META_REDIRECT_URI` for the connection's token (route 2,
- * routes-final § 1 MC5 step 2).
+ * Exchanges the code Meta sent to the login's return page (`<FRONTEND_URL>/callback/meta`,
+ * feat-launch-ui-api-gaps 6-D1) for the connection's token (route 2, routes-final § 1 MC5 step 2).
  *
  * @remarks
  * - **Algorithm:** `GET https://graph.facebook.com/v27.0/oauth/access_token?client_id&client_secret
- *   &redirect_uri&code`; the token comes back encrypted, with its end from Meta's `expires_in`
+ *   &redirect_uri&code` — `redirect_uri` the same derived return page the login address sent; the
+ *   token comes back encrypted, with its end from Meta's `expires_in`
  *   (`null` when the configuration's token never ends — Meta sends none, or `0`; P355).
  * - **Failure modes:** a setting unset → 503 `instagram_not_configured`; a bad, used or expired code
  *   → `MetaGraphApiError` `refused` (the callback's 422 `provider_code_invalid`); Meta down →

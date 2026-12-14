@@ -13,7 +13,7 @@ What this suite covers:
 - Request shape matches upstream API expectations (path, method, headers, body fields).
 - Response parsing matches our types (we don't ignore an unexpected field that becomes mandatory).
 - Idempotency-Key forwarding to Stripe.
-- Stripe write path (customer/subscription create/update/qty/cancel/resume, events list) AND the billing-account read + setup path (`GET /v1/invoices`, `GET /v1/payment_methods?type=card`, customer default-PM retrieve, `POST /v1/setup_intents`, subscription `latest_invoice.confirmation_secret` expand) — `stripe.contract.test.ts` + `stripe-billing-account.contract.test.ts`.
+- Stripe write path (customer/subscription create/update/qty/cancel/resume, events list) AND the billing-account read + setup path (`GET /v1/invoices`, `GET /v1/payment_methods?type=card`, customer default-PM retrieve, `POST /v1/setup_intents`, subscription `latest_invoice.confirmation_secret` expand) — `stripe.contract.test.ts` + `stripe-billing-account.contract.test.ts`; and the payment retry (feat-launch-ui-api-gaps § 5 — the subscription read expanding `latest_invoice` + `customer`, `POST /v1/invoices/{id}/pay` with the forwarded key, a card decline and the 3-D Secure `invoice_payment_intent_requires_action` answer, that last fixture marked unverified) — `stripe-invoice-retry.contract.test.ts`.
 - Webhook signature verification on inbound (Stripe).
 - Request-id forwarding on outbound customer webhooks.
 

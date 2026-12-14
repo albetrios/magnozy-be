@@ -15,6 +15,7 @@ import type {
   AutomationPauseMode,
   AutomationSortField,
   AutomationStatus,
+  AutomationSuggestionReason,
   AutomationTargetScope,
   AutomationTriggerType,
   AutomationWindowState,
@@ -95,6 +96,24 @@ export interface AutomationCountsOutput {
   /** (taps + typed answers) / runs, 0–100 with one decimal; `null` before the first run (D61). */
   tapped_percent: number | null;
   by_version: Record<string, { runs_started: number; taps: number; typed_answers: number }>;
+}
+
+/**
+ * The two list-only totals of an automation's summed slot rows (feat-launch-ui-api-gaps 12-D4,
+ * 12-Q4): shown on route 27's rows as `followers_count` and `messages_count`, never on the
+ * automation object.
+ */
+export interface AutomationListTotals {
+  /** Runs whose follow check went not following → following after its ask (12-D2). */
+  followersGained: number;
+  /** The DMs the automation sent, once per Meta id (12-D3). */
+  messagesSent: number;
+}
+
+/** Route 27's counts of one page, from one read of its slot rows (12-D4). */
+export interface AutomationListCounts {
+  counts: Map<number, AutomationCountsOutput>;
+  totals: Map<number, AutomationListTotals>;
 }
 
 /** The Automation object of routes 28–30 and 32–34 (routes-final § 4.A.6). */
@@ -178,9 +197,22 @@ export interface AutomationListRowOutput {
   health: AutomationHealthSummaryOutput;
   runs_started: number;
   tapped_percent: number | null;
+  /** Runs whose follow check went not following → following, from the release on (12-D2, D11). */
+  followers_count: number;
+  /** The DMs it sent, all time — filled from the last 365 days before the release (12-D3, 12-Q1). */
+  messages_count: number;
   last_triggered_at: string | null;
   updated_at: string;
   created_at: string;
+}
+
+/**
+ * One row of `GET /app/automations/suggestions` (feat-launch-ui-api-gaps 12-D5, D25): a way to start
+ * with no live automation on the account.
+ */
+export interface AutomationSuggestionOutput {
+  trigger_type: AutomationTriggerType;
+  reason: AutomationSuggestionReason;
 }
 
 /** Route 27's parsed query (AU10). */
@@ -246,6 +278,11 @@ export interface AutomationScopeInput {
 /** Route 27's input. */
 export interface AutomationListInput extends AutomationScopeInput {
   query: AutomationListQuery;
+}
+
+/** The suggestions' input (feat-launch-ui-api-gaps 12-D5): the account, `cha_…`. */
+export interface AutomationSuggestionsInput extends AutomationScopeInput {
+  channelAccountPublicId: string;
 }
 
 /** Route 28's input. */

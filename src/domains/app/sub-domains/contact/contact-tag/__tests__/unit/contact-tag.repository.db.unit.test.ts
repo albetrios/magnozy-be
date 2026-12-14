@@ -5,14 +5,21 @@ import type { RequestScopedPostgresDatabase } from '@/infrastructure/database/co
 import { createTestOrganization } from '@/tests/factories/organization.factory.js';
 import { createTestUser } from '@/tests/factories/user.factory.js';
 import { cleanupDatabase } from '@/tests/helpers/test-database.js';
+import { getOperatorDatabase } from '@/tests/helpers/operator-database.js';
 import { insertInstagramAccount } from '@/domains/app/sub-domains/contact/__tests__/factories/contact.factory.js';
-import { ContactTagRepository } from '@/domains/app/sub-domains/contact/contact-tag/contact-tag.repository.js';
+import { contact_tag_counts } from '@/domains/app/sub-domains/contact/contact-tag-count.schema.js';
+import { contact_tag_count_deltas } from '@/domains/app/sub-domains/contact/contact-tag-count-delta.schema.js';
+import {
+  ContactTagRepository,
+  isContactTagNameConflict,
+} from '@/domains/app/sub-domains/contact/contact-tag/contact-tag.repository.js';
 
 /**
  * The tag rows against the database (feat-notifications-links-tags-and-inbox routes-final § 2, CG2,
- * L-D42): rows made on demand keep the tag's case and are never doubled; every read and lock names
- * one organization (and one account where it takes one); rename, recolour and delete change only
- * the named row.
+ * L-D42; feat-launch-ui-api-gaps § 9): rows made on demand keep the tag's case and are never
+ * doubled — in any case (9-D2); every read and lock names one organization (and one account where
+ * it takes one); rename, recolour and delete change only the named row; the create's insert, count
+ * and taken checks; the account's spellings (9-D5).
  */
 describe('ContactTagRepository (database)', () => {
   const repository = new ContactTagRepository(
@@ -20,13 +27,37 @@ describe('ContactTagRepository (database)', () => {
   );
   let organizationId: number;
   let channelAccountId: number;
+  let channelAccountPublicId: string;
 
   beforeEach(async () => {
     await cleanupDatabase();
     const organization = await createTestOrganization({ ownerUserId: (await createTestUser()).id });
     organizationId = organization.id;
-    channelAccountId = (await insertInstagramAccount({ organizationId })).channel_account_id;
+    const account = await insertInstagramAccount({ organizationId });
+    channelAccountId = account.channel_account_id;
+    channelAccountPublicId = account.public_id;
   });
+
+  /** Names the account's contacts hold: folded counts and pending deltas, as tag writes leave them. */
+  async function holdNames({
+    counts = [],
+    deltas = [],
+  }: {
+    counts?: { tag: string; contact_count: number }[];
+    deltas?: { tag: string; change: number }[];
+  }): Promise<void> {
+    const key = { organization_id: organizationId, channel_account_id: channelAccountId };
+    if (counts.length > 0) {
+      await getOperatorDatabase()
+        .insert(contact_tag_counts)
+        .values(counts.map((count) => ({ ...key, ...count })));
+    }
+    if (deltas.length > 0) {
+      await getOperatorDatabase()
+        .insert(contact_tag_count_deltas)
+        .values(deltas.map((delta) => ({ ...key, ...delta })));
+    }
+  }
 
   it('makes the missing rows once, gray and in the case given, and lists them by name', async () => {
     await repository.insertMissing({ organizationId, channelAccountId, names: ['VIP', 'lead'] });
@@ -124,5 +155,122 @@ describe('ContactTagRepository (database)', () => {
     expect(
       await repository.listByNames({ organizationId, channelAccountId, names: ['lead'] }),
     ).toEqual([]);
+  });
+
+  it('holds one row per account and name in any case (9-D2): the on-demand insert skips another case — of a row or of an earlier name in its list — and the insert refuses the exact name as a name conflict', async () => {
+    await repository.insertMissing({ organizationId, channelAccountId, names: ['VIP'] });
+    await repository.insertMissing({
+      organizationId,
+      channelAccountId,
+      names: ['vip', 'Lead', 'LEAD'],
+    });
+    expect(
+      (
+        await repository.listByNames({
+          organizationId,
+          channelAccountId,
+          names: ['VIP', 'vip', 'Lead', 'LEAD'],
+        })
+      )
+        .map((row) => row.name)
+        .sort(),
+    ).toEqual(['Lead', 'VIP']);
+
+    let caught: unknown;
+    try {
+      await repository.insert({
+        organizationId,
+        channelAccountId,
+        channelAccountPublicId,
+        name: 'Lead',
+        color: 'teal',
+      });
+    } catch (error) {
+      caught = error;
+    }
+    expect(isContactTagNameConflict(caught)).toBe(true);
+    expect(isContactTagNameConflict(new Error('another failure'))).toBe(false);
+
+    const gold = await repository.insert({
+      organizationId,
+      channelAccountId,
+      channelAccountPublicId,
+      name: 'Gold',
+      color: 'yellow',
+    });
+    expect(gold).toMatchObject({
+      name: 'Gold',
+      color: 'yellow',
+      channel_account_public_id: channelAccountPublicId,
+    });
+    expect(gold.public_id).toMatch(/^ctag_[a-z0-9]{21}$/);
+    expect(await repository.countForAccount({ organizationId, channelAccountId })).toBe(3);
+  });
+
+  it('finds a name in any case, leaving out the tag named as the exception (9-D6)', async () => {
+    await repository.insertMissing({ organizationId, channelAccountId, names: ['VIP'] });
+
+    const vip = await repository.lockByName({ organizationId, channelAccountId, name: 'vip' });
+
+    if (vip === null) throw new Error('no VIP row');
+    expect(vip.name).toBe('VIP');
+    expect(
+      await repository.lockByName({
+        organizationId,
+        channelAccountId,
+        name: 'Vip',
+        exceptContactTagId: vip.id,
+      }),
+    ).toBeNull();
+    expect(await repository.findChannelAccountId({ organizationId, channelAccountPublicId })).toBe(
+      channelAccountId,
+    );
+    expect(
+      await repository.findChannelAccountId({
+        organizationId: organizationId + 1_000_000,
+        channelAccountPublicId,
+      }),
+    ).toBeNull();
+  });
+
+  it("reads the account's spelling of each name: its row, else the spelling its contacts hold most, else the name as given (9-D5)", async () => {
+    await repository.insertMissing({ organizationId, channelAccountId, names: ['VIP'] });
+    await holdNames({
+      counts: [
+        { tag: 'Gold', contact_count: 3 },
+        { tag: 'GOLD', contact_count: 1 },
+        { tag: 'Gone', contact_count: 1 },
+      ],
+      deltas: [
+        { tag: 'Lead', change: 1 },
+        { tag: 'Gone', change: -1 },
+      ],
+    });
+
+    const spellings = await repository.findSpellings({
+      organizationId,
+      channelAccountId,
+      names: ['vip', 'gold', 'GOLD', 'lead', 'gone', 'new'],
+    });
+
+    expect(Object.fromEntries(spellings)).toEqual({
+      vip: 'VIP',
+      gold: 'Gold',
+      // A spelling contacts hold exactly keeps itself.
+      GOLD: 'GOLD',
+      lead: 'Lead',
+      // Nobody holds "Gone" any more (its pending delta takes it to 0).
+      gone: 'gone',
+      new: 'new',
+    });
+    expect(
+      await repository.findHeldSpellings({ organizationId, channelAccountId, name: 'gold' }),
+    ).toEqual(['Gold', 'GOLD']);
+    expect(
+      await repository.findHeldSpellings({ organizationId, channelAccountId, name: 'gone' }),
+    ).toEqual([]);
+    expect(await repository.findSpellings({ organizationId, channelAccountId, names: [] })).toEqual(
+      new Map(),
+    );
   });
 });

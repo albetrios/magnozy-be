@@ -56,8 +56,10 @@ export type AutomationRunWaitingFor = (typeof AUTOMATION_RUN_WAITING_FOR)[number
  * Why a run was cancelled (AU21): its automation was deleted, it waited 7 days (WC-45), her contact
  * was erased, the owner paused automations for her (`contact_excluded`) or she wrote a stop word
  * (`opted_out`), a message expired, her window closed before a list message (`window_closed`, D29),
- * or a new allowed comment replaced it (`replaced`, P35), or she took back (unsent) the message that
- * last moved it (`unsent`, fix-dm-engine-hardening WH5). Mirrors `chk_automation_runs_cancel_reason`.
+ * or a new allowed comment replaced it (`replaced`, P35), she took back (unsent) the message that
+ * last moved it (`unsent`, fix-dm-engine-hardening WH5), or a team member answered her in the Inbox
+ * while the account's hand-over is on (`hand_over`, feat-launch-ui-api-gaps 7-D2, D9). Mirrors
+ * `chk_automation_runs_cancel_reason`.
  */
 export const AUTOMATION_RUN_CANCEL_REASONS = [
   'automation_deleted',
@@ -69,6 +71,7 @@ export const AUTOMATION_RUN_CANCEL_REASONS = [
   'window_closed',
   'replaced',
   'unsent',
+  'hand_over',
 ] as const;
 
 /** One value of {@link AUTOMATION_RUN_CANCEL_REASONS}. */

@@ -17,12 +17,13 @@ import type { InstagramConversationCaller } from './instagram-conversation.types
 import {
   validateEmptyInstagramConversationActionBody,
   validateInstagramConversationChangesQuery,
+  validateInstagramConversationCountsQuery,
   validateListInstagramConversationsQuery,
   validateMarkInstagramConversationReadBody,
   validateUpdateInstagramConversationBody,
 } from './instagram-conversation.validator.js';
 
-/** A request on one conversation (routes 158–162). */
+/** A request on one conversation (routes 158–162, mark unread). */
 type InstagramConversationRequest = FastifyRequest<{
   Params: { instagram_conversation_id: string };
 }>;
@@ -81,7 +82,11 @@ function createInstagramConversationReadHandlers(service: InstagramConversationS
       });
     },
     getInstagramConversationCounts: async (request: FastifyRequest, _reply: FastifyReply) => {
-      const data = await service.getCounts({ caller: conversationCallerOf(request) });
+      const { channelAccountPublicId } = validateInstagramConversationCountsQuery(request.query);
+      const data = await service.getCounts({
+        caller: conversationCallerOf(request),
+        channelAccountPublicId,
+      });
       return successResponse({ data, request_id: getRequestIdentifier(request) });
     },
     listInstagramConversationChanges: async (request: FastifyRequest, _reply: FastifyReply) => {
@@ -109,7 +114,7 @@ function createInstagramConversationReadHandlers(service: InstagramConversationS
   };
 }
 
-/** The write handlers: update (159), take (160), release (161), mark read (162). */
+/** The write handlers: update (159), take (160), release (161), mark read (162), mark unread. */
 function createInstagramConversationWriteHandlers(service: InstagramConversationService) {
   return {
     updateInstagramConversation: async (
@@ -185,19 +190,32 @@ function createInstagramConversationWriteHandlers(service: InstagramConversation
       });
       return successResponse({ data, request_id: getRequestIdentifier(request) });
     },
+    markInstagramConversationUnread: async (
+      request: InstagramConversationRequest,
+      _reply: FastifyReply,
+    ) => {
+      validateEmptyInstagramConversationActionBody(request.body);
+      const data = await service.markConversationUnread({
+        caller: conversationCallerOf(request),
+        conversationPublicId: conversationPublicIdOf(request),
+      });
+      return successResponse({ data, request_id: getRequestIdentifier(request) });
+    },
   };
 }
 
 /**
  * Builds the handler map for the conversation routes (feat-instagram-inbox routes-final § 2.A —
- * routes 155–162): reads the organization scope, validates the query, path id or body, calls
+ * routes 155–162; mark unread, feat-launch-ui-api-gaps 8-R1): reads the organization scope,
+ * validates the query, path id or body, calls
  * {@link InstagramConversationService} and shapes the answer.
  *
  * @remarks
  * Audit, each after the commit, best-effort, public ids and field names only (never message text,
  * K2): `app.instagram_conversation.update` (INFO, `changed_fields`, only when something changed),
  * `app.instagram_conversation.take` (INFO, only when it changed hands) and
- * `app.instagram_conversation.release` (INFO). The reads, the poll and mark read write none.
+ * `app.instagram_conversation.release` (INFO). The reads, the poll, mark read and mark unread
+ * write none (8-D1).
  */
 export function createInstagramConversationController(service: InstagramConversationService) {
   return {

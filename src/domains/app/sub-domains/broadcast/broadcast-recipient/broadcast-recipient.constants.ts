@@ -49,6 +49,34 @@ export type BroadcastRecipientReason = (typeof BROADCAST_RECIPIENT_REASONS)[numb
 /** The shape every stored reason has: lower-case words joined by `_`, at most 30 characters. */
 export const BROADCAST_RECIPIENT_REASON_PATTERN = '^[a-z][a-z_]{0,29}$';
 
+/**
+ * The statuses the recipient report shows (feat-launch-ui-api-gaps § 11.B-D5): the stored ones, except
+ * that `unknown` (the channel took the message but its answer was lost) shows as `sent`.
+ */
+export const BROADCAST_RECIPIENT_REPORT_STATUSES = [
+  'waiting',
+  'sent',
+  'skipped',
+  'failed',
+] as const satisfies readonly BroadcastRecipientStatus[];
+
+/** One of {@link BROADCAST_RECIPIENT_REPORT_STATUSES}. */
+export type BroadcastRecipientReportStatus = (typeof BROADCAST_RECIPIENT_REPORT_STATUSES)[number];
+
+/**
+ * The recipient report's `status` filter values (11.B-D6): a shown status (`sent` takes `unknown`
+ * too), `replied` (she wrote back after the broadcast) or `tapped` (she tapped one of its buttons or
+ * opened one of its tracked links, D20).
+ */
+export const BROADCAST_RECIPIENT_REPORT_FILTERS = [
+  ...BROADCAST_RECIPIENT_REPORT_STATUSES,
+  'replied',
+  'tapped',
+] as const;
+
+/** One of {@link BROADCAST_RECIPIENT_REPORT_FILTERS}. */
+export type BroadcastRecipientReportFilter = (typeof BROADCAST_RECIPIENT_REPORT_FILTERS)[number];
+
 /** The highest version number picked for her (7.C.3: 1–3). */
 export const BROADCAST_RECIPIENT_VERSION_MAX = 3;
 

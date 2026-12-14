@@ -204,3 +204,13 @@ export type SendBroadcastBodyInput = z.infer<typeof sendBroadcastBodyDto>;
 
 /** Body of `POST /app/broadcasts/{broadcast_id}/cancel` (route 76): strictly empty (7.A.8). */
 export const emptyBroadcastActionBodyDto = z.object({}).strict().nullish();
+
+/**
+ * Body of `POST /app/broadcasts/{broadcast_id}/duplicate` (feat-launch-ui-api-gaps 11-R1, 11.A.8):
+ * an optional `name` (1–255 after trim, as a draft's); without it the copy is named "<name>
+ * (copy)". An absent or empty body copies with that name. Strict.
+ */
+export const duplicateBroadcastBodyDto = z
+  .object({ name: broadcastNameSchema.optional() })
+  .strict()
+  .nullish();

@@ -6,6 +6,7 @@ import { recordScopedAuditEvent } from '@/shared/utils/infrastructure/audit-requ
 import {
   getIpAddress,
   readRequestOrigin,
+  setMfaChallengeCookie,
   setSessionCookie,
   readTrustedDeviceCookie,
 } from '@/domains/auth/auth.http.util.js';
@@ -32,8 +33,9 @@ type AuthWebauthnHandlersDependencies = Pick<
 /**
  * Builds the WebAuthn Fastify handlers: `webauthnRegisterOptions` / `webauthnRegisterVerify` for
  * credential enrollment, `webauthnAuthenticateOptions` / `webauthnAuthenticateVerify` for passkey
- * login (sets the session cookie on success), `webauthnListCredentials` /
- * `webauthnRenameCredential` / `webauthnRevokeCredential` for owner-scoped passkey management, and
+ * login (sets the session cookie on success, or the `mfa_challenge` cookie when 2FA is due),
+ * `webauthnListCredentials` / `webauthnRenameCredential` / `webauthnRevokeCredential` for
+ * owner-scoped passkey management, and
  * `webauthnStepUpOptions` / `webauthnStepUpVerify` for the signed-in passkey re-sign-in
  * (change-sign-in PK7, PK8 — records the step-up window, never marks the session MFA-verified).
  */
@@ -211,6 +213,8 @@ export function createAuthWebauthnHandlers({
         throw error;
       }
       if ('mfa_required' in data && data.mfa_required === true) {
+        // feat-launch-ui-api-gaps 4-D1: the ticket also rides the httpOnly mfa_challenge cookie.
+        setMfaChallengeCookie({ reply, token: data.mfa_session_token });
         return successResponse({
           data: AuthSerializer.mfaRequired(data),
           request_id: getRequestIdentifier(request),

@@ -21,13 +21,17 @@ export type UserPresence = (typeof USER_PRESENCE)[keyof typeof USER_PRESENCE];
 export const USER_PRESENCE_VALUES = Object.values(USER_PRESENCE) as UserPresence[];
 
 /**
- * Onboarding's goal (`auth.users.goal`, feat-instagram-dm-sending UN3) — the single source of truth
- * for the `chk_users_goal` CHECK and the `PATCH /users/me` enum.
+ * Onboarding's goal (`auth.users.goal`, feat-instagram-dm-sending UN3) — what the person wants
+ * first: reply to comments, collect emails, sell, or support customers. The single source of truth
+ * for the `chk_users_goal` CHECK, the `PATCH /users/me` enum, the faker and the OpenAPI enum.
  *
  * @remarks
- * - **Notes:** `null` means skipped ("Skip for now"); the values are the plan's (plan:L7819).
+ * - **Notes:** `null` means skipped ("Skip for now"). The four values are the launch UI's
+ *   (feat-launch-ui-api-gaps B3, routes-final § 1-D1); they replaced `capture_leads` ·
+ *   `drive_sales` · `grow_community`, which migration `20261213100100_auth_users_goal_values.sql`
+ *   mapped to `email` · `sell` · `comments` (D7) — an old value sent now is a `400` on `body.goal`.
  */
-export const USER_GOALS = ['capture_leads', 'drive_sales', 'grow_community'] as const;
+export const USER_GOALS = ['comments', 'email', 'sell', 'support'] as const;
 
 /** A value of {@link USER_GOALS}. */
 export type UserGoal = (typeof USER_GOALS)[number];

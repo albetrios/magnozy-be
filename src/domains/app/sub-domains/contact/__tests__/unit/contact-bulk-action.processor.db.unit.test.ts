@@ -34,6 +34,7 @@ import {
 } from '@/domains/app/sub-domains/contact/queues/contact-bulk-action.job.schema.js';
 import { runContactBulkActionPiece } from '@/domains/app/sub-domains/contact/workers/contact-bulk-action.processor.js';
 import {
+  endContactBulkDeletionGrace,
   eraseContactRow,
   insertContact,
   insertInstagramAccount,
@@ -54,6 +55,8 @@ import { getPostgresErrorCode } from '@/shared/utils/infrastructure/postgres-err
  * exactly the filtered set, and a filter that no longer reads ends the row `failed`, touching nobody.
  * The `delete` kind (feat-audience CB5, CBC4, CBC5) chains its pieces — named ids included — and
  * erases exactly the ids its row snapshotted at the click, never re-running the filter (AU-D34).
+ * A delete erases nobody inside its 10-second grace window — its piece goes back to the queue — and
+ * a delete restored in it (`cancelled`) erases nobody at all (feat-launch-ui-api-gaps 10-D2, 10-D4).
  * Every statement runs in the job's organization scope, so the suite also holds under
  * `pnpm test:rls-role`.
  */
@@ -119,6 +122,11 @@ describe('contact-bulk-action task (database, AC-5.6)', () => {
 
   const slot = <T>(callback: () => Promise<T>) => callback();
 
+  /** A piece that would go back to the queue fails the test: these chains run past the grace. */
+  const returnTicketRefused = async (delayMilliseconds: number): Promise<never> => {
+    throw new Error(`unexpected return of the ticket for ${delayMilliseconds} ms (grace not over)`);
+  };
+
   /** Runs the chain from `first` to its last piece, as the queue would; answers the jobs it added. */
   async function runChain(first: ContactBulkActionTaskInput): Promise<string[]> {
     const jobIds: string[] = [];
@@ -135,6 +143,7 @@ describe('contact-bulk-action task (database, AC-5.6)', () => {
           jobIds.push(contactBulkActionJobId(taskInput));
           next = contactBulkActionTaskInputSchema.parse(JSON.parse(JSON.stringify(taskInput)));
         },
+        returnTicket: returnTicketRefused,
       });
     }
     return jobIds;
@@ -335,13 +344,18 @@ describe('contact-bulk-action task (database, AC-5.6)', () => {
       return made;
     }
 
-    /** A running delete row under `token` holding `contactIds` as its snapshot (as the route writes). */
+    /**
+     * A running delete row under `token` holding `contactIds` as its snapshot (as the route writes),
+     * started a minute ago — its grace window is over — unless `isInGraceWindow`.
+     */
     async function insertDeletionRow({
       token,
       contactIds,
+      isInGraceWindow = false,
     }: {
       token: string;
       contactIds: number[] | null;
+      isInGraceWindow?: boolean;
     }): Promise<void> {
       await getOperatorDatabase()
         .insert(contact_bulk_actions)
@@ -354,6 +368,7 @@ describe('contact-bulk-action task (database, AC-5.6)', () => {
           selection: { contactPublicIds: null, filter: {}, selectedAt: afterEveryContact() },
           selected_contact_ids: contactIds,
           actor_user_public_id: null,
+          ...(isInGraceWindow ? {} : { started_at: sql`now() - interval '1 minute'` }),
         });
     }
 
@@ -392,7 +407,10 @@ describe('contact-bulk-action task (database, AC-5.6)', () => {
         );
     }
 
-    /** Starts a delete as the bulk-deletions route does; answers the answer and its first piece. */
+    /**
+     * Starts a delete as the bulk-deletions route does, then ends its grace window (as if its 10
+     * seconds had gone by); answers the answer and its first piece.
+     */
     async function startDeletion(selection: {
       contactPublicIds: string[] | null;
       filter: ContactFilterBody | null;
@@ -411,6 +429,7 @@ describe('contact-bulk-action task (database, AC-5.6)', () => {
       });
       expect(queued).toHaveLength(1);
       const job = queued[0]!;
+      await endContactBulkDeletionGrace(organization.id);
       return {
         output,
         first: contactBulkActionTaskInputSchema.parse({
@@ -441,6 +460,7 @@ describe('contact-bulk-action task (database, AC-5.6)', () => {
         enqueuePiece: async ({ taskInput: added }) => {
           next = contactBulkActionTaskInputSchema.parse(JSON.parse(JSON.stringify(added)));
         },
+        returnTicket: returnTicketRefused,
       });
       return next;
     }
@@ -555,7 +575,15 @@ describe('contact-bulk-action task (database, AC-5.6)', () => {
         filter: windowOpenFilter(),
       });
 
-      expect(output).toEqual({ action: 'delete', matched_count: 4, is_queued: true });
+      expect(output).toEqual({
+        action: 'delete',
+        matched_count: 4,
+        is_queued: true,
+        id: expect.stringMatching(/^cbac_[a-z0-9]{21}$/),
+        restore_until: expect.any(String),
+      });
+      // The first piece is queued with the 10-second grace (feat-launch-ui-api-gaps 10-D2).
+      expect(queued[0]?.firstPieceDelayMilliseconds).toBe(10_000);
       expect((await readDeletionRow())?.selected_contact_ids).toEqual(
         matched.map((contact) => contact.id),
       );
@@ -686,6 +714,128 @@ describe('contact-bulk-action task (database, AC-5.6)', () => {
         }
       },
     );
+
+    it('a piece inside the grace window erases nobody, commits nothing and goes back to the queue for the rest (10-D2)', async () => {
+      const named = await insertContacts(3, { tags: ['lead'] });
+      await insertDeletionRow({
+        token: 'aaaaaaaabbbbbbbb',
+        contactIds: named.map((contact) => contact.id),
+        isInGraceWindow: true,
+      });
+      const returnedFor: number[] = [];
+      let chained = false;
+
+      const ticketReturned = await runContactBulkActionPiece({
+        contactService: service,
+        organizationPublicId: organization.public_id,
+        taskInput: firstPiece({
+          action: 'delete',
+          tag: null,
+          contactPublicIds: named.map((contact) => contact.public_id),
+          filter: null,
+          selectedAt: afterEveryContact(),
+        }),
+        runInDatabaseSlot: slot,
+        enqueuePiece: async () => {
+          chained = true;
+        },
+        returnTicket: async (delayMilliseconds) => {
+          returnedFor.push(delayMilliseconds);
+          throw new Error('ticket returned');
+        },
+      }).then(
+        () => false,
+        (error: unknown) => (error as Error).message === 'ticket returned',
+      );
+
+      expect(ticketReturned).toBe(true);
+      expect(returnedFor).toHaveLength(1);
+      expect(returnedFor[0]).toBeGreaterThan(0);
+      expect(returnedFor[0]).toBeLessThanOrEqual(10_000);
+      expect(chained).toBe(false);
+      expect(erasedContactIds).toEqual([]);
+      for (const contact of named) {
+        expect(await readContactRow(contact.id)).toMatchObject({
+          deleted_at: null,
+          tags: ['lead'],
+        });
+      }
+      expect(await readDeletionRow()).toMatchObject({
+        status: 'running',
+        cursor: null,
+        done_count: 0,
+      });
+    });
+
+    it('a cancelled delete (restored in its grace window) erases nobody and chains nothing (10-D4, A-16)', async () => {
+      const named = await insertContacts(3, { tags: ['lead'] });
+      const { output, first } = await startDeletion({
+        contactPublicIds: named.map((contact) => contact.public_id),
+        filter: null,
+      });
+      // The restore's write, as the route makes it inside the window.
+      await getOperatorDatabase()
+        .update(contact_bulk_actions)
+        .set({ status: 'cancelled', finished_at: sql`now()` })
+        .where(eq(contact_bulk_actions.public_id, output.id!));
+
+      expect(await runPiece(first)).toBeNull();
+
+      expect(erasedContactIds).toEqual([]);
+      for (const contact of named) {
+        expect(await readContactRow(contact.id)).toMatchObject({
+          deleted_at: null,
+          tags: ['lead'],
+        });
+      }
+      expect(await readDeletionRow()).toMatchObject({
+        status: 'cancelled',
+        cursor: null,
+        done_count: 0,
+      });
+    });
+
+    it('the table takes a cbac_ public id and the cancelled status, and refuses a cancelled row without its finish time (10-D1, 10-D5)', async () => {
+      const database = getOperatorDatabase();
+      const base = {
+        organization_id: organization.id,
+        channel_account_id: account.channel_account_id,
+        action: 'delete' as const,
+        tag: null,
+        selection: { contactPublicIds: null, filter: {}, selectedAt: afterEveryContact() },
+        actor_user_public_id: null,
+      };
+      const insertCode = (values: Partial<typeof contact_bulk_actions.$inferInsert>) =>
+        database
+          .insert(contact_bulk_actions)
+          .values({ ...base, token: 'tablecheck', ...values })
+          .then(
+            () => null,
+            (error: unknown) => getPostgresErrorCode(error) ?? 'error',
+          );
+
+      expect(await insertCode({ token: 'defaultid1' })).toBeNull();
+      const [defaulted] = await database
+        .select({ public_id: contact_bulk_actions.public_id })
+        .from(contact_bulk_actions)
+        .where(eq(contact_bulk_actions.token, 'defaultid1'));
+      // The database default fills a row written without one (the previous release's).
+      expect(defaulted?.public_id).toMatch(/^cbac_[a-z0-9]{21}$/);
+      expect(
+        await insertCode({
+          token: 'cancelled1',
+          status: 'cancelled',
+          finished_at: new Date(),
+        }),
+      ).toBeNull();
+      expect(await insertCode({ token: 'cancelled2', status: 'cancelled' })).toBe('23514');
+      expect(
+        await insertCode({ token: 'wrongprefix', public_id: generatePublicId('contactTag') }),
+      ).toBe('23514');
+      expect(
+        await insertCode({ token: 'duplicateid', public_id: defaulted?.public_id ?? '' }),
+      ).toBe('23505');
+    });
 
     it('the table keeps a snapshot only on a delete, of at most 100,000 ids (AU-D34)', async () => {
       const database = getOperatorDatabase();

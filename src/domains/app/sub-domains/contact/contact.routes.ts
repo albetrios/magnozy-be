@@ -13,6 +13,7 @@ import {
   contactAutomationOutcomesQueryDto,
   contactBulkActionBodyDto,
   contactBulkDeletionBodyDto,
+  contactBulkDeletionIdParamsDto,
   contactIdParamsDto,
   emptyContactActionBodyDto,
   listContactTagsQueryDto,
@@ -25,15 +26,17 @@ import { CONDITIONS_DESCRIPTION } from '@/domains/app/sub-domains/broadcast/broa
 /**
  * Returns the Fastify plugin that registers the contact routes (routes-final § 3.7, routes 18–26),
  * mounted under `/api/v1/app`: the list (18), open one (19), the owner's change (20), the bulk
- * action (21), the bulk erase (feat-audience RC-6), the tag list (22), the erase (23), "what
+ * action (21), the bulk erase (feat-audience RC-6) and its restore inside the grace window
+ * (feat-launch-ui-api-gaps § 10, 10-D4), the tag list (22), the erase (23), "what
  * happened" (24) and her failed messages' summary and retry (25–26, over sub-domain 6's message
  * service — M6).
  *
  * @remarks
  * Gates (3.4): `contact:read` on 18, 19, 22, 24, 25; `contact:update` on 20, 21, 26 (Owner, Admin,
- * Editor — P20); `contact:delete` on 23 and the bulk erase (Owner, Admin — feat-audience AU-D15).
- * Routes 21, 26 and the bulk erase start work, so they need `X-Idempotency-Key`
- * (`idempotencyRequired`); route 20 takes an optional `expected_updated_at`. The writes carry the
+ * Editor — P20); `contact:delete` on 23, the bulk erase and its restore (Owner, Admin —
+ * feat-audience AU-D15). Routes 21, 26, the bulk erase and its restore start or stop work, so they
+ * need `X-Idempotency-Key` (`idempotencyRequired`); route 20 takes an optional
+ * `expected_updated_at`. The writes carry the
  * organization-scoped rate limit — the bulk erase its expensive budget, 5 per 5 minutes per
  * organization + actor (`EXPENSIVE_ORGANIZATION_SCOPED_AUTHED_RATE_LIMIT`); the reads ride the
  * global limiter.
@@ -127,12 +130,33 @@ export function contactRoutes(service: ContactService): FastifyPluginAsync {
         schema: {
           summary: 'Delete contacts in bulk',
           description:
-            "Erases many contacts of one channel account, each exactly as deleting one contact erases it: their personal data and the copies other features hold are cleared, their open automation runs, waiting messages and waiting broadcast places are cancelled, and the tag counts go down. It cannot be undone. Name them by contact_ids (1–500, no repeats) or select every match of filter (the list's filters, conditions included, without sort and paging; a tree error answers 400 at body.filter.conditions.<path>) — exactly one. The matching contacts are fixed when you ask: exactly those are erased, and the filter is never read again — a contact who arrives later, or who starts matching while the deletion runs, is kept, and one who stops matching meanwhile is still erased; assignee me is the user who asked (an API key selects nobody). The matches are counted (more than 100,000 answer 422 contact_bulk_too_many) and the work is queued; it runs in pieces of 100 and skips a contact erased meanwhile. Answers action delete, matched_count and is_queued. The bulk actions route does not take delete. 404 channel_account_not_found when the account is not this organization's. Needs X-Idempotency-Key. Team organizations only. Requires CONTACT_DELETE permission.",
+            "Erases many contacts of one channel account, each exactly as deleting one contact erases it: their personal data and the copies other features hold are cleared, their open automation runs, waiting messages and waiting broadcast places are cancelled, and the tag counts go down. Nobody is erased for the first 10 seconds: until restore_until, the restore route (POST /app/contacts/bulk-deletions/{contact_bulk_deletion_id}/restore) cancels the deletion and every contact stays; after that it cannot be undone. Name them by contact_ids (1–500, no repeats) or select every match of filter (the list's filters, conditions included, without sort and paging; a tree error answers 400 at body.filter.conditions.<path>) — exactly one. The matching contacts are fixed when you ask: exactly those are erased, and the filter is never read again — a contact who arrives later, or who starts matching while the deletion runs, is kept, and one who stops matching meanwhile is still erased; assignee me is the user who asked (an API key selects nobody). The matches are counted (more than 100,000 answer 422 contact_bulk_too_many) and the work is queued 10 seconds delayed; it runs in pieces of 100 and skips a contact erased meanwhile. Answers action delete, matched_count, is_queued, id (the bulk deletion's id, cbac_…) and restore_until (when the 10-second undo window ends). The bulk actions route does not take delete. 404 channel_account_not_found when the account is not this organization's. Needs X-Idempotency-Key. Team organizations only. Requires CONTACT_DELETE permission.",
           tags: ['Contact'],
           body: contactBulkDeletionBodyDto,
         },
       },
       controller.startContactBulkDeletion,
+    );
+    zodApplication.post<{ Params: { contact_bulk_deletion_id: string } }>(
+      '/contacts/bulk-deletions/:contact_bulk_deletion_id/restore',
+      {
+        onRequest: [app.authenticate],
+        preHandler: [requireOrganizationPermission(APP_PERMISSIONS.CONTACT_DELETE)],
+        config: {
+          idempotencyRequired: true,
+          ...ORGANIZATION_SCOPED_AUTHED_RATE_LIMIT.config,
+          planGate: { open: PLAN_GATE_OPEN_REASON.CONTACT },
+        },
+        schema: {
+          summary: 'Undo a bulk contact deletion',
+          description:
+            "Cancels a bulk deletion inside its 10-second undo window (until the restore_until its start answered), before it erased anyone: it ends cancelled and every contact it matched stays as it was. Send no body or {}. Answers id, status cancelled, matched_count and cancelled_at; asking again for a cancelled deletion answers the same. 409 contact_bulk_deletion_started once it began erasing, finished, or its window is over. 404 contact_bulk_deletion_not_found when it is not one of this organization's bulk deletions; 400 when contact_bulk_deletion_id is not a cbac_ id. Needs X-Idempotency-Key. Team organizations only. Requires CONTACT_DELETE permission.",
+          tags: ['Contact'],
+          params: contactBulkDeletionIdParamsDto,
+          body: emptyContactActionBodyDto,
+        },
+      },
+      controller.restoreContactBulkDeletion,
     );
     zodApplication.get(
       '/contact-tags',
@@ -142,7 +166,7 @@ export function contactRoutes(service: ContactService): FastifyPluginAsync {
         schema: {
           summary: 'List contact tags',
           description:
-            "Lists one channel account's tags with how many live contacts hold each, most first, then A to Z — up to limit (1–1,000, default 1,000). The counts move in the same commit as every tag change. channel_account_id is required; 404 channel_account_not_found when it is not this organization's. Team organizations only. Requires CONTACT_READ permission.",
+            "Lists one channel account's tags with how many live contacts hold each, most first, then A to Z — up to limit (1–1,000, default 1,000). Every tag of the account is listed, one no contact holds too (contact_count 0, so empty tags come last): a tag made by POST /contact-tags shows at once. Each entry is id, name, tag (the same name, for older readers), color, contact_count, updated_at and used_by (how many live automations and segments name it). The counts move in the same commit as every tag change. channel_account_id is required; 404 channel_account_not_found when it is not this organization's. Team organizations only. Requires CONTACT_READ permission.",
           tags: ['Contact'],
           querystring: listContactTagsQueryDto,
         },

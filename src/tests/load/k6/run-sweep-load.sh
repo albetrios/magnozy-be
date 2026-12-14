@@ -76,7 +76,6 @@ with_sweep_load_env() {
     # Meta is faked in the worker; these only make the app "configured" (none is a real value).
     export META_APP_ID=1000000000000001 META_CONFIG_ID=1000000000000002
     export META_APP_SECRET="$FAKE_META_APP_SECRET"
-    export META_REDIRECT_URI=http://localhost:5173/sweep-load/instagram/callback
     export META_GRAPH_FAKE_PORT SWEEP_LOAD_PROBE_PORT
     exec "$@"
   }

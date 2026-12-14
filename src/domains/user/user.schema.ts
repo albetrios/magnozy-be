@@ -42,7 +42,9 @@ export const users = authSchema
       job_title: varchar('job_title', { length: 150 }),
       // Onboarding's profile note (feat-instagram-dm-sending UN3): no `@`, lower case; connects nothing.
       instagram_handle: varchar('instagram_handle', { length: USER_INSTAGRAM_HANDLE_MAX_LENGTH }),
-      // Onboarding's goal (UN3): one of USER_GOALS, or NULL when skipped.
+      // Onboarding's goal (UN3; the launch UI's four since B3): one of USER_GOALS, or NULL when
+      // skipped. Until its contract step, the expand-phase trigger `trg_users_goal_values`
+      // (20261213100100) maps an old value the previous release writes to its new one.
       goal: varchar('goal', { length: 20 }),
       avatar_url: varchar('avatar_url', { length: 512 }),
       password_hash: varchar('password_hash', { length: 255 }),

@@ -1,7 +1,12 @@
 import { parseWithSchema } from '@/shared/utils/validation/parse-with-schema.util.js';
 import { validatePublicIdParam } from '@/shared/utils/identity/public-id-param.util.js';
-import { mergeContactTagsBodyDto, updateContactTagBodyDto } from './contact-tag.dto.js';
+import {
+  createContactTagBodyDto,
+  mergeContactTagsBodyDto,
+  updateContactTagBodyDto,
+} from './contact-tag.dto.js';
 import type { ContactTagColor } from './contact-tag.constants.js';
+import type { ContactTagCreateInput } from './contact-tag.types.js';
 
 /** Route 3's parsed body: the new name (A1's rule applied), colour and stale-check instant. */
 export interface ContactTagChangeInput {
@@ -14,6 +19,24 @@ export interface ContactTagChangeInput {
 export interface ContactTagMergeInput {
   sourcePublicIds: string[];
   targetPublicId: string;
+}
+
+/**
+ * Parses the create's body (`POST /app/contact-tags`, feat-launch-ui-api-gaps 9-D1) with the
+ * strict {@link createContactTagBodyDto}.
+ *
+ * @remarks
+ * Failure modes: `ValidationError` (`400`) at `name` (blank or over 50 characters after A1's rule),
+ * `color` (not one of the ten), `channel_account_id` (missing or not a `cha_…` id), or an unknown
+ * field.
+ */
+export function validateCreateContactTagBody(data: unknown): ContactTagCreateInput {
+  const parsed = parseWithSchema({ schema: createContactTagBodyDto, data });
+  return {
+    channelAccountPublicId: parsed.channel_account_id,
+    name: parsed.name,
+    color: parsed.color,
+  };
 }
 
 /**

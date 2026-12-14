@@ -1,10 +1,13 @@
 import type {
   ChangePlanPreview,
   ChangePlanPreviewOutput,
+  PaymentRetryOutcome,
+  PaymentRetryOutput,
   PlanAccess,
   PlanAccessOutput,
 } from './subscription.types.js';
 import { moneyFromCents } from './billing-account.serializer.js';
+import { PAYMENT_RETRY_FAILURE_MESSAGE_KEY } from './subscription-payment-retry.util.js';
 
 /** A timestamp as the row carries it: a `Date` or its text form. */
 type RowTimestamp = Date | string;
@@ -143,5 +146,33 @@ export function serializePlanAccess(access: PlanAccess): PlanAccessOutput {
     plan: access.plan ? { id: access.plan.publicId, name: access.plan.name } : null,
     features: access.features,
     is_plan_choice_required: access.isPlanChoiceRequired,
+  };
+}
+
+/**
+ * Serializes a payment retry's outcome (feat-launch-ui-api-gaps routes-final § 5.6): `status`, the
+ * provider's `invoice_id`, `next_action_url` (the hosted invoice page when `requires_action`, else
+ * `null`) and, only when `failed`, `failure_message` — the failure reason's translation key rendered
+ * by `translate` (the request's language), never the provider's own text (5-D4).
+ */
+export function serializePaymentRetry({
+  outcome,
+  translate,
+}: {
+  outcome: PaymentRetryOutcome;
+  translate: (messageKey: string) => string;
+}): PaymentRetryOutput {
+  if (outcome.status === 'failed') {
+    return {
+      status: outcome.status,
+      invoice_id: outcome.invoiceId,
+      next_action_url: null,
+      failure_message: translate(PAYMENT_RETRY_FAILURE_MESSAGE_KEY[outcome.failureReason]),
+    };
+  }
+  return {
+    status: outcome.status,
+    invoice_id: outcome.invoiceId,
+    next_action_url: outcome.status === 'requires_action' ? outcome.nextActionUrl : null,
   };
 }

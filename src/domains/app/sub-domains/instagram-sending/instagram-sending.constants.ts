@@ -129,7 +129,11 @@ export const INSTAGRAM_SEND_LANE_STATE = {
 export type InstagramSendLaneState =
   (typeof INSTAGRAM_SEND_LANE_STATE)[keyof typeof INSTAGRAM_SEND_LANE_STATE];
 
-/** Why a lane waits (6.A.3). */
+/**
+ * Why a lane waits (6.A.3): its box, its gap, an hour or day limit, a message's time, a stop, a test —
+ * or the account's quiet hours (`quiet_hours`, the slow lane only, feat-launch-ui-api-gaps 7-D7).
+ * Mirrors `chk_instagram_send_lanes_wait_reason`.
+ */
 export const INSTAGRAM_SEND_WAIT_REASONS = [
   'box',
   'gap',
@@ -138,10 +142,36 @@ export const INSTAGRAM_SEND_WAIT_REASONS = [
   'not_before',
   'stop',
   'test',
+  'quiet_hours',
 ] as const;
 
 /** One value of {@link INSTAGRAM_SEND_WAIT_REASONS}. */
 export type InstagramSendWaitReason = (typeof INSTAGRAM_SEND_WAIT_REASONS)[number];
+
+/**
+ * The local hour quiet hours start at (feat-launch-ui-api-gaps 7-D6, 7-D7, D10): from 22:00 in the
+ * organization's time zone (`tenancy.organizations.timezone`) the slow lane of an account whose
+ * `is_quiet_hours_enabled` is on sends only a private reply whose 7-day limit ends before the
+ * window does.
+ *
+ * @remarks
+ * Fixed — the window is neither returned nor editable (7-Q10). Consequences of change: the window
+ * every account with quiet hours on keeps moves at its slow lane's next pick; the send estimate
+ * ignores the window either way.
+ */
+export const INSTAGRAM_QUIET_HOURS_START_HOUR = 22;
+
+/**
+ * The local hour quiet hours end at (feat-launch-ui-api-gaps 7-D7, D10): a lane held for quiet hours
+ * sleeps until the next 08:00 in the organization's time zone (`wait_reason` `quiet_hours`), then
+ * its backlog drains at the normal pace.
+ *
+ * @remarks
+ * Fixed (7-Q10). Consequences of change: as {@link INSTAGRAM_QUIET_HOURS_START_HOUR}. Postgres reads
+ * the time zone and its daylight-saving changes (`instagram-send-lane.repository.ts`
+ * `readQuietHours`).
+ */
+export const INSTAGRAM_QUIET_HOURS_END_HOUR = 8;
 
 /**
  * The error stop groups a lane can hold (SN5, 6.A.10), weakest first: a new stop replaces the

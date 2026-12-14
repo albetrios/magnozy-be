@@ -9,7 +9,7 @@ import {
   ChangePlanDto,
   changePlanPreviewQueryDto,
   CreateSubscriptionDto,
-  emptyPaymentMethodBodyDto,
+  emptyBillingActionBodyDto,
   paymentMethodIdParamsDto,
   subscriptionIdParamsDto,
 } from './subscription.dto.js';
@@ -17,7 +17,7 @@ import { PLAN_GATE_OPEN_REASON } from '@/domains/billing/sub-domains/entitlement
 
 /**
  * Fastify plugin factory that mounts the organization-scoped subscription
- * endpoints (CRUD + change-plan and its preview / cancel / resume). All routes require auth
+ * endpoints (CRUD + change-plan and its preview / cancel / resume / retry-payment). All routes require auth
  * and a {@link BILLING_PERMISSIONS} permission; create additionally enforces
  * the `X-Idempotency-Key` header (`idempotencyRequired: true`) on externally
  * mutating billing routes.
@@ -157,6 +157,27 @@ export function subscriptionRoutes(service: SubscriptionService): FastifyPluginA
       },
       controller.resumeSubscription,
     );
+    zodApplication.post<{ Params: { subscription_id: string } }>(
+      '/subscriptions/:subscription_id/retry-payment',
+      {
+        config: {
+          idempotencyRequired: true,
+          ...ORGANIZATION_SCOPED_AUTHED_RATE_LIMIT.config,
+          planGate: { open: PLAN_GATE_OPEN_REASON.PAYING },
+        },
+        onRequest: [app.authenticate],
+        preHandler: [requireOrganizationPermission(BILLING_PERMISSIONS.SUBSCRIPTION_MANAGE)],
+        schema: {
+          summary: 'Retry a failed subscription payment',
+          description:
+            "Charges the past-due subscription's latest open (or uncollectible) Stripe invoice again with the default card, and answers how it went: `status` `paid`, `failed` (the card was refused or no card is on file — `failure_message` says why, in the request language) or `requires_action` (the card holder must confirm, 3-D Secure — `next_action_url` is Stripe's hosted invoice page), each a 200 with the invoice's `invoice_id`. An invoice already paid answers `paid` and charges nothing. Allowed while the subscription is `PAST_DUE` or `UNPAID`, else 409 `subscription_not_past_due`; no invoice to pay is 409 `no_open_invoice`. Nothing changes locally: the status moves to `ACTIVE` when Stripe's subscription event lands. No body. Team organizations only. Requires SUBSCRIPTION_MANAGE permission. Send an `X-Idempotency-Key` header (min 16 characters) on this write — the key is forwarded to Stripe, and the same key replays the first answer, so a new try after `failed` needs a new key. See docs/reference/reliability/idempotency.md.",
+          tags: ['Subscription'],
+          params: subscriptionIdParamsDto,
+          body: emptyBillingActionBodyDto,
+        },
+      },
+      controller.retryPayment,
+    );
     zodApplication.get<{ Params: { subscription_id: string } }>(
       '/subscriptions/:subscription_id/payment-setup',
       {
@@ -235,7 +256,7 @@ export function subscriptionRoutes(service: SubscriptionService): FastifyPluginA
             "Makes the card the default — the Stripe customer's invoice default and the live subscription's — and answers the organization's cards with `is_default`. `{payment_method_id}` is Stripe's `pm_…` card id; a card that is not this organization's answers 404. Repeating it for the default card gives the same answer. No body. Team organizations only. Requires SUBSCRIPTION_MANAGE permission. Send an `X-Idempotency-Key` header (min 16 characters) on this write — the key is forwarded to Stripe. See docs/reference/reliability/idempotency.md.",
           tags: ['Subscription'],
           params: paymentMethodIdParamsDto,
-          body: emptyPaymentMethodBodyDto,
+          body: emptyBillingActionBodyDto,
         },
       },
       controller.setDefaultPaymentMethod,

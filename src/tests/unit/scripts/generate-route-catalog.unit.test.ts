@@ -87,6 +87,13 @@ describe('generate-route-catalog', () => {
     expect(classifyAccess(snippet, new Map())).toBe('TOKEN: session-cookie');
   });
 
+  it('classifyAccess treats the 2FA challenge read as mfa-challenge-cookie guarded, never PUBLIC', () => {
+    const snippet =
+      "zodApplication.get('/mfa/challenge', { ...STRICT_PUBLIC_RATE_LIMIT, schema: {} }, controller.readMfaChallenge);";
+    expect(classifyAccess(snippet, new Map())).toBe('TOKEN: mfa-challenge-cookie');
+    expect(toRegistryAccess(classifyAccess(snippet, new Map()))).toBe('bearer-token');
+  });
+
   it('toRegistryAccess maps catalog labels to registry access enum', () => {
     expect(toRegistryAccess('PUBLIC')).toBe('public');
     expect(toRegistryAccess('AUTH')).toBe('authenticated');

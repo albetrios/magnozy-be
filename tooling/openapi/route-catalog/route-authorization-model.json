@@ -37,6 +37,10 @@
     "model": "organization",
     "verifyNoMutation": true
   },
+  "POST /api/v1/app/contacts/bulk-deletions/:contact_bulk_deletion_id/restore": {
+    "model": "organization",
+    "verifyNoMutation": true
+  },
   "POST /api/v1/app/automations/:automation_id/keyword-test": {
     "model": "organization"
   },
@@ -202,6 +206,10 @@
     "model": "organization"
   },
   "POST /api/v1/billing/subscriptions/:subscription_id/resume": {
+    "model": "organization",
+    "verifyNoMutation": true
+  },
+  "POST /api/v1/billing/subscriptions/:subscription_id/retry-payment": {
     "model": "organization",
     "verifyNoMutation": true
   },
@@ -450,6 +458,13 @@
     "model": "organization",
     "verifyNoMutation": true
   },
+  "POST /api/v1/app/broadcasts/:broadcast_id/duplicate": {
+    "model": "organization",
+    "verifyNoMutation": true
+  },
+  "GET /api/v1/app/broadcasts/:broadcast_id/recipients": {
+    "model": "organization"
+  },
   "GET /api/v1/app/social/instagram/conversations/:instagram_conversation_id": {
     "model": "organization"
   },
@@ -466,6 +481,10 @@
     "verifyNoMutation": true
   },
   "POST /api/v1/app/social/instagram/conversations/:instagram_conversation_id/read": {
+    "model": "organization",
+    "verifyNoMutation": true
+  },
+  "POST /api/v1/app/social/instagram/conversations/:instagram_conversation_id/unread": {
     "model": "organization",
     "verifyNoMutation": true
   },

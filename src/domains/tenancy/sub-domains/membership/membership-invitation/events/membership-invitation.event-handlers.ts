@@ -24,12 +24,13 @@ async function handleMembershipInvitationEmail({
   }
 
   const frontendUrl = env.FRONTEND_URL ?? DEFAULT_FRONTEND_URL;
-  // Link to the FRONTEND accept page (meepzo-fe route `/accept-invite/:invitation_id`), which reads
-  // the token from the query string and POSTs it to
-  // `/api/v1/tenancy/membership-invitations/:membership_invitation_id/accept` (launch T9).
+  // Link to the FRONTEND invite page (meepzo-fe route `/invite/:invitation_id`, feat-launch-ui-api-gaps
+  // B2), which reads the token from the query string, shows the preview
+  // (`POST /api/v1/tenancy/membership-invitations/:membership_invitation_id/preview`) and POSTs it to
+  // `…/accept` (launch T9). Emails sent before B2 link `/accept-invite/…`, which the app redirects.
   // NOT the API route — a browser GET on the API path is a POST-only, auth-gated 404 the recipient
-  // can never complete.
-  const acceptUrl = `${frontendUrl}/accept-invite/${payload.invitation_public_id}?token=${payload.token}`;
+  // can never complete. One place for create and resend alike.
+  const acceptUrl = `${frontendUrl}/invite/${payload.invitation_public_id}?token=${payload.token}`;
 
   const html = invitationTemplate({
     inviterName:

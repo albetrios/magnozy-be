@@ -72,7 +72,7 @@ sequenceDiagram
 - **Mail enqueue failure** → does not fail the HTTP request; mail outbox sweeper retries.
 - **Code replay** → atomic `UPDATE ... RETURNING` consumes the code on the first login; the post-consume `invalidateAllForUser` invalidates any other live code, keeping login single-use. Two concurrent `/email/login` requests yield exactly one session.
 - **Wrong code, unknown email, used code** → 401 `code_wrong` + `tries_left`; **this email's newest code over 15 minutes old** → 401 `code_expired`; **the code's 5th wrong try** → 401 `code_used_up`; **20 wrong tries for the email in 24 hours** → 429 `code_day_limit` + `retry_after_seconds` (cleared by a success).
-- **MFA enrolled** → login returns `mfa_required` + `mfa_session_token`; the client completes via `POST /auth/mfa/login` — unless the browser's `trusted_device` cookie is a live trusted device of this person and none of their organizations requires 2FA and they are not a `super_admin` (AT17): then the session opens without the code (`mfa_verified_at` empty).
+- **MFA enrolled** → login returns `mfa_required` + `mfa_session_token` and sets the same ticket as the httpOnly `mfa_challenge` cookie (path `/api/v1/auth/mfa`, 300 s — feat-launch-ui-api-gaps § 4); the client completes via `POST /auth/mfa/login` — unless the browser's `trusted_device` cookie is a live trusted device of this person and none of their organizations requires 2FA and they are not a `super_admin` (AT17): then the session opens without the code (`mfa_verified_at` empty).
 
 ## login-flow
 
@@ -91,7 +91,11 @@ no email), then by email. A signed-in person with a recent step-up links Google 
 `GET /auth/oauth/{provider}?intent=link`; the callback then answers the linked way.
 
 The 2FA step (feat-instagram-dm-sending § 10.C): `POST /auth/mfa/login` with the TOTP or recovery
-code; `trust_device: true` on a right code also stores an `auth.trusted_devices` row (SHA-256 of the
+code and the body's `mfa_session_token` — or, when the body has none, the `mfa_challenge` cookie
+(feat-launch-ui-api-gaps § 4; the body wins; the cookie is cleared once its ticket is spent). After a
+reload, `GET /auth/mfa/challenge` reads the cookie's ticket without spending it and answers
+`{ methods, expires_at }` (404 `mfa_challenge_not_found`, cookie cleared, when none is live);
+`trust_device: true` on a right code also stores an `auth.trusted_devices` row (SHA-256 of the
 cookie, 30 days, at most 10 live) and sets the `trusted_device` cookie, so the next first factor on
 this browser skips the step. The person sees their live devices with `GET /auth/me/trusted-devices`
 (newest first, this browser's `is_current` by its cookie's hash) and ends one with
@@ -117,7 +121,7 @@ mfa_not_enabled` without a live app, nothing written); the plaintext codes leave
 
 ### Failure modes
 
-- **MFA challenge expired, already used, or burned by a wrong code** → 401 `mfa_session_invalid`; client must sign in again.
+- **MFA challenge expired, already used, or burned by a wrong code** (or neither a body token nor the `mfa_challenge` cookie sent) → 401 `mfa_session_invalid`; client must sign in again. The challenge read answers 404 `mfa_challenge_not_found` for the same tickets.
 - **Wrong 2FA code** → 401 `mfa_code_wrong` + `tries_left`; **over 10 in 15 minutes** → 429 `mfa_locked` + `retry_after_seconds`.
 - **Trusted-device cookie of another person, expired or revoked** → ignored; the 2FA step shows as without it.
 - **Suspended, locked or deleted account** → 401 `account_not_active`; **the sign-in way turned off by the owner** → 403 `login_method_turned_off`.
@@ -475,7 +479,7 @@ sequenceDiagram
 
 ### Trigger
 
-A team member holding `channel-account:manage` clicks "Connect Instagram" in the frontend: `POST /api/v1/app/social/channel-connections/meta/start` (route 1) answers Meta's Unified Login address with a one-use `state`; the person logs in to Meta, picks the business portfolio and its Instagram accounts, and lands on the frontend's return page (`META_REDIRECT_URI`), which posts `POST …/meta/callback { code, state }` with `X-Idempotency-Key: channel-connect:<state>` (route 2), shows the picker, then posts `POST …/{channel_connection_id}/accounts { channel, provider_account_ids }` with a key (route 3). The connections screen's Reconnect starts with `POST …/{channel_connection_id}/reconnect` (route 40) instead of route 1. Built by ROUTE row R3 of `iterations/feat-instagram-dm-sending-2026-11-23-oxak/` (routes-final § 1 MC4–MC7, MC17); the launch's Instagram Login connect (`POST /app/social/instagram/connect`) is gone (RC-6). `iterations/feat-meta-connect-flow-2026-11-26-bqmw/` (ROUTE rows R3–R5) added every outcome of the callback, the screen's reads before and after it, and the account's capability read:
+A team member holding `channel-account:manage` clicks "Connect Instagram" in the frontend: `POST /api/v1/app/social/channel-connections/meta/start` (route 1) answers Meta's Unified Login address with a one-use `state`; the person logs in to Meta, picks the business portfolio and its Instagram accounts, and lands on the frontend's return page (`<FRONTEND_URL>/callback/meta`, built from `FRONTEND_URL` — feat-launch-ui-api-gaps D5), which posts `POST …/meta/callback { code, state }` with `X-Idempotency-Key: channel-connect:<state>` (route 2), shows the picker, then posts `POST …/{channel_connection_id}/accounts { channel, provider_account_ids }` with a key (route 3). The connections screen's Reconnect starts with `POST …/{channel_connection_id}/reconnect` (route 40) instead of route 1. Built by ROUTE row R3 of `iterations/feat-instagram-dm-sending-2026-11-23-oxak/` (routes-final § 1 MC4–MC7, MC17); the launch's Instagram Login connect (`POST /app/social/instagram/connect`) is gone (RC-6). `iterations/feat-meta-connect-flow-2026-11-26-bqmw/` (ROUTE rows R3–R5) added every outcome of the callback, the screen's reads before and after it, and the account's capability read:
 
 - **Before the login** — `GET …/meta/connect-options` (route 152): `is_configured`, `is_page_login_offered`, `can_manage`; never a `503`. No plan room: every plan connects any number of accounts (change-flowdm-no-limits CC2).
 - **The callback's `outcome`** — `cancelled` (Meta's own `{state, error, error_reason?, error_description?}` instead of `code`: the state is spent, nothing saved, no audit), `connected`, `reconnected`, or `no_accounts_shared` (a reconnect sharing none: the token kept, this connection's accounts marked); a **first** connect sharing none is `422 provider_no_accounts_shared`, nothing saved. When Meta's list is complete, this connection's accounts no longer shared are broken with the `account_not_shared` stop and named in `marked_not_shared_account_ids`.
@@ -1010,9 +1014,10 @@ sequenceDiagram
   Intake->>DB: her contact (the 24-hour window), the automation engine (skipped while the switch is off, I-D22)
   Intake->>Inbox: recordInboundMessage — the conversation created once (upsert on her contact), the message once per Meta id
   Inbox->>DB: unread +1; her newest message only: waiting_on_us, a closed or snoozed one reopened (a late, older one leaves the state); the new-message notice (R12)
-  Team->>DB: list / counts / changes poll, take (the automations wait) or release, notes, mark read
+  Team->>DB: list / counts (the organization's, or one account's) / changes poll, take (the automations wait) or release, notes, mark read or unread
   Team->>Inbox: route 165 — the reply saved `sending`, sent to Meta after the commit (window, stops, Meta usage guards), then `sent` or `failed`
-  Intake->>DB: our reply's echo matched by Meta's id (never stored twice); an echo we did not send → the Instagram app takes the conversation
+  Inbox->>DB: hand-over on — her open automation runs cancelled `hand_over` and the conversation taken, in the reply's commit
+  Intake->>DB: our reply's echo matched by Meta's id (never stored twice); an echo we did not send → the Instagram app takes the conversation (hand-over on)
 ```
 
 ### Side effects
@@ -1025,6 +1030,15 @@ sequenceDiagram
   releases one idle for 24 hours, wakes a snoozed one, settles a stuck team reply `failed` and re-adds a late file copy; her DM files are copied
   from Meta into `instagram-inbound-media` uploads.
 - Two notices (a new message, a window closing within two hours) to the holder, else the `contact:update` holders.
+- **Hand-over** (feat-launch-ui-api-gaps D9, 7-D2–7-D4) — the account's `is_hand_over_enabled` (default on). On, a
+  team reply takes a free conversation for the replier and cancels the contact's open automation runs `hand_over` in
+  the reply's own commit, before it locks the conversation (contact → automations → runs → conversation, the intake's
+  order); their waiting DMs stay held by the take and go when it is released — nothing is dropped. Off, a team reply
+  records the message, the times and `waiting_on_contact` but takes nothing and stops nothing, so her automation
+  keeps sending; an Instagram-app reply takes nothing either. The explicit take and assignment work as before.
+- **Mark unread** (feat-launch-ui-api-gaps 8-D1, D23) — the read's mirror: the unread count becomes at least 1 (an
+  unread conversation keeps its count), `last_read_at` stays, `updated_at` moves for the poll, and nothing goes to
+  Meta; a later read sets it back to 0 and sends `mark_seen` when the account's switch is on.
 
 ### Failure modes
 

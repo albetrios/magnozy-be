@@ -274,8 +274,9 @@ export class ChannelConnectionService {
    * @remarks
    * Algorithm: the team check; the Meta settings (503 when unset) and the login configuration —
    * `META_PAGE_CONFIG_ID` when `withPage` (P358), else `META_CONFIG_ID` — before any state is
-   * stored; the state for this organization and user, then the address. Failure modes: `422`
-   * personal organization; `503 instagram_not_configured`; `400 instagram_page_login_not_configured`
+   * stored; the state for this organization and user, then the address (its return page
+   * `<FRONTEND_URL>/callback/meta`, feat-launch-ui-api-gaps 6-D1). Failure modes: `422` personal
+   * organization; `503 instagram_not_configured`; `400 instagram_page_login_not_configured`
    * (`withPage` while the second configuration is unset). Side effects: one Redis key (10 minutes).
    */
   async startLogin({
@@ -731,7 +732,8 @@ export class ChannelConnectionService {
    * `503` (an unconfigured Meta answers `is_configured: false`).
    *
    * @remarks
-   * Algorithm: one unit — the team read check; the Meta settings read without throwing. No plan
+   * Algorithm: one unit — the team read check; the Meta settings read without throwing (three
+   * settings — the return page is built from `FRONTEND_URL`, feat-launch-ui-api-gaps 6-D1). No plan
    * room — no plan caps the accounts (change-flowdm-no-limits CC2). `canManage` is the controller's read of the caller's `channel-account:manage`.
    * Failure modes: `404 team_organization_required`. Side effects: none.
    */

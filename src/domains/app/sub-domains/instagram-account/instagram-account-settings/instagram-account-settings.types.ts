@@ -55,6 +55,16 @@ export interface InstagramAccountSettingsOutput {
   /** 1–20 seconds, or `null` with its other end (the extra delay is off). */
   extra_delay_seconds_min: number | null;
   extra_delay_seconds_max: number | null;
+  /**
+   * A team reply in the Inbox takes the conversation and stops her open automation runs; off, it
+   * takes nothing and the automation goes on (feat-launch-ui-api-gaps 7-D1–7-D4, D9). Default `true`.
+   */
+  is_hand_over_enabled: boolean;
+  /**
+   * Private replies wait between 22:00 and 08:00 in the organization's time zone — the window is
+   * fixed and not returned (feat-launch-ui-api-gaps 7-D6–7-D8, 7-Q10, D10). Default `false`.
+   */
+  is_quiet_hours_enabled: boolean;
   /** `usr_…` of the user who last changed the settings, or `null`. */
   updated_by_user_id: string | null;
   /** ISO 8601. */
@@ -154,7 +164,8 @@ export interface InstagramAccountSettingsChannelAccount {
 }
 
 /**
- * The lane step a limit change takes after commit (IA14): the account's lanes get a new turn —
+ * The lane step a limit or quiet-hours change takes after commit (IA14, feat-launch-ui-api-gaps
+ * 7-D8): the account's lanes get a new turn —
  * sub-domain 6's `InstagramSendLaneService.wakeLanes`, passed by the app container as the settings
  * service's fourth constructor argument (ROUTE row R18).
  */

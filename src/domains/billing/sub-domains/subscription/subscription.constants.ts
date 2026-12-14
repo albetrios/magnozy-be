@@ -1,4 +1,9 @@
-import type { PlanAccess, PlanAccessState } from './subscription.types.js';
+import type {
+  PaymentRetryFailureReason,
+  PaymentRetryStatus,
+  PlanAccess,
+  PlanAccessState,
+} from './subscription.types.js';
 
 /** The three {@link PlanAccessState} values of an organization's plan access, by name (owner decision D3). */
 export const PLAN_ACCESS_STATE = {
@@ -69,3 +74,30 @@ export const CARD_REQUIRED_SUBSCRIPTION_STATUSES: ReadonlySet<string> = new Set(
  * is checked against the organization's customer.
  */
 export const PAYMENT_METHOD_ID_PATTERN = /^pm_[A-Za-z0-9]{1,250}$/;
+
+/**
+ * Statuses in which a subscription's failed payment may be retried (feat-launch-ui-api-gaps
+ * routes-final § 5, 5-D2, D21): past due or unpaid. Any other status — active, trialing, incomplete
+ * or ended — is refused `409 subscription_not_past_due`.
+ */
+export const PAYMENT_RETRY_SUBSCRIPTION_STATUSES: ReadonlySet<string> = new Set([
+  'PAST_DUE',
+  'UNPAID',
+]);
+
+/** The three {@link PaymentRetryStatus} values of a payment retry's answer, by name (5-D4). */
+export const PAYMENT_RETRY_STATUS = {
+  PAID: 'paid',
+  FAILED: 'failed',
+  REQUIRES_ACTION: 'requires_action',
+} as const satisfies Record<string, PaymentRetryStatus>;
+
+/** The {@link PaymentRetryFailureReason} values, by name (5-D4, 5-A2, 5-A3). */
+export const PAYMENT_RETRY_FAILURE_REASON = {
+  DECLINED: 'declined',
+  INSUFFICIENT_FUNDS: 'insufficient_funds',
+  EXPIRED_CARD: 'expired_card',
+  INCORRECT_CVC: 'incorrect_cvc',
+  PROCESSING_ERROR: 'processing_error',
+  NO_PAYMENT_METHOD: 'no_payment_method',
+} as const satisfies Record<string, PaymentRetryFailureReason>;

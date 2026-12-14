@@ -38,6 +38,8 @@ import {
   META_GRAPH_VERSION,
   META_GRAPH_BASE_URL,
   isMetaConfigured,
+  buildMetaLoginRedirectUri,
+  readMetaAppSettings,
   listMetaAdAccountAds,
   listMetaAdAccounts,
   META_ASSIGNED_ACCOUNTS_MAX_PAGES,
@@ -168,9 +170,26 @@ describe('Instagram client settings', () => {
     });
   });
 
-  it('is configured with all four settings', () => {
+  it('is configured with all three settings — the return page is no setting (feat-launch-ui-api-gaps 6-D1)', () => {
     expect(isMetaConfigured()).toBe(true);
     expect(() => assertInstagramConfigured()).not.toThrow();
+    expect(readMetaAppSettings().redirectUri).toBe(buildMetaLoginRedirectUri());
+    expect(buildMetaLoginRedirectUri()).toMatch(/^https?:\/\/[^/]+(\/.*)?\/callback\/meta$/);
+  });
+
+  it('is not configured without the login configuration — three settings decide (WC-2)', () => {
+    const saved = process.env.META_CONFIG_ID;
+    delete process.env.META_CONFIG_ID;
+    resetEnvCacheForTests();
+    try {
+      expect(isMetaConfigured()).toBe(false);
+      expect(() => readMetaAppSettings()).toThrow(
+        expect.objectContaining({ statusCode: 503, reason: 'instagram_not_configured' }),
+      );
+    } finally {
+      process.env.META_CONFIG_ID = saved;
+      resetEnvCacheForTests();
+    }
   });
 
   describe('the app secret alone (Meta callbacks, IA18)', () => {
@@ -1354,9 +1373,7 @@ describe('Unified Login reads with a connection token (MC2)', () => {
     });
 
     it('reads /debug_token with only the app id and secret set — no login settings needed (review 4)', async () => {
-      const savedRedirectUri = process.env.META_REDIRECT_URI;
       const savedConfigId = process.env.META_CONFIG_ID;
-      delete process.env.META_REDIRECT_URI;
       delete process.env.META_CONFIG_ID;
       resetEnvCacheForTests();
       try {
@@ -1369,7 +1386,6 @@ describe('Unified Login reads with a connection token (MC2)', () => {
           readMetaGrantedPermissions({ encryptedAccessToken: encryptedAccountToken }),
         ).resolves.toEqual(['instagram_basic']);
       } finally {
-        process.env.META_REDIRECT_URI = savedRedirectUri;
         process.env.META_CONFIG_ID = savedConfigId;
         resetEnvCacheForTests();
       }

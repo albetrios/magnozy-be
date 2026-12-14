@@ -95,14 +95,18 @@ import { runInstagramPlanChangeTask } from './sub-domains/instagram-sending/work
 
 /**
  * Adds one piece of a bulk contact change (WC-36) on the database-heavy task queue — keyed by the
- * piece number, or with `RESUME_SWEEPS_ENABLED` by the piece's cursor (fix-dm-engine-hardening R11).
+ * piece number, or with `RESUME_SWEEPS_ENABLED` by the piece's cursor (fix-dm-engine-hardening R11);
+ * held `delayMilliseconds` first when given (a bulk delete's first piece waits out its grace window,
+ * feat-launch-ui-api-gaps 10-D2).
  */
 async function enqueueContactBulkActionPiece({
   organizationPublicId,
   taskInput,
+  delayMilliseconds,
 }: {
   organizationPublicId: string;
   taskInput: ContactBulkActionTaskInput;
+  delayMilliseconds?: number;
 }): Promise<void> {
   await enqueueInstagramDatabaseTask({
     jobName: CONTACT_BULK_ACTION_JOB_NAME,
@@ -111,6 +115,7 @@ async function enqueueContactBulkActionPiece({
       : contactBulkActionJobId(taskInput),
     organizationPublicId,
     taskInput,
+    ...(delayMilliseconds === undefined ? {} : { delayMilliseconds }),
   });
 }
 
@@ -199,6 +204,9 @@ export const contactBulkActionQueue: ContactBulkActionQueue = {
         bulkActionToken: input.bulkActionToken ?? randomBytes(8).toString('hex'),
         afterContactPublicId: null,
       }),
+      ...(input.firstPieceDelayMilliseconds === undefined
+        ? {}
+        : { delayMilliseconds: input.firstPieceDelayMilliseconds }),
     }),
   resumeContactBulkAction: async (input) => {
     const { jobId, deduplicationId } = contactBulkActionResumeJobKeys(input);
@@ -540,6 +548,7 @@ export function createAppTaskHandlers(
           taskInput: taskInput as ContactBulkActionTaskInput,
           runInDatabaseSlot: (callback) => context.runInDatabaseSlot(callback),
           enqueuePiece: enqueueContactBulkActionPiece,
+          returnTicket: (delayMilliseconds) => context.returnTicket(delayMilliseconds),
         }),
     },
     [SEGMENT_COUNT_JOB_NAME]: {

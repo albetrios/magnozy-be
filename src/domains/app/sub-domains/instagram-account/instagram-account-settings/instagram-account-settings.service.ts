@@ -23,13 +23,18 @@ import type {
 } from './instagram-account-settings.types.js';
 import { assertMergedSettingsValid } from './instagram-account-settings.validator.js';
 
-/** The settings columns whose change gives the slow and reply lanes a new turn (IA14). */
-const LANE_LIMIT_FIELDS = [
+/**
+ * The settings columns whose change gives the account's lanes a new turn after commit: the limits
+ * (IA14) and the quiet-hours switch (feat-launch-ui-api-gaps 7-D8) — turned off, the held private
+ * replies go at once; turned on, the slow lane's next pick applies it.
+ */
+const LANE_WAKE_FIELDS = [
   'opening_hour_limit',
   'opening_day_limit',
   'fast_hour_limit',
   'person_hour_limit',
   'broadcast_hour_limit',
+  'is_quiet_hours_enabled',
 ] as const satisfies readonly (keyof InstagramAccountSettingsChanges)[];
 
 /**
@@ -117,7 +122,8 @@ function featuresTurnedOn({
  * - {@link InstagramAccountSettingsService.createDefaultSettings} may insert one
  *   `app.instagram_account_settings` row; {@link InstagramAccountSettingsService.updateSettings}
  *   changes it and the channel account's automation switch (through the channel account, P42) in
- *   one commit, then wakes the lanes after a limit change. The audit entry is the controller's,
+ *   one commit, then wakes the lanes after a limit or quiet-hours change. The audit entry is the
+ *   controller's,
  *   after commit.
  *
  * Notes:
@@ -196,7 +202,9 @@ export class InstagramAccountSettingsService {
    * 3. One commit: the settings row locked `FOR UPDATE`; `expected_updated_at` older → `409
    *    record_changed`; the merged checks (`400`); the settings written with `updated_by_user_id` and
    *    `updated_at`; the switch written on the channel account (P42).
-   * 4. After commit: a changed limit gives the account's lanes a new turn (IA14, sub-domain 6).
+   * 4. After commit: a changed limit or quiet-hours switch gives the account's lanes a new turn
+   *    (IA14, sub-domain 6; feat-launch-ui-api-gaps 7-D8). The hand-over switch wakes nothing — it
+   *    acts at the next team reply (7.10).
    *
    * Failure modes: as above. Side effects: the settings row and the channel account's switch; the
    * lane wake. Works on an `error` account. Never calls Meta.
@@ -297,7 +305,7 @@ export class InstagramAccountSettingsService {
         };
       },
     });
-    if (LANE_LIMIT_FIELDS.some((field) => field in result.changes)) {
+    if (LANE_WAKE_FIELDS.some((field) => field in result.changes)) {
       await this.lanePort?.wakeLanes({ scope, organizationId, channelAccountId });
     }
     return result;

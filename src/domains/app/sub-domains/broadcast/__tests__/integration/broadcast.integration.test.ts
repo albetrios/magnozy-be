@@ -38,7 +38,10 @@ const BROADCASTS_PATH = testApiPath('/app/broadcasts');
 const SEGMENTS_PATH = testApiPath('/app/segments');
 
 /** The path of one broadcast, or one of its actions. */
-function broadcastPath(broadcastPublicId: string, action?: 'send' | 'cancel'): string {
+function broadcastPath(
+  broadcastPublicId: string,
+  action?: 'send' | 'cancel' | 'duplicate',
+): string {
   return `${BROADCASTS_PATH}/${broadcastPublicId}${action === undefined ? '' : `/${action}`}`;
 }
 
@@ -63,6 +66,7 @@ interface BroadcastAnswer {
   scheduled_at: string | null;
   ends_at: string | null;
   started_at: string | null;
+  finished_at: string | null;
   cancelled_at: string | null;
   cancel_reason: string | null;
   numbers: Record<string, number>;
@@ -78,7 +82,10 @@ interface BroadcastAnswer {
  * (AC-9.7, AC-9.8), the list with its numbers and a cursor (AC-9.9), PRO through the `broadcasts`
  * switch, the read-only plan on send, the Viewer, idempotency, team-only, the audit entries, another
  * organization's broadcast (K1), the segment delete's draft step (BC17) and `skip_in_automation`
- * (feat-audience BC1: `true` by default, editable only while a draft, on every read).
+ * (feat-audience BC1: `true` by default, editable only while a draft, on every read). The copy as a
+ * draft (feat-launch-ui-api-gaps 11-R1, 11.A — acceptance A-5): a sent broadcast's copy is a fresh
+ * draft with the same account, audience, messages and setting, named "<name> (copy)" unless a name
+ * is given, cut to 255; its refusals (11.A.9) and its audit entry.
  */
 describe('Broadcast routes (list, draft, open, edit, delete, send, cancel)', () => {
   let app: FastifyInstance;
@@ -174,6 +181,17 @@ describe('Broadcast routes (list, draft, open, edit, delete, send, cancel)', () 
   /** Route 76. */
   function cancel(broadcastPublicId: string): Promise<InjectHttpResult> {
     return post({ url: broadcastPath(broadcastPublicId, 'cancel'), payload: {} });
+  }
+
+  /** The copy (11-R1); without `payload` the request has no body. */
+  function duplicate(
+    broadcastPublicId: string,
+    {
+      payload,
+      token = team.ownerToken,
+    }: { payload?: Record<string, unknown>; token?: string } = {},
+  ): Promise<InjectHttpResult> {
+    return post({ url: broadcastPath(broadcastPublicId, 'duplicate'), payload, token });
   }
 
   /** Route 73. */
@@ -771,10 +789,199 @@ describe('Broadcast routes (list, draft, open, edit, delete, send, cancel)', () 
       expect(missing.statusCode).toBe(400);
     });
 
-    it('needs X-Idempotency-Key on draft, send and cancel', async () => {
+    describe('the copy as a draft (feat-launch-ui-api-gaps 11-R1, 11.A, A-5)', () => {
+      const ZERO_NUMBERS = { matched: 0, sent: 0, skipped: 0, failed: 0, replies: 0, taps: 0 };
+
+      /** A live automation of the team's account — a broadcast button may start it. */
+      function insertLiveAutomation() {
+        return insertAutomation({
+          organizationId: team.organization.id,
+          instagramAccountId: account.id,
+          status: 'live',
+          steps: completeAutomationSteps(),
+        });
+      }
+
+      it('copies a sent broadcast as a draft: no schedule, zero numbers, same account, audience, messages and skip_in_automation, named "<name> (copy)" (A-5)', async () => {
+        const segment = await createSegment();
+        const automation = await insertLiveAutomation();
+        const source = await createBroadcast({
+          name: 'Spring drop',
+          segment_id: segment.id,
+          messages: [TEXT_MESSAGE],
+          start_automation_id: automation.public_id,
+          skip_in_automation: false,
+        });
+        const scheduled = await send(source.id, {
+          mode: 'scheduled',
+          scheduled_at: new Date(Date.now() + 3_600_000).toISOString(),
+        });
+        expect(scheduled.statusCode, scheduled.body).toBe(200);
+        // It went out and finished, with its numbers.
+        await operatorQuery`
+          UPDATE app.broadcasts
+          SET status = 'done', started_at = now(), finished_at = now(),
+              matched = 20, sent = 12, skipped = 2, failed = 1, replies = 5, taps = 3
+          WHERE public_id = ${source.id}`;
+
+        const response = await duplicate(source.id);
+
+        expect(response.statusCode, response.body).toBe(200);
+        const copy = dataOf<BroadcastAnswer>(response);
+        expect(copy.id).toMatch(/^brc_[a-z0-9]{21}$/);
+        expect(copy.id).not.toBe(source.id);
+        expect(copy).toMatchObject({
+          channel_account_id: account.public_id,
+          name: 'Spring drop (copy)',
+          status: 'draft',
+          mode: 'now',
+          segment_id: segment.id,
+          conditions: null,
+          messages: [TEXT_MESSAGE],
+          start_automation_id: automation.public_id,
+          skip_in_automation: false,
+          scheduled_at: null,
+          ends_at: null,
+          started_at: null,
+          finished_at: null,
+          cancelled_at: null,
+          cancel_reason: null,
+          numbers: ZERO_NUMBERS,
+          created_by_user_id: team.owner.public_id,
+        });
+        // The answer is the broadcast as route 72 reads it.
+        const read = await injectAuthenticated(app, {
+          url: broadcastPath(copy.id),
+          token: team.ownerToken,
+        });
+        expect(dataOf<BroadcastAnswer>(read)).toEqual(copy);
+        // The source is left as it was.
+        const sourceRead = await injectAuthenticated(app, {
+          url: broadcastPath(source.id),
+          token: team.ownerToken,
+        });
+        expect(dataOf<BroadcastAnswer>(sourceRead)).toMatchObject({
+          status: 'done',
+          name: 'Spring drop',
+          numbers: { matched: 20, sent: 12, skipped: 2, failed: 1, replies: 5, taps: 3 },
+        });
+        const audit = await readStagedAuditRows({
+          organizationPublicId: team.organization.public_id,
+          action: 'app.broadcast.duplicate',
+        });
+        expect(audit).toHaveLength(1);
+        expect(audit[0]?.severity).toBe('INFO');
+        expect(audit[0]?.metadata).toMatchObject({
+          broadcast_public_id: copy.id,
+          source_broadcast_public_id: source.id,
+          channel_account_public_id: account.public_id,
+        });
+        // A fresh draft: the send checks it again and sends it.
+        const sent = await send(copy.id);
+        expect(sent.statusCode, sent.body).toBe(200);
+        expect(dataOf<BroadcastAnswer>(sent).status).toBe('sending');
+      });
+
+      it("takes the sent broadcast's frozen conditions once its segment is deleted, drops a button automation that is gone, and keeps a given name trimmed (11.A-Q1, 11.A-Q2)", async () => {
+        const segment = await createSegment();
+        const automation = await insertLiveAutomation();
+        const source = await createBroadcast({
+          segment_id: segment.id,
+          messages: [TEXT_MESSAGE],
+          start_automation_id: automation.public_id,
+        });
+        expect((await send(source.id)).statusCode).toBe(200);
+        const deleted = await injectAuthenticated(app, {
+          method: 'DELETE',
+          url: `${SEGMENTS_PATH}/${segment.id}`,
+          token: team.ownerToken,
+        });
+        expect(deleted.statusCode).toBe(204);
+        await operatorQuery`UPDATE app.automations SET deleted_at = now() WHERE id = ${automation.id}`;
+
+        const response = await duplicate(source.id, { payload: { name: '  Spring resend  ' } });
+
+        expect(response.statusCode, response.body).toBe(200);
+        expect(dataOf<BroadcastAnswer>(response)).toMatchObject({
+          name: 'Spring resend',
+          status: 'draft',
+          segment_id: null,
+          conditions: EMAIL_CONDITIONS,
+          start_automation_id: null,
+          skip_in_automation: true,
+          messages: [TEXT_MESSAGE],
+        });
+      });
+
+      it("copies a draft's one-off conditions and a cancelled broadcast — any status (11.A-D1)", async () => {
+        const draft = await createBroadcast({ name: 'Draft', conditions: EMAIL_CONDITIONS });
+        const draftCopy = await duplicate(draft.id, { payload: {} });
+        expect(draftCopy.statusCode, draftCopy.body).toBe(200);
+        expect(dataOf<BroadcastAnswer>(draftCopy)).toMatchObject({
+          name: 'Draft (copy)',
+          segment_id: null,
+          conditions: EMAIL_CONDITIONS,
+          messages: [],
+        });
+        const cancelled = await createCompleteDraft();
+        expect((await cancel(cancelled.id)).statusCode).toBe(200);
+        const cancelledCopy = await duplicate(cancelled.id);
+        expect(cancelledCopy.statusCode, cancelledCopy.body).toBe(200);
+        expect(dataOf<BroadcastAnswer>(cancelledCopy)).toMatchObject({
+          name: 'Drop (copy)',
+          status: 'draft',
+          cancelled_at: null,
+          cancel_reason: null,
+          conditions: EMAIL_CONDITIONS,
+          messages: [TEXT_MESSAGE],
+        });
+      });
+
+      it('cuts a 255-character name so "<name> (copy)" fits 255, and refuses an empty or too long name or another field with 400 (11.A-D4, 11.A-E1)', async () => {
+        const source = await createBroadcast({ name: 'n'.repeat(255) });
+        const copy = await duplicate(source.id);
+        expect(copy.statusCode, copy.body).toBe(200);
+        const name = dataOf<BroadcastAnswer>(copy).name;
+        expect(name).toHaveLength(255);
+        expect(name).toBe(`${'n'.repeat(248)} (copy)`);
+        for (const [payload, field] of [
+          [{ name: '   ' }, 'body.name'],
+          [{ name: 'n'.repeat(256) }, 'body.name'],
+        ] as const) {
+          const refused = await duplicate(source.id, { payload });
+          expect(refused.statusCode, JSON.stringify(payload)).toBe(400);
+          expect(errorOf(refused).errors?.[0]?.field).toBe(field);
+        }
+        const unknown = await duplicate(source.id, { payload: { status: 'draft' } });
+        expect(unknown.statusCode).toBe(400);
+      });
+
+      it('answers 404 broadcast_not_found for a deleted broadcast and 404 instagram_not_connected once its account is revoked (11.A-E2, 11.A-E3)', async () => {
+        const removed = await createBroadcast();
+        expect((await remove(removed.id)).statusCode).toBe(204);
+        const gone = await duplicate(removed.id);
+        expect(gone.statusCode).toBe(404);
+        expect(errorOf(gone).reason).toBe('broadcast_not_found');
+
+        const source = await createCompleteDraft();
+        await operatorQuery`
+          UPDATE app.channel_accounts SET connection_status = 'revoked', disconnected_at = now()
+          WHERE id = ${account.channel_account_id}`;
+        const revoked = await duplicate(source.id);
+        expect(revoked.statusCode).toBe(404);
+        expect(errorOf(revoked).reason).toBe('instagram_not_connected');
+        const [row] = await operatorQuery<{ count: number }[]>`
+          SELECT count(*)::int AS count FROM app.broadcasts
+          WHERE organization_id = ${team.organization.id} AND deleted_at IS NULL`;
+        expect(row?.count).toBe(1);
+      });
+    });
+
+    it('needs X-Idempotency-Key on draft, copy, send and cancel', async () => {
       const broadcast = await createCompleteDraft();
       for (const [url, payload] of [
         [BROADCASTS_PATH, { channel_account_id: account.public_id, name: 'x' }],
+        [broadcastPath(broadcast.id, 'duplicate'), {}],
         [broadcastPath(broadcast.id, 'send'), { mode: 'now' }],
         [broadcastPath(broadcast.id, 'cancel'), {}],
       ] as const) {
@@ -794,6 +1001,7 @@ describe('Broadcast routes (list, draft, open, edit, delete, send, cancel)', () 
       }
       const refusals = [
         await create({ token: team.viewerToken }),
+        await duplicate(broadcast.id, { token: team.viewerToken }),
         await patch(broadcast.id, { name: 'No' }, team.viewerToken),
         await remove(broadcast.id, team.viewerToken),
         await post({
@@ -832,6 +1040,7 @@ describe('Broadcast routes (list, draft, open, edit, delete, send, cancel)', () 
         await remove(foreign.id),
         await send(foreign.id),
         await cancel(foreign.id),
+        await duplicate(foreign.id),
       ];
       for (const attempt of attempts) {
         expect(attempt.statusCode).toBe(404);
@@ -841,6 +1050,15 @@ describe('Broadcast routes (list, draft, open, edit, delete, send, cancel)', () 
         { name: string; status: string; deleted_at: Date | null }[]
       >`SELECT name, status, deleted_at FROM app.broadcasts WHERE public_id = ${foreign.id}`;
       expect(row).toEqual({ name: 'Drop', status: 'draft', deleted_at: null });
+      // The copy made nothing, in either organization (11-R1).
+      for (const [organizationId, expected] of [
+        [team.organization.id, 0],
+        [otherTeam.organization.id, 1],
+      ] as const) {
+        const [counted] = await operatorQuery<{ count: number }[]>`
+          SELECT count(*)::int AS count FROM app.broadcasts WHERE organization_id = ${organizationId}`;
+        expect(counted?.count).toBe(expected);
+      }
     });
   });
 
@@ -866,7 +1084,7 @@ describe('Broadcast routes (list, draft, open, edit, delete, send, cancel)', () 
       expect(sent.statusCode, sent.body).toBe(200);
     });
 
-    it('with an override turning broadcasts off, refuses draft and send with 403 plan_lacks_feature and leaves list, read, edit, cancel and delete open (AC-9.1, P19)', async () => {
+    it('with an override turning broadcasts off, refuses draft, copy and send with 403 plan_lacks_feature and leaves list, read, edit, cancel and delete open (AC-9.1, P19; the copy as create, 11.A-D1)', async () => {
       const creatorPlanId = await usePlan({ features: CREATOR_PLAN_FEATURES });
       const draft = await createCompleteDraft();
       const other = await createBroadcast();
@@ -882,7 +1100,7 @@ describe('Broadcast routes (list, draft, open, edit, delete, send, cancel)', () 
           expires_at: null,
           reason: 'Broadcasts held',
         });
-      for (const refused of [await create(), await send(draft.id)]) {
+      for (const refused of [await create(), await duplicate(draft.id), await send(draft.id)]) {
         expect(refused.statusCode).toBe(403);
         expect(errorOf(refused).reason).toBe('plan_lacks_feature');
         expect(errorOf(refused)).toMatchObject({ feature: 'broadcasts', upgrade_required: true });
@@ -995,5 +1213,11 @@ describe('Broadcast routes (list, draft, open, edit, delete, send, cancel)', () 
     expect(errorOf(read).reason).toBe('team_organization_required');
     const write = await create({ token: personal.token });
     expect(write.statusCode).toBe(422);
+    const copy = await post({
+      url: broadcastPath(generatePublicId('broadcast'), 'duplicate'),
+      payload: {},
+      token: personal.token,
+    });
+    expect(copy.statusCode).toBe(422);
   });
 });

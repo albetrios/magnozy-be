@@ -3,8 +3,8 @@
  * of automations (`app.automations`, feat-instagram-dm-sending routes-final § 4.A.3, AUC8): one of
  * each of the 16 ways to start, the comment ones on any post (public replies and "Reply like a
  * person" on), a specific post, a waiting and a linked "next post"; live, draft and paused ones;
- * all-time counts (`app.automation_counts`, slot 0) on the busy ones — so the list's filters, sorts
- * and totals have rows at both ends.
+ * all-time counts (`app.automation_counts`, slot 0 — runs, taps, followers gained and DMs sent) on
+ * the busy ones — so the list's filters, sorts, totals and row counts have rows at both ends.
  *
  * Idempotency: count-and-resume — an organization that already has an automation is skipped, so a
  * re-run writes nothing twice. No reference data: automations are tenant rows only.
@@ -378,6 +378,10 @@ async function seedAutomationsForOrganization({
         slot: 0,
         runs_started: seeded.seededRunsStarted,
         taps: seeded.seededTaps ?? 0,
+        // The list rows' two totals (feat-launch-ui-api-gaps D11): a hello per run and a message per
+        // tap sent; one in ten tappers followed after the ask.
+        followers_gained: Math.floor((seeded.seededTaps ?? 0) / 10),
+        messages_sent: seeded.seededRunsStarted + (seeded.seededTaps ?? 0),
         runs_by_version: { 'hello.1': seeded.seededRunsStarted },
         taps_by_version: { 'hello.1': seeded.seededTaps ?? 0 },
       },

@@ -13,6 +13,7 @@ import { createTestOrganization } from '@/tests/factories/organization.factory.j
 import { createTestUser } from '@/tests/factories/user.factory.js';
 import { getOperatorDatabase, operatorQuery } from '@/tests/helpers/operator-database.js';
 import { cleanupDatabase } from '@/tests/helpers/test-database.js';
+import { generatePublicId } from '@/shared/utils/identity/public-id.util.js';
 
 function inTransaction<T>(callback: (repository: ContactRepository) => Promise<T>): Promise<T> {
   return getOperatorDatabase().transaction((transaction) =>
@@ -296,6 +297,26 @@ describeWithHardeningFlags({
         { tag: 'vip', contact_count: 3 },
       ]);
       expect(await listTags()).toEqual(expected);
+    });
+
+    it('lists a tag row no contact holds with 0, after the counted tags, A→Z (feat-launch-ui-api-gaps 9-D4)', async () => {
+      await changeTags([
+        { tag: 'vip', delta: 2 },
+        { tag: 'gone', delta: 1 },
+      ]);
+      await changeTags([{ tag: 'gone', delta: -1 }]);
+      for (const name of ['vip', 'gone', 'empty']) {
+        await getOperatorDatabase().execute(sql`
+          INSERT INTO app.contact_tags (public_id, organization_id, channel_account_id, name)
+          VALUES (${generatePublicId('contactTag')}, ${organizationId}, ${channelAccountId}, ${name})`);
+      }
+
+      expect(await listTags()).toEqual([
+        { tag: 'vip', contact_count: 2 },
+        { tag: 'empty', contact_count: 0 },
+        { tag: 'gone', contact_count: 0 },
+      ]);
+      expect(await listTags(1)).toEqual([{ tag: 'vip', contact_count: 2 }]);
     });
   },
 });

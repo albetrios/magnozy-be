@@ -36,7 +36,7 @@ export interface UserOutput {
   job_title: string | null;
   /** Onboarding's Instagram handle — no `@`, lower case; `null` when skipped (UN3). */
   instagram_handle: string | null;
-  /** Onboarding's goal — `capture_leads` · `drive_sales` · `grow_community`; `null` when skipped (UN3). */
+  /** Onboarding's goal — `comments` · `email` · `sell` · `support`; `null` when skipped (UN3, B3). */
   goal: UserGoal | null;
   avatar_url: string | null;
   /** The status dot the team sees — `online`, `busy` or `away` (`PUT /users/me/presence`). */

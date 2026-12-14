@@ -108,6 +108,8 @@ export interface MembershipInvitationPreviewRow {
   state: MembershipInvitationPreviewState;
   organization_name: string;
   organization_logo_color: string;
+  /** The organization's slug (B14) — `null` only for a personal organization, which never invites. */
+  organization_slug: string | null;
   role_name: string;
   inviter_first_name: string | null;
   expires_at: Date;
@@ -121,7 +123,8 @@ export interface MembershipInvitationPreviewRow {
  */
 export interface MembershipInvitationPreviewOutput {
   state: MembershipInvitationPreviewState;
-  organization: { name: string; logo_color: string };
+  /** The inviting organization: its name, tile colour and slug (feat-launch-ui-api-gaps B14). */
+  organization: { name: string; logo_color: string; slug: string | null };
   role_name: string;
   inviter_first_name: string | null;
   expires_at: string;

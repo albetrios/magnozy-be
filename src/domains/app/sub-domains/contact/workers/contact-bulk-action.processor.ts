@@ -14,7 +14,13 @@ import {
  * @remarks
  * - **Algorithm:** the piece in one unit of work in a database slot, in the job's scope — the
  *   organization and the acting user (so the pause names her); a piece that was not the last adds
- *   the next piece (`pieceNumber + 1`, the cursor from this piece) after the commit.
+ *   the next piece (`pieceNumber + 1`, the cursor from this piece) after the commit. The piece
+ *   re-reads its row's status under the row lock first, so a delete restored inside its grace
+ *   window (`cancelled`, feat-launch-ui-api-gaps 10-D4) erases nobody and ends the chain. A bulk
+ *   delete's first piece is queued `CONTACT_BULK_DELETE_GRACE_SECONDS` delayed (10-D2); one that
+ *   still runs before its `restore_until` on the database clock (an early worker, a skewed clock)
+ *   erases nobody and goes back to the queue for the rest of the window through `returnTicket` —
+ *   the same job, no try used — logged `app.contact.bulk_action.grace_wait`.
  * - **Failure modes:** a database error propagates (the task's one attempt, then the dead letter —
  *   committed pieces stay, a replay re-runs this piece and writes nothing twice); an add error of
  *   the next piece propagates too, so the dead letter keeps the chain's place. A stored filter that
@@ -23,7 +29,8 @@ import {
  *   (`app.contact.bulk_action.filter_unreadable`), no next piece; so does a delete without its
  *   snapshot (a delete queued before it — AU-D34), logged `app.contact.bulk_action.snapshot_missing`.
  * - **Side effects:** the piece's contacts, tag counts, tag events, pause steps or erasure steps
- *   (a delete — of its snapshot's next ids, never a re-run filter); the next job.
+ *   (a delete — of its snapshot's next ids, never a re-run filter); the next job, or this job put
+ *   back delayed.
  * - **Notes:** channel-neutral — the app container wraps it as an Instagram task handler (S19), so
  *   `contact/` imports no channel (CTC12).
  */
@@ -33,6 +40,7 @@ export async function runContactBulkActionPiece({
   taskInput,
   runInDatabaseSlot,
   enqueuePiece,
+  returnTicket,
 }: {
   contactService: Pick<ContactService, 'applyBulkActionPiece'>;
   organizationPublicId: string;
@@ -42,6 +50,8 @@ export async function runContactBulkActionPiece({
     organizationPublicId: string;
     taskInput: ContactBulkActionTaskInput;
   }) => Promise<void>;
+  /** Puts this job back `delayMilliseconds` later with no try used — the ticket context's. */
+  returnTicket: (delayMilliseconds: number) => Promise<never>;
 }): Promise<void> {
   const scope = PRINCIPAL_SCOPE.JOB(
     taskInput.actorUserPublicId === ''
@@ -68,6 +78,21 @@ export async function runContactBulkActionPiece({
         ? 'app.contact.bulk_action.snapshot_missing'
         : 'app.contact.bulk_action.filter_unreadable',
     );
+    return;
+  }
+  if (piece.graceRemainingMilliseconds !== undefined) {
+    // A bulk delete's piece before its restore_until: nobody erased, nothing committed — back to
+    // the queue for the rest of the window (feat-launch-ui-api-gaps 10-D2).
+    logger.info(
+      {
+        organizationPublicId,
+        channelAccountPublicId: taskInput.channelAccountPublicId,
+        pieceNumber: taskInput.pieceNumber,
+        graceRemainingMilliseconds: piece.graceRemainingMilliseconds,
+      },
+      'app.contact.bulk_action.grace_wait',
+    );
+    await returnTicket(piece.graceRemainingMilliseconds);
     return;
   }
   logger.info(

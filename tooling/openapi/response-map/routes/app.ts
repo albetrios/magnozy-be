@@ -287,6 +287,19 @@ export const appRouteResponses: Record<string, ResponseDefinition> = {
     ),
     example: null,
   },
+  'POST /api/v1/app/contacts/bulk-deletions/{contact_bulk_deletion_id}/restore': {
+    statusCode: 200,
+    schema: wrapSuccess(
+      schemas.contactBulkDeletionRestoredSchema,
+      schemas.contactBulkDeletionRestoredExample,
+    ),
+    example: null,
+  },
+  'POST /api/v1/app/contact-tags': {
+    statusCode: 200,
+    schema: wrapSuccess(schemas.contactTagCountSchema, schemas.contactTagCreatedExample),
+    example: null,
+  },
   'GET /api/v1/app/contact-tags': {
     statusCode: 200,
     schema: wrapSuccess({ type: 'array', items: schemas.contactTagCountSchema }, [
@@ -336,6 +349,14 @@ export const appRouteResponses: Record<string, ResponseDefinition> = {
       [schemas.automationListRowExample],
       schemas.automationTotalsMetaProperty,
     ),
+    example: null,
+  },
+  // feat-launch-ui-api-gaps D25, 12-D5: the ways to start the account does not use yet.
+  'GET /api/v1/app/automations/suggestions': {
+    statusCode: 200,
+    schema: wrapSuccess({ type: 'array', items: schemas.automationSuggestionSchema }, [
+      schemas.automationSuggestionExample,
+    ]),
     example: null,
   },
   'POST /api/v1/app/automations': {
@@ -488,6 +509,23 @@ export const appRouteResponses: Record<string, ResponseDefinition> = {
   'POST /api/v1/app/broadcasts/{broadcast_id}/cancel': {
     statusCode: 200,
     schema: wrapSuccess(schemas.broadcastSchema, schemas.broadcastExample),
+    example: null,
+  },
+  // The copy as a draft (feat-launch-ui-api-gaps § 11.A, 11-R1): the Broadcast object.
+  'POST /api/v1/app/broadcasts/{broadcast_id}/duplicate': {
+    statusCode: 200,
+    schema: wrapSuccess(schemas.broadcastSchema, schemas.broadcastExample),
+    example: null,
+  },
+  // The recipient report (feat-launch-ui-api-gaps § 11.B, 11-R2): uncounted keyset pages, with
+  // meta.recipients_kept_until (11.B-D8).
+  'GET /api/v1/app/broadcasts/{broadcast_id}/recipients': {
+    statusCode: 200,
+    schema: wrapUncountedPaginated(
+      schemas.broadcastRecipientSchema,
+      [schemas.broadcastRecipientExample],
+      schemas.broadcastRecipientsKeptUntilMetaProperty,
+    ),
     example: null,
   },
 
@@ -751,6 +789,12 @@ export const appRouteResponses: Record<string, ResponseDefinition> = {
     example: null,
   },
   'POST /api/v1/app/social/instagram/conversations/{instagram_conversation_id}/read': {
+    statusCode: 200,
+    schema: wrapSuccess(schemas.instagramConversationSchema, schemas.instagramConversationExample),
+    example: null,
+  },
+  // feat-launch-ui-api-gaps 8-R1 — mark unread answers the conversation, as mark read.
+  'POST /api/v1/app/social/instagram/conversations/{instagram_conversation_id}/unread': {
     statusCode: 200,
     schema: wrapSuccess(schemas.instagramConversationSchema, schemas.instagramConversationExample),
     example: null,

@@ -502,7 +502,7 @@ export class AutomationRunRepository {
     contactId: number;
     reason?: Extract<
       AutomationRunCancelReason,
-      'contact_deleted' | 'contact_excluded' | 'opted_out'
+      'contact_deleted' | 'contact_excluded' | 'opted_out' | 'hand_over'
     >;
   }): Promise<AutomationEndedRun[]> {
     return this.cancelOpenRuns({

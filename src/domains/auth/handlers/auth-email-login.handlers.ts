@@ -6,6 +6,7 @@ import { toSupportedLanguage } from '@/shared/constants/i18n.constants.js';
 import {
   getIpAddress,
   readTrustedDeviceCookie,
+  setMfaChallengeCookie,
   setSessionCookie,
 } from '@/domains/auth/auth.http.util.js';
 import { getUserAgent } from '@/shared/utils/http/user-agent.util.js';
@@ -18,7 +19,7 @@ import type { AuthContainer } from '@/domains/auth/auth.container.js';
 
 type AuthEmailLoginHandlersDependencies = Pick<AuthContainer, 'emailLoginService'>;
 
-/** Builds the email verification-code Fastify handlers: `sendEmailCode` (enqueues the `AUTH_EVENT.EMAIL_VERIFICATION_CODE_REQUESTED` email) and `emailLogin` (consumes the code, mints a session, sets the cookie). */
+/** Builds the email verification-code Fastify handlers: `sendEmailCode` (enqueues the `AUTH_EVENT.EMAIL_VERIFICATION_CODE_REQUESTED` email) and `emailLogin` (consumes the code, mints a session, sets the cookie — or, when 2FA is due, sets the `mfa_challenge` cookie beside the body's ticket). */
 export function createAuthEmailLoginHandlers({
   emailLoginService,
 }: AuthEmailLoginHandlersDependencies) {
@@ -62,6 +63,9 @@ export function createAuthEmailLoginHandlers({
       }
 
       if ('mfa_required' in data) {
+        // feat-launch-ui-api-gaps 4-D1: the same ticket in an httpOnly cookie, so a reload can
+        // read (GET /auth/mfa/challenge) and finish the 2FA step; the body is unchanged.
+        setMfaChallengeCookie({ reply, token: data.mfa_session_token });
         return successResponse({
           data: AuthSerializer.mfaRequired(data),
           request_id: getRequestIdentifier(request),

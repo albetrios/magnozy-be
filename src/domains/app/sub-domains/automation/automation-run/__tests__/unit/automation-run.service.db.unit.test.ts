@@ -266,8 +266,9 @@ describe('AutomationRunService (database, recording sending port)', () => {
       .select()
       .from(automation_counts)
       .where(eq(automation_counts.automation_id, automationId));
-    const sum = (key: 'runs_started' | 'taps' | 'typed_answers') =>
-      rows.reduce((total, row) => total + Number(row[key]), 0);
+    const sum = (
+      key: 'runs_started' | 'taps' | 'typed_answers' | 'followers_gained' | 'messages_sent',
+    ) => rows.reduce((total, row) => total + Number(row[key]), 0);
     const byVersion = (key: 'runs_by_version' | 'taps_by_version' | 'typed_by_version') =>
       rows.reduce<Record<string, number>>((all, row) => {
         for (const [version, value] of Object.entries(row[key])) {
@@ -279,6 +280,8 @@ describe('AutomationRunService (database, recording sending port)', () => {
       runsStarted: sum('runs_started'),
       taps: sum('taps'),
       typedAnswers: sum('typed_answers'),
+      followersGained: sum('followers_gained'),
+      messagesSent: sum('messages_sent'),
       runsByVersion: byVersion('runs_by_version'),
       tapsByVersion: byVersion('taps_by_version'),
       typedByVersion: byVersion('typed_by_version'),
@@ -597,6 +600,36 @@ describe('AutomationRunService (database, recording sending port)', () => {
           follow_checked_at: null,
         });
       });
+
+      it('the flip not following → following counts one follower gained for the automation (feat-launch-ui-api-gaps D11, 12-D2, A-9)', async () => {
+        const { automation, run } = await followCheckOf('flip');
+        await reportFollow('not_following', new Date(Date.now() - 60_000));
+        expect((await countsOf(automation.id)).followersGained).toBe(0);
+
+        await report('follow', 'sent');
+        await tap(run.public_id, automation.public_id);
+        await reportFollow('following', new Date());
+
+        expect(await countsOf(automation.id)).toMatchObject({
+          followersGained: 1,
+          messagesSent: 0,
+        });
+      });
+
+      it('a first check that finds her following already gains no follower (12-D2)', async () => {
+        const { automation } = await followCheckOf('already');
+        await reportFollow('following', new Date());
+
+        expect(port.steps().at(-1)).toBe('messages#1');
+        expect((await countsOf(automation.id)).followersGained).toBe(0);
+      });
+
+      it('a check that could not read the follow gains no follower (12-D2)', async () => {
+        const { automation } = await followCheckOf('unread');
+        await report('follow_check', 'failed', 'instagram_api:2/0');
+
+        expect((await countsOf(automation.id)).followersGained).toBe(0);
+      });
     },
   });
 
@@ -828,6 +861,61 @@ describe('AutomationRunService (database, recording sending port)', () => {
           hide_status: 'skipped',
           hide_skip_reason: 'contact_deleted',
         });
+      });
+
+      it('feat-launch-ui-api-gaps 7-D2: a team reply under hand-over cancels her open run `hand_over`, its key gone; the waiting reply and hide stay as they are (7-D5)', async () => {
+        const { run } = await replyingRun();
+        const stepsBefore = port.steps();
+
+        const cancelled = await cancelBulk((databaseHandle) =>
+          service.cancelContactRunsForHandOver({
+            databaseHandle,
+            organizationId: organization.id,
+            contactId: contact.id,
+          }),
+        );
+
+        expect(cancelled).toBe(1);
+        expect(port.steps()).toEqual(stepsBefore);
+        expect(await readRunRow(run.id)).toMatchObject({
+          status: 'cancelled',
+          cancel_reason: 'hand_over',
+        });
+        const keys = await getOperatorDatabase().execute<{ count: string }>(
+          sql`SELECT count(*)::text AS count FROM app.automation_run_open_keys
+              WHERE automation_run_id = ${run.id}`,
+        );
+        expect(keys.rows[0]?.count).toBe('0');
+        // `hand_over` is in no comment step's skip list: the waiting steps are left (F-D3).
+        expect(await onlyLog()).toMatchObject({
+          overall_status: 'cancelled',
+          public_reply_status: 'waiting',
+          hide_status: 'waiting',
+        });
+      });
+
+      it('feat-launch-ui-api-gaps 7-D2: the hand-over stop of an erased contact cancels nothing', async () => {
+        const { run } = await replyingRun();
+        // Her row as route 23's erase leaves it: `deleted_at` set, every personal column empty.
+        await getOperatorDatabase().execute(sql`
+          UPDATE app.contacts SET deleted_at = now(), instagram_user_id = NULL, username = NULL,
+            full_name = NULL, profile_picture_url = NULL, followers_count = NULL,
+            is_following_account = NULL, follow_checked_at = NULL, is_followed_by_account = NULL,
+            email = NULL, email_collected_at = NULL, phone = NULL, phone_collected_at = NULL,
+            note = NULL, opted_out_at = NULL, automations_off_at = NULL,
+            automations_off_by_user_id = NULL, came_in_ref = NULL, tags = '{}'
+          WHERE id = ${contact.id}`);
+
+        const cancelled = await cancelBulk((databaseHandle) =>
+          service.cancelContactRunsForHandOver({
+            databaseHandle,
+            organizationId: organization.id,
+            contactId: contact.id,
+          }),
+        );
+
+        expect(cancelled).toBe(0);
+        expect((await readRunRow(run.id))?.status).not.toBe('cancelled');
       });
 
       it('fix-comment-log-run-cancel AC-4: the automation delete ends them `automation_deleted`', async () => {

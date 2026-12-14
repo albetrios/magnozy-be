@@ -11,8 +11,11 @@ every channel (P48; Instagram the only one now) — and the audiences themselves
 the DM-sending iteration, routes 70–82). Built one ROUTE row at a time: the saved segments and the
 audience count (7.B, routes 77–82) landed with ROUTE row R21; the broadcast at this folder's root
 (7.A, `app.broadcasts`, routes 70–76, the send) with R22 — its start and end duties are R47's; the
-recipients (7.C, `app.broadcast_recipients`, no routes) with R23. Sending itself is sub-domain 6's
-broadcast lane (R45).
+recipients (7.C, `app.broadcast_recipients`) with R23. Sending itself is sub-domain 6's
+broadcast lane (R45). The copy of a broadcast as a new draft (`POST …/duplicate`) came with
+feat-launch-ui-api-gaps § 11.A (ROUTE row R11), and the recipient report
+(`GET …/{broadcast_id}/recipients`, registered here, handled by `broadcast-recipient/`) with § 11.B
+(ROUTE row R12).
 
 ## Layout
 
@@ -21,14 +24,15 @@ broadcast lane (R45).
   feat-audience R1) — [Broadcast segment](broadcast-segment/broadcast-segment.overview.md)
 - the folder root — the broadcast itself: `broadcast.schema.ts` (`app.broadcasts`, prefix `brc_`),
   `broadcast.repository.ts` (the list, the reads, each status move as one guarded `UPDATE`, the
-  segment delete's draft step), `broadcast.service.ts` (`BroadcastService` — draft, edit, send,
-  cancel, delete), `broadcast-automation-check.service.ts` (`resolveBroadcastAutomationsOrCancel`
+  segment delete's draft step), `broadcast.service.ts` (`BroadcastService` — draft, copy, edit,
+  send, cancel, delete), `broadcast-automation-check.service.ts` (`resolveBroadcastAutomationsOrCancel`
   — the conditions' automations, or the `automation_gone` cancel and its notice;
   `cancelBroadcastForInvalidAudience` — the `audience_invalid` cancel), DTOs (the automation's message schema and the segment condition tree reused),
-  validator (each message's own automation checks), serializer, controller (the five audit
-  actions), routes 70–76, `seed/`
-- `broadcast-recipient/` — who a broadcast goes to and what happened (`app.broadcast_recipients`,
-  no routes): the audience piece, each message's result through the port, the skips and her reply —
+  validator (each message's own automation checks), serializer, controller (the six audit
+  actions), routes 70–76 and the copy, `seed/`
+- `broadcast-recipient/` — who a broadcast goes to and what happened (`app.broadcast_recipients`):
+  the audience piece, each message's result through the port, the skips, her reply and her tap, and
+  the recipient report (feat-launch-ui-api-gaps § 11.B) —
   [Broadcast recipient](broadcast-recipient/broadcast-recipient.overview.md)
 
 ## Key invariants
@@ -36,10 +40,11 @@ broadcast lane (R45).
 - One account each (BC5): a segment and a broadcast name their channel account at create and keep
   it; their conditions read only that account's contacts; a broadcast's segment and its button
   automation (`start_automation_id`, a live automation) are the account's.
-- The automation codes gate every broadcast route (P20): `automation:read` · `create` · `update` ·
-  `delete`; the six segment routes use `contact:read` / `contact:update` (feat-audience BS1).
+- The automation codes gate every broadcast route (P20): `automation:read` (the reads and the
+  recipient report) · `create` (the draft and the copy) · `update` · `delete`; the six segment routes use `contact:read` / `contact:update`
+  (feat-audience BS1).
 - PRO through the plan's switches (BC3, BC19, P76, P83): segment create, edit and the audience count
-  need the `segments` switch; broadcast create and send the `broadcasts` switch; reading, editing a
+  need the `segments` switch; broadcast create, copy and send the `broadcasts` switch; reading, editing a
   draft, cancelling and deleting stay open. The read-only plan refuses the send only.
 - The send copies the audience (BC10): a later segment edit never changes a sent broadcast; deleting
   a segment empties `segment_id` on the drafts that use it (BC17, the segment delete's step).
@@ -49,13 +54,29 @@ broadcast lane (R45).
   `ON DELETE CASCADE` (SN17) — sub-domain 7 never writes a message itself; it hands them to the
   account's channel's `ChannelSendingPort` (BC18, R23 / R46).
 
+## The copy
+
+`POST /app/broadcasts/{broadcast_id}/duplicate` (feat-launch-ui-api-gaps 11-R1, 11.A-D1–D5, D19 —
+`automation:create`, `X-Idempotency-Key`, the `feature:broadcasts` plan gate, the organization rate
+limit, audit `app.broadcast.duplicate`) copies a live broadcast of any status as a new draft of the
+same account. It runs the create's checks — team only (`422`), the account not gone or `revoked`
+(`404 instagram_not_connected`), the `broadcasts` switch and the messages' kinds — and answers the
+broadcast as route 72 reads it. The copy takes the messages (files by the same uploads),
+`skip_in_automation`, the audience — the saved segment while it is live, else the source's
+conditions (a sent broadcast's frozen copy; 11.A-Q1) — and the button automation only while it is
+live (11.A-Q2); everything a send sets is left at its default (`draft`, mode `now`, no times, the six
+numbers 0), with the caller as creator. Its name is the body's `name`, else the source's name and
+`" (copy)"` cut so the whole fits 255 — `buildCopyName` (`src/domains/app/app-copy-name.util.ts`),
+the app domain's one copy-name helper with the automation's suffix. The copied conditions are not
+re-checked: a reference gone since is the send's `422 broadcast_incomplete`, as on any draft.
+
 ## Lifecycle
 
 The broadcast's status moves by actions only (BC9); anything else is `409 transition_not_allowed`.
 
 ```mermaid
 stateDiagram-v2
-  [*] --> draft: route 71
+  [*] --> draft: route 71 or the copy (11-R1)
   draft --> sending: route 75 (now)
   draft --> scheduled: route 75 (scheduled)
   draft --> waiting_for_chats: route 75 (when_chat_opens)

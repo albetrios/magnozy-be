@@ -12,8 +12,13 @@ import {
   buildAuditActorFields,
   recordScopedAuditEvent,
 } from '@/shared/utils/infrastructure/audit-request-context.util.js';
+import { translateMessageKeyPayload } from '@/shared/utils/i18n/i18n-response.util.js';
 import type { SubscriptionService } from './subscription.service.js';
-import { SubscriptionSerializer, serializeChangePlanPreview } from './subscription.serializer.js';
+import {
+  SubscriptionSerializer,
+  serializeChangePlanPreview,
+  serializePaymentRetry,
+} from './subscription.serializer.js';
 
 function readIdempotencyKey(request: FastifyRequest): string | undefined {
   return typeof request.headers['x-idempotency-key'] === 'string'
@@ -78,12 +83,12 @@ async function recordPaymentMethodAuditEvent(options: {
 
 /**
  * Builds organization-scoped subscription handlers (list / get / create /
- * update / change-plan and its preview / cancel / resume). The active organization is resolved
+ * update / change-plan and its preview / cancel / resume / retry-payment). The active organization is resolved
  * from the signed `org` token claim via `requireOrganizationScope(request)`; handlers
  * that take a `subscription_id` path param validate it (sec-B10); externally
  * mutating routes also require the `X-Idempotency-Key` header before delegating
- * to {@link SubscriptionService}. Create, change-plan, cancel and resume record a scoped audit
- * event in the organization's log.
+ * to {@link SubscriptionService}. Create, change-plan, cancel, resume and retry-payment record a
+ * scoped audit event in the organization's log.
  *
  * @remarks
  * sec-B10: every handler resolves the organization from the token claim and
@@ -241,6 +246,36 @@ export function createSubscriptionController(service: SubscriptionService) {
         subscription,
       });
       return successResponse({ data: subscription, request_id: getRequestIdentifier(request) });
+    },
+    // feat-launch-ui-api-gaps § 5 (B7): paid, failed and requires_action are all a 200 answer.
+    retryPayment: async (
+      request: FastifyRequest<{ Params: { subscription_id: string } }>,
+      _reply: FastifyReply,
+    ) => {
+      const auth = requirePrincipal(request);
+      const scope = requireOrganizationScope(request);
+      const { subscription, outcome } = await service.retryPayment({
+        scope,
+        subscription_public_id: validatePublicIdParam({
+          value: request.params.subscription_id,
+          fieldName: 'subscription_id',
+        }),
+        idempotencyKey: readIdempotencyKey(request),
+      });
+      const data = serializePaymentRetry({
+        outcome,
+        translate: (messageKey) =>
+          translateMessageKeyPayload({ request, payload: { messageKey } }).message,
+      });
+      await recordSubscriptionAuditEvent({
+        request,
+        auth,
+        organizationPublicId: scope.organizationPublicId,
+        action: 'billing.subscription.retry_payment',
+        subscription: { id: subscription.public_id, plan_id: subscription.plan_public_id ?? null },
+        metadata: { invoice_id: outcome.invoiceId, outcome: outcome.status },
+      });
+      return successResponse({ data, request_id: getRequestIdentifier(request) });
     },
     getPaymentSetup: async (
       request: FastifyRequest<{ Params: { subscription_id: string } }>,

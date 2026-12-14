@@ -225,8 +225,10 @@ export class InstagramSendingRepairRepository {
    * one idle rule the save-time wake shares (fix-instagram-automation-test-run D19): `ready` or
    * `sleeping` with no stop and no next run, or asleep on a message's time (`wait_reason =
    * 'not_before'`) with its next run later than now (fix-slow-lane-held-wake P-D1) — a held opening
-   * DM never holds back another person's due one. A sleep on `box`, `gap`, `hour_limit` or
-   * `day_limit` is never woken. The work counted is only a message the lane's pick sends
+   * DM never holds back another person's due one — or asleep on quiet hours (`quiet_hours`,
+   * feat-launch-ui-api-gaps 7-D7, WC-4) once its next run (the local 08:00) has come: never earlier,
+   * or the duty would re-pick a held lane every minute of the night. A sleep on `box`, `gap`,
+   * `hour_limit` or `day_limit` is never woken. The work counted is only a message the lane's pick sends
    * (fix-slow-lane-held-wake P-D11): a broadcast's, or a live, not deleted automation's created
    * after its cancel cut-off (and, on the slow lane, not stopped) — a paused automation's waiting
    * DMs wake no lane, so the repair never wakes a lane every minute for a turn that sends nothing.
@@ -247,7 +249,8 @@ export class InstagramSendingRepairRepository {
       WHERE l.lane <> 'fast' AND l.id > ${afterLaneId} AND ${accountFree()}
         AND l.state IN ('ready', 'sleeping') AND l.stop_reason IS NULL
         AND (l.next_run_at IS NULL
-          OR (l.state = 'sleeping' AND l.wait_reason = 'not_before' AND l.next_run_at > ${at}))
+          OR (l.state = 'sleeping' AND l.wait_reason = 'not_before' AND l.next_run_at > ${at})
+          OR (l.state = 'sleeping' AND l.wait_reason = 'quiet_hours' AND l.next_run_at <= ${at}))
         AND a.plan_stop_reason IS NULL
         AND EXISTS (
           SELECT 1 FROM app.instagram_outgoing_messages m
@@ -592,7 +595,8 @@ export class InstagramSendingRepairRepository {
    * Wakes one idle lane (WC-13): `ready` with a new turn now, only while it is still idle by the one
    * idle rule (fix-instagram-automation-test-run D19) — no stop, and no next run or asleep on a
    * message's time (`wait_reason = 'not_before'`) with its next run later than now
-   * (fix-slow-lane-held-wake P-D1); a `box`, `gap`, `hour_limit` or `day_limit` sleep is never
+   * (fix-slow-lane-held-wake P-D1), or asleep on quiet hours whose next run has come
+   * (feat-launch-ui-api-gaps WC-4); a `box`, `gap`, `hour_limit` or `day_limit` sleep is never
    * woken. Answers its new turn, or `null` when it moved meanwhile.
    */
   async wakeIdleLane({
@@ -609,7 +613,8 @@ export class InstagramSendingRepairRepository {
       WHERE organization_id = ${organizationId} AND id = ${laneId}
         AND state IN ('ready', 'sleeping') AND stop_reason IS NULL
         AND (next_run_at IS NULL
-          OR (state = 'sleeping' AND wait_reason = 'not_before' AND next_run_at > now()))
+          OR (state = 'sleeping' AND wait_reason = 'not_before' AND next_run_at > now())
+          OR (state = 'sleeping' AND wait_reason = 'quiet_hours' AND next_run_at <= now()))
       RETURNING turn_number`);
     return row === undefined ? null : Number(row.turn_number);
   }

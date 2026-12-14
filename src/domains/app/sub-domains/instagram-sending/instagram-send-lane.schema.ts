@@ -54,7 +54,10 @@ export const instagram_send_lanes = appSchema
       box_start: timestamp('box_start', { withTimezone: true }),
       last_sent_at: timestamp('last_sent_at', { withTimezone: true }),
       half_speed_until: timestamp('half_speed_until', { withTimezone: true }),
-      /** `box` · `gap` · `hour_limit` · `day_limit` · `not_before` · `stop` · `test`. */
+      /**
+       * `box` · `gap` · `hour_limit` · `day_limit` · `not_before` · `stop` · `test` · `quiet_hours`
+       * (feat-launch-ui-api-gaps 7-D7).
+       */
       wait_reason: varchar('wait_reason', { length: 12 }),
       /** The lane's ticket count; a ticket names the turn it was made for. */
       turn_number: bigint('turn_number', { mode: 'number' }).notNull().default(0),
@@ -123,7 +126,7 @@ export const instagram_send_lanes = appSchema
       ),
       check(
         'chk_instagram_send_lanes_wait_reason',
-        sql`${table.wait_reason} IS NULL OR ${table.wait_reason} IN ('box', 'gap', 'hour_limit', 'day_limit', 'not_before', 'stop', 'test')`,
+        sql`${table.wait_reason} IS NULL OR ${table.wait_reason} IN ('box', 'gap', 'hour_limit', 'day_limit', 'not_before', 'stop', 'test', 'quiet_hours')`,
       ),
       check(
         'chk_instagram_send_lanes_turn',

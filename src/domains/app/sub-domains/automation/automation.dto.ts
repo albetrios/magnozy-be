@@ -159,6 +159,18 @@ export const listAutomationsQueryDto = listSearchSortSchema(AUTOMATION_SORT_FIEL
   })
   .strict();
 
+/**
+ * Query of `GET /app/automations/suggestions` (feat-launch-ui-api-gaps 12-D5, 12-R2):
+ * `channel_account_id` required (`cha_…`). Strict.
+ */
+export const listAutomationSuggestionsQueryDto = z
+  .object({
+    channel_account_id: z
+      .string()
+      .regex(publicIdPatternFor('channelAccount'), 'errors:validation.invalidPublicId'),
+  })
+  .strict();
+
 /** Path of the single-automation routes (29–35): `{automation_id}`. */
 export const automationIdParamsDto = z
   .object({
@@ -241,5 +253,7 @@ export type CreateAutomationInput = z.infer<typeof createAutomationDto>;
 export type UpdateAutomationInput = z.infer<typeof updateAutomationDto>;
 /** The parsed query of {@link listAutomationsQueryDto}. */
 export type ListAutomationsQueryInput = z.infer<typeof listAutomationsQueryDto>;
+/** The parsed query of {@link listAutomationSuggestionsQueryDto}. */
+export type ListAutomationSuggestionsQueryInput = z.infer<typeof listAutomationSuggestionsQueryDto>;
 /** The parsed query of {@link deleteAutomationQueryDto}. */
 export type DeleteAutomationQueryInput = z.infer<typeof deleteAutomationQueryDto>;

@@ -1,14 +1,19 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { env } from '@/shared/config/env.config.js';
-import { OAUTH_STATE_TTL_SECONDS } from '@/shared/constants/ttl.constants.js';
+import {
+  MFA_SESSION_TTL_SECONDS,
+  OAUTH_STATE_TTL_SECONDS,
+} from '@/shared/constants/ttl.constants.js';
 import { NotImplementedError } from '@/shared/errors/index.js';
 import {
   CSRF_COOKIE_NAME,
   CSRF_HEADER_NAME,
+  MFA_CHALLENGE_COOKIE_NAME,
   OAUTH_NONCE_COOKIE_NAME,
   SESSION_COOKIE_NAME,
   clearCsrfCookie,
+  clearMfaChallengeCookie,
   clearOauthNonceCookie,
   clearSessionCookie,
   getOauthNonceCookieOptions,
@@ -18,11 +23,14 @@ import {
   isIssuedRefreshSecret,
   getCsrfCookieOptions,
   getIpAddress,
+  getMfaChallengeCookieOptions,
   getSessionCookieOptions,
   isOauthProviderNotImplementedError,
   parseSessionCookieValue,
+  readMfaChallengeCookie,
   readOauthNonceCookie,
   readRequestOrigin,
+  setMfaChallengeCookie,
   setOauthNonceCookie,
   setSessionCookie,
 } from '@/domains/auth/auth.http.util.js';
@@ -43,6 +51,8 @@ import { attachPrincipalScope } from '@/tests/helpers/principal-scope.helper.js'
 const SESSION_COOKIE_PATH = '/api/v1/auth';
 /** Cookie path the single-use OAuth nonce cookie is scoped to. */
 const OAUTH_COOKIE_PATH = '/api/v1/auth/oauth';
+/** Cookie path the pending two-factor challenge cookie is scoped to (feat-launch-ui-api-gaps 4-D1). */
+const MFA_COOKIE_PATH = '/api/v1/auth/mfa';
 /** 32 random bytes base64url-encoded is always 43 characters (no `=` padding). */
 const BASE64URL_32_BYTE_LENGTH = 43;
 const BASE64URL_PATTERN = /^[A-Za-z0-9_-]+$/;
@@ -377,5 +387,83 @@ describe('auth.http.util — cookie clears mirror their sets', () => {
     expect(name).toBe(OAUTH_NONCE_COOKIE_NAME);
     expect(options.sameSite).toBe(getOauthNonceCookieOptions().sameSite);
     expect(options.path).toBe(OAUTH_COOKIE_PATH);
+  });
+});
+
+/**
+ * feat-launch-ui-api-gaps § 4 (B16, 4-D1, A-15): the first factor that ends at `mfa_required` also
+ * writes the ticket as an httpOnly `mfa_challenge` cookie — `strict`, only sent to `/auth/mfa/*`, and
+ * living exactly as long as the 300 s Redis ticket — so a reload can resume the 2FA step.
+ */
+describe('auth.http.util — MFA challenge cookie', () => {
+  const originalSameSite = env.COOKIE_SAMESITE;
+
+  afterEach(() => {
+    Object.assign(env, { COOKIE_SAMESITE: originalSameSite });
+  });
+
+  it('is httpOnly, strict, scoped to the MFA path and lives as long as the ticket', () => {
+    Object.assign(env, { COOKIE_SAMESITE: 'strict' });
+    expect(getMfaChallengeCookieOptions()).toEqual({
+      httpOnly: true,
+      secure: env.COOKIE_SECURE,
+      sameSite: 'strict',
+      path: MFA_COOKIE_PATH,
+      maxAge: MFA_SESSION_TTL_SECONDS,
+    });
+    expect(MFA_SESSION_TTL_SECONDS).toBe(300);
+  });
+
+  it('stays strict when the session cookies are lax — only cross-site cookies promote it', () => {
+    Object.assign(env, { COOKIE_SAMESITE: 'lax' });
+    expect(getMfaChallengeCookieOptions().sameSite).toBe('strict');
+  });
+
+  it('is promoted to `none` when the deployment runs cross-site cookies', () => {
+    // The SPA reads it with a cross-site XHR; a browser ignores a non-`none` cookie set or sent on a
+    // cross-site subresource request, so the trusted-device / OAuth-nonce rule applies here too.
+    Object.assign(env, { COOKIE_SAMESITE: 'none' });
+    expect(getMfaChallengeCookieOptions().sameSite).toBe('none');
+  });
+
+  it('setMfaChallengeCookie writes the ticket token with those options', () => {
+    const reply = mockReply();
+    setMfaChallengeCookie({ reply, token: 'mfa-ticket-token' });
+    expect(reply.setCookie).toHaveBeenCalledWith(
+      MFA_CHALLENGE_COOKIE_NAME,
+      'mfa-ticket-token',
+      getMfaChallengeCookieOptions(),
+    );
+    expect(MFA_CHALLENGE_COOKIE_NAME).toBe('mfa_challenge');
+  });
+
+  it('reads the ticket back and treats absent, empty or oversized values as undefined', () => {
+    expect(
+      readMfaChallengeCookie(mockRequest({ cookies: { mfa_challenge: 'mfa-ticket-token' } })),
+    ).toBe('mfa-ticket-token');
+    expect(readMfaChallengeCookie(mockRequest({ cookies: {} }))).toBeUndefined();
+    expect(readMfaChallengeCookie(mockRequest({ cookies: undefined }))).toBeUndefined();
+    expect(readMfaChallengeCookie(mockRequest({ cookies: { mfa_challenge: '' } }))).toBeUndefined();
+    // Same ceiling as the body field (MFA_SESSION_TOKEN_MAX_LENGTH): a longer value never reaches Redis.
+    expect(
+      readMfaChallengeCookie(mockRequest({ cookies: { mfa_challenge: 'a'.repeat(129) } })),
+    ).toBeUndefined();
+    expect(
+      readMfaChallengeCookie(mockRequest({ cookies: { mfa_challenge: 'a'.repeat(128) } })),
+    ).toBe('a'.repeat(128));
+  });
+
+  it('clearMfaChallengeCookie mirrors the set so the clear reaches the browser at `none` too', () => {
+    Object.assign(env, { COOKIE_SAMESITE: 'none' });
+    const reply = mockReply();
+    clearMfaChallengeCookie(reply);
+    expect(reply.clearCookie).toHaveBeenCalledWith(
+      MFA_CHALLENGE_COOKIE_NAME,
+      getMfaChallengeCookieOptions(),
+    );
+    const [, options] = (reply.clearCookie as unknown as { mock: { calls: unknown[][] } }).mock
+      .calls[0] as [string, Record<string, unknown>];
+    expect(options.sameSite).toBe('none');
+    expect(options.path).toBe(MFA_COOKIE_PATH);
   });
 });

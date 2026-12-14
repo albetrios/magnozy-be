@@ -1,6 +1,11 @@
 import { describe, it, expect, vi } from 'vitest';
 import type { FastifyReply } from 'fastify';
-import { NotImplementedError, UnauthorizedError, ValidationError } from '@/shared/errors/index.js';
+import {
+  NotFoundError,
+  NotImplementedError,
+  UnauthorizedError,
+  ValidationError,
+} from '@/shared/errors/index.js';
 import { createAuthController } from '@/domains/auth/auth.controller.js';
 import { createAuthSessionHandlers } from '@/domains/auth/handlers/auth-session.handlers.js';
 import { createAuthTrustedDeviceHandlers } from '@/domains/auth/handlers/auth-trusted-device.handlers.js';
@@ -141,6 +146,10 @@ describe('createAuthController', () => {
       session_refresh_secret: 'refresh-secret',
     }),
     listMfaMethods: vi.fn().mockResolvedValue([]),
+    readChallenge: vi.fn().mockResolvedValue({
+      methods: ['totp', 'recovery_code'],
+      expires_at: new Date('2026-12-13T10:05:00.000Z'),
+    }),
     deleteMfa: vi.fn().mockResolvedValue({ revoked_trusted_device_ids: [] }),
     regenerateRecoveryCodes: vi.fn().mockResolvedValue({
       recovery_codes: ['K7MPQ2XR9TWA', 'B3NV8HJC4ZEY'],
@@ -166,6 +175,7 @@ describe('createAuthController', () => {
   const trustedDeviceService = {
     listForUser: vi.fn().mockResolvedValue([]),
     revokeOne: vi.fn().mockResolvedValue({ was_current: false }),
+    revokeAll: vi.fn().mockResolvedValue([] as string[]),
   };
 
   const emailChangeExpiresAt = new Date('2026-12-08T10:15:00.000Z');
@@ -569,6 +579,65 @@ describe('createAuthController', () => {
     expect(trustedDeviceService.revokeOne).not.toHaveBeenCalled();
   });
 
+  // feat-launch-ui-api-gaps § 3 (3-D1, 3-D3, 3-A2): revoke all ends every device, clears this
+  // browser's cookie when it sent one, audits one row naming every ended id — none when none ended.
+  it.each<[string | undefined, string]>([
+    ['this-browser', 'clears'],
+    [undefined, 'keeps'],
+  ])(
+    'revokeAllTrustedDevices answers 204; cookie %s → %s the trusted_device cookie',
+    async (cookie) => {
+      trustedDeviceService.revokeAll.mockResolvedValueOnce([
+        'tdv_a0000000000000000000',
+        'tdv_b0000000000000000000',
+      ]);
+      const reply = mockReply();
+      const request = mockRequest({
+        cookies: cookie ? { trusted_device: cookie } : {},
+      }) as unknown as {
+        auth: { userId: string };
+        server: { auditDomain: { auditService: { record: ReturnType<typeof vi.fn> } } };
+      };
+
+      await controller.revokeAllTrustedDevices(request as never, reply);
+
+      expect(trustedDeviceService.revokeAll).toHaveBeenLastCalledWith({
+        userPublicId: request.auth.userId,
+      });
+      expect(reply.code).toHaveBeenCalledWith(204);
+      if (cookie) {
+        expect(reply.clearCookie).toHaveBeenCalledWith('trusted_device', expect.any(Object));
+      } else {
+        expect(reply.clearCookie).not.toHaveBeenCalled();
+      }
+      const auditRow = request.server.auditDomain.auditService.record.mock.calls[0]?.[0] as Record<
+        string,
+        unknown
+      >;
+      expect(auditRow).toMatchObject({
+        action: 'auth.trusted_device.revoke',
+        resource_type: 'trusted_device',
+        metadata: {
+          trusted_device_ids: ['tdv_a0000000000000000000', 'tdv_b0000000000000000000'],
+          reason: 'revoked_all_by_user',
+        },
+      });
+    },
+  );
+
+  it('revokeAllTrustedDevices answers 204 without an audit row when nothing was live', async () => {
+    trustedDeviceService.revokeAll.mockResolvedValueOnce([]);
+    const reply = mockReply();
+    const request = mockRequest() as unknown as {
+      server: { auditDomain: { auditService: { record: ReturnType<typeof vi.fn> } } };
+    };
+
+    await controller.revokeAllTrustedDevices(request as never, reply);
+
+    expect(reply.code).toHaveBeenCalledWith(204);
+    expect(request.server.auditDomain.auditService.record).not.toHaveBeenCalled();
+  });
+
   it('refreshToken rejects missing session cookie', async () => {
     await expect(controller.refreshToken(mockRequest(), mockReply())).rejects.toBeInstanceOf(
       UnauthorizedError,
@@ -819,6 +888,238 @@ describe('createAuthController', () => {
       // A Set union alone hides duplicate handler names; check contributions before deduplication.
       expect(contributed).toHaveLength(union.size);
       expect(Object.keys(composed).sort()).toEqual([...union].sort());
+    });
+  });
+  /**
+   * feat-launch-ui-api-gaps § 4 (B16, 4-D1, 4-D3, 4-D5, A-15): every first factor that ends at
+   * `mfa_required` also writes the ticket as the httpOnly `mfa_challenge` cookie; the challenge read
+   * answers through it; `POST /auth/mfa/login` takes it when the body has no token and clears it once
+   * the ticket is spent.
+   */
+  describe('R4 — the mfa_challenge cookie', () => {
+    const mfaRequired = {
+      mfa_required: true as const,
+      mfa_session_token: 'mfa-ticket-token',
+      mfa_reason: 'enrolled',
+    };
+    const mfaCookieOptions = expect.objectContaining({
+      httpOnly: true,
+      sameSite: 'strict',
+      path: '/api/v1/auth/mfa',
+      maxAge: 300,
+    });
+
+    function cookieNamesSet(reply: FastifyReply): string[] {
+      return vi.mocked(reply.setCookie).mock.calls.map((call) => call[0] as string);
+    }
+
+    function cookieNamesCleared(reply: FastifyReply): string[] {
+      return vi.mocked(reply.clearCookie).mock.calls.map((call) => call[0] as string);
+    }
+
+    it('emailLogin writes the ticket cookie on mfa_required and keeps the body as it was', async () => {
+      vi.mocked(emailLoginService.login).mockResolvedValueOnce(mfaRequired as never);
+      const reply = mockReply();
+      const response = await controller.emailLogin(
+        mockRequest({ body: { email: 'a@b.com', code: '482913' } }),
+        reply,
+      );
+      expect(reply.setCookie).toHaveBeenCalledWith(
+        'mfa_challenge',
+        'mfa-ticket-token',
+        mfaCookieOptions,
+      );
+      // No session yet: the session cookie waits for the second factor.
+      expect(cookieNamesSet(reply)).not.toContain('session_id');
+      expect(response).toMatchObject({
+        data: { mfa_required: true, mfa_session_token: 'mfa-ticket-token' },
+      });
+    });
+
+    it('oauthCallback writes the ticket cookie on mfa_required', async () => {
+      vi.mocked(oauthService.handleCallback).mockResolvedValueOnce(mfaRequired as never);
+      const reply = mockReply();
+      const response = await controller.oauthCallback(
+        mockRequest({ params: { provider: 'google' }, query: { code: 'code', state: 'state' } }),
+        reply,
+      );
+      expect(reply.setCookie).toHaveBeenCalledWith(
+        'mfa_challenge',
+        'mfa-ticket-token',
+        mfaCookieOptions,
+      );
+      expect(cookieNamesSet(reply)).not.toContain('session_id');
+      expect(response).toMatchObject({ data: { mfa_session_token: 'mfa-ticket-token' } });
+    });
+
+    it('webauthnAuthenticateVerify writes the ticket cookie on mfa_required', async () => {
+      vi.mocked(webauthnService.verifyAuthentication).mockResolvedValueOnce(mfaRequired as never);
+      const reply = mockReply();
+      const response = await controller.webauthnAuthenticateVerify(
+        mockRequest({ body: { challenge_id: 'challenge', credential: {} } }),
+        reply,
+      );
+      expect(reply.setCookie).toHaveBeenCalledWith(
+        'mfa_challenge',
+        'mfa-ticket-token',
+        mfaCookieOptions,
+      );
+      expect(cookieNamesSet(reply)).not.toContain('session_id');
+      expect(response).toMatchObject({ data: { mfa_session_token: 'mfa-ticket-token' } });
+    });
+
+    it('a sign-in that needs no second factor writes no ticket cookie', async () => {
+      const reply = mockReply();
+      await controller.emailLogin(
+        mockRequest({ body: { email: 'a@b.com', code: '482913' } }),
+        reply,
+      );
+      expect(cookieNamesSet(reply)).toContain('session_id');
+      expect(cookieNamesSet(reply)).not.toContain('mfa_challenge');
+    });
+
+    it('readMfaChallenge reads through the cookie and answers the methods and ISO expiry', async () => {
+      const reply = mockReply();
+      const response = await controller.readMfaChallenge(
+        mockRequest({ cookies: { mfa_challenge: 'mfa-ticket-token' } }),
+        reply,
+      );
+      expect(mfaService.readChallenge).toHaveBeenCalledWith({
+        mfaSessionToken: 'mfa-ticket-token',
+      });
+      expect(response).toMatchObject({
+        data: { methods: ['totp', 'recovery_code'], expires_at: '2026-12-13T10:05:00.000Z' },
+        meta: { request_id: 'request-id' },
+      });
+      expect(reply.clearCookie).not.toHaveBeenCalled();
+    });
+
+    it('readMfaChallenge clears a stale cookie with the 404', async () => {
+      vi.mocked(mfaService.readChallenge).mockRejectedValueOnce(
+        new NotFoundError('Two-factor challenge').withReason('mfa_challenge_not_found'),
+      );
+      const reply = mockReply();
+      await expect(
+        controller.readMfaChallenge(mockRequest({ cookies: { mfa_challenge: 'spent' } }), reply),
+      ).rejects.toMatchObject({ statusCode: 404, reason: 'mfa_challenge_not_found' });
+      expect(reply.clearCookie).toHaveBeenCalledWith('mfa_challenge', mfaCookieOptions);
+    });
+
+    it('readMfaChallenge without a cookie answers the 404 and clears nothing', async () => {
+      vi.mocked(mfaService.readChallenge).mockRejectedValueOnce(
+        new NotFoundError('Two-factor challenge').withReason('mfa_challenge_not_found'),
+      );
+      const reply = mockReply();
+      await expect(controller.readMfaChallenge(mockRequest(), reply)).rejects.toBeInstanceOf(
+        NotFoundError,
+      );
+      expect(mfaService.readChallenge).toHaveBeenLastCalledWith({ mfaSessionToken: undefined });
+      expect(reply.clearCookie).not.toHaveBeenCalled();
+    });
+
+    it('readMfaChallenge keeps the cookie when the read fails for another reason', async () => {
+      vi.mocked(mfaService.readChallenge).mockRejectedValueOnce(new Error('redis down'));
+      const reply = mockReply();
+      await expect(
+        controller.readMfaChallenge(mockRequest({ cookies: { mfa_challenge: 'live' } }), reply),
+      ).rejects.toThrow('redis down');
+      expect(reply.clearCookie).not.toHaveBeenCalled();
+    });
+
+    it('verifyMfaLogin finishes with the cookie alone and clears it beside the new session', async () => {
+      const reply = mockReply();
+      await controller.verifyMfaLogin(
+        mockRequest({
+          body: { totp_code: '123456' },
+          cookies: { mfa_challenge: 'mfa-ticket-token' },
+        }),
+        reply,
+      );
+      expect(mfaService.verifyLoginMfa).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          body: { totp_code: '123456' },
+          cookieMfaSessionToken: 'mfa-ticket-token',
+        }),
+      );
+      expect(cookieNamesSet(reply)).toContain('session_id');
+      expect(reply.clearCookie).toHaveBeenCalledWith('mfa_challenge', mfaCookieOptions);
+    });
+
+    it('verifyMfaLogin with a body token and no cookie clears nothing (the flow as before)', async () => {
+      const reply = mockReply();
+      await controller.verifyMfaLogin(
+        mockRequest({ body: { mfa_session_token: 'session-token', totp_code: '123456' } }),
+        reply,
+      );
+      expect(mfaService.verifyLoginMfa).toHaveBeenLastCalledWith(
+        expect.objectContaining({ cookieMfaSessionToken: undefined }),
+      );
+      expect(cookieNamesCleared(reply)).not.toContain('mfa_challenge');
+    });
+
+    it('verifyMfaLogin clears the cookie when a failure spent its ticket', async () => {
+      vi.mocked(mfaService.verifyLoginMfa).mockRejectedValueOnce(
+        new UnauthorizedError('errors:mfaInvalidCode'),
+      );
+      const reply = mockReply();
+      await expect(
+        controller.verifyMfaLogin(
+          mockRequest({
+            body: { totp_code: '000000' },
+            cookies: { mfa_challenge: 'mfa-ticket-token' },
+          }),
+          reply,
+        ),
+      ).rejects.toBeInstanceOf(UnauthorizedError);
+      expect(reply.clearCookie).toHaveBeenCalledWith('mfa_challenge', mfaCookieOptions);
+    });
+
+    it('verifyMfaLogin clears the cookie when the body named the same ticket', async () => {
+      vi.mocked(mfaService.verifyLoginMfa).mockRejectedValueOnce(
+        new UnauthorizedError('errors:mfaInvalidCode'),
+      );
+      const reply = mockReply();
+      await expect(
+        controller.verifyMfaLogin(
+          mockRequest({
+            body: { mfa_session_token: ' mfa-ticket-token ', totp_code: '000000' },
+            cookies: { mfa_challenge: 'mfa-ticket-token' },
+          }),
+          reply,
+        ),
+      ).rejects.toBeInstanceOf(UnauthorizedError);
+      expect(cookieNamesCleared(reply)).toContain('mfa_challenge');
+    });
+
+    it("verifyMfaLogin keeps the cookie when the body spent another tab's ticket", async () => {
+      vi.mocked(mfaService.verifyLoginMfa).mockRejectedValueOnce(
+        new UnauthorizedError('errors:mfaInvalidCode'),
+      );
+      const reply = mockReply();
+      await expect(
+        controller.verifyMfaLogin(
+          mockRequest({
+            body: { mfa_session_token: 'other-tab-ticket', totp_code: '000000' },
+            cookies: { mfa_challenge: 'mfa-ticket-token' },
+          }),
+          reply,
+        ),
+      ).rejects.toBeInstanceOf(UnauthorizedError);
+      expect(cookieNamesCleared(reply)).not.toContain('mfa_challenge');
+    });
+
+    it('verifyMfaLogin keeps the cookie when the body failed validation (nothing was spent)', async () => {
+      vi.mocked(mfaService.verifyLoginMfa).mockRejectedValueOnce(
+        new ValidationError('errors:validationFailed'),
+      );
+      const reply = mockReply();
+      await expect(
+        controller.verifyMfaLogin(
+          mockRequest({ body: {}, cookies: { mfa_challenge: 'mfa-ticket-token' } }),
+          reply,
+        ),
+      ).rejects.toBeInstanceOf(ValidationError);
+      expect(cookieNamesCleared(reply)).not.toContain('mfa_challenge');
     });
   });
 });

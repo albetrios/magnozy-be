@@ -30,6 +30,9 @@ import {
 /** A request on one contact (routes 19, 20, 23–26). */
 type ContactRequest = FastifyRequest<{ Params: { contact_id: string } }>;
 
+/** A request on one bulk delete (its restore — feat-launch-ui-api-gaps 10-D4). */
+type ContactBulkDeletionRequest = FastifyRequest<{ Params: { contact_bulk_deletion_id: string } }>;
+
 /** The `{contact_id}` path id, validated. */
 function contactPublicIdOf(request: ContactRequest): string {
   return validatePublicIdParam({ value: request.params.contact_id, fieldName: 'contact_id' });
@@ -134,6 +137,59 @@ function createContactMessageHandlers(service: ContactService) {
 }
 
 /**
+ * The handlers of the bulk erase and its restore (feat-audience RC-6; feat-launch-ui-api-gaps
+ * routes-final § 10, 10-D4): the start queues the delete and answers its `cbac_…` id and
+ * `restore_until`; the restore validates the `cbac_` id strictly (`400` at
+ * `contact_bulk_deletion_id`) and audits only when its call cancelled the delete.
+ */
+function createContactBulkDeletionHandlers(service: ContactService) {
+  return {
+    startContactBulkDeletion: async (request: FastifyRequest, _reply: FastifyReply) => {
+      const input = validateContactBulkDeletionBody(request.body);
+      const data = await service.startBulkAction({ caller: contactCallerOf(request), input });
+      await recordContactAudit({
+        request,
+        action: 'app.contact.bulk_delete',
+        severity: 'WARNING',
+        metadata: {
+          channel_account_public_id: input.channelAccountPublicId,
+          contact_bulk_deletion_public_id: data.id ?? null,
+          matched_count: data.matched_count,
+          selection: input.contactPublicIds === null ? 'filter' : 'ids',
+        },
+      });
+      return successResponse({ data, request_id: getRequestIdentifier(request) });
+    },
+    restoreContactBulkDeletion: async (
+      request: ContactBulkDeletionRequest,
+      _reply: FastifyReply,
+    ) => {
+      const contactBulkDeletionPublicId = validatePublicIdParam({
+        value: request.params.contact_bulk_deletion_id,
+        fieldName: 'contact_bulk_deletion_id',
+        entity: 'contactBulkAction',
+      });
+      const result = await service.restoreBulkDeletion({
+        caller: contactCallerOf(request),
+        contactBulkDeletionPublicId,
+      });
+      if (result.isCancelledNow) {
+        await recordContactAudit({
+          request,
+          action: 'app.contact.bulk_delete_restore',
+          severity: 'INFO',
+          metadata: {
+            contact_bulk_deletion_public_id: result.output.id,
+            matched_count: result.output.matched_count,
+          },
+        });
+      }
+      return successResponse({ data: result.output, request_id: getRequestIdentifier(request) });
+    },
+  };
+}
+
+/**
  * Builds the handler map for the contact routes (routes-final § 3.A — routes 18–26): reads the
  * organization scope, validates the query, path id or body, calls {@link ContactService} and shapes
  * the answer.
@@ -144,13 +200,17 @@ function createContactMessageHandlers(service: ContactService) {
  * (INFO, `changed_fields`) when the note or tags changed, and `app.contact.automations_pause` /
  * `.automations_resume` (WARNING) when the pause flipped; route 21 `app.contact.bulk_action` (INFO,
  * the action and `matched_count`); the bulk-deletions route one `app.contact.bulk_delete`
- * (WARNING, the account, `matched_count` and `selection` `ids` / `filter` — feat-audience CB8) after
- * queueing, never one per contact; route 23 `app.contact.delete` (WARNING); route 26
+ * (WARNING, the account, the bulk delete's public id, `matched_count` and `selection` `ids` /
+ * `filter` — feat-audience CB8) after queueing, never one per contact; its restore one
+ * `app.contact.bulk_delete_restore` (INFO, the bulk delete's public id and `matched_count` —
+ * feat-launch-ui-api-gaps 10-D4) when the call cancelled it, none for a repeated restore; route 23
+ * `app.contact.delete` (WARNING); route 26
  * `app.instagram_message.retry` (INFO, the counts — SN18). The reads write none.
  */
 export function createContactController(service: ContactService) {
   return {
     ...createContactMessageHandlers(service),
+    ...createContactBulkDeletionHandlers(service),
     listContacts: async (request: FastifyRequest, _reply: FastifyReply) => {
       const page = await service.listContacts({
         caller: contactCallerOf(request),
@@ -216,21 +276,6 @@ export function createContactController(service: ContactService) {
           channel_account_public_id: input.channelAccountPublicId,
           action: data.action,
           matched_count: data.matched_count,
-        },
-      });
-      return successResponse({ data, request_id: getRequestIdentifier(request) });
-    },
-    startContactBulkDeletion: async (request: FastifyRequest, _reply: FastifyReply) => {
-      const input = validateContactBulkDeletionBody(request.body);
-      const data = await service.startBulkAction({ caller: contactCallerOf(request), input });
-      await recordContactAudit({
-        request,
-        action: 'app.contact.bulk_delete',
-        severity: 'WARNING',
-        metadata: {
-          channel_account_public_id: input.channelAccountPublicId,
-          matched_count: data.matched_count,
-          selection: input.contactPublicIds === null ? 'filter' : 'ids',
         },
       });
       return successResponse({ data, request_id: getRequestIdentifier(request) });

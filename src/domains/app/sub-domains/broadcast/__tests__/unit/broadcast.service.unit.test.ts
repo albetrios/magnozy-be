@@ -103,6 +103,8 @@ describe('BroadcastService', () => {
       cancelByOwner: vi.fn(async () => true),
       updateDraft: vi.fn(async () => true),
       clearDraftSegment: vi.fn(async () => {}),
+      insert: vi.fn(async () => ({ id: 30 })),
+      findLiveAccountAutomationId: vi.fn(async () => null),
     };
     segmentRepository = { findLiveByPublicId: vi.fn() };
     featureCheck = vi.fn(async () => ({ isAllowed: true }));
@@ -262,6 +264,133 @@ describe('BroadcastService', () => {
     expect(broadcastRepository.updateDraft).toHaveBeenCalledWith(
       expect.objectContaining({ values: { name: 'Spring drop' }, updatedByUserId: 99 }),
     );
+  });
+
+  describe('duplicateBroadcast (feat-launch-ui-api-gaps 11-R1, 11.A-D1–D5)', () => {
+    const SEGMENT_PUBLIC_ID = 'seg_aaaaaaaaaaaaaaaaaaaaa';
+    const AUTOMATION_PUBLIC_ID = 'aut_aaaaaaaaaaaaaaaaaaaaa';
+    const COPY_PUBLIC_ID = 'brc_bbbbbbbbbbbbbbbbbbbbb';
+
+    /** A sent source: its segment, its frozen conditions, a button automation, the setting off. */
+    function sentSource(overrides: Record<string, unknown> = {}) {
+      return draftRow({
+        name: 'Drop',
+        status: 'done',
+        segment_id: 5,
+        segment_public_id: SEGMENT_PUBLIC_ID,
+        start_automation_id: 8,
+        start_automation_public_id: AUTOMATION_PUBLIC_ID,
+        skip_in_automation: false,
+        ...overrides,
+      });
+    }
+
+    function duplicate(input: { name?: string } = {}) {
+      return service.duplicateBroadcast({ caller, broadcastPublicId: BROADCAST_PUBLIC_ID, input });
+    }
+
+    beforeEach(() => {
+      broadcastRepository.findLiveByPublicId?.mockResolvedValue(sentSource());
+      broadcastRepository.findLiveView?.mockResolvedValue(
+        draftRow({ id: 30, public_id: COPY_PUBLIC_ID, status: 'draft' }),
+      );
+    });
+
+    it('copies a sent broadcast as a draft on its account: live segment, live button, its messages and setting, "<name> (copy)"', async () => {
+      segmentRepository.findLiveByPublicId?.mockResolvedValue({ id: 5, channel_account_id: 11 });
+      broadcastRepository.findLiveAccountAutomationId?.mockResolvedValue(8);
+
+      const copy = await duplicate();
+
+      expect(copy).toMatchObject({ id: COPY_PUBLIC_ID, status: 'draft' });
+      expect(featureCheck).toHaveBeenCalledWith(
+        expect.objectContaining({ channelAccountId: 11, feature: 'broadcasts' }),
+      );
+      expect(broadcastRepository.insert).toHaveBeenCalledWith({
+        organizationId: 7,
+        channelAccount: account,
+        name: 'Drop (copy)',
+        values: {
+          messages: draftRow().messages,
+          skip_in_automation: false,
+          segment_id: 5,
+          conditions: null,
+          start_automation_id: 8,
+        },
+        createdByUserId: 99,
+      });
+      expect(broadcastRepository.findLiveView).toHaveBeenCalledWith({
+        organizationId: 7,
+        broadcastId: 30,
+      });
+      expect(broadcastRepository.markSent).not.toHaveBeenCalled();
+      expect(sendQueue.enqueueBroadcastAudience).not.toHaveBeenCalled();
+    });
+
+    it('takes the frozen conditions when the segment is gone, drops a button automation no longer live, and keeps a given name (11.A-Q1, 11.A-Q2)', async () => {
+      segmentRepository.findLiveByPublicId?.mockResolvedValue(null);
+      broadcastRepository.findLiveAccountAutomationId?.mockResolvedValue(null);
+
+      await duplicate({ name: 'Spring resend' });
+
+      expect(broadcastRepository.insert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: 'Spring resend',
+          values: expect.objectContaining({
+            segment_id: null,
+            conditions: CONDITIONS,
+            start_automation_id: null,
+          }),
+        }),
+      );
+    });
+
+    it("never takes another account's segment and copies a draft's one-off conditions as they are", async () => {
+      segmentRepository.findLiveByPublicId?.mockResolvedValue({ id: 5, channel_account_id: 12 });
+      await duplicate();
+      expect(broadcastRepository.insert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          values: expect.objectContaining({ segment_id: null, conditions: CONDITIONS }),
+        }),
+      );
+
+      broadcastRepository.findLiveByPublicId?.mockResolvedValue(
+        draftRow({ name: 'Draft', start_automation_public_id: null, skip_in_automation: true }),
+      );
+      await duplicate();
+      expect(broadcastRepository.insert).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          name: 'Draft (copy)',
+          values: expect.objectContaining({
+            segment_id: null,
+            conditions: CONDITIONS,
+            start_automation_id: null,
+            skip_in_automation: true,
+          }),
+        }),
+      );
+    });
+
+    it('refuses a missing source, a revoked or gone account, a plan without broadcasts and a personal organization', async () => {
+      broadcastRepository.findLiveByPublicId?.mockResolvedValueOnce(null);
+      await expect(duplicate()).rejects.toMatchObject({ reason: 'broadcast_not_found' });
+
+      account = { ...ACCOUNT, connection_status: 'revoked' };
+      const revoked = await duplicate().catch((caught: unknown) => caught);
+      expect(revoked).toBeInstanceOf(NotFoundError);
+      expect(revoked).toMatchObject({ reason: 'instagram_not_connected' });
+      account = null;
+      await expect(duplicate()).rejects.toMatchObject({ reason: 'instagram_not_connected' });
+      account = { ...ACCOUNT };
+
+      featureCheck.mockResolvedValueOnce({ isAllowed: false, reason: 'plan_lacks_feature' });
+      await expect(duplicate()).rejects.toBeInstanceOf(ForbiddenError);
+
+      organization = { id: 7, type: 'PERSONAL' };
+      await expect(duplicate()).rejects.toBeInstanceOf(UnprocessableEntityError);
+
+      expect(broadcastRepository.insert).not.toHaveBeenCalled();
+    });
   });
 
   it("a segment delete clears it from the drafts that use it (BC17's draft step)", async () => {

@@ -8,6 +8,7 @@ import {
   type PlanRecord,
 } from '@/domains/billing/sub-domains/plan/plan.service.js';
 import type { PlanPriceCurrency } from '@/domains/billing/sub-domains/plan/plan.constants.js';
+import type { PaymentRetryOutcome } from '@/domains/billing/sub-domains/subscription/subscription.types.js';
 
 /** One call the subscription service made to the payment provider, as the test reads it back. */
 export type PaymentProviderCall =
@@ -32,6 +33,7 @@ export type PaymentProviderCall =
       paymentMethodId: string;
     }
   | { method: 'updateSubscriptionPrice'; providerSubscriptionId: string; providerPriceId: string }
+  | { method: 'retryLatestInvoicePayment'; providerSubscriptionId: string }
   | {
       method:
         | 'cancelSubscriptionAtPeriodEnd'
@@ -51,6 +53,9 @@ export type PaymentProviderCall =
  * (4,200 → `42.00`) — a fixed amount a test can tell from the plan prices.
  */
 export const FAKE_PREVIEW_AMOUNT_DUE_IN_MINOR_UNITS = 4200;
+
+/** The invoice {@link FakePaymentProvider.retryLatestInvoicePayment} answers paid. */
+export const FAKE_RETRY_INVOICE_ID = 'in_fakeRetryInvoice';
 
 /** Every call made to any {@link FakePaymentProvider} since the last {@link resetPaymentProviderCalls}. */
 export const paymentProviderCalls: PaymentProviderCall[] = [];
@@ -207,6 +212,19 @@ export class FakePaymentProvider implements PaymentProvider {
       providerSubscriptionId,
       paymentMethodId,
     });
+  }
+
+  /**
+   * The payment retry (feat-launch-ui-api-gaps § 5): the latest invoice
+   * ({@link FAKE_RETRY_INVOICE_ID}) is paid at once.
+   */
+  async retryLatestInvoicePayment({
+    providerSubscriptionId,
+  }: {
+    providerSubscriptionId: string;
+  }): Promise<PaymentRetryOutcome> {
+    paymentProviderCalls.push({ method: 'retryLatestInvoicePayment', providerSubscriptionId });
+    return { status: 'paid', invoiceId: FAKE_RETRY_INVOICE_ID };
   }
 
   async compensateFailedCreate(providerSubscriptionId: string): Promise<void> {

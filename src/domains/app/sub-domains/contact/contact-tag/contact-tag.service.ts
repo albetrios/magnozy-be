@@ -1,12 +1,20 @@
 import { withAppDatabaseContext } from '@/infrastructure/database/contexts/database-context.js';
+import type { WorkerDatabaseHandle } from '@/infrastructure/queue/worker-runtime/worker-processor.util.js';
 import type { OrganizationService } from '@/domains/tenancy/sub-domains/organization/organization.service.js';
 import { assertTeamOrganization } from '@/domains/tenancy/sub-domains/organization/organization-capability.js';
 import { ConflictError, NotFoundError, UnprocessableEntityError } from '@/shared/errors/index.js';
+import { channelAccountNotFoundError } from '@/domains/app/sub-domains/channel-account/channel-account-error.util.js';
+import { CONTACT_TAG_LIST_MAX_COUNT } from '@/domains/app/sub-domains/contact/contact.constants.js';
 import { normalizeContactTag } from '@/domains/app/sub-domains/contact/contact.validator.js';
-import type { ContactTagRepository } from './contact-tag.repository.js';
+import {
+  type ContactTagRepository,
+  createWorkerContactTagRepository,
+  isContactTagNameConflict,
+} from './contact-tag.repository.js';
 import type {
   ContactTagCaller,
   ContactTagChangeResult,
+  ContactTagCreateInput,
   ContactTagJobOutput,
   ContactTagRow,
   ContactTagUsage,
@@ -35,6 +43,29 @@ function changeRunningError(): ConflictError {
 /** 409 `contact_tag_changed` — `expected_updated_at` is not the tag's `updated_at` (§ 2.5). */
 function tagChangedError(): ConflictError {
   return new ConflictError('errors:contactTagChanged').withReason('contact_tag_changed');
+}
+
+/**
+ * 409 `contact_tag_name_taken` on `name` — the account already has this name in any case
+ * (feat-launch-ui-api-gaps 9-D2, 9-E3): a tag row, or a name its contacts hold in another case.
+ */
+function nameTakenError(): ConflictError {
+  return new ConflictError('errors:contactTagNameTaken')
+    .withReason('contact_tag_name_taken')
+    .withErrorItems([
+      {
+        field: 'name',
+        reason: 'contact_tag_name_taken',
+        messageKey: 'errors:validation.contactTagNameTaken',
+      },
+    ]);
+}
+
+/** 409 `resource_limit_reached` — the account has 1,000 tags already (9-D7, 9-E4). */
+function limitReachedError(): ConflictError {
+  return new ConflictError('errors:contactTagLimitReached', {
+    max: CONTACT_TAG_LIST_MAX_COUNT,
+  }).withReason('resource_limit_reached');
 }
 
 /** 422 `contact_tag_account_mismatch` — a merge's tags belong to different channel accounts. */
@@ -103,20 +134,24 @@ export interface ContactTagListEntry {
 }
 
 /**
- * The tags screen's changes (feat-notifications-links-tags-and-inbox routes-final § 2.A, CG1–CG10):
- * the list's on-demand rows, rename / recolour, merge and delete.
+ * The tags screen's changes (feat-notifications-links-tags-and-inbox routes-final § 2.A, CG1–CG10;
+ * feat-launch-ui-api-gaps § 9): the list's on-demand rows, create, rename / recolour, merge and
+ * delete, and the account's spelling of a name for the contact sub-domain's tag adds.
  *
  * @remarks
  * - **Algorithm:** each change is one unit — the team check, the tags locked `FOR UPDATE`, the
  *   running-job check (CG7), the row writes and the job rows — then, after commit, the jobs'
- *   enqueues. A rename into a name another tag holds is a merge into it (CG3, L-D32). Contacts keep
- *   holding names: a rename / merge swaps them through `rename_tag` jobs, which record no tag
- *   events (CG1); a delete removes them through a `remove_tag` job.
+ *   enqueues. A name is one tag per account in any case (9-D2): a rename into a name another tag
+ *   holds in any case is a merge into it (CG3, L-D32, 9-D6); a new case of its own name stays a
+ *   rename. Contacts keep holding names: a rename / merge swaps them through `rename_tag` jobs,
+ *   which record no tag events (CG1); a delete removes them through a `remove_tag` job. A create
+ *   (9-D1) writes one row under the account's add lock and starts no job.
  * - **Rows:** a rename renames the row at once; a merge source's row is deleted when its job's last
  *   piece commits (it lists with its falling count until then), or at once when no contact holds
  *   it; a deleted tag's row is deleted at once.
- * - **Failure modes:** `404 contact_tag_not_found`, `409 contact_tag_change_running`,
- *   `409 contact_tag_changed`, `422 contact_tag_account_mismatch`, the team-only `422`.
+ * - **Failure modes:** `404 contact_tag_not_found`, `404 channel_account_not_found`,
+ *   `409 contact_tag_change_running`, `409 contact_tag_changed`, `409 contact_tag_name_taken`,
+ *   `409 resource_limit_reached`, `422 contact_tag_account_mismatch`, the team-only `422`.
  * - **Side effects:** `app.contact_tags`; the job rows and their queued pieces.
  */
 export class ContactTagService {
@@ -173,6 +208,110 @@ export class ContactTagService {
   }
 
   /**
+   * The account's own spelling of each name (feat-launch-ui-api-gaps 9-D5, 9-Q2), inside the
+   * caller's unit — the contact sub-domain's three tag adds (route 20's `add_tags`, the bulk
+   * `add_tag`, the run's tag step) store "vip" as "VIP" when the account has "VIP", so no count
+   * hides behind a name with no row. Keyed by the name as given; a name the account does not hold
+   * in any case maps to itself.
+   *
+   * @remarks
+   * - **Algorithm:** one read ({@link ContactTagRepository.findSpellings}) — the tag row equal to
+   *   the name ignoring case, else the spelling the account's live contacts hold most, else the
+   *   name as given. On a worker's `databaseHandle` (the run's tag step) the read runs on it.
+   * - **Failure modes:** database errors propagate (the caller's unit rolls back).
+   * - **Side effects:** none — read-only.
+   */
+  async resolveTagSpellings({
+    organizationId,
+    channelAccountId,
+    names,
+    databaseHandle,
+  }: {
+    organizationId: number;
+    channelAccountId: number;
+    names: readonly string[];
+    databaseHandle?: WorkerDatabaseHandle;
+  }): Promise<Map<string, string>> {
+    if (names.length === 0) return new Map();
+    const repository =
+      databaseHandle === undefined
+        ? this.options.repository
+        : createWorkerContactTagRepository(databaseHandle);
+    return repository.findSpellings({ organizationId, channelAccountId, names });
+  }
+
+  /**
+   * Creates one tag on a channel account (`POST /app/contact-tags`, feat-launch-ui-api-gaps
+   * routes-final § 9, 9-D1, 9-D3, 9-D7) and answers it as the list lists it: its count of live
+   * contacts (0 for a name nobody holds) and its use by automations and segments.
+   *
+   * @remarks
+   * - **Algorithm:** one unit — the team check (`422`); the account read back inside the
+   *   organization (`404 channel_account_not_found`); the account's add lock; the cap — 1,000 rows
+   *   (`409 resource_limit_reached`, 9-D7); a row of the name in any case (`409
+   *   contact_tag_name_taken`, 9-D2); a name the account's contacts hold in another case and no row
+   *   has yet (the same `409` — the list would show it under that spelling); a tag job changing the
+   *   name now (`409 contact_tag_change_running`, so its last piece cannot delete the new row);
+   *   then the insert — a lost race on the name index answers the same `409`. When contacts hold
+   *   the name exactly (its row simply not made yet) the row takes the given colour and answers
+   *   their count (9-D3).
+   * - **Failure modes:** as listed.
+   * - **Side effects:** one `app.contact_tags` row. No job, no tag event, no contact changed.
+   */
+  async createTag({
+    caller,
+    input,
+  }: {
+    caller: ContactTagCaller;
+    input: ContactTagCreateInput;
+  }): Promise<ContactTagListEntry> {
+    const { repository } = this.options;
+    return withAppDatabaseContext({
+      scope: caller.scope,
+      callback: async () => {
+        const organization = await this.requireTeamOrganization(caller);
+        const channelAccountId = await repository.findChannelAccountId({
+          organizationId: organization.id,
+          channelAccountPublicId: input.channelAccountPublicId,
+        });
+        if (channelAccountId === null) throw channelAccountNotFoundError();
+        const key = { organizationId: organization.id, channelAccountId };
+        await repository.lockAccountAdds(key);
+        const held = await repository.countForAccount(key);
+        if (held >= CONTACT_TAG_LIST_MAX_COUNT) throw limitReachedError();
+        if ((await repository.lockByName({ ...key, name: input.name })) !== null) {
+          throw nameTakenError();
+        }
+        const heldSpellings = await repository.findHeldSpellings({ ...key, name: input.name });
+        if (heldSpellings.some((spelling) => spelling !== input.name)) throw nameTakenError();
+        await this.assertNoRunningChange({ ...key, names: [input.name] });
+        let row: ContactTagRow;
+        try {
+          row = await repository.insert({
+            ...key,
+            channelAccountPublicId: input.channelAccountPublicId,
+            name: input.name,
+            color: input.color,
+          });
+        } catch (error) {
+          if (isContactTagNameConflict(error)) throw nameTakenError();
+          throw error;
+        }
+        const counts =
+          heldSpellings.length === 0
+            ? new Map<string, number>()
+            : await repository.readContactCounts({ ...key, names: [row.name] });
+        const usage = await repository.countUsage({ ...key, names: [row.name] });
+        return {
+          row,
+          contactCount: counts.get(row.name) ?? 0,
+          usage: usage.get(row.name) ?? { automation_count: 0, segment_count: 0 },
+        };
+      },
+    });
+  }
+
+  /**
    * Inside the last piece's unit of a `rename_tag` job (§ 2.10): deletes the source name's row — a
    * merge source, or a rename-into-existing — so it leaves the list in the same commit its last
    * contact moved. A plain rename already renamed its row, so nothing matches.
@@ -187,8 +326,9 @@ export class ContactTagService {
 
   /**
    * Renames and / or recolours one tag (route 3, CG3, CG9): a colour alone starts no job; a new
-   * name nobody holds renames the row and swaps the name on its contacts (`rename_tag`); a name
-   * another tag holds merges this tag into that one (the target keeps its id and colour).
+   * name nobody holds renames the row and swaps the name on its contacts (`rename_tag`) — a new
+   * case of its own name too; a name another tag holds in any case (feat-launch-ui-api-gaps 9-D6)
+   * merges this tag into that one (the target keeps its id, name and colour).
    */
   async changeTag({
     caller,
@@ -232,7 +372,12 @@ export class ContactTagService {
           return { targetPublicId: tag.public_id, jobs: [], warnings: [] };
         }
         await this.assertNoRunningChange({ ...key, names: [tag.name, newName] });
-        const clash = await repository.lockByName({ ...key, name: newName });
+        // 9-D6: a name another tag holds in any case is a merge; a new case of its own name is not.
+        const clash = await repository.lockByName({
+          ...key,
+          name: newName,
+          exceptContactTagId: tag.id,
+        });
         if (clash !== null) {
           return this.mergeLocked({
             caller,

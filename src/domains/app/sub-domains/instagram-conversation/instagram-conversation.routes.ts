@@ -9,6 +9,7 @@ import { createInstagramConversationController } from './instagram-conversation.
 import {
   emptyInstagramConversationActionBodyDto,
   instagramConversationChangesQueryDto,
+  instagramConversationCountsQueryDto,
   instagramConversationIdParamsDto,
   listInstagramConversationsQueryDto,
   markInstagramConversationReadBodyDto,
@@ -24,13 +25,14 @@ const WRITE_CONFIG = {
 /**
  * Returns the Fastify plugin that registers the team inbox's conversation routes
  * (feat-instagram-inbox routes-final § 2.A, routes 155–162), mounted under `/api/v1/app`: the list
- * (155), the badge counts (156), the changes poll (157), one conversation (158), its change (159),
- * take (160), release (161) and mark read (162).
+ * (155), the badge counts (156 — with an optional account filter, feat-launch-ui-api-gaps 8-R2),
+ * the changes poll (157), one conversation (158), its change (159), take (160), release (161), mark
+ * read (162) and mark unread (feat-launch-ui-api-gaps 8-R1).
  *
  * @remarks
- * Gates (2.4, CV3): `contact:read` on 155–158 and 162; `contact:update` on 159–161 (Owner, Admin,
- * Editor). None takes `X-Idempotency-Key` (take, release and read are safe to repeat; 159 takes an
- * optional `expected_updated_at`). The writes carry the organization-scoped rate limit and no plan
+ * Gates (2.4, CV3): `contact:read` on 155–158, 162 and mark unread; `contact:update` on 159–161
+ * (Owner, Admin, Editor). None takes `X-Idempotency-Key` (take, release, read and unread are safe
+ * to repeat; 159 takes an optional `expected_updated_at`). The writes carry the organization-scoped rate limit and no plan
  * gate (a contact's data, no paid work); the reads ride the global limiter. Route 163 (typing)
  * lands with the direct send at ROUTE row R8.
  */
@@ -64,8 +66,9 @@ export function instagramConversationRoutes(
         schema: {
           summary: 'Count Instagram conversations',
           description:
-            "The team inbox's badge counts: unread (conversations with unread messages), mine (the ones the caller holds; 0 for an API key), unassigned (open ones nobody holds) and waiting_on_us. Team organizations only. Requires CONTACT_READ permission.",
+            "The team inbox's badge counts: unread (conversations with unread messages), mine (the ones the caller holds; 0 for an API key), unassigned (open ones nobody holds) and waiting_on_us. With channel_account_id (cha_…) all four count only that account's conversations — an unknown one answers all four 0, as the list answers an empty page; without it, the whole organization's. 400 invalid_field on channel_account_id when it is not a cha_… id. Team organizations only. Requires CONTACT_READ permission.",
           tags: ['Instagram conversation'],
+          querystring: instagramConversationCountsQueryDto,
         },
       },
       controller.getInstagramConversationCounts,
@@ -167,6 +170,23 @@ export function instagramConversationRoutes(
         },
       },
       controller.markInstagramConversationRead,
+    );
+    zodApplication.post<{ Params: { instagram_conversation_id: string } }>(
+      '/social/instagram/conversations/:instagram_conversation_id/unread',
+      {
+        onRequest: [app.authenticate],
+        preHandler: [requireOrganizationPermission(APP_PERMISSIONS.CONTACT_READ)],
+        config: WRITE_CONFIG,
+        schema: {
+          summary: 'Mark an Instagram conversation unread',
+          description:
+            "Marks one conversation unread for the team, the way back from a read: its unread count becomes at least 1 — a conversation already unread keeps its count — so the list's is_unread filter and the counts show it, and the changes poll reports it. Nothing is sent to Instagram, and the last read time stays. Safe to repeat. The body is empty. Answers the conversation. 404 instagram_conversation_not_found when it is not this organization's or its contact was erased. Team organizations only. Requires CONTACT_READ permission.",
+          tags: ['Instagram conversation'],
+          params: instagramConversationIdParamsDto,
+          body: emptyInstagramConversationActionBodyDto,
+        },
+      },
+      controller.markInstagramConversationUnread,
     );
   };
 }

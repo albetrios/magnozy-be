@@ -598,4 +598,134 @@ describe('InstagramSlowLaneRules (database)', () => {
     ).toMatchObject({ status: 'waiting' });
     expect(meta.pendingMocks()).toHaveLength(1);
   });
+
+  /**
+   * Quiet hours (feat-launch-ui-api-gaps D10, 7-D6–7-D8, A-8): with the account's switch on and the
+   * organization's clock between 22:00 and 08:00, the slow lane sends only a private reply whose
+   * limit would end before 08:00; the others wait, the lane sleeping until 08:00 with
+   * `quiet_hours`, and go at 08:00. The organization's clock is set through its time zone: a
+   * fixed-offset zone puts the real "now" at the local hour wanted.
+   */
+  describe('quiet hours (feat-launch-ui-api-gaps D10, A-8)', () => {
+    const DAY = 24 * HOUR;
+
+    /** A fixed-offset zone whose local hour is `hour` now (`Etc/GMT` signs are inverted). */
+    function zoneWhereHourIs(hour: number): { timezone: string; offsetHours: number } {
+      let offsetHours = (hour - new Date().getUTCHours() + 24) % 24;
+      if (offsetHours > 14) offsetHours -= 24;
+      const timezone =
+        offsetHours === 0
+          ? 'Etc/GMT'
+          : offsetHours > 0
+            ? `Etc/GMT-${offsetHours}`
+            : `Etc/GMT+${-offsetHours}`;
+      return { timezone, offsetHours };
+    }
+
+    /** Puts the organization's clock at `hour` local time; answers its next local 08:00. */
+    async function organizationClockAt(hour: number): Promise<Date> {
+      const { timezone, offsetHours } = zoneWhereHourIs(hour);
+      await operatorQuery`
+        UPDATE tenancy.organizations SET timezone = ${timezone} WHERE id = ${organization.id}`;
+      const localNow = Date.now() + offsetHours * HOUR;
+      const localDayStart = Math.floor(localNow / DAY) * DAY;
+      const isBeforeEight = localNow - localDayStart < 8 * HOUR;
+      return new Date(localDayStart + (isBeforeEight ? 0 : DAY) + 8 * HOUR - offsetHours * HOUR);
+    }
+
+    async function setQuietHours(isEnabled: boolean): Promise<void> {
+      await operatorQuery`
+        INSERT INTO app.instagram_account_settings (organization_id, channel_account_id,
+          is_quiet_hours_enabled)
+        VALUES (${organization.id}, ${account.channel_account_id}, ${isEnabled})
+        ON CONFLICT (organization_id, channel_account_id)
+        DO UPDATE SET is_quiet_hours_enabled = EXCLUDED.is_quiet_hours_enabled`;
+    }
+
+    it('holds an opening message due at 23:00 organization time and sends it at 08:00 (A-8)', async () => {
+      await setQuietHours(true);
+      const windowEnd = await organizationClockAt(23);
+      const contact = await contactWith();
+      const message = await waitingOpening({ contactId: contact.id });
+      const held = metaSends([{ status: 200, body: { message_id: 'mid.never' } }]);
+
+      await harness.turn('slow');
+
+      expect(held.isDone()).toBe(false);
+      expect((await readInstagramOutgoingMessages(organization.id))[0]).toMatchObject({
+        public_id: message.public_id,
+        status: 'waiting',
+      });
+      const asleep = await readLaneRow({ organizationId: organization.id, account, lane: 'slow' });
+      expect(asleep.wait_reason).toBe('quiet_hours');
+      expect(asleep.next_run_at!.getTime()).toBe(windowEnd.getTime());
+      nock.cleanAll();
+
+      // 08:00 organization time: the lane's ticket comes and the held reply goes.
+      await organizationClockAt(8);
+      await operatorQuery`
+        UPDATE app.instagram_send_lanes SET next_run_at = now() - interval '1 second'
+        WHERE channel_account_id = ${account.channel_account_id} AND lane = 'slow'`;
+      const morning = metaSends([{ status: 200, body: { message_id: 'mid.morning' } }]);
+      await harness.turn('slow');
+
+      expect(morning.isDone()).toBe(true);
+      expect((await readInstagramOutgoingMessages(organization.id))[0]).toMatchObject({
+        public_id: message.public_id,
+        status: 'sent',
+      });
+    });
+
+    it('sends during quiet hours only the reply whose limit would end before 08:00 (7-Q8)', async () => {
+      await setQuietHours(true);
+      await organizationClockAt(23);
+      const fresh = await contactWith();
+      const nearlyExpired = await contactWith({ username: 'nearly.expired' });
+      const freshMessage = await waitingOpening({ contactId: fresh.id });
+      // Its 7-day limit (7 days − 30 minutes after the comment) ends in 2.5 hours — before 08:00.
+      const expiring = await waitingOpening({
+        contactId: nearlyExpired.id,
+        minutesAgo: 7 * 24 * 60 - 3 * 60,
+        commentId: '17900000000000007',
+      });
+      const bodies: Array<{ recipient: unknown }> = [];
+      const meta = metaSends([{ status: 200, body: { message_id: 'mid.expiring' } }], bodies);
+
+      await harness.turn('slow');
+
+      expect(meta.isDone()).toBe(true);
+      expect(bodies[0]?.recipient).toEqual({ comment_id: '17900000000000007' });
+      const byId = new Map(
+        (await readInstagramOutgoingMessages(organization.id)).map((row) => [row.public_id, row]),
+      );
+      expect(byId.get(expiring.public_id)?.status).toBe('sent');
+      expect(byId.get(freshMessage.public_id)?.status).toBe('waiting');
+    });
+
+    it('goes idle inside the window when nothing waits — no quiet_hours sleep for an empty lane', async () => {
+      await setQuietHours(true);
+      await organizationClockAt(23);
+
+      await harness.turn('slow');
+
+      expect(
+        await readLaneRow({ organizationId: organization.id, account, lane: 'slow' }),
+      ).toMatchObject({ next_run_at: null, wait_reason: null });
+    });
+
+    it('sends as today with the switch off, inside the window (7-D1 default)', async () => {
+      await setQuietHours(false);
+      await organizationClockAt(23);
+      const contact = await contactWith();
+      await waitingOpening({ contactId: contact.id });
+      const meta = metaSends([{ status: 200, body: { message_id: 'mid.open' } }]);
+
+      await harness.turn('slow');
+
+      expect(meta.isDone()).toBe(true);
+      expect(
+        (await readLaneRow({ organizationId: organization.id, account, lane: 'slow' })).wait_reason,
+      ).not.toBe('quiet_hours');
+    });
+  });
 });

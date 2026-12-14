@@ -7,22 +7,25 @@ Parent: [Broadcast](../broadcast.overview.md)
 ## Purpose
 
 Who a broadcast goes to and what happened to her first message (`app.broadcast_recipients`;
-routes-final § 7.C of the DM-sending iteration, ROUTE row R23) — a persistence module with no
-routes: it is read only through the broadcast's numbers (`matched`, `sent`, `skipped`, `failed`,
-`replies`), never listed. Shared by every channel: it hands each message to the account's channel's
-`ChannelSendingPort` and takes the results back (BC18).
+routes-final § 7.C of the DM-sending iteration, ROUTE row R23), counted in the broadcast's numbers
+(`matched`, `sent`, `skipped`, `failed`, `replies`, `taps`) and listed by the recipient report
+`GET /app/broadcasts/{broadcast_id}/recipients` (feat-launch-ui-api-gaps § 11.B, ROUTE row R12 —
+registered in `broadcast.routes.ts`, its controller here). Shared by every channel: it hands each
+message to the account's channel's `ChannelSendingPort` and takes the results back, and reads a
+contact's conversation through the channel's conversation reader (BC18).
 
 ## Layout
 
 - `broadcast-recipient.schema.ts` — `app.broadcast_recipients`: composite keys to the broadcast
-  (CASCADE) and the contact (RESTRICT), the account copy, `status`, `reason`, `version_number`,
-  `sent_at`, `replied_at`; the unique once-per-person key, the status, contact and age indexes; RLS
-  with the sweep arm in `USING`
+  (CASCADE) and the contact (RESTRICT), the account copy, `public_id` (`brr_…`, unique with the split
+  key), `status`, `reason`, `version_number`, `sent_at`, `replied_at`, `tapped_at`; the unique
+  once-per-person key, the status, contact, age and report indexes; RLS with the sweep arm in `USING`
 - `broadcast-recipient.repository.ts` — the audience piece's read (the audience expression the
   condition service builds — BC13 — plus "her chat is open now", feat-audience BRC1; each contact
   with `is_in_automation`, feat-audience BRC2), the inserts on conflict (`insertWaiting`,
   `insertSkipped`), `hasOpenRun` (the hold), each status move as one guarded `UPDATE`, and the parent
-  broadcast's numbers moved in the same commit. "Holds an open run" is read through the contact
+  broadcast's numbers moved in the same commit; the tap stamp (`markTapped`, once) and the report's
+  keyset read (`findReportBroadcast`, `listReport`). "Holds an open run" is read through the contact
   folder's one definition, `contactHoldsOpenRunSql` (`contact/contact-open-run.repository.ts`, BR4)
 - `broadcast-recipient.service.ts` — `BroadcastRecipientService`: the audience piece, the "when her
   chat opens" row, `recordMessageResult`, the skips (her erasure or pause, a cancel's piece) and her
@@ -31,7 +34,14 @@ routes: it is read only through the broadcast's numbers (`matched`, `sent`, `ski
   broadcast whose copy no longer reads (`audience_invalid`, WC-1), the "chat opens" row passes it
   over with a warning (WC-8) — then resolve the conditions' automations through
   `resolveBroadcastAutomationsOrCancel` — a purged one cancels the broadcast (`automation_gone`)
-  and nothing is added (fix-broadcast-missing-automation)
+  and nothing is added (fix-broadcast-missing-automation); her tap (`recordBroadcastTap` — a button,
+  `taps` + 1 — and `recordLinkTap` — a counted click on one of its tracked links), and the report
+  (`listRecipients`)
+- `broadcast-recipient.controller.ts`, `.dto.ts`, `.validator.ts`, `.serializer.ts`,
+  `broadcast-recipient-report-cursor.util.ts` — the recipient report: the strict query (`status` one
+  of `waiting · sent · skipped · failed · replied · tapped`, `after`, `limit` 1–100), the row
+  (`unknown` shown `sent` with `updated_at` as its `sent_at`; an erased contact's fields `null`), and
+  the cursor bound to the broadcast and the filter (any other `after` is a `400`)
 - `broadcast-recipient-button-payload.util.ts` — `<brc_…>::<igm_…>`, the payload of a broadcast
   message's buttons and quick replies (§ 7.A.10): built by the channel's broadcast lane at send (R45),
   read by intake's tap (`taps` + 1, the "start automation X" run — R38). A quick-reply tap arrives as a
@@ -74,7 +84,18 @@ routes: it is read only through the broadcast's numbers (`matched`, `sent`, `ski
   her on to the next message like `sent` (AS7).
 - Only contacts whose chat is open now are made recipients by the audience piece; the sender checks
   again just before each message (AC-9.5, the broadcast lane — ROUTE row R45).
-- No channel folder is imported under `broadcast/` (`broadcast-channel-seam.policy.unit.test.ts`).
+- No channel folder is imported under `broadcast/` (`broadcast-channel-seam.policy.unit.test.ts`):
+  the report's `conversation_id` comes from the channel's conversation reader the app container wires
+  (`conversationReaders`, Instagram's `InstagramConversationRepository.findPublicIdsByContactIds`).
+- The report (feat-launch-ui-api-gaps § 11.B): waiting rows last, then `coalesce(sent_at,
+  updated_at)` newest first, then the public id (`idx_broadcast_recipients_report`); every read names
+  the broadcast's split key, so only its week's part is read; a draft answers an empty page and every
+  page carries `meta.recipients_kept_until` (its start + 90 days, `null` when not started).
+- `tapped_at` is set once, never cleared, and moves no `updated_at` (an `unknown` row shows
+  `updated_at` as its `sent_at`): by intake's button tap in the tap's unit, and by a person's counted
+  click on one of the broadcast's tracked links in the click's unit (the tracked-link open's
+  `TrackedLinkBroadcastTapPort`). Button taps from before the column were never kept per person; link
+  clicks were filled from `app.tracked_links.first_clicked_at` by the migration.
 
 ## Lifecycle
 
@@ -87,13 +108,15 @@ waiting ──► skipped (contact_deleted · contact_excluded · opted_out)   h
 waiting ──► skipped (broadcast_cancelled · plan_feature_off)           the end duty's piece (R47)
 skipped · owner_chat ──► waiting (same row, once more)                 her next message (R47)
 sent ──► replied_at set once, replies + 1                              her first reply (R38)
+any status ──► tapped_at set once (a button tap also taps + 1)          her first tap or counted link click
 its week's part + 98 days ──► dropped with the part   partition upkeep (WC-18, SCALED_SWEEPS_ENABLED on)
 made + 90 days ──► deleted                       hourly clean-up (WC-53, R50 — SCALED_SWEEPS_ENABLED off)
 ```
 
 ## Events
 
-None, and no audit: the owner's send and cancel are audited on the broadcast (BC6).
+None, and no audit: the owner's send and cancel are audited on the broadcast (BC6); the report is a
+read and writes no audit entry.
 
 ## Failure modes
 
@@ -101,6 +124,9 @@ None, and no audit: the owner's send and cancel are audited on the broadcast (BC
   retries.
 - A `skipped` or `failed` result without a reason throws (a channel's bug); the CHECKs refuse a
   reason on `waiting` / `sent`, a missing one on `skipped` / `failed`, and `sent_at` without `sent`.
+- The report: `404 team_organization_required` (a personal organization), `404 broadcast_not_found`
+  (absent, deleted or another organization's), `400` on `status`, `limit`, an unknown parameter or an
+  `after` that is not this broadcast and filter's cursor.
 
 ## Policy constants
 

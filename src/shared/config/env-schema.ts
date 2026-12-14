@@ -468,16 +468,18 @@ const TEST_HARNESS_VARS = {
 /**
  * The Meta app's settings (Unified Login, routes-final § 1 MC3, D24; full names and one app secret,
  * D20). Only the Meta adapter (`src/domains/app/sub-domains/channel-connection/channel-connection-meta/`)
- * and Meta's signature checks read them. The four app settings are optional everywhere, production
- * included: unset, every route that needs one answers 503 (`instagram_not_configured` — the reason
+ * and Meta's signature checks read them. The three app settings are optional everywhere, production
+ * included (the login's return page is no setting: it is built from `FRONTEND_URL` as
+ * `<FRONTEND_URL>/callback/meta`, like Google's and Apple's — feat-launch-ui-api-gaps 6-D1, D5):
+ * unset, every route that needs one answers 503 (`instagram_not_configured` — the reason
  * names the product, not the vendor) — it fails closed, as the Stripe webhook does without its
  * secret — so no refine pins them. The webhook's verify token (WH7) is optional the same way,
  * production included (launch D39): unset, Meta's subscription check answers 503
  * `instagram_webhook_not_configured`. Set, the app secret and the verify token must each be at least
  * 32 characters, like `OPS_ADMIN_TOKEN` — the secret is the HMAC key of every Meta signature and of
  * `appsecret_proof`, so a placeholder or guessable one would let anyone sign a delivery (launch D53;
- * Meta's own are 32), and a guessable token lets anyone subscribe the endpoint. The app id, the
- * login configuration id and the redirect URI are GitHub Variables, the secret and the verify token
+ * Meta's own are 32), and a guessable token lets anyone subscribe the endpoint. The app id and the
+ * login configuration ids (default, Page) are GitHub Variables, the secret and the verify token
  * GitHub Secrets (`classifyKey`).
  */
 const META_VARS = {
@@ -516,14 +518,6 @@ const META_VARS = {
         'non-empty string (a second Facebook Login for Business configuration ID — the one that also requests the linked Facebook Page and pages_show_list), or unset',
       description:
         "The second Unified Login configuration id, for an Instagram account shared without its linked Facebook Page (Meta's temporary limit: such an account may receive no messages webhooks). It asks for the Page and pages_show_list, so the login goes through Facebook. Not secret. Routes 1 and 40 use it only when their body says with_page: true; unset, that answers 400 instagram_page_login_not_configured and the default login (META_CONFIG_ID) is unaffected.",
-    },
-  }),
-  META_REDIRECT_URI: envVar({
-    schema: z.url().optional(),
-    meta: {
-      allowed: 'absolute URL',
-      description:
-        "The frontend's return page of the Meta login. It must equal one of the Meta app's valid OAuth redirect URIs exactly — the code exchange sends it again. Unset, the Instagram routes answer 503 instagram_not_configured.",
     },
   }),
   // Optional and fail closed in every environment (WH7, launch D39): unset, the subscription check

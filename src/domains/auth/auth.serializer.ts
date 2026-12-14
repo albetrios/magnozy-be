@@ -1,5 +1,6 @@
 import type { GlobalRole } from '@/shared/constants/roles.constants.js';
 import type { AuthMeContextActiveOrganizationOutput } from '@/domains/auth/auth-me-context.types.js';
+import type { MfaChallenge } from '@/domains/auth/auth.types.js';
 
 /** Subset of an `auth_methods` row that is safe to return to the owning user. */
 interface AuthMethodResponseInput {
@@ -64,6 +65,13 @@ export const AuthSerializer = {
   },
   mfaRequired(data: { mfa_required: true; mfa_session_token: string }) {
     return data;
+  },
+  /**
+   * `GET /auth/mfa/challenge` (feat-launch-ui-api-gaps § 4.6): the methods the pending 2FA step takes
+   * and when its ticket ends (ISO 8601). Never the ticket token itself or whose it is.
+   */
+  mfaChallenge(data: MfaChallenge) {
+    return { methods: Array.from(data.methods), expires_at: data.expires_at.toISOString() };
   },
   /** `POST /auth/email/confirm` (route 134): the email is confirmed — the one field the app reads. */
   emailConfirmed() {

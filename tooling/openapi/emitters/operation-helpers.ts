@@ -100,6 +100,9 @@ export function getRouteSecurity(tags: string[], routeKey: string): object[] | u
   // token is expired by definition when a client refreshes. Documented as its own scheme so the
   // spec neither over-states (bearerAuth) nor under-states (public) the requirement.
   if (routeKey === 'POST /api/v1/auth/refresh') return [{ sessionCookie: [] }];
+  // The pending 2FA step's read (feat-launch-ui-api-gaps § 4) is authenticated by the httpOnly
+  // `mfa_challenge` cookie the first factor set — no bearer exists yet at that point.
+  if (routeKey === 'GET /api/v1/auth/mfa/challenge') return [{ mfaChallengeCookie: [] }];
   // Public routes (no JWT): don't advertise the bearerAuth requirement.
   if (PUBLIC_ROUTE_KEYS.has(routeKey)) return undefined;
   return [{ bearerAuth: [] }];

@@ -36,6 +36,8 @@ describe('subscription routes rate-limit policy (route-#2)', () => {
     ['post', '/subscriptions/:subscription_id/change-plan'],
     ['post', '/subscriptions/:subscription_id/cancel'],
     ['post', '/subscriptions/:subscription_id/resume'],
+    // feat-launch-ui-api-gaps routes-final § 5 (B7): each retry is a Stripe charge.
+    ['post', '/subscriptions/:subscription_id/retry-payment'],
   ];
 
   for (const [method, url] of MUTATIONS) {

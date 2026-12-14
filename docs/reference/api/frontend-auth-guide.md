@@ -279,9 +279,9 @@ user to confirm who they are, then retry. A stolen access token alone can theref
 account or an organization.
 
 The same step-up guards the security settings: revoking one session or every other one
-(`DELETE /auth/me/sessions/{session_id}`, `DELETE /auth/me/sessions`), revoking a trusted device
-(`DELETE /auth/me/trusted-devices/{trusted_device_id}`), removing a passkey, a sign-in way or the 2FA
-factor, and replacing the 2FA recovery codes. Those need a **strong** step-up (`403 errors:strongStepUpRequired`
+(`DELETE /auth/me/sessions/{session_id}`, `DELETE /auth/me/sessions`), revoking one trusted device or
+all of them (`DELETE /auth/me/trusted-devices/{trusted_device_id}`, `DELETE /auth/me/trusted-devices`),
+removing a passkey, a sign-in way or the 2FA factor, and replacing the 2FA recovery codes. Those need a **strong** step-up (`403 errors:strongStepUpRequired`
 otherwise): the email code is strong for a person without settled 2FA — their mailbox can already
 sign them in, so it gives no new power — and the 2FA code is strong for everyone. A TOTP factor
 enrolled in the last 72 hours under an email-code step-up, or under a weak one (a 2FA code or a
@@ -401,10 +401,10 @@ person who lost them, or used some, replaces them without removing their authent
 - The answer is never replayed: a retry, even with the same `X-Idempotency-Key`, makes a new set —
   show the last answer received. The person gets a "your recovery codes were replaced" email.
 
-### Trusted devices: list, revoke one
+### Trusted devices: list, revoke one, revoke all
 
 The browsers that skip the 2FA code at sign-in (the "Trust this device for 30 days" box of
-`POST /auth/mfa/login`), for the signed-in person only. Send both calls with
+`POST /auth/mfa/login`), for the signed-in person only. Send every call with
 `credentials: 'include'`: the httpOnly `trusted_device` cookie (path `/api/v1/auth`) is how the
 server knows which row is this browser.
 
@@ -421,8 +421,13 @@ server knows which row is this browser.
   (`DELETE /auth/me/sessions/{session_id}`) for that. Revoking this browser's own device is allowed:
   the answer clears its `trusted_device` cookie. `404` when the id is not one of the person's live
   devices (another person's, unknown, already revoked or expired), so a repeat answers `404`.
-- There is no "revoke all": "sign out everywhere else" (`DELETE /auth/me/sessions`) already ends
-  every trusted device but this browser's, and removing the last 2FA factor ends all of them.
+- **Revoke all** — `DELETE /auth/me/trusted-devices` → `204`, after the same **strong** step-up
+  (`403 errors:strongStepUpRequired` otherwise, and nothing ends). Every trusted device ends, this
+  browser's included — the answer clears its `trusted_device` cookie — so the next sign-in on any
+  browser asks for the 2FA code; every session stays signed in, and no email is sent. Also `204` when
+  nothing was live, so a repeat is safe; the list then answers `[]`. "Sign out everywhere else"
+  (`DELETE /auth/me/sessions`) still ends every trusted device but this browser's, and removing the
+  last 2FA factor ends all of them.
 
 ### Change the sign-in email
 
@@ -465,8 +470,8 @@ sequenceDiagram
   Note over FE,API: step 1 — obtain an access token (any entry flow below)
   FE->>API: POST /auth/email/login  [or oauth callback / passkey verify / refresh]
   alt user has 2FA (and this browser is not trusted), or organization policy requires it
-    API-->>FE: 200 { mfa_required: true, mfa_session_token }
-    FE->>API: POST /auth/mfa/login { mfa_session_token, totp_code, trust_device? }
+    API-->>FE: 200 { mfa_required: true, mfa_session_token }  + Set-Cookie mfa_challenge
+    FE->>API: POST /auth/mfa/login { mfa_session_token?, totp_code, trust_device? }
   end
   API-->>FE: 200 { access_token, session_id }  + Set-Cookie session_id
   Note over FE: keep access_token in memory
@@ -480,19 +485,29 @@ The first-factor entry points (`email/login`, `oauth/.../callback`, `webauthn/au
 - `{ access_token, session_id }` → logged in; store the token and call `GET /auth/me/context`.
 - `{ mfa_required: true, mfa_session_token }` → collect a TOTP or recovery code and call `POST /auth/mfa/login`, which then returns `{ access_token, session_id }`.
 
+**A reload in the middle of the 2FA step** (feat-launch-ui-api-gaps § 4). The same answer also sets
+the httpOnly `mfa_challenge` cookie (path `/api/v1/auth/mfa`, 5 minutes — the ticket's own life;
+sent with `credentials: 'include'`). So the 2FA page can survive a reload without keeping the ticket
+in storage: on load, call `GET /auth/mfa/challenge` (no bearer) — `200 { methods, expires_at }`
+shows the step again (`methods`: `totp` and/or `recovery_code`, in that order; `expires_at` drives
+a countdown; reading never spends or extends the ticket), and `404 mfa_challenge_not_found` means
+there is nothing to resume — send the person back to sign in. Then `POST /auth/mfa/login` with the
+code alone: without `mfa_session_token` the cookie's ticket is used (a body token, when sent, wins).
+The cookie is cleared once the ticket is spent — a right code, or a wrong one.
+
 **The 2FA step (`POST /auth/mfa/login`).** Offer a "Trust this device for 30 days" box and send it as
 `trust_device: true`: a right code then also sets the httpOnly `trusted_device` cookie (path
 `/api/v1/auth`, 30 days — sent with `credentials: 'include'` like the session cookie), and the next
 sign-in on this browser skips the 2FA code — never when one of the person's organizations requires
 2FA, never for a super_admin, and never for a step-up. A person keeps at most 10 trusted browsers (an
 11th ends the oldest); turning 2FA off, removing the last factor, or "sign out everywhere else" (all
-but this browser) ends them, and the person can list them and revoke one (› Trusted devices: list, revoke one). Its answers, by `error.reason`:
+but this browser) ends them, and the person can list them and revoke one or all (› Trusted devices: list, revoke one, revoke all). Its answers, by `error.reason`:
 
 | Status · reason | When | What the app shows |
 | --- | --- | --- |
 | `401 mfa_code_wrong` (+ `tries_left`) | a wrong TOTP or recovery code | "That code is not right" — from the 3rd wrong try, a stronger line with the tries left |
 | `429 mfa_locked` (+ `retry_after_seconds`) | over 10 wrong codes in 15 minutes | the wait; offer a recovery code (not counted) |
-| `401 mfa_session_invalid` | the `mfa_session_token` expired, was spent or is unknown | start the sign-in again |
+| `401 mfa_session_invalid` | the ticket (`mfa_session_token`, else the `mfa_challenge` cookie) expired, was spent or is unknown — or neither was sent | start the sign-in again |
 
 | Entry flow | API call sequence (in order) | Terminal success body | Calls to dashboard |
 |------------|------------------------------|-----------------------|--------------------|
@@ -679,6 +694,9 @@ export interface AccessTokenResponse {
 }
 // source: src/domains/auth/auth.serializer.ts → AuthSerializer.mfaRequired
 export interface MfaRequiredResponse { mfa_required: true; mfa_session_token: string }
+
+// source: src/domains/auth/auth.serializer.ts → AuthSerializer.mfaChallenge (GET /auth/mfa/challenge)
+export interface MfaChallengeResponse { methods: Array<'totp' | 'recovery_code'>; expires_at: string }
 
 /** First-factor entry points return one of these — discriminate on `mfa_required`. */
 export type FirstFactorResponse = AccessTokenResponse | MfaRequiredResponse;

@@ -1,0 +1,26 @@
+{
+  "id": "sub_CONTRACTretry01",
+  "object": "subscription",
+  "status": "past_due",
+  "default_payment_method": null,
+  "default_source": null,
+  "customer": {
+    "id": "cus_CONTRACTretry01",
+    "object": "customer",
+    "default_source": null,
+    "invoice_settings": {
+      "default_payment_method": "pm_1CONTRACTretryCARD"
+    }
+  },
+  "latest_invoice": {
+    "id": "in_1CONTRACTretryOPEN",
+    "object": "invoice",
+    "status": "open",
+    "amount_due": 4900,
+    "amount_remaining": 4900,
+    "currency": "usd",
+    "default_payment_method": null,
+    "default_source": null,
+    "hosted_invoice_url": "https://invoice.stripe.com/i/acct_contract/test_retry01"
+  }
+}

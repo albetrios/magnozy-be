@@ -79,12 +79,13 @@ reader (the contact's "what happened").
   as it was sent, which the channel passes with the result (`ChannelMessageResultInput.text`; a reply
   proved sent late carries none, so the column stays empty).
 - **A run cancel ends the waiting reply and hide** (fix-comment-log-run-cancel R1, R2): every cancel —
-  the bulk ones (her pause `contact_excluded`, her stop `opted_out`, her erase `contact_deleted`, the
-  automation delete, the hourly 7-day cancel) through `markRunsCancelled`, and a single run's end
+  the bulk ones (her pause `contact_excluded`, her stop `opted_out`, her erase `contact_deleted`, a team
+  reply under hand-over `hand_over`, the automation delete, the hourly 7-day cancel) through
+  `markRunsCancelled`, and a single run's end
   (`replaced`, one run's `wait_expired`, a step skip that cancels) through `cancelledCommentLogChanges` —
   ends a reply or hide the log still has `waiting`, in the same statement: `skipped` with the cancel's
   reason when the step's skip-reason list has it, `expired` for `wait_expired` / `expired`, unchanged
-  otherwise (`unsent`, and `window_closed` for a hide). A step already `sent`, `skipped`, `failed`,
+  otherwise (`unsent`, `hand_over`, and `window_closed` for a hide). A step already `sent`, `skipped`, `failed`,
   `expired` or `off` never changes; a late `sent` result still overwrites a `skipped` (AR1). A completed
   run leaves its waiting reply to go out.
 - **An automation hide marks the comment hidden** (AR6): a `sent` hide — open run or ended — also calls the
@@ -104,6 +105,11 @@ reader (the contact's "what happened").
   waiting. A tap while the check after her tap is pending, or a second early tap, is `tap_already_kept`;
   with no ask out yet it stays `run_not_waiting`. A new ask after a "not following" check waits for a
   new tap.
+- **A follower gained** (feat-launch-ui-api-gaps D11, 12-D2): a follow check whose `sent` result
+  reads `following` after the run asked (`follow_asks` > 0) — the not following → following flip —
+  adds one to the automation's `followers_gained` in the result's unit; a first check that finds her
+  following already, or a check that could not read the follow, adds nothing. Counted from the
+  release on, never backfilled.
 - **An email or phone answer that overtakes its question's result** (fix-early-question-answer): when
   no waiting run takes her message and her run is still `running` at `email_collect` / `phone_collect`
   (the ask out or being sent, its result not yet saved), a valid answer is taken at once as the
@@ -153,7 +159,11 @@ reader (the contact's "what happened").
 `running` (a step's message waits for its channel) ⇄ `waiting` (for her tap, `any`, a follow, an email
 or a phone) → `completed` (tags added, D45) · `failed` · `cancelled` (`automation_deleted`,
 `wait_expired`, `contact_deleted`, `contact_excluded`, `opted_out`, `expired`, `window_closed`,
-`replaced`). Step order: hello → (comments: public reply, then hide, after the first DM is `sent`) → her
+`replaced`, `unsent`, `hand_over`). `hand_over` (feat-launch-ui-api-gaps D9, 7-D2): a team reply in the
+inbox with the account's `is_hand_over_enabled` on stops the contact's open runs in the reply's own unit
+(`cancelContactRunsForHandOver` — her contact `FOR KEY SHARE`, the automations, the runs, before the
+reply locks its conversation); their waiting DMs stay `waiting` under the take-over hold (7-D5) and the
+end hook does not fire. Step order: hello → (comments: public reply, then hide, after the first DM is `sent`) → her
 tap or any text (a nudge after 60 min when she messaged first) → follow check → follow ask → email →
 phone → messages 1–N (`not_before` = its wait) → tags. The follow check asks Meta every run — the
 contact's saved answer never skips it (D5) — and its real answer (`following` / `not_following`) is

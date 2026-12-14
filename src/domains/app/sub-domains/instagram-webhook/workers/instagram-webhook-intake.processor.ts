@@ -1191,11 +1191,13 @@ async function recordBroadcastActivity({
   const { services } = context;
   const organizationId = prepared.account.instagramAccount.organizationId;
   if (broadcastTap !== null) {
-    // The broadcast's `taps` + 1 (§ 7.A.10) — after the engine, in the one lock order.
+    // The broadcast's `taps` + 1 (§ 7.A.10) and her `tapped_at` once (feat-launch-ui-api-gaps
+    // 11.B-D3) — after the engine, in the one lock order.
     await services.broadcastRecipientService.recordBroadcastTap({
       databaseHandle,
       organizationId,
       broadcastId: broadcastTap.broadcastId,
+      contactId,
     });
   }
   if (!BROADCAST_REPLY_KINDS.has(prepared.dispatch.inboundKind)) return;

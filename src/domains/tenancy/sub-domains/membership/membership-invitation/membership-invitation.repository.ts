@@ -204,7 +204,8 @@ export class MembershipInvitationRepository {
   /**
    * The invitation page's read (feat-instagram-dm-sending TN11, route 118): the invitation whose
    * public id AND token hash both match, through the SECURITY DEFINER
-   * `tenancy.resolve_membership_invitation_preview` (the caller holds no organization context).
+   * `tenancy.resolve_membership_invitation_preview` (the caller holds no organization context),
+   * with the organization's slug since feat-launch-ui-api-gaps B14 (migration `20261213100200`).
    * `null` for an unknown id, a wrong token or a deleted organization — one answer for all three.
    */
   async findPreviewByPublicIdAndTokenHash(options: {
@@ -215,7 +216,7 @@ export class MembershipInvitationRepository {
       expires_at: Date | string;
     };
     const result = await getContextFreeDatabase().execute<PreviewDatabaseRow>(
-      sql`SELECT state, organization_name, organization_logo_color, role_name, inviter_first_name, expires_at, invitee_email FROM tenancy.resolve_membership_invitation_preview(${options.invitation_public_id}, ${options.token_hash})`,
+      sql`SELECT state, organization_name, organization_logo_color, organization_slug, role_name, inviter_first_name, expires_at, invitee_email FROM tenancy.resolve_membership_invitation_preview(${options.invitation_public_id}, ${options.token_hash})`,
     );
     const rows = (
       Array.isArray(result) ? result : ((result as { rows?: unknown[] }).rows ?? [])

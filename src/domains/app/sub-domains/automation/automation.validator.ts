@@ -42,6 +42,7 @@ import {
   type AutomationTriggerType,
 } from './automation.constants.js';
 import {
+  listAutomationSuggestionsQueryDto,
   createAutomationDto,
   deleteAutomationQueryDto,
   duplicateAutomationBodyDto,
@@ -190,6 +191,20 @@ export function validateListAutomationsQuery(data: unknown): AutomationListQuery
     healthStatuses: (parsed.health_status?.split(',') ?? []) as AutomationHealthStatus[],
     triggerTypes: (parsed.trigger_type?.split(',') ?? []) as AutomationTriggerType[],
   };
+}
+
+/**
+ * Parses the suggestions' query (feat-launch-ui-api-gaps 12-D5, 12-E1): the account's `cha_…` id.
+ *
+ * @remarks
+ * Failure modes: `ValidationError` (`400`, field `channel_account_id`) when it is missing or not a
+ * `cha_…` id; an unknown parameter.
+ */
+export function validateListAutomationSuggestionsQuery(data: unknown): {
+  channelAccountPublicId: string;
+} {
+  const parsed = parseWithSchema({ schema: listAutomationSuggestionsQueryDto, data });
+  return { channelAccountPublicId: parsed.channel_account_id };
 }
 
 /**

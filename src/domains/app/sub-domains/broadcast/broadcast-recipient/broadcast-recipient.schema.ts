@@ -14,6 +14,7 @@ import {
 } from 'drizzle-orm/pg-core';
 import { appSchema, maintenanceBypassArm } from '@/infrastructure/database/pg-schemas.js';
 import { sqlLiteral, sqlLiteralList } from '@/infrastructure/database/utils/sql-literal.util.js';
+import { PUBLIC_ID_LENGTH, PUBLIC_ID_PREFIXES } from '@/shared/utils/identity/public-id.util.js';
 import { organizations } from '@/domains/tenancy/sub-domains/organization/organization.schema.js';
 import { contacts } from '@/domains/app/sub-domains/contact/contact.schema.js';
 import { broadcasts } from '@/domains/app/sub-domains/broadcast/broadcast.schema.js';
@@ -32,10 +33,15 @@ function organizationArm(organizationId: unknown): ReturnType<typeof sql> {
   )`;
 }
 
+/** The start of a recipient's public id — `brr_` (11.B-D2) — for the database default. */
+const BROADCAST_RECIPIENT_PUBLIC_ID_START = `${PUBLIC_ID_PREFIXES.broadcastRecipient}_`;
+
 /**
  * `app.broadcast_recipients` — one person a broadcast goes to and what happened to her first message
- * (feat-instagram-dm-sending routes-final § 7.C, BC16, BC17; shared by every channel, P48). No public
- * id, no soft delete, no `*_by_user_id` (7.C.3); never listed — read through the broadcast's numbers.
+ * (feat-instagram-dm-sending routes-final § 7.C, BC16, BC17; shared by every channel, P48). No soft
+ * delete, no `*_by_user_id` (7.C.3). Listed by the broadcast's recipient report
+ * (`GET /app/broadcasts/{broadcast_id}/recipients`, feat-launch-ui-api-gaps § 11.B, D20) under its
+ * `brr_` public id; the broadcast's numbers stay the counted view.
  *
  * @remarks
  * - **Split by the ISO week of its broadcast's start** (fix-dm-engine-hardening BC3, AW4, R16):
@@ -55,6 +61,12 @@ function organizationArm(organizationId: unknown): ReturnType<typeof sql> {
  *   part 98 days after its week ends (WC-18, `BROADCAST_RECIPIENT_PART_DROP_AFTER_DAYS`);
  *   with it off the hourly, time-budgeted clean-up (WC-53, ROUTE row R50) deletes rows made more than
  *   90 days ago through `idx_broadcast_recipients_created_at`.
+ * - **Public id and tap** (11.B-D2, 11.B-D3,
+ *   `20261213101200_app_broadcast_recipients_public_id_tapped_at.sql`): `public_id` (`brr_` + 21,
+ *   written by the application, a database default for any other writer) is unique with the split key
+ *   (`idx_broadcast_recipients_public_id`) and never a path parameter; `tapped_at` is her first button
+ *   tap or counted link click, set once. `idx_broadcast_recipients_report` serves the report's order —
+ *   waiting last, then `coalesce(sent_at, updated_at)` newest first, then the public id.
  * - **RLS:** the organization policy, plus the retention sweep arm in `USING` only (the clean-up reads
  *   across organizations).
  */
@@ -63,6 +75,15 @@ export const broadcast_recipients = appSchema
     'broadcast_recipients',
     {
       id: bigserial('id', { mode: 'number' }).notNull(),
+      /**
+       * The report's external id (11.B-D2): `brr_` + 21 lowercase letters and digits. The application
+       * writes `generatePublicId('broadcastRecipient')`; the default fills a row written without one.
+       */
+      public_id: varchar('public_id', { length: 28 })
+        .notNull()
+        .default(
+          sql`(${sqlLiteral(BROADCAST_RECIPIENT_PUBLIC_ID_START)} || left(replace(gen_random_uuid()::text, '-', ''), ${sqlLiteral(PUBLIC_ID_LENGTH)}))`,
+        ),
       organization_id: bigint('organization_id', { mode: 'number' })
         .notNull()
         .references(() => organizations.id, { onDelete: 'cascade' }),
@@ -87,6 +108,12 @@ export const broadcast_recipients = appSchema
       sent_at: timestamp('sent_at', { withTimezone: true }),
       /** Her first message after the broadcast went — set once (`replies` + 1 in that commit). */
       replied_at: timestamp('replied_at', { withTimezone: true }),
+      /**
+       * Her first tap on one of the broadcast's buttons or first counted click on one of its tracked
+       * links (11.B-D3, D20) — set once (`WHERE tapped_at IS NULL`), never cleared. Button taps from
+       * before the column existed were never recorded per person.
+       */
+      tapped_at: timestamp('tapped_at', { withTimezone: true }),
       created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
       updated_at: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
     },
@@ -112,6 +139,19 @@ export const broadcast_recipients = appSchema
         table.broadcast_id,
         table.contact_id,
         table.broadcast_started_at,
+      ),
+      // The external id — a split table's unique key carries the split column (11.B-D2).
+      uniqueIndex('idx_broadcast_recipients_public_id').on(
+        table.public_id,
+        table.broadcast_started_at,
+      ),
+      // The recipient report's keyset (11.B-D7): waiting last, newest first, then the public id.
+      index('idx_broadcast_recipients_report').on(
+        table.organization_id,
+        table.broadcast_id,
+        sql`(${table.status} = 'waiting')`,
+        sql`(coalesce(${table.sent_at}, ${table.updated_at})) DESC`,
+        table.public_id.desc(),
       ),
       // The end duty and the numbers (R47).
       index('idx_broadcast_recipients_broadcast_status').on(

@@ -8,6 +8,7 @@ import {
 import {
   ConflictError,
   ForbiddenError,
+  NotFoundError,
   RateLimitedError,
   UnauthorizedError,
 } from '@/shared/errors/index.js';
@@ -45,14 +46,21 @@ import {
 } from '@/domains/auth/auth.validator.js';
 import {
   createMfaSession,
+  readMfaSession,
   verifyMfaSession,
 } from '@/domains/auth/sub-domains/auth-mfa-session/auth-mfa-session.js';
 import {
   consumeMfaRecoveryCode,
+  hasUnusedMfaRecoveryCode,
   hashMfaRecoveryCode,
   insertMfaRecoveryCodes,
   invalidateAllUnusedRecoveryCodesForUser,
 } from './auth-mfa-recovery-code.repository.js';
+import {
+  MFA_CHALLENGE_METHOD,
+  type MfaChallenge,
+  type MfaChallengeMethod,
+} from '@/domains/auth/auth.types.js';
 import { generateMfaRecoveryCodes } from './auth-mfa-recovery-code.util.js';
 import { sessionExpiresAtFromNow } from '@/domains/auth/sub-domains/auth-session/session-lifetime.js';
 import {
@@ -69,18 +77,20 @@ const ERROR_KEY_MFA_INVALID_OR_EXPIRED_CODE = 'errors:mfaInvalidOrExpiredCode';
 
 /**
  * The stable `error.reason` values of the 2FA sign-in step (`POST /auth/mfa/login`, AT2, AT16 —
- * routes-final § 10.C.9).
+ * routes-final § 10.C.9) and of its read (`GET /auth/mfa/challenge`, feat-launch-ui-api-gaps 4-E1).
  *
  * @remarks
  * - **Notes:** `mfa_code_wrong` carries `tries_left` (a TOTP code; a wrong recovery code carries
  *   none — recovery codes are not counted); `mfa_locked` is a `429` with `retry_after_seconds` (the
- *   counter's remaining time); `mfa_session_invalid` is set where the MFA session token is read.
- *   Listed in `docs/reference/api/response-codes.md`.
+ *   counter's remaining time); `mfa_session_invalid` is set where the MFA session token is read;
+ *   `mfa_challenge_not_found` is the read's `404` (no `mfa_challenge` cookie, or its ticket is
+ *   unknown, spent or expired). Listed in `docs/reference/api/response-codes.md`.
  */
 export const MFA_SIGN_IN_FAILURE_REASON = {
   MFA_CODE_WRONG: 'mfa_code_wrong',
   MFA_LOCKED: 'mfa_locked',
   MFA_SESSION_INVALID: 'mfa_session_invalid',
+  MFA_CHALLENGE_NOT_FOUND: 'mfa_challenge_not_found',
 } as const;
 
 /**
@@ -96,6 +106,13 @@ export const MFA_SIGN_IN_FAILURE_REASON = {
 export const MFA_RECOVERY_CODES_FAILURE_REASON = {
   MFA_NOT_ENABLED: 'mfa_not_enabled',
 } as const;
+
+/** `404 mfa_challenge_not_found` — no pending 2FA step to read (feat-launch-ui-api-gaps 4-E1). */
+function mfaChallengeNotFoundError(): NotFoundError {
+  return new NotFoundError('Two-factor challenge').withReason(
+    MFA_SIGN_IN_FAILURE_REASON.MFA_CHALLENGE_NOT_FOUND,
+  );
+}
 
 /** `401 mfa_code_wrong` with the tries the sign-in counter has left after `attempts` (AT16). */
 function mfaCodeWrongError(attempts: number): UnauthorizedError {
@@ -156,7 +173,9 @@ const MFA_TOTP_ENROLLMENT_STAGE_KEY_PREFIX = 'mfa:enroll:';
  *   recovery codes are stored only as SHA-256 hashes and consumed exactly once
  *   via an atomic `UPDATE … WHERE used_at IS NULL`. The public login step is
  *   reachable only with a valid `mfa_session_token` minted by `completeFirstFactorAuth`
- *   after first-factor (email code, OAuth, passkey) verification — there is no TOTP-only login.
+ *   after first-factor (email code, OAuth, passkey) verification — in the body, or the
+ *   `mfa_challenge` cookie that carries the same ticket; there is no TOTP-only login.
+ *   {@link MfaService.readChallenge} reads a ticket without spending it.
  */
 export class MfaService {
   constructor(
@@ -210,13 +229,71 @@ export class MfaService {
     return verifyMfaSession({ redis: this.redis, mfaSessionToken });
   }
 
-  /** Public login step: verify TOTP or recovery code, then issue JWT + session. */
+  /**
+   * The pending 2FA step of a sign-in, read without spending its ticket (`GET /auth/mfa/challenge`,
+   * feat-launch-ui-api-gaps 4-D3, 4-D4).
+   *
+   * @remarks
+   * - **Algorithm:** a plain `GET` of `mfa:session:<token>` ({@link readMfaSession}, never `GETDEL`);
+   *   the person by public id; then, under their verified scope, `totp` when they hold a live
+   *   authenticator app with a stored secret and `recovery_code` when an unused recovery code
+   *   remains — exactly what {@link MfaService.verifyLoginMfa} takes, in that order.
+   * - **Failure modes:** no token, an unknown, spent, expired or malformed ticket, or a person no
+   *   longer found → `404` reason `mfa_challenge_not_found`; any other failure of the person's read
+   *   (the database down) propagates as itself.
+   * - **Side effects:** none — the ticket's 5 minutes stand (reading never extends them) and nothing
+   *   is written.
+   * - **Notes:** no passkey (at sign-in a passkey is a first factor). `methods` is `[]` only for a
+   *   person in an organization requiring 2FA who has none — their sign-in answers
+   *   `401 errors:mfaNotEnabled`.
+   */
+  async readChallenge({
+    mfaSessionToken,
+  }: {
+    mfaSessionToken: string | undefined;
+  }): Promise<MfaChallenge> {
+    const ticket = await readMfaSession({ redis: this.redis, mfaSessionToken });
+    if (!ticket) throw mfaChallengeNotFoundError();
+    // Only a person no longer found is "no challenge"; a database failure stays a failure (503),
+    // so the cookie of a live ticket is not cleared on an outage.
+    const user = await this.userService
+      .requireUserRecordByPublicId(ticket.user_public_id)
+      .catch((error: unknown) => {
+        if (error instanceof NotFoundError) return null;
+        throw error;
+      });
+    if (!user) throw mfaChallengeNotFoundError();
+    const methods = await withAppDatabaseContext({
+      scope: PRINCIPAL_SCOPE.VERIFIED({ userPublicId: user.public_id }),
+      callback: async (): Promise<MfaChallengeMethod[]> => {
+        const mfaMethods = await this.authMethodService.listMfaMethodsByUserId(user.id);
+        const hasTotp = mfaMethods.some(
+          (method) => method.method_type === 'MFA_TOTP' && Boolean(method.encrypted_secret),
+        );
+        const hasRecoveryCode = await hasUnusedMfaRecoveryCode(user.id);
+        return [
+          ...(hasTotp ? [MFA_CHALLENGE_METHOD.TOTP] : []),
+          ...(hasRecoveryCode ? [MFA_CHALLENGE_METHOD.RECOVERY_CODE] : []),
+        ];
+      },
+    });
+    return { methods, expires_at: ticket.expires_at };
+  }
+
+  /**
+   * Public login step: verify TOTP or recovery code, then issue JWT + session. The ticket is the
+   * body's `mfa_session_token` or, when the body omits it, `cookieMfaSessionToken` — the
+   * `mfa_challenge` cookie (feat-launch-ui-api-gaps 4-D5; the body wins when both are sent).
+   */
   async verifyLoginMfa({
     body,
+    cookieMfaSessionToken,
     ipAddress,
     userAgent,
   }: {
     body: unknown;
+    /** The `mfa_challenge` cookie, when the request sent one. */
+    cookieMfaSessionToken?: string | undefined;
     ipAddress: string;
     userAgent?: string | undefined;
   }): Promise<{
@@ -233,9 +310,10 @@ export class MfaService {
     };
   }> {
     const parsed = validateMfaLoginVerify(body);
+    // Spent here, right or wrong (GETDEL) — neither the body nor the cookie → 401 mfa_session_invalid.
     const session = await verifyMfaSession({
       redis: this.redis,
-      mfaSessionToken: parsed.mfa_session_token,
+      mfaSessionToken: parsed.mfa_session_token ?? cookieMfaSessionToken ?? '',
     });
     const user = await this.userService.requireUserRecordByPublicId(session.user_public_id);
     if (!user) {

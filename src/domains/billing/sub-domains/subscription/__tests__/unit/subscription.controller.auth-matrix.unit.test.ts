@@ -35,6 +35,7 @@ function buildService(): SubscriptionService {
     previewChangePlan: vi.fn(),
     cancel: vi.fn().mockResolvedValue({ public_id: subscriptionPublicId }),
     resume: vi.fn().mockResolvedValue({ public_id: subscriptionPublicId }),
+    retryPayment: vi.fn(),
   } as unknown as SubscriptionService;
 }
 
@@ -72,6 +73,13 @@ describe('createSubscriptionController auth matrix', () => {
       controller.resumeSubscription(buildRequest({ auth: null as never }), buildReply()),
     ).rejects.toBeInstanceOf(UnauthorizedError);
     expect(service.resume).not.toHaveBeenCalled();
+  });
+
+  it('retryPayment throws UnauthorizedError when request.auth is null', async () => {
+    await expect(
+      controller.retryPayment(buildRequest({ auth: null as never }), buildReply()),
+    ).rejects.toBeInstanceOf(UnauthorizedError);
+    expect(service.retryPayment).not.toHaveBeenCalled();
   });
 
   it('changePlan throws UnauthorizedError when request.auth is null', async () => {

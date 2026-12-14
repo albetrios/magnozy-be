@@ -5,34 +5,59 @@ import {
   assertWorkerDatabaseContext,
   resolveRepositoryDatabaseHandle,
 } from '@/infrastructure/database/contexts/database-context-runtime.js';
-import { AUTOMATION_COUNT_SLOTS } from './automation.constants.js';
+import {
+  AUTOMATION_COUNT_SLOTS,
+  type AutomationTotalCounter,
+  type AutomationVersionedCounter,
+} from './automation.constants.js';
 import { automations } from './automation.schema.js';
 import { type AutomationCountsByVersion, automation_counts } from './automation-count.schema.js';
 
 /** One slot row of `app.automation_counts` as Drizzle reads it. */
 export type AutomationCountRow = typeof automation_counts.$inferSelect;
 
-/** One `+1` of an automation's counters (AU19), with the step version it counts for. */
-export interface AutomationCountIncrement {
+/** The automation and run one `+1` counts for (AU19). */
+interface AutomationCountTarget {
   organizationId: number;
   automationId: number;
   /** The run's `id` — its slot is `id mod 16`. */
   automationRunId: number;
-  counter: 'runs_started' | 'taps' | 'typed_answers';
-  /** The step version (`hello.1`), or `null` for the total alone. */
-  versionKey: string | null;
 }
 
-/** The by-version column of each counter. */
+/**
+ * One `+1` of an automation's counters (AU19): a versioned counter with the step version it counts
+ * for (or `null` for the total alone), or one of the two totals kept with no version
+ * (feat-launch-ui-api-gaps 12-D1, 12-Q2).
+ */
+export type AutomationCountIncrement = AutomationCountTarget &
+  (
+    | {
+        counter: AutomationVersionedCounter;
+        /** The step version (`hello.1`), or `null` for the total alone. */
+        versionKey: string | null;
+      }
+    | { counter: AutomationTotalCounter; versionKey: null }
+  );
+
+/** The by-version column of each versioned counter. */
 const BY_VERSION_COLUMN = {
   runs_started: 'runs_by_version',
   taps: 'taps_by_version',
   typed_answers: 'typed_by_version',
-} as const;
+} as const satisfies Record<AutomationVersionedCounter, string>;
+
+/** The by-version part of one increment: the column and the `{ key: 1 }` patch, or none. */
+function versionPartOf(
+  input: AutomationCountIncrement,
+): { column: (typeof BY_VERSION_COLUMN)[AutomationVersionedCounter]; versionKey: string } | null {
+  if (input.versionKey === null) return null;
+  return { column: BY_VERSION_COLUMN[input.counter], versionKey: input.versionKey };
+}
 
 /**
  * Drizzle access to `app.automation_counts` (feat-instagram-dm-sending routes-final § 4.A.3, AU19):
- * the `+1` the run engine writes in the event's commit (ROUTE row R14) and the slot rows the list and
+ * the `+1` the run engine writes in the event's commit (ROUTE row R14) — and, since
+ * feat-launch-ui-api-gaps § 12, the follower gained and the sent DM — and the slot rows the list and
  * the read sum.
  *
  * @remarks
@@ -49,12 +74,15 @@ export class AutomationCountRepository {
     return resolveRepositoryDatabaseHandle(this.databaseHandle);
   }
 
-  /** Adds one to a counter (and its version) in the run's slot row. */
+  /**
+   * Adds one to a counter (and its version, for a versioned one) in the run's slot row — the two
+   * totals (`followers_gained`, `messages_sent`) have no version (12-D1).
+   */
   async increment(input: AutomationCountIncrement): Promise<void> {
     const slot = input.automationRunId % AUTOMATION_COUNT_SLOTS;
-    const byVersion = BY_VERSION_COLUMN[input.counter];
+    const version = versionPartOf(input);
     const versionPatch: AutomationCountsByVersion =
-      input.versionKey === null ? {} : { [input.versionKey]: 1 };
+      version === null ? {} : { [version.versionKey]: 1 };
     await this.db()
       .insert(automation_counts)
       .values({
@@ -62,7 +90,7 @@ export class AutomationCountRepository {
         automation_id: input.automationId,
         slot,
         [input.counter]: 1,
-        [byVersion]: versionPatch,
+        ...(version === null ? {} : { [version.column]: versionPatch }),
       })
       .onConflictDoUpdate({
         target: [
@@ -72,10 +100,10 @@ export class AutomationCountRepository {
         ],
         set: {
           [input.counter]: sql`${automation_counts[input.counter]} + 1`,
-          ...(input.versionKey === null
+          ...(version === null
             ? {}
             : {
-                [byVersion]: sql`jsonb_set(${automation_counts[byVersion]}, ARRAY[${input.versionKey}]::text[], to_jsonb(coalesce((${automation_counts[byVersion]} ->> ${input.versionKey})::bigint, 0) + 1))`,
+                [version.column]: sql`jsonb_set(${automation_counts[version.column]}, ARRAY[${version.versionKey}]::text[], to_jsonb(coalesce((${automation_counts[version.column]} ->> ${version.versionKey})::bigint, 0) + 1))`,
               }),
           updated_at: sql`now()`,
         },
@@ -131,7 +159,10 @@ export class AutomationCountRepository {
   }
 }
 
-/** {@link AutomationCountRepository} bound to a job's organization handle (the run engine, R14). */
+/**
+ * {@link AutomationCountRepository} bound to a job's organization handle (the run engine, R14; the
+ * conversation's sent-DM save, feat-launch-ui-api-gaps 12-C3).
+ */
 export function createWorkerAutomationCountRepository(
   databaseHandle: WorkerDatabaseHandle,
 ): AutomationCountRepository {

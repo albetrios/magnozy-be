@@ -1,5 +1,5 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
-import { ForbiddenError } from '@/shared/errors/index.js';
+import { ForbiddenError, NotFoundError, ValidationError } from '@/shared/errors/index.js';
 import { successResponse } from '@/shared/utils/http/response.util.js';
 import { getRequestIdentifier, requireAuth } from '@/shared/utils/http/request.util.js';
 import { redisConnection } from '@/infrastructure/cache/redis.client.js';
@@ -12,8 +12,10 @@ import {
   recordTrustedDeviceAudit,
 } from '@/domains/auth/shared/audit-login.util.js';
 import {
+  clearMfaChallengeCookie,
   clearTrustedDeviceCookie,
   getIpAddress,
+  readMfaChallengeCookie,
   setSessionCookie,
   setTrustedDeviceCookie,
 } from '@/domains/auth/auth.http.util.js';
@@ -45,20 +47,70 @@ function mfaLoginSourceFromBody(body: unknown): LoginAuditSource {
   return 'mfa_totp';
 }
 
-/** Builds the MFA Fastify handlers: `verifyMfaLogin` (public login completion via `mfa_session_token`), `verifyMfa` (authenticated step-up), `enrollMfa`, `confirmEnrollMfa`, `regenerateRecoveryCodes`, `listMfaMethods`, and `deleteMfa`. */
+/**
+ * Whether a failed `POST /auth/mfa/login` ended the ticket the `mfa_challenge` cookie carries, so the
+ * cookie is cleared with the error (feat-launch-ui-api-gaps 4-D5): the ticket is read with `GETDEL`
+ * right after the body passes validation, so every later failure spent it — or found none
+ * (`mfa_session_invalid`). A body `ValidationError` spent nothing, and a body that names another
+ * ticket (a second tab's) leaves the cookie's alone.
+ */
+function failureEndedCookieTicket(options: {
+  error: unknown;
+  body: unknown;
+  cookieMfaSessionToken: string | undefined;
+}): boolean {
+  if (options.cookieMfaSessionToken === undefined) return false;
+  if (options.error instanceof ValidationError) return false;
+  const bodyToken =
+    options.body !== null && typeof options.body === 'object' && 'mfa_session_token' in options.body
+      ? (options.body as { mfa_session_token?: unknown }).mfa_session_token
+      : undefined;
+  const trimmedBodyToken = typeof bodyToken === 'string' ? bodyToken.trim() : '';
+  return trimmedBodyToken === '' || trimmedBodyToken === options.cookieMfaSessionToken;
+}
+
+/** Builds the MFA Fastify handlers: `readMfaChallenge` (the pending 2FA step, read through the `mfa_challenge` cookie without spending it), `verifyMfaLogin` (public login completion via `mfa_session_token` or the cookie), `verifyMfa` (authenticated step-up), `enrollMfa`, `confirmEnrollMfa`, `regenerateRecoveryCodes`, `listMfaMethods`, and `deleteMfa`. */
 export function createAuthMfaHandlers({
   mfaService,
   authSessionService,
   authMethodService,
 }: AuthMfaHandlersDependencies) {
   return {
+    // feat-launch-ui-api-gaps 4-D3: the pending 2FA step after a reload — never spends the ticket.
+    readMfaChallenge: async (request: FastifyRequest, reply: FastifyReply) => {
+      const mfaSessionToken = readMfaChallengeCookie(request);
+      let challenge: Awaited<ReturnType<typeof mfaService.readChallenge>>;
+      try {
+        challenge = await mfaService.readChallenge({ mfaSessionToken });
+      } catch (error) {
+        // 4-A4: a stale cookie (its ticket unknown, spent or expired) is cleared with the 404.
+        if (mfaSessionToken !== undefined && error instanceof NotFoundError) {
+          clearMfaChallengeCookie(reply);
+        }
+        throw error;
+      }
+      return successResponse({
+        data: AuthSerializer.mfaChallenge(challenge),
+        request_id: getRequestIdentifier(request),
+      });
+    },
     verifyMfaLogin: async (request: FastifyRequest, reply: FastifyReply) => {
       const ipAddress = getIpAddress(request);
       const userAgent = getUserAgent(request) ?? undefined;
+      // 4-D5: the cookie stands in when the body omits mfa_session_token (the body wins).
+      const cookieMfaSessionToken = readMfaChallengeCookie(request);
       let data: Awaited<ReturnType<typeof mfaService.verifyLoginMfa>>;
       try {
-        data = await mfaService.verifyLoginMfa({ body: request.body, ipAddress, userAgent });
+        data = await mfaService.verifyLoginMfa({
+          body: request.body,
+          cookieMfaSessionToken,
+          ipAddress,
+          userAgent,
+        });
       } catch (error) {
+        if (failureEndedCookieTicket({ error, body: request.body, cookieMfaSessionToken })) {
+          clearMfaChallengeCookie(reply);
+        }
         // The second factor failed/locked out — record the symmetric failure event (no actor id is
         // asserted; the failed-attempt source + IP are what an investigator queries on).
         await recordLoginFailureAuditEvent({
@@ -73,6 +125,8 @@ export function createAuthMfaHandlers({
         sessionPublicId: data.session_public_id,
         refreshSecret: data.session_refresh_secret,
       });
+      // 4-D5: the 2FA step is over — the pending-challenge cookie goes with it.
+      if (cookieMfaSessionToken !== undefined) clearMfaChallengeCookie(reply);
       // The session is minted HERE (after the second factor), so this is where the login is audited.
       // The source encodes the factor; for a recovery code, recordLoginAuditEvent also emits the
       // dedicated high-severity `auth.mfa.recovery_code_used` signal (the TOTP-bypass break-glass

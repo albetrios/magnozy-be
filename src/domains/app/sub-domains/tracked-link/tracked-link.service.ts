@@ -19,6 +19,7 @@ import {
 } from './tracked-link.constants.js';
 import type { TrackedLinkRepository } from './tracked-link.repository.js';
 import type {
+  TrackedLinkBroadcastTapPort,
   TrackedLinkEnsureInput,
   TrackedLinkEnsurePort,
   TrackedLinkForOpen,
@@ -82,7 +83,9 @@ export function classifyTrackedLinkClient({
  * - **Failure modes:** the resolver or the read failing → 503 `tracked_link_unavailable` (nowhere to
  *   send, TL8); an unknown code → 404 `tracked_link_not_found`; the record failing is logged and the
  *   redirect still happens (fail-open, TL8).
- * - **Side effects:** the click writes of {@link TrackedLinkRepository.recordClick}; one Redis count.
+ * - **Side effects:** the click writes of {@link TrackedLinkRepository.recordClick}; one Redis count;
+ *   a person's counted click on a broadcast's link also stamps that recipient's `tapped_at` once,
+ *   in the click's unit (feat-launch-ui-api-gaps § 11.B-D3, D20 — `broadcastTaps`).
  * - **Notes:** the destination is only ever the stored `target_url` — nothing from the request is
  *   used (§ 1.10, no open redirect).
  */
@@ -90,6 +93,8 @@ export class TrackedLinkService implements TrackedLinkEnsurePort {
   constructor(
     private readonly repository: TrackedLinkRepository,
     private readonly recordLimiter: TrackedLinkClickRecordLimiter,
+    /** The broadcast recipient's tap stamp (11.B-D3); absent (a unit test), no tap is stamped. */
+    private readonly broadcastTaps?: TrackedLinkBroadcastTapPort | undefined,
   ) {}
 
   /**
@@ -188,7 +193,18 @@ export class TrackedLinkService implements TrackedLinkEnsurePort {
       const client = classifyTrackedLinkClient(input);
       const { isCounted } = await withAppDatabaseContext({
         scope: PRINCIPAL_SCOPE.VERIFIED({ organizationPublicId }),
-        callback: () => this.repository.recordClick({ link, client }),
+        callback: async () => {
+          const recorded = await this.repository.recordClick({ link, client });
+          // Her first counted click on a broadcast's link is her tap (11.B-D3), in the same unit.
+          if (recorded.isCounted && link.broadcastId !== null) {
+            await this.broadcastTaps?.recordLinkTap({
+              organizationId: link.organizationId,
+              broadcastId: link.broadcastId,
+              contactId: link.contactId,
+            });
+          }
+          return recorded;
+        },
       });
       return { client, isCounted };
     } catch (error) {

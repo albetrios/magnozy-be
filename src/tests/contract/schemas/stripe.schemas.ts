@@ -214,3 +214,37 @@ export const StripeSubscriptionConfirmationSecretContractSchema = z
       .nullable(),
   })
   .loose();
+
+/**
+ * Zod contract for the invoice fields the payment retry reads (feat-launch-ui-api-gaps § 5): its id
+ * (`in_…`), `status` and the hosted page shown for `requires_action`. `.loose()` so a new upstream
+ * field never fails the parse.
+ */
+export const StripeRetryInvoiceContractSchema = z
+  .object({
+    id: z.string().min(1),
+    object: z.literal('invoice'),
+    status: z.enum(['draft', 'open', 'paid', 'uncollectible', 'void']).nullable(),
+    hosted_invoice_url: z.string().url().nullable().optional(),
+  })
+  .loose();
+
+/**
+ * Zod contract for `GET /v1/subscriptions/{id}` expanded with `latest_invoice` and `customer` — the
+ * payment retry's read: the invoice to pay and every default payment method Stripe would charge.
+ */
+export const StripeSubscriptionLatestInvoiceContractSchema = z
+  .object({
+    id: z.string().min(1),
+    object: z.literal('subscription'),
+    default_payment_method: z.string().nullable(),
+    customer: z
+      .object({
+        id: z.string().min(1),
+        object: z.literal('customer'),
+        invoice_settings: z.object({ default_payment_method: z.string().nullable() }).loose(),
+      })
+      .loose(),
+    latest_invoice: StripeRetryInvoiceContractSchema.nullable(),
+  })
+  .loose();

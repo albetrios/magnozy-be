@@ -136,4 +136,24 @@ describe('AuthSerializer', () => {
       providers: ['google'],
     });
   });
+  it('mfaChallenge answers the methods and the ISO expiry, never the ticket (4-D3, A-15)', () => {
+    const methods = ['totp', 'recovery_code'] as const;
+    const challenge = { methods: [...methods], expires_at: new Date('2026-12-13T10:05:00.000Z') };
+    const serialized = AuthSerializer.mfaChallenge(challenge);
+    expect(serialized).toStrictEqual({
+      methods: ['totp', 'recovery_code'],
+      expires_at: '2026-12-13T10:05:00.000Z',
+    });
+    // A copy: shaping the response never aliases the service's array.
+    expect(serialized.methods).not.toBe(challenge.methods);
+    // Defense-in-depth: a stray ticket on the input never reaches the body.
+    const stray = AuthSerializer.mfaChallenge({
+      ...challenge,
+      ...({ mfa_session_token: 'should-not-leak' } as Record<string, unknown>),
+    });
+    expect(stray).not.toHaveProperty('mfa_session_token');
+    expect(
+      AuthSerializer.mfaChallenge({ methods: [], expires_at: challenge.expires_at }).methods,
+    ).toEqual([]);
+  });
 });

@@ -5,7 +5,9 @@ import { entitlementServiceOf } from '@/domains/app/__tests__/factories/entitlem
 import {
   AUTOMATION_DUPLICATE_NAME_SUFFIX,
   AUTOMATION_NAME_MAX_LENGTH,
+  AUTOMATION_TRIGGER_TYPES,
 } from '@/domains/app/sub-domains/automation/automation.constants.js';
+import { serializeAutomationListRow } from '@/domains/app/sub-domains/automation/automation.serializer.js';
 import type { AutomationChannelAccount } from '@/domains/app/sub-domains/channel-account/channel-account.types.js';
 import type { AutomationCountService } from '@/domains/app/sub-domains/automation/automation-count.service.js';
 import type { AutomationReplyStateService } from '@/domains/app/sub-domains/automation/automation-reply-state.service.js';
@@ -59,18 +61,28 @@ vi.mock('@/core/events/event-bus.js', async (importOriginal) => {
 });
 
 // The automation object's shape has its own test (`automation.serializer.unit.test.ts`).
-vi.mock('@/domains/app/sub-domains/automation/automation.serializer.js', () => ({
-  serializeAutomation: vi.fn(({ automation }: { automation: AutomationWithAccountRow }) => ({
-    id: automation.public_id,
-    name: automation.name,
-    status: automation.status,
-    ref_code: automation.ref_code,
-    target_starts_at: automation.target_starts_at,
-  })),
-  serializeAutomationListRow: vi.fn(({ automation }: { automation: AutomationWithAccountRow }) => ({
-    id: automation.public_id,
-  })),
-}));
+vi.mock('@/domains/app/sub-domains/automation/automation.serializer.js', async (importOriginal) => {
+  const actual =
+    await importOriginal<
+      typeof import('@/domains/app/sub-domains/automation/automation.serializer.js')
+    >();
+  return {
+    serializeAutomation: vi.fn(({ automation }: { automation: AutomationWithAccountRow }) => ({
+      id: automation.public_id,
+      name: automation.name,
+      status: automation.status,
+      ref_code: automation.ref_code,
+      target_starts_at: automation.target_starts_at,
+    })),
+    serializeAutomationListRow: vi.fn(
+      ({ automation }: { automation: AutomationWithAccountRow }) => ({
+        id: automation.public_id,
+      }),
+    ),
+    // feat-launch-ui-api-gaps 12-D5: the suggestions' real shaping (pure).
+    serializeAutomationSuggestions: actual.serializeAutomationSuggestions,
+  };
+});
 
 /**
  * The automation service's own decisions (routes-final § 4.A — routes 27, 29, 31, 33–34; AU3,
@@ -197,9 +209,17 @@ function setup({
     findOtherWithRefCode: vi.fn(async () => null),
     listOtherLiveSharingKeywords: vi.fn(async () => []),
     listOtherLiveStarterQuestions: vi.fn(async () => otherLiveStarterQuestions),
+    listLiveTriggerTypes: vi.fn(async () => ({
+      channelAccountId: 5 as number | null,
+      triggerTypes: ['comment', 'story_reply'] as string[],
+    })),
   };
   const countService = {
     readCounts: vi.fn(async () => new Map()),
+    readListCounts: vi.fn(async () => ({
+      counts: new Map(),
+      totals: new Map<number, { followersGained: number; messagesSent: number }>(),
+    })),
     readAccountRunsStarted: vi.fn(async () => 42),
   };
   const organizationService = {
@@ -298,6 +318,68 @@ describe('AutomationService.listAutomations (route 27)', () => {
     await expect(service.listAutomations({ scope, query: listQuery() })).rejects.toMatchObject({
       reason: 'team_organization_required',
     });
+  });
+});
+
+describe('AutomationService.listAutomations — the two list counts (feat-launch-ui-api-gaps 12-D4, A-9)', () => {
+  it("hands each row its followers and messages totals from the page's one count read", async () => {
+    const { service, countService } = setup();
+    countService.readListCounts.mockResolvedValueOnce({
+      counts: new Map(),
+      totals: new Map([[11, { followersGained: 2, messagesSent: 9 }]]),
+    });
+
+    await service.listAutomations({ scope, query: listQuery() });
+
+    expect(countService.readListCounts).toHaveBeenCalledWith(
+      expect.objectContaining({ organizationId: ORGANIZATION_ID, automationIds: [11] }),
+    );
+    expect(countService.readCounts).not.toHaveBeenCalled();
+    expect(vi.mocked(serializeAutomationListRow)).toHaveBeenLastCalledWith(
+      expect.objectContaining({ totals: { followersGained: 2, messagesSent: 9 } }),
+    );
+  });
+});
+
+describe('AutomationService.listSuggestions (feat-launch-ui-api-gaps 12-D5, A-17)', () => {
+  it('answers every trigger type with no live automation on the account, in the list order', async () => {
+    const { service, automationRepository } = setup();
+
+    const suggestions = await service.listSuggestions({
+      scope,
+      channelAccountPublicId: ACCOUNT_PUBLIC_ID,
+    });
+
+    expect(automationRepository.listLiveTriggerTypes).toHaveBeenCalledWith({
+      organizationId: ORGANIZATION_ID,
+      channelAccountPublicId: ACCOUNT_PUBLIC_ID,
+    });
+    expect(suggestions.map((suggestion) => suggestion.trigger_type)).toEqual(
+      AUTOMATION_TRIGGER_TYPES.filter((type) => type !== 'comment' && type !== 'story_reply'),
+    );
+    expect(suggestions.every((suggestion) => suggestion.reason === 'unused')).toBe(true);
+  });
+
+  it("answers 404 channel_account_not_found for an account that isn't the organization's (12-Q6)", async () => {
+    const { service, automationRepository } = setup();
+    automationRepository.listLiveTriggerTypes.mockResolvedValueOnce({
+      channelAccountId: null,
+      triggerTypes: [],
+    });
+
+    const failure = service.listSuggestions({ scope, channelAccountPublicId: ACCOUNT_PUBLIC_ID });
+
+    await expect(failure).rejects.toBeInstanceOf(NotFoundError);
+    await expect(failure).rejects.toMatchObject({ reason: 'channel_account_not_found' });
+  });
+
+  it('answers 404 team_organization_required to a personal organization, before any read', async () => {
+    const { service, automationRepository } = setup({ organizationType: 'PERSONAL' });
+
+    await expect(
+      service.listSuggestions({ scope, channelAccountPublicId: ACCOUNT_PUBLIC_ID }),
+    ).rejects.toMatchObject({ reason: 'team_organization_required' });
+    expect(automationRepository.listLiveTriggerTypes).not.toHaveBeenCalled();
   });
 });
 
@@ -510,6 +592,20 @@ describe('AutomationService.duplicateAutomation (route 34)', () => {
     expect(inserted.fields.name.endsWith(AUTOMATION_DUPLICATE_NAME_SUFFIX)).toBe(true);
     expect(inserted.fields.keywords).toEqual(['guide']);
     expect(inserted.fields.ref_code).toBeNull();
+  });
+
+  it('never splits an emoji when it cuts the name — the shared copy name (11.A-C2)', async () => {
+    const name = `${'n'.repeat(AUTOMATION_NAME_MAX_LENGTH - AUTOMATION_DUPLICATE_NAME_SUFFIX.length - 1)}😀`;
+    const { service, automationRepository } = setup({ stored: automationRow({ name }) });
+
+    await service.duplicateAutomation(duplicate);
+
+    const inserted = automationRepository.insert.mock.calls[0]?.[0] as unknown as {
+      fields: { name: string };
+    };
+    expect(inserted.fields.name).toBe(
+      `${'n'.repeat(AUTOMATION_NAME_MAX_LENGTH - AUTOMATION_DUPLICATE_NAME_SUFFIX.length - 1)}${AUTOMATION_DUPLICATE_NAME_SUFFIX}`,
+    );
   });
 
   it('drops the next-post window and linked media of a "next post" automation', async () => {

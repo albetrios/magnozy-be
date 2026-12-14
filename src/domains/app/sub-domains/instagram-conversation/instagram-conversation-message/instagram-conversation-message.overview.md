@@ -42,7 +42,8 @@ the message object, and ROUTE row R8 the failed team reply's retry
 - `instagram-conversation-message.controller.ts` / `.routes.ts` / `.dto.ts` / `.validator.ts` / `.serializer.ts` /
   `.types.ts` — routes 163–166 and the retry; the serializer types `tap` from the stored payload with the
   dispatcher's own parser (`readInstagramTapPayload`)
-- `__tests__/unit/` — the table's database suite, the validator and the serializer
+- `__tests__/unit/` — the table's database suite, the validator, the serializer, the service (with the hand-over
+  switch and `teamReplyChange`) and the intake writes' database suite
 - `__tests__/integration/` — routes 163–166 over HTTP with Meta mocked
 
 ## Key invariants
@@ -77,3 +78,10 @@ the message object, and ROUTE row R8 the failed team reply's retry
   `account_not_shared` stops, Meta's usage (`429 meta_usage_wait`); a `190` breaks the connection.
 - **An echo of ours is never stored twice**: matched by Meta's id, or by a team reply still `sending` in the last two
   minutes; any other echo is the Instagram app's message (its takeover is ROUTE row R11's).
+- **Hand-over** (feat-launch-ui-api-gaps D9, 7-D2–7-D4): the account's `is_hand_over_enabled` (no settings row →
+  on). On, a team reply takes a free conversation for the replier and stops the contact's open automation runs
+  (`hand_over`) through the hand-over port (`InstagramConversationHandOverPort`, late-bound by the app container to
+  the run service) in the reply's own unit, before the conversation lock — contact → automations → runs →
+  conversation, the intake's and the result save's order. Off, a team reply records the message, the times and
+  `waiting_on_contact` but takes nothing and stops nothing, and an Instagram-app echo takes nothing either; it never
+  stops a run (7-Q4). The explicit take and assignment are unchanged (7-Q5).

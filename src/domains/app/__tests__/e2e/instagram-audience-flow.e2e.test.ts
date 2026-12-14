@@ -30,6 +30,7 @@ import {
   CONTACTS_PATH,
   type ContactFixtureRow,
   contactPath,
+  endContactBulkDeletionGrace,
   insertContact,
   readContactRow,
 } from '@/domains/app/sub-domains/contact/__tests__/factories/contact.factory.js';
@@ -546,7 +547,16 @@ describe('Flow — one account’s audience end to end (feat-audience R12)', () 
       path: '/app/contacts/bulk-deletions',
       payload: { channel_account_id: channelAccountId, filter: { conditions: conditionsText } },
     });
-    expect(deletion).toEqual({ action: 'delete', matched_count: LISTED.length, is_queued: true });
+    expect(deletion).toEqual({
+      action: 'delete',
+      matched_count: LISTED.length,
+      is_queued: true,
+      id: expect.stringMatching(/^cbac_[a-z0-9]{21}$/),
+      restore_until: expect.any(String),
+    });
+    // Nobody is erased inside the 10-second undo window (feat-launch-ui-api-gaps 10-D2): the
+    // flow lets it pass, then works the delayed first piece.
+    await endContactBulkDeletionGrace(team.organization.id);
     expect(await workDatabaseTasks({ app, queue: databaseTasks() })).toContain(
       'contact-bulk-action',
     );
@@ -578,7 +588,11 @@ describe('Flow — one account’s audience end to end (feat-audience R12)', () 
       { contact_id: avery.id, status: 'skipped', reason: 'contact_deleted' },
       { contact_id: blake.id, status: 'skipped', reason: 'in_automation' },
     ]);
-    expect(await readTagCounts()).toEqual([{ tag: 'vip', contact_count: NOT_LISTED.length }]);
+    // Every tag stays listed, an empty one last with 0 (feat-launch-ui-api-gaps 9-D4).
+    expect(await readTagCounts()).toEqual([
+      { tag: 'vip', contact_count: NOT_LISTED.length },
+      { tag: 'campaign', contact_count: 0 },
+    ]);
     expect(
       await readStagedAuditRows({
         organizationPublicId: team.organization.public_id,
@@ -590,6 +604,7 @@ describe('Flow — one account’s audience end to end (feat-audience R12)', () 
         resource_type: 'contact',
         metadata: {
           channel_account_public_id: channelAccountId,
+          contact_bulk_deletion_public_id: (deletion as { id: string }).id,
           matched_count: LISTED.length,
           selection: 'filter',
         },

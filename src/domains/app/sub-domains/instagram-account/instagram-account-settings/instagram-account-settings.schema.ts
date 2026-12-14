@@ -70,6 +70,17 @@ export const instagram_account_settings = appSchema
       is_mark_seen_on_open_enabled: boolean('is_mark_seen_on_open_enabled')
         .notNull()
         .default(false),
+      /**
+       * A team reply in the Inbox takes the conversation and stops her open automation runs
+       * (`hand_over`) — off, the reply takes nothing and the automation goes on (feat-launch-ui-api-gaps
+       * 7-D1–7-D4, D9). An Instagram-app reply's take follows it too.
+       */
+      is_hand_over_enabled: boolean('is_hand_over_enabled').notNull().default(true),
+      /**
+       * The slow lane holds private replies between 22:00 and 08:00 in the organization's time zone
+       * (`INSTAGRAM_QUIET_HOURS_START_HOUR` / `_END_HOUR`, feat-launch-ui-api-gaps 7-D6–7-D8, D10).
+       */
+      is_quiet_hours_enabled: boolean('is_quiet_hours_enabled').notNull().default(false),
       /** The extra delay before each answer, low end in seconds (D67, PRO — P83). */
       extra_delay_seconds_min: smallint('extra_delay_seconds_min'),
       /** The extra delay's high end, in seconds (D67). */

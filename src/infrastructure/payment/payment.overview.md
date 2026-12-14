@@ -19,6 +19,16 @@ business logic; this module owns the network primitive.
 - **Errors keep their status meaning** (`stripe-error.util.ts`, `toClientFacingStripeError`): a declined
   card → 422 `payment_declined`, a missing Stripe resource → 409, a Stripe rate limit, API or connection
   error → 503 `paymentProviderUnavailable`; an open `stripe` circuit → 503 with `Retry-After`.
+- **A payment refusal can be an answer, not an error** (`classifyStripePaymentRefusal`, feat-launch-ui-api-gaps
+  § 5): the payment retry reads a Stripe error as `authentication_required` (code
+  `invoice_payment_intent_requires_action` or `authentication_required`, or a PaymentIntent in
+  `requires_action`) or `card_declined` (a `StripeCardError`, with its `decline_code` and `code`) and
+  answers it as a `200` outcome; anything else still maps through `toClientFacingStripeError`. The
+  authentication code is Stripe's documented one, not yet seen against a live 3-D Secure test card (5-A4).
+- **Invoice retry** (`retrieveStripeSubscriptionLatestInvoice` + `payStripeInvoice`): the subscription read
+  expands `latest_invoice` and `customer` so the invoice, its hosted page and every default payment method
+  Stripe would charge come back in one call; the pay passes no `payment_method` (Stripe charges the
+  default) and forwards the caller's key.
 - **Network I/O outside RLS contexts**: callers must not invoke Stripe inside `withAppDatabaseContext`.
   Enforced by `pnpm test:global` (`rls-context-network-isolation.global.test.ts`) and called out as an
   invariant in

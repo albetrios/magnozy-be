@@ -103,7 +103,7 @@ export const authRoutesPlugin: FastifyPluginAsync = async (app) => {
     schema: {
       summary: 'Log in with an email verification code',
       description:
-        'Validates the 6-digit email verification code and returns an access token + session on success. If MFA is enabled, returns a challenge requiring a second factor. Refusals carry a reason: 401 code_wrong (+ tries_left; also an unknown email or a used code), 401 code_expired (the newest code is over 15 minutes old), 401 code_used_up (5 wrong tries on this code), 429 code_day_limit (+ retry_after_seconds; 20 wrong tries for this email in 24 hours).',
+        'Validates the 6-digit email verification code and returns an access token + session on success. If MFA is enabled, returns a challenge requiring a second factor ({ mfa_required, mfa_session_token }); the challenge also sets the httpOnly mfa_challenge cookie (the same ticket; path /api/v1/auth/mfa, 5 minutes) so a reloaded page can read it with GET /auth/mfa/challenge and finish it with POST /auth/mfa/login. Refusals carry a reason: 401 code_wrong (+ tries_left; also an unknown email or a used code), 401 code_expired (the newest code is over 15 minutes old), 401 code_used_up (5 wrong tries on this code), 429 code_day_limit (+ retry_after_seconds; 20 wrong tries for this email in 24 hours).',
       tags: ['Email Login'],
       body: EmailLoginDto,
     },
@@ -198,13 +198,29 @@ export const authRoutesPlugin: FastifyPluginAsync = async (app) => {
     schema: {
       summary: 'OAuth callback',
       description:
-        "Handles the OAuth provider callback after user authorization (google or apple; for Apple the app calls it after POST /auth/oauth/apple/callback sent the browser to its page). Uses the state once and checks the nonce cookie, swaps the code for tokens, matches the person by the provider account (Apple's later sign-ins may carry no email), then by email, and signs in — creating the person or linking the provider to a verified account. In link mode (the flow began with intent=link) it links that Google or Apple account to the signed-in person, even with another email, and answers the linked way instead of a session; an account already linked to someone else is a 409 provider_account_in_use. Refusals carry a reason: 401 oauth_expired (state missing, spent, expired or not this browser's), 401 oauth_failed (the provider refused the code or its answer did not verify), 403 oauth_link_needs_verified_email, 403 login_method_turned_off, 401 account_not_active.",
+        "Handles the OAuth provider callback after user authorization (google or apple; for Apple the app calls it after POST /auth/oauth/apple/callback sent the browser to its page). Uses the state once and checks the nonce cookie, swaps the code for tokens, matches the person by the provider account (Apple's later sign-ins may carry no email), then by email, and signs in — creating the person or linking the provider to a verified account. When 2FA is due it answers { mfa_required, mfa_session_token } and sets the httpOnly mfa_challenge cookie (the same ticket; path /api/v1/auth/mfa, 5 minutes). In link mode (the flow began with intent=link) it links that Google or Apple account to the signed-in person, even with another email, and answers the linked way instead of a session; an account already linked to someone else is a 409 provider_account_in_use. Refusals carry a reason: 401 oauth_expired (state missing, spent, expired or not this browser's), 401 oauth_failed (the provider refused the code or its answer did not verify), 403 oauth_link_needs_verified_email, 403 login_method_turned_off, 401 account_not_active.",
       tags: ['OAuth'],
       params: oauthProviderParamsDto,
       querystring: OauthCallbackQueryDto,
     },
     handler: controller.oauthCallback,
   });
+  // feat-launch-ui-api-gaps § 4 (4-D3): the pending 2FA step after a reload, read through the
+  // httpOnly mfa_challenge cookie the first factor set — catalogued TOKEN: mfa-challenge-cookie (no
+  // bearer; the cookie is the credential). Never spends the ticket; a GET, so no plan gate.
+  zodApplication.get(
+    '/mfa/challenge',
+    {
+      ...STRICT_PUBLIC_RATE_LIMIT,
+      schema: {
+        summary: 'Read the pending two-factor step',
+        description:
+          'Reads the pending 2FA step of a sign-in through the httpOnly mfa_challenge cookie the first factor set (email code, OAuth or passkey, when 2FA is due; path /api/v1/auth/mfa, 5 minutes), without spending its ticket. Answers { methods, expires_at }: methods are totp (a live authenticator app) and recovery_code (an unused recovery code), in that order — exactly what POST /auth/mfa/login takes; no passkey, and [] only for a person whose organization requires 2FA and who has none. expires_at is when the ticket ends; reading never extends it. No cookie, or its ticket unknown, spent (a 2FA sign-in already tried it, right or wrong) or expired, answers 404 mfa_challenge_not_found and clears the cookie — restart the sign-in. No bearer token.',
+        tags: ['MFA'],
+      },
+    },
+    controller.readMfaChallenge,
+  );
   zodApplication.post(
     '/mfa/login',
     {
@@ -220,7 +236,7 @@ export const authRoutesPlugin: FastifyPluginAsync = async (app) => {
       schema: {
         summary: 'Complete MFA during login',
         description:
-          "Completes the login flow for an MFA-enabled account. Requires the short-lived mfa_session_token issued by the first factor (email code, OAuth or passkey), plus a valid TOTP or recovery code. Returns access and refresh tokens and sets the session cookie on success. With trust_device true a right code also sets the httpOnly trusted_device cookie for 30 days: the next sign-in on this browser skips the code — never when one of the person's organizations requires 2FA, never for a super_admin, and never for a step-up (at most 10 trusted devices per person; an 11th ends the oldest). A wrong code answers 401 mfa_code_wrong with tries_left; over 10 wrong codes in 15 minutes answers 429 mfa_locked with retry_after_seconds; an unknown or expired mfa_session_token answers 401 mfa_session_invalid.",
+          "Completes the login flow for an MFA-enabled account. Requires the short-lived mfa_session_token issued by the first factor (email code, OAuth or passkey) — in the body or, when the body omits it, through the httpOnly mfa_challenge cookie the first factor set (the body wins when both are sent) — plus a valid TOTP or recovery code. Returns access and refresh tokens and sets the session cookie on success; the mfa_challenge cookie is cleared once its ticket is spent (on success, and on every refusal after the ticket was read). With trust_device true a right code also sets the httpOnly trusted_device cookie for 30 days: the next sign-in on this browser skips the code — never when one of the person's organizations requires 2FA, never for a super_admin, and never for a step-up (at most 10 trusted devices per person; an 11th ends the oldest). A wrong code answers 401 mfa_code_wrong with tries_left; over 10 wrong codes in 15 minutes answers 429 mfa_locked with retry_after_seconds; an unknown, spent or expired mfa_session_token — or none in the body and no live mfa_challenge cookie — answers 401 mfa_session_invalid.",
         tags: ['MFA'],
         body: MfaLoginVerifyDto,
       },
@@ -250,7 +266,7 @@ export const authRoutesPlugin: FastifyPluginAsync = async (app) => {
     schema: {
       summary: 'Complete passkey authentication',
       description:
-        'Verifies the assertion response from a WebAuthn authentication ceremony and, on success, returns access and refresh tokens and sets the session cookie. Public endpoint used during login.',
+        'Verifies the assertion response from a WebAuthn authentication ceremony and, on success, returns access and refresh tokens and sets the session cookie. When 2FA is due it answers { mfa_required, mfa_session_token } and sets the httpOnly mfa_challenge cookie (the same ticket; path /api/v1/auth/mfa, 5 minutes). Public endpoint used during login.',
       tags: ['WebAuthn'],
       body: webauthnAuthenticateVerifyDto,
     },
@@ -789,5 +805,25 @@ export const authRoutesPlugin: FastifyPluginAsync = async (app) => {
       },
     },
     controller.revokeTrustedDevice,
+  );
+  zodApplication.delete(
+    '/me/trusted-devices',
+    {
+      onRequest: [app.authenticate],
+      // Destructive: the same strong step-up, rate limit and plan gate as revoking one
+      // (feat-launch-ui-api-gaps 3-D2, D24).
+      preHandler: [requireStrongRecentStepUpPreHandler],
+      config: {
+        ...STRICT_AUTHED_RATE_LIMIT.config,
+        planGate: { open: PLAN_GATE_OPEN_REASON.IDENTITY },
+      },
+      schema: {
+        summary: 'Revoke all my trusted devices',
+        description:
+          "Ends every live trusted device of the authenticated user, this browser's included: the next sign-in on any browser asks for the 2FA code again. Sessions stay signed in — end them with DELETE /auth/me/sessions. Clears this browser's trusted_device cookie when the request sent one. Requires a strong recent step-up on this session: the 2FA code (POST /auth/me/mfa/verify), a settled passkey (POST /auth/me/webauthn/step-up/verify), or the email code (POST /auth/step-up) for a person without settled 2FA; without it, 403 and nothing is revoked. Answers 204 also when nothing was live, so a repeat is safe; GET /auth/me/trusted-devices then answers an empty list. No security email is sent.",
+        tags: ['Trusted Device'],
+      },
+    },
+    controller.revokeAllTrustedDevices,
   );
 };

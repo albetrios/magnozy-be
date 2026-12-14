@@ -261,3 +261,36 @@ export interface InstagramInboundFilePort {
   /** After the commit, outside any unit: the objects deleted. */
   deleteInboundMessageObjects(fileKeys: readonly string[]): Promise<void>;
 }
+
+/**
+ * The hand-over's stop a team reply calls when the account's `is_hand_over_enabled` is on
+ * (feat-launch-ui-api-gaps D9, 7-D2, 7-C3): the contact's open automation runs cancelled `hand_over`
+ * in the reply's own unit, before it locks the conversation (contact → automations → runs →
+ * conversation). The app container late-binds it to the run service
+ * (`cancelContactRunsForHandOver`); absent → nothing stops.
+ */
+export type InstagramConversationHandOverPort = (input: {
+  /** The team reply's unit — the stop commits or rolls back with it. */
+  databaseHandle: WorkerDatabaseHandle;
+  /** `tenancy.organizations.id`. */
+  organizationId: number;
+  /** `app.contacts.id` — the conversation's contact. */
+  contactId: number;
+}) => Promise<unknown>;
+
+/**
+ * The automation's sent-DM count the sender's result save calls (feat-launch-ui-api-gaps D11, 12-D3,
+ * 12-C3): an automation's DM written once per Meta id adds one to the automation's `messages_sent`
+ * in the save's own unit, after the day counts. Never a broadcast's DM (12-Q3). The app container
+ * late-binds it to the automation count service (`countMessageSent`); absent → nothing is counted.
+ */
+export type InstagramConversationAutomationMessageCountPort = (input: {
+  /** The result save's unit — the count commits or rolls back with the message. */
+  databaseHandle: WorkerDatabaseHandle;
+  /** `tenancy.organizations.id`. */
+  organizationId: number;
+  /** `app.automations.id` — the automation that sent it. */
+  automationId: number;
+  /** `app.automation_runs.id` — its count slot is `id mod 16`. */
+  automationRunId: number;
+}) => Promise<unknown>;

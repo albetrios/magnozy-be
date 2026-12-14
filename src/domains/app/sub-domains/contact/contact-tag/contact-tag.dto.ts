@@ -3,6 +3,7 @@ import { expectedUpdatedAtSchema } from '@/shared/utils/validation/record-fields
 import { trimmedStringMinMax } from '@/shared/utils/validation/validation.util.js';
 import { normalizeContactTag } from '@/domains/app/sub-domains/contact/contact.validator.js';
 import { CONTACT_TAG_MAX_LENGTH } from '@/domains/app/sub-domains/contact/contact.constants.js';
+import { channelAccountIdSchema } from '@/domains/app/sub-domains/contact/contact.dto.js';
 import {
   CONTACT_TAG_COLORS,
   CONTACT_TAG_MERGE_SOURCES_MAX_COUNT,
@@ -25,6 +26,22 @@ const contactTagNameSchema = z
   .meta({
     description: `1–${CONTACT_TAG_MAX_LENGTH} characters after a comma becomes a space and the ends are trimmed; case is kept.`,
   });
+
+/**
+ * Body of `POST /app/contact-tags` (feat-launch-ui-api-gaps routes-final § 9, 9-D1): the channel
+ * account (`cha_…`), the name (A1's rule, 1–50 characters, case kept) and one of the ten colours.
+ * Strict.
+ */
+export const createContactTagBodyDto = z
+  .object({
+    channel_account_id: channelAccountIdSchema,
+    name: contactTagNameSchema,
+    color: z.enum(CONTACT_TAG_COLORS),
+  })
+  .strict();
+
+/** The parsed body of {@link createContactTagBodyDto}. */
+export type CreateContactTagBodyInput = z.infer<typeof createContactTagBodyDto>;
 
 /** Path of the routes on one tag (routes 3 and 5). */
 export const contactTagIdParamsDto = z

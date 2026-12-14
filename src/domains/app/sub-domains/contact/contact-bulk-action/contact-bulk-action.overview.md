@@ -13,22 +13,30 @@ D16, D21, D23, WC-12). Both routes are registered in the parent's `contact.route
 `RESUME_SWEEPS_ENABLED` the row is the outbox: route 21 writes it in its commit, each piece commits
 its contacts and the row's cursor together, and a repair duty re-adds a stalled action from the
 cursor. A bulk delete always writes its row, whatever the flag: the row holds its snapshot — the ids
-it erases (feat-audience AU-D34). No routes and no public id: the row is never returned (the route's
-answer is unchanged, D29); its random `token` is the handle its jobs carry.
+it erases (feat-audience AU-D34). No routes of its own; its random `token` is the handle its jobs
+carry. Its public id (`cbac_…`, feat-launch-ui-api-gaps routes-final § 10, 10-D1) is a bulk delete's
+start answer `id` and the `{contact_bulk_deletion_id}` of
+`POST /app/contacts/bulk-deletions/{contact_bulk_deletion_id}/restore` — the parent's routes, which
+undo a bulk delete inside its 10-second grace window (10-D2, 10-D4): the row ends `cancelled`.
 
 ## Layout
 
 - `contact-bulk-action.schema.ts` — `app.contact_bulk_actions`: the account key (`CASCADE`), the
-  unique token, a delete's snapshot `selected_contact_ids` (`bigint[]`, the matched contacts' internal
+  unique token, the unique public id (`cbac_…` with a database default for the previous release's
+  inserts — migration `20261213101000_app_contact_bulk_actions_public_id_cancelled.sql`, which also
+  adds the `cancelled` status), a delete's snapshot `selected_contact_ids` (`bigint[]`, the matched contacts' internal
   ids ascending — migration `20261209170000_app_contact_bulk_actions_selected_contact_ids.sql`), the
   checks (action one of `CONTACT_BULK_ACTION_KINDS` — route 21's four, `rename_tag` and `delete`; tag only for the
   tag actions — none for the pause actions and `delete`; a snapshot only on a `delete`, of at most
   `CONTACT_BULK_ACTION_MATCH_MAX_COUNT` (100,000) ids; status, `finished_at` exactly when not running
   — migration `20261211150030_contact_bulk_actions_delete_and_rename_tag.sql` keeps `delete` and `rename_tag` together), the running /
   finished / account indexes and RLS
-- `contact-bulk-action.repository.ts` — `insert` (the route's commit, any kind; a delete's snapshot
-  taken in the same `INSERT` from the contact repository's `ARRAY(SELECT …)`), `lockByToken` (`FOR
-  UPDATE`, the piece's first statement — whether a snapshot is held, never the array),
+- `contact-bulk-action.repository.ts` — `insert` (the route's commit, any kind, with the caller's
+  public id; a delete's snapshot taken in the same `INSERT` from the contact repository's
+  `ARRAY(SELECT …)`; answers `started_at`), `lockByToken` (`FOR UPDATE`, the piece's first statement
+  — whether a snapshot is held, never the array, and a delete's grace milliseconds left on the
+  database clock), `lockDeletionByPublicId` (`FOR UPDATE`, the restore's read — the same row lock),
+  `cancelDeletion` (`cancelled` with `finished_at`, guarded on running, no cursor, nothing done),
   `pickSelectedContacts` (a delete piece's next snapshot ids after the cursor's id, with their public
   ids — it unnests the whole snapshot per piece, O(N²/100) over a full chain, bounded by the cap; by
   array position or a child table if the cap grows), `commitPiece` (the last piece's `done` clears
@@ -76,6 +84,16 @@ answer is unchanged, D29); its random `token` is the handle its jobs carry.
 - The snapshot lives only while the row runs: the statement that ends it `done` (the last piece) or
   `failed` sets `selected_contact_ids` to `NULL`. A stray piece of a finished row stops on the status
   check before it would read the snapshot.
+- A delete erases nobody inside its grace window (feat-launch-ui-api-gaps 10-D2, D12):
+  `CONTACT_BULK_DELETE_GRACE_SECONDS` (10) after `started_at`, its `restore_until`, computed and
+  never stored. Its first piece is queued that long delayed; a piece that still runs before it (the
+  database clock) commits nothing and goes back to the queue for the rest (the ticket's
+  `returnTicket` — the same job, no try used). The restore locks the row by its public id — the lock
+  a piece takes, so the two take turns — and cancels it only while `running`, inside the window, with
+  no cursor and nothing done; otherwise `409 contact_bulk_deletion_started`, even when the window is
+  over before the first piece ran (10-Q2). A `cancelled` row keeps its snapshot (a repeated restore
+  answers the same `matched_count`) until the clean-up deletes it; its queued piece stops on the
+  status check.
 - A delete that never started — no cursor, nothing done — and began more than
   `CONTACT_BULK_DELETE_START_DEADLINE_SECONDS` (15 minutes) ago is failed by the resume duty, never
   re-queued: its owner either got the error (flag off — and the route's own `failed` write failed
@@ -95,14 +113,19 @@ stateDiagram-v2
   running --> failed: resume duty, a delete not started within 15 minutes (AU-D34)
   running --> failed: a piece, the stored filter no longer reads (feat-audience CBC3) or a delete has no snapshot (AU-D34)
   running --> failed: the bulk-deletions route, its first piece not queued with the flag off (AU-D34)
+  running --> cancelled: the restore, inside the 10-second grace window, before any piece (10-D4)
   done --> [*]: clean-up 90 days after finished_at (WC-23, R16)
   failed --> [*]: clean-up 90 days after finished_at (WC-23, R16)
+  cancelled --> [*]: clean-up 90 days after finished_at (10-D5)
 ```
 
 ## Events
 
 None. Audit: route 21's `app.contact.bulk_action`, the bulk erase's one `app.contact.bulk_delete`
-(WARNING — the account, `matched_count`, `selection`; CB8), both the parent controller's. Log lines:
+(WARNING — the account, the bulk delete's public id, `matched_count`, `selection`; CB8), and the
+restore's `app.contact.bulk_delete_restore` (INFO — the public id and `matched_count`, once per
+cancel), all the parent controller's. Log lines: `app.contact.bulk_action.grace_wait` (a delete piece
+ran before its `restore_until` and went back to the queue),
 `app.contact.bulk_action.enqueue_failed` (the route's first add refused with `RESUME_SWEEPS_ENABLED`
 — the row waits for the resume duty; with the flag off a delete's row ends `failed` and the route
 answers the error, and the line is written only when that `failed` write fails too — with both error
@@ -127,6 +150,8 @@ names, the row left `running`), `app.contact.bulk_action.resume_failed`,
 ## Policy constants
 
 - `CONTACT_BULK_ACTION_RESUME_AFTER_SECONDS` (120) — how old a running action's last piece may be.
+- `CONTACT_BULK_DELETE_GRACE_SECONDS` (10, `contact.constants.ts`) — how long after its start a
+  delete erases nobody and can be restored (feat-launch-ui-api-gaps 10-D2, D12).
 - `CONTACT_BULK_DELETE_START_DEADLINE_SECONDS` (900, `contact.constants.ts`) — how long a delete may
   wait for its first piece before the resume duty fails it instead of starting it.
 - `CONTACT_BULK_DELETE_PIECE_SIZE` (100, `contact.constants.ts`) — a delete's piece;

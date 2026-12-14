@@ -10,6 +10,7 @@ import {
   pgPolicy,
   timestamp,
   unique,
+  uniqueIndex,
   varchar,
 } from 'drizzle-orm/pg-core';
 import { appSchema, maintenanceBypassArm } from '@/infrastructure/database/pg-schemas.js';
@@ -31,7 +32,9 @@ import {
 /**
  * `app.contact_bulk_actions` — one bulk contact change of route 21, or one bulk delete of
  * `POST /app/contacts/bulk-deletions` (feat-audience CB3, CB7), the row its pieces resume from
- * (fix-dm-engine-hardening R11, routes-final § 4 CT1–CT2, D16, D21, D23).
+ * (fix-dm-engine-hardening R11, routes-final § 4 CT1–CT2, D16, D21, D23). A bulk delete is addressed
+ * by its public id and can be restored inside its grace window (feat-launch-ui-api-gaps
+ * routes-final § 10, 10-D1–10-D5).
  *
  * @remarks
  * - **Writers:** with `RESUME_SWEEPS_ENABLED`, route 21 inserts it in its commit (`running`); the
@@ -42,10 +45,16 @@ import {
  *   piece is older than 2 minutes, and marks the row `failed` when its organization is suspended
  *   or being erased (K12), or when it is a delete that never started (no cursor, nothing done)
  *   within `CONTACT_BULK_DELETE_START_DEADLINE_SECONDS` (15 minutes). Ending a row `done` or
- *   `failed` clears its snapshot (`selected_contact_ids` `NULL`) in the same statement.
- * - **Keys:** `token` (the random handle its jobs carry — no bigserial in a job) is unique; the
- *   account is `(organization_id, channel_account_id)` `CASCADE`, as is the organization. No
- *   public id: never returned (D29 kept the route's answer).
+ *   `failed` clears its snapshot (`selected_contact_ids` `NULL`) in the same statement. The restore
+ *   route ends a delete `cancelled` with its `finished_at` while it is `running`, inside its grace
+ *   window (`started_at` + `CONTACT_BULK_DELETE_GRACE_SECONDS`) and before any piece committed (no
+ *   cursor, nothing done). A cancelled row keeps its snapshot, so a repeated restore answers the
+ *   same `matched_count`; it holds internal ids only and goes with the row.
+ * - **Keys:** `token` (the random handle its jobs carry — no bigserial in a job) is unique;
+ *   `public_id` (`cbac_…`, the bulk deletions' `{contact_bulk_deletion_id}`) is unique, written by
+ *   the service with `generatePublicId('contactBulkAction')`. Its database default fills a row the
+ *   previous release writes without one. The account is `(organization_id, channel_account_id)`
+ *   `CASCADE`, as is the organization.
  * - **Lifecycle:** kept 90 days after `finished_at` (D23) — the hourly clean-up's index
  *   `idx_contact_bulk_actions_finished` (WC-23).
  * - **RLS:** the organization arm, plus the retention arm in `USING` only — the resume duty and
@@ -56,6 +65,16 @@ export const contact_bulk_actions = appSchema
     'contact_bulk_actions',
     {
       id: bigserial('id', { mode: 'number' }).primaryKey(),
+      /**
+       * `cbac_…` (feat-launch-ui-api-gaps 10-D1): the external id. A bulk delete's start answers it
+       * as `id`, and its restore route addresses it. The service writes
+       * `generatePublicId('contactBulkAction')`; the default (`'cbac_'` and 21 hex characters of a
+       * random UUID) filled the rows that existed before migration `20261213101000` and fills a row
+       * the previous release writes during the rollout.
+       */
+      public_id: varchar('public_id', { length: 28 })
+        .notNull()
+        .default(sql`('cbac_' || left(replace(gen_random_uuid()::text, '-', ''), 21))`),
       organization_id: bigint('organization_id', { mode: 'number' })
         .notNull()
         .references(() => organizations.id, { onDelete: 'cascade' }),
@@ -75,7 +94,8 @@ export const contact_bulk_actions = appSchema
        * selection matched at the click, ascending, at most {@link CONTACT_BULK_ACTION_MATCH_MAX_COUNT}
        * — the only contacts its pieces erase. `null` for the tag and pause actions, for a delete
        * written before migration `20261209170000` (its pieces then fail it, erasing nobody), and once
-       * a delete ends `done` or `failed` (cleared by the statement that ends it).
+       * a delete ends `done` or `failed` (cleared by the statement that ends it). A `cancelled`
+       * delete keeps it: a repeated restore answers its size again.
        */
       selected_contact_ids: bigint('selected_contact_ids', { mode: 'number' }).array(),
       /** The acting user (the pause names her); `null` when none. */
@@ -95,6 +115,8 @@ export const contact_bulk_actions = appSchema
     },
     (table) => [
       unique('idx_contact_bulk_actions_token').on(table.token),
+      // The external id: the restore route's lookup (feat-launch-ui-api-gaps 10-D1).
+      uniqueIndex('idx_contact_bulk_actions_public_id').on(table.public_id),
       // The resume duty: running actions by their last piece's time (CT2).
       index('idx_contact_bulk_actions_running')
         .on(table.last_piece_at, table.id)
@@ -114,6 +136,7 @@ export const contact_bulk_actions = appSchema
         foreignColumns: [channel_accounts.organization_id, channel_accounts.id],
       }).onDelete('cascade'),
       check('chk_contact_bulk_actions_token', sql`${table.token} ~ '^[a-z0-9]{8,32}$'`),
+      check('chk_contact_bulk_actions_public_id', sql`${table.public_id} ~ '^cbac_[a-z0-9]{21}$'`),
       check(
         'chk_contact_bulk_actions_action',
         sql`${table.action} IN (${sqlLiteralList(CONTACT_BULK_ACTION_KINDS)})`,

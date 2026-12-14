@@ -266,6 +266,8 @@ describe('Security: cross-organization mutation isolation (model: organization โ
     { label: 'PATCH', method: 'PATCH', suffix: '' },
     { label: 'cancel', method: 'POST', suffix: '/cancel' },
     { label: 'resume', method: 'POST', suffix: '/resume' },
+    // feat-launch-ui-api-gaps ยง 5 (B7): the payment retry charges nothing for another organization.
+    { label: 'retry-payment', method: 'POST', suffix: '/retry-payment' },
     { label: 'change-plan', method: 'POST', suffix: '/change-plan', usesPlan: true },
   ];
 

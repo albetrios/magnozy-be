@@ -50,6 +50,7 @@ The catalog's `O` column (backed by [`route-organization-scope.json`](../../../t
 | Preview a plan or interval change | `GET /api/v1/billing/subscriptions/{subscription_id}/change-plan/preview` | `BILLING` |
 | Cancel subscription | `POST /api/v1/billing/subscriptions/{subscription_id}/cancel` | `BILLING` |
 | Resume subscription | `POST /api/v1/billing/subscriptions/{subscription_id}/resume` | `BILLING` |
+| Retry a failed payment | `POST /api/v1/billing/subscriptions/{subscription_id}/retry-payment` | `BILLING` |
 
 The single point of enforcement for the 422 is `assertTeamOrganization({ organization, capability })` (capability buckets `MEMBERS | ROLES | MUTATION | BILLING | INSTAGRAM`). On a personal organization it throws `UnprocessableEntityError` → **HTTP 422** `unprocessable_entity`. Clients hide or disable these actions up front from the organization `type` + the caller's permissions, so a well-behaved client never triggers the 422.
 
@@ -117,6 +118,7 @@ MFA and WebAuthn routes split by **who the caller already is**:
   - `POST /api/v1/auth/me/webauthn/step-up/options`
   - `POST /api/v1/auth/me/webauthn/step-up/verify`
 - **Public login flow (unauthenticated)** — used **during login**, before a session exists; these stayed at the top level:
+  - `GET /api/v1/auth/mfa/challenge` (the pending 2FA step, read through the httpOnly `mfa_challenge` cookie — feat-launch-ui-api-gaps § 4)
   - `POST /api/v1/auth/mfa/login`
   - `POST /api/v1/auth/webauthn/authenticate/options`
   - `POST /api/v1/auth/webauthn/authenticate/verify`

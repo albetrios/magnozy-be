@@ -15,6 +15,8 @@ import { contact_tag_events } from '@/domains/app/sub-domains/contact/contact-ta
 import { contact_tag_count_deltas } from '@/domains/app/sub-domains/contact/contact-tag-count-delta.schema.js';
 import { contact_tags } from '@/domains/app/sub-domains/contact/contact-tag/contact-tag.schema.js';
 import { contact_bulk_actions } from '@/domains/app/sub-domains/contact/contact-bulk-action/contact-bulk-action.schema.js';
+import { generatePublicId } from '@/shared/utils/identity/public-id.util.js';
+import { CONTACT_TAG_LIST_MAX_COUNT } from '@/domains/app/sub-domains/contact/contact.constants.js';
 import { createTestApp } from '@/tests/helpers/test-app.js';
 import { getOperatorDatabase } from '@/tests/helpers/operator-database.js';
 import { cleanupDatabase } from '@/tests/helpers/test-database.js';
@@ -29,7 +31,9 @@ import {
   type InstagramTeamFixture,
 } from '@/domains/app/sub-domains/instagram-account/__tests__/factories/instagram-account.factory.js';
 import {
+  CONTACT_BULK_ACTIONS_PATH,
   CONTACT_TAGS_PATH,
+  contactPath,
   foldPendingTagCountDeltas,
   insertContact,
   insertInstagramAccount,
@@ -62,8 +66,10 @@ type TagEntry = {
  * The tag screen (feat-notifications-links-tags-and-inbox routes-final § 2 — routes 2–5, ROUTE row
  * R5) over HTTP: the list's new fields and on-demand rows, rename / recolour, merge and delete with
  * their background jobs run as the worker runs them, the running-job 409, the stale 409, the
- * account mismatch 422, case kept (L-D42), the gates and another organization's tags. The database,
- * auth, permissions, queue and audit are real.
+ * account mismatch 422, the gates and another organization's tags; and feat-launch-ui-api-gaps
+ * § 9 (ROUTE row R9): the create route, one tag per name in any case (9-D1, 9-D5, 9-D6 — this
+ * replaced L-D42's "case kept") and every tag listed, empty ones last (9-D4). The database, auth,
+ * permissions, queue and audit are real.
  */
 describe('Contact tag routes (list rows, rename, merge, delete)', () => {
   let app: FastifyInstance;
@@ -249,11 +255,47 @@ describe('Contact tag routes (list rows, rename, merge, delete)', () => {
       expect((await tagList()).map((each) => each.id)).toEqual(tags.map((each) => each.id));
     });
 
-    it('keeps case: "VIP" and "vip" are two tags (L-D42)', async () => {
+    it("adding a tag in another case stores the account's spelling: 'vip' joins \"VIP\" — one tag (9-D5, 9-Q2, replaces L-D42)", async () => {
       await contactOfTeam(['VIP']);
-      await contactOfTeam(['vip']);
+      const vip = await tagNamed('VIP');
+      const contact = await contactOfTeam([]);
 
-      expect((await tagList()).map((each) => each.name).sort()).toEqual(['VIP', 'vip']);
+      const response = await injectAuthenticated(app, {
+        method: 'PATCH',
+        url: contactPath(contact.public_id),
+        token: team.ownerToken,
+        payload: { add_tags: ['vip', 'VIP'] },
+      });
+
+      expect(response.statusCode, response.body).toBe(200);
+      expect((await readContactRow(contact.id))?.tags).toEqual(['VIP']);
+      expect(await tagEventsOf(contact.id)).toEqual([{ tag: 'VIP', kind: 'added' }]);
+      const tags = await tagList();
+      expect(tags.map((each) => each.name)).toEqual(['VIP']);
+      expect(tags[0]).toMatchObject({ id: vip.id, contact_count: 2 });
+    });
+
+    it("the bulk add_tag stores the account's spelling too (9-D5)", async () => {
+      await contactOfTeam(['VIP']);
+      const contact = await contactOfTeam([]);
+
+      const started = await injectAuthenticated(app, {
+        method: 'POST',
+        url: CONTACT_BULK_ACTIONS_PATH,
+        token: team.ownerToken,
+        payload: {
+          channel_account_id: account.public_id,
+          action: 'add_tag',
+          tag: 'vip',
+          contact_ids: [contact.public_id],
+        },
+        headers: { 'x-idempotency-key': `bulk-${randomUUID()}` },
+      });
+
+      expect(started.statusCode, started.body).toBe(200);
+      await runQueuedPieces();
+      expect((await readContactRow(contact.id))?.tags).toEqual(['VIP']);
+      expect((await tagList()).map((each) => each.name)).toEqual(['VIP']);
     });
   });
 
@@ -321,6 +363,33 @@ describe('Contact tag routes (list rows, rename, merge, delete)', () => {
       expect(await tagNamed('gold')).toMatchObject({ id: gold.id, contact_count: 2 });
     });
 
+    it('a name another tag holds in another case merges into it, spelled its way; its own name in a new case is a plain rename (9-D6)', async () => {
+      const both = await contactOfTeam(['vip', 'Gold']);
+      const lead = await contactOfTeam(['lead']);
+      const [vip, gold, leadTag] = await Promise.all([
+        tagNamed('vip'),
+        tagNamed('Gold'),
+        tagNamed('lead'),
+      ]);
+
+      const merged = await patchTag({ contactTagPublicId: vip.id, payload: { name: 'gold' } });
+
+      expect(merged.statusCode, merged.body).toBe(200);
+      expect(merged.json()).toMatchObject({ data: { id: gold.id, name: 'Gold' } });
+      await runQueuedPieces();
+      expect((await readContactRow(both.id))?.tags).toEqual(['Gold']);
+      expect(await tagRowNames()).toEqual(['Gold', 'lead']);
+
+      const recased = await patchTag({ contactTagPublicId: leadTag.id, payload: { name: 'Lead' } });
+
+      expect(recased.statusCode, recased.body).toBe(200);
+      expect(recased.json()).toMatchObject({ data: { id: leadTag.id, name: 'Lead' } });
+      await runQueuedPieces();
+      expect((await readContactRow(lead.id))?.tags).toEqual(['Lead']);
+      expect(await tagRowNames()).toEqual(['Gold', 'Lead']);
+      expect(await tagNamed('Lead')).toMatchObject({ id: leadTag.id, contact_count: 1 });
+    });
+
     it('answers 409 contact_tag_change_running while its job runs, and 409 contact_tag_changed on a stale expected_updated_at (CG7)', async () => {
       await contactOfTeam(['vip']);
       const vip = await tagNamed('vip');
@@ -385,6 +454,164 @@ describe('Contact tag routes (list rows, rename, merge, delete)', () => {
 
       const malformed = await patchTag({ contactTagPublicId: 'nope', payload: { color: 'red' } });
       expect(malformed.statusCode).toBe(400);
+    });
+  });
+
+  describe('POST /app/contact-tags (feat-launch-ui-api-gaps 9-R1, new)', () => {
+    function createTag({
+      payload,
+      token = team.ownerToken,
+      idempotencyKey = randomUUID(),
+    }: {
+      payload: Record<string, unknown>;
+      token?: string;
+      idempotencyKey?: string | null;
+    }): Promise<InjectHttpResult> {
+      return injectAuthenticated(app, {
+        method: 'POST',
+        url: CONTACT_TAGS_PATH,
+        token,
+        payload,
+        headers: idempotencyKey === null ? {} : { 'x-idempotency-key': idempotencyKey },
+      });
+    }
+
+    it('creates a tag with no contacts: the list item with contact_count 0, listed at once after the counted tags, audited without its name (A-4)', async () => {
+      await contactOfTeam(['lead']);
+
+      const response = await createTag({
+        payload: { channel_account_id: account.public_id, name: '  Spring, sale ', color: 'teal' },
+        token: team.editorToken,
+      });
+
+      expect(response.statusCode, response.body).toBe(200);
+      const created = (response.json() as { data: TagEntry }).data;
+      expect(created).toMatchObject({
+        name: 'Spring  sale',
+        tag: 'Spring  sale',
+        color: 'teal',
+        contact_count: 0,
+        used_by: { automation_count: 0, segment_count: 0 },
+      });
+      expect(created.id).toMatch(/^ctag_[a-z0-9]{21}$/);
+      expect(Number.isNaN(Date.parse(created.updated_at))).toBe(false);
+      const tags = await tagList(team.viewerToken);
+      expect(tags.map((each) => [each.name, each.contact_count])).toEqual([
+        ['lead', 1],
+        ['Spring  sale', 0],
+      ]);
+      expect(tags[1]).toMatchObject({ id: created.id, color: 'teal' });
+      const audit = await readStagedAuditRows({
+        organizationPublicId: team.organization.public_id,
+        action: 'app.contact_tag.create',
+      });
+      expect(audit).toHaveLength(1);
+      expect(audit[0]?.metadata).toMatchObject({
+        contact_tag_public_id: created.id,
+        channel_account_public_id: account.public_id,
+      });
+      expect(JSON.stringify(audit)).not.toContain('Spring');
+    });
+
+    it('refuses a name the account already has, in any case, with 409 contact_tag_name_taken on field name (A-4, 9-D1)', async () => {
+      const first = await createTag({
+        payload: { channel_account_id: account.public_id, name: 'VIP', color: 'red' },
+      });
+      expect(first.statusCode, first.body).toBe(200);
+
+      for (const name of ['VIP', 'vip', ' Vip ']) {
+        const response = await createTag({
+          payload: { channel_account_id: account.public_id, name, color: 'blue' },
+        });
+        expect(response.statusCode, name).toBe(409);
+        expect(errorOf(response).reason).toBe('contact_tag_name_taken');
+        expect(errorOf(response).errors?.map((item) => item.field)).toEqual(['name']);
+      }
+      expect(await tagRowNames()).toEqual(['VIP']);
+
+      // Another account of the organization may hold the same name.
+      const otherAccount = await insertInstagramAccount({ organizationId: team.organization.id });
+      const elsewhere = await createTag({
+        payload: { channel_account_id: otherAccount.public_id, name: 'vip', color: 'blue' },
+      });
+      expect(elsewhere.statusCode, elsewhere.body).toBe(200);
+    });
+
+    it('a name contacts already hold without a row: the same spelling makes its row with their count, another case is taken (9-D3)', async () => {
+      await contactOfTeam(['vip']);
+      await contactOfTeam(['vip']);
+
+      const otherCase = await createTag({
+        payload: { channel_account_id: account.public_id, name: 'VIP', color: 'red' },
+      });
+      expect(otherCase.statusCode).toBe(409);
+      expect(errorOf(otherCase).reason).toBe('contact_tag_name_taken');
+
+      const sameSpelling = await createTag({
+        payload: { channel_account_id: account.public_id, name: 'vip', color: 'red' },
+      });
+      expect(sameSpelling.statusCode, sameSpelling.body).toBe(200);
+      expect(sameSpelling.json()).toMatchObject({
+        data: { name: 'vip', color: 'red', contact_count: 2 },
+      });
+      expect(await tagNamed('vip')).toMatchObject({ color: 'red', contact_count: 2 });
+    });
+
+    it('refuses an unknown colour, a blank or missing name, a malformed account id and an unknown field with 400', async () => {
+      const valid = { channel_account_id: account.public_id, name: 'vip', color: 'teal' };
+      const cases: Array<[Record<string, unknown>, string]> = [
+        [{ ...valid, color: '#ff0000' }, 'color'],
+        [{ ...valid, color: 'Teal' }, 'color'],
+        [{ ...valid, name: ' , ' }, 'name'],
+        [{ channel_account_id: account.public_id, color: 'teal' }, 'name'],
+        [{ ...valid, channel_account_id: 'nope' }, 'channel_account_id'],
+        [{ ...valid, extra: 1 }, ''],
+      ];
+      for (const [payload, field] of cases) {
+        const response = await createTag({ payload });
+        expect(response.statusCode, JSON.stringify(payload)).toBe(400);
+        if (field !== '') {
+          expect(
+            errorOf(response).errors?.some((item) => item.field.endsWith(field)),
+            JSON.stringify(payload),
+          ).toBe(true);
+        }
+      }
+      expect(await tagRowNames()).toEqual([]);
+    });
+
+    it('needs X-Idempotency-Key (422), refuses a Viewer with 403, and answers 404 for another organization account', async () => {
+      const payload = { channel_account_id: account.public_id, name: 'vip', color: 'teal' };
+
+      const withoutKey = await createTag({ payload, idempotencyKey: null });
+      expect(withoutKey.statusCode).toBe(422);
+      const viewer = await createTag({ payload, token: team.viewerToken });
+      expect(viewer.statusCode).toBe(403);
+      const otherTeam = await createInstagramTeam();
+      const foreign = await createTag({ payload, token: otherTeam.ownerToken });
+      expect(foreign.statusCode).toBe(404);
+      expect(errorOf(foreign).reason).toBe('channel_account_not_found');
+      expect(await tagRowNames()).toEqual([]);
+    });
+
+    it('refuses a tag past the account cap with 409 resource_limit_reached (9-D7)', async () => {
+      await getOperatorDatabase()
+        .insert(contact_tags)
+        .values(
+          Array.from({ length: CONTACT_TAG_LIST_MAX_COUNT }, (_, index) => ({
+            public_id: generatePublicId('contactTag'),
+            organization_id: team.organization.id,
+            channel_account_id: account.channel_account_id,
+            name: `tag ${index}`,
+          })),
+        );
+
+      const response = await createTag({
+        payload: { channel_account_id: account.public_id, name: 'one more', color: 'teal' },
+      });
+
+      expect(response.statusCode).toBe(409);
+      expect(errorOf(response).reason).toBe('resource_limit_reached');
     });
   });
 

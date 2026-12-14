@@ -10,6 +10,9 @@ import type { WorkerDatabaseHandle } from '@/infrastructure/queue/worker-runtime
 import type { OrganizationService } from '@/domains/tenancy/sub-domains/organization/organization.service.js';
 import { ContactRepository } from '@/domains/app/sub-domains/contact/contact.repository.js';
 import { ContactService } from '@/domains/app/sub-domains/contact/contact.service.js';
+import { ContactTagRepository } from '@/domains/app/sub-domains/contact/contact-tag/contact-tag.repository.js';
+import { ContactTagService } from '@/domains/app/sub-domains/contact/contact-tag/contact-tag.service.js';
+import type { RequestScopedPostgresDatabase } from '@/infrastructure/database/contexts/database-context-runtime.js';
 import { BroadcastSegmentConditionService } from '@/domains/app/sub-domains/broadcast/broadcast-segment/broadcast-segment-condition.service.js';
 import { contacts } from '@/domains/app/sub-domains/contact/contact.schema.js';
 import { contact_tag_counts } from '@/domains/app/sub-domains/contact/contact-tag-count.schema.js';
@@ -26,6 +29,7 @@ import type {
   ContactTagEventRecorder,
 } from '@/domains/app/sub-domains/contact/contact.types.js';
 import {
+  endContactBulkDeletionGrace,
   eraseContactRow,
   insertContact,
   insertInstagramAccount,
@@ -420,6 +424,48 @@ describe('ContactService (database)', () => {
       expect(updated?.tags.slice(-2)).toEqual(['Spring  sale', 'giveaway']);
     });
 
+    it("addContactTags stores the account's spelling of a tag — 'vip' lands as 'VIP', once (feat-launch-ui-api-gaps 9-D5)", async () => {
+      await new ContactTagRepository(
+        getOperatorDatabase() as unknown as RequestScopedPostgresDatabase,
+      ).insertMissing({
+        organizationId: organization.id,
+        channelAccountId: account.channel_account_id,
+        names: ['VIP'],
+      });
+      const contact = await insertContact({
+        organizationId: organization.id,
+        instagramAccountId: account.id,
+        tags: ['lead'],
+      });
+      const spellingService = new ContactService(
+        new ContactRepository(),
+        {} as OrganizationService,
+        [],
+        async () => null,
+        {
+          tagCatalog: new ContactTagService({
+            repository: new ContactTagRepository(),
+            organizationService: {} as OrganizationService,
+            jobPort: () => {
+              throw new Error('the tag step starts no tag job');
+            },
+          }),
+        },
+      );
+
+      const updated = await inJob((databaseHandle) =>
+        spellingService.addContactTags({
+          databaseHandle,
+          organizationId: organization.id,
+          contactId: contact.id,
+          tags: ['vip', 'VIP', ' new '],
+        }),
+      );
+
+      // A name the account has in no case ("new") is kept as typed, trimmed.
+      expect(updated?.tags).toEqual(['lead', 'VIP', 'new']);
+    });
+
     it("addContactTags waits for the owner's tag change and keeps it — never writes a stale array (B-03)", async () => {
       const contact = await insertContact({
         organizationId: organization.id,
@@ -795,7 +841,10 @@ describe('ContactService (database)', () => {
       });
     }
 
-    /** The delete as the route starts it: one queued job carrying the click time. */
+    /**
+     * The delete as the route starts it: one queued job carrying the click time — its 10-second
+     * grace window then ended, so its pieces erase at once (feat-launch-ui-api-gaps 10-D2).
+     */
     async function startDeletion(
       selection: Pick<ContactBulkActionInput, 'contactPublicIds' | 'filter'>,
     ): Promise<ContactBulkActionJobInput> {
@@ -809,6 +858,7 @@ describe('ContactService (database)', () => {
         },
       });
       expect(queued).toHaveLength(1);
+      await endContactBulkDeletionGrace(organization.id);
       return queued[0]!;
     }
 
@@ -832,6 +882,9 @@ describe('ContactService (database)', () => {
             ...(job.bulkActionToken === undefined ? {} : { bulkActionToken: job.bulkActionToken }),
           },
         });
+        if (result.graceRemainingMilliseconds !== undefined) {
+          throw new Error('a delete piece ran inside its grace window');
+        }
         results.push(result);
         if (result.isLastPiece) return results;
         afterContactPublicId = result.lastContactPublicId;
@@ -1040,7 +1093,13 @@ describe('ContactService (database)', () => {
         },
       });
 
-      expect(output).toEqual({ action: 'delete', matched_count: 2, is_queued: true });
+      expect(output).toEqual({
+        action: 'delete',
+        matched_count: 2,
+        is_queued: true,
+        id: expect.stringMatching(/^cbac_[a-z0-9]{21}$/),
+        restore_until: expect.any(String),
+      });
       expect(await readDeletionRow()).toMatchObject({
         action: 'delete',
         status: 'running',

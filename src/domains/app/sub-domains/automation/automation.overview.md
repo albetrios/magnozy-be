@@ -15,7 +15,11 @@ one `steps` object for what it sends (hello, follow, email, phone, 1–10 messag
 automations, saves drafts, reads, saves content, deletes, goes live, pauses, duplicates and tests an
 automation — would it start for this text or stored comment, step by step (routes 27–35, `/api/v1/app/automations`; its failed messages' summary and retry, routes
 36–37 `…/{automation_id}/failed-messages/summary` · `/retry`, over the channel's sending port — R19). All-time counts live in 16 slot rows
-(`app.automation_counts`) and the reply pacing in `app.automation_reply_states`. Event processing
+(`app.automation_counts` — runs, taps, typed answers, and since feat-launch-ui-api-gaps D11 the
+followers gained and the DMs sent, which the list rows show as `followers_count` /
+`messages_count`) and the reply pacing in `app.automation_reply_states`. The suggestions
+(`GET …/automations/suggestions?channel_account_id=`, feat-launch-ui-api-gaps D25, 12-D5) name the
+ways to start the account has no live automation of, `reason: "unused"`. Event processing
 (sub-domain 5) links waiting "next post" automations to a new post through this service, and every
 15 minutes the linking sweep (WC-43, R41) reads each such account's posts since go-live and links
 the first (no end date — P12); a worker removes for good the automations deleted long ago that nothing points at. The
@@ -37,11 +41,15 @@ the read job at R41); the automation object shows the open one as `open_backfill
   account-wide reads (catch-all, starter questions, ref code, shared keywords), the keyword test's
   candidates, the linking `UPDATE`, the contacts filter's lookup and the purge
 - `automation-count.{schema,repository,service}.ts` — the 16 count slots: the `+1` (the run engine
-  writes it in the event's commit) and the sums the list and the read show
+  writes it in the event's commit; `followers_gained` on the follow check's not following →
+  following flip; `messages_sent` through `countMessageSent` on the conversation's sent-DM save
+  handle, the container's late-bound count port — feat-launch-ui-api-gaps 12-D2, 12-D3) and the sums
+  the list (`readListCounts` — the counts and the two list-only totals) and the read show
 - `automation-reply-state.{schema,repository,service}.ts` — the "Reply like a person" pacing the
   channel's reply lane reads and writes
-- `automation.service.ts` — routes 27–34, the go-live list (every check at once), the warnings,
-  `linkNextPostAutomations` and `findAutomationIdForFilter` (CT5)
+- `automation.service.ts` — routes 27–34 and the suggestions (`listSuggestions`), the go-live list
+  (every check at once), the warnings, `linkNextPostAutomations` and `findAutomationIdForFilter`
+  (CT5); the duplicate names its copy with the app's shared `buildCopyName` (11.A-C2)
 - `automation-test.{service,util}.ts` — route 35, "would this automation start?" (AU17; extended by
   feat-never-silent AT1–AT5, N-D19): the keyword answer through the engine's own matcher, then the
   steps `live` → `matched` → `allowed` → `started` (the post, the comment gate, her once rule read
@@ -98,6 +106,15 @@ the read job at R41); the automation object shows the open one as `open_backfill
   take turns); actions and the delete lock the automation `FOR UPDATE` after that advisory lock; the
   run engine holds it `FOR KEY SHARE` (D47).
 - **Counts survive the runs (AU19):** 16 slot rows per automation, `+1` with an upsert; no run key.
+  `followers_gained` and `messages_sent` (feat-launch-ui-api-gaps D11) have no by-version map and
+  only grow: a follower counts once per run whose check flipped after the ask (no backfill), a DM
+  once per Meta id of an automation's own DM (never a public reply, a follow check or a broadcast's
+  DM); `messages_sent` was filled once from the conversation messages still kept (a year) by
+  migration `20261213101301`.
+- **Suggestions (feat-launch-ui-api-gaps D25):** "unused" = no `live`, not deleted automation of that
+  trigger type on the account (paused, draft and "also start from" do not count); the order is
+  `AUTOMATION_TRIGGER_TYPES`; an unknown, another organization's or a revoked account answers
+  `404 channel_account_not_found`.
 - **Newest wins (change-automation-lifecycle AL5):** every go-live, a resume included, sets
   `published_at = now()`; when two live automations match one event, the run engine, the keyword
   test and the clash warning pick the latest `published_at`, then the newest id. The Automation
@@ -202,7 +219,9 @@ once ROUTE row R40 wires it.
 
 `automation.constants.ts` — the 16 ways with their groups, the scopes and "also start from" each
 allows, statuses, the limits of 4.A.3 (`AUTOMATION_*_MAX_*`, full names — P6), `AUTOMATION_COUNT_SLOTS`
-(16), `AUTOMATION_LAST_TRIGGERED_UPDATE_SECONDS` (60), the sorts; the shared matcher's
+(16), `AUTOMATION_VERSIONED_COUNTERS` / `AUTOMATION_TOTAL_COUNTERS` (the by-version and the
+total-only counters), `AUTOMATION_SUGGESTION_REASONS` (`unused`),
+`AUTOMATION_LAST_TRIGGERED_UPDATE_SECONDS` (60), the sorts; the shared matcher's
 `AUTOMATION_KEYWORD_CLOSE_MATCH_MIN_LETTERS` (5) in `automation-run/automation-run-matching.util.ts`;
 `RESOURCE_QUOTA_LOCK_NAMESPACE.AUTOMATION_NEXT_POST`; change-automation-lifecycle's
 `AUTOMATION_STATE_CHANGE_COOLDOWN_SECONDS` (10), `AUTOMATION_KEYWORD_SHARED_WARNINGS_MAX_COUNT` (10),

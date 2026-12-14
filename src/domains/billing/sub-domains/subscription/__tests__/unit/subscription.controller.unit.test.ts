@@ -50,6 +50,7 @@ describe('createSubscriptionController', () => {
     }),
     cancel: vi.fn().mockResolvedValue({ public_id: subscriptionPublicId }),
     resume: vi.fn().mockResolvedValue({ public_id: subscriptionPublicId }),
+    retryPayment: vi.fn(),
     listInvoices: vi.fn().mockResolvedValue({
       items: [{ id: 'in_2' }],
       total: null,
@@ -255,6 +256,20 @@ describe('createSubscriptionController', () => {
         'resumeSubscription',
         async () => {
           await controller.resumeSubscription(
+            mockRequest({
+              params: {
+                subscription_id: malformedSubscriptionId,
+              },
+              headers: { 'x-idempotency-key': 'idem-key-123456789012' }, // gitleaks:allow
+            }),
+            mockReply(),
+          );
+        },
+      ],
+      [
+        'retryPayment',
+        async () => {
+          await controller.retryPayment(
             mockRequest({
               params: {
                 subscription_id: malformedSubscriptionId,

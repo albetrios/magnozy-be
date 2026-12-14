@@ -80,6 +80,8 @@ describe('auth routes rate-limit policy (sec-r5-followup-tc-3)', () => {
       url: '/me/trusted-devices/:trusted_device_id',
       description: 'trusted-device revoke',
     },
+    // feat-launch-ui-api-gaps § 3 (3-D2): revoke every trusted device, the same limit as one.
+    { method: 'delete', url: '/me/trusted-devices', description: 'trusted-device revoke all' },
     // change-sign-in routes 13–15: ask, confirm and cancel an email change.
     { method: 'post', url: '/me/email-change', description: 'email change request' },
     { method: 'post', url: '/me/email-change/confirm', description: 'email change confirm' },
@@ -140,6 +142,8 @@ describe('auth public-route rate-limit + captcha policy (public go-live surface)
     { method: 'post', url: '/email/send-code' },
     { method: 'post', url: '/email/login' },
     { method: 'post', url: '/mfa/login' },
+    // feat-launch-ui-api-gaps § 4.6: the public read of the pending 2FA step (cookie-guarded).
+    { method: 'get', url: '/mfa/challenge' },
     { method: 'post', url: '/webauthn/authenticate/options' },
     { method: 'post', url: '/webauthn/authenticate/verify' },
     { method: 'get', url: '/oauth/providers' },
@@ -172,6 +176,12 @@ describe('auth public-route rate-limit + captcha policy (public go-live surface)
   // with Google") — the strict public rate limit above still applies.
   it('GET /oauth/:provider carries no captchaPreHandler', () => {
     expect(findRouteOptionsObject('get', '/oauth/:provider')).not.toContain('captchaPreHandler');
+  });
+
+  // The challenge read takes no credential and spends nothing: the httpOnly mfa_challenge cookie the
+  // first factor wrote is its guard, so a captcha on a page reload would only add friction.
+  it('GET /mfa/challenge carries no captchaPreHandler', () => {
+    expect(findRouteOptionsObject('get', '/mfa/challenge')).not.toContain('captchaPreHandler');
   });
 
   // Per-identity (per-email) throttle layered on the IP cap so spoofed-IP rotation cannot bypass
