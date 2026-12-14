@@ -453,8 +453,12 @@ src/
     │   │   │   │   │   ├── integration/
     │   │   │   │   │   │   └── contact-export.integration.test.ts
     │   │   │   │   │   └── unit/
+    │   │   │   │   │   │   ├── contact-export.controller.unit.test.ts
     │   │   │   │   │   │   ├── contact-export.processor.db.unit.test.ts
-    │   │   │   │   │   │   └── contact-export.service.db.unit.test.ts
+    │   │   │   │   │   │   ├── contact-export.repository.db.unit.test.ts
+    │   │   │   │   │   │   ├── contact-export.repository.unit.test.ts
+    │   │   │   │   │   │   ├── contact-export.service.db.unit.test.ts
+    │   │   │   │   │   │   └── contact-export.service.unit.test.ts
     │   │   │   │   ├── queues/
     │   │   │   │   │   └── contact-export.job.schema.ts
     │   │   │   │   ├── workers/
@@ -477,7 +481,9 @@ src/
     │   │   │   │   │   ├── integration/
     │   │   │   │   │   │   └── contact-property.integration.test.ts
     │   │   │   │   │   └── unit/
+    │   │   │   │   │   │   ├── contact-property.controller.unit.test.ts
     │   │   │   │   │   │   ├── contact-property.repository.db.unit.test.ts
+    │   │   │   │   │   │   ├── contact-property.service.unit.test.ts
     │   │   │   │   │   │   └── contact-property.validator.unit.test.ts
     │   │   │   │   ├── seed/
     │   │   │   │   │   ├── contact-property.bulk.seed.ts
