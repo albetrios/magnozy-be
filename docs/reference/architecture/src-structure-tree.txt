@@ -3742,6 +3742,7 @@ src/
     │   │   ├── ci-failure-issue.policy.unit.test.ts
     │   │   ├── ci-services.policy.unit.test.ts
     │   │   ├── cleanup-ghcr.policy.unit.test.ts
+    │   │   ├── code-scanning.policy.unit.test.ts
     │   │   ├── codegraph-git-hooks.policy.unit.test.ts
     │   │   ├── compose-stack.policy.unit.test.ts
     │   │   ├── db-shard-balance.policy.unit.test.ts
