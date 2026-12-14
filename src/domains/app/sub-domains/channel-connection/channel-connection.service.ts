@@ -100,6 +100,7 @@ import type {
   ChannelAccountPickItemOutput,
   ChannelAccountPickResultOutput,
   ChannelConnectAccountOutput,
+  ChannelSharedAssetOutput,
   ChannelConnectCancelledOutput,
   ChannelConnectOptionsOutput,
   ChannelConnectionAdAccountList,
@@ -439,9 +440,12 @@ export class ChannelConnectionService {
         outcome,
         is_reconnect: committed.isReconnect,
         channel_connection: committed.output,
-        accounts: login.assignedAccounts.map((assigned) =>
-          this.toConnectAccount({ assigned, here: committed.here, elsewhere }),
-        ),
+        // 1-D3 (D11): the callback's accounts also carry Meta's name and follower count.
+        accounts: login.assignedAccounts.map((assigned) => ({
+          ...this.toConnectAccount({ assigned, here: committed.here, elsewhere }),
+          name: assigned.name,
+          followers_count: assigned.followersCount,
+        })),
         reconnected_account_ids: committed.reconnected.map(({ account }) => account.publicId),
         marked_not_shared_account_ids: committed.markedNotShared,
       },
@@ -1624,7 +1628,10 @@ export class ChannelConnectionService {
     }
   }
 
-  /** One assigned account of the callback's answer. */
+  /**
+   * One assigned account with its pick state — route 151's shape; the callback adds Meta's name and
+   * follower count (1-D3).
+   */
   private toConnectAccount({
     assigned,
     here,
@@ -1633,7 +1640,7 @@ export class ChannelConnectionService {
     assigned: MetaAssignedInstagramAccount;
     here: readonly ChannelConnectionAccount[];
     elsewhere: ReadonlySet<string>;
-  }): ChannelConnectAccountOutput {
+  }): ChannelSharedAssetOutput & { state: ChannelConnectAccountOutput['state'] } {
     const live = here.find(
       (account) =>
         account.providerAccountId === assigned.instagramUserId &&

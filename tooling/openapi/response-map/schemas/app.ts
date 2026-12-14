@@ -362,6 +362,19 @@ export const channelConnectResultSchema = {
           channel: { type: 'string', enum: ['instagram'] },
           provider_account_id: { type: 'string' },
           username: { type: 'string', nullable: true },
+          name: {
+            type: 'string',
+            nullable: true,
+            description:
+              "The account's display name from Meta's login read; null when Meta leaves it out",
+          },
+          followers_count: {
+            type: 'integer',
+            minimum: 0,
+            nullable: true,
+            description:
+              "The account's follower count from Meta's login read; null when Meta leaves it out",
+          },
           profile_picture_url: { type: 'string', nullable: true },
           state: { type: 'string', enum: ['connected_here', 'connected_elsewhere', 'free'] },
           channel_account_id: { type: 'string', nullable: true },
@@ -382,6 +395,8 @@ export const channelConnectResultExample = {
       channel: 'instagram',
       provider_account_id: '17841400000000001',
       username: 'handmade.shop',
+      name: 'Handmade Shop',
+      followers_count: 1204,
       profile_picture_url: null,
       state: 'free',
       channel_account_id: null,

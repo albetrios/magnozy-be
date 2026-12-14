@@ -351,6 +351,48 @@ describe('Channel connection routes', () => {
       expect(businessNameOf(unnamed)).toBe('Renamed');
     });
 
+    it("answers each callback account's name and followers from Meta's read, null when Meta leaves them out; route 151 stays without them (1-D3, D11, D32, A-4)", async () => {
+      const named = { ...nextAccount(), name: 'Handmade Shop', followers_count: 1204 };
+      const bare = nextAccount();
+      const clientBusinessId = nextClientBusinessId();
+      mockMetaLogin({ clientBusinessId, assignedAccounts: [named, bare] });
+      const response = await callback({ state: await start() });
+      expect(response.statusCode, response.body).toBe(200);
+      const { accounts, channel_connection: connection } = dataOf<{
+        channel_connection: { id: string };
+        accounts: Array<Record<string, unknown>>;
+      }>(response);
+      expect(accounts).toEqual([
+        expect.objectContaining({
+          provider_account_id: named.id,
+          username: named.username,
+          name: 'Handmade Shop',
+          followers_count: 1204,
+        }),
+        expect.objectContaining({
+          provider_account_id: bare.id,
+          name: null,
+          followers_count: null,
+        }),
+      ]);
+
+      // D32: the shared-assets read (route 151) keeps its shape.
+      nock(META_GRAPH_BASE_URL)
+        .get(`/${META_GRAPH_VERSION}/me/assigned_instagram_accounts`)
+        .query(true)
+        .reply(200, { data: [named, bare] });
+      const shared = await injectAuthenticated(app, {
+        method: 'GET',
+        url: `${channelConnectionPath(connection.id)}/shared-assets`,
+        token: team.ownerToken,
+      });
+      expect(shared.statusCode, shared.body).toBe(200);
+      for (const asset of dataOf<Array<Record<string, unknown>>>(shared)) {
+        expect(asset).not.toHaveProperty('name');
+        expect(asset).not.toHaveProperty('followers_count');
+      }
+    });
+
     it('answers business_name null for a first connect whose name read Meta refuses (D10)', async () => {
       mockMetaLogin({
         clientBusinessId: nextClientBusinessId(),

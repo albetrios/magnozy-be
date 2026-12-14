@@ -78,6 +78,10 @@ export function nextClientBusinessId(): string {
 export interface TestAssignedAccount {
   id: string;
   username: string;
+  /** The account's display name Meta's login read answers (1-D3); absent → Meta leaves it out. */
+  name?: string;
+  /** The account's follower count Meta's login read answers (1-D3); absent → left out. */
+  followers_count?: number;
 }
 
 /** The business portfolio name every mocked login answers unless a test names another. */

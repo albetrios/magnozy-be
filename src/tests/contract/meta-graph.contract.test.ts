@@ -213,7 +213,7 @@ registerThirdPartyContractTestIsolationHooks();
  * | `unified-login-access-token.success`, `oauth-access-token.error` | Facebook Login for Business — the code exchange `GET /oauth/access_token` (`access_token`, `token_type`; a used code is Graph's `OAuthException` code 100) — developers.facebook.com/docs/facebook-login/facebook-login-for-business, docs/facebook-login/guides/advanced/manual-flow |
  * | `me-client-business.success` | `GET /me?fields=client_business_id` of a business-integration system user token — docs/facebook-login/facebook-login-for-business (Business Integration System User access tokens) |
  * | `business-name.success` | `GET /{client_business_id}?fields=name` — the Business node's `name` (docs/marketing-api/reference/business); feat-launch-ui-api-remainder 1-D2. **Unverified** for a business-integration system user token (1-Q1, D10) — the owner's real-login check settles it; a refusal keeps the stored name |
- * | `assigned-instagram-accounts.success` | the system user's `assigned_instagram_accounts` edge (`id`, `username`, cursor paging) — docs/marketing-api/reference/system-user |
+ * | `assigned-instagram-accounts.success` | the system user's `assigned_instagram_accounts` edge (`id`, `username`, cursor paging) — docs/marketing-api/reference/system-user; `name`, `followers_count` asked on the same read (feat-launch-ui-api-remainder 1-D3, D11) — IG User fields (docs/instagram-platform/instagram-graph-api/reference/ig-user); one account carries them, one leaves them out. **Unverified** on this edge until the owner's real-login check |
  * | `permissions.success` | `GET /me/permissions` (`permission`, `status` granted / declined) — docs/graph-api/reference/user/permissions |
  * | `debug-token.success` | `GET /debug_token?input_token&access_token=<app token>` → `data` with `type`, `is_valid`, `scopes`, `granular_scopes` (`scope`, `target_ids`) — docs/graph-api/reference/debug_token; the fallback when `/me/permissions` names nothing (fix-meta-unified-login F1) — which of the two answers for a system-user token is still owner test O1 |
  * | `ad-accounts.success`, `ads.success` | `GET /me/adaccounts` and an ad account's `/ads` with `creative{effective_instagram_media_id,instagram_user_id,thumbnail_url}` — docs/marketing-api/reference/ad-account, …/ad-account/ads, …/ad-creative |
@@ -462,7 +462,9 @@ describe('Meta outbound contract (`meta-graph.client`)', () => {
         .query((query) => query.fields === 'client_business_id' && Boolean(query.appsecret_proof))
         .reply(200, record(meClientBusinessSuccessFixture))
         .get(`${GRAPH_VERSION_PATH}/me/assigned_instagram_accounts`)
-        .query((query) => query.fields === 'id,username' && query.limit === '100')
+        .query(
+          (query) => query.fields === 'id,username,name,followers_count' && query.limit === '100',
+        )
         .reply(200, record(assignedInstagramAccountsSuccessFixture))
         .get(`${GRAPH_VERSION_PATH}/me/permissions`)
         .query(true)
@@ -477,10 +479,21 @@ describe('Meta outbound contract (`meta-graph.client`)', () => {
       await expect(
         listMetaAssignedInstagramAccounts({ encryptedAccessToken: encryptedAccountAccessToken }),
       ).resolves.toEqual({
-        accounts: assignedInstagramAccountsSuccessFixture.data.map((account) => ({
-          instagramUserId: account.id,
-          username: account.username,
-        })),
+        // 1-D3 (D11): the first account carries name and followers, the second leaves them out.
+        accounts: [
+          {
+            instagramUserId: '17841400000000001',
+            username: 'contract.fixture.shop',
+            name: 'Contract Fixture Shop',
+            followersCount: 1204,
+          },
+          {
+            instagramUserId: '17841400000000002',
+            username: 'contract.fixture.studio',
+            name: null,
+            followersCount: null,
+          },
+        ],
         isComplete: true,
       });
       // A declined permission is not granted.
@@ -559,7 +572,9 @@ describe('Meta outbound contract (`meta-graph.client`)', () => {
         .get(`${GRAPH_VERSION_PATH}/me/assigned_instagram_accounts`)
         .query(
           (query) =>
-            query.fields === 'id,username' && query.limit === '100' && query.after === undefined,
+            query.fields === 'id,username,name,followers_count' &&
+            query.limit === '100' &&
+            query.after === undefined,
         )
         .reply(200, assignedInstagramAccountsFirstPageFixture)
         .get(`${GRAPH_VERSION_PATH}/me/assigned_instagram_accounts`)

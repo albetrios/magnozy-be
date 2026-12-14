@@ -2425,7 +2425,17 @@ export interface MetaAssignedInstagramAccount {
   instagramUserId: string;
   /** `@username` without the `@`, or `null` when Meta did not say. */
   username: string | null;
+  /**
+   * The account's display name, or `null` when Meta left it out (feat-launch-ui-api-remainder 1-D3,
+   * D11).
+   */
+  name: string | null;
+  /** The account's follower count, or `null` when Meta left it out (1-D3, D11). */
+  followersCount: number | null;
 }
+
+/** The fields of the assigned-accounts read (1-D3): one read, two more fields than the id and handle. */
+const META_ASSIGNED_ACCOUNT_FIELDS = 'id,username,name,followers_count';
 
 /** The largest page Meta answers for a connection's lists (100 a page — MC13). */
 const META_CONNECTION_LIST_LIMIT = '100';
@@ -2473,7 +2483,8 @@ export interface MetaAssignedInstagramAccountList {
 
 /**
  * Lists the Instagram accounts the token's business shares with the app
- * (`GET /me/assigned_instagram_accounts?fields=id,username`, MC5 step 3, MC7, MC10), every page.
+ * (`GET /me/assigned_instagram_accounts?fields=id,username,name,followers_count`, MC5 step 3, MC7,
+ * MC10; feat-launch-ui-api-remainder 1-D3), every page.
  *
  * @remarks
  * - **Algorithm:** Graph reads of 100 with the token in `Authorization` and `appsecret_proof`,
@@ -2496,7 +2507,7 @@ export async function listMetaAssignedInstagramAccounts({
     const answer = await callMetaGraphWithToken<InstagramGraphListAnswer>({
       encryptedAccessToken,
       path: 'me/assigned_instagram_accounts',
-      query: { fields: 'id,username', limit: META_CONNECTION_LIST_LIMIT, after },
+      query: { fields: META_ASSIGNED_ACCOUNT_FIELDS, limit: META_CONNECTION_LIST_LIMIT, after },
       requestId,
       recordUsage,
     });
@@ -2506,7 +2517,12 @@ export async function listMetaAssignedInstagramAccounts({
     })) {
       const instagramUserId = readAnswerId(item.id);
       if (instagramUserId !== null) {
-        accounts.push({ instagramUserId, username: readAnswerText(item.username) });
+        accounts.push({
+          instagramUserId,
+          username: readAnswerText(item.username),
+          name: readAnswerText(item.name),
+          followersCount: readAnswerCount(item.followers_count),
+        });
       }
     }
     const hasNextPage = readAnswerText(answer.paging?.next) !== null;

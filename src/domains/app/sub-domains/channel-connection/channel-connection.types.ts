@@ -60,6 +60,10 @@ export interface ChannelConnectAccountOutput {
   channel: ChannelConnectionChannel;
   provider_account_id: string;
   username: string | null;
+  /** The account's display name as Meta's login read answers it, or `null` (1-D3, D11). */
+  name: string | null;
+  /** The account's follower count as Meta's login read answers it, or `null` (1-D3, D11). */
+  followers_count: number | null;
   profile_picture_url: string | null;
   /** `connected_here` · `connected_elsewhere` (cannot be picked) · `free`. */
   state: 'connected_here' | 'connected_elsewhere' | 'free';
@@ -96,9 +100,11 @@ export interface ChannelConnectResultOutput {
 /**
  * One asset of route 151's answer (feat-meta-connect-flow CN7): an account Meta's login shares now,
  * with its pick state — or one of this connection's accounts Meta no longer lists
- * (`not_shared_any_more`). Carries its `channel`, so a Facebook Page joins as one more value.
+ * (`not_shared_any_more`). Carries its `channel`, so a Facebook Page joins as one more value. Without
+ * the callback's `name` and `followers_count` (feat-launch-ui-api-remainder D32 — route 151 unchanged).
  */
-export interface ChannelSharedAssetOutput extends Omit<ChannelConnectAccountOutput, 'state'> {
+export interface ChannelSharedAssetOutput
+  extends Omit<ChannelConnectAccountOutput, 'state' | 'name' | 'followers_count'> {
   /** `free` · `connected_here` · `connected_elsewhere` · `not_shared_any_more`. */
   state: ChannelConnectAccountOutput['state'] | 'not_shared_any_more';
 }
