@@ -80,6 +80,8 @@ const GLOBAL_LIMITER_ONLY_ALLOWLIST = new Set<string>([
   'src/domains/app/sub-domains/automation/automation.routes.ts → GET /automations/:automation_id',
   // The suggestions read (feat-launch-ui-api-gaps R13): a plain authenticated read, like the list.
   'src/domains/app/sub-domains/automation/automation.routes.ts → GET /automations/suggestions',
+  // The onboarding checklist (feat-launch-ui-api-remainder R8, route 13): a plain authenticated read.
+  'src/domains/app/sub-domains/onboarding-checklist/onboarding-checklist.routes.ts → GET /onboarding/checklist',
   // The segment list (feat-instagram-dm-sending R21, route 77): a plain authenticated read.
   'src/domains/app/sub-domains/broadcast/broadcast-segment/broadcast-segment.routes.ts → GET /segments',
   // The team inbox reads (feat-instagram-inbox R7, routes 155–157): plain authenticated reads.

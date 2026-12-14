@@ -30,6 +30,7 @@
   "DELETE /api/v1/users/me/avatar": 204,
   "GET /api/v1/app/automations": 200,
   "GET /api/v1/app/automations/suggestions": 200,
+  "GET /api/v1/app/onboarding/checklist": 200,
   "GET /api/v1/app/automations/:automation_id": 200,
   "GET /api/v1/app/automations/:automation_id/backfills/:automation_backfill_id": 200,
   "GET /api/v1/app/contact-tags": 200,

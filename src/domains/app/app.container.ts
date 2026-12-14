@@ -57,6 +57,8 @@ import {
   addAnalyticsDayCounts,
 } from './sub-domains/instagram-analytics/instagram-analytics.service.js';
 import { InstagramInsightRepository } from './sub-domains/instagram-account/instagram-insight/instagram-insight.repository.js';
+import { OnboardingChecklistRepository } from './sub-domains/onboarding-checklist/onboarding-checklist.repository.js';
+import { OnboardingChecklistService } from './sub-domains/onboarding-checklist/onboarding-checklist.service.js';
 import type { InstagramInsightDmsStartedReader } from './sub-domains/instagram-account/instagram-insight/instagram-insight.types.js';
 import { InstagramInsightService } from './sub-domains/instagram-account/instagram-insight/instagram-insight.service.js';
 import { InstagramStoryInsightRepository } from './sub-domains/instagram-account/instagram-insight/instagram-story-insight/instagram-story-insight.repository.js';
@@ -250,6 +252,8 @@ export type AppContainer = {
   instagramMentionService: InstagramMentionService;
   /** Routes 182–184 — our own analytics, and the one-time fill (feat-instagram-insights § 1). */
   instagramAnalyticsService: InstagramAnalyticsService;
+  /** Route 13 — the onboarding checklist's four booleans (feat-launch-ui-api-remainder § 6). */
+  onboardingChecklistService: OnboardingChecklistService;
   /** The health problems (feat-automation-health § 2, ROUTE row R2): the evaluation and routes 3–4. */
   healthProblemService: HealthProblemService;
   /** One Instagram account's health (feat-automation-health § 3, ROUTE row R3): route 7. */
@@ -1690,6 +1694,27 @@ function createAccountAndConnectionServices({
 }
 
 /**
+ * The read models of the app's home screens: our own analytics (routes 182–184, built above for the
+ * insight reader too) and the onboarding checklist (feat-launch-ui-api-remainder route 13) — kept in
+ * one spread so `createAppContainer` stays within its line budget.
+ */
+function createReadModelServices({
+  instagramAnalyticsService,
+  organizationService,
+}: {
+  instagramAnalyticsService: InstagramAnalyticsService;
+  organizationService: OrganizationService;
+}): Pick<AppContainer, 'instagramAnalyticsService' | 'onboardingChecklistService'> {
+  return {
+    instagramAnalyticsService,
+    onboardingChecklistService: new OnboardingChecklistService(
+      new OnboardingChecklistRepository(),
+      organizationService,
+    ),
+  };
+}
+
+/**
  * Routes 182–184 and the one-time fill (feat-instagram-insights § 1, WC-5); its day counts by post
  * are the insight sub-domain's "DMs started" (IN5).
  *
@@ -1969,7 +1994,7 @@ export function createAppContainer({
     instagramOutgoingMessageService,
     ...sendAccess,
     ...conversations,
-    instagramAnalyticsService,
+    ...createReadModelServices({ instagramAnalyticsService, organizationService }),
     ...createHealthServices({
       organizationService,
       sending,

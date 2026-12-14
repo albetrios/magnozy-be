@@ -6,6 +6,7 @@ import { instagramMediaRoutes } from './sub-domains/instagram-account/instagram-
 import { instagramCommentRoutes } from './sub-domains/instagram-account/instagram-comment/instagram-comment.routes.js';
 import { instagramMentionRoutes } from './sub-domains/instagram-account/instagram-mention/instagram-mention.routes.js';
 import { instagramAnalyticsRoutes } from './sub-domains/instagram-analytics/instagram-analytics.routes.js';
+import { onboardingChecklistRoutes } from './sub-domains/onboarding-checklist/onboarding-checklist.routes.js';
 import { healthProblemRoutes } from './sub-domains/health-problem/health-problem.routes.js';
 import { instagramAccountHealthRoutes } from './sub-domains/instagram-account/instagram-account-health/instagram-account-health.routes.js';
 import { instagramInsightRoutes } from './sub-domains/instagram-account/instagram-insight/instagram-insight.routes.js';
@@ -63,6 +64,7 @@ export const appRoutesPlugin: FastifyPluginAsync = async (app) => {
   await app.register(instagramCommentRoutes(appDomain.instagramCommentService));
   await app.register(instagramMentionRoutes(appDomain.instagramMentionService));
   await app.register(instagramAnalyticsRoutes(appDomain.instagramAnalyticsService));
+  await app.register(onboardingChecklistRoutes(appDomain.onboardingChecklistService));
   await app.register(healthProblemRoutes(appDomain.healthProblemService));
   await app.register(
     instagramAccountHealthRoutes({

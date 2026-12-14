@@ -1186,6 +1186,20 @@ src/
     │   │   │   ├── instagram-webhook.routes.ts
     │   │   │   ├── instagram-webhook.service.ts
     │   │   │   └── instagram-webhook.types.ts
+    │   │   ├── onboarding-checklist/
+    │   │   │   ├── __tests__/
+    │   │   │   │   ├── integration/
+    │   │   │   │   │   └── onboarding-checklist.integration.test.ts
+    │   │   │   │   └── unit/
+    │   │   │   │   │   └── onboarding-checklist.serializer.unit.test.ts
+    │   │   │   ├── onboarding-checklist.constants.ts
+    │   │   │   ├── onboarding-checklist.controller.ts
+    │   │   │   ├── onboarding-checklist.overview.md
+    │   │   │   ├── onboarding-checklist.repository.ts
+    │   │   │   ├── onboarding-checklist.routes.ts
+    │   │   │   ├── onboarding-checklist.serializer.ts
+    │   │   │   ├── onboarding-checklist.service.ts
+    │   │   │   └── onboarding-checklist.types.ts
     │   │   ├── saved-reply/
     │   │   │   ├── __tests__/
     │   │   │   │   ├── factories/
@@ -3688,6 +3702,7 @@ src/
     │   │   ├── meepzo-be-app-role-privileges.security.test.ts
     │   │   ├── membership-name-sort.security.test.ts
     │   │   ├── membership-search-resolver.security.test.ts
+    │   │   ├── onboarding-checklist-rls.security.test.ts
     │   │   ├── organization-provisioning-rls.security.test.ts
     │   │   ├── organization-repository-user-resolvers.security.test.ts
     │   │   ├── organization-rls-session.security.test.ts

@@ -37,6 +37,7 @@
   "DELETE /api/v1/app/contact-tags/:contact_tag_id": "team",
   "GET /api/v1/app/automations": "team",
   "GET /api/v1/app/automations/suggestions": "team",
+  "GET /api/v1/app/onboarding/checklist": "team",
   "GET /api/v1/app/automations/:automation_id": "team",
   "GET /api/v1/app/automations/:automation_id/backfills/:automation_backfill_id": "team",
   "GET /api/v1/app/social/channel-connections": "team",
