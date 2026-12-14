@@ -68,6 +68,42 @@ describe('AutomationRepository and AutomationCountRepository (database)', () => 
     return undefined;
   }
 
+  it('reads the list page with the summary columns and without the steps object, in one query (feat-launch-ui-api-remainder 5-D2, K6)', async () => {
+    await insertOwn({
+      name: 'With hello',
+      steps: {
+        hello: { on: true, versions: [{ text: 'Hi', buttons: [{ title: 'Go', action: 'next' }] }] },
+        messages: [{ kind: 'text', wait_minutes: 0, text: 'Next' }],
+      },
+    });
+    const page = await withAppDatabaseContext({
+      scope: scope(),
+      callback: () =>
+        new AutomationRepository().list({
+          organizationId: organization.id,
+          query: {
+            limit: 25,
+            after: undefined,
+            q: undefined,
+            sort: 'created_at',
+            order: 'desc',
+            channelAccountPublicId: account.public_id,
+            statuses: [],
+            healthStatuses: [],
+            triggerTypes: [],
+          },
+        }),
+    });
+    expect(page.items).toHaveLength(1);
+    const [row] = page.items;
+    expect(row).not.toHaveProperty('steps');
+    expect(row).toMatchObject({
+      summary_first_message: 'Hi',
+      summary_first_button_title: 'Go',
+      summary_message_count: 2,
+    });
+  });
+
   it('lets a draft hold anything and refuses a live row that breaks a go-live rule (AU9, P2)', async () => {
     const helloWithoutNext = {
       hello: {
