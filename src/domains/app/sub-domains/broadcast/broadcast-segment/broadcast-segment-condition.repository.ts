@@ -166,27 +166,46 @@ function clickedLinkCondition({
   return sql`(${sent} AND NOT ${clicked})`;
 }
 
-/** One of her runs of this automation started in the last 90 days, with `extra` (BC12). */
+/**
+ * One of her runs of this automation — of any automation when `automationId` is `null`
+ * (feat-launch-ui-api-remainder 3-D1) — started in the last 90 days, with `extra` (BC12).
+ */
 function runOfAutomation({
   automationId,
   extra,
 }: {
-  automationId: number;
+  automationId: number | null;
   extra?: SQL | undefined;
 }): SQL {
   return sql`EXISTS (
     SELECT 1 FROM ${automation_runs}
     WHERE ${automation_runs.organization_id} = ${contacts.organization_id}
       AND ${automation_runs.contact_id} = ${contacts.id}
-      AND ${automation_runs.automation_id} = ${automationId}
+      ${automationId === null ? sql`` : sql`AND ${automation_runs.automation_id} = ${automationId}`}
       AND ${automation_runs.started_at} >= ${daysAgo(SEGMENT_AUTOMATION_RUN_LOOKBACK_DAYS)}
       ${extra === undefined ? sql`` : sql`AND ${extra}`}
   )`;
 }
 
 /**
+ * She had a run of any automation — every stored run, no lookback: `ran` without an
+ * `automation_id`, and the contact list's `in_any_automation` (feat-launch-ui-api-remainder 3-D1,
+ * 4-D2, D12). A contact belongs to one channel account and her runs are its automations', so no
+ * join to `app.automations` is needed; the probe reads `idx_automation_runs_contact` in each part.
+ */
+function contactHadRunOfAnyAutomation(): SQL {
+  return sql`EXISTS (
+    SELECT 1 FROM ${automation_runs}
+    WHERE ${automation_runs.organization_id} = ${contacts.organization_id}
+      AND ${automation_runs.contact_id} = ${contacts.id}
+  )`;
+}
+
+/**
  * The `automation` condition (BC12, BC13): the six states over her runs of the last 90 days; `ran`
  * over every stored run, no lookback — the list's `automation_id` rule (feat-audience § 1.A.10).
+ * Without `automation_id`, every state reads the runs (and comment logs) of any automation of the
+ * account — `never` = no run of any automation in 90 days (feat-launch-ui-api-remainder 3-D1, D13).
  */
 function automationCondition({
   condition,
@@ -195,7 +214,10 @@ function automationCondition({
   condition: Extract<SegmentCondition, { field: 'automation' }>;
   automationIds: SegmentAutomationIds;
 }): SQL {
-  const automationId = automationIdOf(automationIds, condition.automation_id);
+  const automationId =
+    condition.automation_id === undefined
+      ? null
+      : automationIdOf(automationIds, condition.automation_id);
   switch (condition.state) {
     case 'started':
       return runOfAutomation({ automationId });
@@ -214,7 +236,7 @@ function automationCondition({
         SELECT 1 FROM ${automation_comment_logs}
         WHERE ${automation_comment_logs.organization_id} = ${contacts.organization_id}
           AND ${automation_comment_logs.contact_id} = ${contacts.id}
-          AND ${automation_comment_logs.automation_id} = ${automationId}
+          ${automationId === null ? sql`` : sql`AND ${automation_comment_logs.automation_id} = ${automationId}`}
           AND ${automation_comment_logs.button_clicked_at} IS NOT NULL
           AND ${automation_comment_logs.created_at} >= ${daysAgo(SEGMENT_AUTOMATION_RUN_LOOKBACK_DAYS)}
       )`;
@@ -226,8 +248,27 @@ function automationCondition({
         extra: sql`${automation_runs.last_message_number} >= ${condition.message_number}`,
       });
     case 'ran':
-      return contactHadRunOfAutomation(automationId);
+      return automationId === null
+        ? contactHadRunOfAnyAutomation()
+        : contactHadRunOfAutomation(automationId);
   }
+}
+
+/**
+ * The `username` condition (feat-launch-ui-api-remainder 3-D2, D14): her handle holds `value`
+ * anywhere (`contains`) or is it (`is`), in any case — `value` already trimmed and without its
+ * leading `@`. A contact without a username compares NULL, read as no match.
+ *
+ * @remarks
+ * Notes: `contains` is an `ILIKE` on `contacts.username` itself, not on the list's trigram
+ * expression (`idx_contacts_search_trgm` covers four fields, and a 1–2-character handle has no
+ * trigram); the read is led by the account's indexes, and the contact list runs it under the
+ * search's statement timeout.
+ */
+function usernameCondition(condition: Extract<SegmentCondition, { field: 'username' }>): SQL {
+  return condition.match === 'contains'
+    ? ilike(contacts.username, buildContainsLikePattern(condition.value))
+    : sql`lower(${contacts.username}) = ${condition.value.toLowerCase()}`;
 }
 
 /** The `came_in` condition over her first run's columns (BC12, CT3). */
@@ -687,6 +728,8 @@ function conditionBodySql({
       return propertyCondition({ condition, properties: references.properties });
     case 'clicked_link':
       return clickedLinkCondition({ condition, automationIds });
+    case 'username':
+      return usernameCondition(condition);
     default: {
       const unknownCondition: never = condition;
       throw new Error(
@@ -928,7 +971,10 @@ export function segmentAutomationPublicIds(
       for (const inner of item.items) visit(inner);
       return;
     }
-    if (item.field === 'automation') ids.add(item.automation_id);
+    // An `automation` condition without an id reads any automation — nothing to resolve (3-D1).
+    if (item.field === 'automation' && item.automation_id !== undefined) {
+      ids.add(item.automation_id);
+    }
     if (item.field === 'came_in' && item.via === 'first_automation' && item.value !== undefined) {
       ids.add(item.value);
     }

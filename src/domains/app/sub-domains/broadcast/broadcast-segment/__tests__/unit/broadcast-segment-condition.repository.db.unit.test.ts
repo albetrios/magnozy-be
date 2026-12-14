@@ -12,6 +12,7 @@ import {
   buildConditionTreeSql,
   buildSegmentAudienceCondition,
   contactFilterConditionsSql,
+  segmentAutomationPublicIds,
 } from '@/domains/app/sub-domains/broadcast/broadcast-segment/broadcast-segment-condition.repository.js';
 import type {
   SegmentCondition,
@@ -99,6 +100,7 @@ describe('broadcast-segment condition builders (database)', () => {
   let organizationId: number;
   let organizationPublicId: string;
   let channelAccountId: number;
+  let instagramAccountId: number;
   let automationPublicId: string;
   let automationId: number;
   let references: ConditionReferences;
@@ -112,6 +114,7 @@ describe('broadcast-segment condition builders (database)', () => {
     organizationPublicId = organization.public_id;
     const account = await insertInstagramAccount({ organizationId });
     channelAccountId = account.channel_account_id;
+    instagramAccountId = account.id;
     const automation = await insertAutomation({ organizationId, instagramAccountId: account.id });
     automationPublicId = automation.public_id;
     automationId = automation.id;
@@ -505,6 +508,67 @@ describe('broadcast-segment condition builders (database)', () => {
     expect(await select(buildConditionTreeSql({ conditions: started, references }))).toEqual([
       'blake',
     ]);
+  });
+
+  describe('any automation and username (feat-launch-ui-api-remainder 3-D1, 3-D2)', () => {
+    beforeEach(async () => {
+      // River is waiting in a run of a second automation of the account, started 10 days ago; gray
+      // never ran one. Avery's only run is 100 days old, blake's is this week (completed).
+      const second = await insertAutomation({ organizationId, instagramAccountId });
+      await insertAutomationRun({
+        organizationId,
+        automationId: second.id,
+        contactId: ids.river ?? 0,
+        started_at: ago(10 * MILLISECONDS_PER_DAY),
+        trigger_occurred_at: ago(10 * MILLISECONDS_PER_DAY),
+      });
+    });
+
+    it.each([
+      ['ran', ['avery', 'blake', 'river']],
+      ['started', ['blake', 'river']],
+      ['finished', ['blake']],
+      ['in_progress', ['river']],
+      ['never', ['avery', 'gray']],
+    ] as const)(
+      'automation %s without an automation_id reads the runs of any automation (D13)',
+      async (state, expected) => {
+        const conditions = only({ field: 'automation', state });
+        expect(await select(buildConditionTreeSql({ conditions, references }))).toEqual(expected);
+      },
+    );
+
+    it('got_message without an automation_id: any run of the last 90 days that got that far', async () => {
+      await operatorQuery`UPDATE app.automation_runs SET last_message_number = 2
+        WHERE contact_id = ${ids.river ?? 0}`;
+      const conditions = only({ field: 'automation', state: 'got_message', message_number: 2 });
+      expect(await select(buildConditionTreeSql({ conditions, references }))).toEqual(['river']);
+    });
+
+    it('resolves nothing for an automation condition without an id', () => {
+      expect(segmentAutomationPublicIds(only({ field: 'automation', state: 'ran' }))).toEqual([]);
+    });
+
+    it.each([
+      ['contains', 'a', ['avery', 'blake', 'gray']],
+      ['contains', 'AV', ['avery']],
+      ['contains', '%', []],
+      ['contains', '_', []],
+      ['is', 'RIVER', ['river']],
+      ['is', 'riv', []],
+    ] as const)('username %s %s: her handle in any case (D14)', async (match, value, expected) => {
+      const conditions = only({ field: 'username', match, value });
+      expect(await select(buildConditionTreeSql({ conditions, references }))).toEqual(expected);
+    });
+
+    it('username never matches a contact without one, in a negated group too', async () => {
+      await operatorQuery`UPDATE app.contacts SET username = NULL WHERE id = ${ids.gray ?? 0}`;
+      const conditions = only({ field: 'username', match: 'contains', value: 'a' });
+      expect(await select(buildConditionTreeSql({ conditions, references }))).toEqual([
+        'avery',
+        'blake',
+      ]);
+    });
   });
 
   it('the tree builder leaves nobody out; the segment audience keeps its exclusions (AU-D7)', async () => {
