@@ -834,7 +834,10 @@ export function buildSegmentAudienceCondition({
  * `first_automation_id` (`came_in` · `first_automation`), `first_seen_from` / `first_seen_to`,
  * `automation_id` (`automation` · `ran`), `is_in_automation` (`in_automation`, R2), `is_unread`
  * (`has_unread`), `is_window_open` (`window_open`, R3), `followers_min` / `followers_max`
- * (`followers`, R5) and `is_followed_by_account` (`followed_by_account`, R8). `q` and `assignee`
+ * (`followers`, R5), `is_followed_by_account` (`followed_by_account`, R8), `username`
+ * (`username` · `contains`) and `in_any_automation` `true` (`automation` · `ran` without an id —
+ * feat-launch-ui-api-remainder 4-D1, 4-D2; its `false` is the negation, built beside the twins by
+ * {@link contactFilterConditionsSql}: no condition reads "no stored run"). `q` and `assignee`
  * stay the list's own (AU-D8 — `assignee` is never a condition); `conditions` is the tree beside
  * them. These internal twins never count toward the 20-condition cap.
  */
@@ -885,6 +888,10 @@ export function contactFilterTwinConditions(filter: ContactFilter): SegmentCondi
   if (filter.isFollowedByAccount !== undefined) {
     twins.push({ field: 'followed_by_account', value: filter.isFollowedByAccount });
   }
+  if (filter.username !== undefined) {
+    twins.push({ field: 'username', match: 'contains', value: filter.username });
+  }
+  if (filter.inAnyAutomation === true) twins.push({ field: 'automation', state: 'ran' });
   return twins;
 }
 
@@ -913,6 +920,9 @@ export function contactFilterConditionsSql({
     ...contactFilterTwinConditions(filter).map((condition) =>
       conditionBodySql({ condition, references, inbox }),
     ),
+    // `in_any_automation=false`: no stored run of any automation (D12) — the negation of the
+    // `true` twin, which no condition state expresses (`never` reads 90 days).
+    filter.inAnyAutomation === false ? not(contactHadRunOfAnyAutomation()) : undefined,
   );
 }
 

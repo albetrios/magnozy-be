@@ -84,6 +84,8 @@ function contactFilter(overrides: Partial<ContactFilter> = {}): ContactFilter {
     isWindowOpen: undefined,
     followersMin: undefined,
     followersMax: undefined,
+    username: undefined,
+    inAnyAutomation: undefined,
     conditionsText: undefined,
     ...overrides,
   };

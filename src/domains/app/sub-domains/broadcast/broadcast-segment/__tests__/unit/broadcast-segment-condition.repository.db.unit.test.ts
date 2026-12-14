@@ -68,6 +68,8 @@ function contactFilter(overrides: Partial<ContactFilter>): ContactFilter {
     isWindowOpen: undefined,
     followersMin: undefined,
     followersMax: undefined,
+    username: undefined,
+    inAnyAutomation: undefined,
     conditionsText: undefined,
     ...overrides,
   };
@@ -547,6 +549,30 @@ describe('broadcast-segment condition builders (database)', () => {
 
     it('resolves nothing for an automation condition without an id', () => {
       expect(segmentAutomationPublicIds(only({ field: 'automation', state: 'ran' }))).toEqual([]);
+    });
+
+    it.each([true, false])(
+      'in_any_automation %s: any stored run of any automation, or none — no lookback (4-D2, D12)',
+      async (value) => {
+        expect(
+          await select(
+            contactFilterConditionsSql({
+              filter: contactFilter({ inAnyAutomation: value }),
+              references,
+            }),
+          ),
+        ).toEqual(value ? ['avery', 'blake', 'river'] : ['gray']);
+      },
+    );
+
+    it('the flat username selects what its twin condition contains selects (4-D1)', async () => {
+      await expectSameSet(
+        { username: 'ra' },
+        buildConditionTreeSql({
+          conditions: only({ field: 'username', match: 'contains', value: 'ra' }),
+          references,
+        }),
+      );
     });
 
     it.each([
