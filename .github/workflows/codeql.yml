@@ -53,10 +53,28 @@ jobs:
           build-mode: none
           config-file: ./.github/codeql/codeql-config.yml
 
+      # Code scanning needs GitHub Code Security on a private repository; without it GitHub
+      # refuses the upload and the job fails. There, set the repository variable
+      # CODE_SCANNING=disabled: the analysis still runs, its results are kept from the upload,
+      # and any result fails the job here instead of landing in the Security tab.
       - name: Perform CodeQL Analysis
         uses: github/codeql-action/analyze@84498526a009a99c875e83ef4821a8ba52de7c22 # codeql-bundle-v2.25.5
         with:
           category: '/language:javascript-typescript'
+          upload: ${{ vars.CODE_SCANNING == 'disabled' && 'never' || 'always' }}
+          output: codeql-results
+
+      - name: Fail on CodeQL results (code scanning disabled)
+        if: vars.CODE_SCANNING == 'disabled'
+        run: |
+          set -euo pipefail
+          echo "::warning title=Code scanning upload skipped::CODE_SCANNING=disabled — GitHub accepts code scanning results for a private repository only with Code Security. Results fail this job instead."
+          results="$(jq -r '.runs[].results[]? | "\(.ruleId) \(.locations[0].physicalLocation.artifactLocation.uri // "?"):\(.locations[0].physicalLocation.region.startLine // 0) \(.message.text | gsub("\n"; " "))"' codeql-results/*.sarif)"
+          if [ -n "$results" ]; then
+            while IFS= read -r line; do echo "::error title=CodeQL::$line"; done <<< "$results"
+            exit 1
+          fi
+          echo "CodeQL: no results."
 
   resolve-success:
     name: Close ci-failure issue

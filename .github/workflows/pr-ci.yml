@@ -805,8 +805,15 @@ jobs:
           version: v0.69.2
           skip-files: Dockerfile.agent
 
+      # The SARIF only feeds the Security tab, which needs GitHub Code Security on a private
+      # repository. CODE_SCANNING=disabled skips it (as codeql.yml does); the table scan above
+      # still blocks.
+      - name: Code scanning disabled
+        if: vars.CODE_SCANNING == 'disabled'
+        run: echo "::warning title=Code scanning upload skipped::CODE_SCANNING=disabled — the Trivy SARIF is not uploaded; the blocking table scan above still ran."
+
       - name: Scan IaC for misconfigurations (SARIF — non-blocking, for Security tab)
-        if: always()
+        if: always() && vars.CODE_SCANNING != 'disabled'
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: config
@@ -819,7 +826,7 @@ jobs:
           skip-files: Dockerfile.agent
 
       - name: Upload IaC Trivy SARIF
-        if: always() && hashFiles('trivy-config.sarif') != ''
+        if: always() && vars.CODE_SCANNING != 'disabled' && hashFiles('trivy-config.sarif') != ''
         uses: github/codeql-action/upload-sarif@9b3254085494b55a0f7c4c2b3d2d52cc712ce370 # v3
         with:
           sarif_file: trivy-config.sarif
