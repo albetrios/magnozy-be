@@ -119,10 +119,16 @@ describe('serializeChannelConnection', () => {
 
 describe('serializeMetaAdAccount and serializeMetaAd', () => {
   it("shapes the ad picker's ad account and ad (1.6) key for key", () => {
-    expect(serializeMetaAdAccount({ adAccountId: '42', name: 'Shop', accountStatus: 1 })).toEqual({
+    expect(
+      serializeMetaAdAccount({
+        adAccount: { adAccountId: '42', name: 'Shop', accountStatus: 1 },
+        automations_count: 3,
+      }),
+    ).toEqual({
       ad_account_id: '42',
       name: 'Shop',
       account_status: 1,
+      automations_count: 3,
     });
     expect(
       serializeMetaAd({

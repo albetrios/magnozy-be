@@ -24,6 +24,7 @@ import {
   readInstagramAccountProfile,
   readMetaAppSettings,
   readMetaPageConfigId,
+  readMetaAdAccountIdsOfAds,
   readMetaBusinessIdentity,
   readMetaBusinessName,
   readMetaGrantedPermissions,
@@ -994,10 +995,70 @@ export class ChannelConnectionService {
       read: (options) => listMetaAdAccounts(options),
     });
     if (adAccounts === null) return { adAccess: CHANNEL_CONNECTION_AD_ACCESS.MISSING, items: [] };
+    const countByAdAccountId = await this.countAutomationsByAdAccount({
+      scope,
+      requestId,
+      access,
+      hasAdAccounts: adAccounts.length > 0,
+    });
     return {
       adAccess: CHANNEL_CONNECTION_AD_ACCESS.GRANTED,
-      items: adAccounts.map(serializeMetaAdAccount),
+      items: adAccounts.map((adAccount) =>
+        serializeMetaAdAccount({
+          adAccount,
+          automations_count: countByAdAccountId.get(adAccount.adAccountId) ?? 0,
+        }),
+      ),
     };
+  }
+
+  /**
+   * Route 41's automation counts (feat-launch-ui-api-remainder 1-D4, D9): per page, never per row —
+   * one grouped read of the organization's `ad_comment` automations by ad id in one unit, then,
+   * outside it, one batched Meta read of those ads' ad accounts
+   * ({@link readMetaAdAccountIdsOfAds}). An ad Meta no longer answers counts nowhere; a failed Meta
+   * read leaves the counts it read (logged). Never cached: route 41's answer is read live, so a
+   * created or deleted automation counts on the next read.
+   */
+  private async countAutomationsByAdAccount({
+    scope,
+    requestId,
+    access,
+    hasAdAccounts,
+  }: {
+    scope: OrganizationPrincipalDatabaseScope;
+    requestId: string;
+    access: AdPickerAccess;
+    hasAdAccounts: boolean;
+  }): Promise<Map<string, number>> {
+    const countByAdAccountId = new Map<string, number>();
+    if (!hasAdAccounts) return countByAdAccountId;
+    const countByAdId = await withAppDatabaseContext({
+      scope,
+      callback: () =>
+        this.connectionRepository.countAdCommentAutomationsByAd({
+          organizationId: access.organizationId,
+        }),
+    });
+    if (countByAdId.size === 0) return countByAdAccountId;
+    const { adAccountIdByAdId } = await readMetaAdAccountIdsOfAds({
+      encryptedAccessToken: access.encryptedAccessToken,
+      adIds: [...countByAdId.keys()],
+      requestId,
+      recordUsage: this.usageService.buildUsageRecorder({
+        scope,
+        channelConnectionPublicId: access.connection.public_id,
+      }),
+    });
+    for (const [adId, automationCount] of countByAdId) {
+      const adAccountId = adAccountIdByAdId.get(adId);
+      if (adAccountId === undefined) continue;
+      countByAdAccountId.set(
+        adAccountId,
+        (countByAdAccountId.get(adAccountId) ?? 0) + automationCount,
+      );
+    }
+    return countByAdAccountId;
   }
 
   /**

@@ -2814,3 +2814,97 @@ export async function readMetaAdInstagramMediaId({
   });
   return readAnswerId(readAnswerObject(answer.creative).effective_instagram_media_id);
 }
+
+/**
+ * The most ad ids one `?ids=` read names (feat-launch-ui-api-remainder 1-D4, D9).
+ *
+ * @remarks
+ * Rationale: Meta's multiple-ids read answers at most 50 ids a call
+ * (graph-api/results#multiple-id-lookup).
+ *
+ * Consequences of change:
+ * - Decreasing → more Meta calls per ad-accounts read.
+ * - Increasing → Meta refuses the read; every batch is then split down to single ids.
+ *
+ * Last reviewed: 2026-12-14.
+ */
+export const META_ADS_IDS_READ_MAX = 50;
+
+/** Which ad account each ad of a batched read belongs to, and whether every batch answered. */
+export interface MetaAdAccountsOfAds {
+  /** Ad id → its ad account id (digits, no `act_`). An ad Meta did not answer is absent. */
+  adAccountIdByAdId: Map<string, string>;
+  /** `false` when a failure other than a refusal stopped the read; the map holds what was read. */
+  isComplete: boolean;
+}
+
+/** A refusal of one batch that a smaller batch may not share: anything but a dead token or Meta down. */
+function isSplittableAdsRefusal(error: unknown): boolean {
+  if (!(error instanceof MetaGraphApiError)) return false;
+  if (error.errorClass === 'refused') return true;
+  return (
+    error.errorClass === 'auth' && error.instagramErrorCode !== INSTAGRAM_ACCESS_TOKEN_ERROR_CODE
+  );
+}
+
+/**
+ * Reads the ad account of each ad (`GET /?ids={ad ids}&fields=account_id`,
+ * feat-launch-ui-api-remainder 1-D4, D9) — the ad-accounts read's automation counts, per page,
+ * never per row.
+ *
+ * @remarks
+ * - **Algorithm:** the distinct ids in batches of {@link META_ADS_IDS_READ_MAX}, one Graph read each
+ *   with the token in `Authorization` and `appsecret_proof`; Meta answers an object keyed by ad id.
+ *   A batch Meta refuses (one id it no longer answers, or an ad of another business) is split in two
+ *   and each half read again, down to one id; a single refused id counts nowhere — so k bad ids cost
+ *   about 2·k·log₂(50) more calls, never one per ad.
+ * - **Failure modes:** never throws for Meta: a dead token, an outage, throttling or a malformed
+ *   answer stops the read with `isComplete: false` and what was read so far (logged).
+ * - **Side effects:** Meta calls; their usage goes to `recordUsage`.
+ * - **Notes:** **Unverified** (1-Q2): Meta's `?ids=` read of ads with `account_id` is documented
+ *   (marketing-api/reference/adgroup) but not yet checked with a real login.
+ */
+export async function readMetaAdAccountIdsOfAds({
+  encryptedAccessToken,
+  adIds,
+  requestId,
+  recordUsage,
+}: MetaConnectionReadOptions & { adIds: readonly string[] }): Promise<MetaAdAccountsOfAds> {
+  const adAccountIdByAdId = new Map<string, string>();
+  const pending: string[][] = [];
+  const distinct = [...new Set(adIds)];
+  for (let start = 0; start < distinct.length; start += META_ADS_IDS_READ_MAX) {
+    pending.push(distinct.slice(start, start + META_ADS_IDS_READ_MAX));
+  }
+  while (pending.length > 0) {
+    const batch = pending.shift() as string[];
+    let answer: Record<string, unknown>;
+    try {
+      answer = await callMetaGraphWithToken<Record<string, unknown>>({
+        encryptedAccessToken,
+        path: '',
+        query: { ids: batch.join(','), fields: 'account_id' },
+        requestId,
+        recordUsage,
+      });
+    } catch (error) {
+      if (isSplittableAdsRefusal(error)) {
+        if (batch.length > 1) {
+          const half = Math.ceil(batch.length / 2);
+          pending.unshift(batch.slice(0, half), batch.slice(half));
+        }
+        continue;
+      }
+      logger.warn(
+        { requestId, failure: describeMetaGraphError(error), readCount: adAccountIdByAdId.size },
+        'meta_graph.ad_accounts_of_ads_unread',
+      );
+      return { adAccountIdByAdId, isComplete: false };
+    }
+    for (const adId of batch) {
+      const adAccountId = readAnswerId(readAnswerObject(answer[adId]).account_id);
+      if (adAccountId !== null) adAccountIdByAdId.set(adId, adAccountId);
+    }
+  }
+  return { adAccountIdByAdId, isComplete: true };
+}

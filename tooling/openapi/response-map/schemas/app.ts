@@ -577,6 +577,12 @@ export const metaAdAccountSchema = {
       nullable: true,
       description: "Meta's account_status (1 active, 2 disabled, …)",
     },
+    automations_count: {
+      type: 'integer',
+      minimum: 0,
+      description:
+        "The organization's not-deleted ad-comment automations whose ad belongs to this ad account; 0 when none",
+    },
   },
 };
 
@@ -584,6 +590,7 @@ export const metaAdAccountExample = {
   ad_account_id: '1234567890123',
   name: 'Handmade Shop ads',
   account_status: 1,
+  automations_count: 2,
 };
 
 export const metaAdSchema = {

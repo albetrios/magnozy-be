@@ -18,6 +18,7 @@ import { generatePublicId } from '@/shared/utils/identity/public-id.util.js';
 import { runInsertWithPublicIdentifierRetry } from '@/shared/utils/infrastructure/postgres-error.util.js';
 import { organizations } from '@/domains/tenancy/sub-domains/organization/organization.schema.js';
 import { channel_accounts } from '@/domains/app/sub-domains/channel-account/channel-account.schema.js';
+import { automations } from '@/domains/app/sub-domains/automation/automation.schema.js';
 import { channel_connections } from './channel-connection.schema.js';
 import type { ChannelConnectionProvider } from './channel-connection-state.js';
 
@@ -722,6 +723,34 @@ export class ChannelConnectionRepository {
       )
       .orderBy(asc(channel_connections.id))
       .limit(limit);
+  }
+
+  /**
+   * The organization's not-deleted `ad_comment` automations counted by ad id, any status
+   * (feat-launch-ui-api-remainder 1-D4, D9) — the ad-accounts read's automation counts. One grouped
+   * read of `app.automations` (same bounded context, read only); the automation stores only its
+   * `ad_id`, so the ad account comes from Meta.
+   */
+  async countAdCommentAutomationsByAd({
+    organizationId,
+  }: {
+    organizationId: number;
+  }): Promise<Map<string, number>> {
+    const rows = await this.db()
+      .select({ adId: automations.ad_id, automationCount: sql<number>`count(*)::int` })
+      .from(automations)
+      .where(
+        and(
+          eq(automations.organization_id, organizationId),
+          eq(automations.trigger_type, 'ad_comment'),
+          isNull(automations.deleted_at),
+          sql`${automations.ad_id} IS NOT NULL`,
+        ),
+      )
+      .groupBy(automations.ad_id);
+    return new Map(
+      rows.flatMap((row) => (row.adId === null ? [] : [[row.adId, row.automationCount] as const])),
+    );
   }
 
   /**

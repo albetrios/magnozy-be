@@ -147,6 +147,11 @@ export interface MetaAdAccountOutput {
   name: string | null;
   /** Meta's `account_status` number (1 active, 2 disabled, …), or `null`. */
   account_status: number | null;
+  /**
+   * The organization's not-deleted `ad_comment` automations (any status) whose ad belongs to this ad
+   * account, `0` when none (feat-launch-ui-api-remainder 1-D4, D9).
+   */
+  automations_count: number;
 }
 
 /** One ad of route 15's answer — the Meta ad object (1.6). */

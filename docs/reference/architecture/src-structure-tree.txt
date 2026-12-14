@@ -3214,6 +3214,7 @@ src/
     │   │   │   ├── account-insights.success.response.json
     │   │   │   ├── ad-accounts.success.response.json
     │   │   │   ├── ad-creative.success.response.json
+    │   │   │   ├── ads-account-ids.success.response.json
     │   │   │   ├── ads.success.response.json
     │   │   │   ├── assigned-instagram-accounts.first-page.response.json
     │   │   │   ├── assigned-instagram-accounts.success.response.json

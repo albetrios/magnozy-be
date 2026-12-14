@@ -91,12 +91,22 @@ export function serializeChannelConnection({
   };
 }
 
-/** One ad account of route 41 — the Meta ad account object (1.6). */
-export function serializeMetaAdAccount(adAccount: MetaAdAccount): MetaAdAccountOutput {
+/**
+ * One ad account of route 41 — the Meta ad account object (1.6), with its automation count
+ * (feat-launch-ui-api-remainder 1-D4).
+ */
+export function serializeMetaAdAccount({
+  adAccount,
+  automations_count,
+}: {
+  adAccount: MetaAdAccount;
+  automations_count: number;
+}): MetaAdAccountOutput {
   return {
     ad_account_id: adAccount.adAccountId,
     name: adAccount.name,
     account_status: adAccount.accountStatus,
+    automations_count,
   };
 }
 
