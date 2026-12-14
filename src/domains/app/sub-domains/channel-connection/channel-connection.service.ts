@@ -1005,7 +1005,7 @@ export class ChannelConnectionService {
       adAccess: CHANNEL_CONNECTION_AD_ACCESS.GRANTED,
       items: adAccounts.map((adAccount) =>
         serializeMetaAdAccount({
-          adAccount,
+          ad_account: adAccount,
           automations_count: countByAdAccountId.get(adAccount.adAccountId) ?? 0,
         }),
       ),

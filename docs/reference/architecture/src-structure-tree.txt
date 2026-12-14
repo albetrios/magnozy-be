@@ -1215,6 +1215,7 @@ src/
     │   │   │   │   │   └── onboarding-checklist.service.unit.test.ts
     │   │   │   ├── onboarding-checklist.constants.ts
     │   │   │   ├── onboarding-checklist.controller.ts
+    │   │   │   ├── onboarding-checklist.dto.ts
     │   │   │   ├── onboarding-checklist.overview.md
     │   │   │   ├── onboarding-checklist.repository.ts
     │   │   │   ├── onboarding-checklist.routes.ts

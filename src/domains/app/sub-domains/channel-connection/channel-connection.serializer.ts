@@ -96,16 +96,16 @@ export function serializeChannelConnection({
  * (feat-launch-ui-api-remainder 1-D4).
  */
 export function serializeMetaAdAccount({
-  adAccount,
+  ad_account: account,
   automations_count,
 }: {
-  adAccount: MetaAdAccount;
+  ad_account: MetaAdAccount;
   automations_count: number;
 }): MetaAdAccountOutput {
   return {
-    ad_account_id: adAccount.adAccountId,
-    name: adAccount.name,
-    account_status: adAccount.accountStatus,
+    ad_account_id: account.adAccountId,
+    name: account.name,
+    account_status: account.accountStatus,
     automations_count,
   };
 }
