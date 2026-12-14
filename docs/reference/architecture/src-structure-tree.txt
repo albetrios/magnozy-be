@@ -1209,7 +1209,10 @@ src/
     │   │   │   │   ├── integration/
     │   │   │   │   │   └── onboarding-checklist.integration.test.ts
     │   │   │   │   └── unit/
-    │   │   │   │   │   └── onboarding-checklist.serializer.unit.test.ts
+    │   │   │   │   │   ├── onboarding-checklist.controller.unit.test.ts
+    │   │   │   │   │   ├── onboarding-checklist.repository.unit.test.ts
+    │   │   │   │   │   ├── onboarding-checklist.serializer.unit.test.ts
+    │   │   │   │   │   └── onboarding-checklist.service.unit.test.ts
     │   │   │   ├── onboarding-checklist.constants.ts
     │   │   │   ├── onboarding-checklist.controller.ts
     │   │   │   ├── onboarding-checklist.overview.md
