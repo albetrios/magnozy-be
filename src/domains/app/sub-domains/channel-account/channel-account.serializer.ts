@@ -36,6 +36,7 @@ export function serializeChannelAccountSummary({
   profile_picture_url,
   has_lane_stop,
   instagram_message_access = null,
+  instagram_followers_count = null,
 }: {
   account: ChannelAccountRow;
   channel_connection_public_id: string;
@@ -43,6 +44,8 @@ export function serializeChannelAccountSummary({
   profile_picture_url: string | null;
   /** The Instagram extension's last message-access answer (feat-meta-connect-flow IG4), or `null`. */
   instagram_message_access?: InstagramMessageAccessOutput | null;
+  /** The Instagram extension's stored follower count (launch-ui-api-remainder 2-D1), or `null`. */
+  instagram_followers_count?: number | null;
   /** A lane stop holds the account (sub-domain 6) — `false` until the lanes exist (R18). */
   has_lane_stop: boolean;
 }): ChannelAccountSummaryOutput {
@@ -63,7 +66,12 @@ export function serializeChannelAccountSummary({
       has_lane_stop,
     connected_at: account.connected_at.toISOString(),
     instagram:
-      instagram_message_access === null ? null : { message_access: instagram_message_access },
+      instagram_message_access === null
+        ? null
+        : {
+            message_access: instagram_message_access,
+            followers_count: instagram_followers_count,
+          },
   };
 }
 

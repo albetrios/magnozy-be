@@ -1194,16 +1194,31 @@ describe('Unified Login reads with a connection token (MC2)', () => {
   it('lists the assigned Instagram accounts, dropping items without an id', async () => {
     graphWithAccountToken()
       .get(`${VERSION_PATH}/me/assigned_instagram_accounts`)
-      .query(withProof({ fields: 'id,username', limit: '100' }))
+      .query(withProof({ fields: 'id,username,name,followers_count', limit: '100' }))
       .reply(200, {
-        data: [{ id: '17841400000000001', username: 'shop.one' }, { id: '17841400000000002' }, {}],
+        data: [
+          {
+            id: '17841400000000001',
+            username: 'shop.one',
+            name: 'Shop One',
+            followers_count: 1204,
+          },
+          { id: '17841400000000002', followers_count: -1 },
+          {},
+        ],
       });
     await expect(
       listMetaAssignedInstagramAccounts({ encryptedAccessToken: encryptedAccountToken }),
     ).resolves.toEqual({
       accounts: [
-        { instagramUserId: '17841400000000001', username: 'shop.one' },
-        { instagramUserId: '17841400000000002', username: null },
+        // 1-D3 (D11): name and followers read on the same call; missing or invalid → null.
+        {
+          instagramUserId: '17841400000000001',
+          username: 'shop.one',
+          name: 'Shop One',
+          followersCount: 1204,
+        },
+        { instagramUserId: '17841400000000002', username: null, name: null, followersCount: null },
       ],
       isComplete: true,
     });
@@ -1215,13 +1230,19 @@ describe('Unified Login reads with a connection token (MC2)', () => {
     }));
     graphWithAccountToken()
       .get(`${VERSION_PATH}/me/assigned_instagram_accounts`)
-      .query(withProof({ fields: 'id,username', limit: '100' }))
+      .query(withProof({ fields: 'id,username,name,followers_count', limit: '100' }))
       .reply(200, {
         data: firstPage,
         paging: { cursors: { after: 'cursor-two' }, next: 'https://graph.facebook.com/next' },
       })
       .get(`${VERSION_PATH}/me/assigned_instagram_accounts`)
-      .query(withProof({ fields: 'id,username', limit: '100', after: 'cursor-two' }))
+      .query(
+        withProof({
+          fields: 'id,username,name,followers_count',
+          limit: '100',
+          after: 'cursor-two',
+        }),
+      )
       .reply(200, {
         data: [{ id: '17841400000000101', username: 'account.one.hundred.one' }],
         paging: { cursors: { after: 'cursor-end' } },
@@ -1235,6 +1256,8 @@ describe('Unified Login reads with a connection token (MC2)', () => {
     expect(list.accounts.at(-1)).toEqual({
       instagramUserId: '17841400000000101',
       username: 'account.one.hundred.one',
+      name: null,
+      followersCount: null,
     });
   });
 

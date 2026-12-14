@@ -131,7 +131,10 @@ export const channelAccountSummarySchema = {
     instagram: {
       type: 'object',
       nullable: true,
-      properties: { message_access: instagramMessageAccessSchema },
+      properties: {
+        message_access: instagramMessageAccessSchema,
+        followers_count: { type: 'integer', minimum: 0, nullable: true },
+      },
     },
   },
 };
@@ -148,7 +151,7 @@ export const channelAccountSummaryExample = {
   is_automation_enabled: true,
   has_sending_stop: false,
   connected_at: '2026-11-21T09:00:00.000Z',
-  instagram: { message_access: instagramMessageAccessExample },
+  instagram: { message_access: instagramMessageAccessExample, followers_count: 1204 },
 };
 
 export const channelAccountSchema = {
@@ -282,6 +285,13 @@ export const channelConnectionSchema = {
     id: { type: 'string' },
     provider: { type: 'string', enum: ['meta'] },
     client_business_id: { type: 'string' },
+    business_name: {
+      type: 'string',
+      nullable: true,
+      maxLength: 200,
+      description:
+        "The business portfolio's name as Meta last answered it (read at connect and at each token check); null until known",
+    },
     login_type: { type: 'string', enum: ['unified'] },
     status: { type: 'string', enum: ['connected', 'error', 'revoked'] },
     status_changed_at: { type: 'string', format: 'date-time' },
@@ -303,6 +313,7 @@ export const channelConnectionExample = {
   id: 'chc_q4w8n1v3a1b2ck7x9m2pr',
   provider: 'meta',
   client_business_id: '5550001234567890',
+  business_name: 'Handmade Shop Studio',
   login_type: 'unified',
   status: 'connected',
   status_changed_at: '2026-11-24T09:00:00.000Z',
@@ -354,6 +365,19 @@ export const channelConnectResultSchema = {
           channel: { type: 'string', enum: ['instagram'] },
           provider_account_id: { type: 'string' },
           username: { type: 'string', nullable: true },
+          name: {
+            type: 'string',
+            nullable: true,
+            description:
+              "The account's display name from Meta's login read; null when Meta leaves it out",
+          },
+          followers_count: {
+            type: 'integer',
+            minimum: 0,
+            nullable: true,
+            description:
+              "The account's follower count from Meta's login read; null when Meta leaves it out",
+          },
           profile_picture_url: { type: 'string', nullable: true },
           state: { type: 'string', enum: ['connected_here', 'connected_elsewhere', 'free'] },
           channel_account_id: { type: 'string', nullable: true },
@@ -374,6 +398,8 @@ export const channelConnectResultExample = {
       channel: 'instagram',
       provider_account_id: '17841400000000001',
       username: 'handmade.shop',
+      name: 'Handmade Shop',
+      followers_count: 1204,
       profile_picture_url: null,
       state: 'free',
       channel_account_id: null,
@@ -554,6 +580,12 @@ export const metaAdAccountSchema = {
       nullable: true,
       description: "Meta's account_status (1 active, 2 disabled, …)",
     },
+    automations_count: {
+      type: 'integer',
+      minimum: 0,
+      description:
+        "The organization's not-deleted ad-comment automations whose ad belongs to this ad account; 0 when none",
+    },
   },
 };
 
@@ -561,6 +593,7 @@ export const metaAdAccountExample = {
   ad_account_id: '1234567890123',
   name: 'Handmade Shop ads',
   account_status: 1,
+  automations_count: 2,
 };
 
 export const metaAdSchema = {

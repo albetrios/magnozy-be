@@ -1,4 +1,7 @@
-import { META_PERMISSION_NAMES_MAX } from '@/domains/app/sub-domains/channel-connection/channel-connection.constants.js';
+import {
+  CHANNEL_CONNECTION_BUSINESS_NAME_MAX_LENGTH,
+  META_PERMISSION_NAMES_MAX,
+} from '@/domains/app/sub-domains/channel-connection/channel-connection.constants.js';
 import {
   type OrganizationPrincipalDatabaseScope,
   PRINCIPAL_SCOPE,
@@ -17,6 +20,7 @@ import {
   debugMetaToken,
   listMetaAssignedInstagramAccounts,
   readInstagramAccountProfile,
+  readMetaBusinessName,
   readMetaGrantedPermissions,
 } from '@/domains/app/sub-domains/channel-connection/channel-connection-meta/meta-graph.client.js';
 import { notifyOrganizationKind } from '@/domains/notify/sub-domains/notification/notification-notice.service.js';
@@ -262,6 +266,8 @@ export type ChannelConnectionTokenCheckResult =
 interface TokenCheckTarget {
   organizationPublicId: string;
   connection: ChannelConnectionKey & { publicId: string };
+  /** Meta's `client_business_id` of the connection — the portfolio whose name is read (1-D2). */
+  clientBusinessId: string;
   encryptedAccessToken: string;
   /** The token's end (`channel_connection_tokens.expires_at`), `null` when it never ends. */
   tokenExpiresAt: Date | null;
@@ -342,6 +348,7 @@ async function readTarget({
       return {
         organizationPublicId,
         connection: { ...key, publicId: connection.public_id },
+        clientBusinessId: connection.client_business_id,
         encryptedAccessToken,
         tokenExpiresAt: token.expiresAt,
         accounts,
@@ -479,10 +486,13 @@ async function recordCheck({
   target,
   lastCheckError,
   scopes,
+  businessName,
 }: {
   target: TokenCheckTarget;
   lastCheckError: string | null;
   scopes?: readonly string[] | undefined;
+  /** The portfolio name the check read (1-D2); `null` or absent keeps the stored one. */
+  businessName?: string | null | undefined;
 }): Promise<boolean> {
   const stamped = await whileTargetTokenUnchanged({
     target,
@@ -492,6 +502,7 @@ async function recordCheck({
         channelConnectionId: target.connection.channelConnectionId,
         lastCheckError,
         scopes,
+        ...(businessName === undefined || businessName === null ? {} : { businessName }),
       }),
   });
   return !stamped.isSuperseded;
@@ -548,6 +559,33 @@ async function recordPermissionMissing({
     scopesRefreshed: scopes !== undefined,
     reencrypted: target.reencrypted,
   };
+}
+
+/**
+ * The business portfolio's name for the check's stamp (feat-launch-ui-api-remainder 1-D2, WC-1): one
+ * Meta read with the connection's token; a refusal, an outage or an empty name answers `null` —
+ * logged, never a failed check (the stamp then keeps the stored name).
+ */
+async function readBusinessNameBestEffort(target: TokenCheckTarget): Promise<string | null> {
+  try {
+    return await readMetaBusinessName({
+      encryptedAccessToken: target.encryptedAccessToken,
+      clientBusinessId: target.clientBusinessId,
+      maxLength: CHANNEL_CONNECTION_BUSINESS_NAME_MAX_LENGTH,
+      requestId: target.requestId,
+      recordUsage: target.recordUsage,
+    });
+  } catch (error) {
+    logger.warn(
+      {
+        organizationPublicId: target.organizationPublicId,
+        channelConnectionPublicId: target.connection.publicId,
+        failure: describeMetaGraphError(error),
+      },
+      'app.channel_connection.token_check.business_name_unread',
+    );
+    return null;
+  }
 }
 
 /**
@@ -786,7 +824,9 @@ async function handleAssignedListFailure({
  *   the page cap cut); present → `GET /{instagram_user_id}` and the profile written with the
  *   channel account's `display_name` (P17). (4) `last_checked_at` now, `last_check_error` cleared —
  *   or `token_expires_soon (expires_at …)` when a dated token ends within
- *   {@link CHANNEL_CONNECTION_TOKEN_EXPIRY_WARNING_DAYS} days (P355).
+ *   {@link CHANNEL_CONNECTION_TOKEN_EXPIRY_WARNING_DAYS} days (P355) — with the business portfolio's
+ *   name read just before (`GET /{client_business_id}?fields=name`, feat-launch-ui-api-remainder
+ *   1-D2, WC-1): a refused or empty read keeps the stored name and never fails the check.
  * - **Failure modes:** Meta refusing the token itself (code 190) at any call →
  *   `ChannelConnectionService.markConnectionBroken` (the connection and every connected account
  *   `error`, their lanes stopped, one reconnect notice per account — MC11, WC-46); another `auth`
@@ -880,7 +920,8 @@ export async function processChannelConnectionTokenCheckJob({
   const accounts = await checkAccounts({ target, assigned });
   if ('outcome' in accounts) return accounts;
   const expiryFlag = readExpiryFlag({ target, now: new Date() });
-  const isStamped = await recordCheck({ target, lastCheckError: expiryFlag });
+  const businessName = await readBusinessNameBestEffort(target);
+  const isStamped = await recordCheck({ target, lastCheckError: expiryFlag, businessName });
   if (!isStamped) return supersededResult({ target, step: 'stamp' });
   if (expiryFlag !== null) {
     logger.warn(

@@ -532,6 +532,7 @@ Note app.channel_connection_usages {
 }
 
 Table app.channel_connections {
+  business_name varchar(200)
   client_business_id varchar(64) [not null]
   config_id varchar(64) [not null]
   connected_at timestamptz [not null]

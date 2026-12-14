@@ -10,7 +10,10 @@ import {
   uniqueIndex,
   varchar,
 } from 'drizzle-orm/pg-core';
-import { META_PERMISSION_NAMES_MAX } from '@/domains/app/sub-domains/channel-connection/channel-connection.constants.js';
+import {
+  CHANNEL_CONNECTION_BUSINESS_NAME_MAX_LENGTH,
+  META_PERMISSION_NAMES_MAX,
+} from '@/domains/app/sub-domains/channel-connection/channel-connection.constants.js';
 import { sqlLiteral } from '@/infrastructure/database/utils/sql-literal.util.js';
 import { appSchema, maintenanceBypassArm } from '@/infrastructure/database/pg-schemas.js';
 import { users } from '@/domains/user/user.schema.js';
@@ -54,6 +57,15 @@ export const channel_connections = appSchema
        * data-deletion request for that user clears it (CC2).
        */
       provider_user_id: varchar('provider_user_id', { length: INSTAGRAM_ID_MAX_LENGTH }),
+      /**
+       * The business portfolio's name as Meta last answered it (`GET /{client_business_id}?fields=name`,
+       * feat-launch-ui-api-remainder 1-D1, 1-D2): read at connect and at each token check, trimmed and
+       * cut to {@link CHANNEL_CONNECTION_BUSINESS_NAME_MAX_LENGTH}; `null` until known. A refused or
+       * empty read keeps the stored name.
+       */
+      business_name: varchar('business_name', {
+        length: CHANNEL_CONNECTION_BUSINESS_NAME_MAX_LENGTH,
+      }),
       /** The login configuration used (`META_CONFIG_ID` at the time); not secret. */
       config_id: varchar('config_id', { length: 64 }).notNull(),
       /** `unified` only (one Meta login for Instagram, Facebook and ads, D27). */
