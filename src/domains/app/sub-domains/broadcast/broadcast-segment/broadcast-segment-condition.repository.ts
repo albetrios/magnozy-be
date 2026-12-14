@@ -842,6 +842,14 @@ export function buildSegmentAudienceCondition({
  * them. These internal twins never count toward the 20-condition cap.
  */
 export function contactFilterTwinConditions(filter: ContactFilter): SegmentCondition[] {
+  return [...contactProfileTwinConditions(filter), ...contactActivityTwinConditions(filter)];
+}
+
+/**
+ * The twins of the contact's own fields: tags, email, phone, follows, opted out, automations
+ * paused, how and when she came in — the first half of {@link contactFilterTwinConditions}.
+ */
+function contactProfileTwinConditions(filter: ContactFilter): SegmentCondition[] {
   const twins: SegmentCondition[] = [];
   if (filter.tags.length > 0) {
     twins.push({ field: 'tags', match: filter.tagsMatch ?? 'all', values: [...filter.tags] });
@@ -872,6 +880,15 @@ export function contactFilterTwinConditions(filter: ContactFilter): SegmentCondi
       to: filter.firstSeenTo?.toISOString(),
     });
   }
+  return twins;
+}
+
+/**
+ * The twins of her activity and handle: automations, unread, window, followers, followed by the
+ * account, username and any automation — the second half of {@link contactFilterTwinConditions}.
+ */
+function contactActivityTwinConditions(filter: ContactFilter): SegmentCondition[] {
+  const twins: SegmentCondition[] = [];
   if (filter.automationPublicId !== undefined) {
     twins.push({ field: 'automation', automation_id: filter.automationPublicId, state: 'ran' });
   }

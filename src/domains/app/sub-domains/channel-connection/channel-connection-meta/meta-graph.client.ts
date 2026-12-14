@@ -2548,12 +2548,16 @@ function readGrantedPermissionList(answer: InstagramGraphListAnswer): string[] |
 }
 
 /**
- * Whether a failed `/me/permissions` read may be retried through `/debug_token`
- * (fix-meta-unified-login F1, F-D4): Meta refused the read itself (`refused`, e.g. code 100 for a
- * token type the edge does not serve) or refused it for a permission (`auth` other than code 190).
- * A dead token (190), a throttle or an outage is rethrown — `/debug_token` would not help.
+ * Whether Meta refused one read for what it asked rather than for the token: the read itself
+ * (`refused`, e.g. code 100 for a token type the edge does not serve) or a permission (`auth` other
+ * than code 190). A dead token (190), a throttle or an outage answers `false`.
+ *
+ * @remarks
+ * Two callers: a failed `/me/permissions` read is retried through `/debug_token`
+ * (fix-meta-unified-login F1, F-D4), and a refused batch of the ads' account read is split
+ * (feat-launch-ui-api-remainder 1-D4, D34) — neither helps a dead token or Meta being down.
  */
-function isPermissionReadRetryable(error: unknown): boolean {
+function isMetaRefusalOtherThanDeadToken(error: unknown): boolean {
   if (!(error instanceof MetaGraphApiError)) return false;
   if (error.errorClass === 'refused') return true;
   return (
@@ -2612,7 +2616,7 @@ async function readMetaDebugTokenScopes({
  * - **Algorithm:** `/me/permissions` with the token in `Authorization` and `appsecret_proof`; a
  *   non-empty list is the answer (only declined ones → `[]`, which the callback answers
  *   `422 provider_permissions_missing`). When it answers an empty list, or Meta refuses it
- *   (`refused`, or `auth` other than code 190 — {@link isPermissionReadRetryable}), the token's
+ *   (`refused`, or `auth` other than code 190 — {@link isMetaRefusalOtherThanDeadToken}), the token's
  *   `scopes` are read from `/debug_token` with the app token — a valid answer for this app is the
  *   answer, `[]` included.
  * - **Failure modes:** a dead token (190), a throttle or an outage of `/me/permissions` is rethrown;
@@ -2640,7 +2644,7 @@ export async function readMetaGrantedPermissions(
     );
     if (granted !== null) return granted;
   } catch (error) {
-    if (!isPermissionReadRetryable(error)) throw error;
+    if (!isMetaRefusalOtherThanDeadToken(error)) throw error;
     firstFailure = error;
   }
   let secondFailure: unknown = null;
@@ -2838,13 +2842,37 @@ export interface MetaAdAccountsOfAds {
   isComplete: boolean;
 }
 
-/** A refusal of one batch that a smaller batch may not share: anything but a dead token or Meta down. */
-function isSplittableAdsRefusal(error: unknown): boolean {
-  if (!(error instanceof MetaGraphApiError)) return false;
-  if (error.errorClass === 'refused') return true;
-  return (
-    error.errorClass === 'auth' && error.instagramErrorCode !== INSTAGRAM_ACCESS_TOKEN_ERROR_CODE
-  );
+/** The distinct ad ids in batches of at most {@link META_ADS_IDS_READ_MAX}. */
+function adIdBatches(adIds: readonly string[]): string[][] {
+  const distinct = [...new Set(adIds)];
+  const batches: string[][] = [];
+  for (let start = 0; start < distinct.length; start += META_ADS_IDS_READ_MAX) {
+    batches.push(distinct.slice(start, start + META_ADS_IDS_READ_MAX));
+  }
+  return batches;
+}
+
+/** A refused batch in two halves to read again; nothing for a single id (it counts nowhere). */
+function splitRefusedAdBatch(batch: readonly string[]): string[][] {
+  if (batch.length <= 1) return [];
+  const half = Math.ceil(batch.length / 2);
+  return [batch.slice(0, half), batch.slice(half)];
+}
+
+/** Keeps the ad account Meta answered for each ad of one batch; an ad it left out is skipped. */
+function recordAdAccountsOfBatch({
+  batch,
+  answer,
+  adAccountIdByAdId,
+}: {
+  batch: readonly string[];
+  answer: Record<string, unknown>;
+  adAccountIdByAdId: Map<string, string>;
+}): void {
+  for (const adId of batch) {
+    const adAccountId = readAnswerId(readAnswerObject(answer[adId]).account_id);
+    if (adAccountId !== null) adAccountIdByAdId.set(adId, adAccountId);
+  }
 }
 
 /**
@@ -2871,11 +2899,7 @@ export async function readMetaAdAccountIdsOfAds({
   recordUsage,
 }: MetaConnectionReadOptions & { adIds: readonly string[] }): Promise<MetaAdAccountsOfAds> {
   const adAccountIdByAdId = new Map<string, string>();
-  const pending: string[][] = [];
-  const distinct = [...new Set(adIds)];
-  for (let start = 0; start < distinct.length; start += META_ADS_IDS_READ_MAX) {
-    pending.push(distinct.slice(start, start + META_ADS_IDS_READ_MAX));
-  }
+  const pending = adIdBatches(adIds);
   while (pending.length > 0) {
     const batch = pending.shift() as string[];
     let answer: Record<string, unknown>;
@@ -2888,11 +2912,8 @@ export async function readMetaAdAccountIdsOfAds({
         recordUsage,
       });
     } catch (error) {
-      if (isSplittableAdsRefusal(error)) {
-        if (batch.length > 1) {
-          const half = Math.ceil(batch.length / 2);
-          pending.unshift(batch.slice(0, half), batch.slice(half));
-        }
+      if (isMetaRefusalOtherThanDeadToken(error)) {
+        pending.unshift(...splitRefusedAdBatch(batch));
         continue;
       }
       logger.warn(
@@ -2901,10 +2922,7 @@ export async function readMetaAdAccountIdsOfAds({
       );
       return { adAccountIdByAdId, isComplete: false };
     }
-    for (const adId of batch) {
-      const adAccountId = readAnswerId(readAnswerObject(answer[adId]).account_id);
-      if (adAccountId !== null) adAccountIdByAdId.set(adId, adAccountId);
-    }
+    recordAdAccountsOfBatch({ batch, answer, adAccountIdByAdId });
   }
   return { adAccountIdByAdId, isComplete: true };
 }
