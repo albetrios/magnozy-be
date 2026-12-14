@@ -49,6 +49,7 @@ import { APP_PERMISSIONS } from '@/domains/app/app.permissions.js';
 import { bumpChannelConnectionListCacheGenerationAfterCommit } from '@/domains/app/sub-domains/channel-connection/channel-connection-list-cache-generation.cache.js';
 import { redisConnection } from '@/infrastructure/cache/redis.client.js';
 import { operatorQuery } from '@/tests/helpers/operator-database.js';
+import { insertAutomation } from '@/domains/app/sub-domains/automation/__tests__/factories/automation.factory.js';
 
 /** The Graph path prefix every mocked call takes. */
 const GRAPH_PATH = `/${META_GRAPH_VERSION}`;
@@ -169,12 +170,105 @@ describe('Channel connection ad picker (routes 41, 15)', () => {
       const response = await get(channelAdAccountsPath(channelConnectionPublicId));
       expect(response.statusCode, `${attempt}: ${response.body}`).toBe(200);
       expect(bodyOf(response).data).toEqual([
-        { ad_account_id: AD_ACCOUNT_ID, name: 'Handmade Shop ads', account_status: 1 },
+        {
+          ad_account_id: AD_ACCOUNT_ID,
+          name: 'Handmade Shop ads',
+          account_status: 1,
+          // No ad-comment automation: 0, and no batched ads read (1-D4).
+          automations_count: 0,
+        },
       ]);
       expect(bodyOf(response).meta.ad_access).toBe('granted');
       // Read live each time: Meta answered both reads.
       expect(scope.isDone()).toBe(true);
     }
+  });
+
+  it("counts each ad account's ad-comment automations from one batched read of the ads' accounts; an ad Meta no longer answers counts nowhere (1-D4, D9, A-2)", async () => {
+    const { channelConnectionPublicId } = await connectTwoAccounts();
+    const [channelAccount] = await readChannelAccountRows(team.organization.id);
+    const channelAccountId = channelAccount?.id as number;
+    const OTHER_AD_ACCOUNT_ID = '9876543210987';
+    const adComment = (adId: string, overrides: { deleted_at?: Date; status?: string } = {}) =>
+      insertAutomation({
+        organizationId: team.organization.id,
+        channelAccountId,
+        trigger_type: 'ad_comment',
+        ad_id: adId,
+        public_reply_texts: ['Sent you a DM'],
+        ...overrides,
+      });
+    // Two automations on one ad, one live on a second ad, one on an ad Meta no longer answers,
+    // one deleted (never counted); a plain comment automation is never read.
+    await adComment('120200000000000001');
+    await adComment('120200000000000001', { status: 'live' });
+    await adComment('120200000000000002', { status: 'paused' });
+    await adComment('120200000000000009');
+    await adComment('120200000000000003', { deleted_at: new Date() });
+    nock(META_GRAPH_BASE_URL)
+      .get(`${GRAPH_PATH}/me/adaccounts`)
+      .query(true)
+      .reply(200, {
+        data: [
+          { id: `act_${AD_ACCOUNT_ID}`, account_id: AD_ACCOUNT_ID, name: 'A', account_status: 1 },
+          {
+            id: `act_${OTHER_AD_ACCOUNT_ID}`,
+            account_id: OTHER_AD_ACCOUNT_ID,
+            name: 'B',
+            account_status: 1,
+          },
+          { id: 'act_5555', account_id: '5555', name: 'C', account_status: 1 },
+        ],
+      });
+    const idsOf = (query: Record<string, unknown>) => String(query.ids).split(',').sort();
+    // Meta refuses the whole batch for the ad it no longer answers; the halves are read again.
+    const batches = nock(META_GRAPH_BASE_URL)
+      .get(`${GRAPH_PATH}/`)
+      .query(
+        (query) =>
+          query.fields === 'account_id' &&
+          idsOf(query).join() ===
+            ['120200000000000001', '120200000000000002', '120200000000000009'].join(),
+      )
+      .reply(400, {
+        error: { message: '(#100) Some of the aliases you requested do not exist', code: 100 },
+      })
+      .get(`${GRAPH_PATH}/`)
+      .query((query) => idsOf(query).join() === ['120200000000000001', '120200000000000002'].join())
+      .reply(200, {
+        '120200000000000001': { account_id: AD_ACCOUNT_ID, id: '120200000000000001' },
+        '120200000000000002': { account_id: OTHER_AD_ACCOUNT_ID, id: '120200000000000002' },
+      })
+      .get(`${GRAPH_PATH}/`)
+      .query((query) => idsOf(query).join() === '120200000000000009')
+      .reply(400, {
+        error: { message: '(#100) Some of the aliases you requested do not exist', code: 100 },
+      });
+
+    const response = await get(channelAdAccountsPath(channelConnectionPublicId));
+
+    expect(response.statusCode, response.body).toBe(200);
+    expect(batches.isDone()).toBe(true);
+    expect(
+      bodyOf(response).data.map((adAccount) => [
+        adAccount.ad_account_id,
+        adAccount.automations_count,
+      ]),
+    ).toEqual([
+      [AD_ACCOUNT_ID, 2],
+      [OTHER_AD_ACCOUNT_ID, 1],
+      ['5555', 0],
+    ]);
+
+    // Meta down on the ads read: the list still answers, the counts 0 (never a failed route).
+    mockAdAccounts();
+    nock(META_GRAPH_BASE_URL)
+      .get(`${GRAPH_PATH}/`)
+      .query(true)
+      .reply(500, { error: { message: 'An unexpected error has occurred.', code: 2 } });
+    const degraded = await get(channelAdAccountsPath(channelConnectionPublicId));
+    expect(degraded.statusCode, degraded.body).toBe(200);
+    expect(bodyOf(degraded).data).toEqual([expect.objectContaining({ automations_count: 0 })]);
   });
 
   it("lists one ad account's ads with Meta's paging and the account each runs as (AC-1.13, P57)", async () => {

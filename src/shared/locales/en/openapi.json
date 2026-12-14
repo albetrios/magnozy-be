@@ -48,6 +48,7 @@
     "Instagram analytics": "Our own numbers of an Instagram account, automation or broadcast — DMs sent, replies, taps, emails and phones collected, new contacts and team response times — by day, week or month",
     "Instagram conversation": "The team inbox — one conversation per Instagram contact: list, count, poll for changes, open, change state or holder, snooze, take, release and mark read or unread",
     "Saved replies": "Reusable reply texts of the organization, shared across channels — list, add, read, change and delete them; a team reply can use one",
+    "AI writer": "Suggested texts for the automation and broadcast composers — keywords, replies, tags and a broadcast message; answers 404 ai_writer_disabled while AI_WRITER_PROVIDER is off",
     "Segments": "Saved audiences of one channel account that broadcasts reuse — list, save, read, change and delete them, and count an audience",
     "Automation backfill": "An automation's past-comments reads — answer the comments of the last 1 to 7 days, and follow a read",
     "Broadcasts": "Messages sent to the people of one channel account who match an audience — list, draft, read, edit, send, cancel, copy and delete them, and list who each one reached; a message may hold up to 3 versions, one drawn per person",

@@ -57,6 +57,8 @@ import {
   addAnalyticsDayCounts,
 } from './sub-domains/instagram-analytics/instagram-analytics.service.js';
 import { InstagramInsightRepository } from './sub-domains/instagram-account/instagram-insight/instagram-insight.repository.js';
+import { OnboardingChecklistRepository } from './sub-domains/onboarding-checklist/onboarding-checklist.repository.js';
+import { OnboardingChecklistService } from './sub-domains/onboarding-checklist/onboarding-checklist.service.js';
 import type { InstagramInsightDmsStartedReader } from './sub-domains/instagram-account/instagram-insight/instagram-insight.types.js';
 import { InstagramInsightService } from './sub-domains/instagram-account/instagram-insight/instagram-insight.service.js';
 import { InstagramStoryInsightRepository } from './sub-domains/instagram-account/instagram-insight/instagram-story-insight/instagram-story-insight.repository.js';
@@ -137,6 +139,7 @@ import { InstagramConversationRepository } from './sub-domains/instagram-convers
 import { InstagramConversationService } from './sub-domains/instagram-conversation/instagram-conversation.service.js';
 import { SavedReplyRepository } from './sub-domains/saved-reply/saved-reply.repository.js';
 import { SavedReplyService } from './sub-domains/saved-reply/saved-reply.service.js';
+import { AiWriterService } from './sub-domains/ai-writer/ai-writer.service.js';
 import { TrackedLinkRepository } from './sub-domains/tracked-link/tracked-link.repository.js';
 import { TrackedLinkService } from './sub-domains/tracked-link/tracked-link.service.js';
 import type { TrackedLinkBroadcastTapPort } from './sub-domains/tracked-link/tracked-link.types.js';
@@ -250,6 +253,8 @@ export type AppContainer = {
   instagramMentionService: InstagramMentionService;
   /** Routes 182–184 — our own analytics, and the one-time fill (feat-instagram-insights § 1). */
   instagramAnalyticsService: InstagramAnalyticsService;
+  /** Route 13 — the onboarding checklist's four booleans (feat-launch-ui-api-remainder § 6). */
+  onboardingChecklistService: OnboardingChecklistService;
   /** The health problems (feat-automation-health § 2, ROUTE row R2): the evaluation and routes 3–4. */
   healthProblemService: HealthProblemService;
   /** One Instagram account's health (feat-automation-health § 3, ROUTE row R3): route 7. */
@@ -301,6 +306,8 @@ export type AppContainer = {
   instagramCommentService: InstagramCommentService;
   /** The organization's saved replies (feat-instagram-inbox § 3, ROUTE row R10): routes 170–174. */
   savedReplyService: SavedReplyService;
+  /** The AI writer (feat-launch-ui-api-remainder § 8, R11): its two suggestion routes. */
+  aiWriterService: AiWriterService;
   /**
    * The tracked links (feat-notifications-links-tags-and-inbox § 1, R2–R3): the public redirect and the
    * compose step's link upsert.
@@ -1690,6 +1697,27 @@ function createAccountAndConnectionServices({
 }
 
 /**
+ * The read models of the app's home screens: our own analytics (routes 182–184, built above for the
+ * insight reader too) and the onboarding checklist (feat-launch-ui-api-remainder route 13) — kept in
+ * one spread so `createAppContainer` stays within its line budget.
+ */
+function createReadModelServices({
+  instagramAnalyticsService,
+  organizationService,
+}: {
+  instagramAnalyticsService: InstagramAnalyticsService;
+  organizationService: OrganizationService;
+}): Pick<AppContainer, 'instagramAnalyticsService' | 'onboardingChecklistService'> {
+  return {
+    instagramAnalyticsService,
+    onboardingChecklistService: new OnboardingChecklistService(
+      new OnboardingChecklistRepository(),
+      organizationService,
+    ),
+  };
+}
+
+/**
  * Routes 182–184 and the one-time fill (feat-instagram-insights § 1, WC-5); its day counts by post
  * are the insight sub-domain's "DMs started" (IN5).
  *
@@ -1960,16 +1988,12 @@ export function createAppContainer({
     instagramWebhookService,
     channelSendingPorts,
     instagramSendingService,
-    ...createBroadcastServices({
-      organizationService,
-      channelAccountService,
-      messageFilePort,
-    }),
+    ...createBroadcastServices({ organizationService, channelAccountService, messageFilePort }),
     broadcastRecipientService,
     instagramOutgoingMessageService,
     ...sendAccess,
     ...conversations,
-    instagramAnalyticsService,
+    ...createReadModelServices({ instagramAnalyticsService, organizationService }),
     ...createHealthServices({
       organizationService,
       sending,
@@ -1977,6 +2001,7 @@ export function createAppContainer({
       channelConnectionTokenService,
       commentService: conversations.instagramCommentService,
     }),
+    aiWriterService: new AiWriterService(organizationService, channelAccountService),
   };
   // WC-38 (ROUTE row R52): billing's plan-state change → the plan-change task, in both processes.
   registerInstagramPlanChangeEventHandlers();

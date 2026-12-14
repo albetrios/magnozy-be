@@ -715,6 +715,100 @@ describe('Contact routes (list, open, update, bulk, tags, erase)', () => {
         ]);
       });
 
+      it('username: her handle contains it, any case, a leading @ dropped; with and without q (feat-launch-ui-api-remainder 4-D1, A-5)', async () => {
+        const ana = await contactOfTeam({
+          username: 'ana.lopez',
+          full_name: 'Ana Lopez',
+          last_message_received_at: day(1),
+        });
+        const anais = await contactOfTeam({
+          username: 'ANAIS_k',
+          full_name: 'Anais K',
+          last_message_received_at: day(2),
+        });
+        await contactOfTeam({
+          username: 'bob',
+          full_name: 'Ana Fan',
+          last_message_received_at: day(3),
+        });
+        await contactOfTeam({
+          username: null,
+          full_name: 'Ana Nobody',
+          last_message_received_at: day(4),
+        });
+
+        expect(await listedIds('username=ana')).toEqual([ana.public_id, anais.public_id]);
+        expect(await listedIds('username=%40ANA')).toEqual([ana.public_id, anais.public_id]);
+        expect(await listedIds('username=%20is_%20')).toEqual([anais.public_id]);
+        expect(await listedIds('username=50%25')).toEqual([]);
+        expect(await listedIds('username=ana&q=lopez')).toEqual([ana.public_id]);
+        for (const bad of ['username=', 'username=%40', `username=${'a'.repeat(31)}`]) {
+          const response = await list({ query: bad });
+          expect(response.statusCode, bad).toBe(400);
+          expect(errorOf(response).errors?.map((item) => item.field)).toContain(
+            'querystring.username',
+          );
+        }
+      });
+
+      it('in_any_automation: any stored run of any automation (true) or none (false) — a run that ended 120 days ago counts; with and without q (feat-launch-ui-api-remainder 4-D2, D12, A-5)', async () => {
+        const first = await insertAutomation({
+          organizationId: team.organization.id,
+          instagramAccountId: account.id,
+        });
+        const second = await insertAutomation({
+          organizationId: team.organization.id,
+          instagramAccountId: account.id,
+        });
+        const open = await contactOfTeam({
+          username: 'open_run',
+          last_message_received_at: day(1),
+        });
+        const ended = await contactOfTeam({
+          username: 'ended_run',
+          last_message_received_at: day(2),
+        });
+        const never = await contactOfTeam({
+          username: 'never_ran',
+          last_message_received_at: day(3),
+        });
+        await insertAutomationRun({
+          organizationId: team.organization.id,
+          automationId: first.id,
+          contactId: open.id,
+        });
+        const longAgo = day(120);
+        await insertAutomationRun({
+          organizationId: team.organization.id,
+          automationId: second.id,
+          contactId: ended.id,
+          status: 'completed',
+          current_step: 'messages',
+          waiting_for: null,
+          waiting_since_at: null,
+          started_at: longAgo,
+          trigger_occurred_at: longAgo,
+          completed_at: longAgo,
+        });
+
+        expect(await listedIds('in_any_automation=true')).toEqual([
+          open.public_id,
+          ended.public_id,
+        ]);
+        expect(await listedIds('in_any_automation=false')).toEqual([never.public_id]);
+        expect(await listedIds('in_any_automation=true&q=ended')).toEqual([ended.public_id]);
+        expect(await listedIds('in_any_automation=false&q=ended')).toEqual([]);
+        // is_in_automation keeps its meaning: an open run now (D12).
+        expect(await listedIds('in_any_automation=true&is_in_automation=false')).toEqual([
+          ended.public_id,
+        ]);
+        const response = await list({ query: 'in_any_automation=yes' });
+        expect(response.statusCode).toBe(400);
+        expect(errorOf(response).errors?.map((item) => item.field)).toContain(
+          'querystring.in_any_automation',
+        );
+      });
+
       describe('chat filters — is_unread, assignee, is_window_open (feat-audience CT4, CT9)', () => {
         let mine: ContactFixtureRow;
         let editors: ContactFixtureRow;

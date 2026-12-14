@@ -179,6 +179,28 @@ export const uploadObjectExample = {
   updated_at: '2026-01-01T00:00:00.000Z',
 };
 
+// ── Upload read (get) — the detail plus a short-lived signed read link (7-D1) ──
+export const uploadReadObjectSchema = {
+  type: 'object',
+  properties: {
+    ...uploadObjectSchema.properties,
+    download_url: {
+      type: 'string',
+      format: 'uri',
+      nullable: true,
+      description:
+        'A signed read link valid 15 minutes — only for a confirmed (UPLOADED) upload of the active organization; null for a pending or failed upload, a personal upload, or when signing failed.',
+    },
+  },
+};
+
+export const uploadReadObjectExample = {
+  ...uploadObjectExample,
+  organization_id: 'org_k7x9m2pqr4w8n1v3a1b2c',
+  download_url:
+    'https://s3.amazonaws.com/bucket/organization-file/org_k7x9m2pqr4w8n1v3a1b2c/avatar.png?X-Amz-Algorithm=...',
+};
+
 // ── Test webhook response ──
 export const webhookTestSchema = {
   type: 'object',

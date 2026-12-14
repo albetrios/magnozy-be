@@ -49,6 +49,22 @@ export const META_REQUIRED_PERMISSIONS = [
  */
 export const META_PERMISSION_NAMES_MAX = 20;
 
+/**
+ * The longest business portfolio name a connection keeps (`business_name`, feat-launch-ui-api-remainder
+ * 1-D1): Meta's portfolio name, trimmed and cut to this length — never refused.
+ *
+ * @remarks
+ * Rationale: Meta caps a business portfolio's name far below this; 200 characters fits every real
+ * name and bounds the column (`varchar(200)`).
+ *
+ * Consequences of change:
+ * - Decreasing → a migration narrowing the column; longer stored names must be cut first.
+ * - Increasing → a migration widening the column; nothing else.
+ *
+ * Last reviewed: 2026-12-14.
+ */
+export const CHANNEL_CONNECTION_BUSINESS_NAME_MAX_LENGTH = 200;
+
 /** The optional permission of the ad picker (MC13); `has_ads_access` reads it. */
 export const META_ADS_PERMISSION = 'ads_read';
 

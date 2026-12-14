@@ -54,6 +54,7 @@ describe('app domain wiring', () => {
     registerAppContainer(application);
 
     expect(Object.keys(application.appDomain).sort()).toEqual([
+      'aiWriterService',
       'automationBackfillService',
       'automationCountService',
       'automationReplyStateService',
@@ -102,6 +103,7 @@ describe('app domain wiring', () => {
       'instagramWebhookEventService',
       'instagramWebhookService',
       'messageMonthCountService',
+      'onboardingChecklistService',
       'savedReplyService',
       'sendingStateService',
       'trackedLinkService',
@@ -219,6 +221,7 @@ describe('app domain wiring', () => {
       `GET ${APP_PREFIX}/contacts/:contact_id/failed-messages/summary`,
       `GET ${APP_PREFIX}/contacts/:contact_id/trace`,
       `GET ${APP_PREFIX}/health/problems`,
+      `GET ${APP_PREFIX}/onboarding/checklist`,
       `GET ${APP_PREFIX}/saved-replies`,
       `GET ${APP_PREFIX}/saved-replies/:saved_reply_id`,
       `GET ${APP_PREFIX}/segments`,
@@ -265,6 +268,8 @@ describe('app domain wiring', () => {
       `PATCH ${APP_PREFIX}/segments/:segment_id`,
       `PATCH ${APP_PREFIX}/social/instagram/accounts/:channel_account_id/settings`,
       `PATCH ${APP_PREFIX}/social/instagram/conversations/:instagram_conversation_id`,
+      `POST ${APP_PREFIX}/ai/broadcast-message`,
+      `POST ${APP_PREFIX}/ai/suggestions`,
       `POST ${APP_PREFIX}/automations`,
       `POST ${APP_PREFIX}/automations/:automation_id/backfills`,
       `POST ${APP_PREFIX}/automations/:automation_id/duplicate`,

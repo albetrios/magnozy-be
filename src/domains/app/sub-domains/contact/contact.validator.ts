@@ -66,6 +66,8 @@ interface ParsedContactFilter {
   assignee?: ContactAssignee | undefined;
   is_window_open?: QueryFlagText | undefined;
   is_followed_by_account?: QueryFlagText | undefined;
+  username?: string | undefined;
+  in_any_automation?: QueryFlagText | undefined;
   conditions?: string | undefined;
 }
 
@@ -102,6 +104,8 @@ export function readContactFilter(parsed: ParsedContactFilter): ContactFilter {
     isWindowOpen: readQueryFlag(parsed.is_window_open),
     followersMin: parsed.followers_min,
     followersMax: parsed.followers_max,
+    username: parsed.username,
+    inAnyAutomation: readQueryFlag(parsed.in_any_automation),
     conditionsText: parsed.conditions,
   };
 }

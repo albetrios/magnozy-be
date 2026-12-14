@@ -196,6 +196,29 @@ describe('Channel account routes', () => {
       }
     });
 
+    it("carries each row's stored Instagram follower count (launch-ui-api-remainder A-1)", async () => {
+      const first = nextAccount();
+      const second = nextAccount();
+      const { ids } = await connect([first, second]);
+      await operatorQuery`
+        UPDATE app.instagram_accounts SET followers_count = 1204
+        WHERE instagram_user_id = ${first.id}`;
+      await operatorQuery`
+        UPDATE app.instagram_accounts SET followers_count = 0
+        WHERE instagram_user_id = ${second.id}`;
+
+      const response = await injectAuthenticated(app, {
+        url: CHANNEL_ACCOUNTS_PATH,
+        token: team.viewerToken,
+      });
+      expect(response.statusCode, response.body).toBe(200);
+      const data =
+        dataOf<Array<{ id: string; instagram: Record<string, unknown> | null }>>(response);
+      expect(data.map((row) => row.id)).toEqual(ids);
+      expect(data.map((row) => row.instagram?.followers_count)).toEqual([1204, 0]);
+      expect(data[0]?.instagram).toHaveProperty('message_access');
+    });
+
     it('filters by channel and refuses an unknown one with 400 channel', async () => {
       await connect([nextAccount()]);
       const filtered = await injectAuthenticated(app, {

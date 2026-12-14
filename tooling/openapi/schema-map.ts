@@ -45,6 +45,10 @@ import {
   sendInstagramTeamReplyBodyDto,
 } from '@/domains/app/sub-domains/instagram-conversation/instagram-conversation-message/instagram-conversation-message.dto.js';
 import {
+  aiBroadcastMessageBodyDto,
+  aiSuggestionsBodyDto,
+} from '@/domains/app/sub-domains/ai-writer/ai-writer.dto.js';
+import {
   createContactTagBodyDto,
   mergeContactTagsBodyDto,
   updateContactTagBodyDto,
@@ -316,6 +320,8 @@ export const routeSchemaMap: Record<string, ZodTypeAny> = {
   'POST /api/v1/app/segments/audience-count': segmentAudienceCountBodyDto,
   // App: contact tags (feat-notifications-links-tags-and-inbox routes 3–4; the create,
   // feat-launch-ui-api-gaps 9-R1).
+  'POST /api/v1/app/ai/suggestions': aiSuggestionsBodyDto,
+  'POST /api/v1/app/ai/broadcast-message': aiBroadcastMessageBodyDto,
   'POST /api/v1/app/contact-tags': createContactTagBodyDto,
   'PATCH /api/v1/app/contact-tags/{contact_tag_id}': updateContactTagBodyDto,
   'POST /api/v1/app/contact-tags/merge': mergeContactTagsBodyDto,

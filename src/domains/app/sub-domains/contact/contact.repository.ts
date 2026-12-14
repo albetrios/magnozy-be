@@ -353,8 +353,13 @@ export class ContactRepository {
         },
         after: query.after,
       });
-    // The search and the condition tree run under the 2 s timeout (S6, feat-audience CT13).
-    if (query.q !== undefined || query.conditionsText !== undefined) {
+    // The search, the handle filter and the condition tree run under the 2 s timeout (S6,
+    // feat-audience CT13, feat-launch-ui-api-remainder D41).
+    if (
+      query.q !== undefined ||
+      query.username !== undefined ||
+      query.conditionsText !== undefined
+    ) {
       await this.db().execute(
         sql`SET LOCAL statement_timeout = ${sql.raw(String(CONTACT_SEARCH_STATEMENT_TIMEOUT_MS))}`,
       );
@@ -429,6 +434,8 @@ export class ContactRepository {
       is_unread: query.isUnread ?? null,
       assignee: query.assignee ?? null,
       is_window_open: query.isWindowOpen ?? null,
+      username: query.username ?? null,
+      in_any_automation: query.inAnyAutomation ?? null,
       conditions: query.conditionsText ?? null,
     };
   }

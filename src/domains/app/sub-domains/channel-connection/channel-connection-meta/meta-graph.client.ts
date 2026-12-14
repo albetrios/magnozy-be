@@ -2330,6 +2330,47 @@ export async function readMetaBusinessIdentity({
   };
 }
 
+/**
+ * Reads a business portfolio's name (`GET /{client_business_id}?fields=name`,
+ * feat-launch-ui-api-remainder 1-D2, D10) with the connection's token — at connect, after
+ * {@link readMetaBusinessIdentity}, and at each token check.
+ *
+ * @remarks
+ * - **Algorithm:** one Graph read with the token in `Authorization` and `appsecret_proof`; `name` from
+ *   the flat body or `data[0]` (D33), trimmed and cut to `maxLength` characters (code points).
+ * - **Failure modes:** `MetaGraphApiError` (`refused` when the token may not read the portfolio). The
+ *   callers never fail on it: a refusal keeps the stored name.
+ * - **Side effects:** one Meta call; its usage goes to `recordUsage`.
+ * - **Notes:** `null` when Meta's answer has no name or only spaces. **Unverified** for a business
+ *   integration system user token (1-Q1): Meta documents `name` on the Business node
+ *   (`marketing-api/reference/business`); the owner's real-login check settles it.
+ */
+export async function readMetaBusinessName({
+  encryptedAccessToken,
+  clientBusinessId,
+  maxLength,
+  requestId,
+  recordUsage,
+}: MetaConnectionReadOptions & {
+  /** Meta's `client_business_id`, digits. */
+  clientBusinessId: string;
+  /** The longest name kept; a longer one is cut. */
+  maxLength: number;
+}): Promise<string | null> {
+  const answer = readInstagramAnswerRecord(
+    await callMetaGraphWithToken<unknown>({
+      encryptedAccessToken,
+      path: encodeURIComponent(clientBusinessId),
+      query: { fields: 'name' },
+      requestId,
+      recordUsage,
+    }),
+  );
+  const name = typeof answer.name === 'string' ? answer.name.trim() : '';
+  // Cut by code point, so a cut never splits a surrogate pair.
+  return name.length === 0 ? null : Array.from(name).slice(0, maxLength).join('');
+}
+
 /** What Meta's `debug_token` says of a stored token (fix-dm-engine-hardening CC1). */
 export interface MetaTokenDebugAnswer {
   /** `data.is_valid` — `false` when Meta no longer accepts the token (removed app, expired, …). */
@@ -2384,7 +2425,17 @@ export interface MetaAssignedInstagramAccount {
   instagramUserId: string;
   /** `@username` without the `@`, or `null` when Meta did not say. */
   username: string | null;
+  /**
+   * The account's display name, or `null` when Meta left it out (feat-launch-ui-api-remainder 1-D3,
+   * D11).
+   */
+  name: string | null;
+  /** The account's follower count, or `null` when Meta left it out (1-D3, D11). */
+  followersCount: number | null;
 }
+
+/** The fields of the assigned-accounts read (1-D3): one read, two more fields than the id and handle. */
+const META_ASSIGNED_ACCOUNT_FIELDS = 'id,username,name,followers_count';
 
 /** The largest page Meta answers for a connection's lists (100 a page — MC13). */
 const META_CONNECTION_LIST_LIMIT = '100';
@@ -2432,7 +2483,8 @@ export interface MetaAssignedInstagramAccountList {
 
 /**
  * Lists the Instagram accounts the token's business shares with the app
- * (`GET /me/assigned_instagram_accounts?fields=id,username`, MC5 step 3, MC7, MC10), every page.
+ * (`GET /me/assigned_instagram_accounts?fields=id,username,name,followers_count`, MC5 step 3, MC7,
+ * MC10; feat-launch-ui-api-remainder 1-D3), every page.
  *
  * @remarks
  * - **Algorithm:** Graph reads of 100 with the token in `Authorization` and `appsecret_proof`,
@@ -2455,7 +2507,7 @@ export async function listMetaAssignedInstagramAccounts({
     const answer = await callMetaGraphWithToken<InstagramGraphListAnswer>({
       encryptedAccessToken,
       path: 'me/assigned_instagram_accounts',
-      query: { fields: 'id,username', limit: META_CONNECTION_LIST_LIMIT, after },
+      query: { fields: META_ASSIGNED_ACCOUNT_FIELDS, limit: META_CONNECTION_LIST_LIMIT, after },
       requestId,
       recordUsage,
     });
@@ -2465,7 +2517,12 @@ export async function listMetaAssignedInstagramAccounts({
     })) {
       const instagramUserId = readAnswerId(item.id);
       if (instagramUserId !== null) {
-        accounts.push({ instagramUserId, username: readAnswerText(item.username) });
+        accounts.push({
+          instagramUserId,
+          username: readAnswerText(item.username),
+          name: readAnswerText(item.name),
+          followersCount: readAnswerCount(item.followers_count),
+        });
       }
     }
     const hasNextPage = readAnswerText(answer.paging?.next) !== null;
@@ -2491,12 +2548,16 @@ function readGrantedPermissionList(answer: InstagramGraphListAnswer): string[] |
 }
 
 /**
- * Whether a failed `/me/permissions` read may be retried through `/debug_token`
- * (fix-meta-unified-login F1, F-D4): Meta refused the read itself (`refused`, e.g. code 100 for a
- * token type the edge does not serve) or refused it for a permission (`auth` other than code 190).
- * A dead token (190), a throttle or an outage is rethrown — `/debug_token` would not help.
+ * Whether Meta refused one read for what it asked rather than for the token: the read itself
+ * (`refused`, e.g. code 100 for a token type the edge does not serve) or a permission (`auth` other
+ * than code 190). A dead token (190), a throttle or an outage answers `false`.
+ *
+ * @remarks
+ * Two callers: a failed `/me/permissions` read is retried through `/debug_token`
+ * (fix-meta-unified-login F1, F-D4), and a refused batch of the ads' account read is split
+ * (feat-launch-ui-api-remainder 1-D4, D34) — neither helps a dead token or Meta being down.
  */
-function isPermissionReadRetryable(error: unknown): boolean {
+function isMetaRefusalOtherThanDeadToken(error: unknown): boolean {
   if (!(error instanceof MetaGraphApiError)) return false;
   if (error.errorClass === 'refused') return true;
   return (
@@ -2555,7 +2616,7 @@ async function readMetaDebugTokenScopes({
  * - **Algorithm:** `/me/permissions` with the token in `Authorization` and `appsecret_proof`; a
  *   non-empty list is the answer (only declined ones → `[]`, which the callback answers
  *   `422 provider_permissions_missing`). When it answers an empty list, or Meta refuses it
- *   (`refused`, or `auth` other than code 190 — {@link isPermissionReadRetryable}), the token's
+ *   (`refused`, or `auth` other than code 190 — {@link isMetaRefusalOtherThanDeadToken}), the token's
  *   `scopes` are read from `/debug_token` with the app token — a valid answer for this app is the
  *   answer, `[]` included.
  * - **Failure modes:** a dead token (190), a throttle or an outage of `/me/permissions` is rethrown;
@@ -2583,7 +2644,7 @@ export async function readMetaGrantedPermissions(
     );
     if (granted !== null) return granted;
   } catch (error) {
-    if (!isPermissionReadRetryable(error)) throw error;
+    if (!isMetaRefusalOtherThanDeadToken(error)) throw error;
     firstFailure = error;
   }
   let secondFailure: unknown = null;
@@ -2756,4 +2817,112 @@ export async function readMetaAdInstagramMediaId({
     recordUsage,
   });
   return readAnswerId(readAnswerObject(answer.creative).effective_instagram_media_id);
+}
+
+/**
+ * The most ad ids one `?ids=` read names (feat-launch-ui-api-remainder 1-D4, D9).
+ *
+ * @remarks
+ * Rationale: Meta's multiple-ids read answers at most 50 ids a call
+ * (graph-api/results#multiple-id-lookup).
+ *
+ * Consequences of change:
+ * - Decreasing → more Meta calls per ad-accounts read.
+ * - Increasing → Meta refuses the read; every batch is then split down to single ids.
+ *
+ * Last reviewed: 2026-12-14.
+ */
+export const META_ADS_IDS_READ_MAX = 50;
+
+/** Which ad account each ad of a batched read belongs to, and whether every batch answered. */
+export interface MetaAdAccountsOfAds {
+  /** Ad id → its ad account id (digits, no `act_`). An ad Meta did not answer is absent. */
+  adAccountIdByAdId: Map<string, string>;
+  /** `false` when a failure other than a refusal stopped the read; the map holds what was read. */
+  isComplete: boolean;
+}
+
+/** The distinct ad ids in batches of at most {@link META_ADS_IDS_READ_MAX}. */
+function adIdBatches(adIds: readonly string[]): string[][] {
+  const distinct = [...new Set(adIds)];
+  const batches: string[][] = [];
+  for (let start = 0; start < distinct.length; start += META_ADS_IDS_READ_MAX) {
+    batches.push(distinct.slice(start, start + META_ADS_IDS_READ_MAX));
+  }
+  return batches;
+}
+
+/** A refused batch in two halves to read again; nothing for a single id (it counts nowhere). */
+function splitRefusedAdBatch(batch: readonly string[]): string[][] {
+  if (batch.length <= 1) return [];
+  const half = Math.ceil(batch.length / 2);
+  return [batch.slice(0, half), batch.slice(half)];
+}
+
+/** Keeps the ad account Meta answered for each ad of one batch; an ad it left out is skipped. */
+function recordAdAccountsOfBatch({
+  batch,
+  answer,
+  adAccountIdByAdId,
+}: {
+  batch: readonly string[];
+  answer: Record<string, unknown>;
+  adAccountIdByAdId: Map<string, string>;
+}): void {
+  for (const adId of batch) {
+    const adAccountId = readAnswerId(readAnswerObject(answer[adId]).account_id);
+    if (adAccountId !== null) adAccountIdByAdId.set(adId, adAccountId);
+  }
+}
+
+/**
+ * Reads the ad account of each ad (`GET /?ids={ad ids}&fields=account_id`,
+ * feat-launch-ui-api-remainder 1-D4, D9) — the ad-accounts read's automation counts, per page,
+ * never per row.
+ *
+ * @remarks
+ * - **Algorithm:** the distinct ids in batches of {@link META_ADS_IDS_READ_MAX}, one Graph read each
+ *   with the token in `Authorization` and `appsecret_proof`; Meta answers an object keyed by ad id.
+ *   A batch Meta refuses (one id it no longer answers, or an ad of another business) is split in two
+ *   and each half read again, down to one id; a single refused id counts nowhere — so k bad ids cost
+ *   about 2·k·log₂(50) more calls, never one per ad.
+ * - **Failure modes:** never throws for Meta: a dead token, an outage, throttling or a malformed
+ *   answer stops the read with `isComplete: false` and what was read so far (logged).
+ * - **Side effects:** Meta calls; their usage goes to `recordUsage`.
+ * - **Notes:** **Unverified** (1-Q2): Meta's `?ids=` read of ads with `account_id` is documented
+ *   (marketing-api/reference/adgroup) but not yet checked with a real login.
+ */
+export async function readMetaAdAccountIdsOfAds({
+  encryptedAccessToken,
+  adIds,
+  requestId,
+  recordUsage,
+}: MetaConnectionReadOptions & { adIds: readonly string[] }): Promise<MetaAdAccountsOfAds> {
+  const adAccountIdByAdId = new Map<string, string>();
+  const pending = adIdBatches(adIds);
+  while (pending.length > 0) {
+    const batch = pending.shift() as string[];
+    let answer: Record<string, unknown>;
+    try {
+      answer = await callMetaGraphWithToken<Record<string, unknown>>({
+        encryptedAccessToken,
+        path: '',
+        query: { ids: batch.join(','), fields: 'account_id' },
+        requestId,
+        recordUsage,
+      });
+    } catch (error) {
+      if (isMetaRefusalOtherThanDeadToken(error)) {
+        pending.unshift(...splitRefusedAdBatch(batch));
+        continue;
+      }
+      logger.warn(
+        { requestId, failure: describeMetaGraphError(error), readCount: adAccountIdByAdId.size },
+        'meta_graph.ad_accounts_of_ads_unread',
+      );
+      return { adAccountIdByAdId, isComplete: false };
+    }
+    recordAdAccountsOfBatch({ batch, answer, adAccountIdByAdId });
+  }
+  return { adAccountIdByAdId, isComplete: true };
 }

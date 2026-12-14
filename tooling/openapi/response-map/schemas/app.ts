@@ -131,7 +131,10 @@ export const channelAccountSummarySchema = {
     instagram: {
       type: 'object',
       nullable: true,
-      properties: { message_access: instagramMessageAccessSchema },
+      properties: {
+        message_access: instagramMessageAccessSchema,
+        followers_count: { type: 'integer', minimum: 0, nullable: true },
+      },
     },
   },
 };
@@ -148,7 +151,7 @@ export const channelAccountSummaryExample = {
   is_automation_enabled: true,
   has_sending_stop: false,
   connected_at: '2026-11-21T09:00:00.000Z',
-  instagram: { message_access: instagramMessageAccessExample },
+  instagram: { message_access: instagramMessageAccessExample, followers_count: 1204 },
 };
 
 export const channelAccountSchema = {
@@ -282,6 +285,13 @@ export const channelConnectionSchema = {
     id: { type: 'string' },
     provider: { type: 'string', enum: ['meta'] },
     client_business_id: { type: 'string' },
+    business_name: {
+      type: 'string',
+      nullable: true,
+      maxLength: 200,
+      description:
+        "The business portfolio's name as Meta last answered it (read at connect and at each token check); null until known",
+    },
     login_type: { type: 'string', enum: ['unified'] },
     status: { type: 'string', enum: ['connected', 'error', 'revoked'] },
     status_changed_at: { type: 'string', format: 'date-time' },
@@ -303,6 +313,7 @@ export const channelConnectionExample = {
   id: 'chc_q4w8n1v3a1b2ck7x9m2pr',
   provider: 'meta',
   client_business_id: '5550001234567890',
+  business_name: 'Handmade Shop Studio',
   login_type: 'unified',
   status: 'connected',
   status_changed_at: '2026-11-24T09:00:00.000Z',
@@ -354,6 +365,19 @@ export const channelConnectResultSchema = {
           channel: { type: 'string', enum: ['instagram'] },
           provider_account_id: { type: 'string' },
           username: { type: 'string', nullable: true },
+          name: {
+            type: 'string',
+            nullable: true,
+            description:
+              "The account's display name from Meta's login read; null when Meta leaves it out",
+          },
+          followers_count: {
+            type: 'integer',
+            minimum: 0,
+            nullable: true,
+            description:
+              "The account's follower count from Meta's login read; null when Meta leaves it out",
+          },
           profile_picture_url: { type: 'string', nullable: true },
           state: { type: 'string', enum: ['connected_here', 'connected_elsewhere', 'free'] },
           channel_account_id: { type: 'string', nullable: true },
@@ -374,6 +398,8 @@ export const channelConnectResultExample = {
       channel: 'instagram',
       provider_account_id: '17841400000000001',
       username: 'handmade.shop',
+      name: 'Handmade Shop',
+      followers_count: 1204,
       profile_picture_url: null,
       state: 'free',
       channel_account_id: null,
@@ -554,6 +580,12 @@ export const metaAdAccountSchema = {
       nullable: true,
       description: "Meta's account_status (1 active, 2 disabled, …)",
     },
+    automations_count: {
+      type: 'integer',
+      minimum: 0,
+      description:
+        "The organization's not-deleted ad-comment automations whose ad belongs to this ad account; 0 when none",
+    },
   },
 };
 
@@ -561,6 +593,7 @@ export const metaAdAccountExample = {
   ad_account_id: '1234567890123',
   name: 'Handmade Shop ads',
   account_status: 1,
+  automations_count: 2,
 };
 
 export const metaAdSchema = {
@@ -1730,6 +1763,16 @@ export const automationListRowSchema = {
     // feat-launch-ui-api-gaps D11, 12-D4: all-time followers gained and DMs sent — list rows only.
     followers_count: { type: 'integer', minimum: 0 },
     messages_count: { type: 'integer', minimum: 0 },
+    // feat-launch-ui-api-remainder 5-D1, D15: keywords, first message, first button and message count.
+    summary: {
+      type: 'object',
+      properties: {
+        keywords: { type: 'array', items: { type: 'string' } },
+        first_message: { type: 'string', nullable: true },
+        first_button_title: { type: 'string', nullable: true },
+        message_count: { type: 'integer', minimum: 0 },
+      },
+    },
     last_triggered_at: { type: 'string', format: 'date-time', nullable: true },
     updated_at: { type: 'string', format: 'date-time' },
     created_at: { type: 'string', format: 'date-time' },
@@ -1752,6 +1795,12 @@ export const automationListRowExample = {
   tapped_percent: 51,
   followers_count: 84,
   messages_count: 2470,
+  summary: {
+    keywords: ['guide'],
+    first_message: 'Thanks for your comment! Want the guide?',
+    first_button_title: 'Send it',
+    message_count: 2,
+  },
   last_triggered_at: '2026-11-21T09:00:00.000Z',
   updated_at: '2026-11-21T08:30:00.000Z',
   created_at: '2026-11-21T08:00:00.000Z',
@@ -1772,6 +1821,27 @@ export const automationSuggestionSchema = {
 export const automationSuggestionExample = {
   trigger_type: 'story_reply',
   reason: 'unused',
+};
+
+/**
+ * `GET /app/onboarding/checklist` — whether the organization has done each first step
+ * (feat-launch-ui-api-remainder D16, 6-D1).
+ */
+export const onboardingChecklistSchema = {
+  type: 'object',
+  properties: {
+    account_connected: { type: 'boolean' },
+    first_automation_live: { type: 'boolean' },
+    first_inbox_reply: { type: 'boolean' },
+    first_broadcast_sent: { type: 'boolean' },
+  },
+};
+
+export const onboardingChecklistExample = {
+  account_connected: true,
+  first_automation_live: true,
+  first_inbox_reply: false,
+  first_broadcast_sent: false,
 };
 
 /** `meta.totals` of route 27 — the account's live count and all-time runs (AU10). */
@@ -2115,6 +2185,31 @@ export const savedReplyExample = {
   last_used_at: '2026-11-27T09:15:00.000Z',
   created_at: '2026-11-20T10:00:00.000Z',
   updated_at: '2026-11-24T10:00:00.000Z',
+};
+
+// ── AI writer (feat-launch-ui-api-remainder routes-final § 8, R11) ──
+// Mirror the controller's two answers key for key: a list target answers 3–5 suggestions, a
+// single-text target (hello, follow, message) exactly one.
+export const aiSuggestionsSchema = {
+  type: 'object',
+  properties: {
+    suggestions: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 5 },
+  },
+};
+
+export const aiSuggestionsExample = {
+  suggestions: ['price', 'shipping', 'info'],
+};
+
+export const aiBroadcastMessageSchema = {
+  type: 'object',
+  properties: {
+    text: { type: 'string', maxLength: 1000 },
+  },
+};
+
+export const aiBroadcastMessageExample = {
+  text: 'Hi! News from us: Spring sale. Reply to this message and we will send you the details.',
 };
 
 // ── Contact property (feat-audience routes-final § 1.B.6) ──

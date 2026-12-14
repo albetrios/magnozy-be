@@ -56,6 +56,24 @@ src/
     │   ├── seed/
     │   │   └── index.ts
     │   ├── sub-domains/
+    │   │   ├── ai-writer/
+    │   │   │   ├── __tests__/
+    │   │   │   │   ├── integration/
+    │   │   │   │   │   └── ai-writer.integration.test.ts
+    │   │   │   │   └── unit/
+    │   │   │   │   │   ├── ai-writer.controller.unit.test.ts
+    │   │   │   │   │   ├── ai-writer.service.unit.test.ts
+    │   │   │   │   │   └── local-ai-writer.unit.test.ts
+    │   │   │   ├── ai-writer.constants.ts
+    │   │   │   ├── ai-writer.controller.ts
+    │   │   │   ├── ai-writer.dto.ts
+    │   │   │   ├── ai-writer.overview.md
+    │   │   │   ├── ai-writer.port.ts
+    │   │   │   ├── ai-writer.routes.ts
+    │   │   │   ├── ai-writer.service.ts
+    │   │   │   ├── ai-writer.types.ts
+    │   │   │   ├── ai-writer.validator.ts
+    │   │   │   └── local-ai-writer.ts
     │   │   ├── automation/
     │   │   │   ├── __tests__/
     │   │   │   │   ├── factories/
@@ -1186,6 +1204,24 @@ src/
     │   │   │   ├── instagram-webhook.routes.ts
     │   │   │   ├── instagram-webhook.service.ts
     │   │   │   └── instagram-webhook.types.ts
+    │   │   ├── onboarding-checklist/
+    │   │   │   ├── __tests__/
+    │   │   │   │   ├── integration/
+    │   │   │   │   │   └── onboarding-checklist.integration.test.ts
+    │   │   │   │   └── unit/
+    │   │   │   │   │   ├── onboarding-checklist.controller.unit.test.ts
+    │   │   │   │   │   ├── onboarding-checklist.repository.unit.test.ts
+    │   │   │   │   │   ├── onboarding-checklist.serializer.unit.test.ts
+    │   │   │   │   │   └── onboarding-checklist.service.unit.test.ts
+    │   │   │   ├── onboarding-checklist.constants.ts
+    │   │   │   ├── onboarding-checklist.controller.ts
+    │   │   │   ├── onboarding-checklist.dto.ts
+    │   │   │   ├── onboarding-checklist.overview.md
+    │   │   │   ├── onboarding-checklist.repository.ts
+    │   │   │   ├── onboarding-checklist.routes.ts
+    │   │   │   ├── onboarding-checklist.serializer.ts
+    │   │   │   ├── onboarding-checklist.service.ts
+    │   │   │   └── onboarding-checklist.types.ts
     │   │   ├── saved-reply/
     │   │   │   ├── __tests__/
     │   │   │   │   ├── factories/
@@ -3214,9 +3250,11 @@ src/
     │   │   │   ├── account-insights.success.response.json
     │   │   │   ├── ad-accounts.success.response.json
     │   │   │   ├── ad-creative.success.response.json
+    │   │   │   ├── ads-account-ids.success.response.json
     │   │   │   ├── ads.success.response.json
     │   │   │   ├── assigned-instagram-accounts.first-page.response.json
     │   │   │   ├── assigned-instagram-accounts.success.response.json
+    │   │   │   ├── business-name.success.response.json
     │   │   │   ├── comment-replies.success.response.json
     │   │   │   ├── comment.success.response.json
     │   │   │   ├── conversations.success.response.json
@@ -3688,6 +3726,7 @@ src/
     │   │   ├── meepzo-be-app-role-privileges.security.test.ts
     │   │   ├── membership-name-sort.security.test.ts
     │   │   ├── membership-search-resolver.security.test.ts
+    │   │   ├── onboarding-checklist-rls.security.test.ts
     │   │   ├── organization-provisioning-rls.security.test.ts
     │   │   ├── organization-repository-user-resolvers.security.test.ts
     │   │   ├── organization-rls-session.security.test.ts

@@ -9,6 +9,7 @@ status are read from each Zod field, so this can never disagree with what boots.
 
 | Variable | Allowed values | Default | In registry | Description |
 | --- | --- | --- | :---: | --- |
+| `AI_WRITER_PROVIDER` | off \| local | `off` | ✓ | The AI writer behind POST /app/ai/suggestions and POST /app/ai/broadcast-message. off: both routes answer 404 ai_writer_disabled and the frontend hides the AI buttons. local: a deterministic template writer (same input, same text) that makes no outside call — for local, development and test. A real model provider is a later value. |
 | `ALLOWED_ORIGINS` | — | — *(required)* |  | — |
 | `API_DOCS_BASE_URL` | — | — *(optional)* |  | — |
 | `API_REFERENCE_ALLOW_PRODUCTION` | — | `false` |  | — |

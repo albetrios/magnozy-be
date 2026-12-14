@@ -27,7 +27,9 @@ import {
   readInstagramUserProfile,
   readInstagramWebhookSubscribedFields,
   debugMetaToken,
+  readMetaAdAccountIdsOfAds,
   readMetaBusinessIdentity,
+  readMetaBusinessName,
   readMetaAdInstagramMediaId,
   readMetaGrantedPermissions,
   probeInstagramMessageAccess,
@@ -75,6 +77,9 @@ import adCreativeSuccessFixture from './fixtures/meta-graph/ad-creative.success.
   type: 'json',
 };
 import adAccountsSuccessFixture from './fixtures/meta-graph/ad-accounts.success.response.json' with {
+  type: 'json',
+};
+import adsAccountIdsSuccessFixture from './fixtures/meta-graph/ads-account-ids.success.response.json' with {
   type: 'json',
 };
 import adsSuccessFixture from './fixtures/meta-graph/ads.success.response.json' with {
@@ -138,6 +143,9 @@ import meSuccessFixture from './fixtures/meta-graph/instagram-account.success.re
   type: 'json',
 };
 import meWrappedSuccessFixture from './fixtures/meta-graph/instagram-account.wrapped.success.response.json' with {
+  type: 'json',
+};
+import businessNameSuccessFixture from './fixtures/meta-graph/business-name.success.response.json' with {
   type: 'json',
 };
 import meClientBusinessSuccessFixture from './fixtures/meta-graph/me-client-business.success.response.json' with {
@@ -208,9 +216,11 @@ registerThirdPartyContractTestIsolationHooks();
  * | --- | --- |
  * | `unified-login-access-token.success`, `oauth-access-token.error` | Facebook Login for Business — the code exchange `GET /oauth/access_token` (`access_token`, `token_type`; a used code is Graph's `OAuthException` code 100) — developers.facebook.com/docs/facebook-login/facebook-login-for-business, docs/facebook-login/guides/advanced/manual-flow |
  * | `me-client-business.success` | `GET /me?fields=client_business_id` of a business-integration system user token — docs/facebook-login/facebook-login-for-business (Business Integration System User access tokens) |
- * | `assigned-instagram-accounts.success` | the system user's `assigned_instagram_accounts` edge (`id`, `username`, cursor paging) — docs/marketing-api/reference/system-user |
+ * | `business-name.success` | `GET /{client_business_id}?fields=name` — the Business node's `name` (docs/marketing-api/reference/business); feat-launch-ui-api-remainder 1-D2. **Unverified** for a business-integration system user token (1-Q1, D10) — the owner's real-login check settles it; a refusal keeps the stored name |
+ * | `assigned-instagram-accounts.success` | the system user's `assigned_instagram_accounts` edge (`id`, `username`, cursor paging) — docs/marketing-api/reference/system-user; `name`, `followers_count` asked on the same read (feat-launch-ui-api-remainder 1-D3, D11) — IG User fields (docs/instagram-platform/instagram-graph-api/reference/ig-user); one account carries them, one leaves them out. **Unverified** on this edge until the owner's real-login check |
  * | `permissions.success` | `GET /me/permissions` (`permission`, `status` granted / declined) — docs/graph-api/reference/user/permissions |
  * | `debug-token.success` | `GET /debug_token?input_token&access_token=<app token>` → `data` with `type`, `is_valid`, `scopes`, `granular_scopes` (`scope`, `target_ids`) — docs/graph-api/reference/debug_token; the fallback when `/me/permissions` names nothing (fix-meta-unified-login F1) — which of the two answers for a system-user token is still owner test O1 |
+ * | `ads-account-ids.success` | `GET /?ids={ad ids}&fields=account_id` — Graph's multiple-id lookup (docs/graph-api/results, at most 50 ids) of Ad nodes' `account_id` (docs/marketing-api/reference/adgroup); feat-launch-ui-api-remainder 1-D4, D9. **Unverified** with a real login (1-Q2); a refused batch is split, a single refused id counts nowhere |
  * | `ad-accounts.success`, `ads.success` | `GET /me/adaccounts` and an ad account's `/ads` with `creative{effective_instagram_media_id,instagram_user_id,thumbnail_url}` — docs/marketing-api/reference/ad-account, …/ad-account/ads, …/ad-creative |
  * | `instagram-account.success` / `.wrapped.success` | the IG User node read by its id on `graph.facebook.com` (`id`, `username`, counts) — docs/instagram-platform/instagram-graph-api/reference/ig-user; flat, or inside `data` as Meta's guides print it (D33) |
  * | `media.first-page` / `.last-page`, `stories.success`, `media-item.success` | IG User `/media` and `/stories` edges and the IG Media node (ISO `+0000` timestamps, `children.data`) — docs/instagram-platform/instagram-graph-api/reference/ig-user/media, …/ig-user/stories; Graph's cursor paging (`paging.cursors`, `paging.next` carrying `access_token` as live answers do) — docs/graph-api/results |
@@ -457,7 +467,9 @@ describe('Meta outbound contract (`meta-graph.client`)', () => {
         .query((query) => query.fields === 'client_business_id' && Boolean(query.appsecret_proof))
         .reply(200, record(meClientBusinessSuccessFixture))
         .get(`${GRAPH_VERSION_PATH}/me/assigned_instagram_accounts`)
-        .query((query) => query.fields === 'id,username' && query.limit === '100')
+        .query(
+          (query) => query.fields === 'id,username,name,followers_count' && query.limit === '100',
+        )
         .reply(200, record(assignedInstagramAccountsSuccessFixture))
         .get(`${GRAPH_VERSION_PATH}/me/permissions`)
         .query(true)
@@ -472,10 +484,21 @@ describe('Meta outbound contract (`meta-graph.client`)', () => {
       await expect(
         listMetaAssignedInstagramAccounts({ encryptedAccessToken: encryptedAccountAccessToken }),
       ).resolves.toEqual({
-        accounts: assignedInstagramAccountsSuccessFixture.data.map((account) => ({
-          instagramUserId: account.id,
-          username: account.username,
-        })),
+        // 1-D3 (D11): the first account carries name and followers, the second leaves them out.
+        accounts: [
+          {
+            instagramUserId: '17841400000000001',
+            username: 'contract.fixture.shop',
+            name: 'Contract Fixture Shop',
+            followersCount: 1204,
+          },
+          {
+            instagramUserId: '17841400000000002',
+            username: 'contract.fixture.studio',
+            name: null,
+            followersCount: null,
+          },
+        ],
         isComplete: true,
       });
       // A declined permission is not granted.
@@ -487,6 +510,38 @@ describe('Meta outbound contract (`meta-graph.client`)', () => {
         'instagram_manage_comments',
       ]);
       for (const url of interceptedUrls) expectUrlWithoutToken(url);
+    });
+
+    test("the business portfolio's name is read by its id with the token in Authorization only, trimmed and cut; no name → null (1-D2)", async () => {
+      z.object({ id: z.string().regex(/^\d+$/), name: z.string().min(1) }).parse(
+        businessNameSuccessFixture,
+      );
+      let interceptedUrl = '';
+      const businessPath = `${GRAPH_VERSION_PATH}/${businessNameSuccessFixture.id}`;
+      graphWithAccountToken()
+        .get(businessPath)
+        .query((query) => query.fields === 'name' && Boolean(query.appsecret_proof))
+        .reply(200, (interceptedUri: string) => {
+          interceptedUrl = readInterceptedUrl({ interceptedUri, baseUrl: META_GRAPH_BASE_URL });
+          return businessNameSuccessFixture;
+        })
+        .get(businessPath)
+        .query(true)
+        .reply(200, { id: businessNameSuccessFixture.id, name: `  ${'x'.repeat(250)}  ` })
+        .get(businessPath)
+        .query(true)
+        .reply(200, { id: businessNameSuccessFixture.id, name: '   ' });
+      const read = () =>
+        readMetaBusinessName({
+          encryptedAccessToken: encryptedAccountAccessToken,
+          clientBusinessId: businessNameSuccessFixture.id,
+          maxLength: 200,
+        });
+
+      await expect(read()).resolves.toBe(businessNameSuccessFixture.name);
+      expectUrlWithoutToken(interceptedUrl);
+      await expect(read()).resolves.toBe('x'.repeat(200));
+      await expect(read()).resolves.toBeNull();
     });
 
     test('debug_token sends the stored token as input_token and the app token in Authorization (fix-dm-engine-hardening CC1)', async () => {
@@ -522,7 +577,9 @@ describe('Meta outbound contract (`meta-graph.client`)', () => {
         .get(`${GRAPH_VERSION_PATH}/me/assigned_instagram_accounts`)
         .query(
           (query) =>
-            query.fields === 'id,username' && query.limit === '100' && query.after === undefined,
+            query.fields === 'id,username,name,followers_count' &&
+            query.limit === '100' &&
+            query.after === undefined,
         )
         .reply(200, assignedInstagramAccountsFirstPageFixture)
         .get(`${GRAPH_VERSION_PATH}/me/assigned_instagram_accounts`)
@@ -577,6 +634,74 @@ describe('Meta outbound contract (`meta-graph.client`)', () => {
       ]);
       // The cursor, never paging.next (it carries a token).
       expect(page.nextCursor).toBe(adsSuccessFixture.paging.cursors.after);
+    });
+  });
+
+  describe("the ads' ad accounts (feat-launch-ui-api-remainder 1-D4, D9)", () => {
+    test('reads the ad accounts of many ads in one ?ids= read, the token in Authorization only', async () => {
+      z.record(
+        z.string().regex(/^\d+$/),
+        z.object({ account_id: z.string().regex(/^\d+$/), id: z.string() }),
+      ).parse(adsAccountIdsSuccessFixture);
+      let interceptedUrl = '';
+      graphWithAccountToken()
+        .get(`${GRAPH_VERSION_PATH}/`)
+        .query(
+          (query) =>
+            query.fields === 'account_id' &&
+            query.ids === '120200000000000001,120200000000000002' &&
+            Boolean(query.appsecret_proof),
+        )
+        .reply(200, (interceptedUri: string) => {
+          interceptedUrl = readInterceptedUrl({ interceptedUri, baseUrl: META_GRAPH_BASE_URL });
+          return adsAccountIdsSuccessFixture;
+        });
+
+      const read = await readMetaAdAccountIdsOfAds({
+        encryptedAccessToken: encryptedAccountAccessToken,
+        adIds: ['120200000000000001', '120200000000000002', '120200000000000001'],
+      });
+
+      expect(read.isComplete).toBe(true);
+      expect([...read.adAccountIdByAdId]).toEqual([
+        ['120200000000000001', '1234567890123'],
+        ['120200000000000002', '9876543210987'],
+      ]);
+      expectUrlWithoutToken(interceptedUrl);
+    });
+
+    test('splits a refused batch down to the id Meta refuses, and stops on an outage with what it read', async () => {
+      const refusal = {
+        error: { message: '(#100) Some of the aliases you requested do not exist', code: 100 },
+      };
+      graphWithAccountToken()
+        .get(`${GRAPH_VERSION_PATH}/`)
+        .query((query) => query.ids === '1,2')
+        .reply(400, refusal)
+        .get(`${GRAPH_VERSION_PATH}/`)
+        .query((query) => query.ids === '1')
+        .reply(200, { '1': { account_id: '77', id: '1' } })
+        .get(`${GRAPH_VERSION_PATH}/`)
+        .query((query) => query.ids === '2')
+        .reply(400, refusal);
+      recordLoggedText();
+      await expect(
+        readMetaAdAccountIdsOfAds({
+          encryptedAccessToken: encryptedAccountAccessToken,
+          adIds: ['1', '2'],
+        }),
+      ).resolves.toEqual({ adAccountIdByAdId: new Map([['1', '77']]), isComplete: true });
+
+      graphWithAccountToken()
+        .get(`${GRAPH_VERSION_PATH}/`)
+        .query(true)
+        .reply(503, { error: { message: 'Service unavailable', code: 2 } });
+      await expect(
+        readMetaAdAccountIdsOfAds({
+          encryptedAccessToken: encryptedAccountAccessToken,
+          adIds: ['1'],
+        }),
+      ).resolves.toEqual({ adAccountIdByAdId: new Map(), isComplete: false });
     });
   });
 

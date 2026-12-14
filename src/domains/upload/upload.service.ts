@@ -46,11 +46,16 @@ import type {
   CreateUploadInput,
   UploadCreateOutput,
   UploadDetailOutput,
+  UploadReadOutput,
   UploadPrincipal,
   UsableMessageFile,
 } from './upload.types.js';
 import type { UploadRepository, UploadRow } from './upload.repository.js';
-import { serializeUploadCreate, serializeUploadDetail } from './upload.serializer.js';
+import {
+  serializeUploadCreate,
+  serializeUploadDetail,
+  serializeUploadRead,
+} from './upload.serializer.js';
 import { validateUploadPublicIdParam } from './upload.validator.js';
 import {
   MAINTENANCE_SCOPE,
@@ -957,7 +962,9 @@ export class UploadService {
       scope: PRINCIPAL_SCOPE.VERIFIED({ userPublicId: principal.userPublicId }),
       callback: () => this.organizationService.findOrganizationByInternalId(row.organization_id!),
     });
-    if (!organization) {
+    // Another organization's upload is not found, whatever role the connection has: RLS hides it
+    // from the application role, and this keeps the answer the same where RLS is bypassed (D50).
+    if (!organization || organization.public_id !== principal.organizationPublicId) {
       throw new NotFoundError('Upload');
     }
 
@@ -1035,13 +1042,26 @@ export class UploadService {
     return { row, scope };
   }
 
+  /**
+   * The upload's detail with its `download_url` (`GET /api/v1/uploads/{upload_id}`).
+   *
+   * @remarks
+   * - **Algorithm:** load the upload under the scope that can see it (owner or active organization,
+   *   {@link loadUploadForUserAction}); `download_url` is a presigned GET valid
+   *   {@link PRESIGNED_URL_EXPIRY_SECONDS}, served under its `file_name`, only for a confirmed
+   *   (`UPLOADED`) upload of the caller's active organization — `null` otherwise (7-D2).
+   * - **Failure modes:** `404` for an unknown, deleted, another user's or another organization's
+   *   upload; a signing failure answers `download_url: null` with a warning log (the link itself is
+   *   never logged) rather than failing the read.
+   * - **Side effects:** none.
+   */
   async getUpload({
     public_id,
     principal,
   }: {
     public_id: string;
     principal: UploadPrincipal;
-  }): Promise<UploadDetailOutput> {
+  }): Promise<UploadReadOutput> {
     const validatedPublicId = validateUploadPublicIdParam(public_id);
     const { userPublicId } = principal;
     const user = await this.userService.requireUserRecordByPublicId(userPublicId);
@@ -1051,7 +1071,33 @@ export class UploadService {
       principal,
     });
 
-    return this.toUploadDetail({ row, userPublicId });
+    const detail = await this.toUploadDetail({ row, userPublicId });
+    return serializeUploadRead({ detail, download_url: await this.createDetailReadUrl(row) });
+  }
+
+  /**
+   * The detail read's signed link: only a confirmed upload of an organization (access to it was
+   * checked by the load), else `null`; a signing failure is logged without the link and answers
+   * `null`.
+   */
+  private async createDetailReadUrl(row: UploadRow): Promise<string | null> {
+    if (row.organization_id === null || row.status !== UPLOAD_STATUS.UPLOADED) return null;
+    try {
+      return await this.objectStorage.createPresignedDownloadUrl({
+        key: row.file_key,
+        expiresInSeconds: PRESIGNED_URL_EXPIRY_SECONDS,
+        fileName: row.file_name,
+      });
+    } catch (error) {
+      logger.warn(
+        {
+          uploadPublicId: row.public_id,
+          error: error instanceof Error ? error.message : 'unknown',
+        },
+        'upload.detail.download_url_failed',
+      );
+      return null;
+    }
   }
 
   /**
