@@ -456,6 +456,9 @@ jobs:
           # The connection budget is still checked with the flag off: it then assumes one API
           # plus one worker, 2 × (70 + 10) = 160 against the service's 100 − 10 = 90. This boot
           # is one API process and nothing else, so it says so: 1 × 80 = 80 fits.
+          # The API smoke sends every request from one IP and asks for two email codes a few seconds
+          # apart, so it relaxes the per-IP caps and the send-code cooldown as local dev and the k6
+          # run do (refines forbid both on a hosted deploy); otherwise the sweep ends in 429s.
           docker run -d --name ${{ env.DOCKER_LOCAL_API_TAG }}-health --network host \
             -e NODE_ENV=development \
             -e HOST=0.0.0.0 \
@@ -480,6 +483,8 @@ jobs:
             -e RESEND_API_KEY=re_test_contract_fixture_key \
             -e EMAIL_FROM_ADDRESS=noreply@example.com \
             -e TEST_MODE=true \
+            -e RATE_LIMIT_RELAXED_CAPS=true \
+            -e AUTH_EMAIL_CODE_RESEND_COOLDOWN_ENABLED=false \
             ${{ env.DOCKER_LOCAL_API_TAG }}:ci
           if ! bash tooling/ci/wait-for-ready.sh --url http://localhost:3000/readyz --timeout 90; then
             docker logs ${{ env.DOCKER_LOCAL_API_TAG }}-health --tail 200 || true

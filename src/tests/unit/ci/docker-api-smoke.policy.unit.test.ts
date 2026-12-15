@@ -48,6 +48,15 @@ describe('post-merge API smoke against the built image', () => {
     expect(boot).toContain('-e EMAIL_FROM_ADDRESS=noreply@example.com');
   });
 
+  it('boots with relaxed per-IP caps and no send-code cooldown, as the smoke needs', () => {
+    // Every smoke request comes from one IP (the per-IP caps answered the sweep with 429 once it
+    // passed 100 routes), and the smoke asks for two email codes seconds apart (setup, then the
+    // send-code probe), which the 60-second cooldown refuses.
+    const boot = dockerSteps.get('Boot API container and verify /readyz') ?? '';
+    expect(boot).toContain('-e RATE_LIMIT_RELAXED_CAPS=true');
+    expect(boot).toContain('-e AUTH_EMAIL_CODE_RESEND_COOLDOWN_ENABLED=false');
+  });
+
   it('boots as one API process, so the connection budget fits the default CI Postgres', () => {
     // With the budget flag off and no count, the check assumes one API plus one worker, which
     // needs more connections than the service's default max_connections (100) leaves.
