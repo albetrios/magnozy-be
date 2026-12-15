@@ -459,28 +459,20 @@ describe('readKeptAttachmentRefusal', () => {
   const read = (error: unknown) => classifyInstagramSendError({ error, channel: 'direct' });
 
   it('reads a kept id refused with code 100 as `attachment`, its code kept', () => {
-    const reading = readKeptAttachmentRefusal({
-      reading: read(metaError({ code: 100 })),
-      isAttachmentKept: true,
-    });
+    const reading = readKeptAttachmentRefusal(read(metaError({ code: 100 })));
     expect(reading).toMatchObject({ group: 'attachment', errorCode: 100 });
   });
 
   it('keeps every other reading as it is', () => {
-    // An id uploaded for this very send: Meta's code 100 is a refused text.
-    expect(
-      readKeptAttachmentRefusal({
-        reading: read(metaError({ code: 100 })),
-        isAttachmentKept: false,
-      }).group,
-    ).toBe('bad_text');
+    // An id uploaded for this very send never goes through it: Meta's code 100 is a refused text.
+    expect(read(metaError({ code: 100 })).group).toBe('bad_text');
     // A code 100 the table names keeps its own group: a person who cannot get DMs.
     const person = read(metaError({ code: 100, subcode: 2_534_014 }));
     expect(person.group).toBe('person');
-    expect(readKeptAttachmentRefusal({ reading: person, isAttachmentKept: true })).toEqual(person);
+    expect(readKeptAttachmentRefusal(person)).toEqual(person);
     // Any other code keeps its group: here Meta's "try later" code 2.
     const later = read(metaError({ code: 2 }));
     expect(later.group).toBe('try_later');
-    expect(readKeptAttachmentRefusal({ reading: later, isAttachmentKept: true })).toEqual(later);
+    expect(readKeptAttachmentRefusal(later)).toEqual(later);
   });
 });

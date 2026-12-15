@@ -145,26 +145,20 @@ export function classifyInstagramSendError({
  * forgets the id and the next try uploads the file again.
  *
  * @remarks
- * - **Algorithm:** a kept id and a `bad_text` reading with Meta's code 100 → the same reading as
- *   `attachment`; anything else unchanged (a code 100 the table names — a person, a gone comment, a
- *   block — keeps its group; a 4xx without Meta's code stays `bad_text`).
+ * - **Algorithm:** a `bad_text` reading with Meta's code 100 → the same reading as `attachment`;
+ *   anything else unchanged (a code 100 the table names — a person, a gone comment, a block — keeps
+ *   its group; a 4xx without Meta's code stays `bad_text`). The caller reads only a call that
+ *   carried a kept id through it: for an id uploaded for this very send, code 100 is a refused text.
  * - **Failure modes:** none — pure.
  * - **Side effects:** none.
  * - **Notes:** Meta's exact code for a forgotten file is still to be named by a real answer (P36),
  *   so the rule reads the call, not one code: with a kept id nothing else in a file message can be
  *   an invalid parameter of the owner's.
  */
-export function readKeptAttachmentRefusal({
-  reading,
-  isAttachmentKept,
-}: {
-  reading: InstagramSendErrorReading;
-  /** Whether the call carried an attachment id kept from an earlier upload. */
-  isAttachmentKept: boolean;
-}): InstagramSendErrorReading {
-  return isAttachmentKept &&
-    reading.group === 'bad_text' &&
-    reading.errorCode === INVALID_PARAMETER_CODE
+export function readKeptAttachmentRefusal(
+  reading: InstagramSendErrorReading,
+): InstagramSendErrorReading {
+  return reading.group === 'bad_text' && reading.errorCode === INVALID_PARAMETER_CODE
     ? { ...reading, group: 'attachment' }
     : reading;
 }

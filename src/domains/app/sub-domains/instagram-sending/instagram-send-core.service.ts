@@ -1758,10 +1758,7 @@ export class InstagramSendCoreService implements InstagramLaneTurnWork, Instagra
     });
     const { instagramMessageId, answerReason, sentText, callError, durationMilliseconds } = called;
     // A kept id Meta no longer takes is an attachment error: forgotten below (S-FILE-12).
-    const reading = readKeptAttachmentRefusal({
-      reading: called.reading,
-      isAttachmentKept: file.isKept,
-    });
+    const reading = file.isKept ? readKeptAttachmentRefusal(called.reading) : called.reading;
     if (instagramMessageId !== null) {
       // An id, never text (SN4): an echo or a tap can still prove the message `sent`.
       logger.info(
