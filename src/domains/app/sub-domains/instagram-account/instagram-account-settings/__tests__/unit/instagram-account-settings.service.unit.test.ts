@@ -120,7 +120,7 @@ function setup({
         refusals[feature] ?? { isAllowed: true },
     ),
   };
-  const lanePort = { wakeLanes: vi.fn(async () => undefined) };
+  const lanePort = { wakeContactHeldMessages: vi.fn(async () => undefined) };
   const organizationService = {
     requireOrganizationByPublicId: vi.fn(async () => ({ ...TEAM, type: organizationType })),
     resolveUserPublicIdByInternalId: vi.fn(async (): Promise<string | null> => EDITOR_PUBLIC_ID),
@@ -384,24 +384,32 @@ describe('InstagramAccountSettingsService', () => {
       ).rejects.toMatchObject({ statusCode: 422, reason: 'feature_not_offered' });
     });
 
-    it('wakes the lanes after a limit change only (IA14, AC-3.8)', async () => {
+    it('wakes the lanes with their turn tickets after a limit change only (IA14, AC-3.8; fix-instagram-flow-tests S-SEND-15)', async () => {
       const { service, lanePort } = setup();
 
       await service.updateSettings(
         updateInput({ changes: { is_comment_reply_trigger_enabled: false } }),
       );
-      expect(lanePort.wakeLanes).not.toHaveBeenCalled();
+      expect(lanePort.wakeContactHeldMessages).not.toHaveBeenCalled();
       await service.updateSettings(updateInput({ changes: { person_hour_limit: 20 } }));
-      expect(lanePort.wakeLanes).toHaveBeenCalledWith({ scope, ...channelAccount });
+      expect(lanePort.wakeContactHeldMessages).toHaveBeenCalledWith({
+        scope,
+        ...channelAccount,
+        channelAccountPublicId: ACCOUNT.public_id,
+      });
     });
 
     it('wakes the lanes after a quiet-hours change, never after a hand-over change (feat-launch-ui-api-gaps 7-D8)', async () => {
       const { service, lanePort } = setup();
 
       await service.updateSettings(updateInput({ changes: { is_hand_over_enabled: false } }));
-      expect(lanePort.wakeLanes).not.toHaveBeenCalled();
+      expect(lanePort.wakeContactHeldMessages).not.toHaveBeenCalled();
       await service.updateSettings(updateInput({ changes: { is_quiet_hours_enabled: true } }));
-      expect(lanePort.wakeLanes).toHaveBeenCalledWith({ scope, ...channelAccount });
+      expect(lanePort.wakeContactHeldMessages).toHaveBeenCalledWith({
+        scope,
+        ...channelAccount,
+        channelAccountPublicId: ACCOUNT.public_id,
+      });
     });
 
     it('does not wake the lanes when a limit is sent with its saved value', async () => {
@@ -409,7 +417,7 @@ describe('InstagramAccountSettingsService', () => {
 
       await service.updateSettings(updateInput({ changes: { fast_hour_limit: 500 } }));
 
-      expect(lanePort.wakeLanes).not.toHaveBeenCalled();
+      expect(lanePort.wakeContactHeldMessages).not.toHaveBeenCalled();
     });
   });
 });

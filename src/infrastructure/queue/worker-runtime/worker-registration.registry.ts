@@ -624,7 +624,9 @@ const WORKER_QUEUE_REGISTRATION_DEFINITIONS: WorkerQueueRegistrationDefinition[]
     holdsConnectionDuringExternalIo: false,
     databaseSlotLimiterName: INSTAGRAM_DATABASE_SLOT_LIMITER_NAME,
     resolvePostgresConcurrency: () => getWorkerInstagramDatabaseSlots(),
-    isEnabled: () => env.SENDING_ENABLED,
+    // Runs with sending off too (fix-instagram-flow-tests S-CONT-22): every task here calls Meta, so
+    // its sending gate refuses the ticket (`app.instagram_send.ticket_refused`, back in 60 s, no try
+    // used) — the task waits in its queue and nothing calls Meta until sending is on.
     create: (workerContainers) =>
       createInstagramTasksWorker({
         sendingGate: workerContainers.appDomain.sendingStateService,

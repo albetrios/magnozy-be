@@ -181,6 +181,7 @@ describe('processInstagramWebhookIntakeJob (database, the real run engine)', () 
         findOwnSentMessageIds: async () => new Set<string>(),
         matchEchoedMessage: async () => 'none',
         markTappedMessageSent: async () => false,
+        findTappedMessageStep: async () => null,
       },
     };
   });

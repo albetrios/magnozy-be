@@ -165,8 +165,12 @@ export interface InstagramAccountSettingsChannelAccount {
 
 /**
  * The lane step a limit or quiet-hours change takes after commit (IA14, feat-launch-ui-api-gaps
- * 7-D8): the account's lanes get a new turn —
- * sub-domain 6's `InstagramSendLaneService.wakeLanes`, passed by the app container as the settings
- * service's fourth constructor argument (ROUTE row R18).
+ * 7-D8): the account's lanes get a new turn with its ticket and its due fast messages their tickets
+ * (fix-instagram-flow-tests S-SEND-15) — sub-domain 6's
+ * `InstagramSendLaneService.wakeContactHeldMessages` with no contact, passed by the app container as
+ * the settings service's fourth constructor argument (ROUTE row R18).
  */
-export type InstagramAccountSettingsLanePort = Pick<ChannelAccountLanePort, 'wakeLanes'>;
+export type InstagramAccountSettingsLanePort = Pick<
+  ChannelAccountLanePort,
+  'wakeContactHeldMessages'
+>;

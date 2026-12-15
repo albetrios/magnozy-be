@@ -13,6 +13,7 @@ import {
   listInstagramMediaCollaborators,
   listInstagramStories,
   listInstagramTaggedMedia,
+  type InstagramStoryGraphItem,
   type InstagramTaggedMediaGraphItem,
   readAnswerCount,
   readAnswerId,
@@ -190,7 +191,8 @@ function toInstagramMediaValues({
  *   app settings unset) — 2.C.9. A usage read that fails is logged and the read goes on (fail open).
  *
  * Side effects:
- * - The pickers read Meta and store nothing (2.C.10, AC-4.3) — the connection's usage from Meta's
+ * - The post picker reads Meta and stores nothing (2.C.10, AC-4.3); the story picker stores the
+ *   stories it read (fix-instagram-flow-tests S-TRIG-42) — the connection's usage from Meta's
  *   answer is recorded (MD2); a refused token breaks the connection and its accounts. {@link InstagramMediaService.upsertFromInstagram},
  *   {@link InstagramMediaService.updateCommentWatch}, {@link InstagramMediaService.recordLiveEnded}
  *   and {@link InstagramMediaService.deleteForAccount} write `app.instagram_media`.
@@ -237,13 +239,17 @@ export class InstagramMediaService {
 
   /**
    * One page of the named account's live stories, from Meta (route 14, IA15); each story ends 24
-   * hours after it was published.
+   * hours after it was published. The stories read from Meta are stored, so a reply to one can
+   * match a `story_reply` automation's `between` dates (fix-instagram-flow-tests S-TRIG-42).
    *
    * @remarks
    * Algorithm: the access check, then the 60 s picker cache (IM7); on a miss one Meta call
-   * (`listInstagramStories`), each item shaped as the Instagram story, then the cache write.
-   * Failure modes: as the class lists. Side effects: one Meta call on a miss; a refused token
-   * breaks the connection.
+   * (`listInstagramStories`), then — that call done, no database context held across it — the
+   * page's stories stored ({@link InstagramMediaService.storeListedStories}), each item shaped as
+   * the Instagram story, then the cache write. A cache hit stores nothing (its miss did).
+   * Failure modes: as the class lists; a failed store is logged and the page still answers.
+   * Side effects: one Meta call on a miss; one `app.instagram_media` row per listed story; a
+   * refused token breaks the connection.
    */
   async listStories(
     input: InstagramMediaListInput,
@@ -267,6 +273,7 @@ export class InstagramMediaService {
               requestId: input.requestId,
             }),
         });
+        await this.storeListedStories({ input, session, stories: page.items });
         return { items: page.items.map(serializeInstagramStory), nextCursor: page.nextCursor };
       },
     });
@@ -396,9 +403,10 @@ export class InstagramMediaService {
   }
 
   /**
-   * Stores a post as Instagram sent it, or refreshes the stored one (IA17) — the one write of
-   * `app.instagram_media`, for event processing (a comment on a post not stored yet, sub-domain 4)
-   * and "next post" linking (sub-domain 3).
+   * Stores a post as Instagram sent it, or refreshes the stored one (IA17) — the write of
+   * `app.instagram_media` for event processing (a comment on a post not stored yet, sub-domain 4)
+   * and "next post" linking (sub-domain 3); the story picker stores its stories through the same
+   * mapping and upsert ({@link InstagramMediaService.listStories}, S-TRIG-42).
    *
    * @remarks
    * Algorithm: map the Instagram object (types lowered, `timestamp` → `published_at`, missing
@@ -566,6 +574,58 @@ export class InstagramMediaService {
     }
     assertInstagramConfigured();
     return { access, encryptedAccessToken: access.encryptedAccessToken };
+  }
+
+  /**
+   * The stories one picker page read from Meta, stored as `app.instagram_media` rows of product type
+   * `story` (fix-instagram-flow-tests S-TRIG-42): their publish time is what a story reply's
+   * `between` scope reads (`readStoredMediaPublishedAt` in intake — never Meta on the hot path,
+   * T-D33). One unit of work, after the Meta call; a story without an id or a readable time is
+   * skipped; a failed unit is logged (`app.instagram_media.stories_store_failed`) and the picker
+   * still answers.
+   */
+  private async storeListedStories({
+    input,
+    session,
+    stories,
+  }: {
+    input: InstagramMediaListInput;
+    session: InstagramLiveReadSession;
+    stories: readonly InstagramStoryGraphItem[];
+  }): Promise<void> {
+    const { channelAccount } = session.access;
+    const rows = stories.flatMap((story) => {
+      try {
+        // Meta's story list sends no product type: every item of this edge is a story.
+        return [
+          toInstagramMediaValues({
+            channelAccount,
+            mediaItem: { ...story, media_product_type: 'STORY' },
+          }),
+        ];
+      } catch {
+        return [];
+      }
+    });
+    if (rows.length === 0) return;
+    try {
+      await withAppDatabaseContext({
+        scope: input.scope,
+        callback: async () => {
+          for (const values of rows) await this.mediaRepository.upsertForAccount(values);
+        },
+      });
+    } catch (error) {
+      logger.warn(
+        {
+          organizationPublicId: input.scope.organizationPublicId,
+          channelAccountPublicId: input.channelAccountPublicId,
+          storyCount: rows.length,
+          errorName: error instanceof Error ? error.name : typeof error,
+        },
+        'app.instagram_media.stories_store_failed',
+      );
+    }
   }
 
   /**

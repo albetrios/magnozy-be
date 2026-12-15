@@ -800,10 +800,12 @@ function createContactServices({
     async ({ organizationId, contactId }) => {
       await new InstagramMentionRepository().eraseContactMentions({ organizationId, contactId });
     },
-    // Her waiting messages cancelled in the erase's commit (CT11, AC-5.12) — every channel's.
+    // Her waiting messages `skipped` · `contact_deleted` in the erase's commit (CT11, AC-5.12) —
+    // every channel's; the same result a send that meets her erase saves (fix-instagram-flow-tests
+    // S-SEND-07 — was `cancelled`).
     async ({ organizationId, contactId }) => {
       for (const port of Object.values(channelSendingPorts)) {
-        await port.cancelWaitingMessages({
+        await port.skipWaitingMessages({
           organizationId,
           by: 'contact',
           id: contactId,
@@ -1207,6 +1209,8 @@ function createInstagramSendWork({
       fast: new InstagramFastLaneRules({
         messageService,
         composeService,
+        // A comment's answer moved back to the slow lane goes on its next turn (S-SEND-03).
+        markIdleLaneDue: (input) => lanes.markIdleLaneDue(input),
       }),
       reply: new InstagramReplyLaneRules({
         messageService,

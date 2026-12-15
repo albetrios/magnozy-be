@@ -4,7 +4,7 @@ import {
   PRINCIPAL_SCOPE,
 } from '@/infrastructure/database/contexts/database-context.js';
 
-const { messages, attempts, dayCounts, minuteCounts, monthCounts, afterCommit } = vi.hoisted(
+const { messages, lanes, attempts, dayCounts, minuteCounts, monthCounts, afterCommit } = vi.hoisted(
   () => ({
     messages: {
       claimWaiting: vi.fn(),
@@ -16,7 +16,11 @@ const { messages, attempts, dayCounts, minuteCounts, monthCounts, afterCommit } 
       lockRunPlace: vi.fn(),
       insertWaiting: vi.fn(),
       hasTextBeside: vi.fn(),
+      hasDueWaitingMessage: vi.fn(),
     },
+    // The slow lane's hold check of a run's private reply (fix-instagram-flow-tests SE-7, SE-11): no
+    // lane rows, no quiet hours — a free lane, so the public reply keeps the old order.
+    lanes: { listByAccount: vi.fn(), readQuietHours: vi.fn() },
     attempts: { start: vi.fn(), finish: vi.fn() },
     dayCounts: { addToToday: vi.fn() },
     minuteCounts: { subtractFromMinute: vi.fn() },
@@ -44,6 +48,11 @@ vi.mock(
     }),
   }),
 );
+vi.mock('@/domains/app/sub-domains/instagram-sending/instagram-send-lane.repository.js', () => ({
+  InstagramSendLaneRepository: vi.fn(function construct() {
+    return lanes;
+  }),
+}));
 vi.mock(
   '@/domains/app/sub-domains/instagram-sending/instagram-outgoing-message/instagram-send-attempt.repository.js',
   () => ({
@@ -162,6 +171,9 @@ describe('InstagramOutgoingMessageService', () => {
       recordContactOpeningMessage,
     });
     messages.finishSending.mockResolvedValue(messageRow());
+    messages.hasDueWaitingMessage.mockResolvedValue(false);
+    lanes.listByAccount.mockResolvedValue([]);
+    lanes.readQuietHours.mockResolvedValue({ isQuiet: false, endsAt: null });
     messages.putBackWaiting.mockResolvedValue(messageRow());
     messages.hasTextBeside.mockResolvedValue(false);
   });

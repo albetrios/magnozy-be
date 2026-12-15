@@ -349,7 +349,7 @@ export const userRoutesPlugin: FastifyPluginAsync = async (app) => {
       schema: {
         summary: 'Get my notification preferences',
         description:
-          "Returns the authenticated user's notification choices as the eight kinds (automation problem, contact details left, team change, billing, weekly summary, broadcast or past comments done, team inbox new message, team inbox reply window closing), each with its types and its EMAIL, IN_APP and WEB_PUSH channels — the effective value, `is_default` while never chosen, `is_locked` for billing email, which is always sent, and `is_offered`: the eight kinds are sent by email only, so IN_APP and WEB_PUSH read `is_enabled: false` with `is_offered: false`; email is on by default for every kind.",
+          "Returns the authenticated user's notification choices as the eight kinds (automation problem, contact details left, team change, billing, weekly summary, broadcast or past comments done, team inbox new message, team inbox reply window closing), each with its types and its EMAIL, IN_APP and WEB_PUSH channels — the effective value, `is_default` while never chosen, `is_locked` for billing email, which is always sent, and `is_offered`: seven kinds are sent by email only, so their IN_APP and WEB_PUSH read `is_enabled: false` with `is_offered: false`; the automation problem kind is sent by email and in-app, both on by default, its WEB_PUSH not offered; email is on by default for every kind.",
         tags: ['Notification Preferences'],
       },
     },

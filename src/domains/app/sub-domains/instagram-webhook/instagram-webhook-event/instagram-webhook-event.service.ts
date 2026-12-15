@@ -35,6 +35,7 @@ import { serializeInstagramWebhookEvent } from './instagram-webhook-event.serial
 import type {
   InstagramWebhookEventListInput,
   InstagramWebhookEventListResult,
+  InstagramWebhookEventRepeatWindow,
 } from './instagram-webhook-event.types.js';
 
 /**
@@ -220,7 +221,10 @@ export class InstagramWebhookEventService {
    * each key under its Meta day
    * ({@link instagramWebhookEventDay}, computed here once for every path); drop the keys already
    * saved on a nearby day (± {@link INSTAGRAM_WEBHOOK_EVENT_KEY_NEARBY_DAYS} — a comment's day is
-   * Meta's send time, which a retry moves); insert the keys into
+   * Meta's send time, which a retry moves; for the receiver's `meta_retry` window only the same day
+   * or up to that many days *earlier*: a retry only moves the day later, so a copy dated before a
+   * saved key is its own event, which the run engine answers `already_handled` —
+   * fix-instagram-flow-tests S-PERSON-15); insert the keys into
    * `app.instagram_webhook_event_keys` `ON CONFLICT DO NOTHING`; insert, in one statement, the events
    * of only the keys that statement returned. Failure modes: a database error propagates and the
    * unit rolls back whole — the receiver then answers `500` / `503` so Meta delivers again (WH2).
@@ -233,9 +237,18 @@ export class InstagramWebhookEventService {
     events,
     now: givenNow,
     isWebhookDelivery = true,
+    repeatWindow = 'nearby',
   }: InstagramWebhookEventAccountTarget & {
     requestId: string | null;
     events: readonly NewInstagramWebhookEvent[];
+    /**
+     * Which saved key makes an event a repeat: `nearby` (default — the missed-comment look and the
+     * past-comments read, which file a comment under its own time) — a key on a day within ±
+     * {@link INSTAGRAM_WEBHOOK_EVENT_KEY_NEARBY_DAYS}; `meta_retry` (the receiver) — a key on the
+     * same day or up to that many days earlier, as a Meta retry only moves the day later
+     * (fix-instagram-flow-tests S-PERSON-15).
+     */
+    repeatWindow?: InstagramWebhookEventRepeatWindow;
     /**
      * Whether Meta delivered them as webhooks (default) — the account's last event is stamped and its
      * silence mark emptied (feat-automation-health AH3, AH4); `false` for the missed-comment look's finds.
@@ -268,7 +281,12 @@ export class InstagramWebhookEventService {
             eventKeys: fresh.map((event) => event.eventKey),
           });
         }
-        const unseen = await this.dropKeysSeenNearby({ channelAccount, events: fresh, dayOf });
+        const unseen = await this.dropKeysSeenNearby({
+          channelAccount,
+          events: fresh,
+          dayOf,
+          repeatWindow,
+        });
         const newKeys = await this.eventKeyRepository.insertNewKeys({
           ...channelAccount,
           keys: unseen.map((event) => ({ eventKey: event.eventKey, eventDay: dayOf(event) })),
@@ -316,15 +334,19 @@ export class InstagramWebhookEventService {
    * The events whose key was not saved on a nearby day (±
    * {@link INSTAGRAM_WEBHOOK_EVENT_KEY_NEARBY_DAYS}) — a repeat whose day moved (a comment's day is
    * the entry's send time, which moves with each retry) is dropped here, as is one on its own day.
+   * With `meta_retry` only a key saved on the same day or an earlier nearby day drops it: a copy
+   * dated before a saved key is no retry (S-PERSON-15).
    */
   private async dropKeysSeenNearby({
     channelAccount,
     events,
     dayOf,
+    repeatWindow,
   }: {
     channelAccount: InstagramWebhookEventAccountKey;
     events: readonly NewInstagramWebhookEvent[];
     dayOf: (event: NewInstagramWebhookEvent) => string;
+    repeatWindow: InstagramWebhookEventRepeatWindow;
   }): Promise<NewInstagramWebhookEvent[]> {
     const days = events.map((event) => Date.parse(dayOf(event)));
     const nearby = INSTAGRAM_WEBHOOK_EVENT_KEY_NEARBY_DAYS * MILLISECONDS_PER_DAY;
@@ -336,12 +358,15 @@ export class InstagramWebhookEventService {
       toDay: toDay(Math.max(...days) + nearby),
     });
     if (seen.length === 0) return [...events];
+    const isRepeatDistance = (distance: number) =>
+      repeatWindow === 'meta_retry'
+        ? distance >= 0 && distance <= nearby
+        : Math.abs(distance) <= nearby;
     return events.filter((event) => {
       const eventDay = Date.parse(dayOf(event));
       return !seen.some(
         (key) =>
-          key.eventKey === event.eventKey &&
-          Math.abs(Date.parse(key.eventDay) - eventDay) <= nearby,
+          key.eventKey === event.eventKey && isRepeatDistance(eventDay - Date.parse(key.eventDay)),
       );
     });
   }

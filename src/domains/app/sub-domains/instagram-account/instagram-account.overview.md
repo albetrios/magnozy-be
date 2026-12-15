@@ -269,7 +269,8 @@ The Instagram app's settings and scopes:
 - **The set-up fails after a pick** → never fails the pick: the task tries again after 1, 5, 15 and
   60 minutes, then hourly, and emails the owners once; the 10-minute subscription check stamps an
   account it finds fully subscribed, and route 7's `is_webhook_subscribed` lets the page warn that no
-  events arrive. With `SENDING_ENABLED` off the task waits in the queue.
+  events arrive. With `SENDING_ENABLED` off the task waits in the queue (the task worker refuses it
+  and puts it back every minute — `app.instagram_send.ticket_refused`).
 - **The subscription check meets Meta down or busy** → `unavailable`, logged; the next 10-minute
   window checks again. **Meta refuses the token** (any account job) → `error` (`expired` for subcode 463) at once; a code-10
   "outside the messaging window" answer is a refusal, never a break (D32).

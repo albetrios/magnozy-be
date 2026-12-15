@@ -23,10 +23,15 @@ export interface InstagramOutgoingMessagePlace {
   isCountedAsDirectMessage: boolean;
 }
 
-/** A message that can never go (AU35's `skipped` answer): her window is closed for a DM. */
+/**
+ * A message that can never go (AU35's `skipped` answer): her window is closed for a DM — with the
+ * type and count its row keeps (the service saves it `skipped`, fix-instagram-flow-tests S-SEND-08).
+ */
 export interface InstagramOutgoingMessageNoPlace {
   kind: 'skip';
   reason: 'window_closed';
+  messageType: InstagramOutgoingMessageType;
+  isCountedAsDirectMessage: boolean;
 }
 
 /**
@@ -104,7 +109,7 @@ export function chooseInstagramOutgoingMessagePlace({
   }
   return isWindowOpen
     ? place({ lane: 'fast', channel: 'direct' })
-    : { kind: 'skip', reason: 'window_closed' };
+    : { kind: 'skip', reason: 'window_closed', messageType, isCountedAsDirectMessage };
 }
 
 /**

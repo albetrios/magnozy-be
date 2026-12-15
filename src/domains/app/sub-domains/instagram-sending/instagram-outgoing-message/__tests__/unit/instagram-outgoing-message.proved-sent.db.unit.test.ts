@@ -254,8 +254,42 @@ describe('InstagramOutgoingMessageService proved sent late (database)', () => {
 
   describeWithHardeningFlags({
     title: 'proved sent late',
-    body: () => {
-      it('a broadcast message 1 proved sent by her echo adds 1 to the broadcast’s sent, saves message 2, reaches the thread and dms_sent; a second proof changes nothing', async () => {
+    body: (isOn) => {
+      it('with the fence off, an echo matched by time alone writes its id and leaves the `unknown` as it is — nothing reported (fix-instagram-flow-tests, S-META-11)', async () => {
+        if (isOn) return;
+        const message = await unknownAutomationMessage();
+
+        // Ours, never `none`: the intake would store it as a hand-typed message and start her quiet time.
+        expect(await echo('mid.time-only')).toBe('confirmed');
+
+        expect((await readInstagramOutgoingMessages(organization.id))[0]).toMatchObject({
+          status: 'unknown',
+          instagram_message_id: 'mid.time-only',
+        });
+        expect(recordRunMessageResult).not.toHaveBeenCalled();
+        expect(await threadMessages()).toHaveLength(0);
+        expect(await dmsSent()).toBe(0);
+        // The receiver's own-echo lookup knows the id: a repeat of the echo is dropped as ours.
+        expect(
+          await messageService.findOwnSentMessageIds({
+            scope: scope(),
+            channelAccount: {
+              organizationId: organization.id,
+              channelAccountId: account.channel_account_id,
+            },
+            messageIds: ['mid.time-only'],
+          }),
+        ).toEqual(new Set(['mid.time-only']));
+        // Her tap still proves it.
+        expect(await tap(message.public_id)).toBe(true);
+        expect((await readInstagramOutgoingMessages(organization.id))[0]).toMatchObject({
+          status: 'sent',
+          instagram_message_id: 'mid.time-only',
+        });
+      });
+
+      it('a broadcast message 1 proved sent by her echo adds 1 to the broadcast’s sent, saves message 2, reaches the thread and dms_sent; a second proof changes nothing (fence on — its fingerprint)', async () => {
+        if (!isOn) return;
         const { broadcast, message } = await unknownBroadcastMessage();
         await insertCall(message);
 
@@ -438,6 +472,7 @@ describe('InstagramOutgoingMessageService proved sent late (database)', () => {
       });
 
       it('an echo processed 23 minutes late is matched by its own time, not the processing time (fix-late-send-proof B3, AC-3)', async () => {
+        if (!isOn) return;
         const message = await unknownAutomationMessage();
         const sentAt = new Date(Date.now() - 23 * 60_000);
         // Its send began 23 minutes ago and timed out `unknown` 10 seconds later.

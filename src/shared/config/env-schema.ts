@@ -407,9 +407,10 @@ const INSTAGRAM_CANARY_VARS = {
 
 /**
  * The sending switch and the environment id (feat-instagram-dm-sending routes-final § 6 SN7, D20, P4,
- * P74). `SENDING_ENABLED` is the one flag for "this deployment may send": off, the send workers, the
- * tasks that call Meta and the repair duties are not registered and nothing is sent (the webhook
- * still saves). Category-A: the static default `false` is the production-safe value; the
+ * P74). `SENDING_ENABLED` is the one flag for "this deployment may send": off, the send workers and
+ * the repair duties are not registered and nothing is sent (the webhook still saves); the task
+ * worker runs but its sending gate refuses every task that calls Meta, which waits in its queue
+ * (fix-instagram-flow-tests S-CONT-22). Category-A: the static default `false` is the production-safe value; the
  * development value ships active in `.env.example` (P74). `SENDING_ENVIRONMENT_ID` must equal
  * `app.sending_states.environment_id` — a restored or copied database (which carries production's
  * id) never sends from another server; `prepareDatabase` writes it into a database that has no
@@ -422,7 +423,7 @@ const SENDING_VARS = {
     meta: {
       allowed: 'true | false (or 1 | 0)',
       description:
-        'Whether this deployment may send Instagram messages: off, no send worker, Meta-calling task or repair duty runs (webhooks are still saved). Also needs SENDING_ENVIRONMENT_ID to match the database.',
+        'Whether this deployment may send Instagram messages: off, no send worker or repair duty runs and every Meta-calling task waits in its queue, refused by the task worker (webhooks are still saved). Also needs SENDING_ENVIRONMENT_ID to match the database.',
     },
   }),
   SENDING_ENVIRONMENT_ID: envVar({

@@ -426,6 +426,23 @@ describe('AutomationService.pauseAutomation (route 33)', () => {
     expect(result.automation).toMatchObject({ status: 'paused' });
   });
 
+  it('a pause with cancel ends its open runs `cancelled_by_owner` through the cancel steps; keep ends none (S-OFF-16)', async () => {
+    const step = vi.fn(async () => 2);
+    const { service } = setup({ cancelSteps: [step] });
+
+    await service.pauseAutomation(pause('keep'));
+    expect(step).not.toHaveBeenCalled();
+
+    await service.pauseAutomation(pause('cancel'));
+    expect(step).toHaveBeenCalledWith({
+      scope,
+      organizationId: ORGANIZATION_ID,
+      automationId: 11,
+      databaseHandle: expect.anything(),
+      reason: 'cancelled_by_owner',
+    });
+  });
+
   it('answers 409 automation_recently_changed inside the 10-second lock (AL4)', async () => {
     const { service, automationRepository } = setup();
     automationRepository.readStateChangeWaitSeconds.mockResolvedValueOnce(7);
@@ -465,14 +482,17 @@ describe('AutomationService.pauseAutomation (route 33)', () => {
   });
 
   it('is a no-op for cancel when the waiting messages were already cancelled', async () => {
+    const step = vi.fn(async () => 0);
     const { service, automationRepository } = setup({
       stored: automationRow({ status: 'paused', cancelled_before_at: CREATED_AT }),
+      cancelSteps: [step],
     });
 
     const result = await service.pauseAutomation(pause('cancel'));
 
     expect(result.isChanged).toBe(false);
     expect(automationRepository.changeState).not.toHaveBeenCalled();
+    expect(step).not.toHaveBeenCalled();
   });
 
   it("enqueues the account's starter-question sync after commit when a live starter one pauses", async () => {

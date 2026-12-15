@@ -295,6 +295,18 @@ describe('AutomationRunService', () => {
         at: STARTED_AT,
       });
     });
+
+    it("starts no tag run while the account's automation switch is off (S-OFF-08)", async () => {
+      const harness = createHarness();
+      harness.readAutomationRunAccount.mockResolvedValueOnce(
+        accountRow({ is_automation_enabled: false }),
+      );
+
+      const result = await harness.service.startTagRun(tagInput());
+
+      expect(result.outcome).toBe('nothing_matched');
+      expect(automations.listRunCandidates).not.toHaveBeenCalled();
+    });
   });
 
   describe('the bulk cancels (AU29)', () => {
@@ -324,6 +336,38 @@ describe('AutomationRunService', () => {
         waitingStepEnds: {
           publicReply: { status: 'skipped', skipReason: 'automation_deleted' },
           hide: { status: 'skipped', skipReason: 'automation_deleted' },
+        },
+      });
+    });
+
+    it('a pause with cancel ends its open runs `cancelled_by_owner`, the waiting reply with it (S-OFF-16)', async () => {
+      const { service } = createHarness();
+      runs.cancelOpenRunsOfAutomation.mockResolvedValueOnce([endedRun(1)]);
+
+      const cancelled = await service.cancelAutomationOpenRuns({
+        scope: scope,
+        organizationId: ORGANIZATION_ID,
+        automationId: 3,
+        reason: 'cancelled_by_owner',
+      });
+
+      expect(cancelled).toBe(1);
+      expect(runs.cancelOpenRunsOfAutomation).toHaveBeenCalledWith({
+        organizationId: ORGANIZATION_ID,
+        automationId: 3,
+        reason: 'cancelled_by_owner',
+      });
+      expect(openKeys.deleteForRuns).toHaveBeenCalledWith({
+        organizationId: ORGANIZATION_ID,
+        runs: [endedRun(1)],
+      });
+      expect(commentLogs.markRunsCancelled).toHaveBeenCalledWith({
+        organizationId: ORGANIZATION_ID,
+        runIds: [1],
+        // A hide never ends `cancelled_by_owner` (not in its list): it is left as it is.
+        waitingStepEnds: {
+          publicReply: { status: 'skipped', skipReason: 'cancelled_by_owner' },
+          hide: null,
         },
       });
     });

@@ -849,7 +849,7 @@ async function enqueueSnapshotTasks({
  * organization gets one snapshot task this hour, spread over it.
  *
  * @remarks
- * - **Algorithm:** off unless `env.SENDING_ENABLED` (the task worker runs only then). Pages of the
+ * - **Algorithm:** off unless `env.SENDING_ENABLED` (the task worker refuses its tasks until then). Pages of the
  *   connected accounts still without their organization's ended day
  *   (`listConnectedForInsightSnapshotSweep` under `runGlobalRetentionWorkerJob`, `USING`-only sweep
  *   arm), then, with the context closed, one task per account keyed by the account and the UTC hour,

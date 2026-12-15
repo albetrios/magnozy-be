@@ -298,6 +298,43 @@ describe('Notification notices — weekly summary, grouped notes, kinds (R53)', 
     expect(emails[0]!.subject).toBe('Past comments done');
   });
 
+  it('the "missed comments found" notice is an inbox row of its count for Owner and Editor, carrying the email, once per 6-hour key (S-INTAKE-26, WC-57)', async () => {
+    const { organization, owner, editor, viewer } = await setupTeam();
+    const scope = PRINCIPAL_SCOPE.JOB({ organizationPublicId: organization.public_id });
+    // As `tellMissedCommentsFound` sends it (instagram-missed-comment-check.processor).
+    const tell = (count: number) =>
+      withAppDatabaseContext({
+        scope,
+        callback: () =>
+          notifyOrganizationKind({
+            scope,
+            type: 'automation.stopped',
+            copy: { key: 'missedCommentsFound', values: { count } },
+            dedupeKey: 'owner-problem:cha_noticetest0000000001:missed_comments_found:1',
+            data: { problem: 'missed_comments_found', count },
+          }),
+      });
+
+    const first = await tell(2);
+    expect(first).toMatchObject({ recipientCount: 2, deduplicated: false });
+    const rows = await inboxOf(organization.id, 'automation.stopped');
+    expect(rows.map((row) => row.user_id)).toEqual([owner.id, editor.id].sort((a, b) => a - b));
+    expect(rows.map((row) => row.user_id)).not.toContain(viewer.id);
+    for (const row of rows) {
+      expect(row.data).toMatchObject({
+        problem: 'missed_comments_found',
+        count: 2,
+        channels: ['in_app', 'email'],
+        dedupe_key: 'owner-problem:cha_noticetest0000000001:missed_comments_found:1',
+      });
+    }
+
+    // Another missed comment in the same 6-hour slot: no second notice.
+    const second = await tell(3);
+    expect(second).toMatchObject({ deduplicated: true });
+    expect(await inboxOf(organization.id, 'automation.stopped')).toHaveLength(2);
+  });
+
   it('a team alert emails the team once per key', async () => {
     const values = {
       callback: 'data_deletion',

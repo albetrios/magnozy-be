@@ -243,6 +243,59 @@ describe('InstagramWebhookEventService', () => {
       });
     });
 
+    it('Meta’s webhooks (`meta_retry`): a key saved on the same day or up to 2 days earlier is a repeat; a copy dated before a saved key is saved as its own event (S-PERSON-15)', async () => {
+      repository.insertEvents.mockResolvedValue([]);
+      const sameDay = newEvent('comment:1', new Date('2026-11-24T08:00:00.000Z'));
+      const retried = newEvent('comment:2', new Date('2026-11-24T08:00:00.000Z'));
+      const dayOlder = newEvent('comment:3', new Date('2026-11-23T08:00:00.000Z'));
+      keyRepository.findKeysBetweenDays.mockResolvedValueOnce([
+        { eventKey: 'comment:1', eventDay: '2026-11-24' },
+        { eventKey: 'comment:2', eventDay: '2026-11-22' },
+        { eventKey: 'comment:3', eventDay: '2026-11-24' },
+      ]);
+      keyRepository.insertNewKeys.mockResolvedValue([
+        { eventKey: 'comment:3', eventDay: '2026-11-23' },
+      ]);
+
+      await service.recordReceivedEvents({
+        scope,
+        channelAccount,
+        requestId: 'req-1',
+        events: [sameDay, retried, dayOlder],
+        now,
+        repeatWindow: 'meta_retry',
+      });
+
+      expect(keyRepository.insertNewKeys).toHaveBeenCalledWith({
+        ...channelAccount,
+        keys: [{ eventKey: 'comment:3', eventDay: '2026-11-23' }],
+      });
+      expect(repository.insertEvents).toHaveBeenCalledWith({
+        ...channelAccount,
+        requestId: 'req-1',
+        events: [dayOlder],
+      });
+    });
+
+    it('the missed-comment look and the past-comments read (`nearby`, default) drop a key saved a day later too', async () => {
+      repository.insertEvents.mockResolvedValue([]);
+      const found = newEvent('comment:3', new Date('2026-11-23T08:00:00.000Z'));
+      keyRepository.findKeysBetweenDays.mockResolvedValueOnce([
+        { eventKey: 'comment:3', eventDay: '2026-11-24' },
+      ]);
+      keyRepository.insertNewKeys.mockResolvedValue([]);
+
+      await service.recordReceivedEvents({
+        scope,
+        channelAccount,
+        requestId: null,
+        events: [found],
+        now,
+      });
+
+      expect(keyRepository.insertNewKeys).toHaveBeenCalledWith({ ...channelAccount, keys: [] });
+    });
+
     it('drops an event whose Meta time is over 8 days old before any write (WH9 step 5)', async () => {
       const replay = newEvent('comment:old', new Date('2026-11-15T11:59:00.000Z'));
 

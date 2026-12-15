@@ -44,7 +44,9 @@ attachment type table and the upload tries (3) are in the sending settings file.
 - **Meta is never called inside a unit of work**, and not at all while the account is not sendable or
   the connection's usage says wait (SN23).
 - **Meta says the file is gone** (`attachment_failed`): `forgetAttachment` deletes the row so the next
-  send uploads it again; giving the counts back and the message back to `waiting` are the send core's
+  send uploads it again. A DM that carried a **kept** id and is refused with Meta's plain code 100
+  counts as "gone" too (`readKeptAttachmentRefusal`, fix-instagram-flow-tests S-FILE-12) — Meta no
+  longer takes that id; an id uploaded for that very send keeps the refusal a refused text; giving the counts back and the message back to `waiting` are the send core's
   (R42). Three failed tries end the message `failed` · `attachment_failed` (R42 counts them).
 
 ## Tests

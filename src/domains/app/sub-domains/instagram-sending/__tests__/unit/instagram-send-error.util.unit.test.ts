@@ -10,6 +10,7 @@ import {
   classifyInstagramSendError,
   decideInstagramSendOutcome,
   ladderStep,
+  readKeptAttachmentRefusal,
   stopDurationOf,
 } from '@/domains/app/sub-domains/instagram-sending/instagram-send-error.util.js';
 import { decideInARowStop } from '@/domains/app/sub-domains/instagram-sending/instagram-send-core.service.js';
@@ -189,7 +190,7 @@ describe('instagram send error groups (SNC4)', () => {
     expect(broadcastStop.durationMilliseconds?.(0)).toBe(80 * 60_000);
   });
 
-  it('never sends an unclear result again: no answer is unknown (D17), a sure "not sent" waits again', () => {
+  it('never sends an unclear result again: no answer is unknown (D17) with its one try counted (S-META-11), a sure "not sent" waits again', () => {
     expect(
       decideInstagramSendOutcome({
         reading: reading('no_answer'),
@@ -197,7 +198,7 @@ describe('instagram send error groups (SNC4)', () => {
         channel: 'direct',
         tries: 0,
       }),
-    ).toMatchObject({ status: 'unknown', isGivenBack: false });
+    ).toMatchObject({ status: 'unknown', isGivenBack: false, isTryUsed: true });
     const saved = env.FAIR_SENDING_ENABLED;
     env.FAIR_SENDING_ENABLED = false;
     try {
@@ -328,7 +329,8 @@ describe('instagram send error groups (SNC4)', () => {
     // A hello moved to the fast lane as a DM (her window opened) is no private reply: unknown, as
     // before; a no-hello run's first DM sent as a private reply now gets the tries
     // (fix-private-reply-person-gap AC-2 — `messageType` is no longer an input).
-    expect(tryLater(0, 'direct')).toMatchObject({ status: 'unknown' });
+    // Its one call counts as a used try (S-META-09: `tries` 1).
+    expect(tryLater(0, 'direct')).toMatchObject({ status: 'unknown', isTryUsed: true });
   });
 
   it('saves an opening private reply that met a 5xx as unknown with the fence on, tries it later with it off (fix-dm-engine-hardening SNM7)', () => {
@@ -342,7 +344,12 @@ describe('instagram send error groups (SNC4)', () => {
     const isFenced = env.SEND_FENCE_ENABLED;
     try {
       env.SEND_FENCE_ENABLED = true;
-      expect(fiveHundred()).toMatchObject({ status: 'unknown', reason: null, isGivenBack: false });
+      expect(fiveHundred()).toMatchObject({
+        status: 'unknown',
+        reason: null,
+        isGivenBack: false,
+        isTryUsed: true,
+      });
       env.SEND_FENCE_ENABLED = false;
       expect(fiveHundred()).toMatchObject({ status: 'waiting', isTryUsed: true });
     } finally {
@@ -441,5 +448,39 @@ describe('instagram send error groups (SNC4)', () => {
         ],
       }),
     ).toBeNull();
+  });
+});
+
+/**
+ * fix-instagram-flow-tests S-FILE-12 — a DM refused with Meta's plain code 100 while it carried an
+ * attachment id kept from an earlier upload: Meta no longer takes the id, so it is an attachment error.
+ */
+describe('readKeptAttachmentRefusal', () => {
+  const read = (error: unknown) => classifyInstagramSendError({ error, channel: 'direct' });
+
+  it('reads a kept id refused with code 100 as `attachment`, its code kept', () => {
+    const reading = readKeptAttachmentRefusal({
+      reading: read(metaError({ code: 100 })),
+      isAttachmentKept: true,
+    });
+    expect(reading).toMatchObject({ group: 'attachment', errorCode: 100 });
+  });
+
+  it('keeps every other reading as it is', () => {
+    // An id uploaded for this very send: Meta's code 100 is a refused text.
+    expect(
+      readKeptAttachmentRefusal({
+        reading: read(metaError({ code: 100 })),
+        isAttachmentKept: false,
+      }).group,
+    ).toBe('bad_text');
+    // A code 100 the table names keeps its own group: a person who cannot get DMs.
+    const person = read(metaError({ code: 100, subcode: 2_534_014 }));
+    expect(person.group).toBe('person');
+    expect(readKeptAttachmentRefusal({ reading: person, isAttachmentKept: true })).toEqual(person);
+    // Any other code keeps its group: here Meta's "try later" code 2.
+    const later = read(metaError({ code: 2 }));
+    expect(later.group).toBe('try_later');
+    expect(readKeptAttachmentRefusal({ reading: later, isAttachmentKept: true })).toEqual(later);
   });
 });

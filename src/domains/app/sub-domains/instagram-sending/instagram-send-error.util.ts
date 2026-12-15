@@ -69,8 +69,11 @@ function isNeverConnected(error: unknown): boolean {
   return false;
 }
 
-/** The table's group for a code and subcode, else the fallback of plan §33.1. */
-function groupOfCode({
+/**
+ * The table's group for a code and subcode, else the fallback of plan §33.1 — also how a lane's
+ * stored `stop_error_code` / `stop_error_subcode` reads (the organization's app-limit stop).
+ */
+export function groupOfCode({
   code,
   subcode,
 }: {
@@ -134,6 +137,38 @@ export function classifyInstagramSendError({
   return reading;
 }
 
+/**
+ * A refused call that carried a **kept** attachment id — Meta's id read from
+ * `app.instagram_attachments`, not uploaded for this send (fix-instagram-flow-tests, S-FILE-12):
+ * Meta's plain invalid-parameter answer (code 100 with no subcode the table names, read as
+ * `bad_text`) means Meta no longer takes that id, so it is an `attachment` error — the send core
+ * forgets the id and the next try uploads the file again.
+ *
+ * @remarks
+ * - **Algorithm:** a kept id and a `bad_text` reading with Meta's code 100 → the same reading as
+ *   `attachment`; anything else unchanged (a code 100 the table names — a person, a gone comment, a
+ *   block — keeps its group; a 4xx without Meta's code stays `bad_text`).
+ * - **Failure modes:** none — pure.
+ * - **Side effects:** none.
+ * - **Notes:** Meta's exact code for a forgotten file is still to be named by a real answer (P36),
+ *   so the rule reads the call, not one code: with a kept id nothing else in a file message can be
+ *   an invalid parameter of the owner's.
+ */
+export function readKeptAttachmentRefusal({
+  reading,
+  isAttachmentKept,
+}: {
+  reading: InstagramSendErrorReading;
+  /** Whether the call carried an attachment id kept from an earlier upload. */
+  isAttachmentKept: boolean;
+}): InstagramSendErrorReading {
+  return isAttachmentKept &&
+    reading.group === 'bad_text' &&
+    reading.errorCode === INVALID_PARAMETER_CODE
+    ? { ...reading, group: 'attachment' }
+    : reading;
+}
+
 /** {@link classifyInstagramSendError} before the hide and follow-check rules. */
 function readGroup(error: unknown): InstagramSendErrorReading {
   if (!(error instanceof MetaGraphApiError)) {
@@ -187,7 +222,10 @@ export interface InstagramSendOutcome {
   /** The final status, or `waiting` — the message goes back. */
   status: 'sent' | 'unknown' | 'failed' | 'skipped' | 'expired' | 'waiting';
   reason: InstagramOutgoingMessageReason | null;
-  /** Back to `waiting` only: whether a try is used up (`tries` + 1). */
+  /**
+   * Whether a try is used up (`tries` + 1): back to `waiting`, or an `unknown` after Meta was called
+   * — its one call counts (S-META-09, S-META-11).
+   */
   isTryUsed: boolean;
   /** Back to `waiting` only: not before this many milliseconds from now. */
   notBeforeDelayMilliseconds: number;
@@ -252,6 +290,14 @@ function settle({
     isGivenBack: false,
     stop: null,
   };
+}
+
+/**
+ * `unknown` after a call that may have reached her (a 5xx, no answer — D17): final, never sent again
+ * by itself, and its one call counts as a used try (S-META-09, S-META-11).
+ */
+function settleUnknownAfterCall(): InstagramSendOutcome {
+  return { ...settle({ status: 'unknown', reason: null }), isTryUsed: true };
 }
 
 /**
@@ -356,7 +402,8 @@ function stopOf({
  *   grow the wait; fix-never-connected-retry-and-attachment-claim P-D1), no try used; `no_answer` →
  *   `unknown` (D17 — a follow check goes back with a used try); `try_later` → a private reply (her
  *   opening DM, a hello or a no-hello run's first step) goes back after 1 / 5 / 15 minutes, then
- *   `failed` · `tries_used_up`, anything else `unknown`; `attachment` → back with a used try, `failed` · `attachment_failed` after 3;
+ *   `failed` · `tries_used_up`, anything else `unknown`; an `unknown` after a call counts its one
+ *   try (`tries` 1 — fix-instagram-flow-tests, S-META-09, S-META-11); `attachment` → back with a used try, `failed` · `attachment_failed` after 3;
  *   `person` / `other_app` → `skipped` · `person_error`; `conversation_owned_elsewhere` → `skipped` ·
  *   `conversation_owned_elsewhere` (feat-never-silent RG1); `window_closed` → `skipped`;
  *   `comment_gone` → `skipped` · `deleted_comment`; `live_ended` → `expired`; `wrong_permission` →
@@ -433,9 +480,7 @@ export function decideInstagramSendOutcome({
         isConnectionFailure: true,
       };
     case 'no_answer':
-      return channel === null
-        ? putBack({ isTryUsed: true })
-        : settle({ status: 'unknown', reason: null });
+      return channel === null ? putBack({ isTryUsed: true }) : settleUnknownAfterCall();
     case 'try_later':
       return decideTryLater({ channel, tries, httpStatus: reading.httpStatus });
     case 'attachment':
@@ -489,11 +534,11 @@ function decideTryLater({
   httpStatus: number | null;
 }): InstagramSendOutcome {
   if (channel !== 'private_reply') {
-    return settle({ status: 'unknown', reason: null });
+    return settleUnknownAfterCall();
   }
   if (env.SEND_FENCE_ENABLED && httpStatus !== null && httpStatus >= 500) {
     // SNM7: a 5xx may have delivered it — `unknown`, settled by its echo (net 2), never sent twice.
-    return settle({ status: 'unknown', reason: null });
+    return settleUnknownAfterCall();
   }
   if (tries >= SETTINGS.tryLaterMinutes.length)
     return settle({ status: 'failed', reason: 'tries_used_up' });

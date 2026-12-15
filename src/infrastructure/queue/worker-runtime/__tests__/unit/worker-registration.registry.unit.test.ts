@@ -127,7 +127,7 @@ describe('worker-registration.registry', () => {
     ).toEqual([]);
   });
 
-  it('puts Instagram intake and the send and task queues on one database limiter in the instagram family, the send and Meta-calling ones gated on sending (SN24, P140, S19, R38)', () => {
+  it('puts Instagram intake and the send and task queues on one database limiter in the instagram family, the send ones gated on sending (SN24, P140, S19, R38, S-CONT-22)', () => {
     const sendingQueues = getWorkerQueueRegistrationDefinitions().filter(
       (definition) => definition.databaseSlotLimiterName !== undefined,
     );
@@ -144,15 +144,18 @@ describe('worker-registration.registry', () => {
       expect(definition.databaseSlotLimiterName).toBe('instagram-database');
       expect(definition.resolvePostgresConcurrency?.(undefined)).toBe(16);
     }
-    // The send and Meta-calling task queues wait for sending; the database-heavy tasks (bulk
-    // changes, counts, audiences, retries) call no Meta and run with sending off too (R46).
+    // The send queues wait for sending. The Meta-calling task queue runs with sending off too: its
+    // sending gate refuses each ticket (`app.instagram_send.ticket_refused`, back in 60 s), so a
+    // task waits and nothing calls Meta (fix-instagram-flow-tests S-CONT-22). The database-heavy
+    // tasks (bulk changes, counts, audiences, retries) call no Meta and run with sending off too
+    // (R46).
     expect(
       sendingQueues.map((definition) => [definition.queueName, definition.isEnabled !== undefined]),
     ).toEqual([
       ['instagram-webhook', true],
       ['instagram-send-slow', true],
       ['instagram-send-fast', true],
-      ['instagram-tasks', true],
+      ['instagram-tasks', false],
       ['instagram-database-tasks', false],
       ['instagram-sending-repair', false],
     ]);

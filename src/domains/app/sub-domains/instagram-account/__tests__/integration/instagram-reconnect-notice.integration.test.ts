@@ -151,7 +151,10 @@ describe('Instagram reconnect notice (IA9)', () => {
     });
   }
 
-  /** The reconnect notice is email only (feat-notifications-links-tags-and-inbox NT1). */
+  /**
+   * The reconnect notice's emails, sent or due: an inbox row carrying the email since
+   * fix-instagram-flow-tests S-INTAKE-26 (kind `automation_problem` is in-app and email).
+   */
   async function readNotices() {
     return readNotificationEmails({ type: 'instagram.reconnect_required' });
   }
@@ -195,7 +198,7 @@ describe('Instagram reconnect notice (IA9)', () => {
     expect(row?.connection_status).toBe('connected');
   });
 
-  it('tells every active holder of channel-account:manage by email, once (AC-11.7, AC-11.9; email only since NT1)', async () => {
+  it('tells every active holder of channel-account:manage, in-app and by email, once (AC-11.7, AC-11.9)', async () => {
     // A custom role holding the code is told; a suspended holder is not.
     const customRole = await createRoleWithPermissions({
       organizationId: team.organization.id,
@@ -238,7 +241,7 @@ describe('Instagram reconnect notice (IA9)', () => {
     expect(await readNotices()).toHaveLength(3);
   });
 
-  it('writes each recipient one email at once — no inbox row, no dispatch job (AC-11.7; email only since NT1)', async () => {
+  it('writes each recipient one inbox row carrying the email, and its dispatch job — no email at once (AC-11.7; in-app and email since S-INTAKE-26)', async () => {
     const { key } = await connectAccount();
     await breakConnection(key);
     const [job] = await noticeJobs();
@@ -246,24 +249,26 @@ describe('Instagram reconnect notice (IA9)', () => {
 
     await runNotice(job.data);
 
-    // Owner and Admin: one outbox email each, addressed to them …
-    const emails = await operatorQuery<Array<{ to_addresses: string[]; subject: string }>>`
-      SELECT to_addresses, subject FROM auth.mail_outbox
+    // Owner and Admin: one inbox row each, its email left to the notification worker …
+    const inbox = await operatorQuery<
+      Array<{ user_id: number; title: string; channels: string[] }>
+    >`
+      SELECT user_id::int AS user_id, title, data -> 'channels' AS channels
+      FROM notify.notifications
+      WHERE organization_id = ${team.organization.id}
+        AND type = 'instagram.reconnect_required'`;
+    expect(inbox).toHaveLength(2);
+    expect(inbox.map((row) => row.user_id)).toContain(team.owner.id);
+    for (const row of inbox) {
+      expect(row.title).toBe('Reconnect Instagram');
+      expect(row.channels).toEqual(['in_app', 'email']);
+    }
+    // … so no outbox email is written at once …
+    const [emails] = await operatorQuery<Array<{ count: number }>>`
+      SELECT count(*)::int AS count FROM auth.mail_outbox
       WHERE dedupe_key LIKE 'notification:instagram.reconnect_required:%'`;
-    expect(emails.map((email) => email.subject)).toEqual([
-      'Reconnect Instagram',
-      'Reconnect Instagram',
-    ]);
-    const [owner] = await operatorQuery<Array<{ email: string }>>`
-      SELECT email FROM auth.users WHERE id = ${team.owner.id}`;
-    const addresses = emails.flatMap((email) => email.to_addresses);
-    expect(new Set(addresses).size).toBe(2);
-    expect(addresses).toContain(owner?.email);
-    // … and no inbox row, so no per-notification dispatch job.
-    const [inbox] = await operatorQuery<Array<{ count: number }>>`
-      SELECT count(*)::int AS count FROM notify.notifications
-      WHERE organization_id = ${team.organization.id}`;
-    expect(inbox?.count).toBe(0);
+    expect(emails?.count).toBe(0);
+    // … and each row's dispatch job is queued.
     const dispatchJobs = await notificationQueue.getJobs([
       'waiting',
       'delayed',
@@ -271,7 +276,7 @@ describe('Instagram reconnect notice (IA9)', () => {
       'prioritized',
       'completed',
     ]);
-    expect(dispatchJobs).toHaveLength(0);
+    expect(dispatchJobs).toHaveLength(2);
   });
 
   it("writes the notice in the organization's language (AC-11.7)", async () => {

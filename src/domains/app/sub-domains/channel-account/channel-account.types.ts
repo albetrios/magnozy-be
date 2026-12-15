@@ -130,10 +130,14 @@ export interface ChannelAccountLanePort {
     },
   ): Promise<void>;
   /**
-   * After commit: each lane with no error stop gets one turn again (route 10's resume, route 12's
-   * limit change); a plan stop the account no longer holds is ended in the history.
+   * After commit, with no contact: each lane with no error stop gets one turn again with its ticket,
+   * and the account's due fast messages their tickets (route 10's resume, route 12's limit change —
+   * fix-instagram-flow-tests S-SEND-15, S-SEND-03: a turn with no ticket waited 60–120 s for the
+   * repair); a plan stop the account no longer holds is ended in the history. Never throws.
    */
-  wakeLanes(options: ChannelAccountPortScope & { channelAccountId: number }): Promise<void>;
+  wakeContactHeldMessages(
+    options: ChannelAccountPortScope & { channelAccountId: number; channelAccountPublicId: string },
+  ): Promise<void>;
   /** The stop holding most of the account's lanes, or `null`, in the caller's unit (1B.6). */
   readActiveStop(
     options: ChannelAccountPortScope & { channelAccountId: number },

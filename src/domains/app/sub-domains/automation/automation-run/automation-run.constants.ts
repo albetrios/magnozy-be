@@ -58,8 +58,9 @@ export type AutomationRunWaitingFor = (typeof AUTOMATION_RUN_WAITING_FOR)[number
  * (`opted_out`), a message expired, her window closed before a list message (`window_closed`, D29),
  * or a new allowed comment replaced it (`replaced`, P35), she took back (unsent) the message that
  * last moved it (`unsent`, fix-dm-engine-hardening WH5), or a team member answered her in the Inbox
- * while the account's hand-over is on (`hand_over`, feat-launch-ui-api-gaps 7-D2, D9). Mirrors
- * `chk_automation_runs_cancel_reason`.
+ * while the account's hand-over is on (`hand_over`, feat-launch-ui-api-gaps 7-D2, D9), or the owner
+ * paused its automation with mode `cancel` (`cancelled_by_owner`, fix-instagram-flow-tests S-OFF-16).
+ * Mirrors `chk_automation_runs_cancel_reason`.
  */
 export const AUTOMATION_RUN_CANCEL_REASONS = [
   'automation_deleted',
@@ -72,6 +73,7 @@ export const AUTOMATION_RUN_CANCEL_REASONS = [
   'replaced',
   'unsent',
   'hand_over',
+  'cancelled_by_owner',
 ] as const;
 
 /** One value of {@link AUTOMATION_RUN_CANCEL_REASONS}. */
@@ -336,7 +338,11 @@ export const AUTOMATION_RUN_NUDGE_AFTER_MILLISECONDS = 60 * MILLISECONDS_PER_MIN
  */
 export const AUTOMATION_RUN_ASK_MAX_COUNT = 3;
 
-/** "Reply like a person": the chance in percent a comment gets a public reply (`PUBLIC_REPLY_CHANCE_PERCENT`). */
+/**
+ * "Reply like a person": the chance in percent a comment gets a public reply (`PUBLIC_REPLY_CHANCE_PERCENT`)
+ * — drawn only with an hour limit; with `0` (no cap) every comment gets one (fix-instagram-flow-tests
+ * S-SEND-19).
+ */
 export const AUTOMATION_PUBLIC_REPLY_CHANCE_PERCENT = 80;
 
 /** The public reply's draw takes a whole number under this. */

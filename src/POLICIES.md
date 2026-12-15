@@ -437,11 +437,11 @@ The canonical exports live under [src/shared/constants/](src/shared/constants/) 
 
 - **Value**: 2 days
 - **Source**: [src/shared/constants/instagram.constants.ts](src/shared/constants/instagram.constants.ts)
-- **Rationale**: The store function looks for an event's key on the UTC days this far either side of its own before saving it (WH20; P254). A comment change carries no time of its own, so its day is the entry's `time` — Meta's send time, which each retry moves for up to 36 hours (two UTC days at most); the missed-comment check files the same comment under the comment's own time.
+- **Rationale**: The store function looks for an event's key on the UTC days this far either side of its own before saving it (WH20; P254). A comment change carries no time of its own, so its day is the entry's `time` — Meta's send time, which each retry moves for up to 36 hours (two UTC days at most); the missed-comment check files the same comment under the comment's own time. Meta's own webhooks (the receiver, `repeatWindow: 'meta_retry'`) look only this far *back*: a retry never moves the day earlier, so a copy dated before a saved key is saved as its own event and the run engine answers it `already_handled` (fix-instagram-flow-tests S-PERSON-15).
 - **Consequences of change**:
   - Decreasing → a retry or a missed-comment read whose day moved further saves the comment twice (and its automation answers twice up to the engine's once key).
   - Increasing → a wider read per store unit, for no repeat Meta can send.
-- **Last reviewed**: 2026-11-25
+- **Last reviewed**: 2026-12-14
 
 ## OVERLOAD_SHED_LAST_FACTOR
 

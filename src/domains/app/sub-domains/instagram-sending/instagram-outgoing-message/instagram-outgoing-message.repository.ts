@@ -1,4 +1,4 @@
-import { type SQL, and, eq, gt, gte, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
+import { type SQL, and, eq, gt, gte, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm';
 import type { WorkerDatabaseHandle } from '@/infrastructure/queue/worker-runtime/worker-processor.util.js';
 import {
   type RequestScopedPostgresDatabase,
@@ -377,6 +377,31 @@ export class InstagramOutgoingMessageRepository {
   async insertWaiting(
     values: InstagramOutgoingMessageWaitingValues,
   ): Promise<InstagramOutgoingMessageRow> {
+    return this.insertRow({ values, ended: null });
+  }
+
+  /**
+   * Writes one row already `skipped` with its reason — a run's DM saved while her window is closed
+   * keeps its result as a row (fix-instagram-flow-tests S-SEND-08, S-SEND-09); answers it.
+   */
+  async insertSkipped({
+    values,
+    reason,
+  }: {
+    values: InstagramOutgoingMessageWaitingValues;
+    reason: InstagramOutgoingMessageReason;
+  }): Promise<InstagramOutgoingMessageRow> {
+    return this.insertRow({ values, ended: { status: 'skipped', reason } });
+  }
+
+  /** One new row: `waiting`, or ended with `ended`'s status and reason. */
+  private async insertRow({
+    values,
+    ended,
+  }: {
+    values: InstagramOutgoingMessageWaitingValues;
+    ended: { status: 'skipped'; reason: InstagramOutgoingMessageReason } | null;
+  }): Promise<InstagramOutgoingMessageRow> {
     const [row] = await this.db()
       .insert(instagram_outgoing_messages)
       .values({
@@ -398,6 +423,7 @@ export class InstagramOutgoingMessageRepository {
         is_counted_as_direct_message: values.isCountedAsDirectMessage,
         not_before: values.notBefore,
         trigger_occurred_at: values.triggerOccurredAt,
+        ...(ended === null ? {} : { status: ended.status, reason: ended.reason }),
       })
       .returning();
     return row!;
@@ -555,8 +581,9 @@ export class InstagramOutgoingMessageRepository {
 
   /**
    * The result save's message part (SN4): a `sending` row takes its final status, reason, Meta's id
-   * and codes — the only writer of a claimed row. Answers the row, or `null` when it is not
-   * `sending` any more (a repeat save does nothing).
+   * and codes — the only writer of a claimed row — and its try counted when `isTryUsed` (an
+   * `unknown` after a call, S-META-09). Answers the row, or `null` when it is not `sending` any
+   * more (a repeat save does nothing).
    */
   async finishSending({
     key,
@@ -566,6 +593,7 @@ export class InstagramOutgoingMessageRepository {
     errorCode,
     errorSubcode,
     fence = null,
+    isTryUsed = false,
   }: {
     key: InstagramOutgoingMessageKey;
     status: InstagramOutgoingMessageFinalStatus;
@@ -575,12 +603,17 @@ export class InstagramOutgoingMessageRepository {
     errorSubcode: number | null;
     /** The fenced save's attempt start (SNM2): see {@link sendingFenceCondition}. */
     fence?: Date | null | undefined;
+    /** The call counts as a used try (`tries` + 1). */
+    isTryUsed?: boolean | undefined;
   }): Promise<InstagramOutgoingMessageRow | null> {
     const [row] = await this.db()
       .update(instagram_outgoing_messages)
       .set({
         status,
         reason,
+        tries: isTryUsed
+          ? sql`${instagram_outgoing_messages.tries} + 1`
+          : instagram_outgoing_messages.tries,
         // Fenced: Meta's id was written first (SNM2) and is never cleared by the save.
         instagram_message_id:
           fence === null
@@ -751,6 +784,30 @@ export class InstagramOutgoingMessageRepository {
       .where(and(this.whereKey(key), eq(instagram_outgoing_messages.status, 'waiting')))
       .returning();
     return row ?? null;
+  }
+
+  /**
+   * The type of one message of the organization by its public id (a button payload's `igm_…`
+   * names it), or `null` when no row has it.
+   */
+  async findTypeByPublicId({
+    organizationId,
+    publicId,
+  }: {
+    organizationId: number;
+    publicId: string;
+  }): Promise<string | null> {
+    const [row] = await this.db()
+      .select({ message_type: instagram_outgoing_messages.message_type })
+      .from(instagram_outgoing_messages)
+      .where(
+        and(
+          eq(instagram_outgoing_messages.organization_id, organizationId),
+          eq(instagram_outgoing_messages.public_id, publicId),
+        ),
+      )
+      .limit(1);
+    return row?.message_type ?? null;
   }
 
   /** One message of the organization by its internal id (an attempt names it), or `null`. */
@@ -971,10 +1028,12 @@ export class InstagramOutgoingMessageRepository {
   }
 
   /**
-   * An `unknown` message whose echo came back (WH10): `sent`, with Meta's id. `null` when it is no
-   * longer `unknown`.
+   * An `unknown` message whose echo came back, matched by person and time alone (WH10, the fence
+   * off): it takes the echo's Meta id and **stays `unknown`** — a time match is no proof
+   * (fix-instagram-flow-tests, S-META-11) — so the echo reads as ours: never a message the owner
+   * typed, never her quiet time. `null` when it is no longer `unknown` or already holds an id.
    */
-  async confirmUnknownAsSent({
+  async writeEchoIdOnUnknown({
     key,
     instagramMessageId,
   }: {
@@ -983,19 +1042,14 @@ export class InstagramOutgoingMessageRepository {
   }): Promise<InstagramOutgoingMessageRow | null> {
     const [row] = await this.db()
       .update(instagram_outgoing_messages)
-      .set({
-        status: 'sent',
-        reason: null,
-        instagram_message_id: instagramMessageId,
-        sent_at: sql`now()`,
-        updated_at: sql`now()`,
-      })
+      .set({ instagram_message_id: instagramMessageId, updated_at: sql`now()` })
       .where(
         and(
           eq(instagram_outgoing_messages.organization_id, key.organizationId),
           eq(instagram_outgoing_messages.public_id, key.publicId),
           eq(instagram_outgoing_messages.automation_run_started_at, key.automationRunStartedAt),
           eq(instagram_outgoing_messages.status, 'unknown'),
+          isNull(instagram_outgoing_messages.instagram_message_id),
         ),
       )
       .returning();
@@ -1862,6 +1916,42 @@ export class InstagramOutgoingMessageRepository {
         ),
       );
     return row?.at === null || row?.at === undefined ? null : new Date(row.at);
+  }
+
+  /**
+   * Whether a waiting message of the account's lane to another person is already due — its
+   * `not_before` reached — so a new one waits behind it (fix-instagram-flow-tests S-SEND-19: the
+   * comment's public reply goes at once then).
+   */
+  async hasDueWaitingMessage({
+    organizationId,
+    channelAccountId,
+    lane,
+    now,
+    exceptContactId,
+  }: {
+    organizationId: number;
+    channelAccountId: number;
+    lane: InstagramSendLane;
+    now: Date;
+    /** The new message's person — her own rows (the message itself, its picture) never count. */
+    exceptContactId: number;
+  }): Promise<boolean> {
+    const rows = await this.db()
+      .select({ id: instagram_outgoing_messages.id })
+      .from(instagram_outgoing_messages)
+      .where(
+        and(
+          eq(instagram_outgoing_messages.organization_id, organizationId),
+          eq(instagram_outgoing_messages.channel_account_id, channelAccountId),
+          eq(instagram_outgoing_messages.lane, lane),
+          eq(instagram_outgoing_messages.status, 'waiting'),
+          sql`${instagram_outgoing_messages.not_before} <= ${now.toISOString()}::timestamptz`,
+          ne(instagram_outgoing_messages.contact_id, exceptContactId),
+        ),
+      )
+      .limit(1);
+    return rows.length > 0;
   }
 
   /** Puts a waiting row's `not_before` later (the 24-hour person rule, plan §28.2 rule 4). */

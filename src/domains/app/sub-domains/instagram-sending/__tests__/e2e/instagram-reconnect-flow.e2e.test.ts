@@ -543,8 +543,8 @@ describe('Flow: a token error, the reconnect, the lanes waking (R60)', () => {
     }
     const notices = await readNotificationEmails({ type: 'instagram.reconnect_required' });
     const ownerNotices = notices.filter((notice) => notice.userId === team.owner.id);
-    // The Owner: one notice per account, by email (email only since
-    // feat-notifications-links-tags-and-inbox NT1), whatever the failed sends.
+    // The Owner: one notice per account, in-app and by email (fix-instagram-flow-tests
+    // S-INTAKE-26), whatever the failed sends.
     expect(ownerNotices).toHaveLength(2);
     for (const notice of ownerNotices) {
       expect(notice.subject).toBe('Reconnect Instagram');

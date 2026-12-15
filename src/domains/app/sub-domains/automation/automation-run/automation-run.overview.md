@@ -56,8 +56,17 @@ reader (the contact's "what happened").
   a run, carries `ignoredReason` (one of `AUTOMATION_RUN_IGNORED_REASONS` — the once rules, the holds
   `run_in_progress`, `contact_excluded`, `opted_out`, `contact_deleted`, `automation_not_live`, the
   comment gates, and the tap / tag / mention cases); the webhook intake stores it as the event's
-  `ignored_reason`. `nothing_matched` and a started or moved run carry `null`. The comment log keeps
-  its own list: a held comment is logged `once_per_post` (or `run_in_progress`).
+  `ignored_reason`. `nothing_matched` and a started or moved run carry `null`. An opted-out person's
+  message that no automation takes is `ignored` · `opted_out` (fix-instagram-flow-tests S-PDM-15), not
+  `nothing_matched`. The comment log keeps its own list: a held comment is logged `once_per_post` (or
+  `run_in_progress`).
+- **The account's automation switch** (fix-instagram-flow-tests S-OFF-08): off, the webhook intake skips
+  comments and DMs `automation_disabled`, and `startTagRun` starts no tag run (`nothing_matched`, logged
+  `app.automation_run.tag_start_skipped` · `automation_disabled`).
+- **A tap answers only the button its run waits for** (fix-instagram-flow-tests S-PERSON-26): the intake
+  reads the tapped message's step from the payload's `igm_…` (`tappedStep`); a run waiting for her
+  follow tap — or keeping an early one — takes only the follow ask's button, so a late hello tap is
+  `tap_not_awaited`. An old two-part payload (no message part) is taken as before.
 - **One open run per automation and person** (AU23, AU37, P100): the open key's insert is the guard; it
   is deleted in the commit that ends the run. An allowed comment (another post, or "every time")
   replaces her open run (`cancelled` · `replaced`, its waiting messages skipped through the port) in the
@@ -80,12 +89,13 @@ reader (the contact's "what happened").
   proved sent late carries none, so the column stays empty).
 - **A run cancel ends the waiting reply and hide** (fix-comment-log-run-cancel R1, R2): every cancel —
   the bulk ones (her pause `contact_excluded`, her stop `opted_out`, her erase `contact_deleted`, a team
-  reply under hand-over `hand_over`, the automation delete, the hourly 7-day cancel) through
+  reply under hand-over `hand_over`, the automation delete, its pause with mode `cancel`
+  `cancelled_by_owner`, the hourly 7-day cancel) through
   `markRunsCancelled`, and a single run's end
   (`replaced`, one run's `wait_expired`, a step skip that cancels) through `cancelledCommentLogChanges` —
   ends a reply or hide the log still has `waiting`, in the same statement: `skipped` with the cancel's
   reason when the step's skip-reason list has it, `expired` for `wait_expired` / `expired`, unchanged
-  otherwise (`unsent`, `hand_over`, and `window_closed` for a hide). A step already `sent`, `skipped`, `failed`,
+  otherwise (`unsent`, `hand_over`, and `window_closed` / `cancelled_by_owner` for a hide). A step already `sent`, `skipped`, `failed`,
   `expired` or `off` never changes; a late `sent` result still overwrites a `skipped` (AR1). A completed
   run leaves its waiting reply to go out.
 - **An automation hide marks the comment hidden** (AR6): a `sent` hide — open run or ended — also calls the
@@ -159,11 +169,18 @@ reader (the contact's "what happened").
 `running` (a step's message waits for its channel) ⇄ `waiting` (for her tap, `any`, a follow, an email
 or a phone) → `completed` (tags added, D45) · `failed` · `cancelled` (`automation_deleted`,
 `wait_expired`, `contact_deleted`, `contact_excluded`, `opted_out`, `expired`, `window_closed`,
-`replaced`, `unsent`, `hand_over`). `hand_over` (feat-launch-ui-api-gaps D9, 7-D2): a team reply in the
+`replaced`, `unsent`, `hand_over`, `cancelled_by_owner`). `cancelled_by_owner` (fix-instagram-flow-tests
+S-OFF-16): the automation paused with mode `cancel` ends its open runs in the pause's own unit through
+the delete's open-run cancel steps (`cancelAutomationOpenRuns` with the reason), so a later start is not
+blocked by an open key; their messages are cut off by `cancelled_before_at` (the paused-cancel duty and
+every lane's pick), and a step skipped `cancelled_by_owner` (its content removed) now cancels its run
+with that reason rather than failing it. `hand_over` (feat-launch-ui-api-gaps D9, 7-D2): a team reply in the
 inbox with the account's `is_hand_over_enabled` on stops the contact's open runs in the reply's own unit
 (`cancelContactRunsForHandOver` — her contact `FOR KEY SHARE`, the automations, the runs, before the
 reply locks its conversation); their waiting DMs stay `waiting` under the take-over hold (7-D5) and the
-end hook does not fire. Step order: hello → (comments: public reply, then hide, after the first DM is `sent`) → her
+end hook does not fire. Step order: hello → (comments: public reply, then hide, after the first DM is `sent`;
+the public reply at the DM's save when the channel answers it held by its lane — a stop, quiet hours,
+replies ahead — fix-instagram-flow-tests S-SEND-19, S-SEND-38, S-SEND-45) → her
 tap or any text (a nudge after 60 min when she messaged first) → follow check → follow ask → email →
 phone → messages 1–N (`not_before` = its wait) → tags. The follow check asks Meta every run — the
 contact's saved answer never skips it (D5) — and its real answer (`following` / `not_following`) is

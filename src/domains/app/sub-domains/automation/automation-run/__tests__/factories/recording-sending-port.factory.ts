@@ -42,6 +42,8 @@ export class RecordingSendingPort implements ChannelSendingPort {
   readonly skipped: Array<Omit<ChannelWaitingMessageSelection, 'databaseHandle'>> = [];
   /** Reasons the next saves answer `skipped` with (one per save). */
   readonly nextSkips: string[] = [];
+  /** How many of the next waiting saves answer `isHeldByLane` (the channel's lane holds them). */
+  nextHeldCount = 0;
 
   async saveWaitingMessage(input: SaveWaitingMessageInput): Promise<SaveWaitingMessageResult> {
     const { databaseHandle: _databaseHandle, ...rest } = input;
@@ -49,6 +51,10 @@ export class RecordingSendingPort implements ChannelSendingPort {
     if (skip !== undefined) return { messagePublicId: null, status: 'skipped', reason: skip };
     const messagePublicId = `igm_${randomUUID().replaceAll('-', '').slice(0, 21)}`;
     this.saved.push({ ...rest, messagePublicId });
+    if (this.nextHeldCount > 0) {
+      this.nextHeldCount -= 1;
+      return { messagePublicId, status: 'waiting', isHeldByLane: true };
+    }
     return { messagePublicId, status: 'waiting' };
   }
 

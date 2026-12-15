@@ -35,6 +35,7 @@ import type {
 } from '@/domains/app/sub-domains/contact/contact.types.js';
 import {
   AUTOMATION_COMMENT_TRIGGER_TYPES,
+  AUTOMATION_PUBLIC_REPLY_HOUR_LIMIT_NO_CAP,
   type AutomationTriggerType,
 } from '@/domains/app/sub-domains/automation/automation.constants.js';
 import {
@@ -42,7 +43,10 @@ import {
   type AutomationRow,
   createWorkerAutomationRepository,
 } from '@/domains/app/sub-domains/automation/automation.repository.js';
-import type { AutomationOpenRunCancelInput } from '@/domains/app/sub-domains/automation/automation.types.js';
+import type {
+  AutomationOpenRunCancelInput,
+  AutomationOpenRunCancelReason,
+} from '@/domains/app/sub-domains/automation/automation.types.js';
 import type { AutomationCountService } from '@/domains/app/sub-domains/automation/automation-count.service.js';
 import type { AutomationReplyStateService } from '@/domains/app/sub-domains/automation/automation-reply-state.service.js';
 import {
@@ -214,11 +218,15 @@ export type AutomationRunEndedHook = (input: {
   contactId: number;
 }) => Promise<number>;
 
-/** The cancel reasons after which her chat may still take a "when her chat opens" broadcast. */
+/**
+ * The cancel reasons after which her chat may still take a "when her chat opens" broadcast — the
+ * automation's pause with cancel (`cancelled_by_owner`) frees it as its delete does.
+ */
 const RUN_END_HOOK_CANCEL_REASONS: ReadonlySet<AutomationRunCancelReason> = new Set([
   'wait_expired',
   'expired',
   'automation_deleted',
+  'cancelled_by_owner',
 ]);
 
 /** The repositories of one unit of work, bound to its handle. */
@@ -285,7 +293,7 @@ type AutomationRunContactCancelReason = Extract<
  */
 type AutomationRunEndSelection =
   | { kind: 'run'; run: AutomationRunRow }
-  | { kind: 'automation'; automationId: number }
+  | { kind: 'automation'; automationId: number; reason: AutomationOpenRunCancelReason }
   | {
       kind: 'contact';
       contactId: number;
@@ -551,7 +559,8 @@ function commentMatchFieldsOf(input: AutomationCommentRunInput) {
  *   waiting messages skipped through the port) in the same commit; any other start while it is open
  *   is `ignored` · `run_in_progress`.
  * - **Steps** (AU24): hello → (comments: public reply → hide, after the first DM is `sent`, or proved
- *   `sent` late after an `unknown` — fix-late-proof-public-reply B8) → her tap
+ *   `sent` late after an `unknown` — fix-late-proof-public-reply B8; the public reply at the DM's
+ *   save when its lane holds it — fix-instagram-flow-tests S-SEND-19, S-SEND-38) → her tap
  *   or any text (a nudge after 60 min when she messaged first) → follow check → follow ask → email →
  *   phone → messages 1–N (`not_before` = now + its wait) → tags → `completed`. Each step is one waiting
  *   message; its result moves the run on. An `unknown` result is never sent again by itself: the run
@@ -652,6 +661,18 @@ export class AutomationRunService {
       input,
       work: async (unit) => {
         if (input.chainNumber >= AUTOMATION_TAG_CHAIN_MAX) return ignoredResult('tag_chain_limit');
+        // The account's automation switch off starts no tag run, as for comments and DMs, whose
+        // intake skips them `automation_disabled` (fix-instagram-flow-tests S-OFF-08).
+        if (!unit.account.is_automation_enabled) {
+          logger.info(
+            {
+              organizationPublicId: unit.scope.organizationPublicId,
+              reason: 'automation_disabled',
+            },
+            'app.automation_run.tag_start_skipped',
+          );
+          return handlingResult({ outcome: 'nothing_matched' });
+        }
         if (await this.isEventHandled(unit)) return handlingResult({ outcome: 'already_handled' });
         const candidates = await unit.automations.listRunCandidates({
           organizationId: unit.organizationId,
@@ -891,11 +912,13 @@ export class AutomationRunService {
 
   /**
    * The automation delete's open-run cancel (AU29) — registered with the automation service by the
-   * app container; runs inside route 31's unit, which holds the automation `FOR UPDATE`. Cancels its
-   * open runs (`automation_deleted`) through {@link endRun}: their open keys deleted, their events and
-   * logs written and — with `SCALED_SWEEPS_ENABLED` — the end hook per contact on the unit's handle
-   * (fix-dm-engine-hardening AU1, F31). Answers how many. (The waiting messages are cancelled by the
-   * automation service through the port.)
+   * app container; runs inside route 31's unit (or route 33's pause with mode `cancel`,
+   * fix-instagram-flow-tests S-OFF-16), which holds the automation `FOR UPDATE`. Cancels its open
+   * runs (`automation_deleted`, or the pause's `cancelled_by_owner`) through {@link endRun}: their open
+   * keys deleted, their events and logs written and — with `SCALED_SWEEPS_ENABLED` — the end hook per
+   * contact on the unit's handle (fix-dm-engine-hardening AU1, F31). Answers how many. (The delete's
+   * waiting messages are cancelled by the automation service through the port; the pause's by the
+   * paused-cancel repair duty and the lanes' cut-off.)
    *
    * @remarks
    * Algorithm: one guarded update joining the route's unit, then the end's records. Failure modes: a
@@ -907,12 +930,13 @@ export class AutomationRunService {
     organizationId,
     automationId,
     databaseHandle,
+    reason = 'automation_deleted',
   }: AutomationOpenRunCancelInput): Promise<number> {
     const repositories = this.bindRouteRepositories();
     const cancelled = await this.endRun({
       unit: { ...repositories, databaseHandle, scope, organizationId, now: new Date() },
-      selection: { kind: 'automation', automationId },
-      end: { status: 'cancelled', reason: 'automation_deleted' },
+      selection: { kind: 'automation', automationId, reason },
+      end: { status: 'cancelled', reason },
     });
     return cancelled.length;
   }
@@ -1745,7 +1769,12 @@ export class AutomationRunService {
         isOwnerChatting: input.isOwnerChatting ?? false,
       },
     });
-    if (match === null) return handlingResult({ outcome: 'nothing_matched' });
+    if (match === null) {
+      // An opted-out person's start that no automation takes is still held for her stop word, so
+      // the same start again reads `opted_out` (fix-instagram-flow-tests S-PDM-15).
+      if (unit.contact.opted_out_at !== null) return ignoredResult('opted_out');
+      return handlingResult({ outcome: 'nothing_matched' });
+    }
     // A keyword DM restarts her after a stop word (D49); nothing else does — an `any` DM automation
     // restarts her only on one of its keywords as written (feat-automation-triggers T-D29).
     const restartMode = automationKeywordMatchModeOf(match.automation.keyword_match);
@@ -1816,6 +1845,7 @@ export class AutomationRunService {
         unit,
         automationPublicId: input.automationPublicId,
         runPublicId: input.runPublicId,
+        tappedStep: input.tappedStep ?? null,
       });
     }
     if (kind === 'broadcast_tap') {
@@ -1884,15 +1914,22 @@ export class AutomationRunService {
     });
   }
 
-  /** A tap on our own button: the run it names moves on (the hello, the follow, or `any`). */
+  /**
+   * A tap on our own button: the run it names moves on (the hello, the follow, or `any`). A run
+   * waiting for her follow tap takes only the follow ask's button: a tap on another message's button
+   * (a late hello tap) is `tap_not_awaited` (fix-instagram-flow-tests S-PERSON-26).
+   */
   private async tapOurButton({
     unit,
     automationPublicId,
     runPublicId,
+    tappedStep,
   }: {
     unit: AutomationRunEventUnit;
     automationPublicId: string;
     runPublicId: string;
+    /** The step of the message whose button she tapped; `null` — not known (taken as before). */
+    tappedStep: ChannelMessageStep | null;
   }): Promise<AutomationRunHandlingResult> {
     const run = await unit.runs.lockContactRunByPublicId({
       organizationId: unit.organizationId,
@@ -1919,7 +1956,13 @@ export class AutomationRunService {
       return ignoredResult('button_not_matching');
     }
     if (isHelloResultPending) return this.keepEarlyHelloTap({ unit, run });
-    if (isFollowResultPending) return this.keepEarlyFollowTap({ unit, run });
+    const isOtherThanFollowAskTap = tappedStep !== null && tappedStep !== 'follow';
+    if (isFollowResultPending) {
+      return this.keepEarlyFollowTap({ unit, run, isOtherThanFollowAskTap });
+    }
+    if (run.waiting_for === 'follow' && isOtherThanFollowAskTap) {
+      return ignoredResult('tap_not_awaited');
+    }
     const marked = await this.markMovedByEvent({ unit, run });
     switch (run.waiting_for as AutomationRunWaitingFor) {
       case 'opening_message_button':
@@ -1982,17 +2025,21 @@ export class AutomationRunService {
    * kept on the run — its `follow_tapped` event, and the ask it answers in `version_numbers`
    * `follow_tapped_ask` — and applied once by the result ({@link moveOnAfterSent}). No ask out yet
    * (the first check is pending) → `run_not_waiting`; the ask now out already tapped (a second early
-   * tap, or a tap while the check after her tap is pending) → `tap_already_kept`.
+   * tap, or a tap while the check after her tap is pending) → `tap_already_kept`; a tap on another
+   * message's button (a late hello tap) → `tap_not_awaited` (fix-instagram-flow-tests S-PERSON-26).
    */
   private async keepEarlyFollowTap({
     unit,
     run,
+    isOtherThanFollowAskTap,
   }: {
     unit: AutomationRunEventUnit;
     run: AutomationRunRow;
+    isOtherThanFollowAskTap: boolean;
   }): Promise<AutomationRunHandlingResult> {
     if ((run.version_numbers.follow_asks ?? 0) === 0) return ignoredResult('run_not_waiting');
     if (isFollowAskTapped(run.version_numbers)) return ignoredResult('tap_already_kept');
+    if (isOtherThanFollowAskTap) return ignoredResult('tap_not_awaited');
     const marked = await this.markMovedByEvent({ unit, run });
     await this.recordFollowTap({ unit, run: marked });
     return handlingResult({ outcome: 'tap_kept', runPublicIds: [run.public_id] });
@@ -3010,6 +3057,9 @@ export class AutomationRunService {
         [logStep.status]: 'waiting',
       },
     });
+    if (saved.status === 'waiting' && saved.isHeldByLane === true && isFirstDirectMessage) {
+      await this.makeHeldPublicReply({ unit, run: moved, automation });
+    }
     if (saved.status === 'skipped') {
       await this.applyBlockingResult({
         unit,
@@ -3590,7 +3640,8 @@ export class AutomationRunService {
    * After the first DM of a comment is `sent` (plan §7.2) — at once, or proved late after an `unknown`
    * (fix-late-proof-public-reply B8): the public reply (when on — a duplicate is
    * `skipped`; "Reply like a person" with its PRO switch draws 80 %) and then the hide (when on).
-   * A Live comment gets neither.
+   * A Live comment gets neither. A public reply made already at the DM's save
+   * ({@link makeHeldPublicReply}) is never made twice.
    */
   private async makePublicReplyAndHide({
     unit,
@@ -3604,7 +3655,11 @@ export class AutomationRunService {
     if (run.trigger_type === 'live_comment' || run.trigger_instagram_comment_id === null) return;
     const commentId = run.trigger_instagram_comment_id;
     const logChanges: AutomationCommentLogChanges = {};
-    if (automation.is_public_reply_enabled && automation.public_reply_texts.length > 0) {
+    if (
+      automation.is_public_reply_enabled &&
+      automation.public_reply_texts.length > 0 &&
+      !(await this.isPublicReplyMade({ unit, run }))
+    ) {
       Object.assign(logChanges, await this.makePublicReply({ unit, run, automation, commentId }));
     }
     if (automation.is_hide_comment_after_direct_message_enabled) {
@@ -3626,6 +3681,56 @@ export class AutomationRunService {
       );
     }
     await this.updateCommentLog({ unit, run, changes: logChanges });
+  }
+
+  /**
+   * A comment's public reply made at its first DM's save when the channel's lane holds that DM — a
+   * lane stop, quiet hours or due replies ahead (fix-instagram-flow-tests S-SEND-19, S-SEND-38,
+   * S-SEND-45: the list's public replies go at once, never held behind the slow lane). The hide still
+   * waits for the DM `sent`, and a DM the lane takes now keeps the old order: no public reply before
+   * a DM that is refused (S-STEP-17).
+   */
+  private async makeHeldPublicReply({
+    unit,
+    run,
+    automation,
+  }: {
+    unit: AutomationRunUnit;
+    run: AutomationRunRow;
+    automation: AutomationRow;
+  }): Promise<void> {
+    if (
+      !isCommentTrigger(run.trigger_type) ||
+      run.trigger_type === 'live_comment' ||
+      run.trigger_instagram_comment_id === null ||
+      !automation.is_public_reply_enabled ||
+      automation.public_reply_texts.length === 0
+    ) {
+      return;
+    }
+    const changes = await this.makePublicReply({
+      unit,
+      run,
+      automation,
+      commentId: run.trigger_instagram_comment_id,
+    });
+    await this.updateCommentLog({ unit, run, changes });
+  }
+
+  /** Whether the run's comment log shows its public reply made already (any status but `off`). */
+  private async isPublicReplyMade({
+    unit,
+    run,
+  }: {
+    unit: AutomationRunUnit;
+    run: AutomationRunRow;
+  }): Promise<boolean> {
+    const log = await unit.commentLogs.findForRun({
+      organizationId: unit.organizationId,
+      runId: run.id,
+      runStartedAt: run.started_at,
+    });
+    return log !== null && log.public_reply_status !== 'off';
   }
 
   /**
@@ -3675,8 +3780,9 @@ export class AutomationRunService {
 
   /**
    * Why the public reply is skipped: `duplicate` when another run's reply to the comment is waiting
-   * or sent in the last two months, `random` when "Reply like a person" (with its PRO switch) draws
-   * the skip, else `null`.
+   * or sent in the last two months, `random` when "Reply like a person" (with its PRO switch) with an
+   * hour limit draws the skip, else `null`. With no hour cap (`public_reply_hour_limit` `0`) every
+   * comment gets its reply — no draw (fix-instagram-flow-tests S-SEND-19, S-SEND-31: "all go").
    */
   private async publicReplySkipReason({
     unit,
@@ -3703,8 +3809,11 @@ export class AutomationRunService {
     const isLikePerson =
       automation.is_reply_like_person_enabled &&
       can({ snapshot: unit.entitlement, key: 'reply_like_person' });
+    const isHourCapped =
+      automation.public_reply_hour_limit !== AUTOMATION_PUBLIC_REPLY_HOUR_LIMIT_NO_CAP;
     if (
       isLikePerson &&
+      isHourCapped &&
       this.drawInteger(AUTOMATION_PUBLIC_REPLY_CHANCE_SCALE) >=
         AUTOMATION_PUBLIC_REPLY_CHANCE_PERCENT
     ) {
@@ -3791,6 +3900,7 @@ export class AutomationRunService {
         ended = await unit.runs.cancelOpenRunsOfAutomation({
           organizationId,
           automationId: selection.automationId,
+          reason: selection.reason,
         });
         break;
       case 'contact':

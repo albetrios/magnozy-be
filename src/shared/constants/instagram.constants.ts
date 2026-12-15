@@ -131,7 +131,9 @@ export const INSTAGRAM_WEBHOOK_EVENT_KEEP_DAYS = 8;
  * Meta *sent* it, which moves with every retry (Meta retries for up to 36 hours, so at most two UTC
  * days later), and the missed-comment check files the same comment under the comment's own time.
  * Keys are ids (`comment:<id>`, `message:<mid>`) or carry their own time, so a key found on a nearby
- * day is always the same event.
+ * day is always the same event. Meta's own webhooks look only this many days *back* (a retry only
+ * moves the day later): a copy dated before a saved key is saved as its own event, which the run
+ * engine answers `already_handled` (fix-instagram-flow-tests S-PERSON-15).
  */
 export const INSTAGRAM_WEBHOOK_EVENT_KEY_NEARBY_DAYS = 2;
 

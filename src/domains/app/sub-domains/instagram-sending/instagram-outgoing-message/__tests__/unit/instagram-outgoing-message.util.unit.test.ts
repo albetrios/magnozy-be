@@ -71,7 +71,13 @@ describe('chooseInstagramOutgoingMessagePlace (SN22)', () => {
       lane: 'fast',
       channel: 'direct',
     });
-    expect(choose('messages')).toEqual({ kind: 'skip', reason: 'window_closed' });
+    // The skip keeps the type and count its `skipped` row is saved with (S-SEND-08).
+    expect(choose('messages')).toEqual({
+      kind: 'skip',
+      reason: 'window_closed',
+      messageType: 'message',
+      isCountedAsDirectMessage: true,
+    });
     expect(choose('broadcast')).toMatchObject({ lane: 'broadcast', channel: 'direct' });
   });
 

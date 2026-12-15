@@ -106,10 +106,21 @@ export type NotificationRecipientsRule =
   (typeof NOTIFICATION_RECIPIENTS_RULE)[keyof typeof NOTIFICATION_RECIPIENTS_RULE];
 
 /**
- * The channels the eight kinds offer (feat-notifications-links-tags-and-inbox NT1, L-D24, L-D28):
- * email only — no in-app row, no push.
+ * The channels seven of the eight kinds offer (feat-notifications-links-tags-and-inbox NT1, L-D24,
+ * L-D28): email only — no in-app row, no push.
  */
 const EMAIL_ONLY_CHANNELS = ['EMAIL'] as const satisfies readonly NotificationPreferenceChannel[];
+
+/**
+ * The channels the `automation_problem` kind offers (fix-instagram-flow-tests S-INTAKE-26, which
+ * reopens L-D24 for this one kind): email and the in-app row — an owner problem (an automation
+ * stopped, missed comments found, a reconnect needed) is listed in the inbox
+ * (`GET /notify/notifications`) as well as emailed. No push.
+ */
+const EMAIL_AND_IN_APP_CHANNELS = [
+  'EMAIL',
+  'IN_APP',
+] as const satisfies readonly NotificationPreferenceChannel[];
 
 /**
  * One kind of {@link NOTIFICATION_KINDS}: its types, recipients, defaults, locked and offered
@@ -134,8 +145,10 @@ export interface NotificationKindDefinition {
  * The eight notification kinds a person switches per channel, in the settings screen's order
  * (feat-instagram-dm-sending UN9, D54, P87; the inbox's two last, feat-instagram-inbox CV10). Each type belongs to at most one kind; a type in no
  * kind (`system.*`, `security.alert`, `webhook.delivery_failed`) is not in the grid and always sent.
- * The eight kinds are email only, email on by default (feat-notifications-links-tags-and-inbox NT1,
- * NT4): no in-app row is written for their types; a stored choice still wins over the default.
+ * `automation_problem` offers email and in-app, both on by default (fix-instagram-flow-tests
+ * S-INTAKE-26): its types write the inbox row, whose worker sends the email. The other seven kinds
+ * are email only, email on by default (feat-notifications-links-tags-and-inbox NT1, NT4): no in-app
+ * row is written for their types. A stored choice still wins over the default.
  * Preferences are stored one row per type of the kind (`auth.user_notification_preferences`). The
  * kind `direct_message_limit` left with the month limit (change-flowdm-no-limits NT1): its type
  * `billing.usage_threshold` stays in {@link NOTIFICATION_TYPES} in no kind, nothing sends it, and its
@@ -161,9 +174,10 @@ export const NOTIFICATION_KINDS = [
       'broadcast.stopped',
     ],
     recipientsRule: NOTIFICATION_RECIPIENTS_RULE.AUTOMATION_EDITORS,
-    defaults: { EMAIL: true, IN_APP: false, WEB_PUSH: false },
+    // Email and in-app, both on by default (fix-instagram-flow-tests S-INTAKE-26).
+    defaults: { EMAIL: true, IN_APP: true, WEB_PUSH: false },
     lockedChannels: [],
-    offeredChannels: EMAIL_ONLY_CHANNELS,
+    offeredChannels: EMAIL_AND_IN_APP_CHANNELS,
   },
   {
     kind: 'contact_details_left',

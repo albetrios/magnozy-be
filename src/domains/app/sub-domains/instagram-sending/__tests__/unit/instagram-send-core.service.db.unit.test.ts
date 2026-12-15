@@ -472,7 +472,7 @@ describe('InstagramSendCoreService (database)', () => {
     expect(await laneRow(account, 'slow')).not.toMatchObject({ state: 'stopped' });
   });
 
-  it('saves an unclear answer as unknown and never sends it again (AC-17.9, D17)', async () => {
+  it('saves an unclear answer as unknown with its one try counted and never sends it again (AC-17.9, D17, S-META-11)', async () => {
     await waitingOpeningMessage();
     nock(META_GRAPH_BASE_URL)
       .post(/\/v27\.0\/\d+\/messages/)
@@ -481,6 +481,7 @@ describe('InstagramSendCoreService (database)', () => {
     await turn('slow');
     const [saved] = await readInstagramOutgoingMessages(organization.id);
     expect(saved?.status).toBe('unknown');
+    expect(saved?.tries).toBe(1);
     expect(await monthUsed()).toBe(1);
     const second = metaAnswers(200, { message_id: 'mid.twice' });
     await turn('slow');
@@ -729,6 +730,79 @@ describe('InstagramSendCoreService (database)', () => {
     }
   });
 
+  /**
+   * fix-instagram-flow-tests S-FILE-12 — Meta refusing a DM that carried a kept attachment id with its
+   * plain code 100: the id is forgotten and the message goes back with a used try, so its next try
+   * uploads the file again; an id uploaded for this very send keeps the refusal a refused text.
+   */
+  describe('a kept attachment id Meta no longer takes', () => {
+    function coreWithFile({ wasUploaded }: { wasUploaded: boolean }) {
+      const forgotten: string[] = [];
+      const built = buildCore({
+        attachmentService: {
+          findOrUploadAttachment: async () => ({
+            status: 'ready',
+            attachmentId: '1580001000000002',
+            wasUploaded,
+          }),
+          forgetAttachment: async ({ key }) => {
+            forgotten.push(key.uploadPublicId);
+            return true;
+          },
+        },
+        laneRules: { slow: slowRulesWithFile(), reply: rulesOf('reply'), fast: rulesOf('fast') },
+      });
+      return { built, forgotten };
+    }
+    const forgottenFile = {
+      error: {
+        code: 100,
+        type: 'OAuthException',
+        message: '(#100) The attachment_id is not valid',
+      },
+    };
+
+    for (const isFenceOn of [true, false]) {
+      const fence = isFenceOn ? 'fence on' : 'fence off';
+
+      it(`forgets the kept id and puts the message back with a used try (${fence})`, async () => {
+        await withHardeningFlags({
+          isOn: isFenceOn,
+          run: async () => {
+            await waitingOpeningMessage();
+            metaAnswers(400, forgottenFile);
+            const { built, forgotten } = coreWithFile({ wasUploaded: false });
+            core = built;
+            await turn('slow');
+            expect(forgotten).toEqual(['upl_aaaaaaaaaaaaaaaaaaaaa']);
+            expect((await readInstagramOutgoingMessages(organization.id))[0]).toMatchObject({
+              status: 'waiting',
+              tries: 1,
+            });
+            const [attempt] = await readInstagramSendAttempts(organization.id);
+            expect(attempt).toMatchObject({ result_group: 'attachment', error_code: 100 });
+            expect(await monthUsed()).toBe(0);
+          },
+        });
+      });
+    }
+
+    it('keeps a refusal of a file uploaded for this send a refused text, and forgets nothing', async () => {
+      await waitingOpeningMessage();
+      metaAnswers(400, forgottenFile);
+      const { built, forgotten } = coreWithFile({ wasUploaded: true });
+      core = built;
+      await turn('slow');
+      expect(forgotten).toEqual([]);
+      expect((await readInstagramOutgoingMessages(organization.id))[0]).toMatchObject({
+        status: 'failed',
+        reason: 'bad_text',
+      });
+      const [attempt] = await readInstagramSendAttempts(organization.id);
+      expect(attempt?.result_group).toBe('bad_text');
+    });
+  });
+
   it('a block on the slow lane stops the account, not its sister; a passed test the next day ends it at half speed (AC-17.10)', async () => {
     await waitingOpeningMessage();
     metaAnswers(400, { error: { code: 368 } });
@@ -939,6 +1013,73 @@ describe('InstagramSendCoreService (database)', () => {
       }),
     ).toBe('all');
     expect(await sendingState.readAllAccountsStop()).toMatchObject({ reason: 'app_limit' });
+  });
+
+  /** Every lane of both accounts: `too_fast` at `stopCount`, ending within `minutes`. */
+  async function expectOrganizationAppLimitStop({
+    stopCount,
+    minutes,
+  }: {
+    stopCount: number;
+    minutes: number;
+  }): Promise<Date[]> {
+    const ends: Date[] = [];
+    for (const target of [account, sisterAccount]) {
+      for (const lane of ['slow', 'reply', 'fast', 'broadcast'] as const) {
+        const row = await laneRow(target, lane);
+        expect(row).toMatchObject({ stop_reason: 'too_fast', stop_count: stopCount });
+        const left = (row.stop_until!.getTime() - Date.now()) / 60_000;
+        expect(left).toBeGreaterThan(minutes - 1);
+        expect(left).toBeLessThanOrEqual(minutes);
+        ends.push(row.stop_until!);
+      }
+    }
+    return ends;
+  }
+
+  it("code 4 answering a call already on its way when the organization's stop began keeps that stop: one 15-minute stop, no next step (fix-instagram-flow-tests S-SEND-40)", async () => {
+    await sendingState.ensureSendingState({ environmentId: 'test' });
+    await waitingOpeningMessage();
+    await sisterWaitingOpeningMessage();
+    let ends: Date[] = [];
+    // The sister's DM is on its way when the first account's code 4 starts the organization stop;
+    // then Meta answers the sister's call with code 4 too.
+    const sisterMeta = nock(META_GRAPH_BASE_URL)
+      .post(`/v27.0/1784${sisterAccount.channel_account_id}/messages`)
+      .query(true)
+      .reply(async () => {
+        metaAnswers(400, { error: { code: 4 } });
+        await turn('slow');
+        ends = await expectOrganizationAppLimitStop({ stopCount: 1, minutes: 15 });
+        return [400, { error: { code: 4 } }];
+      });
+    await turn('slow', sisterAccount);
+    expect(sisterMeta.isDone()).toBe(true);
+    // The stop that holds stays: the same end on every lane, still the first step.
+    expect(await expectOrganizationAppLimitStop({ stopCount: 1, minutes: 15 })).toEqual(ends);
+    for (const target of [account, sisterAccount]) {
+      expect(await readStopRows(target.channel_account_id)).toEqual([
+        expect.objectContaining({ lane: 'all', reason: 'too_fast', ended_by: null }),
+      ]);
+    }
+    expect(await sendingState.readAllAccountsStop()).toBeNull();
+  });
+
+  it("the organization's app-limit ladder still steps when the account's test after the stop's time meets code 4 again (fix-instagram-flow-tests S-SEND-40)", async () => {
+    await sendingState.ensureSendingState({ environmentId: 'test' });
+    await waitingOpeningMessage();
+    metaAnswers(400, { error: { code: 4 } });
+    await turn('slow');
+    await expectOrganizationAppLimitStop({ stopCount: 1, minutes: 15 });
+
+    // The stop's time is over: the account's one test DM meets code 4 again — the next step, 30 minutes.
+    await operatorQuery`
+      UPDATE app.instagram_send_lanes SET stop_until = now() - interval '1 minute'
+      WHERE organization_id = ${organization.id}`;
+    const meta = metaAnswers(400, { error: { code: 4 } });
+    await turn('slow');
+    expect(meta.isDone()).toBe(true);
+    await expectOrganizationAppLimitStop({ stopCount: 2, minutes: 30 });
   });
 
   it('too fast on one lane, then a passed test, gives that lane half speed for 1 hour (AC-17.11, R48)', async () => {

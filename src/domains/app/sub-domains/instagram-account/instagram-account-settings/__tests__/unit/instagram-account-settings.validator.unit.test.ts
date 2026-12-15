@@ -214,8 +214,8 @@ describe('assertMergedSettingsValid', () => {
     ]);
     expect(
       refusedMergedField({
-        saved: { ...EMPTY_SAVED, opening_day_limit: 1000 },
-        changes: { opening_hour_limit: 41 },
+        saved: { ...EMPTY_SAVED, opening_hour_limit: 41 },
+        changes: { opening_day_limit: 1000 },
       }),
     ).toEqual(['body.opening_day_limit']);
     expect(
@@ -224,5 +224,17 @@ describe('assertMergedSettingsValid', () => {
         changes: { opening_day_limit: null, opening_hour_limit: 1 },
       }),
     ).toBeUndefined();
+  });
+
+  it('never judges a stored day limit again while the day limit is off: a save of other fields passes (fix-instagram-flow-tests S-SEND-17)', () => {
+    // A day limit of 2 under the hour limit 600, stored before (the list's S-SEND-17 sets it in the
+    // database): the hour limit sent again, or a smaller one, saves; only a sent day limit is checked.
+    const saved = { ...EMPTY_SAVED, opening_hour_limit: 600, opening_day_limit: 2 };
+    expect(refusedMergedField({ saved, changes: { opening_hour_limit: 600 } })).toBeUndefined();
+    expect(refusedMergedField({ saved, changes: { opening_hour_limit: 41 } })).toBeUndefined();
+    expect(refusedMergedField({ saved, changes: {} })).toBeUndefined();
+    expect(refusedMergedField({ saved, changes: { opening_day_limit: 2 } })).toEqual([
+      'body.opening_day_limit',
+    ]);
   });
 });

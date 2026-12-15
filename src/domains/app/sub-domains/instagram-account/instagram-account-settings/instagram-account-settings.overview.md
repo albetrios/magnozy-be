@@ -63,9 +63,14 @@ gate `instagram-account:manage`, team-only) changes it; event processing and the
   that turns none on reads no plan.
 - **A stale save is refused**: an `expected_updated_at` older than the saved row answers
   `409 record_changed` (`assertRecordNotChangedSince`, D43). The row is read `FOR UPDATE`.
-- **After commit, a changed limit or quiet-hours switch gives the lanes a new turn** through the lane
-  port (sub-domain 6's lane service, wired at R18; `LANE_WAKE_FIELDS`, feat-launch-ui-api-gaps
-  7-D8); the other switches and stop words count for new events and the next team reply only.
+- **After commit, a changed limit or quiet-hours switch gives the lanes a new turn** with its ticket,
+  and the due fast messages theirs, through the lane port (`wakeContactHeldMessages` with no contact —
+  sub-domain 6's lane service, wired at R18; `LANE_WAKE_FIELDS`, feat-launch-ui-api-gaps 7-D8;
+  fix-instagram-flow-tests S-SEND-15: a turn with no ticket waited 60–120 s for the repair); the other
+  switches and stop words count for new events and the next team reply only.
+- **The day limit is judged only when sent** while it is not read (`DAY_LIMIT_ENABLED` off): a save
+  of other fields never re-checks a stored day limit against the hour limit (fix-instagram-flow-tests
+  S-SEND-17).
 - **Hand-over and quiet hours** (feat-launch-ui-api-gaps D9, D10, 7-D1): two booleans, not
   plan-gated (7-Q9), with constant column defaults so an existing account reads today's behaviour.
   `is_hand_over_enabled` (default `true`) — a team reply takes the conversation and stops the

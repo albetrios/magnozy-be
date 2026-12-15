@@ -696,8 +696,8 @@ describe('Flow — a comment becomes a DM (e2e)', () => {
       const stopped = await flow.readAutomation(automation.public_id);
       expect(stopped).toMatchObject({ stopped_reason: 'bad_text' });
       expect(stopped.stopped_at).not.toBeNull();
-      // The stop notice is an email (feat-notifications-links-tags-and-inbox NT1), keyed by the
-      // automation and its refused-text cause.
+      // The stop notice is an inbox row and its email (fix-instagram-flow-tests S-INTAKE-26),
+      // keyed by the automation and its refused-text cause.
       const emailed = await readNotificationEmailUserIds({
         type: 'automation.stopped',
         emitterKeyStart: `automation-stopped:${automation.public_id}:bad_text`,

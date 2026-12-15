@@ -58,6 +58,7 @@ import type {
   AutomationRunHandlingResult,
   AutomationRunTriggerInput,
 } from '@/domains/app/sub-domains/automation/automation-run/automation-run.types.js';
+import type { ChannelMessageStep } from '@/domains/app/app.channel-ports.js';
 import type { InstagramOutgoingMessageService } from '@/domains/app/sub-domains/instagram-sending/instagram-outgoing-message/instagram-outgoing-message.service.js';
 import { STOP_WORDS } from '@/domains/app/sub-domains/instagram-sending/instagram-sending.constants.js';
 import {
@@ -215,7 +216,10 @@ export interface InstagramWebhookIntakeServices {
     | undefined;
   instagramOutgoingMessageService: Pick<
     InstagramOutgoingMessageService,
-    'findOwnSentMessageIds' | 'matchEchoedMessage' | 'markTappedMessageSent'
+    | 'findOwnSentMessageIds'
+    | 'matchEchoedMessage'
+    | 'markTappedMessageSent'
+    | 'findTappedMessageStep'
   >;
   /**
    * The team inbox's writer (feat-instagram-inbox CVC2, ROUTE row R8): her message and an echo the
@@ -896,6 +900,7 @@ async function callRunEngine({
   trigger,
   isFirstMessage,
   broadcastStartAutomationPublicId = null,
+  tappedStep = null,
 }: {
   context: ClaimedEventContext;
   prepared: PreparedEvent;
@@ -904,6 +909,8 @@ async function callRunEngine({
   isFirstMessage: boolean;
   /** A tapped broadcast button's "start automation" (§ 7.A.10); `null` — none. */
   broadcastStartAutomationPublicId?: string | null;
+  /** The step of the message whose automation button she tapped; `null` — not known. */
+  tappedStep?: ChannelMessageStep | null;
 }): Promise<AutomationRunHandlingResult | null> {
   const { automationRunService } = context.services;
   const { dispatch } = prepared;
@@ -951,6 +958,7 @@ async function callRunEngine({
         ...trigger,
         kind: 'postback',
         ...dispatch.button,
+        tappedStep,
       });
     case 'starter_question':
       return automationRunService.handleButtonClick({
@@ -1145,6 +1153,7 @@ async function decideAfterContact({
   if (prepared.dispatch.inboundKind === 'reaction')
     return { handling: 'reaction', runPublicIds: [] };
   const broadcastTap = await readTapBeforeEngine({ context, prepared, databaseHandle });
+  const tappedStep = await readTappedMessageStep({ context, prepared, databaseHandle });
   const handled = await callRunEngine({
     context,
     prepared,
@@ -1156,6 +1165,7 @@ async function decideAfterContact({
     },
     isFirstMessage: recorded.isFirstMessage,
     broadcastStartAutomationPublicId: broadcastTap?.startAutomationPublicId ?? null,
+    tappedStep,
   });
   if (handled?.outcome === 'account_unavailable') throw new AccountUnavailableDuringIntake();
   await recordIgnoredReason({ context, handled });
@@ -1255,6 +1265,35 @@ async function readTapBeforeEngine({
     databaseHandle,
     organizationId,
     broadcastPublicId: dispatch.broadcastPublicId,
+  });
+}
+
+/**
+ * The step of the message whose automation button she tapped — the payload's `igm_…` — so a run
+ * waiting for her follow tap takes only the follow ask's button (fix-instagram-flow-tests
+ * S-PERSON-26). `null` for any other event, a two-part payload or an id no row has.
+ */
+async function readTappedMessageStep({
+  context,
+  prepared,
+  databaseHandle,
+}: {
+  context: ClaimedEventContext;
+  prepared: PreparedEvent;
+  databaseHandle: WorkerDatabaseHandle;
+}): Promise<ChannelMessageStep | null> {
+  const { dispatch } = prepared;
+  if (
+    dispatch.inboundKind !== 'postback' ||
+    dispatch.button === null ||
+    dispatch.messagePublicId === null
+  ) {
+    return null;
+  }
+  return context.services.instagramOutgoingMessageService.findTappedMessageStep({
+    databaseHandle,
+    organizationId: prepared.account.instagramAccount.organizationId,
+    messagePublicId: dispatch.messagePublicId,
   });
 }
 
@@ -1472,8 +1511,9 @@ async function takeInOwnerEcho({
   const { scope, services } = context;
   const { account } = prepared;
   const organizationId = account.instagramAccount.organizationId;
-  // WH10: our own message whose send was not saved with Meta's id yet → `sent`; else the owner
-  // typed it — the quiet time reads this processed echo (6 hours).
+  // WH10: our own message whose send was not saved with Meta's id yet → `sent` (a time match alone,
+  // fence off, only gives an `unknown` the echo's id — S-META-11); else the owner typed it — the
+  // quiet time reads this processed echo (6 hours).
   const echoMatch = await services.instagramOutgoingMessageService.matchEchoedMessage({
     scope,
     organizationId,

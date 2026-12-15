@@ -1207,7 +1207,7 @@ export type InstagramWebhookSubscriptionSweepResult =
  * account of every live organization and hands each one check for this window, spread over it.
  *
  * @remarks
- * - **Algorithm:** off unless `env.SENDING_ENABLED` (the task worker runs only then). Pages of the
+ * - **Algorithm:** off unless `env.SENDING_ENABLED` (the task worker refuses its tasks until then). Pages of the
  *   connected accounts through the cross-organization read (`listConnectedForWebhookSubscriptionSweep`
  *   under `runGlobalRetentionWorkerJob`, `USING`-only sweep arm), then, with the context closed, one
  *   check job per account keyed by the window's start.
