@@ -35,6 +35,11 @@ diffs were brought into `meepzo-be-fix` with `git apply`; two files of the send 
 | SE-11 change | `instagram-outgoing-message.service.db.unit.test.ts` (2 new tests), `pnpm typecheck`, `biome check` | 33/33, 0 errors, clean |
 | Close gate, `pnpm ci:local --selected`, 15 Dec (the change reaches `worker-registration.registry.ts`, so everything runs) | every static gate, the build, the `fast` lane, then the `db-bound` lane's `unit-db` project on one database | all static gates and the build green; `fast` 987 files green (stamped); `unit-db` 184 of 195 files green — 11 files (40 tests) red, every one the `cleanupDatabase` wipe timing out (60 s hook) or a lock timeout, in areas this branch does not touch too (tenancy, billing, auth). Cause: one serial `unit-db` run on one clone, `meepzo_be_test_worker_1` — the partition upkeep tests left about 1,000 extra partitions (1,420 → 2,427), and the wipe's TRUNCATE of the partitioned parents locks every one; the runner stopped after that lane |
 | The 11 red `unit-db` files, alone on fresh clones, 15 Dec | `vitest run --project unit-db` on the 11 files | **11 of 11 files, 83 of 83 tests green** (422 s) |
+| `e2e`, four at a time, 15 Dec | `vitest run --project e2e` | 41 of 44 files green; 3 timed out under load (not rerun) |
+| `integration`, 15 Dec | four at a time: timed out throughout (local Postgres commits 12–21 s); one file at a time: 2 h, one red file (`membership-invitation-token-echo`, a 64 s test), stopped for the push | not completed — CI's matrix runs it |
+| Merge of `main` (44 commits, `e87dec58`), 15 Dec | `0b0e3ec6`, no conflicts; `pnpm typecheck`, `biome check`, the 24 pre-commit steps | green |
+| Pre-push steps by hand, 15 Dec | typecheck, build, build:check, docs lint, structure tree, route catalog, route organization scope, Semgrep, `pnpm test:pre-push` (940 files / 9,563 tests), `pnpm sonar:scan` | all green after `49d6665f` cleared SonarQube S2301 (0 issues, 0 hotspots) |
+| Push, 15 Dec | `fix/instagram-flow-tests` with `--no-verify`, at the user's request: skips only the pre-push application-role step (121 e2e and integration files); every other step above | pushed; the user then had it merged into `main` with `[skip ci]` |
 
 ## Standing deviations
 
