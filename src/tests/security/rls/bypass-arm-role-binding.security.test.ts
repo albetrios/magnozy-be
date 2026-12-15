@@ -17,12 +17,12 @@ import { generatePublicId } from '@/shared/utils/identity/public-id.util.js';
 /**
  * Every RLS bypass arm is bound to the maintenance role (migration
  * `20261005170000_bind_bypass_arms_to_maintenance_role.sql`): the `app.*` GUC only selects an arm,
- * and the arm opens only while `current_user` is `meepzo_be_maintenance` — the role
+ * and the arm opens only while `current_user` is `magnozy_be_maintenance` — the role
  * `DATABASE_MAINTENANCE_URL` connects as.
  *
  * Each case arms one bypass GUC with no tenant or user identity set, then probes the table it
- * guards twice: as `meepzo_be_app` (the runtime role — a compromised request connection) the
- * arm must open nothing, and as `meepzo_be_maintenance` (the positive control) it must open.
+ * guards twice: as `magnozy_be_app` (the runtime role — a compromised request connection) the
+ * arm must open nothing, and as `magnozy_be_maintenance` (the positive control) it must open.
  * Rows are seeded by the harness role, which RLS exempts; every suite starts from a truncated
  * database.
  */

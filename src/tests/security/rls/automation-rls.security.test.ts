@@ -5,14 +5,14 @@ import { createTestOrganization } from '@/tests/factories/organization.factory.j
 import { createTestUser } from '@/tests/factories/user.factory.js';
 import { cleanupDatabase } from '@/tests/helpers/test-database.js';
 import {
-  executeAsMeepzoBeAppTenant,
-  grantMeepzoBeAppRoleForTests,
+  executeAsMagnozyBeAppTenant,
+  grantMagnozyBeAppRoleForTests,
 } from '@/tests/helpers/rls-matrix.helper.js';
 import { insertInstagramAccount } from '@/domains/app/sub-domains/contact/__tests__/factories/contact.factory.js';
 import { insertAutomation } from '@/domains/app/sub-domains/automation/__tests__/factories/automation.factory.js';
 
 /**
- * `app.automations` under FORCE RLS as the RLS-subject `meepzo_be_app` role (routes-final § 3.3,
+ * `app.automations` under FORCE RLS as the RLS-subject `magnozy_be_app` role (routes-final § 3.3,
  * K5): an organization reads, changes and creates only its own automations — another
  * organization's are invisible, and `WITH CHECK` refuses a row planted into it. The local and CI
  * superuser is RLS-exempt, so only this role proves the policy.
@@ -22,7 +22,7 @@ function rowsOf<T>(result: unknown): T[] {
   return (Array.isArray(result) ? result : ((result as { rows?: unknown[] }).rows ?? [])) as T[];
 }
 
-describe('Security: app.automations tenant isolation (meepzo_be_app)', () => {
+describe('Security: app.automations tenant isolation (magnozy_be_app)', () => {
   let organizationA: { id: number; public_id: string };
   let organizationB: { id: number; public_id: string };
   let automationA: { id: number; public_id: string };
@@ -30,7 +30,7 @@ describe('Security: app.automations tenant isolation (meepzo_be_app)', () => {
   let accountB: { id: number };
 
   beforeAll(async () => {
-    await grantMeepzoBeAppRoleForTests();
+    await grantMagnozyBeAppRoleForTests();
   });
 
   beforeEach(async () => {
@@ -53,14 +53,14 @@ describe('Security: app.automations tenant isolation (meepzo_be_app)', () => {
   });
 
   it("reads only the active organization's automations; none without an organization", async () => {
-    const visibleToA = await executeAsMeepzoBeAppTenant(
+    const visibleToA = await executeAsMagnozyBeAppTenant(
       organizationA.public_id,
       async (transaction) =>
         rowsOf<{ public_id: string }>(
           await transaction.execute(drizzleSql`SELECT public_id FROM app.automations ORDER BY id`),
         ),
     );
-    const visibleWithout = await executeAsMeepzoBeAppTenant(null, async (transaction) =>
+    const visibleWithout = await executeAsMagnozyBeAppTenant(null, async (transaction) =>
       rowsOf<{ public_id: string }>(
         await transaction.execute(drizzleSql`SELECT public_id FROM app.automations`),
       ),
@@ -71,17 +71,19 @@ describe('Security: app.automations tenant isolation (meepzo_be_app)', () => {
   });
 
   it("cannot change or delete another organization's automation", async () => {
-    const changed = await executeAsMeepzoBeAppTenant(organizationA.public_id, async (transaction) =>
-      rowsOf<{ id: number }>(
-        await transaction.execute(
-          drizzleSql`UPDATE app.automations SET deleted_at = now(), delete_reason = 'mistake'
+    const changed = await executeAsMagnozyBeAppTenant(
+      organizationA.public_id,
+      async (transaction) =>
+        rowsOf<{ id: number }>(
+          await transaction.execute(
+            drizzleSql`UPDATE app.automations SET deleted_at = now(), delete_reason = 'mistake'
             WHERE id = ${automationB.id} RETURNING id`,
+          ),
         ),
-      ),
     );
 
     expect(changed).toEqual([]);
-    const stillThere = await executeAsMeepzoBeAppTenant(
+    const stillThere = await executeAsMagnozyBeAppTenant(
       organizationB.public_id,
       async (transaction) =>
         rowsOf<{ name: string; deleted_at: Date | null }>(
@@ -95,7 +97,7 @@ describe('Security: app.automations tenant isolation (meepzo_be_app)', () => {
 
   it('refuses an automation planted into another organization (WITH CHECK)', async () => {
     await expect(
-      executeAsMeepzoBeAppTenant(organizationA.public_id, (transaction) =>
+      executeAsMagnozyBeAppTenant(organizationA.public_id, (transaction) =>
         transaction.execute(drizzleSql`
           INSERT INTO app.automations (public_id, organization_id, instagram_account_id, name,
             trigger_type, is_opening_message_enabled, final_message)
@@ -106,14 +108,16 @@ describe('Security: app.automations tenant isolation (meepzo_be_app)', () => {
   });
 
   it('lets the active organization soft-delete its own automation', async () => {
-    const deleted = await executeAsMeepzoBeAppTenant(organizationA.public_id, async (transaction) =>
-      rowsOf<{ deleted_at: Date | null }>(
-        await transaction.execute(drizzleSql`
+    const deleted = await executeAsMagnozyBeAppTenant(
+      organizationA.public_id,
+      async (transaction) =>
+        rowsOf<{ deleted_at: Date | null }>(
+          await transaction.execute(drizzleSql`
           UPDATE app.automations
           SET deleted_at = now(), delete_reason = 'duplicate', updated_at = now()
           WHERE id = ${automationA.id}
           RETURNING deleted_at`),
-      ),
+        ),
     );
 
     expect(deleted).toHaveLength(1);

@@ -4,7 +4,7 @@ globs: src/domains/**/__tests__/**/*.test.ts, src/tests/**/*.test.ts, src/domain
 alwaysApply: false
 ---
 
-# Testing conventions (meepzo-be)
+# Testing conventions (magnozy-be)
 
 Owner: **[be-test-generator](../skills/be-test-generator/SKILL.md)** — the pyramid, full layout table, HTTP-inject stack, and checklist live there.
 

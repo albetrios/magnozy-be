@@ -2,7 +2,7 @@
 
 High-level classification of sensitive fields for retention, export, and access reviews. Complements [data-lifecycle-deletion.md](../data/data-lifecycle-deletion.md) and [user-data-export.md](../data/user-data-export.md).
 
-| Class                       | Examples in meepzo-be                                           | Handling                                           |
+| Class                       | Examples in magnozy-be                                           | Handling                                           |
 | --------------------------- | ------------------------------------------------------------- | -------------------------------------------------- |
 | **Identity (PII)**          | `auth.users.email`, profile names, OAuth subject ids          | Authenticated access; included in user data export |
 | **Authentication secrets**  | Password hashes, MFA secrets, session rows, API key hashes    | Never returned by API; short TTL or hard delete    |

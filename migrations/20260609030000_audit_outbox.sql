@@ -45,9 +45,9 @@ CREATE INDEX IF NOT EXISTS idx_audit_outbox_org_status
   ON audit.outbox (organization_public_id, status);
 --> statement-breakpoint
 
-GRANT SELECT, INSERT, UPDATE, DELETE ON audit.outbox TO meepzo_be_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON audit.outbox TO magnozy_be_app;
 --> statement-breakpoint
-GRANT USAGE, SELECT ON SEQUENCE audit.outbox_id_seq TO meepzo_be_app;
+GRANT USAGE, SELECT ON SEQUENCE audit.outbox_id_seq TO magnozy_be_app;
 --> statement-breakpoint
 
 ALTER TABLE audit.outbox ENABLE ROW LEVEL SECURITY;

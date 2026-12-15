@@ -1,6 +1,6 @@
 # Agentic third-party tooling — CLI vs MCP vs SDK
 
-How meepzo-be talks to third-party services depends on **who the caller is**. CLI, MCP, and
+How magnozy-be talks to third-party services depends on **who the caller is**. CLI, MCP, and
 SDK are not competing choices for the same slot — they serve three different consumers.
 Pick by consumer, not by preference.
 
@@ -65,9 +65,9 @@ and the Stripe MCP lets an agent inspect test-mode objects. They coexist; none r
 ## What the agent already has
 
 The MCP servers in [`.mcp.example.json`](../../.mcp.example.json) (mirrored at
-`agent-os/mcp/mcp.example.json`): **be-context7, meepzo-be:api, neon, sentry, railway, aws,
+`agent-os/mcp/mcp.example.json`): **be-context7, magnozy-be:api, neon, sentry, railway, aws,
 stripe, be-semgrep, be-sonarqube, redis, postman, resend, be-codegraph, be-headroom**. These are
-*agent-only*; CI/CD and runtime do not use them. The five meepzo-fe declares too carry the
+*agent-only*; CI/CD and runtime do not use them. The five magnozy-fe declares too carry the
 `be-` prefix, so a client that loads both repositories never runs one repository's server for
 the other; `pnpm mcp:setup` renames them in an existing `.mcp.json`.
 
@@ -111,7 +111,7 @@ server whose token or CLI is missing simply stays disconnected until you fill it
 | Server | Purpose | Runtime | Token / env |
 | ------ | ------- | ------- | ----------- |
 | `context7` | version-specific backend library docs | `npx` | `CONTEXT7_API_KEY` |
-| `meepzo-be:api` | the app's own MCP at `/api/v1/mcp` | local URL | none — needs `pnpm dev` running |
+| `magnozy-be:api` | the app's own MCP at `/api/v1/mcp` | local URL | none — needs `pnpm dev` running |
 | `neon` | Neon Postgres management | remote URL | OAuth at connect |
 | `sentry` | error tracking / Seer root-cause | remote URL | OAuth at connect |
 | `railway` | deploy / redeploy | `npx` | Railway login / token |

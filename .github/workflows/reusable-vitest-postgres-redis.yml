@@ -79,11 +79,11 @@ jobs:
         ports:
           - 5432:5432
         env:
-          POSTGRES_USER: meepzo
-          POSTGRES_PASSWORD: meepzo
-          POSTGRES_DB: meepzo
+          POSTGRES_USER: magnozy
+          POSTGRES_PASSWORD: magnozy
+          POSTGRES_DB: magnozy
         options: >-
-          --health-cmd="pg_isready -U meepzo -d meepzo"
+          --health-cmd="pg_isready -U magnozy -d magnozy"
           --health-interval=5s
           --health-timeout=5s
           --health-retries=20
@@ -103,8 +103,8 @@ jobs:
       LOG_LEVEL: warn
       HOST: 0.0.0.0
       PORT: 3000
-      DATABASE_URL: postgresql://meepzo:meepzo@localhost:5432/meepzo
-      DATABASE_MAINTENANCE_URL: postgresql://meepzo:meepzo@localhost:5432/meepzo
+      DATABASE_URL: postgresql://magnozy:magnozy@localhost:5432/magnozy
+      DATABASE_MAINTENANCE_URL: postgresql://magnozy:magnozy@localhost:5432/magnozy
       REDIS_URL: redis://localhost:6379
       RATE_LIMIT_MAX: 1000
       RATE_LIMIT_WINDOW_MS: 60000
@@ -191,7 +191,7 @@ jobs:
           path: route-observed-${{ matrix.shard.id }}/
           retention-days: ${{ github.event_name == 'pull_request' && 30 || 14 }}
 
-      # Only main saves (as in meepzo-fe): cleanup-cache.yml drops every PR-scoped cache when the
+      # Only main saves (as in magnozy-fe): cleanup-cache.yml drops every PR-scoped cache when the
       # PR's run ends, so a PR-saved copy never reached the next run.
       - name: Save the Vitest cache (main only)
         if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
@@ -223,8 +223,8 @@ jobs:
       LOG_LEVEL: warn
       HOST: 0.0.0.0
       PORT: 3000
-      DATABASE_URL: postgresql://meepzo:meepzo@localhost:5432/meepzo
-      DATABASE_MAINTENANCE_URL: postgresql://meepzo:meepzo@localhost:5432/meepzo
+      DATABASE_URL: postgresql://magnozy:magnozy@localhost:5432/magnozy
+      DATABASE_MAINTENANCE_URL: postgresql://magnozy:magnozy@localhost:5432/magnozy
       REDIS_URL: redis://localhost:6379
 
     steps:
@@ -289,7 +289,7 @@ jobs:
           path: route-observed-unit/
           retention-days: ${{ github.event_name == 'pull_request' && 30 || 14 }}
 
-      # Only main saves (as in meepzo-fe): cleanup-cache.yml drops every PR-scoped cache when the
+      # Only main saves (as in magnozy-fe): cleanup-cache.yml drops every PR-scoped cache when the
       # PR's run ends, so a PR-saved copy never reached the next run.
       - name: Save the Vitest cache (main only)
         if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
@@ -307,8 +307,8 @@ jobs:
     # SECRETS_ENCRYPTION_KEY): the same throwaway values as the unit-coverage job. Nothing connects.
     env:
       NODE_ENV: development
-      DATABASE_URL: postgresql://meepzo:meepzo@localhost:5432/meepzo
-      DATABASE_MAINTENANCE_URL: postgresql://meepzo:meepzo@localhost:5432/meepzo
+      DATABASE_URL: postgresql://magnozy:magnozy@localhost:5432/magnozy
+      DATABASE_MAINTENANCE_URL: postgresql://magnozy:magnozy@localhost:5432/magnozy
       REDIS_URL: redis://localhost:6379
     outputs:
       coverage_summary: ${{ steps.summary.outputs.coverage_summary }}

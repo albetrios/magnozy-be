@@ -5,7 +5,7 @@ import { cleanupDatabase } from '@/tests/helpers/test-database.js';
 import { createTestUser } from '@/tests/factories/user.factory.js';
 import { createTestOrganization } from '@/tests/factories/organization.factory.js';
 import { organizations } from '@/domains/tenancy/sub-domains/organization/organization.schema.js';
-import { grantMeepzoBeAppRoleForTests } from '@/tests/helpers/rls-matrix.helper.js';
+import { grantMagnozyBeAppRoleForTests } from '@/tests/helpers/rls-matrix.helper.js';
 import {
   setLocalApplicationRole,
   setLocalMaintenanceRole,
@@ -57,7 +57,7 @@ describe('Security: organizations RLS — soft-deleted organizations excluded (s
   let migrationApplied = false;
 
   beforeAll(async () => {
-    await grantMeepzoBeAppRoleForTests();
+    await grantMagnozyBeAppRoleForTests();
     migrationApplied = await hasSoftDeletedFilterInPolicy();
   });
 
@@ -83,7 +83,7 @@ describe('Security: organizations RLS — soft-deleted organizations excluded (s
       .set({ deleted_at: new Date() })
       .where(eq(organizations.id, organization.id));
 
-    // Open a tenant-scoped transaction (meepzo_be_app role + app.current_organization_public_id).
+    // Open a tenant-scoped transaction (magnozy_be_app role + app.current_organization_public_id).
     await database.transaction(async (transaction) => {
       await setLocalApplicationRole(transaction);
       await transaction.execute(

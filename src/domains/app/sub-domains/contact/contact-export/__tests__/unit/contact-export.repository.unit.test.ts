@@ -347,7 +347,7 @@ describe('ContactExportRepository', () => {
 
 describe('createRetentionContactExportRepository', () => {
   beforeEach(() => {
-    vi.stubEnv('MEEPZO_BE_RUNTIME', 'worker');
+    vi.stubEnv('MAGNOZY_BE_RUNTIME', 'worker');
   });
 
   afterEach(() => {

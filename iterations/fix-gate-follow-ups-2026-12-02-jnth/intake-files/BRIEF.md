@@ -40,4 +40,4 @@ less).
 ## Out of scope
 
 The other gate-test-reuse follow-ups (docs-only fast-lane rerun, slot give-back metric, migration foreign-key rule,
-meepzo-fe's sibling change); CI workflow changes.
+magnozy-fe's sibling change); CI workflow changes.

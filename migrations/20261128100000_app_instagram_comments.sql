@@ -64,11 +64,11 @@ CREATE INDEX IF NOT EXISTS idx_instagram_comments_contact ON app.instagram_comme
 -- The user reference (the user purge's SET NULL).
 CREATE INDEX IF NOT EXISTS idx_instagram_comments_replied_by_user ON app.instagram_comments USING btree (replied_by_user_id) WHERE replied_by_user_id IS NOT NULL;
 --> statement-breakpoint
-ALTER TABLE app.instagram_comments OWNER TO meepzo_be_owner;
+ALTER TABLE app.instagram_comments OWNER TO magnozy_be_owner;
 --> statement-breakpoint
-GRANT SELECT, INSERT, UPDATE, DELETE ON app.instagram_comments TO meepzo_be_app, meepzo_be_maintenance;
+GRANT SELECT, INSERT, UPDATE, DELETE ON app.instagram_comments TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
-GRANT USAGE, SELECT ON SEQUENCE app.instagram_comments_id_seq TO meepzo_be_app, meepzo_be_maintenance;
+GRANT USAGE, SELECT ON SEQUENCE app.instagram_comments_id_seq TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
 ALTER TABLE app.instagram_comments ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint
@@ -87,7 +87,7 @@ CREATE POLICY instagram_comments_tenant_isolation ON app.instagram_comments
     )
     OR (
       (SELECT current_setting('app.global_retention_cleanup', true)) = 'true'
-      AND (SELECT current_user) = 'meepzo_be_maintenance'
+      AND (SELECT current_user) = 'magnozy_be_maintenance'
     )
   )
   WITH CHECK (
@@ -102,9 +102,9 @@ SELECT app.fn_create_monthly_partitions('app.instagram_comments'::regclass, ((no
 --> statement-breakpoint
 CREATE TABLE IF NOT EXISTS app.instagram_comments_default PARTITION OF app.instagram_comments DEFAULT;
 --> statement-breakpoint
-REVOKE ALL ON TABLE app.instagram_comments_default FROM PUBLIC, meepzo_be_app, meepzo_be_maintenance;
+REVOKE ALL ON TABLE app.instagram_comments_default FROM PUBLIC, magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
-ALTER TABLE app.instagram_comments_default OWNER TO meepzo_be_owner;
+ALTER TABLE app.instagram_comments_default OWNER TO magnozy_be_owner;
 --> statement-breakpoint
 
 -- The partition upkeep visits it as a month table: the body below is the five-argument one of

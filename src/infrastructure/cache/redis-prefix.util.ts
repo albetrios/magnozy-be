@@ -3,7 +3,7 @@ import { REDIS_KEY_PREFIX_STEM } from '@/shared/constants/project-identity.const
 
 /**
  * Resolves the Redis key prefix for cache, idempotency, rate limits, and BullMQ.
- * Defaults to `<product>:<NODE_ENV>:` (e.g. `meepzo:production:`) when REDIS_KEY_PREFIX is unset.
+ * Defaults to `<product>:<NODE_ENV>:` (e.g. `magnozy:production:`) when REDIS_KEY_PREFIX is unset.
  *
  * @remarks
  * The product comes from the generated identity stem, so a rebrand renames every key with it.

@@ -245,7 +245,7 @@ describe('live playground stack policy', () => {
     expect(ensure.indexOf('if [ -z "${user_databases}" ]; then')).toBeLessThan(zeroCheck);
     // Readiness is probed over TCP: the image's first-time setup runs a socket-only server.
     expect(readFileSync('tooling/dev/wait-for-local-postgres.sh', 'utf8')).toContain(
-      'pg_isready -h 127.0.0.1 -U meepzo -d meepzo',
+      'pg_isready -h 127.0.0.1 -U magnozy -d magnozy',
     );
   });
 
@@ -267,7 +267,7 @@ describe('live playground stack policy', () => {
     );
     expect(live).toBeGreaterThan(-1);
     expect(bootstrap.indexOf('start_detached sonarqube-backend bash')).toBeGreaterThan(live);
-    // meepzo-fe's bootstrap.sh launches the same script, and the two repositories' bring-ups
+    // magnozy-fe's bootstrap.sh launches the same script, and the two repositories' bring-ups
     // start at the same moment: the first lock check waits out a settle window, so it cannot miss
     // this repository's bring-up while it is just starting.
     const starter = readFileSync('tooling/setup/agent/start-sonarqube.sh', 'utf8');
@@ -279,7 +279,7 @@ describe('live playground stack policy', () => {
 
   it('every installer runs from bootstrap.sh, directly or through install-agent-tools.sh', () => {
     // bootstrap.sh is the one entry point, in the Setup script and in a session alike: an
-    // installer that neither reaches would only ever run by hand. meepzo-fe pins the same.
+    // installer that neither reaches would only ever run by hand. magnozy-fe pins the same.
     const directory = 'tooling/setup/agent';
     const reached = bootstrap + readFileSync(`${directory}/install-agent-tools.sh`, 'utf8');
     const installers = readdirSync(directory).filter((file) => /^install-.+\.sh$/.test(file));
@@ -289,7 +289,7 @@ describe('live playground stack policy', () => {
     }
   });
 
-  it("the cached install calls bootstrap.sh --install-only itself, as meepzo-fe's does", () => {
+  it("the cached install calls bootstrap.sh --install-only itself, as magnozy-fe's does", () => {
     // One entry point, at the same path in both repositories: Cursor's install runs the same line
     // as the environment's Setup script, and no wrapper stands in front of it.
     const environment = JSON.parse(
@@ -300,7 +300,7 @@ describe('live playground stack policy', () => {
     const guide = readFileSync('docs/integrations/claude-code-web-environment.md', 'utf8');
     expect(guide).toContain(
       `bash /home/user/${PROJECT_SLUG}/tooling/setup/agent/bootstrap.sh --install-only\n` +
-        'bash /home/user/meepzo-fe/tooling/setup/agent/bootstrap.sh --install-only\n',
+        'bash /home/user/magnozy-fe/tooling/setup/agent/bootstrap.sh --install-only\n',
     );
     expect(guide).not.toContain('cloud-environment/install.sh');
   });

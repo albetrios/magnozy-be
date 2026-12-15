@@ -3,8 +3,8 @@ import { sql as drizzleSql } from 'drizzle-orm';
 import { cleanupDatabase } from '@/tests/helpers/test-database.js';
 import { createTestUser } from '@/tests/factories/user.factory.js';
 import {
-  grantMeepzoBeAppRoleForTests,
-  executeAsMeepzoBeAppTenant,
+  grantMagnozyBeAppRoleForTests,
+  executeAsMagnozyBeAppTenant,
 } from '@/tests/helpers/rls-matrix.helper.js';
 import { generatePublicId } from '@/shared/utils/identity/public-id.util.js';
 
@@ -13,12 +13,12 @@ import { generatePublicId } from '@/shared/utils/identity/public-id.util.js';
  * `email_login.user.personal_org_provision_failed`). Provisioning ran the owner-bootstrap under
  * `withMaintenanceDatabaseContext`, but the tenancy policies never honor `app.global_admin` (only
  * `auth`/`audit` do) — so the `tenancy.organizations` INSERT's WITH CHECK was rejected under the
- * non-superuser `meepzo_be_app` role in deployed environments, while passing locally where the DB
+ * non-superuser `magnozy_be_app` role in deployed environments, while passing locally where the DB
  * connects as a BYPASSRLS superuser. The fix runs the bootstrap under the NEW org's own context
  * (`app.current_organization_public_id` = the pre-generated `public_id`), which satisfies the
  * tenant-isolation WITH CHECK for the organization row and every organization-scoped child row.
  *
- * These assertions run as `meepzo_be_app` so FORCE RLS is actually enforced — the default test
+ * These assertions run as `magnozy_be_app` so FORCE RLS is actually enforced — the default test
  * runner role inherits BYPASSRLS and would mask the bug (which is exactly why the pre-existing
  * `personal-organization-provisioning.db.unit.test.ts`, run as that role, never caught it).
  */
@@ -46,11 +46,11 @@ function flattenErrorChain(error: unknown): string {
   return parts.join(' | ');
 }
 
-describe('Security: personal-organization provisioning under RLS (meepzo_be_app)', () => {
+describe('Security: personal-organization provisioning under RLS (magnozy_be_app)', () => {
   let ownerUserId: number;
 
   beforeAll(async () => {
-    await grantMeepzoBeAppRoleForTests();
+    await grantMagnozyBeAppRoleForTests();
   });
 
   beforeEach(async () => {
@@ -61,7 +61,7 @@ describe('Security: personal-organization provisioning under RLS (meepzo_be_app)
   it('bootstraps organization + Owner role + ACTIVE membership under the NEW organization context (the fix)', async () => {
     const organizationPublicId = generatePublicId('organization');
 
-    const membershipRows = await executeAsMeepzoBeAppTenant(
+    const membershipRows = await executeAsMagnozyBeAppTenant(
       organizationPublicId,
       async (transaction) => {
         const organization = rowsOf(
@@ -106,7 +106,7 @@ describe('Security: personal-organization provisioning under RLS (meepzo_be_app)
 
     let caught: unknown;
     try {
-      await executeAsMeepzoBeAppTenant(null, (transaction) =>
+      await executeAsMagnozyBeAppTenant(null, (transaction) =>
         transaction.execute(drizzleSql`
           INSERT INTO tenancy.organizations
             (public_id, name, type, owner_user_id, created_by_user_id, updated_by_user_id)

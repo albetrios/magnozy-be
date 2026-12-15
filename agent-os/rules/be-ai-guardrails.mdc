@@ -1,9 +1,9 @@
 ---
-description: meepzo-be guardrails (advisory) — protected paths, secrets, cross-domain imports, env
+description: magnozy-be guardrails (advisory) — protected paths, secrets, cross-domain imports, env
 alwaysApply: true
 ---
 
-# meepzo-be guardrails (advisory)
+# magnozy-be guardrails (advisory)
 
 These complement the executable hooks (Claude `PreToolUse`; Cursor
 `beforeShellExecution` + `beforeReadFile` + `beforeMCPExecution` blocking, and

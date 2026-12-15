@@ -21,8 +21,8 @@ runs:
       shell: bash
       env:
         NODE_ENV: development
-        DATABASE_URL: postgresql://postgres:postgres@localhost:5432/meepzo
-        DATABASE_MAINTENANCE_URL: postgresql://postgres:postgres@localhost:5432/meepzo
+        DATABASE_URL: postgresql://postgres:postgres@localhost:5432/magnozy
+        DATABASE_MAINTENANCE_URL: postgresql://postgres:postgres@localhost:5432/magnozy
         REDIS_URL: redis://localhost:6379
       run: pnpm docs:all
 
@@ -30,8 +30,8 @@ runs:
       shell: bash
       env:
         NODE_ENV: development
-        DATABASE_URL: postgresql://postgres:postgres@localhost:5432/meepzo
-        DATABASE_MAINTENANCE_URL: postgresql://postgres:postgres@localhost:5432/meepzo
+        DATABASE_URL: postgresql://postgres:postgres@localhost:5432/magnozy
+        DATABASE_MAINTENANCE_URL: postgresql://postgres:postgres@localhost:5432/magnozy
         REDIS_URL: redis://localhost:6379
       run: pnpm docs:check
 

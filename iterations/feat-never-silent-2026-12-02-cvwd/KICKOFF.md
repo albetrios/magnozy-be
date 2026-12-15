@@ -17,7 +17,7 @@
 Agent owning conversations (only from what Instagram sends), one support bundle without personal data, and three Meta-side name fixes.
 
 **In scope:** the five sub-domains of [plans/routes-final.md](plans/routes-final.md) (final 2026-12-02): 4 new routes (1–4), 3 changed (5–7).
-**Out of scope:** meepzo-fe screens (N-D2); changing Meta's routing setting for the customer (RG6); "Is it Meta or me?", ban-safety,
+**Out of scope:** magnozy-fe screens (N-D2); changing Meta's routing setting for the customer (RG6); "Is it Meta or me?", ban-safety,
 AI Assist, pricing; rule clarity (rank 11, not taken — N-D1); backfilling traces beyond stored rows.
 
 ## 3. Locked decisions
@@ -109,7 +109,7 @@ Each row builds its route-review section **as written** (ditto); where agent-os 
 | Test | `app/__tests__/e2e/never-silent-flow.e2e.test.ts`: a comment that matches nothing → the trace says so; a comment that matches but whose DM Meta refuses with 2534037 → the trace names it, the funnel counts it, the account problem opens, the diagnostics show it without text; a later sent DM resolves the problem |
 | Done when | the flow is green |
 
-**R7 — Close** — as section 9; the frontend route map lists routes 1–4 and the changes to 5–7 for meepzo-fe.
+**R7 — Close** — as section 9; the frontend route map lists routes 1–4 and the changes to 5–7 for magnozy-fe.
 
 ## 6. Requirements index
 

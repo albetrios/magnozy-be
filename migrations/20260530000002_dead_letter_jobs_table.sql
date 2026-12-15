@@ -1,7 +1,7 @@
 -- migration-safety: allow create_index_without_concurrently reason="New empty audit.dead_letter_jobs table created in this migration; no live writes to block."
 -- Durable dead-letter ledger (audit #15): persist final job failures to Postgres as the
 -- source of truth operators replay from. The <source>-dlq Redis queue stays a best-effort
--- mirror. Defense-in-depth RLS (deny-all + meepzo_be_app) matches other system tables.
+-- mirror. Defense-in-depth RLS (deny-all + magnozy_be_app) matches other system tables.
 
 CREATE TABLE IF NOT EXISTS audit.dead_letter_jobs (
   id BIGSERIAL NOT NULL,
@@ -27,8 +27,8 @@ CREATE INDEX IF NOT EXISTS idx_dead_letter_jobs_source_queue_failed_at
 CREATE INDEX IF NOT EXISTS idx_dead_letter_jobs_failed_at
   ON audit.dead_letter_jobs (failed_at);
 
-GRANT SELECT, INSERT, UPDATE, DELETE ON audit.dead_letter_jobs TO meepzo_be_app;
-GRANT USAGE, SELECT ON SEQUENCE audit.dead_letter_jobs_id_seq TO meepzo_be_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON audit.dead_letter_jobs TO magnozy_be_app;
+GRANT USAGE, SELECT ON SEQUENCE audit.dead_letter_jobs_id_seq TO magnozy_be_app;
 
 -- Defense in depth: non-tenant system table gets deny-all + role-scoped access (see
 -- migrations/20260520000001_system_tables_rls_deny_all.sql for the same pattern).
@@ -47,6 +47,6 @@ DROP POLICY IF EXISTS dead_letter_jobs_app_access ON audit.dead_letter_jobs;
 CREATE POLICY dead_letter_jobs_app_access ON audit.dead_letter_jobs
   AS PERMISSIVE
   FOR ALL
-  TO meepzo_be_app
+  TO magnozy_be_app
   USING (true)
   WITH CHECK (true);

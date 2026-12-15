@@ -16,7 +16,7 @@ DROP POLICY IF EXISTS stripe_webhook_events_app_access ON billing.stripe_webhook
 CREATE POLICY stripe_webhook_events_app_access ON billing.stripe_webhook_events
   AS PERMISSIVE
   FOR ALL
-  TO meepzo_be_app
+  TO magnozy_be_app
   USING (true)
   WITH CHECK (true);
 
@@ -35,6 +35,6 @@ DROP POLICY IF EXISTS mail_outbox_app_access ON auth.mail_outbox;
 CREATE POLICY mail_outbox_app_access ON auth.mail_outbox
   AS PERMISSIVE
   FOR ALL
-  TO meepzo_be_app
+  TO magnozy_be_app
   USING (true)
   WITH CHECK (true);

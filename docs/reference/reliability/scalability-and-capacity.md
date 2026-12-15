@@ -1,6 +1,6 @@
 # Scalability & capacity
 
-Measured capacity envelope of a single meepzo-be instance, where the throughput
+Measured capacity envelope of a single magnozy-be instance, where the throughput
 ceiling comes from, and how to scale past it. Numbers are from the escalating
 load + stress ladder (`comprehensive-journey` k6 scenario, 180 s/level, against a
 single instance with `POSTGRES_MAX_CONNECTIONS`-backed pool = 50). Re-run the

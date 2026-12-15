@@ -58,7 +58,7 @@ describe('InstagramCanaryService (database, real engine and send core)', () => {
     isOn: env.BACKLOG_ALERTS_ENABLED,
     organization: env.INSTAGRAM_CANARY_ORGANIZATION_PUBLIC_ID,
     isScaled: env.SCALED_SWEEPS_ENABLED,
-    runtime: process.env.MEEPZO_BE_RUNTIME,
+    runtime: process.env.MAGNOZY_BE_RUNTIME,
   };
   let organization: { id: number; public_id: string };
   let account: LaneHarnessAccount;
@@ -161,15 +161,15 @@ describe('InstagramCanaryService (database, real engine and send core)', () => {
   /** Puts the process's runtime back to what the suite started with. */
   function restoreRuntime() {
     if (saved.runtime === undefined) {
-      delete process.env.MEEPZO_BE_RUNTIME;
+      delete process.env.MAGNOZY_BE_RUNTIME;
     } else {
-      process.env.MEEPZO_BE_RUNTIME = saved.runtime;
+      process.env.MAGNOZY_BE_RUNTIME = saved.runtime;
     }
   }
 
   /** One canary pass as the repair worker runs it: in worker runtime, where a context-free read throws. */
   async function runPassInWorkerRuntime(now?: Date) {
-    process.env.MEEPZO_BE_RUNTIME = 'worker';
+    process.env.MAGNOZY_BE_RUNTIME = 'worker';
     try {
       return await canary.runCanaryPass(now === undefined ? {} : { now });
     } finally {
@@ -321,7 +321,7 @@ describe('InstagramCanaryService (database, real engine and send core)', () => {
     expect(await readInstagramOutgoingMessages(organization.id)).toHaveLength(0);
   });
   it("passes under the worker runtime: the organization is resolved inside the pass's own context", async () => {
-    process.env.MEEPZO_BE_RUNTIME = 'worker';
+    process.env.MAGNOZY_BE_RUNTIME = 'worker';
     // The lookup the pass used to make before any context — refused in the worker.
     await expect(
       new OrganizationRepository().findByPublicId(organization.public_id),

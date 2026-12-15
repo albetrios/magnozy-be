@@ -4,7 +4,7 @@ description: Enforces the PostgreSQL senior-level design style guide whenever Dr
 indexNote: Postgres design review — indexes, partitioning, constraint names, formatting
 ---
 
-# SQL design guard (meepzo-be)
+# SQL design guard (magnozy-be)
 
 Enforces production-ready PostgreSQL design conventions on every Drizzle schema change. Run the checklist top-to-bottom whenever a `*.schema.ts` file is created or modified under `src/domains/`.
 

@@ -43,7 +43,7 @@ Mode **initial** (Baseline `none`), Intake mode **brief** from scratch — the s
 
 ## Reconciliation
 
-No `PRD.md` / `schema-routes.md` exists (brief from scratch), so this compares the meepzo-fe request (as carried into
+No `PRD.md` / `schema-routes.md` exists (brief from scratch), so this compares the magnozy-fe request (as carried into
 `BRIEF.md`) with the code and the API contract. Every row is settled by an approved source: the API contract
 (`be-api-contract-guard`, `CLAUDE.md` › API Contract) or a decision row.
 

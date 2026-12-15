@@ -20,7 +20,7 @@ Written at Close (2026-12-09, Asia/Calcutta), before the freeze. Nothing here bl
 2. Rollout window: old pods do not write `published_at` on go-live; P-1 closes that gap. Old pods reject `public_reply_hour_limit = 0` in validation but read it fine.
 3. Rollback: before rolling the code back, set any `public_reply_hour_limit = 0` row back to the default (old code treats `0` as "no replies this hour"). The new columns may stay — old code ignores them.
 
-## Sibling-repository work (meepzo-fe)
+## Sibling-repository work (magnozy-fe)
 
 | Change | What the frontend does |
 | --- | --- |

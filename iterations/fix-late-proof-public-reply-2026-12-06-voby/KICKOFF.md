@@ -21,7 +21,7 @@ DM proved late never makes them.
 ## 3. Locked decisions
 
 - B8 option A ([P-D1](plans/decisions.md)); P-D8 of fix-late-send-proof revised ([P-D2](plans/decisions.md)).
-- Lite, backend only, detached worktree `meepzo-be-wt-b8` at `22b1e2b1`; one local commit, no push, no PR, no branch
+- Lite, backend only, detached worktree `magnozy-be-wt-b8` at `22b1e2b1`; one local commit, no push, no PR, no branch
   ([P-D3](plans/decisions.md)); the brief's gate list ([P-D4](plans/decisions.md)).
 
 ## 4. Features and order

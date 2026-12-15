@@ -126,7 +126,7 @@ the whole file ([P-D8](decisions.md)); hence no green-run stamp. Full table with
 | R1 | the new 3-account integration case | red before the fix, as intended (1 of 3 stored) | the whole file; the factory's other users — low |
 | R2 | the 3-account case; the account service unit file; the 2 changed repository db cases | green (3 of 3 stored; 33 / 33; 2 / 2) | wiring and the processing db unit; the whole file; `test:global` — low (the typecheck; the repository case; the hook) |
 | Commit `1312ea5` | the pre-commit hook (not a pick — a commit needs it) | green, incl. `pnpm test:global` (32 s) | — |
-| Close | `pnpm validate`; the 3-account case as `meepzo_be_app`; `/be-pre-merge-review` | green; review: no critical or major finding | `pnpm ci:local --selected` (the 615 files) — medium, the pre-push hook runs the changed domains' tests and the application-role tests; `pnpm sonar:scan` — low, the pre-push gate |
+| Close | `pnpm validate`; the 3-account case as `magnozy_be_app`; `/be-pre-merge-review` | green; review: no critical or major finding | `pnpm ci:local --selected` (the 615 files) — medium, the pre-push hook runs the changed domains' tests and the application-role tests; `pnpm sonar:scan` — low, the pre-push gate |
 | Step 8 | the replay through a real API process; the whole webhook integration file | 3 of 3 stored, 0 `unknown_account`; 49 / 49 | the wiring / processing db unit, `test:global`, the service unit file after the nit fix — low |
 
 ## 6. Where the selection could be tuned

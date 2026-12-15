@@ -1,4 +1,4 @@
-# GitHub automation (meepzo-be)
+# GitHub automation (magnozy-be)
 
 Long-lived branch: **`main`** (single trunk) — deploys to the development environment on every merge and to production on release.
 

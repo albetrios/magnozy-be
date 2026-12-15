@@ -2,7 +2,7 @@
 
 Written at Close prep, 2026-11-30 (R6). This lists everything the iteration leaves open: the owner tests only the
 owner can run (Meta), review and build findings reported but not fixed, trade-offs built on purpose, deploy steps, and
-the sibling work in meepzo-fe. The rows and their decisions are in [`../AS-BUILT.md`](../AS-BUILT.md) and
+the sibling work in magnozy-fe. The rows and their decisions are in [`../AS-BUILT.md`](../AS-BUILT.md) and
 [`decisions.md`](decisions.md); what each criterion rests on is in [`acceptance.md`](acceptance.md).
 
 Gates on the closing tree's code (the lead's Close): `pnpm ci:local`, `pnpm test:rls-role` and `pnpm sonar:scan`.
@@ -111,7 +111,7 @@ Gates on the closing tree's code (the lead's Close): `pnpm ci:local`, `pnpm test
   COMMIT;
   ```
 
-## 5. Sibling work (meepzo-fe)
+## 5. Sibling work (magnozy-fe)
 
 Backend only ([U-D4](decisions.md)); the frontend takes the contract from [`frontend-route-map.md`](frontend-route-map.md)
 § 1:

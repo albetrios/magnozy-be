@@ -107,4 +107,4 @@ Instagram app, loses the context of what the automation already said, and the bo
 ## Out of scope
 
 Facebook Messenger threads, AI replies or suggestions, automatic assignment rules (round robin, load), insights, content publishing, @mention and comment inboxes (a later iteration), the
-frontend screens (meepzo-fe plans them from the route map), and the connect flow (`feat-meta-connect-flow`).
+frontend screens (magnozy-fe plans them from the route map), and the connect flow (`feat-meta-connect-flow`).

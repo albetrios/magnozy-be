@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Claude Code PreToolUse hook (Edit | Write | MultiEdit) for meepzo-be.
+// Claude Code PreToolUse hook (Edit | Write | MultiEdit) for magnozy-be.
 //
 // BLOCKS edits that introduce a hard-rule violation documented in CLAUDE.md and already enforced
 // by global tests / CI — moving enforcement left from "you find out at pre-commit/CI" to an

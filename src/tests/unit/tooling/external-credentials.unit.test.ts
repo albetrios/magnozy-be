@@ -42,7 +42,7 @@ describe('setup:local — third-party API keys for .env.local', () => {
         'STRIPE_WEBHOOK_SECRET=webhook-secret-from-file',
         'RESEND_API_KEY=re_realResendKey',
         'EMAIL_FROM_ADDRESS="Example Sender <no-reply@mail.example.test>"',
-        'S3_BUCKET=meepzo-dev-uploads',
+        'S3_BUCKET=magnozy-dev-uploads',
         'S3_REGION=ap-south-1',
         'S3_ACCESS_KEY_ID=AKIAREALKEY',
         'S3_SECRET_ACCESS_KEY=real/secret+key=',

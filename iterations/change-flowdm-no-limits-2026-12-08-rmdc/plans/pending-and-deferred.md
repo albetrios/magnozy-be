@@ -6,7 +6,7 @@ Written at Close, 2026-12-09. This is release 1 of 2 (D12). It lists everything 
 - the deploy steps, before and after the release-1 rollout;
 - the owner's steps;
 - review and build findings reported but not fixed;
-- sibling work in meepzo-fe.
+- sibling work in magnozy-fe.
 
 The rows and their decisions are in [`../AS-BUILT.md`](../AS-BUILT.md) and [`decisions.md`](decisions.md). What each acceptance item rests on is in [`acceptance.md`](acceptance.md).
 
@@ -108,7 +108,7 @@ After the rollout:
 | Close, test tooling: on a full selection, one lane whose green stamp no longer holds reruns every lane — the records-only commit `5bafc70` reran about 94 minutes of database tests whose stamp still held | `tooling/vitest/select-tests.ts:120` (`LANES.every(...)` then `pnpm test`) | gate tooling outside this change; recorded in `plans/test-report.md` § 7 and the test-selection log row |
 | Pre-existing: the be-dependency-security skill says CI fails on any audit severity, but PR CI runs the full-tree audit as advisory (`continue-on-error`) | `agent-os/skills/be-dependency-security/SKILL.md:15`, `.github/workflows/pr-ci.yml:680` | a skill-vs-CI wording drift outside this change |
 
-## 5. Sibling work (meepzo-fe)
+## 5. Sibling work (magnozy-fe)
 
 - The frontend drops its limit UI: month usage limit and state, the account picker and the "activate" action (route 11 is gone), seat counters, trial offers, `plan_room` / `is_in_plan`. It builds the plan feature text from `features` (D8). The field and route changes are in [`frontend-route-map.md`](frontend-route-map.md).
-- meepzo-fe may carry the same `dompurify` advisory as D38. Check its production audit.
+- magnozy-fe may carry the same `dompurify` advisory as D38. Check its production audit.

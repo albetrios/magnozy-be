@@ -1,7 +1,7 @@
 # fix-webhook-deadlock-answer-2026-12-04-ybdr — as built
 
 Baseline: none · KICKOFF.md go (lite) 2026-12-04 — the user's overnight brief gave every approval in advance
-([P-D3](plans/decisions.md), [P-D11](plans/decisions.md)) · built in the detached worktree `meepzo-be-wt-reconnect`
+([P-D3](plans/decisions.md), [P-D11](plans/decisions.md)) · built in the detached worktree `magnozy-be-wt-reconnect`
 on `068cf836`; changes staged, not committed ([P-D4](plans/decisions.md)); no database change ([P-D5](plans/decisions.md))
 
 ## Rows
@@ -16,7 +16,7 @@ on `068cf836`; changes staged, not committed ([P-D4](plans/decisions.md)); no da
 ## Verification
 
 All runs in the worktree's own test lane (`pnpm test:lane`: its own test databases and Redis database — never the
-live `meepzo` / `meepzo_ti` databases).
+live `magnozy` / `magnozy_ti` databases).
 
 | # | Test | Command | Result |
 | --- | --- | --- | --- |

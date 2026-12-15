@@ -593,12 +593,12 @@ async function runSessionDatabaseContext<T>({
 /**
  * A scope accepted by {@link withAppDatabaseContext} — a verified principal
  * (organization/user identity) or a pre-auth session artifact. Both run on the
- * shared `meepzo_be_app` pool; the scope alone decides which GUCs are armed.
+ * shared `magnozy_be_app` pool; the scope alone decides which GUCs are armed.
  */
 export type AppDatabaseScope = PrincipalDatabaseScope | SessionDatabaseScope;
 
 /**
- * THE unit-of-work wrapper for the application (`meepzo_be_app`) pool: opens one
+ * THE unit-of-work wrapper for the application (`magnozy_be_app`) pool: opens one
  * transaction, arms exactly the GUCs the scope carries, pins the handle in ALS,
  * and releases everything at COMMIT/ROLLBACK. The name states the connection
  * role; the scope states the identity — principal scopes arm
@@ -723,7 +723,7 @@ interface MaintenanceContextDefinition {
  *
  * @remarks
  * - **Notes:** GUC-backed kinds enable specific RLS bypass policy arms — and only on the
- *   maintenance pool, since every arm also requires `current_user = 'meepzo_be_maintenance'`;
+ *   maintenance pool, since every arm also requires `current_user = 'magnozy_be_maintenance'`;
  *   system-table kinds rely on existing database-role grants and policies. Scopes are static
  *   frozen singletons (there is nothing per-request about maintenance authority), and
  *   which files may use each kind is pinned by

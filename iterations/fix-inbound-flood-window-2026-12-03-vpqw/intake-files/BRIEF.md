@@ -10,8 +10,8 @@ are never `flood`; the 21st and later are.
 
 ## Why
 
-Problem (bug fix process step 1). Fake test TS-35 (fake-Instagram copy, meepzo-be on 3100,
-database `meepzo_ti`, at `b862732a`) failed "The first 20 are not flood": 26 DMs from one person
+Problem (bug fix process step 1). Fake test TS-35 (fake-Instagram copy, magnozy-be on 3100,
+database `magnozy_ti`, at `b862732a`) failed "The first 20 are not flood": 26 DMs from one person
 in 1.3 s; events 1–3 processed, events 4–26 all skipped `flood`.
 
 Cause (step 2, re-read at `32ccc28d`):

@@ -374,10 +374,10 @@ function rewriteProseIdentity(options: {
       // and future.
       [options.previousSqlStem.toUpperCase(), options.nextSqlStem.toUpperCase()],
       // PascalCase, for identifiers embedded in TypeScript symbol names such as
-      // `grantMeepzoBeAppRoleForTests`. A rename that misses this leaves helper
+      // `grantMagnozyBeAppRoleForTests`. A rename that misses this leaves helper
       // functions named after the base project in the fork's own test suite.
       [pascalCase(options.previousSqlStem), pascalCase(options.nextSqlStem)],
-      // lowerCamel, for local identifiers such as `meepzoBeAppRole` in shipped
+      // lowerCamel, for local identifiers such as `magnozyBeAppRole` in shipped
       // source. PascalCase does not cover it — the leading character differs.
       [lowerCamelCase(options.previousSqlStem), lowerCamelCase(options.nextSqlStem)],
       // Fully concatenated, for identifiers that keep no separator at all

@@ -7,7 +7,7 @@
 # value that looks like a secret carries an inline `gitleaks:allow`; findings in old commits,
 # which no edit can mark, are listed by fingerprint in .gitleaksignore.
 
-title = "meepzo-be gitleaks config"
+title = "magnozy-be gitleaks config"
 
 [extend]
 useDefault = true

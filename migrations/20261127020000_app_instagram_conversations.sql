@@ -68,11 +68,11 @@ CREATE INDEX IF NOT EXISTS idx_instagram_conversations_idle_release ON app.insta
 -- The account key's index.
 CREATE INDEX IF NOT EXISTS idx_instagram_conversations_channel_account ON app.instagram_conversations USING btree (organization_id, channel_account_id);
 --> statement-breakpoint
-ALTER TABLE app.instagram_conversations OWNER TO meepzo_be_owner;
+ALTER TABLE app.instagram_conversations OWNER TO magnozy_be_owner;
 --> statement-breakpoint
-GRANT SELECT, INSERT, UPDATE, DELETE ON app.instagram_conversations TO meepzo_be_app, meepzo_be_maintenance;
+GRANT SELECT, INSERT, UPDATE, DELETE ON app.instagram_conversations TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
-GRANT USAGE, SELECT ON SEQUENCE app.instagram_conversations_id_seq TO meepzo_be_app, meepzo_be_maintenance;
+GRANT USAGE, SELECT ON SEQUENCE app.instagram_conversations_id_seq TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
 ALTER TABLE app.instagram_conversations ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint
@@ -91,7 +91,7 @@ CREATE POLICY instagram_conversations_tenant_isolation ON app.instagram_conversa
     )
     OR (
       (SELECT current_setting('app.global_retention_cleanup', true)) = 'true'
-      AND (SELECT current_user) = 'meepzo_be_maintenance'
+      AND (SELECT current_user) = 'magnozy_be_maintenance'
     )
   )
   WITH CHECK (

@@ -66,7 +66,7 @@ describe('tooling/setup/agent/verify-sign-in.mjs', () => {
 
     expect(result.status).toBe(0);
     expect(result.output).toContain('signed in as demo@example.com');
-    // Public auth forms carry the CAPTCHA bypass header, as meepzo-fe sends it in development.
+    // Public auth forms carry the CAPTCHA bypass header, as magnozy-fe sends it in development.
     expect(api.bypassHeaders).toEqual(['true', 'true', 'true']);
   });
 

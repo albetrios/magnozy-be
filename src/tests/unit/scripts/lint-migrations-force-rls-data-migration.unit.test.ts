@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { lintMigrationFileContent } from '@/scripts/validators/migration/lint-migrations.js';
 
 /**
- * The migrator is RLS-subject: `meepzo_be_migrator` is a member of `meepzo_be_owner`, and FORCE ROW
+ * The migrator is RLS-subject: `magnozy_be_migrator` is a member of `magnozy_be_owner`, and FORCE ROW
  * LEVEL SECURITY binds table owners. A data migration that WRITES a FORCE RLS table is rejected;
  * one that READS from one is handed zero rows and succeeds having done nothing. Hosted
- * migrations run as a `meepzo_be_migrator` login that also holds BYPASSRLS, so both pass there
+ * migrations run as a `magnozy_be_migrator` login that also holds BYPASSRLS, so both pass there
  * and fail only where the migrator is RLS-subject.
  *
  * The cases below are both failure modes in miniature: a write rejected outright, and a write
@@ -89,7 +89,7 @@ CREATE POLICY permissions_deny_all ON tenancy.permissions AS PERMISSIVE FOR ALL 
   });
 
   it('ignores DDL that says UPDATE but moves no rows — a FOR UPDATE policy, an ON UPDATE FK', () => {
-    const policy = `CREATE POLICY organizations_update ON tenancy.organizations FOR UPDATE TO meepzo_be_app USING (true);`;
+    const policy = `CREATE POLICY organizations_update ON tenancy.organizations FOR UPDATE TO magnozy_be_app USING (true);`;
     const foreignKey = `CREATE TABLE IF NOT EXISTS notify.example (
   id bigint PRIMARY KEY,
   organization_id bigint REFERENCES tenancy.organizations (id) ON UPDATE CASCADE ON DELETE SET NULL

@@ -5,7 +5,7 @@ import { notifications } from '@/domains/notify/sub-domains/notification/notific
 import { cleanupDatabase } from '@/tests/helpers/test-database.js';
 import { createTestUser } from '@/tests/factories/user.factory.js';
 import { createTestOrganization } from '@/tests/factories/organization.factory.js';
-import { grantMeepzoBeAppRoleForTests } from '@/tests/helpers/rls-matrix.helper.js';
+import { grantMagnozyBeAppRoleForTests } from '@/tests/helpers/rls-matrix.helper.js';
 import { generatePublicId } from '@/shared/utils/identity/public-id.util.js';
 import {
   PRINCIPAL_SCOPE,
@@ -23,13 +23,13 @@ import { setLocalApplicationRole } from '@/infrastructure/database/contexts/data
  * `withAppDatabaseContext(PRINCIPAL_SCOPE.VERIFIED({ organizationPublicId: organizationB })` cannot read or mutate organizationA's rows), because the wrapper sets
  * the `app.current_organization_public_id` GUC and RLS engages.
  *
- * The production worker connects as the non-bypass `meepzo_be_app` role; the test connection is
- * the RLS-exempt Compose superuser, so each callback issues `SET LOCAL ROLE meepzo_be_app` to
+ * The production worker connects as the non-bypass `magnozy_be_app` role; the test connection is
+ * the RLS-exempt Compose superuser, so each callback issues `SET LOCAL ROLE magnozy_be_app` to
  * reproduce production faithfully (the wrapper has already set the organization GUC for the transaction).
  */
 describe('Security: worker context RLS backstop (wrong-organization context cannot reach another tenant)', () => {
   beforeAll(async () => {
-    await grantMeepzoBeAppRoleForTests();
+    await grantMagnozyBeAppRoleForTests();
   });
 
   beforeEach(async () => {

@@ -27,8 +27,8 @@
 --
 -- Why SECURITY DEFINER (P410, the open point R16's P303 left): making and dropping a part needs the
 -- parent's owner, and the maintenance login is no owner member (role taxonomy). So the function runs
--- as its owner — the per-environment migration role, never `meepzo_be_owner` (role-taxonomy) — and is
--- executable by `meepzo_be_maintenance` ONLY: unlike the resolvers, `meepzo_be_app` must never drop a
+-- as its owner — the per-environment migration role, never `magnozy_be_owner` (role-taxonomy) — and is
+-- executable by `magnozy_be_maintenance` ONLY: unlike the resolvers, `magnozy_be_app` must never drop a
 -- part, so role-taxonomy.db.unit.test.ts lists it as the one maintenance-only definer. Its body is the
 -- boundary: only the seven tables, fixed floors on both day counts, and it returns counts and part
 -- names — never a row. The part reads go to the parts directly (a part carries no policy; the
@@ -338,12 +338,12 @@ $$;
 --> statement-breakpoint
 REVOKE EXECUTE ON FUNCTION app.fn_manage_time_partitions (REGCLASS, INTEGER, INTEGER, BOOLEAN) FROM PUBLIC;
 --> statement-breakpoint
-REVOKE EXECUTE ON FUNCTION app.fn_manage_time_partitions (REGCLASS, INTEGER, INTEGER, BOOLEAN) FROM meepzo_be_app;
+REVOKE EXECUTE ON FUNCTION app.fn_manage_time_partitions (REGCLASS, INTEGER, INTEGER, BOOLEAN) FROM magnozy_be_app;
 --> statement-breakpoint
-GRANT EXECUTE ON FUNCTION app.fn_manage_time_partitions (REGCLASS, INTEGER, INTEGER, BOOLEAN) TO meepzo_be_maintenance;
+GRANT EXECUTE ON FUNCTION app.fn_manage_time_partitions (REGCLASS, INTEGER, INTEGER, BOOLEAN) TO magnozy_be_maintenance;
 --> statement-breakpoint
 -- The three part makers are plain invoker functions: making a part needs the parent's owner anyway.
 -- EXECUTE for the owner group makes "owner members only" (R16, R19, R14) hold whoever owns the
 -- function (the local superuser or the hosted migrator), so the operator's test fixtures make their
 -- parts through the same functions (P410).
-GRANT EXECUTE ON FUNCTION app.fn_create_daily_partitions (REGCLASS, DATE, DATE), app.fn_create_weekly_partitions (REGCLASS, DATE, DATE), app.fn_create_monthly_partitions (REGCLASS, DATE, DATE) TO meepzo_be_owner;
+GRANT EXECUTE ON FUNCTION app.fn_create_daily_partitions (REGCLASS, DATE, DATE), app.fn_create_weekly_partitions (REGCLASS, DATE, DATE), app.fn_create_monthly_partitions (REGCLASS, DATE, DATE) TO magnozy_be_owner;

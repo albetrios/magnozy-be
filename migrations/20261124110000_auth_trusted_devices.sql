@@ -14,7 +14,7 @@
 --
 -- Row-level security: ENABLE + FORCE, one user policy on app.current_user_public_id (USING and
 -- WITH CHECK) — the auth.sessions shape — plus, in USING only, the session clean-up's maintenance
--- arm (app.session_retention_cleanup, bound to meepzo_be_maintenance) for the hourly DELETE of rows
+-- arm (app.session_retention_cleanup, bound to magnozy_be_maintenance) for the hourly DELETE of rows
 -- expired or revoked over 30 days ago (WC-64, ROUTE R50). The clean-up only deletes, so no bypass
 -- arm sits in WITH CHECK (no maintenance process can write a row for any person).
 
@@ -38,10 +38,10 @@ CREATE INDEX IF NOT EXISTS idx_trusted_devices_user_id_created_at_live ON auth.t
 CREATE INDEX IF NOT EXISTS idx_trusted_devices_user_id ON auth.trusted_devices USING btree (user_id);
 CREATE INDEX IF NOT EXISTS idx_trusted_devices_expires_at ON auth.trusted_devices USING btree (expires_at);
 
-ALTER TABLE auth.trusted_devices OWNER TO meepzo_be_owner;
+ALTER TABLE auth.trusted_devices OWNER TO magnozy_be_owner;
 
-GRANT SELECT, INSERT, UPDATE, DELETE ON auth.trusted_devices TO meepzo_be_app, meepzo_be_maintenance;
-GRANT USAGE, SELECT ON SEQUENCE auth.trusted_devices_id_seq TO meepzo_be_app, meepzo_be_maintenance;
+GRANT SELECT, INSERT, UPDATE, DELETE ON auth.trusted_devices TO magnozy_be_app, magnozy_be_maintenance;
+GRANT USAGE, SELECT ON SEQUENCE auth.trusted_devices_id_seq TO magnozy_be_app, magnozy_be_maintenance;
 
 ALTER TABLE auth.trusted_devices ENABLE ROW LEVEL SECURITY;
 ALTER TABLE auth.trusted_devices FORCE ROW LEVEL SECURITY;
@@ -59,7 +59,7 @@ CREATE POLICY trusted_devices_user_access ON auth.trusted_devices
     )
     OR (
       (SELECT current_setting('app.session_retention_cleanup', true)) = 'true'
-      AND (SELECT current_user) = 'meepzo_be_maintenance'
+      AND (SELECT current_user) = 'magnozy_be_maintenance'
     )
   )
   WITH CHECK (

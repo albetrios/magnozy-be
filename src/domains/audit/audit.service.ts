@@ -117,7 +117,7 @@ export class AuditService {
     // organization rows need `app.current_organization_public_id`, tenantless rows need `app.system_audit_insert`).
     // Post-sec-M4 the per-request organization RLS transaction is a no-op and controllers emit audit AFTER
     // the service's withAppDatabaseContext block has closed — so without establishing the
-    // matching context here the bare-pool INSERT is rejected under the production meepzo_be_app role
+    // matching context here the bare-pool INSERT is rejected under the production magnozy_be_app role
     // and the row is silently dropped by `recordAuditEvent`. Open the right context per row.
     if (input.organization_public_id) {
       await withAppDatabaseContext({

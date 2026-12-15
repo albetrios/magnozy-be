@@ -61,4 +61,4 @@ AS $$
     );
 $$;--> statement-breakpoint
 
-GRANT EXECUTE ON FUNCTION tenancy.resolve_api_key_for_authentication (TEXT) TO meepzo_be_app;
+GRANT EXECUTE ON FUNCTION tenancy.resolve_api_key_for_authentication (TEXT) TO magnozy_be_app;

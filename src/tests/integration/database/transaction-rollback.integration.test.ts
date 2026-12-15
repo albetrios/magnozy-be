@@ -19,7 +19,7 @@ function buildUserInsert(email: string) {
 }
 
 // Skipped under `pnpm test:rls-role`: this suite uses `auth.users` as a scratch table to test `withTransaction` semantics, which do not depend on RLS, so running it as the RLS-subject
-// `meepzo_be_app` would assert nothing about whether the application obeys RLS.
+// `magnozy_be_app` would assert nothing about whether the application obeys RLS.
 const runAsApplicationBehaviour = !process.env.TEST_DATABASE_ROLE;
 
 describe.runIf(runAsApplicationBehaviour)('Integration: transaction rollback on error', () => {

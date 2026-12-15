@@ -60,6 +60,6 @@ CREATE POLICY "notifications_owner_delete" ON "notify"."notifications"
    FROM auth.users
   WHERE (((users.public_id)::text = ( SELECT current_setting('app.current_user_public_id'::text, true) AS current_setting)) AND (users.deleted_at IS NULL)))));
 --> statement-breakpoint
-REVOKE UPDATE ON "notify"."notifications" FROM meepzo_be_app;
+REVOKE UPDATE ON "notify"."notifications" FROM magnozy_be_app;
 --> statement-breakpoint
-GRANT UPDATE ("is_read", "read_at") ON "notify"."notifications" TO meepzo_be_app;
+GRANT UPDATE ("is_read", "read_at") ON "notify"."notifications" TO magnozy_be_app;

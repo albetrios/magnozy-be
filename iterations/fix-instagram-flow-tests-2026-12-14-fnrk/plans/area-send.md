@@ -2,10 +2,10 @@
 
 Branch `fix/instagram-flow-tests-send` (from `fix/instagram-flow-tests`). Tests: S-SEND-15, S-SEND-03,
 S-SEND-07, S-SEND-08, S-SEND-09, S-SEND-19, S-SEND-31, S-SEND-21, and later S-SEND-36, S-SEND-38,
-S-SEND-17, S-SEND-45 (S-SEND-20 dropped: it passed after the test's own timing fix, no meepzo-be change).
+S-SEND-17, S-SEND-45 (S-SEND-20 dropped: it passed after the test's own timing fix, no magnozy-be change).
 
-The rule from the brief: where the test list (`test-instagram/SINGLE-TEST-CASES.md`) and meepzo-be differ,
-meepzo-be changes. Each such change is a design decision (marked **Decision**).
+The rule from the brief: where the test list (`test-instagram/SINGLE-TEST-CASES.md`) and magnozy-be differ,
+magnozy-be changes. Each such change is a design decision (marked **Decision**).
 
 ---
 
@@ -16,7 +16,7 @@ meepzo-be changes. Each such change is a design decision (marked **Decision**).
 - S-SEND-15 "Three private replies go within a minute or so" failed. Rerun alone, 14 Dec
   16:00:09–16:01:40Z, lane 1 `fake.test.shop`: the test PATCHes the account settings
   (`opening_hour_limit`), then 3 people comment. Private replies 1714–1716 were made 16:00:10Z
-  (`not_before` 16:00:10) and none was sent in 90 s. From 16:01:17Z meepzo-be logged
+  (`not_before` 16:00:10) and none was sent in 90 s. From 16:01:17Z magnozy-be logged
   `app.instagram_watch.late_lanes` (`late_lane_count` 3). The test's clean-up then cancelled them
   `automation_deleted`.
 - Same in S-SEND-31: comments 14:49:54Z, first private reply only 14:51:00Z (the repair at second 0).
@@ -114,7 +114,7 @@ late-fast repair (or the resume's re-ticket from bug 1) brings them to the fast 
 
 ### 1. Problem with proof
 
-- List S-SEND-07 step 4: after `DELETE /contacts/:id`, H1's row is `skipped` · `contact_deleted`. meepzo-be's
+- List S-SEND-07 step 4: after `DELETE /contacts/:id`, H1's row is `skipped` · `contact_deleted`. magnozy-be's
   erase step (`app.container.ts`, `contactErasureSteps`) called `cancelWaitingMessages` → `cancelled` ·
   `contact_deleted`.
 
@@ -271,7 +271,7 @@ orchestrator / user to decide).
 - List S-SEND-17: set `opening_day_limit` = 2 in the test database ("the route refuses a value under the
   hour limit"), then step 3: "`PATCH …/settings` (any field)" answers `effective_limits.opening_day_limit`
   `null`.
-- meepzo-be refused every PATCH with 400 while 2 was stored: `assertMergedSettingsValid`
+- magnozy-be refused every PATCH with 400 while 2 was stored: `assertMergedSettingsValid`
   (`instagram-account-settings.validator.ts`) checked the merged day limit against the hour limit on every
   save, "whether or not the day limit is read". The harness sends `opening_hour_limit` 600 again.
 
@@ -308,7 +308,7 @@ turned on, the old full check comes back.
 
 ### 1. Problem with proof
 
-- meepzo-be made a comment's public reply (B12) only after her first DM was `sent`
+- magnozy-be made a comment's public reply (B12) only after her first DM was `sent`
   (`AutomationRunService.applyBlockingResult` → `makePublicReplyAndHide`). With no open window that first DM is a
   **slow private reply**, so every hold of the slow lane also held the public reply:
   - S-SEND-19 step 4 (like off, 10 comments, 16:09–16:13Z): each B12 went 0.8–2.6 s after her own B11; the B11s
@@ -369,7 +369,7 @@ user to know: if a held DM later fails or expires, her public reply already went
 
 ### S-SEND-38 step 3 — broadcast send
 
-- The broadcast step failed on the harness's own body (`messages/0/wait_minutes` missing) — not meepzo-be.
+- The broadcast step failed on the harness's own body (`messages/0/wait_minutes` missing) — not magnozy-be.
 
 ### S-SEND-31 — "5 sends within 5 boxes = 31 s" (got 31.66 s)
 
@@ -378,17 +378,17 @@ user to know: if a held DM later fails or expires, her public reply already went
 - The list only says "about one per 12 s" / "back to 6 s". A random time in each box plus a little lateness can
   always make 5 sends span a bit more than 5 boxes; even a fixed grid gives ~31.35 s here. Letting a late send
   count in its planned box could put two sends in one box (S-SEND-16 "never two in one box").
-- So this is the test's own timing bound (it needs a small margin), not a meepzo-be bug. No change.
+- So this is the test's own timing bound (it needs a small margin), not a magnozy-be bug. No change.
 
 ### S-SEND-21 — go-live refused `reply_lines_too_few`
 
 - The run that failed (18:48 IST) used 1 public reply line; the harness fix to 3 lines (19:54 IST) came after.
-- meepzo-be needs 3 lines for "Reply like a person" (`AUTOMATION_PUBLIC_REPLY_LINES_WITH_REPLY_LIKE_PERSON_MIN_COUNT`);
+- magnozy-be needs 3 lines for "Reply like a person" (`AUTOMATION_PUBLIC_REPLY_LINES_WITH_REPLY_LIKE_PERSON_MIN_COUNT`);
   S-STEP-14 in the list uses 3 lines. Nothing in the list expects a 1-line setup to go live.
 - Test-setup issue, already fixed in the harness. No change.
 - 15 Dec: with 3 lines it went live, but 510 comments made only ~413 replies (the "Reply like a person" draw, about
-  80 % with an hour limit), so `waiting_count` never passed 500. One rule (SE-10, the user's decision): meepzo-be keeps
-  the draw (S-STEP-14 needs it); the list (both copies) and the case use 700 comments (~560 replies). No meepzo-be change.
+  80 % with an hour limit), so `waiting_count` never passed 500. One rule (SE-10, the user's decision): magnozy-be keeps
+  the draw (S-STEP-14 needs it); the list (both copies) and the case use 700 comments (~560 replies). No magnozy-be change.
 
 ### S-SEND-20
 

@@ -21,7 +21,7 @@ Baseline: none · KICKOFF.md go 2026-12-07 (lite, [M-D11](plans/decisions.md))
 | 4 | `pnpm test:global` | — | skipped by the user |
 
 Note: a first run that passed both files in one `vitest run` (two projects together) failed before any test with
-`database "meepzo_be_test_worker_1" does not exist` — a harness setup issue from mixing projects, not a test result;
+`database "magnozy_be_test_worker_1" does not exist` — a harness setup issue from mixing projects, not a test result;
 each project run on its own worked.
 
 ### R2 verification (picked by the user, M-D5: #1–#8)

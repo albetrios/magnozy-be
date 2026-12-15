@@ -1,7 +1,7 @@
 # fix-too-fast-group-ladder-2026-12-04-wsqa — as built
 
 Baseline: none · KICKOFF.md go (lite) 2026-12-04 — the user's overnight brief gave every approval in advance
-([P-D2](plans/decisions.md), [P-D6](plans/decisions.md)) · built in the detached worktree `meepzo-be-wt-reconnect`
+([P-D2](plans/decisions.md), [P-D6](plans/decisions.md)) · built in the detached worktree `magnozy-be-wt-reconnect`
 from `b4729fc3`
 
 ## Rows
@@ -15,7 +15,7 @@ from `b4729fc3`
 ## Verification
 
 All runs in the worktree's own test lane (`pnpm test:lane`: its own test databases and Redis database — never the
-live `meepzo` / `meepzo_ti` databases). The proof rows were read only (`meepzo_ti` stops 26–29, 4 Dec 01:19–01:45Z).
+live `magnozy` / `magnozy_ti` databases). The proof rows were read only (`magnozy_ti` stops 26–29, 4 Dec 01:19–01:45Z).
 
 | # | Test | Command | Result |
 | --- | --- | --- | --- |

@@ -1,6 +1,6 @@
 # Data lifecycle, deletion, and archival
 
-How meepzo-be treats **removal** of persisted rows: tombstones (`deleted_at`), **revocation** flags, **immutable ledgers**, **ephemeral** credentials, and **retention** workers. Complements [domains-and-public-api-design.md](../architecture/domains-and-public-api-design.md) (API shape) and [api-versioning.md](../api/api-versioning.md) (HTTP versioning).
+How magnozy-be treats **removal** of persisted rows: tombstones (`deleted_at`), **revocation** flags, **immutable ledgers**, **ephemeral** credentials, and **retention** workers. Complements [domains-and-public-api-design.md](../architecture/domains-and-public-api-design.md) (API shape) and [api-versioning.md](../api/api-versioning.md) (HTTP versioning).
 
 ---
 
@@ -155,7 +155,7 @@ Batch deletes use `deleteInBatchesByCondition` with per-row FK fallback (`blocke
 | `logs`                               | audit   | Append-only             | Retention worker                          |                                                                                 |
 | `plans`                              | billing | Reference / catalog     | `is_active`                               | Not user-deleted per row                                                        |
 | `subscriptions`                      | billing | Immutable ledger        | `status`, `canceled_at`, provider ids     |                                                                                 |
-| `stripe_webhook_events`              | billing | System ledger           | `processing_status`                       | No tenant RLS; deny-all + `meepzo_be_app` policy                                  |
+| `stripe_webhook_events`              | billing | System ledger           | `processing_status`                       | No tenant RLS; deny-all + `magnozy_be_app` policy                                  |
 | `uploads`                            | upload  | Tombstone               | `deleted_at`                              | Per-upload DELETE + user offboarding S3 sweep; retention purge deletes S3+row   |
 | `channel_connections`                | app     | Revocation              | `status = 'revoked'`, `disconnected_at`   | one provider login per organization and business (MC1); no soft delete — "Disconnect business", its last account leaving or Meta's callbacks revoke it; a reconnect of the same business reuses the row; cascades with the organization |
 | `channel_connection_checks`          | app     | Time-bound (90 days)    | `requested_at` older than 90 days, decided | One token check a Meta callback asked for (fix-dm-engine-hardening R20, CC1, D21): the connection, the reason (`deauthorize` · `data_deletion` · `scheduled`), the result (`pending` · `valid` · `invalid` · `failed`) and two times — no personal data; one pending check per connection; a decided check (`valid` · `invalid` · `failed`) deleted 90 days after it was asked for by the hourly time-budgeted clean-up through `idx_channel_connection_checks_requested_at`, whatever the flags (D23, WC-23, built at ROUTE R16; a `pending` check is never removed); cascades with the connection and the organization; the retention sweep arm in `USING` only |

@@ -85,7 +85,7 @@ describe('tenancy membership-invitation event handlers', () => {
       });
 
       const emailArg = recordOutboxEmailMock.mock.calls[0]?.[0] as { html?: string } | undefined;
-      // feat-launch-ui-api-gaps B2 (A-2): the CTA points at the meepzo-fe invite page
+      // feat-launch-ui-api-gaps B2 (A-2): the CTA points at the magnozy-fe invite page
       // (<FRONTEND_URL>/invite/:id?token=), which previews the invitation and forwards the token to
       // POST /membership-invitations/:id/accept — NOT the API path (a browser GET 404s there).
       const frontendUrl = env.FRONTEND_URL ?? DEFAULT_FRONTEND_URL;

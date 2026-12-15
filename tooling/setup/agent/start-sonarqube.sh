@@ -16,7 +16,7 @@
 # SONARQUBE_START_WAIT_SECONDS (default 900); either way the pre-push gate still starts SonarQube
 # itself when it needs it.
 #
-# Identical in meepzo-fe (the mirrored-files policy test).
+# Identical in magnozy-fe (the mirrored-files policy test).
 set -uo pipefail
 
 repository_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"

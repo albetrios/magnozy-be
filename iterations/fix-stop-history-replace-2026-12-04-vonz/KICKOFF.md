@@ -22,7 +22,7 @@ When a send lane takes a new stop of the same group (the ladder's next step), it
 - Fix option A: end the same lanes' open rows of the same group in `startLaneStop`, `ended_by = 'test'`
   ([P-D1](plans/decisions.md)).
 - The `long_stop` email reads a joined stop's end ([P-D5](plans/decisions.md)).
-- Lite, backend only, detached worktree `meepzo-be-wt-reconnect` at `a5b90b33` ([P-D2](plans/decisions.md)).
+- Lite, backend only, detached worktree `magnozy-be-wt-reconnect` at `a5b90b33` ([P-D2](plans/decisions.md)).
 - Staged, not committed; no push, no PR ([P-D3](plans/decisions.md)).
 
 ## 4. Features and order

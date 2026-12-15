@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Claude Code SessionStart hook for meepzo-be.
+// Claude Code SessionStart hook for magnozy-be.
 //
 // Two jobs:
 //   1. (web) Make the env usable: verify Node, switch to a new-enough Node when needed (pinned for
@@ -468,7 +468,7 @@ async function sessionContext() {
   const provisioned = node.adequate && dependencies === "installed" ? "yes" : "no";
   const nodeNote = node.adequate ? "" : `  (switch to Node >=${requiredMajor} from .nvmrc, then pnpm install)`;
   return [
-    `meepzo-be session ready (hooks from ${repositoryRoot}) — environment provisioned: ${provisioned}.`,
+    `magnozy-be session ready (hooks from ${repositoryRoot}) — environment provisioned: ${provisioned}.`,
     `- Node ${node.version} (need >=${requiredMajor}) · deps ${dependencies} · gh ${githubCliStatus()} · codegraph ${codegraph} · mcp ${mcp} · gitleaks ${gitleaks} · tools ${tools} · agent-os ${agentOs} · docker ${docker}${nodeNote}${health}`,
     `- Stack: ${stack.line}`,
     "- Web sessions go fully live on their own: bootstrap.sh (setup → Postgres + Redis → migrate → demo seed → API :3000 + worker :9090, kept running → the demo user signs in). Before any database/API work, run pnpm dev:stack:wait: it returns once live, or prints the failing step.",

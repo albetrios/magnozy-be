@@ -6,7 +6,7 @@ triggerNote: Lint/format/pre-commit/pre-push + branch-name policy
 indexNote: 3-layer quality/security pipeline (editor Biome, husky pre-commit, CI scanning)
 ---
 
-# Code quality guard (meepzo-be)
+# Code quality guard (magnozy-be)
 
 Maintains the layered code quality and security checking pipeline. Run this skill after any change to linting rules, pre-commit hooks, CI security steps, or related config files.
 
@@ -105,7 +105,7 @@ Pre-commit mirrors a **subset** of the static checks in [`.github/workflows/pr-c
 | 9–10 | `pnpm agent-os:generate:check`, `pnpm agent-os:check` | Generated platform files drift, a stale skills lock and the other agent-os integrity evals — when `agent-os/` or `tooling/agent-os/` is pushed |
 | 11 | `pnpm security:semgrep:push --base <push base>` | Semgrep on every pushed TypeScript and JavaScript file under `src/` and `tooling/`, tests included: the registry `p/default` plus `tooling/semgrep/rules.yml` (a finding blocks; no semgrep → a warning) |
 | 12 | `pnpm test:pre-push --base <push base>` | The unit tests `pnpm test:select` picks — when unit-relevant files are pushed |
-| 13 | `pnpm test:rls-role:changed --base <push base>` | A statement that needs RLS bypassed (no database context) — the e2e and integration tests of pushed code under `src/domains/`, as the application role `meepzo_be_app`: `pnpm test:select`'s changed-only picks, or a tenancy, user, auth or audit change's own domain tests |
+| 13 | `pnpm test:rls-role:changed --base <push base>` | A statement that needs RLS bypassed (no database context) — the e2e and integration tests of pushed code under `src/domains/`, as the application role `magnozy_be_app`: `pnpm test:select`'s changed-only picks, or a tenancy, user, auth or audit change's own domain tests |
 | 14 | `pnpm sonar:scan` | SonarQube quality gate — when deployed-surface `src/**/*.ts` is pushed; any unresolved issue blocks. **Mandatory — no bypass.** |
 
 One list, `tooling/validate/pre-push-steps.ts`: `.husky/pre-push` is `pnpm guard:pre-push`
@@ -113,7 +113,7 @@ One list, `tooling/validate/pre-push-steps.ts`: `.husky/pre-push` is `pnpm guard
 each runs. Every step measures the push from one base (`resolveBase`: the upstream, else
 `origin/<trunk>`).
 
-> The SonarQube quality gate runs at **pre-push** (`pnpm guard:pre-push`, the last step), as in meepzo-fe. It is mandatory and has no bypass.
+> The SonarQube quality gate runs at **pre-push** (`pnpm guard:pre-push`, the last step), as in magnozy-fe. It is mandatory and has no bypass.
 
 ### Commit message hook (`.husky/commit-msg`)
 

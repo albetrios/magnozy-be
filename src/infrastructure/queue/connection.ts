@@ -71,7 +71,7 @@ export function getBullMQConnectionOptions(): {
 }
 
 /**
- * BullMQ key prefix — `<REDIS_KEY_PREFIX>bull` (e.g. `meepzo:production:bull`), so a queue's keys
+ * BullMQ key prefix — `<REDIS_KEY_PREFIX>bull` (e.g. `magnozy:production:bull`), so a queue's keys
  * are `<REDIS_KEY_PREFIX>bull:<queue>:…`, namespaced per environment like the cache keys.
  *
  * @remarks

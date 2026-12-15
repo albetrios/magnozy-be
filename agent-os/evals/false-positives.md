@@ -19,3 +19,4 @@ after a deploy (`pnpm ops:probe-live-api`) — `src/scripts/tooling/early-checks
 
 | Date | Check | Finding | Why it is wrong |
 | ---- | ----- | ------- | --------------- |
+| 2026-12-15 | RLS policy lint | `app.instagram_messages: declared or changed, but no migration creates it` | The rebrand edited the migration that creates it, and a later migration renames it to `app.instagram_outgoing_messages`; the lint looked for the old name. It now follows renames to the final name and skips dropped tables. |

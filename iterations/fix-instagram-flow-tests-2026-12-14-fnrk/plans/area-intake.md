@@ -1,7 +1,7 @@
 # Area intake — fixes for the Instagram flow tests (2026-12-14)
 
 Branch `fix/instagram-flow-tests-intake`. Rule from the brief: where the test list
-(`test-instagram/SINGLE-TEST-CASES.md`) and meepzo-be disagree, meepzo-be changes. Each change below
+(`test-instagram/SINGLE-TEST-CASES.md`) and magnozy-be disagree, magnozy-be changes. Each change below
 is a design decision.
 
 ---
@@ -74,7 +74,7 @@ in-app off. Design decision: this reopens NT1 / L-D24 for the one kind `automati
 
 - List: story S1 has a row in `app.instagram_media` (published inside the dates) → a reply to S1 starts a
   `story_reply` run; S2 has no row → no run.
-- Run of 14 Dec: NOT POSSIBLE — nothing in meepzo-be ever writes a story row. The writers of
+- Run of 14 Dec: NOT POSSIBLE — nothing in magnozy-be ever writes a story row. The writers of
   `app.instagram_media` were the commented post (intake), "next post" linking and the insight snapshot.
   Route 14 (`GET …/stories`, `InstagramMediaService.listStories`) read Meta and stored nothing (AC-4.3).
 - Cause: `instagram-webhook-intake.processor.ts` › `readStoredMediaPublishedAt` reads only stored rows
@@ -116,7 +116,7 @@ database context held across it), in one unit of work, fail-open (logged
   story row's publish time reads back); `instagram-media.service.unit` (a failed store still
   answers the page, logged `stories_store_failed`). Red: with the store call removed that unit test
   fails (1 failed | 33 passed); green: 34 passed.
-- Harness note (not meepzo-be): S-TRIG-42's case must call `GET …/stories` (owner token) after the fake
+- Harness note (not magnozy-be): S-TRIG-42's case must call `GET …/stories` (owner token) after the fake
   publishes S1 and before S2 exists — use a `limit` no earlier call used (the 60 s picker cache keys on it),
   or wait 60 s.
 
@@ -128,7 +128,7 @@ database context held across it), in one unit of work, fail-open (logged
 
 - List: worker started with `SENDING_ENABLED=false`; step 3 expects the `contact-profile-<con_…>` task at
   priority 10, moved back to delayed about every 60 s, log `app.instagram_send.ticket_refused`, no profile GET.
-- meepzo-be: `worker-registration.registry.ts` gave `instagram-tasks` `isEnabled: () => env.SENDING_ENABLED`,
+- magnozy-be: `worker-registration.registry.ts` gave `instagram-tasks` `isEnabled: () => env.SENDING_ENABLED`,
   so with sending off the task worker is not registered — the task just sits; no refusal, no log line.
 
 ### 2 Options
@@ -137,7 +137,7 @@ database context held across it), in one unit of work, fail-open (logged
 | --- | --- | --- |
 | A. Register `instagram-tasks` with sending off too; its sending gate refuses each Meta-calling ticket | One line; the existing gate (`mayTakeTickets` → `checkSending` → `sending_disabled`) does the rest; still no Meta call | The worker moves waiting tasks every 60 s while sending is off (small Redis churn) |
 | B. Also register the send workers | Same visible gate everywhere | Not needed by the list; more churn |
-| C. Change only the list | No code change | Brief says: change meepzo-be |
+| C. Change only the list | No code change | Brief says: change magnozy-be |
 
 ### 3 Pick + why
 
@@ -164,14 +164,14 @@ off no longer means "task worker not registered" — it means "task worker refus
 
 ---
 
-## S-RUN-03 [LIST-RUN03-API-ALONE] — no meepzo-be change
+## S-RUN-03 [LIST-RUN03-API-ALONE] — no magnozy-be change
 
-meepzo-be already does what the list says: `AutomationRunService.expireRun`
+magnozy-be already does what the list says: `AutomationRunService.expireRun`
 (`automation-run.service.ts` ~1287-1334) leaves a run when `hasWaitingContactEventBefore`
 (`instagram-webhook-event.repository.ts:638-664`) finds her `messages` event still `received` / `queued`
 with `occurred_at` at or before the deadline. The case fails only because of how it is run: her waiting run
 must be made with the worker running, then the API-alone restart, her tap, wait past the deadline, then the
-worker start (`start-meepzo.js worker --no-prepare`). That is test orchestration (the orchestrator's restart
+worker start (`start-magnozy.js worker --no-prepare`). That is test orchestration (the orchestrator's restart
 block), not code.
 
 ## BE-RESOURCE-BUSY-409 — no change
@@ -182,7 +182,7 @@ in-request retry in the docs is the webhook store (POLICIES). No list test expec
 all 42 fails were in overlapping harness batches; the harness retries 409 busy now. So the docs make the
 client retry the design; no server retry added.
 
-## Restart-block tests — can meepzo-be do them today?
+## Restart-block tests — can magnozy-be do them today?
 
 Read only; no code changed for them. All look possible:
 

@@ -11,7 +11,7 @@ OpenAPI document and `plans/routes-final.md`. Write sections 1, 2 and 4 by hand.
 No header, authentication or envelope change, and no route is removed. This iteration adds **8 routes** and changes
 **16** — 14 rows, RC-9 … RC-22, where RC-21 is the three broadcast routes that only answer the Broadcast object — so app
 routes go from 106 to 114 and all routes from 253 to 261 ([route-changes.md](route-changes.md),
-[routes-final.md](routes-final.md)). Backend only ([AU-D1](decisions.md)): meepzo-fe builds the Audience screen
+[routes-final.md](routes-final.md)). Backend only ([AU-D1](decisions.md)): magnozy-fe builds the Audience screen
 (formerly Contacts) from this map, and the API keeps the `contacts` name. Paths go after `/api/v1`; `RC-n` is the
 route's number in [route-changes.md](route-changes.md). As built: [AS-BUILT.md](../AS-BUILT.md) rows R1–R12. The exact
 request and answer shapes are in the OpenAPI document; every `reason` is listed with its status in

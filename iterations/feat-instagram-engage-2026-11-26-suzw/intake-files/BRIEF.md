@@ -1,4 +1,4 @@
-# Brief — the team moderates Instagram comments and @mentions from Meepzo
+# Brief — the team moderates Instagram comments and @mentions from Magnozy
 
 ## What changes
 
@@ -13,7 +13,7 @@
 ## Why
 
 Brands answer comments by hand in Instagram's app today and lose track of which were answered by an
-automation. One list in Meepzo, with the automation's answer shown beside each comment, saves the
+automation. One list in Magnozy, with the automation's answer shown beside each comment, saves the
 switching and lets the team clean spam. Mentions are user-generated content the brand wants to thank or
 repost, and a natural trigger for a DM.
 

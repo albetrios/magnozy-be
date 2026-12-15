@@ -1,7 +1,7 @@
 # fix-unknown-question-reask-2026-12-05-tspq — as built
 
 Baseline: none · KICKOFF.md go (lite) 2026-12-05 — the user's brief gave every approval in advance
-([P-D5](plans/decisions.md), [P-D7](plans/decisions.md)) · built in the detached worktree `meepzo-be-wt-reconnect`
+([P-D5](plans/decisions.md), [P-D7](plans/decisions.md)) · built in the detached worktree `magnozy-be-wt-reconnect`
 from `96426e85`
 
 ## Rows
@@ -16,7 +16,7 @@ from `96426e85`
 ## Verification
 
 All runs in the worktree's own test lane (`pnpm test:lane`: its own test databases and Redis database 1 — never the
-live `meepzo` / `meepzo_ti` databases). The proof rows were read only (`meepzo_ti`, run 129788, row 288424, 5 Dec
+live `magnozy` / `magnozy_ti` databases). The proof rows were read only (`magnozy_ti`, run 129788, row 288424, 5 Dec
 04:21–04:22Z).
 
 | # | Test | Command | Result |
@@ -47,4 +47,4 @@ stored as a message the owner typed, so her conversation is no longer taken over
 
 Follow-ups (not built): a re-ask already sent with its own id before the old echo (fence off) — P-D8; a tap-proved
 follow ask re-asked, then its old echo — P-D9; the settled re-ask still counted in `phone_asks` — P-D10; run 129788,
-row 288424 and the taken conversation in `meepzo_ti` stay as they are (no data repair).
+row 288424 and the taken conversation in `magnozy_ti` stay as they are (no data repair).

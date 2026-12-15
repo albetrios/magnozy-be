@@ -717,7 +717,7 @@ describe('app.fn_manage_time_partitions — the shared partition upkeep (WC-55)'
 
   it('runs for the maintenance role only, on the sixteen tables only, with the S17 floors', async () => {
     await withOperatorTransaction(async (transaction) => {
-      await transaction`SET LOCAL ROLE meepzo_be_app`;
+      await transaction`SET LOCAL ROLE magnozy_be_app`;
       await expect(
         transaction`SELECT app.fn_manage_time_partitions('app.automation_runs'::regclass, 14, 98, true, 1)`,
       ).rejects.toThrow(/permission denied/);

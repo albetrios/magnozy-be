@@ -21,7 +21,7 @@
 --   stripe_price_yearly_id stay stored and are no longer read; their removal is a later release.
 --
 -- RLS: global reference data like billing.plans — ENABLE + FORCE, plan_prices_deny_all (TO PUBLIC,
--- USING false) and plan_prices_app_access (TO meepzo_be_app, meepzo_be_maintenance), the shape
+-- USING false) and plan_prices_app_access (TO magnozy_be_app, magnozy_be_maintenance), the shape
 -- billing.plans has (20260611010200, 20260827020000). The fill reads billing.plans and writes
 -- billing.plan_prices, both FORCE RLS, so it sits between NO FORCE and FORCE in this transactional file.
 -- The previous release never reads or writes this table.
@@ -50,11 +50,11 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_plan_prices_plan_currency_billing_cycle ON
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_plan_prices_stripe_price_id ON billing.plan_prices (stripe_price_id) WHERE stripe_price_id IS NOT NULL;
 
-ALTER TABLE billing.plan_prices OWNER TO meepzo_be_owner;
+ALTER TABLE billing.plan_prices OWNER TO magnozy_be_owner;
 
-GRANT SELECT, INSERT, UPDATE, DELETE ON billing.plan_prices TO meepzo_be_app, meepzo_be_maintenance;
+GRANT SELECT, INSERT, UPDATE, DELETE ON billing.plan_prices TO magnozy_be_app, magnozy_be_maintenance;
 
-GRANT USAGE, SELECT ON SEQUENCE billing.plan_prices_id_seq TO meepzo_be_app, meepzo_be_maintenance;
+GRANT USAGE, SELECT ON SEQUENCE billing.plan_prices_id_seq TO magnozy_be_app, magnozy_be_maintenance;
 
 ALTER TABLE billing.plan_prices ENABLE ROW LEVEL SECURITY;
 
@@ -72,7 +72,7 @@ DROP POLICY IF EXISTS plan_prices_app_access ON billing.plan_prices;
 CREATE POLICY plan_prices_app_access ON billing.plan_prices
   AS PERMISSIVE
   FOR ALL
-  TO meepzo_be_app, meepzo_be_maintenance
+  TO magnozy_be_app, magnozy_be_maintenance
   USING (true)
   WITH CHECK (true);
 

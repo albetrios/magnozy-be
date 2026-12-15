@@ -6,7 +6,7 @@ triggerNote: Outbound HTTP contracts (Stripe/Resend/S3)
 indexNote: outbound HTTP contract tests (Stripe / Resend / S3)
 ---
 
-# Contract test maintainer (meepzo-be)
+# Contract test maintainer (magnozy-be)
 
 Keeps **nock + fixture** contract tests aligned with outbound integrations. See `docs/reference/testing/contract-tests.md`.
 

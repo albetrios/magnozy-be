@@ -1,7 +1,7 @@
 # fix-late-send-proof-2026-12-05-ddcw — as built
 
 Baseline: none · KICKOFF.md go (lite) 2026-12-05 — the user's brief gave every approval in advance
-([P-D4](plans/decisions.md), [P-D6](plans/decisions.md)) · built in the detached worktree `meepzo-be-wt-reconnect`
+([P-D4](plans/decisions.md), [P-D6](plans/decisions.md)) · built in the detached worktree `magnozy-be-wt-reconnect`
 from `9c629727`
 
 ## Rows
@@ -17,7 +17,7 @@ from `9c629727`
 ## Verification
 
 All runs in the worktree's own test lane (`pnpm test:lane`: its own test databases and Redis database 1 — never the
-live `meepzo` / `meepzo_ti` databases). The proof rows were read only (`meepzo_ti`, 4 Dec 22:52–23:15Z).
+live `magnozy` / `magnozy_ti` databases). The proof rows were read only (`magnozy_ti`, 4 Dec 22:52–23:15Z).
 
 | # | Test | Command | Result |
 | --- | --- | --- | --- |
@@ -47,5 +47,5 @@ duplicate). An echo is matched within the window counted back from its own time,
 our own echo as an owner-typed message with a 6-hour quiet time (TB-29). No migration, no route change.
 
 Follow-ups (not built): the public reply / hide after a first DM proved late (P-D8); the nudge saved and at once
-cancelled when a tap proves a she-messaged-first hello (P-D9); the TB-25 / TB-29 rows left in `meepzo_ti` stay as
+cancelled when a tap proves a she-messaged-first hello (P-D9); the TB-25 / TB-29 rows left in `magnozy_ti` stay as
 they are (no data repair).

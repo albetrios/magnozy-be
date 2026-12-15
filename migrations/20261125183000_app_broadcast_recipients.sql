@@ -69,11 +69,11 @@ CREATE INDEX IF NOT EXISTS idx_broadcast_recipients_contact ON app.broadcast_rec
 -- The 90-day clean-up (WC-53, R50).
 CREATE INDEX IF NOT EXISTS idx_broadcast_recipients_created_at ON app.broadcast_recipients USING btree (created_at);
 --> statement-breakpoint
-ALTER TABLE app.broadcast_recipients OWNER TO meepzo_be_owner;
+ALTER TABLE app.broadcast_recipients OWNER TO magnozy_be_owner;
 --> statement-breakpoint
-GRANT SELECT, INSERT, UPDATE, DELETE ON app.broadcast_recipients TO meepzo_be_app, meepzo_be_maintenance;
+GRANT SELECT, INSERT, UPDATE, DELETE ON app.broadcast_recipients TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
-GRANT USAGE, SELECT ON SEQUENCE app.broadcast_recipients_id_seq TO meepzo_be_app, meepzo_be_maintenance;
+GRANT USAGE, SELECT ON SEQUENCE app.broadcast_recipients_id_seq TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
 ALTER TABLE app.broadcast_recipients ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint
@@ -92,7 +92,7 @@ CREATE POLICY broadcast_recipients_tenant_isolation ON app.broadcast_recipients
     )
     OR (
       (SELECT current_setting('app.global_retention_cleanup', true)) = 'true'
-      AND (SELECT current_user) = 'meepzo_be_maintenance'
+      AND (SELECT current_user) = 'magnozy_be_maintenance'
     )
   )
   WITH CHECK (

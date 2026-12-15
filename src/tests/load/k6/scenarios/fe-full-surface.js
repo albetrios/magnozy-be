@@ -7,22 +7,22 @@ import { Counter, Rate, Trend } from 'k6/metrics';
 import { SharedArray } from 'k6/data';
 
 /**
- * k6 Scenario: FE FULL journey — every API call meepzo-fe actually makes, driven by the front end.
+ * k6 Scenario: FE FULL journey — every API call magnozy-fe actually makes, driven by the front end.
  *
  * Where `full-journey.js` starts from the backend's route catalogue and asks "what can one user
- * reach", this starts from the OTHER side: every `apiClient` call site in `meepzo-fe`, resolved to a
+ * reach", this starts from the OTHER side: every `apiClient` call site in `magnozy-fe`, resolved to a
  * concrete path, walked in the order the app performs it. If the front end does not call it, it is
  * not here — even when the backend exposes it. The one exception is teardown: step 53 deletes the
- * organization the journey created, which meepzo-fe itself never does.
+ * organization the journey created, which magnozy-fe itself never does.
  *
  * ## Where the list came from
  *
- * Extracted from `meepzo-fe/src` (`main` at `aff4be5`, 2026-09-24) by resolving each
+ * Extracted from `magnozy-fe/src` (`main` at `aff4be5`, 2026-09-24) by resolving each
  * `apiClient.<verb>(...)` and `authFetch(...)` call against the path constants it interpolates
  * (`AUTH_API`, `ORG_API`, `BILLING_API`, `NOTIF_API`, `PREFS_API`, `MFA_API`, `SESSIONS_API`,
  * `WEBAUTHN_API`, `WEBHOOKS_API`, `WEBHOOK_EVENTS_API`, `PERMISSIONS_API`, `INVITATIONS_API`,
  * `UPLOADS_API`, `AVATAR_API`) and the `API_ENDPOINTS.AUTH` map in
- * `meepzo-fe/src/core/config/constants.ts`, plus the lists the app reads through `fetchListPage` /
+ * `magnozy-fe/src/core/config/constants.ts`, plus the lists the app reads through `fetchListPage` /
  * `fetchAllPages` (API keys, roles, memberships, webhooks and their delivery attempts,
  * notifications, invoices). That comes to **78** distinct calls (method + path). This scenario
  * walks **53** of them — 49 by default, one more behind `SUBSCRIBE=true` and three more behind
@@ -198,7 +198,7 @@ const STEPS = [
   ['51-mfa-enroll', 'POST', '/auth/me/mfa/enroll'],
   ['52-webauthn-options', 'POST', '/auth/me/webauthn/register/options'],
 
-  // ── teardown (meepzo-fe never deletes an organization), then sign out ────────
+  // ── teardown (magnozy-fe never deletes an organization), then sign out ────────
   ['53-delete-org', 'DELETE', '/tenancy/organization'],
   ['54-switch-personal', 'POST', '/auth/switch-to-personal'],
   ['55-me-context-3', 'GET', '/auth/me/context'],
@@ -477,7 +477,7 @@ function notifyBlock(auth) {
 
 /**
  * The strong re-sign-in creating an API key needs on this session (change-sign-in AK1), opened the
- * way meepzo-fe opens it before any strong action. Pool users have no 2FA, so the email code is
+ * way magnozy-fe opens it before any strong action. Pool users have no 2FA, so the email code is
  * strong; the send waits out the 60 s code spacing after sign-in. Not a numbered step: the window
  * also covers the teardown's organization delete, so the journey steps up once, not twice.
  */
@@ -609,7 +609,7 @@ function webhookBlock(auth, unique) {
       }),
       [200],
     );
-    // meepzo-fe edits the URL and the events together.
+    // magnozy-fe edits the URL and the events together.
     step(
       '33-patch-webhook',
       http.patch(
@@ -1192,7 +1192,7 @@ export function handleSummary(data) {
   const planned = PLANNED_STEPS;
 
   out.push(rule);
-  out.push(`  MEEPZO-FE FULL JOURNEY   ${VUS} user(s)  x  1 pass  x  ${planned} steps`);
+  out.push(`  MAGNOZY-FE FULL JOURNEY   ${VUS} user(s)  x  1 pass  x  ${planned} steps`);
   out.push(
     `  DATABASE_POOL_MAX = ${POOL}   ·   step-up cluster ${STEP_UP ? 'INCLUDED' : 'skipped (set STEP_UP=true)'}` +
       `   ·   subscription ${SUBSCRIBE ? 'INCLUDED' : 'skipped (set SUBSCRIBE=true)'}`,

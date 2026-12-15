@@ -22,7 +22,7 @@ changed version or override.
 
 Out of scope ([BRIEF](intake-files/BRIEF.md) › Out of scope): major upgrades that are not the sole fix for an advisory;
 repository settings (the dependency graph, the GitHub App's alert permissions); the non-dependency CI issues (#4, #9,
-#14, #15, #22) and #8's meepzo-fe mirror check; meepzo-fe; routes, tables, env vars, behaviour.
+#14, #15, #22) and #8's magnozy-fe mirror check; magnozy-fe; routes, tables, env vars, behaviour.
 
 ## 3. Locked decisions
 

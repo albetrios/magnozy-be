@@ -34,7 +34,7 @@ describe('Vitest cache path', () => {
     }
   });
 
-  // One scheme, as in meepzo-fe: every run restores the newest main-branch copy; only main saves
+  // One scheme, as in magnozy-fe: every run restores the newest main-branch copy; only main saves
   // (cleanup-cache.yml drops every PR-scoped cache when the PR's run ends).
   it('restores on every run and saves on main only, under one run-scoped key', () => {
     for (const [name, text] of workflows) {

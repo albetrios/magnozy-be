@@ -1,9 +1,9 @@
 ---
-description: Change-completeness definition-of-done for meepzo-be — every code change must propagate to the artifacts that mirror it (its own tests, cross-cutting suites, docs, rules, skills). Always active.
+description: Change-completeness definition-of-done for magnozy-be — every code change must propagate to the artifacts that mirror it (its own tests, cross-cutting suites, docs, rules, skills). Always active.
 alwaysApply: true
 ---
 
-# Change completeness (meepzo-be)
+# Change completeness (magnozy-be)
 
 Owner: **[be-change-completeness-guard](../skills/be-change-completeness-guard/SKILL.md)** — the full five-layer trace-the-change checklist lives there.
 

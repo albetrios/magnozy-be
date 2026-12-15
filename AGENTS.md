@@ -1,4 +1,4 @@
-# Guidance for coding agents (meepzo-be)
+# Guidance for coding agents (magnozy-be)
 
 Before changing this repository:
 

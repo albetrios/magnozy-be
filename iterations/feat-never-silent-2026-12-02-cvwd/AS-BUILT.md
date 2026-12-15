@@ -40,7 +40,7 @@ Close (N-D21 — only the affected tests): one combined run of the files R1–R6
 
 ## Standing deviations
 
-- **Route 35 is the automation test** (N-D19): no `/test` route; `400 automation_not_testable` was dropped. meepzo-fe reads the new `steps[]` there.
+- **Route 35 is the automation test** (N-D19): no `/test` route; `400 automation_not_testable` was dropped. magnozy-fe reads the new `steps[]` there.
 - **The routing problem reads the kept send attempts** (8 days) and is held 24 hours after the last routing fact: a `routing_owned_elsewhere_at` older than 8 days opens nothing; within 24 hours it stays open even while other chats send. A later change that keeps attempts longer moves the window with it.
 - **Best-effort webhook fields**: `message_edit` and `story_insights` are added one per call and re-tried by every subscription check while Meta refuses them (owner tests OT-2, NO1).
 - **Open owner tests**: OT-1 (standby / handover webhooks), OT-2 (`message_edit`), NO1 (the story payload) — `plans/pending-and-deferred.md`; deferred D-1 (the inbox's direct reply does not record the routing fact).

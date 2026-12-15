@@ -46,7 +46,7 @@ describe('assertDatabaseRoleRlsSafety', () => {
 
   it('resolves and logs info when the session role is non-superuser without BYPASSRLS', async () => {
     executeMock.mockResolvedValue([
-      { rolname: 'meepzo_be_app_login', rolsuper: false, rolbypassrls: false },
+      { rolname: 'magnozy_be_app_login', rolsuper: false, rolbypassrls: false },
     ]);
     getEnvMock.mockReturnValue({ DATABASE_RLS_SAFETY_ENFORCED: true });
 
@@ -58,7 +58,7 @@ describe('assertDatabaseRoleRlsSafety', () => {
     await expect(assertDatabaseRoleRlsSafety()).resolves.toBeUndefined();
     expect(logger.info).toHaveBeenCalledWith(
       expect.objectContaining({
-        rolname: 'meepzo_be_app_login',
+        rolname: 'magnozy_be_app_login',
         rolsuper: false,
         rolbypassrls: false,
       }),

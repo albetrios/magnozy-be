@@ -12,8 +12,8 @@ with no manual step.
 
 ## Why
 
-Problem (bug fix process step 1). Found 3 Dec on the fake-Instagram test copy (meepzo-be on 3100,
-database `meepzo_ti`, at `b862732a`): a revoked channel account connected again through the Meta
+Problem (bug fix process step 1). Found 3 Dec on the fake-Instagram test copy (magnozy-be on 3100,
+database `magnozy_ti`, at `b862732a`): a revoked channel account connected again through the Meta
 login picker kept its 4 lanes (`app.instagram_send_lanes`) in state `stopped`, `wait_reason = 'stop'`,
 with no open row in `app.instagram_send_stops`. Its opening DMs stayed `waiting` and nothing was ever
 sent. The owner route `POST /api/v1/app/social/channel-accounts/<id>/resume` (which calls

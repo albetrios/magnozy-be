@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Claude Code SessionEnd hook for meepzo-be.
+// Claude Code SessionEnd hook for magnozy-be.
 //
 // When the session ends, surface anything that would be lost: uncommitted working-tree changes
 // (the cloud env is ephemeral — uncommitted work is discarded when the container is reclaimed)

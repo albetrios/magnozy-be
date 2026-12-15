@@ -8,7 +8,7 @@
 | Intake hash | `f91eaeb355eb` |
 | Date | 2026-11-20 |
 | Step | 1–3 (inventory, delta, reconcile); Requirement, Feature and Acceptance filled at Step 6 (2026-11-21) — every row `covered` or `out-of-scope` |
-| Sources | `intake-files/PRD.md` (176 lines — the legacy Instagram-automation backend: webhook and background processing) · `intake-files/schema-routes.md` (1042 lines — the API and database design for meepzo) |
+| Sources | `intake-files/PRD.md` (176 lines — the legacy Instagram-automation backend: webhook and background processing) · `intake-files/schema-routes.md` (1042 lines — the API and database design for magnozy) |
 
 ## Coverage
 
@@ -193,7 +193,7 @@ n/a — initial (Baseline none)
 
 ## Reconciliation
 
-Authority: `PRD.md` for scope and behaviour, `schema-routes.md` for data, value lists, limits and URLs. Here the PRD describes the **legacy** system and `schema-routes.md` is the newer meepzo design, so every behaviour disagreement is a Step 4 question with a proposed default, not a verdict.
+Authority: `PRD.md` for scope and behaviour, `schema-routes.md` for data, value lists, limits and URLs. Here the PRD describes the **legacy** system and `schema-routes.md` is the newer magnozy design, so every behaviour disagreement is a Step 4 question with a proposed default, not a verdict.
 
 **37 rows:** 15 Step 4 questions · 14 AMBER (one side silent) · 8 settled (schema-routes data or consistent).
 

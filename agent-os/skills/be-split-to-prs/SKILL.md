@@ -1,10 +1,10 @@
 ---
 name: be-split-to-prs
-description: Split current work into small reviewable PRs aligned with meepzo-be domains and CI paths. Use when the user asks to split a branch, chat, or large PR.
+description: Split current work into small reviewable PRs aligned with magnozy-be domains and CI paths. Use when the user asks to split a branch, chat, or large PR.
 indexNote: split a branch/PR into small reviewable, CI-path-aligned PRs
 ---
 
-# Split to PRs (meepzo-be)
+# Split to PRs (magnozy-be)
 
 Turn one large change into a few **reviewer-friendly** PRs.
 
@@ -19,7 +19,7 @@ Turn one large change into a few **reviewer-friendly** PRs.
 
 Compare to default branch (`main`). Use `CODEOWNERS` / path ownership when present.
 
-### Natural slices in meepzo-be
+### Natural slices in magnozy-be
 
 | Slice                        | Typical paths                                                               | Notes                                         |
 | ---------------------------- | --------------------------------------------------------------------------- | --------------------------------------------- |

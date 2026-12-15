@@ -6,10 +6,10 @@
  *
  *   node tooling/setup/agent/verify-sign-in.mjs [base-url]   # default http://127.0.0.1:${PORT:-3000}
  *
- * The base URL can be the API or meepzo-fe's dev server (Vite proxies /api to the API). The code
+ * The base URL can be the API or magnozy-fe's dev server (Vite proxies /api to the API). The code
  * comes back in the send-code response while TEST_MODE is on (`debug_verification_code`); public
  * auth forms carry the CAPTCHA bypass header (CAPTCHA_BYPASS_HEADER, default X-Captcha-Bypass),
- * which the API honours only where the environment allows it, as meepzo-fe sends it in dev.
+ * which the API honours only where the environment allows it, as magnozy-fe sends it in dev.
  *
  * Exit 0: signed in. Exit 3: skipped — the stack cannot be signed in to from a script (the code is
  * not echoed, CAPTCHA is enforced with no bypass, or the email's rate limit is spent); nothing in

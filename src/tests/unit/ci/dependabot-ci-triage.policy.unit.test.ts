@@ -24,7 +24,7 @@ describe('dependabot CI triage policy', () => {
   });
 
   it('files its issue with the dependencies label beside ci-failure', () => {
-    // The same line as meepzo-fe's triage: the shared action takes more labels.
+    // The same line as magnozy-fe's triage: the shared action takes more labels.
     const workflow = readFileSync(join(ROOT, '.github/workflows/dependabot-ci-triage.yml'), 'utf8');
     expect(workflow).toMatch(/mode: open[\s\S]*?labels: dependencies\n[\s\S]*?mode: close/);
   });

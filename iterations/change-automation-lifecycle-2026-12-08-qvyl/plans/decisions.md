@@ -9,7 +9,7 @@ opening question on 2026-12-08, before the iteration was opened.
 | # | Question | Options | Decision | Date | Who | Kind |
 | --- | --- | --- | --- | --- | --- | --- |
 | L-D1 | Iteration, mode, Baseline | this iteration · none other in `planning` | **`change-automation-lifecycle-2026-12-08-qvyl`**, MODE initial, Baseline `none` (brief from scratch; the current code is the reference) | 2026-12-08 | user | RED |
-| L-D2 | Repositories | backend only · both (`--both`) | **backend only**; meepzo-fe builds against `plans/frontend-route-map.md` | 2026-12-08 | user | RED |
+| L-D2 | Repositories | backend only · both (`--both`) | **backend only**; magnozy-fe builds against `plans/frontend-route-map.md` | 2026-12-08 | user | RED |
 | L-D3 | Branch | `feat/instagram-automation` (plan) · `change/automation-lifecycle` · the session branch | **`change/automation-lifecycle`** from `main` `5a3cd47` (the plan's shared branch does not exist on the remote) | 2026-12-08 | user | RED |
 | L-D4 | Push policy | push during the build · push once after the freeze | **push during the build, after each green ROUTE row** | 2026-12-08 | user | RED |
 | L-D5 | Build mode | rows run on under `/goal` · stop after each row | **run on under `/goal`**; open points take the recommendation (logged AMBER); a scope change, a RED question or a conflict with `routes-final.md` still stops | 2026-12-08 | user | RED |

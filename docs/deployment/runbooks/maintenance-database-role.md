@@ -1,17 +1,17 @@
-# Maintenance database role (`meepzo_be_maintenance`)
+# Maintenance database role (`magnozy_be_maintenance`)
 
 Maintenance (RLS-bypass) database contexts — `withMaintenanceDatabaseContext` with a
 `MAINTENANCE_SCOPE.<kind>` in
 [`src/infrastructure/database/contexts/database-context.ts`](../../../src/infrastructure/database/contexts/database-context.ts)
 — run on a **dedicated connection pool** with its own Postgres role, and bypass authority is a
 connection-level property: every bypass policy arm requires BOTH its `app.*` GUC and
-`current_user = 'meepzo_be_maintenance'`.
+`current_user = 'magnozy_be_maintenance'`.
 
 ## How it is enforced
 
 - Migration `20261005170000_bind_bypass_arms_to_maintenance_role.sql` binds the five bypass
   arms (`app.global_retention_cleanup`, `app.session_retention_cleanup`, `app.global_admin`,
-  `app.system_audit_insert`, `app.audit_outbox_drain`) to the role. A `meepzo_be_app` connection
+  `app.system_audit_insert`, `app.audit_outbox_drain`) to the role. A `magnozy_be_app` connection
   that sets a bypass GUC opens nothing — a compromised request connection cannot read or purge
   across tenants. The Drizzle schemas declare the same arms through `maintenanceBypassArm`
   ([`pg-schemas.ts`](../../../src/infrastructure/database/pg-schemas.ts)). A later arm,
@@ -21,43 +21,43 @@ connection-level property: every bypass policy arm requires BOTH its `app.*` GUC
   lazily created pool ([`connection.ts`](../../../src/infrastructure/database/connection.ts) →
   `getMaintenanceDatabase()`), built with the same tuned options as `DATABASE_URL`.
 - Boot guards (`assert-database-rls-safety.ts`, fail-closed where `DATABASE_RLS_SAFETY_ENFORCED`):
-  the maintenance URL must act as `meepzo_be_maintenance` and stay RLS-subject — on any other
+  the maintenance URL must act as `magnozy_be_maintenance` and stay RLS-subject — on any other
   role every maintenance context would silently match no rows — and `DATABASE_URL` must never act
-  as `meepzo_be_maintenance`. The maintenance URL meets the same TLS bar as `DATABASE_URL`.
-- Migration `20260827010000_meepzo_be_maintenance_role.sql` creates the role **NOLOGIN** with
-  data-plane grants mirroring `meepzo_be_app`; `20260827020000_maintenance_role_policy_access.sql`
+  as `magnozy_be_maintenance`. The maintenance URL meets the same TLS bar as `DATABASE_URL`.
+- Migration `20260827010000_magnozy_be_maintenance_role.sql` creates the role **NOLOGIN** with
+  data-plane grants mirroring `magnozy_be_app`; `20260827020000_maintenance_role_policy_access.sql`
   extends the six role-scoped `*_app_access` system-table policies to both application roles
   (without it a maintenance connection hits `deny_all` on the mail outbox / Stripe ledger / DLQ
-  ledger) and grants it `meepzo_be_app` membership. `20261006022303_verification_tokens_maintenance_role_access.sql`
+  ledger) and grants it `magnozy_be_app` membership. `20261006022303_verification_tokens_maintenance_role_access.sql`
   does the same for the seventh, `verification_tokens_app_access` (the retention purge had reached it
   only through that membership).
 - Locks: `system-tables-rls.security.test.ts` fails on any `*_app_access` policy that does not name
   both runtime roles; `rls-table-scope-map.db.unit.test.ts` fails on any bypass arm not bound to the role;
   `bypass-arm-role-binding.security.test.ts` proves each bypass GUC opens nothing for
-  `meepzo_be_app` and opens for `meepzo_be_maintenance`.
+  `magnozy_be_app` and opens for `magnozy_be_maintenance`.
 
 ## Operator steps (per environment)
 
-Hosted environments are provisioned by meepzo-infra: its Neon provisioning creates
-`meepzo_be_maintenance` as a `LOGIN NOBYPASSRLS` user in each environment's Neon project before the
-first deploy (next to `meepzo_be_app` and `meepzo_be_migrator` — see
+Hosted environments are provisioned by magnozy-infra: its Neon provisioning creates
+`magnozy_be_maintenance` as a `LOGIN NOBYPASSRLS` user in each environment's Neon project before the
+first deploy (next to `magnozy_be_app` and `magnozy_be_migrator` — see
 [Database runtime role](resource-limits.md#database-runtime-role-row-level-security-safety)) and
 writes `DATABASE_MAINTENANCE_URL` (pooled host). The deploy's pre-flight
 (`pnpm validate:github-env-runtime`) refuses an environment without it.
 
-1. Create the login on the environment's Postgres — meepzo-infra's Neon provisioning
-   does this via SQL as the project's database owner, `meepzo_be_<environment>_owner` (never the
+1. Create the login on the environment's Postgres — magnozy-infra's Neon provisioning
+   does this via SQL as the project's database owner, `magnozy_be_<environment>_owner` (never the
    Neon console/CLI/REST API, which add
    `BYPASSRLS`), before the first deploy:
 
    ```sql
-   CREATE ROLE meepzo_be_maintenance LOGIN PASSWORD '<generated>';
+   CREATE ROLE magnozy_be_maintenance LOGIN PASSWORD '<generated>';
    -- or, when an earlier migrate already created it NOLOGIN:
-   ALTER ROLE meepzo_be_maintenance LOGIN PASSWORD '<generated>';
+   ALTER ROLE magnozy_be_maintenance LOGIN PASSWORD '<generated>';
    ```
 
 2. Set `DATABASE_MAINTENANCE_URL` for the environment (same pooled host/database as
-   `DATABASE_URL`, user `meepzo_be_maintenance`) — meepzo-infra writes it into
+   `DATABASE_URL`, user `magnozy_be_maintenance`) — magnozy-infra writes it into
    `.env.<environment>`; `pnpm github:sync` pushes it.
 
 3. Deploy and verify workers: retention/cleanup jobs must keep succeeding, and the boot log
@@ -65,8 +65,8 @@ writes `DATABASE_MAINTENANCE_URL` (pooled host). The deploy's pre-flight
 
 ## Local parity provisioning (all roles)
 
-Local mirrors live: migration `20260827050000` creates `meepzo_be_owner` /
-`meepzo_be_migrator` / `meepzo_be_operator` and moves table ownership to the owner group.
+Local mirrors live: migration `20260827050000` creates `magnozy_be_owner` /
+`magnozy_be_migrator` / `magnozy_be_operator` and moves table ownership to the owner group.
 
 **`pnpm setup:local` provisions the local logins** (after `pnpm db:migrate`, and on every
 `--only-env` run once the roles exist), as the compose superuser — the admin connection whose
@@ -82,14 +82,14 @@ listed as login-less (`owner`, `migrator`). This is local only — the cloud env
 their own logins.
 
 ```sql
-ALTER ROLE meepzo_be_app LOGIN PASSWORD '<generated>';
-ALTER ROLE meepzo_be_maintenance LOGIN PASSWORD '<generated>';
-ALTER ROLE meepzo_be_operator LOGIN BYPASSRLS PASSWORD '<generated>';
+ALTER ROLE magnozy_be_app LOGIN PASSWORD '<generated>';
+ALTER ROLE magnozy_be_maintenance LOGIN PASSWORD '<generated>';
+ALTER ROLE magnozy_be_operator LOGIN BYPASSRLS PASSWORD '<generated>';
 ```
 
-It then writes the gitignored local env file — `DATABASE_URL` as `meepzo_be_app` (runtime
-parity, RLS-subject), `DATABASE_MAINTENANCE_URL` as `meepzo_be_maintenance` (RLS-subject),
-`DATABASE_OPERATOR_URL` as `meepzo_be_operator` (harness + full/bulk seeds pick it up
+It then writes the gitignored local env file — `DATABASE_URL` as `magnozy_be_app` (runtime
+parity, RLS-subject), `DATABASE_MAINTENANCE_URL` as `magnozy_be_maintenance` (RLS-subject),
+`DATABASE_OPERATOR_URL` as `magnozy_be_operator` (harness + full/bulk seeds pick it up
 automatically) — and logs in as each to prove the URL works. `DATABASE_OPERATOR_URL` is
 NEVER set in hosted environments.
 
@@ -106,16 +106,16 @@ FORCE-RLS policy, the five roles, ownership, and grants all materialize from one
 cold `pnpm db:migrate` (proven by the local scratch rebuild and the nightly CI
 canary). A deleted-and-recreated database therefore needs exactly three steps:
 
-1. **Logins** — hosted: re-run meepzo-infra's Neon provisioning. It creates
-   `meepzo_be_app`, `meepzo_be_maintenance` and `meepzo_be_migrator` (with the
+1. **Logins** — hosted: re-run magnozy-infra's Neon provisioning. It creates
+   `magnozy_be_app`, `magnozy_be_maintenance` and `magnozy_be_migrator` (with the
    migrator's database / `public` / ADMIN grants) in the environment's Neon project and rewrites the three
    URLs — on Neon a recreated database usually means a new host (direct host, no
    `-pooler`, for the migration URL); `pnpm github:sync` any changed secrets. Passwords
    are per-environment secrets, never in committed SQL.
-2. **Migrate** — hosted: the deploy's `pnpm db:migrate` runs as `meepzo_be_migrator`,
+2. **Migrate** — hosted: the deploy's `pnpm db:migrate` runs as `magnozy_be_migrator`,
    the very first run on the empty database included — the provider owner is not
    needed. The migrations skip the three users that already exist and create the rest
-   (`meepzo_be_owner`, `meepzo_be_operator`) `NOLOGIN`. Local: `pnpm setup:local` runs the
+   (`magnozy_be_owner`, `magnozy_be_operator`) `NOLOGIN`. Local: `pnpm setup:local` runs the
    migrations as the compose superuser and then enables the local logins (see above).
 3. **Data** — reference data returns via `pnpm db:seed`; tenant/billing rows do
    not, and external state (e.g. Stripe customers pointing at vanished internal
@@ -126,12 +126,12 @@ canary). A deleted-and-recreated database therefore needs exactly three steps:
 
 `.github/workflows/scheduled-rls-parity.yml` re-runs the DB suites every night with this
 exact role posture provisioned in CI (operator fixtures, RLS-subject maintenance pool,
-`SET LOCAL ROLE meepzo_be_app` suites) — a policy/plan regression that only bites
+`SET LOCAL ROLE magnozy_be_app` suites) — a policy/plan regression that only bites
 RLS-subject roles opens a `ci-failure` issue by morning instead of surfacing at deploy. The
 suites run as seven parallel jobs (unit-db, two security slices, four e2e + integration
 domain groups), each on its own database. The
-PR lane `pnpm test:rls-role` opens the pool under test as `meepzo_be_app` and the maintenance
-pool as `meepzo_be_maintenance` (`-c role=` on each URL).
+PR lane `pnpm test:rls-role` opens the pool under test as `magnozy_be_app` and the maintenance
+pool as `magnozy_be_maintenance` (`-c role=` on each URL).
 
 ## Related
 

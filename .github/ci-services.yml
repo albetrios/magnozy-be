@@ -10,11 +10,11 @@ postgres:
   ports:
     - 5432:5432
   env:
-    POSTGRES_USER: meepzo
-    POSTGRES_PASSWORD: meepzo
-    POSTGRES_DB: meepzo
+    POSTGRES_USER: magnozy
+    POSTGRES_PASSWORD: magnozy
+    POSTGRES_DB: magnozy
   options: >-
-    --health-cmd="pg_isready -U meepzo -d meepzo"
+    --health-cmd="pg_isready -U magnozy -d magnozy"
     --health-interval=5s
     --health-timeout=5s
     --health-retries=20

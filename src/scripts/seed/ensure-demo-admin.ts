@@ -21,7 +21,7 @@
  * `DEMO_EMAIL` is on `GLOBAL_ADMIN_EMAILS` this also enrolls a TOTP factor with the secret the
  * operator tools compute their codes from — `DEMO_TOTP_SECRET`, else the local default in
  * `tooling/dev/demo-admin-totp.ts`. An address that is not a platform admin (the plain
- * `demo@example.com` meepzo-fe signs in with) keeps an email-code-only sign-in.
+ * `demo@example.com` magnozy-fe signs in with) keeps an email-code-only sign-in.
  *
  * Usage: pnpm db:seed:demo-admin   (or DEMO_EMAIL=… DEMO_TOTP_SECRET=… pnpm db:seed:demo-admin)
  */

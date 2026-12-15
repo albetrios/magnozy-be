@@ -242,7 +242,7 @@ if (existsSync(catalogFile)) {
 // Per-job routing (Opus for the judgment calls, Sonnet for the auditors, Haiku for the
 // scanners) is set aside for now (18 Oct 2026): every agent is `model: inherit` and sets no
 // `effort`, so it runs on the model and effort of the session that starts it, as in
-// meepzo-fe. Claude Code silently ignores a frontmatter field it does not recognize, so
+// magnozy-fe. Claude Code silently ignores a frontmatter field it does not recognize, so
 // these fields are validated here.
 for (const file of agentFiles) {
   const text = readText(join(agentOsDirectory, "agents", file));
@@ -779,7 +779,7 @@ if (!existsSync(requirementForm)) {
 }
 
 // ── Check 17: every agent-os item this repo owns starts with `be-` ──
-// meepzo-be and meepzo-fe (`fe-`) are often loaded in one session, where a shared name lets
+// magnozy-be and magnozy-fe (`fe-`) are often loaded in one session, where a shared name lets
 // one repo's skill, agent, command, rule or hook hide the other's. Skills installed from
 // upstream keep their upstream names: the skills-lock.json entries whose sourceType is
 // not "local" (today ponytail and ponytail-audit).

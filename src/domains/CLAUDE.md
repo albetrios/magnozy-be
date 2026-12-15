@@ -1,4 +1,4 @@
-# Domains — meepzo-be
+# Domains — magnozy-be
 
 Claude Code loads this file when it works in `src/domains/`. It holds sections moved out of the root [`CLAUDE.md`](../../CLAUDE.md), which keeps a pointer to each; the root rules apply here too.
 

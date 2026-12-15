@@ -2,7 +2,7 @@
 
 Written at Close, 2026-11-29 (IST). This lists everything the iteration leaves open: the owner test only the owner
 can run (Meta), review findings reported but not fixed, trade-offs built on purpose, deploy steps, and the sibling
-work in meepzo-fe. The rows and their decisions are in [`../AS-BUILT.md`](../AS-BUILT.md) and
+work in magnozy-fe. The rows and their decisions are in [`../AS-BUILT.md`](../AS-BUILT.md) and
 [`decisions.md`](decisions.md).
 
 Gates on the closing tree's code (see AS-BUILT › Close): `pnpm ci:local`, `pnpm test:rls-role` and `pnpm sonar:scan`.
@@ -22,7 +22,7 @@ Gates on the closing tree's code (see AS-BUILT › Close): `pnpm ci:local`, `pnp
 | The day-count add is proven counted-once for the contact create, her inbound message and the team reply; the result save's DM (through the conversation row) and the run engine's taps, emails and phones have no run-twice test | `instagram-conversation-message.service.ts` `recordSentMessage`, `automation-run.service.ts` `countRunDay` | both sit behind the same once-gates the reviews confirmed (the message's Meta id and insert-once; the locked run's state) — a real-engine run-twice test is follow-up work |
 | The rate-limit coverage regex blind spot (a generic `zodApplication.get<…>(` is not scanned) is carried from feat-instagram-engage | `src/tests/global/route-rate-limit-coverage.global.test.ts` | the insights routes use the plain form, so the gate scans them |
 | Meta refusing `instagram_manage_insights` (an `auth` refusal that is not 190) is not recorded on the account: route 153 still says `insights` is allowed and the sweep tasks the account each hour (two short reads, no Meta post read) | `instagram-insight-snapshot.processor.ts` | recording it needs a new account field or the capability read's own Meta check — next iteration |
-| A day-count add that writes no row is logged at error (`app.instagram_analytics.day_count_not_written`), but no e2e drives a real source commit into route 182 as `meepzo_be_app` | `instagram-analytics.service.ts` `addAnalyticsDayCounts` | the db test proves the false answer; an end-to-end webhook → route 182 test is follow-up work |
+| A day-count add that writes no row is logged at error (`app.instagram_analytics.day_count_not_written`), but no e2e drives a real source commit into route 182 as `magnozy_be_app` | `instagram-analytics.service.ts` `addAnalyticsDayCounts` | the db test proves the false answer; an end-to-end webhook → route 182 test is follow-up work |
 
 
 ## 3. Trade-offs to know (built on purpose)
@@ -50,7 +50,7 @@ Gates on the closing tree's code (see AS-BUILT › Close): `pnpm ci:local`, `pnp
 - `story_insights` is added by each account's next subscription check, best effort, once it has granted
   `instagram_manage_insights`.
 
-## 5. Sibling work (meepzo-fe)
+## 5. Sibling work (magnozy-fe)
 
 The analytics and insights screens — the account, automation and broadcast analytics (routes 182–184), the account,
 post and story insights (routes 185–188) and route 153's `insights` feature with its reconnect fix:

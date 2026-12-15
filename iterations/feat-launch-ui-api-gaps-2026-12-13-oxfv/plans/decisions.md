@@ -3,7 +3,7 @@
 Add-only: a changed mind is a new row that supersedes an old one. Kind: `RED` (answered by the user), `AMBER` (safe
 default, still open), `SCOPE` (a scope decision during implementation).
 
-Source of the work: meepzo-fe's "Meepzo launch UI — backend API requirements" (2026-12-13, B1–B19, Q1–Q4), carried
+Source of the work: magnozy-fe's "Magnozy launch UI — backend API requirements" (2026-12-13, B1–B19, Q1–Q4), carried
 into `intake-files/BRIEF.md`. The user answered four rounds of questions on 2026-12-13 before planning. **Six questions
 were skipped** (D5, D7, D8, D10, D13, D15): a skip is not a yes, so each is `AMBER — pending your answer`. The plan
 follows the recommended option for it, and every entry in the change files that rests on it is marked *pending your
@@ -14,7 +14,7 @@ answer*, until the user answers at the final review.
 | D1 | Push policy | push during the build · commit locally after every green row and push once after the freeze | **Commit locally after every green row; push once, after the freeze.** The branch is `feat/launch-ui-api-gaps` (renamed from the session's `claude/…` branch). | 2026-12-13 | user | RED |
 | D2 | How planning runs while the user is away | stop after every step (skill default) · run Steps 0–7, one combined review at the end | **Run Steps 0–7 without stopping**; take the recommended option on any new question (logged here as AMBER); every route-review sub-domain stays `rev 1 — awaiting your OK`; one combined review at the end; nothing is approved until the user says so. | 2026-12-13 | user | RED |
 | D3 | Scope | B1–B14 · B1–B8 · all B1–B19 | **All B1–B19** (B10 needs no change — D22; B18 per D15). | 2026-12-13 | user | RED |
-| D4 | Repositories | backend only · `--both` | **Backend only.** meepzo-fe swaps its stand-ins from `plans/frontend-route-map.md` (written at Close). | 2026-12-13 | user | RED |
+| D4 | Repositories | backend only · `--both` | **Backend only.** magnozy-fe swaps its stand-ins from `plans/frontend-route-map.md` (written at Close). | 2026-12-13 | user | RED |
 | D5 | B1 — how the Meta OAuth callback URI is set (`.env.example:673` `META_REDIRECT_URI=…/auth/meta/callback`; Google/Apple build theirs from `FRONTEND_URL`, `env-schema.ts:1988`) | derive `<FRONTEND_URL>/callback/meta` and retire `META_REDIRECT_URI` · keep the variable with a new value | **pending your answer** — planned as: derive from `FRONTEND_URL`, retire `META_REDIRECT_URI`. The owner registers the URI in the Meta app; hosted env files are not touched by the build. | 2026-12-13 | Claude | AMBER |
 | D6 | Type and topic | `feat` / `launch-ui-api-gaps` · `change` · other topic | **`feat` / `launch-ui-api-gaps`** | 2026-12-13 | user | RED |
 | D7 | B3 — stored goals when the allowed list becomes `comments | email | sell | support` (`user.constants.ts:30`, CHECK `chk_users_goal`) | map old values · reset to null | **pending your answer** — planned as: map `capture_leads → email`, `drive_sales → sell`, `grow_community → comments` in the migration. | 2026-12-13 | Claude | AMBER |

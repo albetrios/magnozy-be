@@ -5,7 +5,7 @@
 -- global-admin database context (app.global_admin) for cross-user admin paths, and (b) pre-session
 -- SECURITY DEFINER resolvers for the authentication phase that has no app.current_user_id GUC yet.
 --
--- Under FORCE ROW LEVEL SECURITY the non-superuser application role (meepzo_be_app) gets ZERO rows
+-- Under FORCE ROW LEVEL SECURITY the non-superuser application role (magnozy_be_app) gets ZERO rows
 -- unless a policy matches. The owner policy is keyed on app.current_user_id (set by
 -- withUserDatabaseContext); the admin escape hatch is keyed on app.global_admin (set by
 -- withGlobalAdminDatabaseContext, only ever entered from already-authorized admin/system code).
@@ -14,8 +14,8 @@
 
 -- Defensive (idempotent) grants — these tables predate this migration, but make the application
 -- role's table privileges explicit alongside the new RLS policies (mirrors 20260530000003).
-GRANT SELECT, INSERT, UPDATE, DELETE ON auth.users TO meepzo_be_app;
-GRANT SELECT, INSERT, UPDATE, DELETE ON auth.auth_methods TO meepzo_be_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON auth.users TO magnozy_be_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON auth.auth_methods TO magnozy_be_app;
 
 -- ─────────────────────────────────────────────────────────────────────────────
 -- auth.users — canonical identity table. Owner branch: a user may read/write only
@@ -81,7 +81,7 @@ CREATE POLICY auth_methods_self_or_admin_access ON auth.auth_methods
 -- These run during the authentication phase, before any user context is
 -- established, so a plain SELECT under FORCE RLS would return zero rows and reject
 -- every valid login. Each returns only what the corresponding caller needs and is
--- EXECUTE-granted to meepzo_be_app. Mirror tenancy.resolve_api_key_for_authentication.
+-- EXECUTE-granted to magnozy_be_app. Mirror tenancy.resolve_api_key_for_authentication.
 -- ─────────────────────────────────────────────────────────────────────────────
 
 -- Login / forgot-password / webauthn auth-options / OAuth find-or-create look the
@@ -102,7 +102,7 @@ AS $$
   LIMIT 1;
 $$;
 
-GRANT EXECUTE ON FUNCTION auth.resolve_user_for_authentication_by_email (TEXT) TO meepzo_be_app;
+GRANT EXECUTE ON FUNCTION auth.resolve_user_for_authentication_by_email (TEXT) TO magnozy_be_app;
 
 -- Token-consume flows (magic-link verify, password reset, email verify) and session
 -- refresh resolve the user by the internal id stored on the token/session row, again
@@ -121,7 +121,7 @@ AS $$
   LIMIT 1;
 $$;
 
-GRANT EXECUTE ON FUNCTION auth.resolve_user_by_internal_id (BIGINT) TO meepzo_be_app;
+GRANT EXECUTE ON FUNCTION auth.resolve_user_by_internal_id (BIGINT) TO magnozy_be_app;
 
 -- OAuth callback resolves an existing linked credential by (provider, provider_user_id)
 -- with no user context. Returns the auth_method row plus the owning user's public_id so
@@ -168,4 +168,4 @@ AS $$
   LIMIT 1;
 $$;
 
-GRANT EXECUTE ON FUNCTION auth.resolve_auth_method_by_provider (TEXT, TEXT) TO meepzo_be_app;
+GRANT EXECUTE ON FUNCTION auth.resolve_auth_method_by_provider (TEXT, TEXT) TO magnozy_be_app;

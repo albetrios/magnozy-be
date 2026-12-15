@@ -19,5 +19,5 @@ Internal persistence module for one-shot, type-scoped verification tokens in `au
 
 - `consumeIfValid` enforces single-use replay protection with one atomic `UPDATE … WHERE used_at IS NULL AND expires_at > NOW() AND token_type = $2` — concurrent consumers cannot both succeed.
 - Missing, expired, already-used, and wrong-type tokens are indistinguishable to the caller (`null` result) — no oracle for probing token state.
-- **Role-gated, not row-gated**: FORCE RLS with `verification_tokens_deny_all` plus `verification_tokens_app_access`, granted to both runtime roles (`meepzo_be_app`, `meepzo_be_maintenance`). Safety within those roles rests on the lookup-by-hash invariants in the schema TSDoc (sec-D9).
+- **Role-gated, not row-gated**: FORCE RLS with `verification_tokens_deny_all` plus `verification_tokens_app_access`, granted to both runtime roles (`magnozy_be_app`, `magnozy_be_maintenance`). Safety within those roles rests on the lookup-by-hash invariants in the schema TSDoc (sec-D9).
 - **Retention**: the audit-retention worker deletes rows 7 days past `expires_at`, on the maintenance pool.

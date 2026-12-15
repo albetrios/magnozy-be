@@ -6,7 +6,7 @@ triggerNote: Zero-vuln dependency updates + agent tool pin bumps
 indexNote: keep pnpm deps non-vulnerable; safe patch/minor updates
 ---
 
-# Dependency security (meepzo-be)
+# Dependency security (magnozy-be)
 
 Keep **zero known vulnerabilities** in dependencies and avoid **breaking changes** when updating. Follow this skill whenever you add, upgrade, or change dependencies.
 

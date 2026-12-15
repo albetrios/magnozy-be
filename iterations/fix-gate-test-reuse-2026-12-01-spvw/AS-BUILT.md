@@ -88,10 +88,10 @@ clean, the file 5/5.
 
 ## Summary
 
-- Planned, not built (deferred — user OK): none of G1–G7. Out of scope as planned: meepzo-fe's sibling change; narrowing `src/shared` / `src/infrastructure` by additive vs behaviour-changed diffs (G-D10).
+- Planned, not built (deferred — user OK): none of G1–G7. Out of scope as planned: magnozy-fe's sibling change; narrowing `src/shared` / `src/infrastructure` by additive vs behaviour-changed diffs (G-D10).
 - Built, not planned: the `.gitignore` negations and pipeline-tuning's missing frozen report (G-D12); the two dependency overrides the Close audit demanded (G-D15); `changedInWorkingTree` and `tryGit`'s `indexFile` (shared helpers improved rather than duplicated).
 - Follow-ups for the next iteration:
-  - meepzo-fe: the same stamps, lane honouring and iteration report (CLAUDE.md › Same task, same pattern) — repository not in this session.
+  - magnozy-fe: the same stamps, lane honouring and iteration report (CLAUDE.md › Same task, same pattern) — repository not in this session.
   - The migration rule is strict: a foreign key to `tenancy.organizations` / `auth.users` runs everything (most new app tables). Narrow it only with log evidence (a foreign key's target table is read, not changed, except its `ON DELETE` action).
   - The fast lane reruns after a docs-only commit (unit policy tests read docs); a lane could run only the diff's selection plus its stamp.
   - The inbound file copy's own give-back is not counted in `worker_database_slot_given_back_total` (pipeline-tuning R2).

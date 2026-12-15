@@ -66,7 +66,7 @@ export class S3ObjectStorageAdapter implements ObjectStoragePort {
    *
    * Returns the `headers` the PUT must carry with the URL: `content-type` and the SSE header are
    * signed, so a client that sent only `Content-Type` was refused with `SignatureDoesNotMatch`.
-   * The bucket's CORS `AllowedHeaders` (owned by meepzo-infra) must admit every name here.
+   * The bucket's CORS `AllowedHeaders` (owned by magnozy-infra) must admit every name here.
    */
   async createPresignedUploadUrl(options: {
     key: string;

@@ -6,7 +6,7 @@ import { idempotencyKey } from '../helpers/idempotency.js';
 import { credentialPool } from '../helpers/pool.js';
 
 /**
- * k6 Scenario: meepzo-fe login-to-organization journey — N users, ONE pass each, 16 routes.
+ * k6 Scenario: magnozy-fe login-to-organization journey — N users, ONE pass each, 16 routes.
  *
  * **VUS = users, and every user walks every route exactly once**, so the call count is
  * `VUS x 16`. 50 users means 800 calls. Nothing loops.
@@ -19,7 +19,7 @@ import { credentialPool } from '../helpers/pool.js';
  * ## Companion scenario
  *
  * `fe-full-surface.js` covers the product surface for EXISTING users: pool users sign in
- * with an email code and walk the API calls meepzo-fe makes, in the app's order. Reach for
+ * with an email code and walk the API calls magnozy-fe makes, in the app's order. Reach for
  * that one when you want capacity numbers for the app. Reach for this one with `AUTH=otp`
  * when you want the cost of onboarding itself; the default (`AUTH=code`) signs in pre-seeded
  * pool users instead of signing up. Passwords are off (P84), so there is no password mode.
@@ -329,7 +329,7 @@ export function feJourney() {
   //
   // No `GET /auth/me/context` follows. The switch response already carries the new active
   // organization and permissions inline — the handler resolves them specifically "so the client
-  // skips a follow-up GET /auth/me/context" — and meepzo-fe honours that, writing the response
+  // skips a follow-up GET /auth/me/context" — and magnozy-fe honours that, writing the response
   // straight into its query cache (`setQueryData`) rather than refetching. An earlier revision
   // of this scenario re-read the context here, which measured a request the real app never
   // makes and made me/context the heaviest route in the report purely as an artifact.
@@ -345,7 +345,7 @@ export function feJourney() {
     }
   }
 
-  // 09 — context re-read after the switch. NOTE: meepzo-fe does NOT make this call —
+  // 09 — context re-read after the switch. NOTE: magnozy-fe does NOT make this call —
   // switch-to-organization already returns the active-organization context inline and the client writes it
   // straight into its cache (setQueryData). It is measured here on purpose, as the benchmark for
   // the "repeat /auth/me/context" path: of its four reads only `my_permissions` is Redis-cached
@@ -416,7 +416,7 @@ export function handleSummary(data) {
   L.push('');
   L.push('='.repeat(W));
   L.push(
-    `  meepzo-fe FULL JOURNEY   ${VUS} user(s)  x  1 pass  x  ${STEPS.length} routes  =  ${VUS * STEPS.length} calls expected`,
+    `  magnozy-fe FULL JOURNEY   ${VUS} user(s)  x  1 pass  x  ${STEPS.length} routes  =  ${VUS * STEPS.length} calls expected`,
   );
   L.push(
     `  DATABASE_POOL_MAX = ${POOL}   ·   AUTH = ${AUTH}${

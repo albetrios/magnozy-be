@@ -1,4 +1,4 @@
-// The one copy of meepzo-be's guard rules, shared by the Claude hooks (be-guard-edits.mjs,
+// The one copy of magnozy-be's guard rules, shared by the Claude hooks (be-guard-edits.mjs,
 // be-guardrails.mjs) and their Cursor mirrors (be-cursor-edit-guard.mjs,
 // be-cursor-shell-guard.mjs, be-cursor-read-guard.mjs), so the two platforms can never enforce
 // different rules or name a helper that no longer exists.
@@ -53,13 +53,13 @@ export function withoutQuotedText(command) {
 
 /** Generated files: change the source and run the generator instead (rule R3). */
 const GENERATED_FILE =
-  /(pnpm-lock\.yaml|docs\/routes\.txt|docs\/openapi\/openapi[^/]*\.json|docs\/postman-collection\.json|project-identity\.constants\.ts|docs\/database\/meepzo-be\.dbml|\.codex\/hooks\.json|agent-os\/platforms\/codex\/hooks\.json)$/;
+  /(pnpm-lock\.yaml|docs\/routes\.txt|docs\/openapi\/openapi[^/]*\.json|docs\/postman-collection\.json|project-identity\.constants\.ts|docs\/database\/magnozy-be\.dbml|\.codex\/hooks\.json|agent-os\/platforms\/codex\/hooks\.json)$/;
 
 /**
  * The hard rules an edit breaks, in the order they are checked: `{ rule, decision, reason }`,
  * every `decision` a `deny`.
  *
- * R1–R4 are meepzo-be's conventions, so they judge only files in this repository
+ * R1–R4 are magnozy-be's conventions, so they judge only files in this repository
  * (`inRepository`); a session holding several repositories runs every repository's hooks on every
  * edit (tooling/agent-os/session-hooks.ts).
  */

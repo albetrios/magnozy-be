@@ -1,4 +1,4 @@
-# meepzo-be API — final routes for change-billing-and-team, sub-domain by sub-domain
+# magnozy-be API — final routes for change-billing-and-team, sub-domain by sub-domain
 
 Started from branch `feat/billing-and-team` at `7af0736` (B1 frozen). Shaped by
 [`routes-final-template.md`](../../../docs/design-workflow/process/routes-final-template.md).

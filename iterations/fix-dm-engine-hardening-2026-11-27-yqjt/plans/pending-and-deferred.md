@@ -1,7 +1,7 @@
 # Pending and deferred — fix-dm-engine-hardening-2026-11-27-yqjt
 
 Written at Close (R22), 2026-11-28 (IST). Everything this iteration leaves open: follow-up work for the next iteration,
-questions only the owner can answer, deploy steps, and the sibling work in meepzo-fe. The detail of each item is in
+questions only the owner can answer, deploy steps, and the sibling work in magnozy-fe. The detail of each item is in
 its [`AS-BUILT.md`](../AS-BUILT.md) row or [`decisions.md`](decisions.md) row; this file only lists them. Rows R1–R21 are
 committed locally on `feat/instagram-automation`, with the Close's fixes in `e98aadcb` and `5cdb46d8` and the last
 review fixes (D73) after them — the exact commits are in `git log origin/feat/instagram-automation..HEAD`; nothing is pushed until the iteration is frozen ([D43](decisions.md), [D44](decisions.md)). Updated after the pre-merge
@@ -100,11 +100,11 @@ and `frozen` in the last commit (PR CI's Iteration freeze lane fails until then)
    the default 3 Instagram database slots; raise `WORKER_INSTAGRAM_DATABASE_SLOTS` (and `DATABASE_POOL_MAX`) if tickets go
    back for want of a slot.
 
-## 4. Sibling repository — meepzo-fe
+## 4. Sibling repository — magnozy-fe
 
 - The contract changes in [`frontend-route-map.md`](frontend-route-map.md) § 1 (the billing-period `resets_on`, the
   new values `organization_off`, `unsend`, `erased`, `unsent`, the masked webhook payload, the two notice `problem`
-  values). No screen changes and nothing to remove (§ 4); meepzo-fe takes them in its own iteration.
+  values). No screen changes and nothing to remove (§ 4); magnozy-fe takes them in its own iteration.
 - The push-policy docs patch — this repository's `47b79b0c` (ask the push policy once, commit locally per row, push
-  after the freeze, in `iterations/CLAUDE.md` and the agent-os skills) — was offered for meepzo-fe and not started (the
+  after the freeze, in `iterations/CLAUDE.md` and the agent-os skills) — was offered for magnozy-fe and not started (the
   "same task, same pattern" rule).

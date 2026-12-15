@@ -1,9 +1,9 @@
-// The once-per-turn record of meepzo-be's hooks: a reminder reaches the model through
+// The once-per-turn record of magnozy-be's hooks: a reminder reaches the model through
 // PostToolUse additionalContext the first time it applies in a turn (be-edit-hooks.mjs,
 // be-subagent-verify.mjs), and not again on every later call of that turn.
 // be-prompt-skill-router.mjs (UserPromptSubmit) starts each turn by clearing the record.
 //
-// The record is one empty file per entry under $TMPDIR/meepzo-be-hooks/<session_id>/. Fails open:
+// The record is one empty file per entry under $TMPDIR/magnozy-be-hooks/<session_id>/. Fails open:
 // when the directory cannot be written, every reminder counts as new.
 import { createHash } from "node:crypto";
 import { mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";

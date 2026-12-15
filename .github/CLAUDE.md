@@ -1,4 +1,4 @@
-# CI, branches and merging — meepzo-be
+# CI, branches and merging — magnozy-be
 
 Claude Code loads this file when it works in `.github/`. It holds sections moved out of the root [`CLAUDE.md`](../CLAUDE.md), which keeps a pointer to each; the root rules apply here too.
 

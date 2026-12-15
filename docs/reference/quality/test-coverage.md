@@ -1,6 +1,6 @@
 # Test coverage policy
 
-How coverage is **scoped**, **measured**, and **gated** in meepzo-be — and the
+How coverage is **scoped**, **measured**, and **gated** in magnozy-be — and the
 prioritized plan for tightening it. Read this before changing
 `tooling/ci/coverage-thresholds.json` or the coverage CI jobs.
 

@@ -1,8 +1,8 @@
-# Brief — Close the meepzo-fe launch UI's backend gaps (B1–B19)
+# Brief — Close the magnozy-fe launch UI's backend gaps (B1–B19)
 
-Source: meepzo-fe launch build `launch-2026-12-12-ntwn`, "Meepzo launch UI — backend API requirements"
+Source: magnozy-fe launch build `launch-2026-12-12-ntwn`, "Magnozy launch UI — backend API requirements"
 (`2026-12-13_backend-api-requirements_v1.md`, 2026-12-13), items B1–B19 and confirmations Q1–Q4, read against
-meepzo-be `main` `72f4263`. Owner answers 2026-12-13 are in `plans/decisions.md` (D-numbers below). Where the
+magnozy-be `main` `72f4263`. Owner answers 2026-12-13 are in `plans/decisions.md` (D-numbers below). Where the
 request and the API contract differ, the contract wins (D18): POST success is `200`, the list cursor is `after`,
 the idempotency header is `X-Idempotency-Key`, validation errors carry `errors[].field`.
 Items marked **pending** follow the recommended option the owner has not confirmed yet.
@@ -99,13 +99,13 @@ Items marked **pending** follow the recommended option the owner has not confirm
 
 ## Why
 
-The meepzo-fe launch UI ships stand-ins (`REPLACE_WITH_API`) or hidden controls for every item above; Instagram
+The magnozy-fe launch UI ships stand-ins (`REPLACE_WITH_API`) or hidden controls for every item above; Instagram
 connect cannot finish at all until B1 lands. Each item replaces a stand-in with a real backend answer so the
 launch screens are honest.
 
 ## Affected screens, entities and routes
 
-- Screens (meepzo-fe): Instagram connect callback, invite accept, onboarding goals, Audience tags, Broadcasts
+- Screens (magnozy-fe): Instagram connect callback, invite accept, onboarding goals, Audience tags, Broadcasts
   (duplicate, report), Settings › Billing (retry payment), Settings › Connected accounts (replies, ads), automation
   list and builder pickers, Inbox (unread, nav badge), Settings › Security (trusted devices), two-factor sign-in,
   Audience bulk delete Undo, new-automation templates.
@@ -173,4 +173,4 @@ launch screens are honest.
 - Splitting the `automation_problem` notification kind (D17); changing the Studio price (D16).
 - Registering the redirect URI or the ads login configuration in the Meta app, and changing hosted environment
   values — owner actions after the build.
-- meepzo-fe changes — the frontend swaps its stand-ins using `plans/frontend-route-map.md`.
+- magnozy-fe changes — the frontend swaps its stand-ins using `plans/frontend-route-map.md`.

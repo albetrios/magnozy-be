@@ -33,8 +33,8 @@ export interface DeadLetterJobInsert {
  *   explicitly (no RLS session reliance).
  * - **Failure modes:** propagates any Postgres error to the caller
  *   ({@link attachDeadLetterAndAlerting}), which captures it to Sentry rather than letting
- *   it escape the `failed` listener. The connection role is a member of `meepzo_be_app`, so
- *   the table's deny-all + `meepzo_be_app` RLS policies permit the write.
+ *   it escape the `failed` listener. The connection role is a member of `magnozy_be_app`, so
+ *   the table's deny-all + `magnozy_be_app` RLS policies permit the write.
  * - **Side effects:** inserts one row; this function never updates or deletes existing rows.
  *   Auto-retry processing may later update the row's resolution marker.
  * - **Notes:** does not store raw payloads — callers pass a redacted `payload_summary`.

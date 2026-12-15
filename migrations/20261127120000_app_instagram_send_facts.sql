@@ -65,11 +65,11 @@ CREATE INDEX IF NOT EXISTS idx_instagram_unmatched_echoes_contact ON app.instagr
 -- The 15-minute clean-up (WC-23).
 CREATE INDEX IF NOT EXISTS idx_instagram_unmatched_echoes_received ON app.instagram_unmatched_echoes USING btree (received_at);
 --> statement-breakpoint
-ALTER TABLE app.instagram_unmatched_echoes OWNER TO meepzo_be_owner;
+ALTER TABLE app.instagram_unmatched_echoes OWNER TO magnozy_be_owner;
 --> statement-breakpoint
-GRANT SELECT, INSERT, UPDATE, DELETE ON app.instagram_unmatched_echoes TO meepzo_be_app, meepzo_be_maintenance;
+GRANT SELECT, INSERT, UPDATE, DELETE ON app.instagram_unmatched_echoes TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
-GRANT USAGE, SELECT ON SEQUENCE app.instagram_unmatched_echoes_id_seq TO meepzo_be_app, meepzo_be_maintenance;
+GRANT USAGE, SELECT ON SEQUENCE app.instagram_unmatched_echoes_id_seq TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
 ALTER TABLE app.instagram_unmatched_echoes ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint
@@ -88,7 +88,7 @@ CREATE POLICY instagram_unmatched_echoes_tenant_isolation ON app.instagram_unmat
     )
     OR (
       (SELECT current_setting('app.global_retention_cleanup', true)) = 'true'
-      AND (SELECT current_user) = 'meepzo_be_maintenance'
+      AND (SELECT current_user) = 'magnozy_be_maintenance'
     )
   )
   WITH CHECK (

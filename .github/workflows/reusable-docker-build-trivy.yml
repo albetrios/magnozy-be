@@ -83,8 +83,8 @@ jobs:
       MERGE_COMMIT_SHA: ${{ inputs.merge_commit_sha || github.sha }}
       TARGET_BRANCH: ${{ inputs.target_branch || github.ref_name }}
       # The service containers below, for the container boot, the seed and the API smoke.
-      DATABASE_URL: postgresql://meepzo:meepzo@localhost:5432/meepzo
-      DATABASE_MAINTENANCE_URL: postgresql://meepzo:meepzo@localhost:5432/meepzo
+      DATABASE_URL: postgresql://magnozy:magnozy@localhost:5432/magnozy
+      DATABASE_MAINTENANCE_URL: postgresql://magnozy:magnozy@localhost:5432/magnozy
       REDIS_URL: redis://localhost:6379
 
     services:
@@ -93,11 +93,11 @@ jobs:
         ports:
           - 5432:5432
         env:
-          POSTGRES_USER: meepzo
-          POSTGRES_PASSWORD: meepzo
-          POSTGRES_DB: meepzo
+          POSTGRES_USER: magnozy
+          POSTGRES_PASSWORD: magnozy
+          POSTGRES_DB: magnozy
         options: >-
-          --health-cmd="pg_isready -U meepzo -d meepzo"
+          --health-cmd="pg_isready -U magnozy -d magnozy"
           --health-interval=5s
           --health-timeout=5s
           --health-retries=20
@@ -390,7 +390,7 @@ jobs:
 
       # Artifact attestations need GitHub Enterprise Cloud on a private repository; on any
       # other plan GitHub refuses to store them and the step fails. There, set the repository
-      # variable ARTIFACT_ATTESTATIONS=disabled (meepzo-infra's `pnpm setup:infra:deploy`
+      # variable ARTIFACT_ATTESTATIONS=disabled (magnozy-infra's `pnpm setup:infra:deploy`
       # sets it from the plan) to skip them with this warning instead.
       - name: Artifact attestations disabled
         if: contains(fromJSON(env.PROTECTED_BRANCHES_JSON), env.TARGET_BRANCH) && vars.ARTIFACT_ATTESTATIONS == 'disabled'
@@ -434,7 +434,7 @@ jobs:
         run: |
           set -euo pipefail
           # The one database step, compiled (create if missing, migrate; no seed): the same command
-          # meepzo-fe's e2e-backend job runs in this image with --seed minimal.
+          # magnozy-fe's e2e-backend job runs in this image with --seed minimal.
           docker run --rm --network host \
             -e NODE_ENV=development \
             -e DATABASE_URL="$DATABASE_URL" \

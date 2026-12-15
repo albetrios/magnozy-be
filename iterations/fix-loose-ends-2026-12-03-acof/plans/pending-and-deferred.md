@@ -65,7 +65,7 @@ Done in feat-never-silent: the comment trace and test button, the routing guard,
 | 7 | Guarded AI Assist (draft → approve, auto-pause on a human reply) — waits on the owner's pricing decision | the biggest table-stakes gap | L | 3 |
 | 8 | Agency health board across client accounts | multi-account | M | 3 |
 | 10 | Optional follow check with soft fallback | requested; Meta policy unwritten | S–M | 2 |
-| 11 | Rule clarity in the builder (first comment per post, one private reply per comment) | "it's broken" tickets | S (mostly meepzo-fe) | 4 |
+| 11 | Rule clarity in the builder (first comment per post, one private reply per comment) | "it's broken" tickets | S (mostly magnozy-fe) | 4 |
 | 12 | Threaded `reply_to` + multi-image DMs | quality | S–M | 3 |
 | C2 | DM-Pay & Deliver (payment link → file delivered in the thread) | creators; revenue per automation | M | 4 |
 | C4 | UGC Rights Desk (story mention → rights request → stored consent) | unique among DM tools | M | 4 |
@@ -110,4 +110,4 @@ Done in feat-never-silent: the comment trace and test button, the routing guard,
 ## 7. Not built at all (out of scope so far)
 
 Live updates (real-time inbox), contact export, restore of a deleted automation or contact, malware scan of message files (no
-scanner available), and every meepzo-fe screen for the iterations on this branch (a different repository).
+scanner available), and every magnozy-fe screen for the iterations on this branch (a different repository).

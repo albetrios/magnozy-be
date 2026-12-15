@@ -1,4 +1,4 @@
-# Engineering principles and project identity (meepzo-be)
+# Engineering principles and project identity (magnozy-be)
 
 > **Canonical source** for Claude Code and Codex. Cursor auto-injects
 > `agent-os/rules/be-engineering-principles.mdc` and `agent-os/rules/be-project-identity.mdc`
@@ -21,7 +21,7 @@ Write production-grade, maintainable, scalable code. Preserve simplicity; avoid 
    - **Close but not quite right?** Improve the existing one instead of forking a parallel version — or, if new is genuinely the better design, say why in the PR description. Either way, do it **in the same PR**: never leave old and new side by side behind a "consolidate later".
    - **Recognize the miss:** a new `TEST_*_URL` beside the existing `DATABASE_OPERATOR_URL`, or a hand-rolled second pool that re-implements `getMaintenanceDatabase()`, is the parallel-version smell. PR #1193 did both, then folded them back into the existing pieces.
 4. Do not introduce duplicate abstractions.
-5. **Product slug, image names, branch/env mapping:** follow **[be-project-identity.mdc](../rules/be-project-identity.mdc)** — manifest `tooling/setup/setup.config.json` and imports from `project-identity.constants.ts`; do not hardcode `meepzo-be` (or manifest-derived names) in `src/`, workflows, or tooling.
+5. **Product slug, image names, branch/env mapping:** follow **[be-project-identity.mdc](../rules/be-project-identity.mdc)** — manifest `tooling/setup/setup.config.json` and imports from `project-identity.constants.ts`; do not hardcode `magnozy-be` (or manifest-derived names) in `src/`, workflows, or tooling.
 
 ### Code quality
 
@@ -145,17 +145,17 @@ Import from `@/shared/constants/project-identity.constants.js`:
 
 | Need | Constant | Avoid |
 | ---- | -------- | ----- |
-| Product slug (issuer, Neon project prefix, MCP scheme) | `PROJECT_SLUG` | `'meepzo-be'` |
-| Human-facing product name (emails, copy) | `PROJECT_DISPLAY_NAME` | `'meepzo-be'` |
-| OpenAPI default `info.title` (emitter fallback) | `PROJECT_OPENAPI_TITLE` | `'meepzo-be API'` |
+| Product slug (issuer, Neon project prefix, MCP scheme) | `PROJECT_SLUG` | `'magnozy-be'` |
+| Human-facing product name (emails, copy) | `PROJECT_DISPLAY_NAME` | `'magnozy-be'` |
+| OpenAPI default `info.title` (emitter fallback) | `PROJECT_OPENAPI_TITLE` | `'magnozy-be API'` |
 | JWT `iss` | `JWT_ISSUER` | slug literal |
 | TOTP authenticator issuer | `TOTP_ISSUER` | slug literal |
 | WebAuthn RP name when env unset | `WEBAUTHN_RP_NAME_DEFAULT` | slug literal |
-| MCP URI scheme | `MCP_URI_SCHEME` | `'meepzo-be'` |
-| MCP resource URIs | `MCP_OPENAPI_RESOURCE_URI`, `MCP_ROUTES_RESOURCE_URI` | `meepzo-be://…` |
+| MCP URI scheme | `MCP_URI_SCHEME` | `'magnozy-be'` |
+| MCP resource URIs | `MCP_OPENAPI_RESOURCE_URI`, `MCP_ROUTES_RESOURCE_URI` | `magnozy-be://…` |
 | OTEL tracer scope | `OTEL_TRACER_NAME` | slug literal |
-| Local Docker tags (scripts/docs only) | `DOCKER_LOCAL_API_TAG`, `DOCKER_LOCAL_WORKER_TAG` | `meepzo-be`, `meepzo-be-worker` |
-| GHCR image repo names (reference) | `GHCR_API_IMAGE_NAME`, `GHCR_WORKER_IMAGE_NAME` | `meepzo-be-api`, … |
+| Local Docker tags (scripts/docs only) | `DOCKER_LOCAL_API_TAG`, `DOCKER_LOCAL_WORKER_TAG` | `magnozy-be`, `magnozy-be-worker` |
+| GHCR image repo names (reference) | `GHCR_API_IMAGE_NAME`, `GHCR_WORKER_IMAGE_NAME` | `magnozy-be-api`, … |
 | Protected git branches | `PROTECTED_GIT_BRANCHES` | `['main']` |
 | Default / prod / non-prod branch | `GIT_DEFAULT_BRANCH`, `GIT_PRODUCTION_BRANCH`, `GIT_NON_PRODUCTION_BRANCH` | `'main'` (single trunk) |
 | Branch → hosted environment | `BRANCH_TO_ENVIRONMENT_MAP` | `main` → `production` |
@@ -164,7 +164,7 @@ Import from `@/shared/constants/project-identity.constants.js`:
 
 ### GitHub Actions and Docker
 
-- **Never** hardcode image names (`meepzo-be-api`, `meepzo-be-worker`, `meepzo-be:ci`) or protected branch lists in workflow YAML.
+- **Never** hardcode image names (`magnozy-be-api`, `magnozy-be-worker`, `magnozy-be:ci`) or protected branch lists in workflow YAML.
 - Use generated job `env`: `API_IMAGE`, `WORKER_IMAGE`, `DOCKER_LOCAL_API_TAG`, `GHCR_CACHE_SCOPE_*`, `PROTECTED_BRANCHES_JSON`.
 - To change branches or environments, edit the manifest and run `pnpm tool:generate-project-identity` — do not edit deploy `case` blocks by hand.
 

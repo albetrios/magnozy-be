@@ -21,7 +21,7 @@ process.env.NODE_ENV = 'development';
 // suites; the value is validated by the harness's global setup before any worker starts.
 const chaosLaneSuffix = process.env.TEST_DATABASE_NAME_SUFFIX || undefined;
 process.env.REDIS_KEY_PREFIX =
-  chaosLaneSuffix === undefined ? 'meepzo:test:' : `meepzo:${chaosLaneSuffix}:test:`;
+  chaosLaneSuffix === undefined ? 'magnozy:test:' : `magnozy:${chaosLaneSuffix}:test:`;
 // Skip process-level shared-singleton teardown under the per-worker Vitest harness.
 process.env.SHUTDOWN_SKIP_SHARED_TEARDOWN = 'true';
 // Disable the ioredis ready-check (read raw from process.env by the Redis/BullMQ clients).
@@ -92,9 +92,10 @@ process.env.BLOCK_DISPOSABLE_EMAIL ??= 'false';
  * pointHarnessAtTestRedisDatabase does for the main suites.
  */
 const localChaosTestDatabase =
-  chaosLaneSuffix === undefined ? 'meepzo_be_test' : `meepzo_be_test_${chaosLaneSuffix}`;
-const chaosTestDatabase = process.env.GITHUB_ACTIONS === 'true' ? 'meepzo' : localChaosTestDatabase;
-process.env.DATABASE_URL = `postgresql://meepzo:meepzo@127.0.0.1:25432/${chaosTestDatabase}_worker_${String(process.env.VITEST_POOL_ID)}`;
+  chaosLaneSuffix === undefined ? 'magnozy_be_test' : `magnozy_be_test_${chaosLaneSuffix}`;
+const chaosTestDatabase =
+  process.env.GITHUB_ACTIONS === 'true' ? 'magnozy' : localChaosTestDatabase;
+process.env.DATABASE_URL = `postgresql://magnozy:magnozy@127.0.0.1:25432/${chaosTestDatabase}_worker_${String(process.env.VITEST_POOL_ID)}`;
 
 process.env.REDIS_URL = `redis://127.0.0.1:26379/${process.env.TEST_REDIS_DATABASE || '0'}`;
 

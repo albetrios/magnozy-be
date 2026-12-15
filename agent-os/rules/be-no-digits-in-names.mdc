@@ -39,4 +39,4 @@ function resolveFallbackScope() {}
 
 ## Why this is a rule and not a preference
 
-The rename that produced it was not cosmetic. In meepzo-fe an icon exported as `Building2` was looked up in a table keyed `Building`; the digit is exactly the kind of detail that survives a careless find-and-replace and leaves an `undefined` component at runtime, which is how it was caught. A naming scheme that cannot be renamed safely is a naming scheme that will not be renamed.
+The rename that produced it was not cosmetic. In magnozy-fe an icon exported as `Building2` was looked up in a table keyed `Building`; the digit is exactly the kind of detail that survives a careless find-and-replace and leaves an `undefined` component at runtime, which is how it was caught. A naming scheme that cannot be renamed safely is a naming scheme that will not be renamed.

@@ -10,7 +10,7 @@ OpenAPI document and `plans/routes-final.md`. Write sections 1, 2 and 4 by hand.
 
 No new route and no removed one: eight routes change, every change additive on `/api/v1`
 ([`route-changes.md`](route-changes.md), [`routes-final.md`](routes-final.md)). Backend only — the screens are
-meepzo-fe's ([U-D4](decisions.md)).
+magnozy-fe's ([U-D4](decisions.md)).
 
 - **The monthly DM limit names its reset date** (routes 75, 32 — [U-D11](decisions.md)). `resets_on`
   (`YYYY-MM-DD`) is the next 1st of the organization's month, or the billing period's end when billing-period

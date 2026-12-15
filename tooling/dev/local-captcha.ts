@@ -2,7 +2,7 @@ import dotenv from 'dotenv';
 import { TURNSTILE_ALWAYS_PASS_TEST_SECRET } from '@/shared/constants/security.constants.js';
 import { upsertEnvAssignment } from './env-file.util.js';
 
-/** The matching always-pass test site key — meepzo-fe's `VITE_TURNSTILE_SITE_KEY` locally. */
+/** The matching always-pass test site key — magnozy-fe's `VITE_TURNSTILE_SITE_KEY` locally. */
 export const TURNSTILE_ALWAYS_PASS_TEST_SITE_KEY = '1x00000000000000000000AA';
 
 /**

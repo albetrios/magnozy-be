@@ -104,4 +104,4 @@ The shortest path to done is the right path.
 
 ## Source & license
 
-Vendored from [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail) v4.7.0 — MIT © 2026 Dietrich Gebert (see [LICENSE](./LICENSE)). Added as a local meepzo-be project skill with **no always-on hooks**; invoke explicitly via `/ponytail`, "be lazy", or "ponytail lite|full|ultra". Pairs with [[ponytail-audit]] for repo-wide scans.
+Vendored from [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail) v4.7.0 — MIT © 2026 Dietrich Gebert (see [LICENSE](./LICENSE)). Added as a local magnozy-be project skill with **no always-on hooks**; invoke explicitly via `/ponytail`, "be lazy", or "ponytail lite|full|ultra". Pairs with [[ponytail-audit]] for repo-wide scans.

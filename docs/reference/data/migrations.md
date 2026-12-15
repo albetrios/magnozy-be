@@ -1,4 +1,4 @@
-# SQL migrations (meepzo-be)
+# SQL migrations (magnozy-be)
 
 How schema changes ship, how CI guards them, and how to validate **rollback** without applying destructive DDL in production.
 
@@ -187,7 +187,7 @@ Production deploys are **forward-only**: we do not run automatic down migrations
 
 ### 1. Neon branch rehearsal (recommended)
 
-1. Create a disposable Neon branch from `production` in project `meepzo-be-production` — prefer `--schema-only` so no customer rows are copied (use a full branch only when the migration backfills data). A branch of the protected `production` branch gets **new role passwords**, so take its URL from `neonctl connection-string <branch> --project-id <id>`, never from `.env.production`.
+1. Create a disposable Neon branch from `production` in project `magnozy-be-production` — prefer `--schema-only` so no customer rows are copied (use a full branch only when the migration backfills data). A branch of the protected `production` branch gets **new role passwords**, so take its URL from `neonctl connection-string <branch> --project-id <id>`, never from `.env.production`.
 2. Apply the PR migration: `DATABASE_URL=<branch> pnpm db:migrate`.
 3. Run targeted Vitest integration tests and `pnpm test:api-smoke` against the branch.
 4. **Simulate rollback** by restoring the branch to a PITR timestamp **before** the migration (Neon console) or by creating a fresh branch from the old snapshot.
@@ -247,7 +247,7 @@ Regenerate [DBML](https://dbml.dbdiagram.io/docs) from **all** `migrations/*.sql
 pnpm tool:generate-dbdiagram
 ```
 
-Output: [`docs/database/meepzo-be.dbml`](../../database/meepzo-be.dbml) — import at [dbdiagram.io](https://dbdiagram.io/) (File → Import).
+Output: [`docs/database/magnozy-be.dbml`](../../database/magnozy-be.dbml) — import at [dbdiagram.io](https://dbdiagram.io/) (File → Import).
 
 The file includes:
 
@@ -269,5 +269,5 @@ Dropped tables from earlier schema consolidations are omitted from the cumulativ
 | `pnpm db:migrate:next-prefix` | Print next filename prefix after current max |
 | `pnpm db:migrate:dry-run` | Inspect pending SQL |
 | `pnpm db:sequences:advance` | After a point-in-time restore, jump every id sequence past the lost window ([dr-runbook.md](../../process/dr-runbook.md#advance-the-id-sequences-after-a-restore)) |
-| `pnpm tool:generate-dbdiagram` | Regenerate `docs/database/meepzo-be.dbml` for dbdiagram.io |
+| `pnpm tool:generate-dbdiagram` | Regenerate `docs/database/magnozy-be.dbml` for dbdiagram.io |
 | `pnpm verify:base` | migrate → seed → API smoke |

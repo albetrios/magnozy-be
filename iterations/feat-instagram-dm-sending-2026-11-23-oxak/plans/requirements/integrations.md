@@ -77,7 +77,7 @@ automation, run and message ids, so a tap finds its message.
 ### `integrations.instagram-login` — REMOVED
 
 The launch's Instagram business login (short- then long-lived token, renewed daily) is removed from
-meepzo-be; nothing is migrated.
+magnozy-be; nothing is migrated.
 
 **Sources:** D24 · RC-6 · routes-final § 1 MC5
 

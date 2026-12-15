@@ -15,7 +15,7 @@ import { appSchema, maintenanceBypassArm } from '@/infrastructure/database/pg-sc
  * - **No organization** (P16): a documented RLS exemption — enabled and forced with one policy whose
  *   `USING` and `WITH CHECK` are the `app.sending_state_access` maintenance arm, so it is readable and
  *   writable only under `MAINTENANCE_SCOPE.SENDING_STATE` on the maintenance login (the
- *   `audit.outbox` pattern). No grant to `meepzo_be_app`.
+ *   `audit.outbox` pattern). No grant to `magnozy_be_app`.
  */
 export const sending_states = appSchema
   .table(

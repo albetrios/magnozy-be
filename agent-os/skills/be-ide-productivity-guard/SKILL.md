@@ -6,7 +6,7 @@ triggerNote: Backend-relevant IDE tooling
 indexNote: keep .vscode extensions/settings backend-relevant
 ---
 
-# IDE productivity guard (meepzo-be)
+# IDE productivity guard (magnozy-be)
 
 Run this skill when **any** of the following apply:
 
@@ -23,7 +23,7 @@ Run this skill when **any** of the following apply:
 | User asks for productivity/IDE recommendations                                                             | Suggest from curated list; add to `.vscode` if user agrees.                                     |
 | Add or change dependency/config with a popular extension (Vitest, Drizzle, BullMQ, Biome, etc.) | Consider adding that extension to `extensions.json` and any useful settings to `settings.json`. |
 
-## Curated extensions (meepzo-be)
+## Curated extensions (magnozy-be)
 
 Backend-only. Do **not** add: Tailwind, React snippets, Playwright UI, or HTML/JSX-only extensions.
 
@@ -38,7 +38,7 @@ Backend-only. Do **not** add: Tailwind, React snippets, Playwright UI, or HTML/J
 - `mhutchie.git-graph` — Git Graph
 - `EcksDy.env-switcher` — .ENV Switcher
 
-## Curated settings (meepzo-be)
+## Curated settings (magnozy-be)
 
 Keep these aligned in `.vscode/settings.json`:
 

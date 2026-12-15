@@ -102,7 +102,7 @@ export const logs = auditSchema
       //     (admin is intentionally NOT on DELETE — it is a read escape
       //     hatch, never a delete one).
       //   - No `FOR UPDATE` policy → RLS structurally denies UPDATE; the
-      //     migration also REVOKEs UPDATE from `meepzo_be_app` so the grant
+      //     migration also REVOKEs UPDATE from `magnozy_be_app` so the grant
       //     layer surfaces tampering as `permission denied` before RLS runs.
       pgPolicy('audit_logs_tenant_isolation_select', {
         as: 'permissive',

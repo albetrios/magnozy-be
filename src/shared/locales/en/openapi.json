@@ -1,6 +1,6 @@
 {
   "info": {
-    "title": "Meepzo Backend API",
+    "title": "Magnozy Backend API",
     "description": "Backend API. Includes authentication, multi-tenant organization management, billing, notifications, webhooks, and admin operations.\n\nAll authenticated endpoints require a Bearer JWT token in the Authorization header. Organization-scoped endpoints also require the appropriate permission."
   },
   "servers": {

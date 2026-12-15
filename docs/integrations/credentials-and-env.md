@@ -282,7 +282,7 @@ ingests exactly the three subscription lifecycle events — `customer.subscripti
 
 **Used for:** [Monthly backup restore & RTO drill](../process/backup-drills.md) workflow ([scheduled-monthly-restore-rto.yml](../../.github/workflows/scheduled-monthly-restore-rto.yml)).
 
-These are **GitHub Environment secrets** (not API/worker runtime vars). Add them to `.env.development` / `.env.production` under the GitHub Secrets half and push with `pnpm github:sync`. The scheduled workflow uses the Neon API to create a PITR child branch in the Neon project of the **GitHub Environment** the run resolves to (`main` → **`production`** → project **`meepzo-be-production`**).
+These are **GitHub Environment secrets** (not API/worker runtime vars). Add them to `.env.development` / `.env.production` under the GitHub Secrets half and push with `pnpm github:sync`. The scheduled workflow uses the Neon API to create a PITR child branch in the Neon project of the **GitHub Environment** the run resolves to (`main` → **`production`** → project **`magnozy-be-production`**).
 
 | Secret | Where to get it |
 | --- | --- |
@@ -294,10 +294,10 @@ Every Neon name derives from the environment — one Neon project per environmen
 
 | | development | production |
 | --- | --- | --- |
-| Neon project | `meepzo-be-development` | `meepzo-be-production` |
+| Neon project | `magnozy-be-development` | `magnozy-be-production` |
 | Branch (the drill's parent) | `development` | `production` |
-| Database | `meepzo_be_development` | `meepzo_be_production` |
-| Owner (the drill branch's login) | `meepzo_be_development_owner` | `meepzo_be_production_owner` |
+| Database | `magnozy_be_development` | `magnozy_be_production` |
+| Owner (the drill branch's login) | `magnozy_be_development_owner` | `magnozy_be_production_owner` |
 
 Without the secret, the monthly workflow **fails**.
 
@@ -326,9 +326,9 @@ Use a **separate workspace per environment** by setting different `POSTMAN_WORKS
 | ------------------ | ------------------------------------------------ |
 | `SCALAR_API_KEY`   | Scalar API key.                                  |
 | `SCALAR_NAMESPACE` | Your Scalar team namespace.                      |
-| `SCALAR_SLUG`      | Registry slug (optional; defaults to `meepzo-be`). |
+| `SCALAR_SLUG`      | Registry slug (optional; defaults to `magnozy-be`). |
 
-Use a **distinct `SCALAR_SLUG` per environment** (e.g. `meepzo-be-dev` vs `meepzo-be`) on each GitHub Environment so hosted docs do not overwrite each other.
+Use a **distinct `SCALAR_SLUG` per environment** (e.g. `magnozy-be-dev` vs `magnozy-be`) on each GitHub Environment so hosted docs do not overwrite each other.
 
 **Steps:** [Scalar Dashboard](https://dashboard.scalar.com) → **Settings** → **API Keys** → create → copy key. Note your **team namespace** from the dashboard or registry URL.
 
@@ -454,7 +454,7 @@ ordering and grouping below mirrors `.env.example`:
 ```bash
 # --- under # GitHub Secrets ---
 DATABASE_URL=postgresql://...
-DATABASE_MAINTENANCE_URL=postgresql://...   # same host, user meepzo_be_maintenance
+DATABASE_MAINTENANCE_URL=postgresql://...   # same host, user magnozy_be_maintenance
 REDIS_URL=redis://...
 JWT_PRIVATE_KEY=-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----  # gitleaks:allow
 SECRETS_ENCRYPTION_KEY=<64 hex chars; node -e "console.log(require('crypto').randomBytes(32).toString('hex'))">

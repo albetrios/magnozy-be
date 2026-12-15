@@ -1,10 +1,10 @@
-# Launch checklist — meepzo-be
+# Launch checklist — magnozy-be
 
 **Status: No-go for a paid launch.** Production deploys run (Railway, from a tagged release with a
 manual approval), but the items below block a paid launch. This is the live list: tick an item in
 the PR that closes it. The dated files in [`docs/reviews/`](../reviews/) stay point-in-time
 snapshots; the frontend's half of this list is
-[meepzo-fe's production readiness](https://github.com/albetrios/meepzo-fe/blob/main/docs/deployment/production-readiness.md).
+[magnozy-fe's production readiness](https://github.com/albetrios/magnozy-fe/blob/main/docs/deployment/production-readiness.md).
 
 ## Blockers
 

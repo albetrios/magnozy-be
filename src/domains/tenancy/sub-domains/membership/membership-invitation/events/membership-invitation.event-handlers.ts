@@ -24,7 +24,7 @@ async function handleMembershipInvitationEmail({
   }
 
   const frontendUrl = env.FRONTEND_URL ?? DEFAULT_FRONTEND_URL;
-  // Link to the FRONTEND invite page (meepzo-fe route `/invite/:invitation_id`, feat-launch-ui-api-gaps
+  // Link to the FRONTEND invite page (magnozy-fe route `/invite/:invitation_id`, feat-launch-ui-api-gaps
   // B2), which reads the token from the query string, shows the preview
   // (`POST /api/v1/tenancy/membership-invitations/:membership_invitation_id/preview`) and POSTs it to
   // `…/accept` (launch T9). Emails sent before B2 link `/accept-invite/…`, which the app redirects.

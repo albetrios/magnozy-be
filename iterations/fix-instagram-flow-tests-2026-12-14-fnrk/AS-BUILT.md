@@ -3,9 +3,9 @@
 Baseline: none · Process lite · Branch `fix/instagram-flow-tests` from `origin/main` `a82e9ec4` · nothing committed
 yet ([P-D5](plans/decisions.md))
 
-Build mode: four areas built in parallel by sub-agents, each in its own worktree (`meepzo-be-fix-errors`, `-intake`,
+Build mode: four areas built in parallel by sub-agents, each in its own worktree (`magnozy-be-fix-errors`, `-intake`,
 `-send`, `-runs`, all from `a82e9ec4`) with its own test database suffix (`fix<area>`); none committed. The four
-diffs were brought into `meepzo-be-fix` with `git apply`; two files of the send diff overlapped the runs diff
+diffs were brought into `magnozy-be-fix` with `git apply`; two files of the send diff overlapped the runs diff
 (`instagram-fast-lane.service.ts`, `instagram-sending.overview.md`) and were merged by hand, keeping both sides.
 
 ## Rows
@@ -17,7 +17,7 @@ diffs were brought into `meepzo-be-fix` with `git apply`; two files of the send 
 | R3 | Send area | the owner's wake tickets the woken lane; the repair leaves closed-window first DMs to the fast check; erase ends waiting messages; a closed-window run DM keeps a `skipped` row; no reply draw at cap 0; a stored day limit is not judged again; the public reply is not held behind a held DM (`plans/area-send.md`) | none; the slow lane asleep on its box counts as holding the first DM, so its public reply goes with the burst (SE-11, 15 Dec) | — | SE-1–SE-7 | SE-1–SE-7, SE-11 | not yet |
 | R3b | Send area, found in R5 | `startOrganizationAppLimitStop`: a live app-limit stop wins over a code 4 that answers a call already in flight (S-SEND-40); `groupOfCode` exported; 2 database unit tests (the in-flight answer keeps one 15-min stop at count 1; the probe after the stop steps to 30 min) | none | the R5 rerun of S-SEND-40 showed the second step (`app.instagram_send_stops` 145–168) | SE-9 | uncommitted | not yet |
 | R4 | Runs area | tag switch-off; pause keeps the fast lane / `cancelled_by_owner` (2 migrations); one-direction Meta-retry window; opted-out DM `ignored`; follow wait takes only its own button (`plans/area-runs.md`) | none | — | RU-1–RU-5 | uncommitted | not yet |
-| R5 | The harness rerun on the merged tree | done — all 525 tests pass on the fake Instagram (normal mode, then the 10 restart modes, then S-SEND-19 and S-SEND-21 alone); one more meepzo-be gap found and fixed on the way (SE-11) | none | — | P-D6, SE-10, SE-11 | uncommitted | not yet |
+| R5 | The harness rerun on the merged tree | done — all 525 tests pass on the fake Instagram (normal mode, then the 10 restart modes, then S-SEND-19 and S-SEND-21 alone); one more magnozy-be gap found and fixed on the way (SE-11) | none | — | P-D6, SE-10, SE-11 | uncommitted | not yet |
 | R6 | Close | pending | — | — | — | — | — |
 
 ## Test runs
@@ -33,7 +33,7 @@ diffs were brought into `meepzo-be-fix` with `git apply`; two files of the send 
 | Harness rerun (R5), restart block, 15 Dec | modes scaled-sweeps, fair-sending, send-fence, link-redirect-base, worker-sending-off, worker-concurrency-1, no-verify-token, no-app-secret (+ api-alone, timer runs) | every test passes: S-INTAKE-27 10/10, S-SEND-40 40/40 (SE-9), S-META-08 8/8, S-SEND-27 9/9, S-SEND-28 9/9, S-STEP-05 18/18, S-CONT-04 10/10, S-CONT-22 8/8, S-INTAKE-07 10/10 (all 5 steps), S-HOOK-04 5/5, S-HOOK-16 6/6 |
 | Harness rerun (R5), alone, 15 Dec | S-SEND-19 (found a real gap → SE-11 → PASS 4/4; S-STEP-17 6/6, S-SEND-38 16/16, S-SEND-45 25/25 rerun for the change), S-SEND-21 (700 commenters, SE-10) | **525 of 525 pass** — `test-instagram/TEST-RUN-TRACKING.md`, the run artifact |
 | SE-11 change | `instagram-outgoing-message.service.db.unit.test.ts` (2 new tests), `pnpm typecheck`, `biome check` | 33/33, 0 errors, clean |
-| Close gate, `pnpm ci:local --selected`, 15 Dec (the change reaches `worker-registration.registry.ts`, so everything runs) | every static gate, the build, the `fast` lane, then the `db-bound` lane's `unit-db` project on one database | all static gates and the build green; `fast` 987 files green (stamped); `unit-db` 184 of 195 files green — 11 files (40 tests) red, every one the `cleanupDatabase` wipe timing out (60 s hook) or a lock timeout, in areas this branch does not touch too (tenancy, billing, auth). Cause: one serial `unit-db` run on one clone, `meepzo_be_test_worker_1` — the partition upkeep tests left about 1,000 extra partitions (1,420 → 2,427), and the wipe's TRUNCATE of the partitioned parents locks every one; the runner stopped after that lane |
+| Close gate, `pnpm ci:local --selected`, 15 Dec (the change reaches `worker-registration.registry.ts`, so everything runs) | every static gate, the build, the `fast` lane, then the `db-bound` lane's `unit-db` project on one database | all static gates and the build green; `fast` 987 files green (stamped); `unit-db` 184 of 195 files green — 11 files (40 tests) red, every one the `cleanupDatabase` wipe timing out (60 s hook) or a lock timeout, in areas this branch does not touch too (tenancy, billing, auth). Cause: one serial `unit-db` run on one clone, `magnozy_be_test_worker_1` — the partition upkeep tests left about 1,000 extra partitions (1,420 → 2,427), and the wipe's TRUNCATE of the partitioned parents locks every one; the runner stopped after that lane |
 | The 11 red `unit-db` files, alone on fresh clones, 15 Dec | `vitest run --project unit-db` on the 11 files | **11 of 11 files, 83 of 83 tests green** (422 s) |
 | `e2e`, four at a time, 15 Dec | `vitest run --project e2e` | 41 of 44 files green; 3 timed out under load (not rerun) |
 | `integration`, 15 Dec | four at a time: timed out throughout (local Postgres commits 12–21 s); one file at a time: 2 h, one red file (`membership-invitation-token-echo`, a 64 s test), stopped for the push | not completed — CI's matrix runs it |

@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 // Claude Code reads exit 2 from a PreToolUse hook as "block the call" and any other non-zero exit
 // as a hook error that lets the call through, so a guard that crashed — a payload it could not
 // read, a rule module it could not load, a throw while it checked — used to allow the very call
-// it was there to judge. meepzo-fe pins its own in tests/ci/agent-guard-fail-closed.policy.test.ts.
+// it was there to judge. magnozy-fe pins its own in tests/ci/agent-guard-fail-closed.policy.test.ts.
 
 const HOOKS = join(process.cwd(), 'agent-os', 'hooks');
 const temporaryDirectories: string[] = [];

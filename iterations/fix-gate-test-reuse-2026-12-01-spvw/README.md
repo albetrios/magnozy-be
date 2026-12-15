@@ -12,7 +12,7 @@
 | Status | frozen |
 | Summary | — |
 | Drop placed | 2026-12-01 |
-| Drop source | /tmp/claude-0/-home-user-meepzo-be/80782d7c-7666-59ee-8bfa-a9a85ee7684d/scratchpad/gate-test-reuse-intake |
+| Drop source | /tmp/claude-0/-home-user-magnozy-be/80782d7c-7666-59ee-8bfa-a9a85ee7684d/scratchpad/gate-test-reuse-intake |
 | Intake mode | brief |
 | Intake note | 1 received (BRIEF.md) · from scratch |
 | Schema-routes | — |

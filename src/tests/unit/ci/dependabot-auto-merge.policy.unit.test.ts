@@ -17,7 +17,7 @@ const approval = read('dependabot-approval.yml');
 // H-3 / H-4: the approval runs dependabot-approval.yml, which holds nothing (a PR can rewrite it);
 // dependabot-auto-merge.yml runs main's copy (workflow_run), checks every condition again from the
 // API — an approval of the head by an OWNER / MEMBER / COLLABORATOR among them — and only then
-// reads the PAT from the main-only development environment. meepzo-fe pins its own in
+// reads the PAT from the main-only development environment. magnozy-fe pins its own in
 // tests/ci/dependabot-flows.policy.test.ts.
 describe('dependabot auto-merge policy', () => {
   it('a submitted approval signals, from a job that holds nothing', () => {

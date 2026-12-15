@@ -10,7 +10,7 @@
 --
 -- Apply the same deny-all + runtime-role pair every other system table already uses
 -- (20260520000001_system_tables_rls_deny_all, 20260611010200_plans_permissions_rls_deny_all).
--- This is role gating, not row gating: `meepzo_be_app` keeps full access, so every existing call
+-- This is role gating, not row gating: `magnozy_be_app` keeps full access, so every existing call
 -- site — including the ones that inherit a caller's context rather than opening their own —
 -- behaves exactly as before. What changes is that a non-application credential is now denied.
 
@@ -32,6 +32,6 @@ DROP POLICY IF EXISTS verification_tokens_app_access ON auth.verification_tokens
 CREATE POLICY verification_tokens_app_access ON auth.verification_tokens
   AS PERMISSIVE
   FOR ALL
-  TO meepzo_be_app
+  TO magnozy_be_app
   USING (true)
   WITH CHECK (true);

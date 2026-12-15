@@ -18,7 +18,7 @@ import { generatePublicId } from '@/shared/utils/identity/public-id.util.js';
 import { createTestOrganization } from '@/tests/factories/organization.factory.js';
 import { createTestUser } from '@/tests/factories/user.factory.js';
 import { getOperatorDatabase, operatorQuery } from '@/tests/helpers/operator-database.js';
-import { grantMeepzoBeAppRoleForTests } from '@/tests/helpers/rls-matrix.helper.js';
+import { grantMagnozyBeAppRoleForTests } from '@/tests/helpers/rls-matrix.helper.js';
 import { cleanupDatabase } from '@/tests/helpers/test-database.js';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
@@ -122,7 +122,7 @@ describe('app.broadcast_recipients split by the broadcast’s week (database)', 
   }
 
   beforeAll(async () => {
-    await grantMeepzoBeAppRoleForTests();
+    await grantMagnozyBeAppRoleForTests();
   });
 
   beforeEach(async () => {

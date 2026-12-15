@@ -4,7 +4,7 @@
 -- bigserial `user_id`. But those reads run under ORG-only context (withOrganizationDatabaseContext
 -- sets `app.current_organization_id`, NOT `app.current_user_id`), and `auth.users` is FORCE ROW
 -- LEVEL SECURITY behind an owner policy keyed on `app.current_user_id` (20260530000004). A plain
--- join to `auth.users` therefore matches ZERO rows under the non-superuser `meepzo_be_app` role
+-- join to `auth.users` therefore matches ZERO rows under the non-superuser `magnozy_be_app` role
 -- (the exact trap that silently stripped permissions in 20260530000010 and disabled org-mandated
 -- MFA in 20260603120000 — invisible in CI, which connects as a superuser).
 --
@@ -27,4 +27,4 @@ AS $$
   WHERE user_row.id = ANY (user_ids_param);
 $$;
 
-GRANT EXECUTE ON FUNCTION auth.resolve_user_public_ids_by_ids (BIGINT[]) TO meepzo_be_app;
+GRANT EXECUTE ON FUNCTION auth.resolve_user_public_ids_by_ids (BIGINT[]) TO magnozy_be_app;

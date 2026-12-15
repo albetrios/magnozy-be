@@ -1,9 +1,9 @@
 # Setup — from clone to running
 
-End-to-end guide to get **meepzo-be** running locally or on managed cloud infrastructure. Two paths:
+End-to-end guide to get **magnozy-be** running locally or on managed cloud infrastructure. Two paths:
 
 - **[Local development](#local-development)** — run everything on your machine against Docker Postgres + Redis. Best for day-to-day development. One command: `pnpm setup:local`.
-- **[Cloud infrastructure](#cloud-infrastructure)** — hosted providers (Neon, Redis, S3, Sentry, Railway, GitHub) are provisioned from a separate infrastructure repository; meepzo-be consumes the resulting `.env.<environment>` values.
+- **[Cloud infrastructure](#cloud-infrastructure)** — hosted providers (Neon, Redis, S3, Sentry, Railway, GitHub) are provisioned from a separate infrastructure repository; magnozy-be consumes the resulting `.env.<environment>` values.
 
 **Related:** [README.md](README.md) · [CLAUDE.md](CLAUDE.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [docs/README.md](docs/README.md) · [cicd-and-deployment.md](docs/deployment/ci-cd/cicd-and-deployment.md) · [credentials-and-env.md](docs/integrations/credentials-and-env.md)
 
@@ -42,7 +42,7 @@ flowchart LR
 
 ```bash
 git clone <repo-url>
-cd meepzo-be
+cd magnozy-be
 pnpm install
 ```
 
@@ -64,14 +64,14 @@ pnpm setup:local --check                     # preflight only, no mutations
 
 What it sets up in `.env.local`:
 
-- **On first run** — a self-contained `.env.local`: `.env.example` with a freshly generated RS256 JWT keypair (`JWT_PRIVATE_KEY` / `JWT_PUBLIC_KEY`), `SECRETS_ENCRYPTION_KEY`, and `DATABASE_URL` / `REDIS_URL` pointing at the Docker Compose stack (`postgresql://meepzo:meepzo@localhost:5432/meepzo`, `redis://localhost:6379`). An existing `.env.local` is never rewritten unless you pass `--force-env-local`.
+- **On first run** — a self-contained `.env.local`: `.env.example` with a freshly generated RS256 JWT keypair (`JWT_PRIVATE_KEY` / `JWT_PUBLIC_KEY`), `SECRETS_ENCRYPTION_KEY`, and `DATABASE_URL` / `REDIS_URL` pointing at the Docker Compose stack (`postgresql://magnozy:magnozy@localhost:5432/magnozy`, `redis://localhost:6379`). An existing `.env.local` is never rewritten unless you pass `--force-env-local`.
 - **On every run** — the third-party API keys that cannot be generated (Stripe, Resend, S3, PostHog, the Meta app ID, secret and login configuration ID — the list in [`tooling/dev/external-credentials.ts`](tooling/dev/external-credentials.ts)). Each key still on its `.env.example` placeholder is copied from `.env.development` when you have that file, otherwise from your environment variables (shell exports, CI or cloud variables). A value you set yourself is never overwritten, key names are printed but values never are, and any key still missing is listed with the integration it breaks. Not copied, deliberately: `SENTRY_DSN` (local errors would count against the hosted project's quota), and OAuth clients (redirect URIs are registered per environment; the Meta login returns to `<FRONTEND_URL>/callback/meta`).
-- **On every run, too** — `TEST_MODE=true`, unless `.env.local` already sets it (your `true` or `false` is kept). `POST /auth/email/send-code` then returns the code it sent as `debug_verification_code`: meepzo-fe's code screen fills itself in, and the k6 scenarios sign in with it. `.env.example` keeps it off, so no hosted env file scaffolded from it carries the echo, and production refuses it.
-- **Database logins, once the migrations have run** — the three roles the migrations create without login, enabled by the Docker Compose superuser and written to `.env.local`, each password taken from `.env.local`, else your environment variables, else generated: `DATABASE_URL` as `meepzo_be_app` (the runtime, row-level security enforced like production), `DATABASE_MAINTENANCE_URL` as `meepzo_be_maintenance`, and `DATABASE_OPERATOR_URL` as `meepzo_be_operator` (bypasses RLS; the test harness and full/bulk seeds switch to it automatically). Each login is verified, re-runs keep the passwords, and `DATABASE_MIGRATION_URL` stays the compose superuser. Restart `pnpm dev` afterwards. Detail: [maintenance-database-role.md](docs/deployment/runbooks/maintenance-database-role.md#local-parity-provisioning-all-roles).
+- **On every run, too** — `TEST_MODE=true`, unless `.env.local` already sets it (your `true` or `false` is kept). `POST /auth/email/send-code` then returns the code it sent as `debug_verification_code`: magnozy-fe's code screen fills itself in, and the k6 scenarios sign in with it. `.env.example` keeps it off, so no hosted env file scaffolded from it carries the echo, and production refuses it.
+- **Database logins, once the migrations have run** — the three roles the migrations create without login, enabled by the Docker Compose superuser and written to `.env.local`, each password taken from `.env.local`, else your environment variables, else generated: `DATABASE_URL` as `magnozy_be_app` (the runtime, row-level security enforced like production), `DATABASE_MAINTENANCE_URL` as `magnozy_be_maintenance`, and `DATABASE_OPERATOR_URL` as `magnozy_be_operator` (bypasses RLS; the test harness and full/bulk seeds switch to it automatically). Each login is verified, re-runs keep the passwords, and `DATABASE_MIGRATION_URL` stays the compose superuser. Restart `pnpm dev` afterwards. Detail: [maintenance-database-role.md](docs/deployment/runbooks/maintenance-database-role.md#local-parity-provisioning-all-roles).
 
 Useful flags: `--skip-deps`, `--skip-docker`, `--skip-migrate`, `--skip-codegraph`, `--with-toxiproxy`.
 
-**CAPTCHA locally (off by default).** `pnpm setup:local --only-env --with-captcha` turns Cloudflare Turnstile on in `.env.local` with Cloudflare's published always-pass **test** keys: the real widget and the real verification call to Cloudflare run on `localhost`, with no change to a production widget. It also sets `CAPTCHA_BYPASS_ALLOWED=true`, because the k6 scenarios and the API smoke test send the dev-only `X-Captcha-Bypass` header on the public auth forms (production refuses the bypass). In meepzo-fe, set `VITE_TURNSTILE_SITE_KEY=1x00000000000000000000AA` and leave `VITE_CAPTCHA_DISABLED` unset. `--without-captcha` turns it back off. Restart `pnpm dev` after either.
+**CAPTCHA locally (off by default).** `pnpm setup:local --only-env --with-captcha` turns Cloudflare Turnstile on in `.env.local` with Cloudflare's published always-pass **test** keys: the real widget and the real verification call to Cloudflare run on `localhost`, with no change to a production widget. It also sets `CAPTCHA_BYPASS_ALLOWED=true`, because the k6 scenarios and the API smoke test send the dev-only `X-Captcha-Bypass` header on the public auth forms (production refuses the bypass). In magnozy-fe, set `VITE_TURNSTILE_SITE_KEY=1x00000000000000000000AA` and leave `VITE_CAPTCHA_DISABLED` unset. `--without-captcha` turns it back off. Restart `pnpm dev` after either.
 
 When it finishes, the API is at `http://localhost:3000` (`/livez`, `/readyz`).
 
@@ -86,7 +86,7 @@ pnpm compose:up
 pnpm compose:wait               # exits non-zero if Postgres never becomes healthy
 
 # 3. The database: create, migrate, turn on the logins the migrations create
-#    (DATABASE_URL → meepzo_be_app, maintenance, operator), then seed — one step
+#    (DATABASE_URL → magnozy_be_app, maintenance, operator), then seed — one step
 pnpm db:migrate                 # no seed
 pnpm db:seed                    # or: minimal seed
 pnpm db:seed:full               # or: full demo (demo@example.com — sign in by email code)
@@ -124,9 +124,9 @@ The runtime loader reads `.env.${NODE_ENV}`. `NODE_ENV` defaults to `local`, so 
 
 ## Cloud infrastructure
 
-Hosted providers (Neon Postgres, Redis, S3, Sentry, Railway services, GitHub environment secrets) are provisioned from a **separate infrastructure repository** — meepzo-be contains no provisioning tooling. Auto-deploy on push to `main` expects that infrastructure to already exist.
+Hosted providers (Neon Postgres, Redis, S3, Sentry, Railway services, GitHub environment secrets) are provisioned from a **separate infrastructure repository** — magnozy-be contains no provisioning tooling. Auto-deploy on push to `main` expects that infrastructure to already exist.
 
-What meepzo-be owns on this path:
+What magnozy-be owns on this path:
 
 - `tooling/setup/setup.config.json` — canonical project + hosted-environment names (committed).
 - `pnpm github:sync` — scaffold and push rulesets, GitHub Environments, and each local `.env.<environment>`'s values to GitHub (`--check` for a read-only drift report).
@@ -199,8 +199,8 @@ harness (`src/tests/setup.ts`, running as `NODE_ENV=development` — there is no
 already relaxes the hardened boot guards and rate-limit caps via explicit env flags, and
 CI does the same, so **no manual env is needed for `pnpm test*` or CI**.
 
-A **live server** is different: when an external suite drives a real meepzo-be over loopback —
-e.g. the **meepzo-fe Playwright E2E** suite, which boots `pnpm dev` on `:3000` and hits it as
+A **live server** is different: when an external suite drives a real magnozy-be over loopback —
+e.g. the **magnozy-fe Playwright E2E** suite, which boots `pnpm dev` on `:3000` and hits it as
 a browser client — the process runs with `NODE_ENV` unset (`local`) and enforces the production
 defaults unless told otherwise. Set these in **`.env.local`** (the gitignored file
 that `pnpm setup:local` scaffolds from `.env.example` — **not** a plain `.env`, **not**
@@ -234,7 +234,7 @@ DATABASE_RLS_SAFETY_ENFORCED=false pnpm dev` as "disarm TLS / RLS" and **blocks*
   agent must not self-grant a permission rule to tunnel around that guard. Pre-setting the
   flags in `.env.local` removes the bypass flags from the command entirely: boot is a
   plain `pnpm dev` — nothing for the classifier to flag, no permission prompt, the agent just
-  runs. So do not ask an agent to boot meepzo-be by passing these flags on the CLI.
+  runs. So do not ask an agent to boot magnozy-be by passing these flags on the CLI.
 - **The production guardrail is unaffected.** `src/shared/config/env-schema.ts` pins
   `RATE_LIMIT_RELAXED_CAPS=false` and keeps the DB TLS / RLS guards enforced in production via a
   schema refine that rejects the loosened value there. Setting them false in `.env.local`

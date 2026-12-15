@@ -3,7 +3,7 @@ description: Token-efficient code navigation — prefer the code index (codegrap
 alwaysApply: true
 ---
 
-# Token-efficient navigation (meepzo-be)
+# Token-efficient navigation (magnozy-be)
 
 Goal: **keep the index doing the work and keep context small.** The codebase is indexed
 (`codegraph` MCP) and large output can be compressed (`headroom` MCP) — use them instead of

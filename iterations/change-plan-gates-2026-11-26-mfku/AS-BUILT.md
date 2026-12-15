@@ -55,7 +55,7 @@ None yet.
   - `plan_room` (feat-meta-connect-flow CN6) moved into `buildPlanRefusal`'s `plan_account_limit` case, so the account limit keeps one refusal shape. Route 11's refusal now carries it too.
   - The connect flow's reads went onto the module: account permissions with `can()` in the feature check, and the account limit through `limit()`. Its new `message-access-checks` route declares `open`.
 - **Follow-ups for the next iteration:**
-  - meepzo-fe: read `sources` from `GET /billing/entitlements`, the month refusal's `limit` / `used` / `resets_on`, and Free's segments and broadcasts (`plans/frontend-route-map.md` § 1).
+  - magnozy-fe: read `sources` from `GET /billing/entitlements`, the month refusal's `limit` / `used` / `resets_on`, and Free's segments and broadcasts (`plans/frontend-route-map.md` § 1).
   - Deploy: `LAPSED_PLAN_READ_ONLY_ENABLED` now defaults to `false`. A hosted environment that relied on the omitted default stops refusing go-live and broadcast send for lapsed paid organizations at the next deploy; turn it on with an explicit `true` per environment when wanted (production-hardening review).
   - Key namespacing (P17) and seat overrides (P18) wait for a second product and a seat-pricing decision.
   - No request-level test counts plan reads for go-live and broadcast send (the one-read rule is unit-asserted and code-traced; verifier note, AC-11).

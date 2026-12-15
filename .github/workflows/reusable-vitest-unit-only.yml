@@ -38,8 +38,8 @@ jobs:
       LOG_LEVEL: warn
       HOST: 0.0.0.0
       PORT: 3000
-      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/meepzo
-      DATABASE_MAINTENANCE_URL: postgresql://postgres:postgres@localhost:5432/meepzo
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/magnozy
+      DATABASE_MAINTENANCE_URL: postgresql://postgres:postgres@localhost:5432/magnozy
       REDIS_URL: redis://localhost:6379
 
     steps:
@@ -85,7 +85,7 @@ jobs:
           path: test-results/
           retention-days: 7
 
-      # Only main saves (as in meepzo-fe): cleanup-cache.yml drops every PR-scoped cache when the
+      # Only main saves (as in magnozy-fe): cleanup-cache.yml drops every PR-scoped cache when the
       # PR's run ends, so a PR-saved copy never reached the next run.
       - name: Save the Vitest cache (main only)
         if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}

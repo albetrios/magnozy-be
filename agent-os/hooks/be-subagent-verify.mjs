@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Claude Code PostToolUse hook (Agent | Task) for meepzo-be.
+// Claude Code PostToolUse hook (Agent | Task) for magnozy-be.
 //
 // When a subagent returns, remind the main agent that a subagent's final message is a REPORT, not
 // proof: verify load-bearing claims (run the named gate, read the cited file) before acting on

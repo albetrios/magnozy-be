@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { assertBulkSeedAllowed } from '@/scripts/seed/production-guard.js';
 
-const LOCAL_URL = 'postgresql://user:pass@localhost:5432/meepzo';
+const LOCAL_URL = 'postgresql://user:pass@localhost:5432/magnozy';
 const HOSTED_URL = 'postgresql://user:pass@ep-aged.neon.tech:5432/neondb';
 
 describe('assertBulkSeedAllowed', () => {

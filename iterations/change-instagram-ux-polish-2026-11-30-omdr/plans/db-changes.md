@@ -24,7 +24,7 @@ erDiagram
 
 ### channel_account — the insights refusal (U2)
 
-- **Holds:** the account's granted permissions as Meepzo last learned them; U2 adds that Meta refused the insights
+- **Holds:** the account's granted permissions as Magnozy last learned them; U2 adds that Meta refused the insights
   permission, so route 153 and the sweep stop treating insights as allowed.
 - **Table:** `app.channel_accounts` (existing).
 - **Sources:** BRIEF.md:8; `channel-account.service.ts:1857`; `channel-account.schema.ts:89-91`.
@@ -38,7 +38,7 @@ erDiagram
   channel_account["channel_account · CHANGED · app.channel_accounts"] {
     id id PK
     text scopes "CHANGED: the insights permission removed when Meta refuses it"
-    datetime scopes_read_at "CHANGED: first written — when Meepzo last learned the permissions"
+    datetime scopes_read_at "CHANGED: first written — when Magnozy last learned the permissions"
   }
 ```
 
@@ -54,7 +54,7 @@ erDiagram
 
 ### contact — a contact from a mention (U4)
 
-- **Holds:** the people who wrote to the account; U4 creates one from a mention whose author Meepzo can identify.
+- **Holds:** the people who wrote to the account; U4 creates one from a mention whose author Magnozy can identify.
 - **Table:** `app.contacts` (existing).
 - **Sources:** BRIEF.md:15; `contact.service.ts:1309-1340`; `contact.constants.ts:70-75`.
 - **Added / Replaced:** none to the shape — `came_in_via` already allows `mention` (`20261128110300`); it is written by

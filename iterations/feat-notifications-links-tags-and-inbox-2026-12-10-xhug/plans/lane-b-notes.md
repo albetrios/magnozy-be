@@ -1,6 +1,6 @@
 # Lane B notes — R7 and R8 (both built in full)
 
-Worktree `/home/user/meepzo-be-lane-b`, branch `feat/a4-lane-inbox` (base `714e30f`, R1–R6 done). Nothing is committed,
+Worktree `/home/user/magnozy-be-lane-b`, branch `feat/a4-lane-inbox` (base `714e30f`, R1–R6 done). Nothing is committed,
 pushed or stashed; lane A applies the diff and merges these rows into `AS-BUILT.md` and `plans/decisions.md`. No
 migration was added (routes-final § 3 calls for none beyond R6). No STOP conflicts were found.
 
@@ -77,4 +77,4 @@ Changed:
 - Regenerate OpenAPI / Postman (`pnpm docs:all`) and run `validate:route-success-coverage` at Close.
 - Merge the R7 / R8 rows and L-D70..L-D79 into `AS-BUILT.md` and `plans/decisions.md`; fill the Built columns of
   RC-6, RC-7, WC-1 and WC-12 in `plans/route-changes.md` / `plans/worker-changes.md`.
-- meepzo-fe: route 7 and the new `sent_content` / `tap` fields need the client side (not built here).
+- magnozy-fe: route 7 and the new `sent_content` / `tap` fields need the client side (not built here).

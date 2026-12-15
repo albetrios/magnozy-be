@@ -1,4 +1,4 @@
-# Meepzo API — final routes, sub-domain by sub-domain (feat-launch-ui-api-gaps)
+# Magnozy API — final routes, sub-domain by sub-domain (feat-launch-ui-api-gaps)
 
 **Route review final — 2026-12-13.** Every sub-domain is confirmed ([D41](decisions.md)); the frontend may build on these routes.
 
@@ -235,7 +235,7 @@ Every other error as today.
 
 - The code and the migration ship in one deploy; for the few seconds of a rolling deploy an old instance writing an
   old value meets the new CHECK and answers `422 errors:databaseCheckViolation` — no wrong value is ever stored.
-- A client still sending an old value gets a `400` after the deploy, so meepzo-fe's launch build sends the new four.
+- A client still sending an old value gets a `400` after the deploy, so magnozy-fe's launch build sends the new four.
 
 ### 1.11 Code changes
 
@@ -276,7 +276,7 @@ Route numbers run 2-R1.
 | --- | --- |
 | 2-D1 | **Email link** (B2): `<FRONTEND_URL or DEFAULT_FRONTEND_URL>/invite/<invitation_public_id>?token=<token>`; today `/accept-invite/…`. Id and token unchanged, built where it is today (the event handler, for create and resend alike) — no new constant. Emails already sent keep the old path; the app redirects it (`BRIEF.md:22`). |
 | 2-D2 | **The preview names the slug** (B14): `organization` gains `slug` — the organization's slug, `null` for a personal organization (which can never invite, so in practice always set). Today `organization: { name, logo_color }`. Additive. |
-| 2-D3 | **One resolver change**: `tenancy.resolve_membership_invitation_preview` gains the output column `organization_slug`. Postgres refuses a new output column on `CREATE OR REPLACE`, so the migration runs `DROP FUNCTION` + `CREATE FUNCTION` + the same `REVOKE … FROM PUBLIC` / `GRANT … TO meepzo_be_app, meepzo_be_maintenance`, in one transaction. Same token-hash match, same four states, same `organization_row.deleted_at IS NULL` filter. No table, index or policy change. Other option: a second resolver for the slug (two calls per preview). |
+| 2-D3 | **One resolver change**: `tenancy.resolve_membership_invitation_preview` gains the output column `organization_slug`. Postgres refuses a new output column on `CREATE OR REPLACE`, so the migration runs `DROP FUNCTION` + `CREATE FUNCTION` + the same `REVOKE … FROM PUBLIC` / `GRANT … TO magnozy_be_app, magnozy_be_maintenance`, in one transaction. Same token-hash match, same four states, same `organization_row.deleted_at IS NULL` filter. No table, index or policy change. Other option: a second resolver for the slug (two calls per preview). |
 
 ### 2.2 Open questions
 

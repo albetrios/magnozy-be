@@ -511,7 +511,7 @@ function renderDbml(): string {
     '// Captures: columns, primary keys, foreign keys (Ref:), unique constraints, RLS rules, partitioning.',
     '// Import at https://dbdiagram.io (DBML): https://dbml.dbdiagram.io/docs',
     '',
-    'Project meepzo_be {',
+    'Project magnozy_be {',
     "  database_type: 'PostgreSQL'",
     '}',
     '',

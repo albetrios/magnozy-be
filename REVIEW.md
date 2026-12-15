@@ -1,4 +1,4 @@
-# Code-review instructions for meepzo-be
+# Code-review instructions for magnozy-be
 
 Highest-priority instructions for any agent reviewing a diff or PR in this repo
 (`/code-review`, `/be-pre-merge-review`, `/review`, and review subagents). These
@@ -39,7 +39,7 @@ are enforced by gates — do not re-litigate what a gate already proves.
 
 - Generated artifacts: `pnpm-lock.yaml`, `docs/routes.txt`, `docs/openapi/`,
   `docs/postman-collection.json`, `*project-identity.constants.ts`,
-  `docs/database/meepzo-be.dbml`, `.codex/hooks.json`, `agent-os/skills-lock.json`.
+  `docs/database/magnozy-be.dbml`, `.codex/hooks.json`, `agent-os/skills-lock.json`.
 - Formatting/import order — Biome owns it (`be-edit-hooks.mjs` at the end of each turn + pre-commit).
 - Anything a required gate already enforces (typecheck, `validate:domain`,
   `tsdoc:check`, `db:migrate:lint`) **unless** the diff shows the gate being

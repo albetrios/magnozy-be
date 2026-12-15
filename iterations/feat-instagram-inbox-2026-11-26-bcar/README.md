@@ -12,7 +12,7 @@
 | Status | frozen |
 | Summary | A per-contact conversation inbox for Instagram: inbound and outbound DM text stored as threads, read by the team, with manual replies inside Meta's messaging window, erased with the contact |
 | Drop placed | 2026-11-26 |
-| Drop source | /tmp/claude-0/-home-user-meepzo-be/80782d7c-7666-59ee-8bfa-a9a85ee7684d/scratchpad/instagram-inbox-brief |
+| Drop source | /tmp/claude-0/-home-user-magnozy-be/80782d7c-7666-59ee-8bfa-a9a85ee7684d/scratchpad/instagram-inbox-brief |
 | Intake mode | brief |
 | Intake note | 1 received (BRIEF.md) · from scratch |
 | Schema-routes | — |

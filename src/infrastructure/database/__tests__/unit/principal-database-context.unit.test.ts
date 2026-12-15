@@ -95,7 +95,7 @@ describe('withAppDatabaseContext', () => {
   });
 
   it('does not lift statement/lock timeouts outside worker runtime (HTTP caps stay)', async () => {
-    delete process.env.MEEPZO_BE_RUNTIME;
+    delete process.env.MAGNOZY_BE_RUNTIME;
     const scope = PRINCIPAL_SCOPE.REQUEST({
       organizationPublicId: 'org_x',
     });
@@ -108,7 +108,7 @@ describe('withAppDatabaseContext', () => {
   });
 
   it('lifts statement/lock timeouts to the worker budget in worker runtime (job scopes)', async () => {
-    process.env.MEEPZO_BE_RUNTIME = 'worker';
+    process.env.MAGNOZY_BE_RUNTIME = 'worker';
     try {
       const scope = PRINCIPAL_SCOPE.JOB({ organizationPublicId: 'org_x' });
       await withAppDatabaseContext({ scope, callback: async () => undefined });
@@ -116,7 +116,7 @@ describe('withAppDatabaseContext', () => {
       expect(combined).toMatch(/statement_timeout/);
       expect(combined).toMatch(/lock_timeout/);
     } finally {
-      delete process.env.MEEPZO_BE_RUNTIME;
+      delete process.env.MAGNOZY_BE_RUNTIME;
     }
   });
 

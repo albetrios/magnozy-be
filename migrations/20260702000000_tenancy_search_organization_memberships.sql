@@ -7,7 +7,7 @@
 -- (withOrganizationDatabaseContext sets `app.current_organization_id`, NOT `app.current_user_id`),
 -- and `auth.users` is FORCE ROW LEVEL SECURITY behind an owner policy keyed on `app.current_user_id`
 -- (20260530000004). A plain join from `tenancy.memberships` to `auth.users` therefore matches ZERO
--- rows under the non-superuser `meepzo_be_app` role (the same trap that silently stripped data in
+-- rows under the non-superuser `magnozy_be_app` role (the same trap that silently stripped data in
 -- 20260530000010 / 20260603120000 — invisible in CI, which connects as a superuser). This mirrors the
 -- established sibling resolvers (auth.resolve_user_summaries_by_ids, 20260620000000): a narrow
 -- SECURITY DEFINER function that bypasses RLS by explicit organization scoping.
@@ -41,4 +41,4 @@ AS $$
     );
 $$;
 
-GRANT EXECUTE ON FUNCTION tenancy.search_organization_membership_ids (BIGINT, TEXT) TO meepzo_be_app;
+GRANT EXECUTE ON FUNCTION tenancy.search_organization_membership_ids (BIGINT, TEXT) TO magnozy_be_app;

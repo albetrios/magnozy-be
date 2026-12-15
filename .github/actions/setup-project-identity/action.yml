@@ -7,13 +7,13 @@ runs:
     - name: Set project identity env vars
       shell: bash
       run: |
-        echo "PROJECT_SLUG=meepzo-be" >> "$GITHUB_ENV"
-        echo "PROJECT_DISPLAY_NAME=Meepzo Backend" >> "$GITHUB_ENV"
-        echo "API_IMAGE=meepzo-be-api" >> "$GITHUB_ENV"
-        echo "WORKER_IMAGE=meepzo-be-worker" >> "$GITHUB_ENV"
-        echo "DOCKER_LOCAL_API_TAG=meepzo-be" >> "$GITHUB_ENV"
-        echo "GHCR_CACHE_SCOPE_API=meepzo-be-api" >> "$GITHUB_ENV"
-        echo "GHCR_CACHE_SCOPE_WORKER=meepzo-be-worker" >> "$GITHUB_ENV"
+        echo "PROJECT_SLUG=magnozy-be" >> "$GITHUB_ENV"
+        echo "PROJECT_DISPLAY_NAME=Magnozy Backend" >> "$GITHUB_ENV"
+        echo "API_IMAGE=magnozy-be-api" >> "$GITHUB_ENV"
+        echo "WORKER_IMAGE=magnozy-be-worker" >> "$GITHUB_ENV"
+        echo "DOCKER_LOCAL_API_TAG=magnozy-be" >> "$GITHUB_ENV"
+        echo "GHCR_CACHE_SCOPE_API=magnozy-be-api" >> "$GITHUB_ENV"
+        echo "GHCR_CACHE_SCOPE_WORKER=magnozy-be-worker" >> "$GITHUB_ENV"
         echo "GIT_DEFAULT_BRANCH=main" >> "$GITHUB_ENV"
         echo "GIT_PRODUCTION_BRANCH=main" >> "$GITHUB_ENV"
         echo "GIT_NON_PRODUCTION_BRANCH=main" >> "$GITHUB_ENV"

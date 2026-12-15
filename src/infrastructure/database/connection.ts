@@ -153,11 +153,11 @@ let maintenanceDatabaseHandle: ReturnType<typeof drizzle> | undefined;
 
 /**
  * Drizzle handle for maintenance (RLS-bypass) database contexts — a separate, lazily created
- * pool on `DATABASE_MAINTENANCE_URL`, connecting as the dedicated `meepzo_be_maintenance` role.
+ * pool on `DATABASE_MAINTENANCE_URL`, connecting as the dedicated `magnozy_be_maintenance` role.
  *
  * @remarks
  * - **Notes:** bypass authority is a CONNECTION-level property: every bypass policy arm requires
- *   `current_user = 'meepzo_be_maintenance'` as well as its `app.*` GUC, so the arms only open
+ *   `current_user = 'magnozy_be_maintenance'` as well as its `app.*` GUC, so the arms only open
  *   on this pool. Provisioning steps: `docs/deployment/runbooks/maintenance-database-role.md`.
  *   The lazy pool uses the same tuned {@link buildPostgresOptions} as the primary pool, sized by
  *   `DATABASE_MAINTENANCE_POOL_MAX`.

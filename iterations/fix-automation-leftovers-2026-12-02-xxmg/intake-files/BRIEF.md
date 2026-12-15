@@ -31,7 +31,7 @@ No new screen and no new route. Three behaviours change in the backend:
 
 ## Affected screens, entities and routes
 
-- Screens: none (meepzo-fe shows the same notice and filter; no field changes).
+- Screens: none (magnozy-fe shows the same notice and filter; no field changes).
 - Entities: `instagram_conversations` (read), `contact_activities` (read), `instagram_accounts`
   (`next_comment_check_at`), `health_problems` (index only).
 - Routes: route 155 `GET /app/social/instagram/conversations` — `is_window_closing` meaning only.
@@ -68,4 +68,4 @@ No new screen and no new route. Three behaviours change in the backend:
 - Any new route, field, notification type or locale copy.
 - The month-limit copy (already reads `{{resets_on}}`).
 - Renaming `notified_by_existing_notice`; an organization-wide funnel index (no reader).
-- Owner tests on a real account; meepzo-fe changes; publishing; the roadmap's AI and webhooks.
+- Owner tests on a real account; magnozy-fe changes; publishing; the roadmap's AI and webhooks.

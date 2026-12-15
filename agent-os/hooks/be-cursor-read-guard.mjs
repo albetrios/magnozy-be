@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Cursor `beforeReadFile` guardrail for meepzo-be (Cursor agent hooks, beta).
+// Cursor `beforeReadFile` guardrail for magnozy-be (Cursor agent hooks, beta).
 //
 // Blocks the agent from reading real secrets files — the same path set the
 // Claude PreToolUse guardrail (be-guardrails.mjs) denies: `.env.<env>` (but not
@@ -33,7 +33,7 @@ if (!filePath) allow();
 
 if (isReadableSecretPath(filePath)) {
   deny(
-    "meepzo-be guardrail: reading secrets files (.env.<env> / .setup-credentials / .setup-state.*) is not allowed for the agent — they hold provisioned secrets. Use .env.example for structure; a human can read values directly.",
+    "magnozy-be guardrail: reading secrets files (.env.<env> / .setup-credentials / .setup-state.*) is not allowed for the agent — they hold provisioned secrets. Use .env.example for structure; a human can read values directly.",
   );
 }
 allow();

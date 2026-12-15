@@ -63,11 +63,11 @@ CREATE INDEX IF NOT EXISTS idx_channel_connection_checks_requested_at ON app.cha
 -- The connection foreign key's cascade.
 CREATE INDEX IF NOT EXISTS idx_channel_connection_checks_channel_connection ON app.channel_connection_checks USING btree (organization_id, channel_connection_id);
 --> statement-breakpoint
-ALTER TABLE app.channel_connection_checks OWNER TO meepzo_be_owner;
+ALTER TABLE app.channel_connection_checks OWNER TO magnozy_be_owner;
 --> statement-breakpoint
-GRANT SELECT, INSERT, UPDATE, DELETE ON app.channel_connection_checks TO meepzo_be_app, meepzo_be_maintenance;
+GRANT SELECT, INSERT, UPDATE, DELETE ON app.channel_connection_checks TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
-GRANT USAGE, SELECT ON SEQUENCE app.channel_connection_checks_id_seq TO meepzo_be_app, meepzo_be_maintenance;
+GRANT USAGE, SELECT ON SEQUENCE app.channel_connection_checks_id_seq TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
 ALTER TABLE app.channel_connection_checks ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint
@@ -86,7 +86,7 @@ CREATE POLICY channel_connection_checks_tenant_isolation ON app.channel_connecti
     )
     OR (
       (SELECT current_setting('app.global_retention_cleanup', true)) = 'true'
-      AND (SELECT current_user) = 'meepzo_be_maintenance'
+      AND (SELECT current_user) = 'magnozy_be_maintenance'
     )
   )
   WITH CHECK (
@@ -135,8 +135,8 @@ $$;
 --> statement-breakpoint
 REVOKE EXECUTE ON FUNCTION app.resolve_organization_public_ids_for_provider_user (TEXT, TEXT) FROM PUBLIC;
 --> statement-breakpoint
-GRANT EXECUTE ON FUNCTION app.resolve_organization_public_ids_for_provider_user (TEXT, TEXT) TO meepzo_be_app, meepzo_be_maintenance;
+GRANT EXECUTE ON FUNCTION app.resolve_organization_public_ids_for_provider_user (TEXT, TEXT) TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
 REVOKE EXECUTE ON FUNCTION app.resolve_organization_public_ids_with_live_provider_connections (TEXT) FROM PUBLIC;
 --> statement-breakpoint
-GRANT EXECUTE ON FUNCTION app.resolve_organization_public_ids_with_live_provider_connections (TEXT) TO meepzo_be_app, meepzo_be_maintenance;
+GRANT EXECUTE ON FUNCTION app.resolve_organization_public_ids_with_live_provider_connections (TEXT) TO magnozy_be_app, magnozy_be_maintenance;

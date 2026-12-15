@@ -3,9 +3,9 @@
  * in every seed/fixture entrypoint, before anything can touch the database connection.
  *
  * @remarks
- * - **Notes:** with local↔live parity, `DATABASE_URL` is the RLS-subject `meepzo_be_app`
+ * - **Notes:** with local↔live parity, `DATABASE_URL` is the RLS-subject `magnozy_be_app`
  *   login — cross-tenant seed inserts would be rejected under it. Elevated fixture
- *   work belongs to `meepzo_be_operator` (owner-member; BYPASSRLS locally), carried by
+ *   work belongs to `magnozy_be_operator` (owner-member; BYPASSRLS locally), carried by
  *   the optional `DATABASE_OPERATOR_URL`. When it is set, seeds run on it; when unset
  *   (CI's superuser service container) the plain `DATABASE_URL`
  *   keeps working unchanged. Mirrors the `DATABASE_MIGRATION_URL ?? DATABASE_URL`

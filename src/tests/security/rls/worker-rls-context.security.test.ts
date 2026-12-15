@@ -11,26 +11,26 @@ import {
 } from '@/infrastructure/database/contexts/database-context.js';
 
 describe('Security: worker RLS database context', () => {
-  const originalRuntime = process.env.MEEPZO_BE_RUNTIME;
+  const originalRuntime = process.env.MAGNOZY_BE_RUNTIME;
 
   afterEach(async () => {
     if (originalRuntime === undefined) {
-      delete process.env.MEEPZO_BE_RUNTIME;
+      delete process.env.MAGNOZY_BE_RUNTIME;
     } else {
-      process.env.MEEPZO_BE_RUNTIME = originalRuntime;
+      process.env.MAGNOZY_BE_RUNTIME = originalRuntime;
     }
     await cleanupDatabase();
   });
 
   it('throws when SubscriptionRepository is used in worker runtime without a pinned context', async () => {
-    process.env.MEEPZO_BE_RUNTIME = 'worker';
+    process.env.MAGNOZY_BE_RUNTIME = 'worker';
     const repository = new SubscriptionRepository();
 
     await expect(repository.listByOrganization(1)).rejects.toThrow(WorkerDatabaseContextError);
   });
 
   it('allows tenant-scoped reads when wrapped in withAppDatabaseContext and createWorkerSubscriptionRepository', async () => {
-    process.env.MEEPZO_BE_RUNTIME = 'worker';
+    process.env.MAGNOZY_BE_RUNTIME = 'worker';
     const owner = await createTestUser();
     const organization = await createTestOrganization({ ownerUserId: owner.id });
 

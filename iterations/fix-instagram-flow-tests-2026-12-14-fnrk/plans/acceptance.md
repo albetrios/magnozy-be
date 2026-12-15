@@ -1,7 +1,7 @@
 # Acceptance — fix-instagram-flow-tests-2026-12-14-fnrk
 
 Each item is met when its tests pass on the fake Instagram (the test copy on port 3100 running this worktree, database
-`meepzo_ti`) **and** the area's own meepzo-be tests pass on the merged tree. Results are filled as the rerun goes
+`magnozy_ti`) **and** the area's own magnozy-be tests pass on the merged tree. Results are filled as the rerun goes
 (R5) and at Close (R6). A test that stays red is listed with its reason; its check is never changed to pass
 ([P-D6](decisions.md)).
 

@@ -4,21 +4,21 @@ import { cleanupDatabase } from '@/tests/helpers/test-database.js';
 import { database } from '@/infrastructure/database/connection.js';
 import { createTestUser } from '@/tests/factories/user.factory.js';
 import {
-  grantMeepzoBeAppRoleForTests,
-  executeAsMeepzoBeAppUser,
+  grantMagnozyBeAppRoleForTests,
+  executeAsMagnozyBeAppUser,
 } from '@/tests/helpers/rls-matrix.helper.js';
 import { DATABASE_APP_ROLE } from '@/shared/constants/project-identity.constants.js';
 
 /**
  * Regression guard for the non-superuser RLS lane itself.
  *
- * Every other RLS security test means something ONLY if `meepzo_be_app` is genuinely a non-superuser,
- * non-BYPASSRLS role: otherwise `SET LOCAL ROLE meepzo_be_app` is a no-op, the whole lane passes, and
+ * Every other RLS security test means something ONLY if `magnozy_be_app` is genuinely a non-superuser,
+ * non-BYPASSRLS role: otherwise `SET LOCAL ROLE magnozy_be_app` is a no-op, the whole lane passes, and
  * production — which runs as this role — is exposed. The organization-mandated-MFA bypass was this class of
  * failure (a FORCE-RLS table resolving to zero rows under the app role, read as "no MFA required").
  *
- * The baseline created the role with a bare `CREATE ROLE meepzo_be_app NOLOGIN;`, relying on Postgres
- * defaults; migration `20260603150000_meepzo_be_app_role_least_privilege.sql` pins the posture
+ * The baseline created the role with a bare `CREATE ROLE magnozy_be_app NOLOGIN;`, relying on Postgres
+ * defaults; migration `20260603150000_magnozy_be_app_role_least_privilege.sql` pins the posture
  * explicitly. These tests fail if a future change ever grants the app role SUPERUSER or BYPASSRLS —
  * structurally (its `pg_roles` attributes) AND behaviorally (it can still be RLS-blocked to zero
  * rows). Either alone would be enough to silently neuter the entire RLS suite.
@@ -30,9 +30,9 @@ function scalarFromResult<T>(result: unknown, key: string): T {
   return rows[0]?.[key] as T;
 }
 
-describe('Security: meepzo_be_app application role is least-privilege (RLS-bound)', () => {
+describe('Security: magnozy_be_app application role is least-privilege (RLS-bound)', () => {
   beforeAll(async () => {
-    await grantMeepzoBeAppRoleForTests();
+    await grantMagnozyBeAppRoleForTests();
   });
 
   beforeEach(async () => {
@@ -48,7 +48,7 @@ describe('Security: meepzo_be_app application role is least-privilege (RLS-bound
       Array.isArray(result) ? result : ((result as { rows?: unknown[] }).rows ?? [])
     )[0] as Record<string, boolean> | undefined;
 
-    expect(role, 'meepzo_be_app role must exist').toBeDefined();
+    expect(role, 'magnozy_be_app role must exist').toBeDefined();
     // The two attributes that make or break the entire RLS lane: a true value on either means
     // FORCE ROW LEVEL SECURITY stops applying to the application role.
     expect(role?.rolsuper).toBe(false);
@@ -59,7 +59,7 @@ describe('Security: meepzo_be_app application role is least-privilege (RLS-bound
     expect(role?.rolreplication).toBe(false);
   });
 
-  it('is actually RLS-bound: a FORCE-RLS row visible to the superuser is invisible to meepzo_be_app with no context', async () => {
+  it('is actually RLS-bound: a FORCE-RLS row visible to the superuser is invisible to magnozy_be_app with no context', async () => {
     const user = await createTestUser();
 
     // Control — the row exists. The test harness connects as the RLS-exempt superuser, so it sees
@@ -72,11 +72,11 @@ describe('Security: meepzo_be_app application role is least-privilege (RLS-bound
     );
     expect(superuserCount).toBe(1);
 
-    // Proof — under `meepzo_be_app` with no `app.current_user_public_id`, FORCE RLS on the self-scoped
+    // Proof — under `magnozy_be_app` with no `app.current_user_public_id`, FORCE RLS on the self-scoped
     // `auth.users` hides the row. If the role ever gained BYPASSRLS/SUPERUSER this returns 1 and
     // fails, which is the whole point: it pins the role's RLS-subjection behaviorally, not just by
     // catalog attribute.
-    const appRoleCount = await executeAsMeepzoBeAppUser(null, async (transaction) => {
+    const appRoleCount = await executeAsMagnozyBeAppUser(null, async (transaction) => {
       const result = await transaction.execute(
         drizzleSql`SELECT count(*)::int AS count FROM auth.users WHERE id = ${user.id}`,
       );

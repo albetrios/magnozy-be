@@ -1,4 +1,4 @@
-# Requirement example — Organization invoices (meepzo-be)
+# Requirement example — Organization invoices (magnozy-be)
 
 A complete, filled-in copy of [`requirement.template.md`](requirement.template.md) — what
 a ready-to-build requirement looks like with every `<...>` replaced. Study it, or copy the

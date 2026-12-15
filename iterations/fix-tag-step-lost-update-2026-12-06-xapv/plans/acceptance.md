@@ -17,7 +17,7 @@ Status `frozen`, 2026-12-06, in this session. Only the user's picks ran (1, 2, 3
 | --- | --- | --- | --- |
 | 1 | Bug test | `vitest run contact.service.db.unit.test.ts -t "B-03"` | 1 passed |
 | 2 | Signed webhook replay (route 17 → intake → run engine → send core → result save → tag step, a route-20-shaped unit adding `vip` meanwhile) | `vitest run --project e2e instagram-comment-to-dm.e2e.test.ts -t "B-03"` | 1 passed |
-| 4 | Database after the replay (`meepzo_be_test_worker_1`) | `psql` on `app.contacts`, `app.automation_runs`, `app.contact_tag_events`, `app.instagram_webhook_events` | contact tags **`{vip,guide-lead}`**; run `completed` (GUIDE); tag events: `guide-lead · added · automation` only; webhook events stored 1, `processed` |
+| 4 | Database after the replay (`magnozy_be_test_worker_1`) | `psql` on `app.contacts`, `app.automation_runs`, `app.contact_tag_events`, `app.instagram_webhook_events` | contact tags **`{vip,guide-lead}`**; run `completed` (GUIDE); tag events: `guide-lead · added · automation` only; webhook events stored 1, `processed` |
 | 3 | Around the fix | the 8 R2 files + `contact.integration` + the whole `instagram-comment-to-dm.e2e` | **10 files, 241 passed** (274 s) |
 
 Bug B-03 is closed by this proof: no re-test on the real Instagram account (P-D8).

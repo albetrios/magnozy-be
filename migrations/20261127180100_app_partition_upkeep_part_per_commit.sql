@@ -18,7 +18,7 @@
 --      `instagram_outgoing_messages`; nothing points into it, so its DEFAULT rows move into a new part.
 --   3. The lead time is the caller's (AW1: 60 days with the flag on; the floor stays 14, S17).
 --
--- Unchanged: SECURITY DEFINER (P410) as its owner, EXECUTE for `meepzo_be_maintenance` only; the
+-- Unchanged: SECURITY DEFINER (P410) as its owner, EXECUTE for `magnozy_be_maintenance` only; the
 -- open-run hold (AU36 (5)); the DEFAULT-row move for a table nothing points into; the report (counts
 -- and part names, never a row) — plus `remaining_parts`.
 
@@ -349,6 +349,6 @@ $$;
 --> statement-breakpoint
 REVOKE EXECUTE ON FUNCTION app.fn_manage_time_partitions (REGCLASS, INTEGER, INTEGER, BOOLEAN, INTEGER) FROM PUBLIC;
 --> statement-breakpoint
-REVOKE EXECUTE ON FUNCTION app.fn_manage_time_partitions (REGCLASS, INTEGER, INTEGER, BOOLEAN, INTEGER) FROM meepzo_be_app;
+REVOKE EXECUTE ON FUNCTION app.fn_manage_time_partitions (REGCLASS, INTEGER, INTEGER, BOOLEAN, INTEGER) FROM magnozy_be_app;
 --> statement-breakpoint
-GRANT EXECUTE ON FUNCTION app.fn_manage_time_partitions (REGCLASS, INTEGER, INTEGER, BOOLEAN, INTEGER) TO meepzo_be_maintenance;
+GRANT EXECUTE ON FUNCTION app.fn_manage_time_partitions (REGCLASS, INTEGER, INTEGER, BOOLEAN, INTEGER) TO magnozy_be_maintenance;

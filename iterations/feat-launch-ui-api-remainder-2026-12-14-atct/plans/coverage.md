@@ -3,7 +3,7 @@
 Mode **initial** (Baseline `none`), Intake mode **brief** from scratch — the snapshot is `intake-files/BRIEF.md` alone
 (Intake hash `cb18d09b1492`; gate passed 2026-12-14). There is no `PRD.md` or `schema-routes.md`, so every row cites
 `BRIEF.md`, and the reconciliation compares the brief with the code at `8470c2d` (`feat/launch-ui-api-remainder`), the
-API contract and meepzo-fe's stand-ins.
+API contract and magnozy-fe's stand-ins.
 
 ## Coverage
 
@@ -32,7 +32,7 @@ API contract and meepzo-fe's stand-ins.
 | `BRIEF.md:65` | rule: `download_url` only for a confirmed upload of the organization, short expiry | `files.upload-download-url` | `upload-preview-url` | A-8 | covered (D8) |
 | `BRIEF.md:66` | rule: additive only | `quality.backward-compatible-responses` | every feature | every row | covered |
 | `BRIEF.md:80` | catalog, OpenAPI, permission matrix, RLS, docs; selected tests, role tests, SonarQube | `quality.translation-keys`, `quality.backward-compatible-responses` | every feature | A-10 | covered |
-| `BRIEF.md:82` | meepzo-fe's full E2E suite passes against this branch | — | every feature | A-11 | covered (Close) |
+| `BRIEF.md:82` | magnozy-fe's full E2E suite passes against this branch | — | every feature | A-11 | covered (Close) |
 | `BRIEF.md:86` | out: proration credit line | — | — | — | out-of-scope ([D5](decisions.md)) |
 | `BRIEF.md:86` | out: a real AI model provider | — | — | — | out-of-scope ([D4](decisions.md)) |
 | `BRIEF.md:87` | out: sessionless Meta callback (B54); multi-trigger schema | — | — | — | out-of-scope ([D3](decisions.md), [D2](decisions.md)) |

@@ -13,8 +13,8 @@ overlapping stop rows of the same account and group count as one stop when it de
 
 ## Why
 
-Problem (bug fix process step 1). Found 3 Dec on the fake-Instagram test copy (meepzo-be on 3100,
-database `meepzo_ti`, at `b862732a`), account id 2 (@fake.test.shop): stops 9 and 10 (`broadcast`,
+Problem (bug fix process step 1). Found 3 Dec on the fake-Instagram test copy (magnozy-be on 3100,
+database `magnozy_ti`, at `b862732a`), account id 2 (@fake.test.shop): stops 9 and 10 (`broadcast`,
 `fast`, `too_fast`, 15 minutes, started 20:41:21Z) show `ended_at` 21:28:00, `ended_by = 'test'` — but
 they were really replaced at 20:57:00 by stops 11 and 12 (`too_fast`, 30 minutes, the ladder's next
 step after a failed test). Between 20:57 and 21:28 the history showed two open stops of the same
@@ -70,5 +70,5 @@ Cause (step 2, read at `a5b90b33`):
 
 - A new `ended_by` value (`replaced`) — needs a CHECK change.
 - Ending a weaker group's open row when a stronger group replaces it on the lane.
-- Repairing the rows already written in `meepzo_ti` or any other database.
+- Repairing the rows already written in `magnozy_ti` or any other database.
 - Route shapes, schema, migrations, the frontend.

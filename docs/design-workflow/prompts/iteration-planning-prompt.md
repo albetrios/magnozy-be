@@ -4,7 +4,7 @@
 > the work — saying "plan iteration <name>" triggers it directly. This prompt is the explicit
 > paste-in entry point.
 
-**Paste this to Claude Code (here, in meepzo-be)** once the iteration's drop is in
+**Paste this to Claude Code (here, in magnozy-be)** once the iteration's drop is in
 `intake-files/` (`pnpm iteration:intake`). Set `ITERATION` and, if you want, the scope — the mode
 comes from the iteration's README (Baseline `none` = initial, otherwise incremental).
 

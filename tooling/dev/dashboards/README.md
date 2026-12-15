@@ -1,6 +1,6 @@
 # Local dashboards (dev tooling)
 
-A one-command **control room** for the running meepzo-be stack — open every local dashboard
+A one-command **control room** for the running magnozy-be stack — open every local dashboard
 from one page, with no browser extension.
 
 ```sh

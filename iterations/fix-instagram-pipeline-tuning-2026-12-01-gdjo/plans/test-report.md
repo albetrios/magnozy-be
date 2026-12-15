@@ -67,7 +67,7 @@ Plus partial areas (e.g. 246 of 362 `tests/unit` files) — unit tests already p
 | `pnpm ci:local` (fast lane in full) | `1ebb5c4e` | unit, property, global | 947 | 8,566 | green | — |
 | Selected database-lane run (§ 2) | `1ebb5c4e` | unit-db, e2e, integration, security, performance | 312 | 3,521 | 1 failed: A6 (Seq Scan on a one-page part) | 88.6 min (one vitest process, one database worker) |
 | A6 fix (`77ffe18f`): only parts over one page must use the index | `77ffe18f` | the A6 file | 1 | 4 | green 3 runs in a row | — |
-| `pnpm test:rls-role:changed` | `1ebb5c4e` | e2e, integration under `meepzo_be_app` | 61 | 882 | green | 12.4 min |
+| `pnpm test:rls-role:changed` | `1ebb5c4e` | e2e, integration under `magnozy_be_app` | 61 | 882 | green | 12.4 min |
 | `pnpm sonar:scan` | `1ebb5c4e` | — | — | — | 1 issue: S3776 (cognitive complexity) in `raiseAgedInstagramCommentIntakeJobs` | — |
 | S3776 fix (`e7dfae8d`): the page loop moved to `raiseCommentJobsInPage` | `e7dfae8d` | raise db unit, ageing integration, reclaim unit | 3 | 20 | green | — |
 | `pnpm sonar:scan` again | `b466e084` | — | — | — | 0 issues / 0 hotspots | — |

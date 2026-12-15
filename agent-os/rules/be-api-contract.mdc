@@ -1,5 +1,5 @@
 ---
-description: meepzo-be public API contract — route params, public ids, status policy, headers
+description: magnozy-be public API contract — route params, public ids, status policy, headers
 globs:
   - "src/domains/**/*.routes.ts"
   - "src/domains/**/*.dto.ts"

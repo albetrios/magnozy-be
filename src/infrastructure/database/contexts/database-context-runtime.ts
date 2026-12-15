@@ -99,11 +99,11 @@ const FORCE_RLS_ALLOWED_KINDS: ReadonlySet<WorkerDatabaseContextKind> = new Set(
 
 /**
  * True when the current process is the BullMQ worker entrypoint (`pnpm dev:worker`,
- * which sets `MEEPZO_BE_RUNTIME=worker`). Used to gate worker-only RLS assertions
+ * which sets `MAGNOZY_BE_RUNTIME=worker`). Used to gate worker-only RLS assertions
  * while keeping the same code paths reusable from the API process and tests.
  */
 export function isWorkerRuntime(): boolean {
-  return process.env.MEEPZO_BE_RUNTIME === 'worker';
+  return process.env.MAGNOZY_BE_RUNTIME === 'worker';
 }
 
 /**

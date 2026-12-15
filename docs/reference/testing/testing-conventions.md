@@ -1,4 +1,4 @@
-# Testing conventions (meepzo-be)
+# Testing conventions (magnozy-be)
 
 Vitest, `fastify.inject()`, domain co-located tests, and naming tiers. For manual smoke after seed, see [api-testing.md](../../getting-started/api-testing.md).
 
@@ -105,16 +105,16 @@ comes from and why.
 ### Why `pnpm test:rls-role` exists
 
 Every other lane connects with a role that **bypasses** row-level security: Compose creates
-`POSTGRES_USER: meepzo` as a superuser, and the local operator role carries `rolbypassrls`. So a
+`POSTGRES_USER: magnozy` as a superuser, and the local operator role carries `rolbypassrls`. So a
 path that reaches a FORCE RLS table **without a database context** matches no policy arm, reads
 zero rows, and reports success — and looks green everywhere it is tested. That is not
 hypothetical: organization and account deletion tombstoned no uploads for months that way.
 
 The `RLS security (non-superuser)` job covers the other half. It asserts what the *policies*
-permit, using helpers that opt into `meepzo_be_app` per statement. What it cannot see is whether
+permit, using helpers that opt into `magnozy_be_app` per statement. What it cannot see is whether
 the *application* obeys them, because the connection underneath is still the superuser.
 
-`pnpm test:rls-role` opens the pool under test as `meepzo_be_app` for the whole connection, so the
+`pnpm test:rls-role` opens the pool under test as `magnozy_be_app` for the whole connection, so the
 role applies to every statement — including ones inside the application's own transactions.
 
 **Fixtures use the operator connection.** `src/tests/helpers/operator-database.ts` exists
@@ -139,8 +139,8 @@ application bug: a soft-delete that updated nothing made a switch-organization t
 authorization hole until the fixture was moved onto the operator connection.
 
 `e2e` and `integration` are covered. `security` is deliberately not: its RLS suites switch roles
-themselves — per statement into `meepzo_be_app`, or into `meepzo_be_owner` to run a migration the way
-the migrator does — and a connection that already *is* `meepzo_be_app` cannot `SET ROLE` to
+themselves — per statement into `magnozy_be_app`, or into `magnozy_be_owner` to run a migration the way
+the migrator does — and a connection that already *is* `magnozy_be_app` cannot `SET ROLE` to
 anything else. That half belongs to the `RLS security (non-superuser)` job.
 
 ```bash
@@ -363,13 +363,13 @@ the pushed changes since cannot reach is reused (green-run stamps, above), and s
 application-role tests and SonarQube. CI still runs every suite. `pnpm test:affected` previews it.
 
 Pushed code under `src/domains/` (a unit test aside) also runs its e2e and integration tests as the
-application role, `meepzo_be_app`, through `pnpm test:rls-role:changed`
+application role, `magnozy_be_app`, through `pnpm test:rls-role:changed`
 (`tooling/vitest/changed-as-application-role.ts`): the e2e and integration files of the selection's
 changed-only part, and for a change in a core domain (tenancy, user, auth or audit,
 `OWN_TESTS_DOMAINS`), that domain's own. For auth and audit the selection escalates; for tenancy
 and user it reaches far more than a push can afford: an `organization.service.ts` change selects
 132 e2e and integration files (644.5 s locally, 21 Oct 2026), against tenancy's own 21 (134.6 s).
-albetrios/meepzo-be#125 pushed an organization lookup outside its database context through a
+albetrios/magnozy-be#125 pushed an organization lookup outside its database context through a
 green pre-push; every local lane bypasses RLS, and the PR's application-role lane caught it 5.4
 minutes into CI. A one-file app change selects about 25 files (136 s locally). Code outside
 `src/domains/` reaches every test, so CI's four application-role shards cover it.
@@ -554,7 +554,7 @@ describe("example.validator", () => {
 
 ## Related
 
-- [SETUP.md](../../../SETUP.md) § 4 Testing → **Running a live server for a frontend / loopback E2E suite** — the `.env.development` env a real `pnpm dev` server needs when an external suite (e.g. meepzo-fe Playwright) hits it over loopback (`RATE_LIMIT_RELAXED_CAPS`, `DATABASE_TLS_ENFORCED`, `DATABASE_RLS_SAFETY_ENFORCED`, organization-mode flags). In-process Vitest tiers and CI self-configure and need none of it.
+- [SETUP.md](../../../SETUP.md) § 4 Testing → **Running a live server for a frontend / loopback E2E suite** — the `.env.development` env a real `pnpm dev` server needs when an external suite (e.g. magnozy-fe Playwright) hits it over loopback (`RATE_LIMIT_RELAXED_CAPS`, `DATABASE_TLS_ENFORCED`, `DATABASE_RLS_SAFETY_ENFORCED`, organization-mode flags). In-process Vitest tiers and CI self-configure and need none of it.
 - [sub-domains-layout.md](../architecture/sub-domains-layout.md) — test placement vs with/without routes
 - [api-testing.md](../../getting-started/api-testing.md) — manual smoke checklist
 - [documentation-system.md](../architecture/documentation-system.md) — layered docs ownership map

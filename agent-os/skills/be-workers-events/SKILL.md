@@ -1,6 +1,6 @@
 ---
 name: be-workers-events
-description: Implements and maintains meepzo-be patterns for domain events, BullMQ queues, and worker processes (Redis-backed). Use when adding event emission in services, registering handlers, defining queues/jobs, implementing workers, or handling graceful shutdown and retries.
+description: Implements and maintains magnozy-be patterns for domain events, BullMQ queues, and worker processes (Redis-backed). Use when adding event emission in services, registering handlers, defining queues/jobs, implementing workers, or handling graceful shutdown and retries.
 trigger: src/infrastructure/queue/bootstrap.ts, src/infrastructure/queue/scheduler.ts, src/infrastructure/queue/worker-runtime/**
 triggerNote: Queue wiring outside a domain — register the worker in worker-registration.registry.ts (family, usesPostgres, resolvePostgresConcurrency)
 indexNote: domain events + BullMQ queues/workers (Redis, retries, graceful shutdown)
@@ -182,7 +182,7 @@ invite-accepted notification and the organization resource fan-out above.
      - be idempotent when possible
    - **Database access in workers/processors** (never `getRequestDatabase()`; importing DB-handle types or `setLocalDatabaseConfig` from `database-context-runtime` is allowed, as in `audit-outbox-drain.processor.ts`):
      - Type handles via `PostgresDatabaseHandle` / `WorkerDatabaseHandle` in `src/infrastructure/database/utils/database-handle.types.ts` and `src/infrastructure/queue/worker-runtime/worker-processor.util.ts`
-     - **Runtime guard:** `src/worker.ts` sets `MEEPZO_BE_RUNTIME=worker`. Unpinned `getRequestDatabase()` throws `WorkerDatabaseContextError`. Context kind is tracked in `database-context-runtime.ts` (ALS).
+     - **Runtime guard:** `src/worker.ts` sets `MAGNOZY_BE_RUNTIME=worker`. Unpinned `getRequestDatabase()` throws `WorkerDatabaseContextError`. Context kind is tracked in `database-context-runtime.ts` (ALS).
      - Use `runOrganizationScopedWorkerJob`, `runGlobalRetentionWorkerJob`, or `runUserScopedWorkerJob` from `worker-processor.util.ts`, or `createTenantScopedBullMQWorker` for tenant-scoped queues, or call the context wrappers directly
      - Tenant-scoped jobs → `withAppDatabaseContext(PRINCIPAL_SCOPE.JOB({ organizationPublicId }), (databaseHandle) => …)` — pins ALS + `SET LOCAL app.current_organization_public_id`
      - Global tombstone/retention → `withMaintenanceDatabaseContext({ scope: MAINTENANCE_SCOPE.GLOBAL_RETENTION_CLEANUP, callback: (databaseHandle) => … })` — `app.global_retention_cleanup`

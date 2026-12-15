@@ -114,6 +114,27 @@ describe('RLS policy lint', () => {
       'tenancy.drafts: declared or changed, but no migration creates it',
     ]);
   });
+
+  it('checks a table a later migration renamed under its final name, and skips one it dropped', () => {
+    const { tables: renamedTables, touchedBy: renamedTouchedBy } = buildRlsState([
+      migration(
+        '0001_init.sql',
+        'CREATE TABLE app.messages (id bigserial)',
+        'ALTER TABLE app.messages ENABLE ROW LEVEL SECURITY',
+        'ALTER TABLE app.messages FORCE ROW LEVEL SECURITY',
+        'CREATE TABLE app.scratch (id bigserial)',
+      ),
+      migration('0002_rename.sql', 'ALTER TABLE app.messages RENAME TO outgoing_messages'),
+      migration('0003_drop.sql', 'DROP TABLE app.scratch'),
+    ]);
+    const touched = touchedTables({
+      changedFiles: ['migrations/0001_init.sql'],
+      touchedBy: renamedTouchedBy,
+      readFile: () => '',
+    });
+    expect(touched).toEqual(['app.outgoing_messages']);
+    expect(lintRlsTables({ state: renamedTables, tables: touched })).toEqual([]);
+  });
 });
 
 function catalog(...rows: string[]): string {

@@ -35,7 +35,7 @@ AS $$
   LIMIT 1;
 $$;
 --> statement-breakpoint
-GRANT EXECUTE ON FUNCTION billing.resolve_organization_public_id_for_stripe_customer (TEXT) TO meepzo_be_app;
+GRANT EXECUTE ON FUNCTION billing.resolve_organization_public_id_for_stripe_customer (TEXT) TO magnozy_be_app;
 --> statement-breakpoint
 DROP POLICY IF EXISTS subscriptions_tenant_isolation ON billing.subscriptions;
 --> statement-breakpoint

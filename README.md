@@ -1,4 +1,4 @@
-# meepzo-be
+# magnozy-be
 
 *Production-grade multi-tenant SaaS backend — Node.js · Fastify · Drizzle · BullMQ*
 
@@ -8,7 +8,7 @@
 [![Fastify](https://img.shields.io/badge/Fastify-5-000000?logo=fastify)](https://fastify.dev/)
 [![License](https://img.shields.io/badge/License-MIT-blue)](LICENSE)
 
-**meepzo-be** is a multi-tenant SaaS backend: a Node.js + Fastify HTTP API plus a separate BullMQ worker process, both speaking to a single Postgres database and a Redis instance. Postgres is the only source of truth — workers are pull-based, idempotent, and may be restarted without coordination.
+**magnozy-be** is a multi-tenant SaaS backend: a Node.js + Fastify HTTP API plus a separate BullMQ worker process, both speaking to a single Postgres database and a Redis instance. Postgres is the only source of truth — workers are pull-based, idempotent, and may be restarted without coordination.
 
 **Quick links:** [Quick Start](#-quick-start) · [SETUP.md](SETUP.md) · [Documentation](#-documentation) · [src/OVERVIEW.md](src/OVERVIEW.md) · [CLAUDE.md](CLAUDE.md) · [AGENTS.md](AGENTS.md) · [CONTRIBUTING.md](CONTRIBUTING.md)
 

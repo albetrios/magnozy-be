@@ -42,7 +42,7 @@ account).
 
 ## Standing deviations
 
-- **meepzo-fe mirror (not done, backend only — S-D3):** meepzo-fe's own test selection has the same shape; if its escalation list
+- **magnozy-fe mirror (not done, backend only — S-D3):** magnozy-fe's own test selection has the same shape; if its escalation list
   holds a whole shared-constants folder, the same narrowing and a selector-fixtures file would follow this iteration's pattern
   (CLAUDE.md "Same task, same pattern").
 - **AC-4 partial:** `instagram-reads.js` has never run its four reads; the first run needs a seeded or connected Instagram account

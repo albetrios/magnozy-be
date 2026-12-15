@@ -27,7 +27,7 @@
 -- app.channel_accounts (organization_id, id) ON DELETE CASCADE (R5 moved the account row there).
 --
 -- Day parts. `app.fn_create_daily_partitions(parent, from_day, to_day)` creates the missing UTC-day
--- parts of an `app` range-split table, each owned by `meepzo_be_owner` and born with no grant for the
+-- parts of an `app` range-split table, each owned by `magnozy_be_owner` and born with no grant for the
 -- application roles: app code reads and writes only through the parent, whose policy applies. It is
 -- a plain (invoker) function, EXECUTE revoked from PUBLIC, so only an owner member (the migration
 -- login) runs it today; the shared upkeep (worker-changes WC-55, ROUTE R49 — the drops, the "parts ≥
@@ -120,9 +120,9 @@ CREATE TABLE IF NOT EXISTS app.instagram_webhook_event_keys (
   CONSTRAINT chk_instagram_webhook_event_keys_event_key CHECK (length(event_key) > 0)
 ) PARTITION BY RANGE (event_day);
 --> statement-breakpoint
-ALTER TABLE app.instagram_webhook_events OWNER TO meepzo_be_owner;
+ALTER TABLE app.instagram_webhook_events OWNER TO magnozy_be_owner;
 --> statement-breakpoint
-ALTER TABLE app.instagram_webhook_event_keys OWNER TO meepzo_be_owner;
+ALTER TABLE app.instagram_webhook_event_keys OWNER TO magnozy_be_owner;
 --> statement-breakpoint
 CREATE OR REPLACE FUNCTION app.fn_create_daily_partitions (
   parent_table_param REGCLASS,
@@ -184,10 +184,10 @@ BEGIN
       );
       -- A part is reached only through its parent (whose policy applies): no direct grant.
       EXECUTE format(
-        'REVOKE ALL ON TABLE %I.%I FROM PUBLIC, meepzo_be_app, meepzo_be_maintenance',
+        'REVOKE ALL ON TABLE %I.%I FROM PUBLIC, magnozy_be_app, magnozy_be_maintenance',
         parent_schema_name, partition_name
       );
-      EXECUTE format('ALTER TABLE %I.%I OWNER TO meepzo_be_owner', parent_schema_name, partition_name);
+      EXECUTE format('ALTER TABLE %I.%I OWNER TO magnozy_be_owner', parent_schema_name, partition_name);
       created_count := created_count + 1;
     END IF;
     partition_day := partition_day + 1;
@@ -209,17 +209,17 @@ CREATE TABLE IF NOT EXISTS app.instagram_webhook_events_default PARTITION OF app
 --> statement-breakpoint
 CREATE TABLE IF NOT EXISTS app.instagram_webhook_event_keys_default PARTITION OF app.instagram_webhook_event_keys DEFAULT;
 --> statement-breakpoint
-REVOKE ALL ON TABLE app.instagram_webhook_events_default, app.instagram_webhook_event_keys_default FROM PUBLIC, meepzo_be_app, meepzo_be_maintenance;
+REVOKE ALL ON TABLE app.instagram_webhook_events_default, app.instagram_webhook_event_keys_default FROM PUBLIC, magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
-ALTER TABLE app.instagram_webhook_events_default OWNER TO meepzo_be_owner;
+ALTER TABLE app.instagram_webhook_events_default OWNER TO magnozy_be_owner;
 --> statement-breakpoint
-ALTER TABLE app.instagram_webhook_event_keys_default OWNER TO meepzo_be_owner;
+ALTER TABLE app.instagram_webhook_event_keys_default OWNER TO magnozy_be_owner;
 --> statement-breakpoint
-GRANT SELECT, INSERT, UPDATE, DELETE ON app.instagram_webhook_events TO meepzo_be_app, meepzo_be_maintenance;
+GRANT SELECT, INSERT, UPDATE, DELETE ON app.instagram_webhook_events TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
-GRANT SELECT, INSERT ON app.instagram_webhook_event_keys TO meepzo_be_app, meepzo_be_maintenance;
+GRANT SELECT, INSERT ON app.instagram_webhook_event_keys TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
-GRANT USAGE, SELECT ON SEQUENCE app.instagram_webhook_events_id_seq TO meepzo_be_app, meepzo_be_maintenance;
+GRANT USAGE, SELECT ON SEQUENCE app.instagram_webhook_events_id_seq TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
 ALTER TABLE app.instagram_webhook_events ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint
@@ -238,7 +238,7 @@ CREATE POLICY instagram_webhook_events_tenant_isolation ON app.instagram_webhook
     )
     OR (
       (SELECT current_setting('app.global_retention_cleanup', true)) = 'true'
-      AND (SELECT current_user) = 'meepzo_be_maintenance'
+      AND (SELECT current_user) = 'magnozy_be_maintenance'
     )
   )
   WITH CHECK (
@@ -265,7 +265,7 @@ CREATE POLICY instagram_webhook_event_keys_tenant_isolation ON app.instagram_web
     )
     OR (
       (SELECT current_setting('app.global_retention_cleanup', true)) = 'true'
-      AND (SELECT current_user) = 'meepzo_be_maintenance'
+      AND (SELECT current_user) = 'magnozy_be_maintenance'
     )
   )
   WITH CHECK (

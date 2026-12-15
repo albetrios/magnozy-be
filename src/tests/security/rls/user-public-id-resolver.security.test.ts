@@ -3,8 +3,8 @@ import { sql as drizzleSql } from 'drizzle-orm';
 import { cleanupDatabase } from '@/tests/helpers/test-database.js';
 import { createTestUser } from '@/tests/factories/user.factory.js';
 import {
-  grantMeepzoBeAppRoleForTests,
-  executeAsMeepzoBeAppUser,
+  grantMagnozyBeAppRoleForTests,
+  executeAsMagnozyBeAppUser,
 } from '@/tests/helpers/rls-matrix.helper.js';
 
 /**
@@ -12,9 +12,9 @@ import {
  *
  * The membership list/get serializer must emit user PUBLIC ids, but those reads run under
  * ORG-only context (no `app.current_user_public_id`), and `auth.users` is FORCE RLS self-scoped. A plain
- * join would therefore match ZERO rows under the non-superuser `meepzo_be_app` role (invisible under
+ * join would therefore match ZERO rows under the non-superuser `magnozy_be_app` role (invisible under
  * the local/CI superuser). `auth.resolve_user_public_ids_by_ids` is a SECURITY DEFINER batch
- * resolver that bypasses RLS by ownership. This test runs as `meepzo_be_app` precisely because the
+ * resolver that bypasses RLS by ownership. This test runs as `magnozy_be_app` precisely because the
  * default superuser would hide the bug; it fails if the resolver is dropped or the serializer
  * reverts to a plain join.
  */
@@ -27,18 +27,18 @@ function rowsFromResult(result: unknown): { id: number | string; public_id: stri
 
 describe('Security: user public-id batch resolver under FORCE RLS', () => {
   beforeAll(async () => {
-    await grantMeepzoBeAppRoleForTests();
+    await grantMagnozyBeAppRoleForTests();
   });
 
   beforeEach(async () => {
     await cleanupDatabase();
   });
 
-  it('resolves a batch of user public ids under meepzo_be_app with NO user context', async () => {
+  it('resolves a batch of user public ids under magnozy_be_app with NO user context', async () => {
     const userA = await createTestUser();
     const userB = await createTestUser();
 
-    const resolved = await executeAsMeepzoBeAppUser(null, async (transaction) => {
+    const resolved = await executeAsMagnozyBeAppUser(null, async (transaction) => {
       const result = await transaction.execute(
         drizzleSql`SELECT id, public_id FROM auth.resolve_user_public_ids_by_ids(ARRAY[${userA.id}, ${userB.id}]::bigint[])`,
       );
@@ -50,10 +50,10 @@ describe('Security: user public-id batch resolver under FORCE RLS', () => {
     expect(publicIdByInternalId.get(userB.id)).toBe(userB.public_id);
   });
 
-  it('a raw join to auth.users under meepzo_be_app (no user context) returns zero rows (documents the bug)', async () => {
+  it('a raw join to auth.users under magnozy_be_app (no user context) returns zero rows (documents the bug)', async () => {
     const user = await createTestUser();
 
-    const rawRows = await executeAsMeepzoBeAppUser(null, async (transaction) => {
+    const rawRows = await executeAsMagnozyBeAppUser(null, async (transaction) => {
       const result = await transaction.execute(
         drizzleSql`SELECT public_id FROM auth.users WHERE id = ${user.id}`,
       );

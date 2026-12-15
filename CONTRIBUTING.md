@@ -1,4 +1,4 @@
-# Contributing to meepzo-be
+# Contributing to magnozy-be
 
 Thank you for improving this backend. This document is intentionally short—use **[CLAUDE.md](CLAUDE.md)** for architecture and **[AGENTS.md](AGENTS.md)** for the full agent and CI checklist.
 

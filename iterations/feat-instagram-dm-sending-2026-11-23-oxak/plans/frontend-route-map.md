@@ -15,7 +15,7 @@ below is listed with its status in [`docs/reference/api/response-codes.md`](../.
 
 **Final at Close** — from [AS-BUILT.md](../AS-BUILT.md) rows R1–R53 and R56–R62 (R54, R55 are flow proofs with no
 route change). 1.13 lists what the frontend sees from the background rows and the few design points not built.
-meepzo-fe opens its own iteration on this contract ([P30](decisions.md)).
+magnozy-fe opens its own iteration on this contract ([P30](decisions.md)).
 
 ### 1.1 Basics (what is new since the launch)
 

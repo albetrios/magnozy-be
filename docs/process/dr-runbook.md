@@ -1,6 +1,6 @@
 # Disaster recovery runbook
 
-Targets for **meepzo-be** API and worker on Railway with Neon Postgres and Railway Redis (provisioned from Railway's `redis` database template).
+Targets for **magnozy-be** API and worker on Railway with Neon Postgres and Railway Redis (provisioned from Railway's `redis` database template).
 
 | Metric                   | Target         | Notes                                                      |
 | ------------------------ | -------------- | ---------------------------------------------------------- |
@@ -56,11 +56,11 @@ flowchart TD
 
 ### 1. Postgres (Neon) — RPO ≤ 15 minutes
 
-1. Open Neon console → project **`meepzo-be-production`** → branch **`production`** → **Restore** to a point **≤ 15 minutes** before failure (history is kept 7 days). `production` is a **protected** branch, which blocks resets — turn protection off for the restore and back on straight after. An in-place restore keeps the host and database (`meepzo_be_production`), and the users' passwords are those at the restore point (unchanged unless rotated since), so the existing `DATABASE_*_URL`s keep working.
+1. Open Neon console → project **`magnozy-be-production`** → branch **`production`** → **Restore** to a point **≤ 15 minutes** before failure (history is kept 7 days). `production` is a **protected** branch, which blocks resets — turn protection off for the restore and back on straight after. An in-place restore keeps the host and database (`magnozy_be_production`), and the users' passwords are those at the restore point (unchanged unless rotated since), so the existing `DATABASE_*_URL`s keep working.
 2. Only if you restored into a **new branch** instead: a branch created from a protected branch gets **new passwords** for every role, so take its URLs from Neon (`neonctl connection-string <branch> --project-id <id> --role-name <user>`), not from `.env.production` — then update `DATABASE_URL`, `DATABASE_MAINTENANCE_URL` and `DATABASE_MIGRATION_URL` in Railway (API + worker) and GitHub (`pnpm github:sync`).
 3. Run `pnpm db:migrate` against the restored database (idempotent; fixes schema drift).
 4. **Advance the id sequences** ([below](#advance-the-id-sequences-after-a-restore)) before the API and worker serve traffic on the restored database — if they kept running through the restore, do it straight away.
-5. Check the restored database as the migration role (`meepzo_be_migrator`, which bypasses row-level security): `DATABASE_MIGRATION_URL=<restored database URL as meepzo_be_migrator> pnpm db:restore:smoke --database-only` — every migration applied, every table reads, the reference rows every deploy seeds (permission codes, plans) present, every id sequence past its ids. The drills run the same checks plus a sign-in round trip on their throwaway copy; `--database-only` leaves the live database without a drill user.
+5. Check the restored database as the migration role (`magnozy_be_migrator`, which bypasses row-level security): `DATABASE_MIGRATION_URL=<restored database URL as magnozy_be_migrator> pnpm db:restore:smoke --database-only` — every migration applied, every table reads, the reference rows every deploy seeds (permission codes, plans) present, every id sequence past its ids. The drills run the same checks plus a sign-in round trip on their throwaway copy; `--database-only` leaves the live database without a drill user.
 6. Verify row counts on critical tables (`tenancy.organizations`, `billing.subscriptions`, `auth.sessions`).
 
 #### Advance the id sequences after a restore
@@ -129,7 +129,7 @@ Review this runbook at the start of each calendar quarter (January, April, July,
 ## Related
 
 - [docs/README.md](../README.md) — documentation index (links here)
-- [backup-drills.md](backup-drills.md) — monthly automated restore drill (`MONTHLY_DATABASE_RESTORE_DRILL_NEON_API_KEY`; one Neon project per environment, `meepzo-be-<environment>`, found by name; parent branch = its `<environment>` branch)
+- [backup-drills.md](backup-drills.md) — monthly automated restore drill (`MONTHLY_DATABASE_RESTORE_DRILL_NEON_API_KEY`; one Neon project per environment, `magnozy-be-<environment>`, found by name; parent branch = its `<environment>` branch)
 - [restore-drill.md](../deployment/restore-drill.md) — workflow secrets and CI artifact names
 - [cicd-and-deployment.md](../deployment/ci-cd/cicd-and-deployment.md) — deploy and secrets
 - [production-go-live.md](../deployment/runbooks/production-go-live.md) — production promotion

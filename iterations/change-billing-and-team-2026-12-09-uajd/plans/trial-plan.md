@@ -1,6 +1,6 @@
 # Trial plan — faster iteration, related tests only
 
-This is a **TRIAL** of a faster way to run one design iteration in meepzo-be.
+This is a **TRIAL** of a faster way to run one design iteration in magnozy-be.
 Follow it for the **whole session**.
 
 | # | How this file works |
@@ -103,7 +103,7 @@ Rules for the table:
 | 2 | Start a READY row **at once** in a free lane. **Never wait for unrelated rows** (no waves). |
 | 3 | New tables and migrations: lane A only, one at a time. |
 | 4 | Two rows that share files never run at the same time. |
-| 5 | Each extra lane = **one sub-agent** in its own git worktree: `git worktree add ../meepzo-be-lane-<x>`. Ask me before `pnpm install` in a new lane. |
+| 5 | Each extra lane = **one sub-agent** in its own git worktree: `git worktree add ../magnozy-be-lane-<x>`. Ask me before `pnpm install` in a new lane. |
 | 6 | Every test run and commit in a lane goes through `pnpm test:lane -- …` (own test database + Redis). Commits: `pnpm test:lane --serial -- git commit -F <file>`. Max 2 test workers per lane. |
 | 7 | The main session is **lane A**: it hands out READY rows, merges, updates the artifact, and asks me every question. Sub-agents never ask me directly; they report to it. |
 

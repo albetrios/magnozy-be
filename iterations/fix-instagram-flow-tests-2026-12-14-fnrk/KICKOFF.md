@@ -8,20 +8,20 @@ Iteration `fix-instagram-flow-tests-2026-12-14-fnrk` · Process **lite** · Mode
 
 ## 2. Goal and scope
 
-meepzo-be does what the Instagram flow test list expects: the tests that failed or could not run on 14 Dec 2026 pass
+magnozy-be does what the Instagram flow test list expects: the tests that failed or could not run on 14 Dec 2026 pass
 on the fake Instagram, and where the list and today's design differ, the list wins ([P-D2](plans/decisions.md)).
 
-- In scope: the meepzo-be causes behind the failed tests, in four areas (errors, intake, send, runs), each with its own
+- In scope: the magnozy-be causes behind the failed tests, in four areas (errors, intake, send, runs), each with its own
   unit or database tests; the docs those changes touch.
-- Out of scope: the test harness (`test-instagram`, its own folder, not in this repository), the real local meepzo-be
-  and its database `meepzo`, the frontend, Meta's side.
+- Out of scope: the test harness (`test-instagram`, its own folder, not in this repository), the real local magnozy-be
+  and its database `magnozy`, the frontend, Meta's side.
 
 ## 3. Locked decisions
 
 - New worktree and branch; the test copy runs it ([P-D1](plans/decisions.md)).
 - The list wins over today's design ([P-D2](plans/decisions.md)); the list's checks are never changed to pass
   ([P-D6](plans/decisions.md)).
-- Test-database changes only on `meepzo_ti` ([P-D3](plans/decisions.md)).
+- Test-database changes only on `magnozy_ti` ([P-D3](plans/decisions.md)).
 - No commit without the user's own yes; push the branch only, no pull request ([P-D4](plans/decisions.md),
   [P-D5](plans/decisions.md)).
 

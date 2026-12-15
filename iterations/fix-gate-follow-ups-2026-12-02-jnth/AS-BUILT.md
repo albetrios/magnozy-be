@@ -15,8 +15,8 @@ Baseline: none · lite · KICKOFF.md go 2026-12-02 with the Close narrowed to th
 - Planned, not built (deferred — user OK): none of R1–R2.
 - Built, not planned: one shared `runLanesInOrder` instead of two separate per-runner edits (R1 — the reuse rule).
 - Follow-ups for the next iteration (carried from gate-test-reuse, still open): the fast lane reruns after a docs-only
-  commit; the inbound file copy's slot give-back is not counted; the migration foreign-key rule; meepzo-fe's sibling
-  change — and here meepzo-fe's own runner would take the same per-lane start (CLAUDE.md › Same task, same pattern).
+  commit; the inbound file copy's slot give-back is not counted; the migration foreign-key rule; magnozy-fe's sibling
+  change — and here magnozy-fe's own runner would take the same per-lane start (CLAUDE.md › Same task, same pattern).
 - The test report shows no lane stamp for this tree: the affected tests ran directly, by F-D7.
 
 ## Standing deviations

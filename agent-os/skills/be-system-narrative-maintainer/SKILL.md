@@ -6,7 +6,7 @@ triggerNote: System-level narratives
 indexNote: maintain src/ OVERVIEW / PATTERNS / FLOWS / POLICIES
 ---
 
-# System narrative maintainer (meepzo-be)
+# System narrative maintainer (magnozy-be)
 
 Owns the four hand-authored, cross-domain narrative files that sit at `src/` root:
 

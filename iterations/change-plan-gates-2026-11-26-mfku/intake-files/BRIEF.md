@@ -133,4 +133,4 @@ frontend rendering locked or upsell states. A second product later only adds its
 - Any entitlements cache (BL2 stays).
 - Rate limits as plan features.
 - Price or plan changes, and new paid tiers.
-- meepzo-fe changes (handed over through the frontend route map only).
+- magnozy-fe changes (handed over through the frontend route map only).

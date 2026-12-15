@@ -25,7 +25,7 @@ CREATE TABLE IF NOT EXISTS billing.stripe_subscription_tombstones (
 );
 --> statement-breakpoint
 
-GRANT SELECT, INSERT, UPDATE, DELETE ON billing.stripe_subscription_tombstones TO meepzo_be_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON billing.stripe_subscription_tombstones TO magnozy_be_app;
 --> statement-breakpoint
 
 -- Defense in depth (mirrors migration 20260520000001 for stripe_webhook_events):
@@ -51,6 +51,6 @@ DROP POLICY IF EXISTS stripe_subscription_tombstones_app_access ON billing.strip
 CREATE POLICY stripe_subscription_tombstones_app_access ON billing.stripe_subscription_tombstones
   AS PERMISSIVE
   FOR ALL
-  TO meepzo_be_app
+  TO magnozy_be_app
   USING (true)
   WITH CHECK (true);

@@ -78,4 +78,4 @@ sent" to the user, never retried, though Meta was never called.
 - The flag-on paths (backoff, fenced send) beyond what the rules above keep.
 - The repair's `worker_lost` rule for a call that really began.
 - Any other after-claim throw (for example, the compose after the claim).
-- meepzo-fe (no API or copy change).
+- magnozy-fe (no API or copy change).

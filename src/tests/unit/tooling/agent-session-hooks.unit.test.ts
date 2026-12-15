@@ -88,7 +88,7 @@ const OTHER_SETTINGS = JSON.stringify({
 const REAL_MCP = readFileSync('.mcp.default.json', 'utf8');
 const REAL_ENVIRONMENT = (JSON.parse(REAL_SETTINGS) as { env?: Record<string, string> }).env ?? {};
 
-/** The other repository's servers, as meepzo-fe declares them: codegraph through `pnpm exec`. */
+/** The other repository's servers, as magnozy-fe declares them: codegraph through `pnpm exec`. */
 const OTHER_MCP = JSON.stringify({
   mcpServers: {
     'fe-codegraph': { command: 'pnpm', args: ['exec', 'codegraph', 'serve', '--mcp'] },

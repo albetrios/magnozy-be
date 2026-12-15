@@ -12,7 +12,7 @@
 | Status | frozen |
 | Summary | Count a tap on a broadcast quick reply as a tap, not a reply (F2: broadcast taps always 0) |
 | Drop placed | 2026-12-01 |
-| Drop source | /tmp/claude-0/-home-user-meepzo-be/04a8895c-85dd-5ae7-b331-fc8d3f257ccb/scratchpad/f2-brief |
+| Drop source | /tmp/claude-0/-home-user-magnozy-be/04a8895c-85dd-5ae7-b331-fc8d3f257ccb/scratchpad/f2-brief |
 | Intake mode | brief |
 | Intake note | 1 received (BRIEF.md) · from scratch |
 | Schema-routes | — |

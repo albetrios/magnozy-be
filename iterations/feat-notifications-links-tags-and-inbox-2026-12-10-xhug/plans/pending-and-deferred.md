@@ -33,7 +33,7 @@ later, what the owner still decides, what a deploy needs, and the work in the si
 | Run the migrations (`node dist/src/scripts/ops/db-prepare.js`, as every deploy) — `app.tracked_links`, the monthly `app.tracked_link_clicks`, `app.contact_tags` with its backfill, the inbox message columns | new tables and columns | R1, R4, R6 |
 | Nothing to switch for the notification change: the nine kinds go email only at deploy; existing in-app rows stay readable | R9 | R9 |
 
-## Sibling repository (meepzo-fe)
+## Sibling repository (magnozy-fe)
 
 | Change | Backend contract | Row |
 | --- | --- | --- |
@@ -52,6 +52,6 @@ later, what the owner still decides, what a deploy needs, and the work in the si
 
 ## Housekeeping after the merge (owner's OK)
 
-- The two lane worktrees `/home/user/meepzo-be-lane-b` and `/home/user/meepzo-be-lane-c` and their branches
+- The two lane worktrees `/home/user/magnozy-be-lane-b` and `/home/user/magnozy-be-lane-c` and their branches
   `feat/a4-lane-inbox`, `feat/a4-lane-notify` (local only, never pushed).
 - `/home/user/_to_delete/lane-c-r9-leftovers/` — the lane C copies of R9 files already committed in `57bf5d5`.

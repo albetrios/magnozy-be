@@ -12,7 +12,7 @@
 | Status | frozen |
 | Summary | Narrower test-selection escalation (shared constants by importers), selector fixtures, a k6 scenario for the Instagram reads, two long functions split, the partitioned-table migration rule corrected |
 | Drop placed | 2026-12-02 |
-| Drop source | /tmp/claude-0/-home-user-meepzo-be/80782d7c-7666-59ee-8bfa-a9a85ee7684d/scratchpad/selection-debt-intake/BRIEF.md |
+| Drop source | /tmp/claude-0/-home-user-magnozy-be/80782d7c-7666-59ee-8bfa-a9a85ee7684d/scratchpad/selection-debt-intake/BRIEF.md |
 | Intake mode | brief |
 | Intake note | 1 received (BRIEF.md) · from scratch |
 | Schema-routes | — |

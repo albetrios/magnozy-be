@@ -2,7 +2,7 @@
 
 ## What changes
 
-No screen work in this repository (meepzo-fe builds the screens later from the frontend route map). The backend gains:
+No screen work in this repository (magnozy-fe builds the screens later from the frontend route map). The backend gains:
 
 1. **"Why didn't it fire?" — the comment trace.** For one comment (and for one contact), one ordered answer of plain-language steps from what we recorded: the comment received (or found later by the missed-comment look) → which live automation could match → the keyword match or not → the per-post / per-day / per-story limits (first comment per post) → the one private reply per comment already used → Meta pacing (750 private replies an hour) → the messaging window → sent, skipped, failed (Meta's reason) or expired → she replied. Each step says passed, stopped here, or not reached, with the reason code and a short fix.
 2. **"Test this automation".** Given a live automation and a recent comment (or a typed comment text), run the matching and limit checks without sending anything and answer the same step list: would it fire, and if not, where it stops.
@@ -47,7 +47,7 @@ Users' loudest complaint across DM tools is automations that silently do nothing
 
 ## Out of scope
 
-- meepzo-fe screens (they come from the frontend route map).
+- magnozy-fe screens (they come from the frontend route map).
 - Becoming the default app in Meta's Conversation Routing on the customer's behalf (a setting only the business can change); we only detect and explain.
 - "Is it Meta or me?" across customers, the ban-safety shield, AI Assist, pricing (later iterations).
 - Backfilling traces for comments received before this iteration beyond what the stored rows already allow.

@@ -4,7 +4,7 @@
 -- SECURITY. The org-mandated-MFA enforcement check and the org default-locale
 -- lookup both run during the authentication phase -- BEFORE any
 -- `app.current_organization_id` / `app.current_user_id` GUC is set. A plain
--- SELECT under the non-superuser `meepzo_be_app` role therefore resolves every
+-- SELECT under the non-superuser `magnozy_be_app` role therefore resolves every
 -- tenant-isolation policy to NULL and returns ZERO rows. In production this
 -- silently disabled organization-mandated MFA (the check always returned
 -- `false`, so users who had not personally enrolled were issued a JWT without a
@@ -43,7 +43,7 @@ AS $$
   );
 $$;
 
-GRANT EXECUTE ON FUNCTION tenancy.user_has_organization_requiring_mfa (BIGINT) TO meepzo_be_app;
+GRANT EXECUTE ON FUNCTION tenancy.user_has_organization_requiring_mfa (BIGINT) TO magnozy_be_app;
 
 -- ─────────────────────────────────────────────────────────────────────────────
 -- Organization default-locale resolver (SECURITY DEFINER, RLS bypass by ownership)
@@ -66,4 +66,4 @@ AS $$
   LIMIT 1;
 $$;
 
-GRANT EXECUTE ON FUNCTION tenancy.resolve_organization_default_locale (TEXT) TO meepzo_be_app;
+GRANT EXECUTE ON FUNCTION tenancy.resolve_organization_default_locale (TEXT) TO magnozy_be_app;

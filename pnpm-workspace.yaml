@@ -20,7 +20,7 @@ allowBuilds:
 # one `- GHSA-…` line each, under a comment naming its path and the condition for removing it.
 # Prefer an override below whenever a fix exists. None is accepted today: braces
 # (GHSA-vfj7-8cjw-p6xm) left on 2026-11-05 — the advisory database no longer reports the locked
-# 3.0.3, so `pnpm audit` is clean without it (as in meepzo-fe since 2026-10-24) — and minimatch
+# 3.0.3, so `pnpm audit` is clean without it (as in magnozy-fe since 2026-10-24) — and minimatch
 # (GHSA-g3hv-75wg-m249) is fixed by the @stryker-mutator/core override below.
 
 overrides:

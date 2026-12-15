@@ -204,11 +204,11 @@ CREATE INDEX IF NOT EXISTS idx_automations_created_by_user_id ON app.automations
 --> statement-breakpoint
 CREATE INDEX IF NOT EXISTS idx_automations_updated_by_user_id ON app.automations USING btree (updated_by_user_id) WHERE updated_by_user_id IS NOT NULL;
 --> statement-breakpoint
-ALTER TABLE app.automations OWNER TO meepzo_be_owner;
+ALTER TABLE app.automations OWNER TO magnozy_be_owner;
 --> statement-breakpoint
-GRANT SELECT, INSERT, UPDATE, DELETE ON app.automations TO meepzo_be_app, meepzo_be_maintenance;
+GRANT SELECT, INSERT, UPDATE, DELETE ON app.automations TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
-GRANT USAGE, SELECT ON SEQUENCE app.automations_id_seq TO meepzo_be_app, meepzo_be_maintenance;
+GRANT USAGE, SELECT ON SEQUENCE app.automations_id_seq TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
 ALTER TABLE app.automations ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint
@@ -227,7 +227,7 @@ CREATE POLICY automations_tenant_isolation ON app.automations
     )
     OR (
       (SELECT current_setting('app.global_retention_cleanup', true)) = 'true'
-      AND (SELECT current_user) = 'meepzo_be_maintenance'
+      AND (SELECT current_user) = 'magnozy_be_maintenance'
     )
   )
   WITH CHECK (
@@ -259,11 +259,11 @@ CREATE TABLE IF NOT EXISTS app.automation_counts (
 -- One row per automation and slot: the upsert target (the plan's key) and the automation key's index.
 CREATE UNIQUE INDEX IF NOT EXISTS idx_automation_counts_automation_slot ON app.automation_counts USING btree (organization_id, automation_id, slot);
 --> statement-breakpoint
-ALTER TABLE app.automation_counts OWNER TO meepzo_be_owner;
+ALTER TABLE app.automation_counts OWNER TO magnozy_be_owner;
 --> statement-breakpoint
-GRANT SELECT, INSERT, UPDATE, DELETE ON app.automation_counts TO meepzo_be_app, meepzo_be_maintenance;
+GRANT SELECT, INSERT, UPDATE, DELETE ON app.automation_counts TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
-GRANT USAGE, SELECT ON SEQUENCE app.automation_counts_id_seq TO meepzo_be_app, meepzo_be_maintenance;
+GRANT USAGE, SELECT ON SEQUENCE app.automation_counts_id_seq TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
 ALTER TABLE app.automation_counts ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint
@@ -310,11 +310,11 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_automation_reply_states_automation ON app.
 -- The account key and the reply pick's per-account read.
 CREATE INDEX IF NOT EXISTS idx_automation_reply_states_account ON app.automation_reply_states USING btree (organization_id, channel_account_id);
 --> statement-breakpoint
-ALTER TABLE app.automation_reply_states OWNER TO meepzo_be_owner;
+ALTER TABLE app.automation_reply_states OWNER TO magnozy_be_owner;
 --> statement-breakpoint
-GRANT SELECT, INSERT, UPDATE, DELETE ON app.automation_reply_states TO meepzo_be_app, meepzo_be_maintenance;
+GRANT SELECT, INSERT, UPDATE, DELETE ON app.automation_reply_states TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
-GRANT USAGE, SELECT ON SEQUENCE app.automation_reply_states_id_seq TO meepzo_be_app, meepzo_be_maintenance;
+GRANT USAGE, SELECT ON SEQUENCE app.automation_reply_states_id_seq TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
 ALTER TABLE app.automation_reply_states ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint
@@ -399,11 +399,11 @@ CREATE INDEX IF NOT EXISTS idx_automation_backfills_account_queued ON app.automa
 --> statement-breakpoint
 CREATE INDEX IF NOT EXISTS idx_automation_backfills_requested_by_user_id ON app.automation_backfills USING btree (requested_by_user_id) WHERE requested_by_user_id IS NOT NULL;
 --> statement-breakpoint
-ALTER TABLE app.automation_backfills OWNER TO meepzo_be_owner;
+ALTER TABLE app.automation_backfills OWNER TO magnozy_be_owner;
 --> statement-breakpoint
-GRANT SELECT, INSERT, UPDATE, DELETE ON app.automation_backfills TO meepzo_be_app, meepzo_be_maintenance;
+GRANT SELECT, INSERT, UPDATE, DELETE ON app.automation_backfills TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
-GRANT USAGE, SELECT ON SEQUENCE app.automation_backfills_id_seq TO meepzo_be_app, meepzo_be_maintenance;
+GRANT USAGE, SELECT ON SEQUENCE app.automation_backfills_id_seq TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
 ALTER TABLE app.automation_backfills ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint
@@ -422,7 +422,7 @@ CREATE POLICY automation_backfills_tenant_isolation ON app.automation_backfills
     )
     OR (
       (SELECT current_setting('app.global_retention_cleanup', true)) = 'true'
-      AND (SELECT current_user) = 'meepzo_be_maintenance'
+      AND (SELECT current_user) = 'magnozy_be_maintenance'
     )
   )
   WITH CHECK (

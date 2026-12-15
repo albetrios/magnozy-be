@@ -1,4 +1,4 @@
-# Agent catalog (meepzo-be)
+# Agent catalog (magnozy-be)
 
 <!-- GENERATED:START -->
 All 13 project agents — each read-only. Generated from `agents/*.md` frontmatter

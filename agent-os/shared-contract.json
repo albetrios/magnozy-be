@@ -1,5 +1,5 @@
 {
-  "about": "The rules meepzo-be and meepzo-fe share, as data. A true copy in both repositories (the mirror tests keep the two identical); each repository has a conformance test that checks its own code against it: meepzo-be src/tests/unit/ci/shared-contract.policy.unit.test.ts, meepzo-fe tests/ci/shared-contract.policy.test.ts. <prefix> is be or fe; <this-repository> and <other-repository> are the two repository names, from the reader side.",
+  "about": "The rules magnozy-be and magnozy-fe share, as data. A true copy in both repositories (the mirror tests keep the two identical); each repository has a conformance test that checks its own code against it: magnozy-be src/tests/unit/ci/shared-contract.policy.unit.test.ts, magnozy-fe tests/ci/shared-contract.policy.test.ts. <prefix> is be or fe; <this-repository> and <other-repository> are the two repository names, from the reader side.",
   "sharedHooks": {
     "session-start": {
       "claude": {

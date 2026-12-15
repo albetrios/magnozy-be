@@ -170,7 +170,7 @@ after it change no code.
 | Run | Result |
 | --- | --- |
 | `pnpm ci:local` (every `ci:quality` step, the build, the full suite) | exit 0 — fast lane 902 files / 8159 passed, 1 skipped; database lanes 143 / 910, 37 / 323, 189 / 1549 (1 skipped), 101 / 1349, 10 / 24; route-success coverage and error-status docs (204 routes) green |
-| `pnpm test:rls-role` (e2e + integration as `meepzo_be_app`) | exit 0 — 221 files / 1863 passed, 5 files / 10 skipped |
+| `pnpm test:rls-role` (e2e + integration as `magnozy_be_app`) | exit 0 — 221 files / 1863 passed, 5 files / 10 skipped |
 | `pnpm test:chaos` (after `pnpm chaos:provision`) | exit 0 — 20 files / 24 passed |
 | `pnpm sonar:scan` | exit 0 — 0 issues / 0 hotspots |
 | working tree after the run | clean |

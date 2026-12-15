@@ -1,12 +1,12 @@
 ---
 name: be-structure-maintainer
-description: Keeps meepzo-be project structure standards up to date. Use after any directory/file naming changes, new layers, or moving code across domains/infrastructure/shared/tooling/tests.
+description: Keeps magnozy-be project structure standards up to date. Use after any directory/file naming changes, new layers, or moving code across domains/infrastructure/shared/tooling/tests.
 trigger: CLAUDE.md, AGENTS.md, agent-os/rules/**, agent-os/skills/**, agent-os/agents/**, agent-os/mcp/**, .mcp.example.json, .mcp.default.json, src/tests/load/k6/**
 triggerNote: Structure/naming; MCP template mirrors must stay identical (mcp-config test)
 indexNote: keep project structure/naming standards + docs/rules in sync
 ---
 
-# Structure maintainer (meepzo-be)
+# Structure maintainer (magnozy-be)
 
 ## Purpose
 

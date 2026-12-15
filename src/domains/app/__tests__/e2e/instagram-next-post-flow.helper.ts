@@ -43,12 +43,12 @@ export async function untilASessionWaitsForALock(): Promise<void> {
 }
 
 /**
- * Runs `callback` as the worker process does (`MEEPZO_BE_RUNTIME=worker`): a query outside a
+ * Runs `callback` as the worker process does (`MAGNOZY_BE_RUNTIME=worker`): a query outside a
  * database context throws there. A link that fails is only logged, so the flow runs this way too —
  * else a link that fails in the worker alone would pass unseen.
  */
 export async function inWorkerProcess<Result>(callback: () => Promise<Result>): Promise<Result> {
-  vi.stubEnv('MEEPZO_BE_RUNTIME', 'worker');
+  vi.stubEnv('MAGNOZY_BE_RUNTIME', 'worker');
   try {
     return await callback();
   } finally {

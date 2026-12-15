@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
  * Regression guard: the non-superuser RLS suite must run on the PR gate, not post-merge only.
  *
  * FORCE ROW LEVEL SECURITY bugs are invisible under the local/CI superuser; they surface only when
- * tests run as the non-superuser `meepzo_be_app` role against a real Postgres. The organization-mandated-MFA
+ * tests run as the non-superuser `magnozy_be_app` role against a real Postgres. The organization-mandated-MFA
  * bypass reached production partly because the RLS suite ran post-merge only — too late to block the
  * merge. This test fails if the PR-gate RLS job is removed, stops running the `rls` test directory,
  * or loses its database.
@@ -45,8 +45,8 @@ describe('PR CI runs the non-superuser RLS security suite against Postgres', () 
 });
 
 /**
- * The policy lane above opts INTO `meepzo_be_app` per statement; this lane opens the whole pool as
- * `meepzo_be_app`, so application code paths are RLS-subject too. A query that runs without a
+ * The policy lane above opts INTO `magnozy_be_app` per statement; this lane opens the whole pool as
+ * `magnozy_be_app`, so application code paths are RLS-subject too. A query that runs without a
  * database context reads zero rows there and in production, but every row on the RLS-exempt
  * superuser the other lanes use — which is how offboarding came to erase nothing with every check
  * green. It must stay a PR gate and run as the role; the global setup migrates before the role is

@@ -14,7 +14,7 @@ import type { PlanGateDeclaration } from './entitlement.types.js';
  * {@link isPlanReadOnlyGuard}; `src/tests/global/plan-gate-coverage.global.test.ts` does.
  */
 export const PLAN_READ_ONLY_GUARD_MARK: unique symbol = Symbol.for(
-  'meepzo.billing.entitlement.plan-read-only-guard',
+  'magnozy.billing.entitlement.plan-read-only-guard',
 );
 
 /** The one entitlement read the plan guard calls — structural, so a test can stub it. */

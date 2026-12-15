@@ -203,7 +203,7 @@ describe('InstagramAccountSettingsRepository', () => {
 
 describe('createWorkerInstagramAccountSettingsRepository', () => {
   beforeEach(() => {
-    vi.stubEnv('MEEPZO_BE_RUNTIME', 'worker');
+    vi.stubEnv('MAGNOZY_BE_RUNTIME', 'worker');
   });
 
   afterEach(() => {

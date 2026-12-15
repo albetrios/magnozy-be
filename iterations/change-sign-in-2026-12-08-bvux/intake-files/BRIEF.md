@@ -187,5 +187,5 @@ Everywhere:
 - Dropping the four password columns, their check and index (a follow-up after this is live) [D-B8].
 - Counting a passkey as 2FA, or a passkey satisfying an organization's "2FA required" rule [D-C5].
 - A "recovery codes left" count; storing IP or place for trusted devices; a revoke-all-trusted-devices route.
-- Any frontend screen (meepzo-fe is not part of this iteration).
+- Any frontend screen (magnozy-fe is not part of this iteration).
 - Everything else in plan v5: B1 (no limits), B3 (audience), B4 (billing and team), and Developer A's iterations.

@@ -28,7 +28,7 @@
 | Debt | 5 Biome warnings (`automation-outcome.repository.ts:89,90` `useTemplate`; `automation.schema.ts:242` length; `instagram-webhook-intake.processor.ts:1239` and `rls-matrix.helper.ts:363` complexity); N1 null `not_before` ordered last in `listWaitingFastMessages`; P202 the `lav` → `lavender` expand triggers and `tenancy.fn_chip_tone_lavender` still installed | as named; `migrations/20261124062834_tenancy_chip_tone_lavender.sql` |
 
 **In scope:** the six items ([L-D1](plans/decisions.md)). **Out of scope:** everything else in the 2026-12-03 backlog — recorded
-in [plans/pending-and-deferred.md](plans/pending-and-deferred.md); meepzo-fe (L-D2); any route, table or answer-shape change.
+in [plans/pending-and-deferred.md](plans/pending-and-deferred.md); magnozy-fe (L-D2); any route, table or answer-shape change.
 
 ## 3. Locked decisions
 

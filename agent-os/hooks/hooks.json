@@ -11,7 +11,7 @@
       "codex": {
         "event": "SessionStart",
         "matcher": "startup|resume",
-        "statusMessage": "Loading meepzo-be session context"
+        "statusMessage": "Loading magnozy-be session context"
       }
     },
     {
@@ -22,7 +22,7 @@
       },
       "codex": {
         "event": "UserPromptSubmit",
-        "statusMessage": "Checking meepzo-be skill routing"
+        "statusMessage": "Checking magnozy-be skill routing"
       }
     },
     {
@@ -43,7 +43,7 @@
       "codex": {
         "event": "PreToolUse",
         "matcher": "^Bash$",
-        "statusMessage": "Checking meepzo-be shell guardrails"
+        "statusMessage": "Checking magnozy-be shell guardrails"
       }
     },
     {
@@ -103,7 +103,7 @@
       },
       "codex": {
         "event": "Stop",
-        "statusMessage": "Checking meepzo-be completion gates"
+        "statusMessage": "Checking magnozy-be completion gates"
       }
     },
     {

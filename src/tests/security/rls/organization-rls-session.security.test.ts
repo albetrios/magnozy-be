@@ -30,7 +30,7 @@ describe('Security: Organization RLS session', () => {
   let app: FastifyInstance;
 
   beforeAll(async () => {
-    await database.execute(drizzleSql`GRANT meepzo_be_app TO CURRENT_USER`).catch(() => undefined);
+    await database.execute(drizzleSql`GRANT magnozy_be_app TO CURRENT_USER`).catch(() => undefined);
     const testApp = await createTestApp();
     app = testApp.app;
   });

@@ -6,7 +6,7 @@ triggerNote: Middleware, infra or security config
 indexNote: production-readiness across middleware / infra / security config
 ---
 
-# Production hardening guard (meepzo-be)
+# Production hardening guard (magnozy-be)
 
 ## Purpose
 

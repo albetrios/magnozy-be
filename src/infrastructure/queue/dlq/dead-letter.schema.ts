@@ -19,7 +19,7 @@ import { auditSchema } from '@/infrastructure/database/pg-schemas.js';
  * - **No secrets:** `payload_summary` carries a hand-picked metadata summary only; raw
  *   job payloads, HTML bodies, and full webhook bodies are intentionally excluded.
  * - **Schema choice:** lives in the `audit` Postgres schema (operational failure record),
- *   infra-owned, not tenant-scoped; defense-in-depth RLS (deny-all + `meepzo_be_app`) is
+ *   infra-owned, not tenant-scoped; defense-in-depth RLS (deny-all + `magnozy_be_app`) is
  *   applied in the migration like other system tables.
  */
 export const dead_letter_jobs = auditSchema.table(

@@ -26,7 +26,7 @@ Written at Close (2026-12-09, Asia/Calcutta), before the freeze. Nothing here bl
 5. Before the deploy, on the Neon branch: count live or paused automations with `cardinality(also_start_from) > 0` and no keywords — T-D14 now refuses their next save (`also_start_from` needs keywords). Tell those owners, or add a keyword, before the release.
 6. Rollback: the columns may stay — old code ignores them. Before rolling back, pause any live `story_repost`, `ad_comment` / `ad_message` with `ad_id` null, and `from_post` automations (old code cannot match them).
 
-## Sibling-repository work (meepzo-fe)
+## Sibling-repository work (magnozy-fe)
 
 | Change | What the frontend does |
 | --- | --- |

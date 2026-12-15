@@ -33,7 +33,7 @@ Hand-written guides grouped by **setup**, **CI/CD**, and **runbooks**.
 | ---------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
 | [railway-github-cli-setup.md](setup/railway-github-cli-setup.md) | Manual Railway + GitHub CLI setup.                                                 |
 
-GitHub repo/environment sync is meepzo-be's own tooling:
+GitHub repo/environment sync is magnozy-be's own tooling:
 
 | Command                    | Purpose                                                                                                                                                    |
 | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -62,7 +62,7 @@ GitHub repo/environment sync is meepzo-be's own tooling:
 | [environment-variables.md](runbooks/environment-variables.md)                           | Canonical env-var reference across every workflow.                         |
 | [add-new-environment.md](runbooks/add-new-environment.md)                               | Add another hosted target alongside `development` and `production`.        |
 | [redis-topology.md](runbooks/redis-topology.md)                                         | The two Redis surfaces and how they are provisioned.                       |
-| [maintenance-database-role.md](runbooks/maintenance-database-role.md)                  | Dedicated `meepzo_be_maintenance` role + `DATABASE_MAINTENANCE_URL` provisioning.   |
+| [maintenance-database-role.md](runbooks/maintenance-database-role.md)                  | Dedicated `magnozy_be_maintenance` role + `DATABASE_MAINTENANCE_URL` provisioning.   |
 | [worker-scaling.md](runbooks/worker-scaling.md)                                         | BullMQ worker process: scaling, concurrency, resource envelope.            |
 | [stripe-subscription-reconciliation.md](runbooks/stripe-subscription-reconciliation.md) | API-initiated subscription changes vs Stripe webhooks — reconciliation.    |
 | [stripe-subscription-quantity-reset.md](runbooks/stripe-subscription-quantity-reset.md) | One-off: Stripe subscriptions above one seat set to one, no proration.     |

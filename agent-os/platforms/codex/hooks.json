@@ -7,7 +7,7 @@
           {
             "type": "command",
             "command": "CLAUDE_PROJECT_DIR=\"$(git rev-parse --show-toplevel)\" node \"$(git rev-parse --show-toplevel)/agent-os/hooks/be-session-start.mjs\"",
-            "statusMessage": "Loading meepzo-be session context"
+            "statusMessage": "Loading magnozy-be session context"
           }
         ]
       }
@@ -18,7 +18,7 @@
           {
             "type": "command",
             "command": "CLAUDE_PROJECT_DIR=\"$(git rev-parse --show-toplevel)\" node \"$(git rev-parse --show-toplevel)/agent-os/hooks/be-prompt-skill-router.mjs\"",
-            "statusMessage": "Checking meepzo-be skill routing"
+            "statusMessage": "Checking magnozy-be skill routing"
           }
         ]
       }
@@ -30,7 +30,7 @@
           {
             "type": "command",
             "command": "CLAUDE_PROJECT_DIR=\"$(git rev-parse --show-toplevel)\" node \"$(git rev-parse --show-toplevel)/agent-os/hooks/be-guardrails.mjs\"",
-            "statusMessage": "Checking meepzo-be shell guardrails"
+            "statusMessage": "Checking magnozy-be shell guardrails"
           }
         ]
       }
@@ -53,7 +53,7 @@
           {
             "type": "command",
             "command": "CLAUDE_PROJECT_DIR=\"$(git rev-parse --show-toplevel)\" node \"$(git rev-parse --show-toplevel)/agent-os/hooks/be-edit-hooks.mjs\"",
-            "statusMessage": "Checking meepzo-be completion gates"
+            "statusMessage": "Checking magnozy-be completion gates"
           }
         ]
       }

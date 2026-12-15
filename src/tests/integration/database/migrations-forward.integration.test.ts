@@ -15,7 +15,7 @@ function rowsOf<T>(result: unknown): T[] {
  * CI runs `pnpm db:migrate` before tests; local dev should run migrate after compose:up.
  */
 // Skipped under `pnpm test:rls-role`: this suite reads `public.schema_migrations`, the migrator's ledger — not something the application role touches, so running it as the RLS-subject
-// `meepzo_be_app` would assert nothing about whether the application obeys RLS.
+// `magnozy_be_app` would assert nothing about whether the application obeys RLS.
 const runAsApplicationBehaviour = !process.env.TEST_DATABASE_ROLE;
 
 describe.runIf(runAsApplicationBehaviour)('Integration: migrations forward', () => {

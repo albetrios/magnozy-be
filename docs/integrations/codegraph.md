@@ -118,6 +118,6 @@ their blast radius. It is the only tool listed by default; `codegraph_node`, `co
 ## Related docs
 
 - [understand-anything.md](understand-anything.md) — separate LLM knowledge-graph / onboarding tool.
-- [cursor-backend-mcp.md](cursor-backend-mcp.md) — MCP for calling the live meepzo-be API from another repo.
+- [cursor-backend-mcp.md](cursor-backend-mcp.md) — MCP for calling the live magnozy-be API from another repo.
 - [cursor-cloud-agent-environment.md](cursor-cloud-agent-environment.md) — cloud-agent Docker setup.
 - [getting-started/setup.md](../getting-started/setup.md) — local setup and `setup:local`.

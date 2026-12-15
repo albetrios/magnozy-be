@@ -7,19 +7,19 @@ import { createWorkerNotificationRepository } from '@/domains/notify/sub-domains
 const handle = {} as WorkerDatabaseHandle;
 
 describe('createWorkerNotificationRepository worker-context allowlist', () => {
-  const originalRuntime = process.env.MEEPZO_BE_RUNTIME;
+  const originalRuntime = process.env.MAGNOZY_BE_RUNTIME;
 
   afterEach(() => {
     if (originalRuntime === undefined) {
-      delete process.env.MEEPZO_BE_RUNTIME;
+      delete process.env.MAGNOZY_BE_RUNTIME;
     } else {
-      process.env.MEEPZO_BE_RUNTIME = originalRuntime;
+      process.env.MAGNOZY_BE_RUNTIME = originalRuntime;
     }
   });
 
   for (const kind of ['organization', 'user'] as const) {
     it(`accepts the ${kind} worker context`, async () => {
-      process.env.MEEPZO_BE_RUNTIME = 'worker';
+      process.env.MAGNOZY_BE_RUNTIME = 'worker';
       await runWithWorkerDatabaseContext({
         context: { kind },
         callback: async () => {
@@ -30,7 +30,7 @@ describe('createWorkerNotificationRepository worker-context allowlist', () => {
   }
 
   it('rejects the global_admin context — the recipient public id travels in the job, so no cross-user lookup needs it', async () => {
-    process.env.MEEPZO_BE_RUNTIME = 'worker';
+    process.env.MAGNOZY_BE_RUNTIME = 'worker';
     await runWithWorkerDatabaseContext({
       context: { kind: 'global_admin' },
       callback: async () => {
@@ -42,7 +42,7 @@ describe('createWorkerNotificationRepository worker-context allowlist', () => {
   });
 
   it('rejects the removed global_retention_cleanup context (greenfield cleanup — retention uses a raw batch-delete, not this factory)', async () => {
-    process.env.MEEPZO_BE_RUNTIME = 'worker';
+    process.env.MAGNOZY_BE_RUNTIME = 'worker';
     await runWithWorkerDatabaseContext({
       context: { kind: 'global_retention_cleanup' },
       callback: async () => {

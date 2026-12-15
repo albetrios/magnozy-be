@@ -11,21 +11,21 @@ early hello and follow taps (P263, P264).
 
 ## Why
 
-Problem (bug fix process step 1). Fake-Instagram test round on the test copy (meepzo-be on 3100,
-database `meepzo_ti`), TB-38, account 9 (@ninth.shop), automation 110, run 114858 (contact
+Problem (bug fix process step 1). Fake-Instagram test round on the test copy (magnozy-be on 3100,
+database `magnozy_ti`), TB-38, account 9 (@ninth.shop), automation 110, run 114858 (contact
 232276, user @bulk_5107), 4 Dec UTC under load:
 
 - 23:57:43.192 the email question (row 240505) is saved; the run is `running` at `email_collect`.
 - 23:57:44.441 the fake shows her the question; 23:57:44.592 she answers (message event 314475,
   her email by quick reply / typed).
-- 23:57:45.711 meepzo-be processes her answer: `answerWaitingRun`
+- 23:57:45.711 magnozy-be processes her answer: `answerWaitingRun`
   (`automation-run.service.ts:1949-1953`) looks only at runs `waiting` for `email` / `phone` /
   `opening_message_button` / `any`; the run is still `running`, so the answer is not taken; no
   automation matches → `nothing_matched`. No run event, her contact keeps no email.
 - 23:57:46.742 the question's `sent` result lands (2.3 s late under load): the run goes `waiting`
   for `email` — and waits for an email she already sent, until it expires.
 
-Proof (read only, `meepzo_ti`): run 114858 `waiting`/`email_collect`/`email`, `waiting_since_at`
+Proof (read only, `magnozy_ti`): run 114858 `waiting`/`email_collect`/`email`, `waiting_since_at`
 23:57:46.805, `last_instagram_event_key` the follow tap's postback (not her message); its events end
 `status_changed:waiting` 23:57:46.742 with no `email_received`; contact 232276 `email` empty.
 

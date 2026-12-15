@@ -4,7 +4,7 @@
 > work — saying "kickoff", "kickoff iteration <name>" or "start implementing <iteration>" triggers
 > it directly. This prompt is kept as the explicit paste-in entry point.
 
-**Paste this to Claude Code (here, in meepzo-be) to start implementing**, once the iteration's
+**Paste this to Claude Code (here, in magnozy-be) to start implementing**, once the iteration's
 `KICKOFF.md` is approved (`Status: approved` in its README). Set `ITERATION` and, if you want, the
 scope — or leave `ITERATION` blank and the skill asks which approved iteration to kick off first.
 The mode comes from the README (Baseline `none` = initial, otherwise incremental).

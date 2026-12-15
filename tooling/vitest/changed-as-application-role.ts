@@ -1,13 +1,13 @@
 #!/usr/bin/env tsx
 /**
  * `pnpm test:rls-role:changed [--base <ref>]` — the e2e and integration tests a push changes, run
- * as the application role (`meepzo_be_app`, subject to row-level security), as pre-push's step
+ * as the application role (`magnozy_be_app`, subject to row-level security), as pre-push's step
  * after the unit tests.
  *
  * Every other local lane connects with a role that bypasses RLS, so a statement that reaches a
  * FORCE RLS table outside a database context passes there and returns nothing in production.
  * Pull request #125 pushed one (an organization lookup ahead of `withAppDatabaseContext`,
- * answered 404 as `meepzo_be_app`) through a green pre-push; the PR's RLS application-role lane
+ * answered 404 as `magnozy_be_app`) through a green pre-push; the PR's RLS application-role lane
  * caught it 5.4 minutes into CI. CI still runs both lanes whole. A green run is stamped
  * (`tooling/vitest/test-stamp.util.ts`); a later run whose change since selects no e2e or integration
  * test reuses it.

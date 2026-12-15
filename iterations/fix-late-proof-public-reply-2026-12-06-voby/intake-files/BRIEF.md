@@ -12,8 +12,8 @@ made once, only for the first DM, never for a later DM.
 
 ## Why
 
-Problem (bug fix process step 1). Fake-Instagram bulk case TB-42 on the test copy (meepzo-be on
-3100, database `meepzo_ti`), 5–6 Dec, the fake answering about 20 % of sends with an error or no
+Problem (bug fix process step 1). Fake-Instagram bulk case TB-42 on the test copy (magnozy-be on
+3100, database `magnozy_ti`), 5–6 Dec, the fake answering about 20 % of sends with an error or no
 answer. Automations `aut_knofqu5bvf3c38ttg626u` and `aut_z72a4xo4rrzzvh3b7g9gg` (comment trigger,
 public reply ON, hide off).
 
@@ -77,4 +77,4 @@ D17's re-ask (her next message or tap sends the `unknown` first DM once more, an
 back `sent` while the run is `running`): it still makes no reply — it needs a stored marker (a
 column → a migration) or a read of the run's sent history; not seen in the data. The `unknown`
 itself (the outbound timeout); `direct_message_sent_at`'s meaning (the once rule and the private
-reply choice read it); a repair of the TB-42 rows in `meepzo_ti`; any migration, route or screen.
+reply choice read it); a repair of the TB-42 rows in `magnozy_ti`; any migration, route or screen.

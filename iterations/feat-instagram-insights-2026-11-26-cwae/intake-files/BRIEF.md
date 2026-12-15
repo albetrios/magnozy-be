@@ -1,8 +1,8 @@
-# Brief — Meepzo shows what Instagram automations bring: Instagram insights beside our own analytics
+# Brief — Magnozy shows what Instagram automations bring: Instagram insights beside our own analytics
 
 ## What changes
 
-- An **analytics screen** per account: Meepzo's own numbers (DMs sent, replies, links tapped, emails and phones
+- An **analytics screen** per account: Magnozy's own numbers (DMs sent, replies, links tapped, emails and phones
   collected, new contacts, first / last response times from the inbox) by day, week and month, per automation
   and per broadcast.
 - **Account insights** from Meta (reach, views, profile taps, follower count and demographics) when the owner
@@ -15,7 +15,7 @@
 ## Why
 
 Owners pay for automations because they bring conversations and leads; today they see only the monthly DM
-meter. Putting Meta's reach next to what Meepzo started shows the value and tells them which posts to automate.
+meter. Putting Meta's reach next to what Magnozy started shows the value and tells them which posts to automate.
 
 ## Affected screens, entities and routes
 
@@ -27,7 +27,7 @@ meter. Putting Meta's reach next to what Meepzo started shows the value and tell
 
 ## Rules
 
-- Meta insights need `instagram_manage_insights`; without it the screen shows Meepzo's numbers only and the
+- Meta insights need `instagram_manage_insights`; without it the screen shows Magnozy's numbers only and the
   capability read names the missing permission (`reconnect` fix).
 - Snapshots are taken by a daily job (pull-based worker), never on screen open; reads never call Meta.
 - Our own analytics read pre-aggregated counts (no full scans on page open); timezones use the organization's

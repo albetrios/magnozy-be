@@ -42,11 +42,11 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_contact_tags_public_id ON app.contact_tags
 -- One row per account and name: the on-demand insert's target, the rename's clash check and the list's join.
 CREATE UNIQUE INDEX IF NOT EXISTS idx_contact_tags_account_name ON app.contact_tags USING btree (organization_id, channel_account_id, name);
 --> statement-breakpoint
-ALTER TABLE app.contact_tags OWNER TO meepzo_be_owner;
+ALTER TABLE app.contact_tags OWNER TO magnozy_be_owner;
 --> statement-breakpoint
-GRANT SELECT, INSERT, UPDATE, DELETE ON app.contact_tags TO meepzo_be_app, meepzo_be_maintenance;
+GRANT SELECT, INSERT, UPDATE, DELETE ON app.contact_tags TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
-GRANT USAGE, SELECT ON SEQUENCE app.contact_tags_id_seq TO meepzo_be_app, meepzo_be_maintenance;
+GRANT USAGE, SELECT ON SEQUENCE app.contact_tags_id_seq TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
 -- The backfill runs before app.contact_tags turns on row-level security, between NO FORCE and FORCE on
 -- the tables it reads (the migrator is RLS-subject; the owner's own read, every policy stays as built).

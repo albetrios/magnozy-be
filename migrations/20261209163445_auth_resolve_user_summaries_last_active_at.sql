@@ -51,4 +51,4 @@ $$;
 REVOKE EXECUTE ON FUNCTION auth.resolve_user_summaries_by_ids (BIGINT[]) FROM PUBLIC;
 --> statement-breakpoint
 
-GRANT EXECUTE ON FUNCTION auth.resolve_user_summaries_by_ids (BIGINT[]) TO meepzo_be_app, meepzo_be_maintenance;
+GRANT EXECUTE ON FUNCTION auth.resolve_user_summaries_by_ids (BIGINT[]) TO magnozy_be_app, magnozy_be_maintenance;

@@ -6,7 +6,7 @@ triggerNote: Per-folder overview docs
 indexNote: author per-folder <folder>.overview.md (A.1–A.4 templates)
 ---
 
-# Overview doc maintainer (meepzo-be)
+# Overview doc maintainer (magnozy-be)
 
 Owns the hand-authored **`<folder>.overview.md`** at every documentable folder under `src/`. Each folder uses one of four templates depending on its role; the validator picks the right template from the folder path.
 

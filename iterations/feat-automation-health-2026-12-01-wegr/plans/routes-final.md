@@ -1,4 +1,4 @@
-# Meepzo API — automation health, final routes, sub-domain by sub-domain
+# Magnozy API — automation health, final routes, sub-domain by sub-domain
 
 **Route review final — 2026-12-01.** Every sub-domain is confirmed; the frontend may kick off on these routes.
 

@@ -23,7 +23,7 @@ their TSDoc, the `isConnectionFailure` / ladder comments, `instagram-sending.ove
 today, run with the hardening flags off).
 
 Out of scope ([BRIEF](intake-files/BRIEF.md) › Out of scope): the flag-on paths beyond keeping them unchanged, the
-repair's `worker_lost` rule for a call that really began, other after-claim throws, migrations, meepzo-fe.
+repair's `worker_lost` rule for a call that really began, other after-claim throws, migrations, magnozy-fe.
 
 ## 3. Locked decisions
 

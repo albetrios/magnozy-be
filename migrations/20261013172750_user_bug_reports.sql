@@ -38,10 +38,10 @@ CREATE TABLE IF NOT EXISTS auth.user_bug_reports (
 
 CREATE INDEX IF NOT EXISTS idx_user_bug_reports_user_id ON auth.user_bug_reports USING btree (user_id);
 
-ALTER TABLE auth.user_bug_reports OWNER TO meepzo_be_owner;
+ALTER TABLE auth.user_bug_reports OWNER TO magnozy_be_owner;
 
-GRANT SELECT, INSERT, UPDATE, DELETE ON auth.user_bug_reports TO meepzo_be_app, meepzo_be_maintenance;
-GRANT USAGE, SELECT ON SEQUENCE auth.user_bug_reports_id_seq TO meepzo_be_app, meepzo_be_maintenance;
+GRANT SELECT, INSERT, UPDATE, DELETE ON auth.user_bug_reports TO magnozy_be_app, magnozy_be_maintenance;
+GRANT USAGE, SELECT ON SEQUENCE auth.user_bug_reports_id_seq TO magnozy_be_app, magnozy_be_maintenance;
 
 ALTER TABLE auth.user_bug_reports ENABLE ROW LEVEL SECURITY;
 ALTER TABLE auth.user_bug_reports FORCE ROW LEVEL SECURITY;

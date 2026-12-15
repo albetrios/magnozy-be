@@ -25,7 +25,7 @@ After a question's send ends `unknown`, her answer is never lost and our own lat
 
 - B6 option A ([P-D1](plans/decisions.md)); B5 option A ([P-D2](plans/decisions.md)); fence on unchanged
   ([P-D3](plans/decisions.md)); how B5 and B6 meet ([P-D4](plans/decisions.md)).
-- Lite, backend only, detached worktree `meepzo-be-wt-reconnect` at `96426e85` ([P-D5](plans/decisions.md)).
+- Lite, backend only, detached worktree `magnozy-be-wt-reconnect` at `96426e85` ([P-D5](plans/decisions.md)).
 - Staged, not committed; no push, no PR ([P-D6](plans/decisions.md)); the brief's gate list ([P-D7](plans/decisions.md)).
 
 ## 4. Features and order

@@ -10,7 +10,7 @@ import {
  * Regressions for the superuser-masked RLS bugs fixed by migration
  * 20260827040000 (and the user.service global_admin soft-delete switch). Each
  * case runs as the RLS-subject roles production connects as, via `SET LOCAL ROLE`:
- * `meepzo_be_app` for the request scopes, `meepzo_be_maintenance` for the bypass
+ * `magnozy_be_app` for the request scopes, `magnozy_be_maintenance` for the bypass
  * steps (the only role the bypass arms admit) — the local superuser pool would mask
  * all of these (they were found exactly that way).
  */

@@ -30,7 +30,7 @@ problems only.
 **In scope:** the three rows above ([L-D1](plans/decisions.md)).
 **Out of scope:** the month-limit copy (already fixed — L-D1); any new route, field, notification
 type or locale copy; renaming `notified_by_existing_notice`; an organization-wide funnel index; owner
-tests on a real account; meepzo-fe.
+tests on a real account; magnozy-fe.
 
 ## 3. Locked decisions
 

@@ -1,4 +1,4 @@
-# Response-code policy (meepzo-be)
+# Response-code policy (magnozy-be)
 
 When to set which HTTP status — the single contract every route, test, and doc follows. The policy is **enforced in code**, not by convention: the success side by `src/shared/middlewares/core/method-status-policy.middleware.ts` plus the route-status gates, the documented error side by `tooling/openapi/emitters/responses-builder.ts`.
 

@@ -23,7 +23,7 @@ and the contract is shaped so a Facebook Page is an addition, not a rewrite. The
   marked, plan room); routes 151 shared assets, 152 connect options, 153 capabilities, 154 messages-access re-check;
   `message_access` stored and shown; per-account permissions (behind owner test O1); the unpicked clean-up.
 - **Out of scope:** building the Facebook Page channel, WhatsApp, ads management (brief:L116); the linked Page id —
-  deferred to a fix after owner test O6 ([C-D13](plans/decisions.md)); the frontend screens (meepzo-fe plans them
+  deferred to a fix after owner test O6 ([C-D13](plans/decisions.md)); the frontend screens (magnozy-fe plans them
   from the route map).
 
 ## 3. Locked decisions

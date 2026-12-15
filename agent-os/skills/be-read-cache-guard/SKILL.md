@@ -1,6 +1,6 @@
 ---
 name: be-read-cache-guard
-description: Keeps meepzo-be Redis read caches correct — the four layers (client → tombstone protocol → domain <thing>.cache.ts → caller), keys built from the verified scope and never from a request parameter, invalidate-after-commit by tombstone rather than DEL, fail-open to Postgres, TTL ≤ 60 s, and the five tests every cache owes. Use when adding or changing a *.cache.ts, the shared tombstone util, or any service/controller that reads or invalidates one.
+description: Keeps magnozy-be Redis read caches correct — the four layers (client → tombstone protocol → domain <thing>.cache.ts → caller), keys built from the verified scope and never from a request parameter, invalidate-after-commit by tombstone rather than DEL, fail-open to Postgres, TTL ≤ 60 s, and the five tests every cache owes. Use when adding or changing a *.cache.ts, the shared tombstone util, or any service/controller that reads or invalidates one.
 trigger: src/domains/**/*.cache.ts, src/infrastructure/cache/redis-tombstone-cache.util.ts
 triggerNote: Redis read caches — key scope, tombstone invalidation, fail-open, TTL, tests
 indexNote: Scope-keyed keys, tombstone-not-DEL, invalidate after commit, five tests

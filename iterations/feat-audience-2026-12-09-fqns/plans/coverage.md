@@ -13,7 +13,7 @@ reaches it) or `out-of-scope` (with the decision that puts it there) — no row 
 
 | Source (file:line) | Item | Requirement | Feature | Acceptance | Status |
 | --- | --- | --- | --- | --- | --- |
-| BRIEF.md:5 | No screen work in this repository; meepzo-fe builds the Audience screen later | — | — | — | out-of-scope — [AU-D1](decisions.md) |
+| BRIEF.md:5 | No screen work in this repository; magnozy-fe builds the Audience screen later | — | — | — | out-of-scope — [AU-D1](decisions.md) |
 | BRIEF.md:5 | The API keeps the `contacts` name | `quality.catalog-and-locales` | audience-flows | AC-22 | covered |
 | BRIEF.md:5 | Order: jobs 1 → 2 → 3 → 4; job 12 after job 1; job 13 after its Meta check; the rest in any order | — (the ROUTE order in `KICKOFF.md`) | all | — | covered — [AU-A8](decisions.md) |
 | BRIEF.md:7 | Job 1: the contact list accepts the segment condition tree, so every chip works on the list and as a saved segment | `data.condition-tree`, `operations.contact-list-filters` | filter-language | AC-1, AC-2, AC-3 | covered — [AU-D6](decisions.md), [AU-D7](decisions.md) (BD-7, BD-8) |
@@ -69,7 +69,7 @@ reaches it) or `out-of-scope` (with the decision that puts it there) — no row 
 | BRIEF.md:52 | Acceptance — custom properties created, set, filtered and read, with row-level security tests | `operations.contact-properties`, `access.tenant-isolation-new-tables` | custom-properties, audience-flows | AC-18, AC-21 | covered |
 | BRIEF.md:53 | Acceptance — "you follow them" works, or is parked with the reason | `data.contact-followed-by-account`, `integrations.meta-user-profile` | you-follow-them | AC-19 | covered — [AU-D23](decisions.md) |
 | BRIEF.md:54 | Acceptance — tests, the route catalog and locale keys updated; only the tests the change can reach run; the Close gates pass | `quality.tests-per-row`, `quality.catalog-and-locales` | audience-flows | AC-22, AC-25 | covered — [AU-D5](decisions.md) (BD-17) |
-| BRIEF.md:58 | Out of scope — meepzo-fe screens | — | — | — | out-of-scope — [AU-D1](decisions.md) |
+| BRIEF.md:58 | Out of scope — magnozy-fe screens | — | — | — | out-of-scope — [AU-D1](decisions.md) |
 | BRIEF.md:59 | Out of scope — link tracking, the "clicked a link" condition and `link_clicks` (AU2), the other developer's | — (room kept: `data.condition-tree`, `operations.contact-engagement-counts`) | — | AC-24 | out-of-scope — [AU-D13](decisions.md) |
 | BRIEF.md:59 | Out of scope — manage tags (AU8), the other developer's | — (`quality.bulk-tag-unchanged` keeps what it calls) | — | AC-15 | out-of-scope — [AU-D15](decisions.md) |
 | BRIEF.md:59 | Out of scope — the inbox (N1, N2), the other developer's | — (inbox read by join only) | — | AC-6 | out-of-scope — [AU-D13](decisions.md) |

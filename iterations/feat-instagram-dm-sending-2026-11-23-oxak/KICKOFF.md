@@ -14,7 +14,7 @@
 | Owner | Rimeet Mavani |
 | Branch | `feat/instagram-automation` — one PR with the frozen launch ([P29](plans/decisions.md)) |
 | Date | 2026-11-24 |
-| Repositories | backend only; this plan owns the contract and meepzo-fe opens its own iteration later ([P30](plans/decisions.md)) |
+| Repositories | backend only; this plan owns the contract and magnozy-fe opens its own iteration later ([P30](plans/decisions.md)) |
 
 The plan proposes; agent-os decides. The route review ([plans/routes-final.md](plans/routes-final.md), final rev 5,
 confirmed 2026-11-24 — [P90](plans/decisions.md)) is built **ditto** — where agent-os cannot build it as written, kickoff
@@ -59,7 +59,7 @@ notices and emails, message files.
 - The owner's tasks, not code: the Meta app set-up, business verification and App Review (BRIEF, plan §50.2, §50.8);
   the Meta tests of plan §43 that open each gated feature ([P36](plans/decisions.md)); the real Stripe products at
   go-live ([P37](plans/decisions.md)).
-- The frontend (meepzo-fe) and its screens ([P30](plans/decisions.md)).
+- The frontend (magnozy-fe) and its screens ([P30](plans/decisions.md)).
 
 ## 3. Locked decisions
 
@@ -69,7 +69,7 @@ Every RED answer, one line each; the full rows are in [plans/decisions.md](plans
 | --- | --- |
 | P28 | Everything in one iteration — Track A and Part F — except the referral program. |
 | P29 | One PR on `feat/instagram-automation` with the frozen launch; the launch's `app` migrations change in place; the PR waits until this iteration is frozen. |
-| P30 | Backend only now; meepzo-fe opens its own iteration later and links here. |
+| P30 | Backend only now; magnozy-fe opens its own iteration later and links here. |
 | P31 | The route review in one pass — every sub-domain drafted, then reviewed together. |
 | P32 | Redis never holds data Postgres lacks: no webhook buffer (Postgres down → Meta delivers again), no separate result-save jobs. |
 | P33 | Partition only high-volume tables; maintenance scope for partition upkeep (its plain list superseded by P96). |

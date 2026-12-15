@@ -424,7 +424,7 @@ export class EmailLoginService {
         : 0,
       expires_in_seconds: VERIFICATION_CODE_TTL_MINUTES * 60,
       // TEST_MODE-only affordance: echo the plaintext code so an out-of-process client (a k6 load
-      // test; meepzo-fe's code screen on a dev box) can complete the passwordless flow.
+      // test; magnozy-fe's code screen on a dev box) can complete the passwordless flow.
       // `env.TEST_MODE` is `.refine()`-forbidden in production and no deployed env file sets it (only
       // `pnpm setup:local`, in `.env.local`), so this key is absent everywhere real.
       ...(env.TEST_MODE ? { debug_verification_code: issuedCode } : {}),

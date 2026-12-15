@@ -22,7 +22,7 @@ function addressesIn(text: string): string[] {
  * SECURITY.md gives (SEC-02). An address on a name reserved for documentation (RFC 2606 /
  * RFC 6761) reaches nobody, so a report sent there is lost. The address is
  * `project.securityContact` in tooling/setup/setup.config.json; the files are generated from it
- * (`pnpm tool:generate-project-identity`). meepzo-fe pins the same contract in
+ * (`pnpm tool:generate-project-identity`). magnozy-fe pins the same contract in
  * tests/ci/security-contact.policy.test.ts.
  */
 describe('security contact', () => {

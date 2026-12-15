@@ -74,7 +74,7 @@ describe('session-lifetime', () => {
     ).toBe(SESSION_LAPSE_REASON.SESSION_EXPIRED);
   });
 
-  it('keeps the two reason strings meepzo-fe reads', () => {
+  it('keeps the two reason strings magnozy-fe reads', () => {
     expect(SESSION_LAPSE_REASON).toEqual({
       IDLE_TIMEOUT: 'idle_timeout',
       SESSION_EXPIRED: 'session_expired',

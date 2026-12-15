@@ -300,7 +300,7 @@ export class UploadService {
    *   upload (`organization_id` set) only satisfies the `uploads_tenant_isolation`
    *   `WITH CHECK` under `withAppDatabaseContext` (`app.current_organization_public_id`);
    *   under `withAppDatabaseContext (user scope)` the INSERT is rejected by RLS as the production
-   *   `meepzo_be_app` role (FORCE RLS) — every organization-logo / organization-file upload would 500.
+   *   `magnozy_be_app` role (FORCE RLS) — every organization-logo / organization-file upload would 500.
    *   User-scoped uploads (`organization_id` NULL, e.g. avatars) run under
    *   `withAppDatabaseContext (user scope)` so the `uploads_owner_access` policy applies. The organization cap
    *   is the primary abuse guard for organization uploads (sec-UP4); the per-user cap is enforced

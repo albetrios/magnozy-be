@@ -10,10 +10,10 @@ describe('findSweepLoadRemoteConnectionUrls', () => {
   it('passes the local stack', () => {
     expect(
       findSweepLoadRemoteConnectionUrls({
-        DATABASE_URL: 'postgresql://meepzo_be_app:secret@localhost:5432/meepzo',
-        DATABASE_MIGRATION_URL: 'postgresql://meepzo:meepzo@127.0.0.1:5432/meepzo',
-        DATABASE_MAINTENANCE_URL: 'postgresql://meepzo_be_maintenance:secret@[::1]:5432/meepzo',
-        DATABASE_OPERATOR_URL: 'postgresql://meepzo_be_operator:secret@localhost:5432/meepzo',
+        DATABASE_URL: 'postgresql://magnozy_be_app:secret@localhost:5432/magnozy',
+        DATABASE_MIGRATION_URL: 'postgresql://magnozy:magnozy@127.0.0.1:5432/magnozy',
+        DATABASE_MAINTENANCE_URL: 'postgresql://magnozy_be_maintenance:secret@[::1]:5432/magnozy',
+        DATABASE_OPERATOR_URL: 'postgresql://magnozy_be_operator:secret@localhost:5432/magnozy',
         REDIS_URL: 'redis://localhost:6379',
       }),
     ).toEqual([]);
@@ -21,8 +21,8 @@ describe('findSweepLoadRemoteConnectionUrls', () => {
 
   it('refuses every remote database or Redis URL, naming the host and never the password', () => {
     const problems = findSweepLoadRemoteConnectionUrls({
-      DATABASE_URL: 'postgresql://meepzo_be_app:secret@localhost:5432/meepzo',
-      DATABASE_OPERATOR_URL: 'postgresql://operator:hunter2@db.example.com:5432/meepzo',
+      DATABASE_URL: 'postgresql://magnozy_be_app:secret@localhost:5432/magnozy',
+      DATABASE_OPERATOR_URL: 'postgresql://operator:hunter2@db.example.com:5432/magnozy',
       REDIS_URL: 'rediss://default:hunter2@cache.example.com:6380',
     });
     expect(problems.map((problem) => problem.envKey)).toEqual([

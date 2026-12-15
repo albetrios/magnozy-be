@@ -20,7 +20,7 @@ import { describe, expect, it } from 'vitest';
  *      checkout takes the commit its caller passes (`inputs.merge_commit_sha || github.sha`);
  *   3. a reusable call that passes `merge_commit_sha` passes `github.sha`.
  * The head stays readable for what is not a test: the commit status the early failure alert posts,
- * the docs lane's changed-file list. meepzo-fe pins the same in tests/ci/pr-merge-commit.policy.test.ts.
+ * the docs lane's changed-file list. magnozy-fe pins the same in tests/ci/pr-merge-commit.policy.test.ts.
  */
 const WORKFLOW_DIRECTORY = join(process.cwd(), '.github/workflows');
 const MATRIX_WORKFLOW = 'reusable-vitest-postgres-redis.yml';

@@ -4,11 +4,11 @@ description: Scaffolds co-located Drizzle schema files for new domains or sub-do
 indexNote: scaffold co-located Drizzle schema files (snake_case, id/public_id/timestamps/soft-delete)
 ---
 
-# Schema generator (meepzo-be)
+# Schema generator (magnozy-be)
 
 ## Purpose
 
-Generate co-located Drizzle schema files for new domains or sub-domains, following meepzo-be conventions (snake_case columns, co-located in domain folder, pgSchema from `pg-schemas.ts`).
+Generate co-located Drizzle schema files for new domains or sub-domains, following magnozy-be conventions (snake_case columns, co-located in domain folder, pgSchema from `pg-schemas.ts`).
 
 ## When to Use
 

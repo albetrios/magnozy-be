@@ -57,7 +57,7 @@
 -- known — the pick's "connected elsewhere" check and webhook routing; Meta's callbacks — and return
 -- organization public ids only. Like billing.resolve_organization_public_id_for_stripe_subscription,
 -- they stay owned by the migration-executing role (role taxonomy, 20260827050000: a definer owned by
--- meepzo_be_owner would be subject to FORCE RLS and return nothing), pin search_path, and are
+-- magnozy_be_owner would be subject to FORCE RLS and return nothing), pin search_path, and are
 -- executable by the two runtime roles only (20261010135529).
 
 CREATE TABLE IF NOT EXISTS app.channel_connections (
@@ -290,21 +290,21 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_instagram_account_settings_organization_ac
 --> statement-breakpoint
 CREATE INDEX IF NOT EXISTS idx_instagram_account_settings_updated_by_user_id ON app.instagram_account_settings USING btree (updated_by_user_id) WHERE updated_by_user_id IS NOT NULL;
 --> statement-breakpoint
-ALTER TABLE app.channel_connections OWNER TO meepzo_be_owner;
+ALTER TABLE app.channel_connections OWNER TO magnozy_be_owner;
 --> statement-breakpoint
-ALTER TABLE app.channel_connection_tokens OWNER TO meepzo_be_owner;
+ALTER TABLE app.channel_connection_tokens OWNER TO magnozy_be_owner;
 --> statement-breakpoint
-ALTER TABLE app.channel_connection_usages OWNER TO meepzo_be_owner;
+ALTER TABLE app.channel_connection_usages OWNER TO magnozy_be_owner;
 --> statement-breakpoint
-ALTER TABLE app.channel_accounts OWNER TO meepzo_be_owner;
+ALTER TABLE app.channel_accounts OWNER TO magnozy_be_owner;
 --> statement-breakpoint
-ALTER TABLE app.instagram_accounts OWNER TO meepzo_be_owner;
+ALTER TABLE app.instagram_accounts OWNER TO magnozy_be_owner;
 --> statement-breakpoint
-ALTER TABLE app.instagram_account_settings OWNER TO meepzo_be_owner;
+ALTER TABLE app.instagram_account_settings OWNER TO magnozy_be_owner;
 --> statement-breakpoint
-GRANT SELECT, INSERT, UPDATE, DELETE ON app.channel_connections, app.channel_connection_tokens, app.channel_connection_usages, app.channel_accounts, app.instagram_accounts, app.instagram_account_settings TO meepzo_be_app, meepzo_be_maintenance;
+GRANT SELECT, INSERT, UPDATE, DELETE ON app.channel_connections, app.channel_connection_tokens, app.channel_connection_usages, app.channel_accounts, app.instagram_accounts, app.instagram_account_settings TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
-GRANT USAGE, SELECT ON SEQUENCE app.channel_connections_id_seq, app.channel_connection_tokens_id_seq, app.channel_connection_usages_id_seq, app.channel_accounts_id_seq, app.instagram_accounts_id_seq, app.instagram_account_settings_id_seq TO meepzo_be_app, meepzo_be_maintenance;
+GRANT USAGE, SELECT ON SEQUENCE app.channel_connections_id_seq, app.channel_connection_tokens_id_seq, app.channel_connection_usages_id_seq, app.channel_accounts_id_seq, app.instagram_accounts_id_seq, app.instagram_account_settings_id_seq TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
 ALTER TABLE app.channel_connections ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint
@@ -344,7 +344,7 @@ CREATE POLICY channel_connections_tenant_isolation ON app.channel_connections
     )
     OR (
       (SELECT current_setting('app.global_retention_cleanup', true)) = 'true'
-      AND (SELECT current_user) = 'meepzo_be_maintenance'
+      AND (SELECT current_user) = 'magnozy_be_maintenance'
     )
   )
   WITH CHECK (
@@ -409,7 +409,7 @@ CREATE POLICY channel_accounts_tenant_isolation ON app.channel_accounts
     )
     OR (
       (SELECT current_setting('app.global_retention_cleanup', true)) = 'true'
-      AND (SELECT current_user) = 'meepzo_be_maintenance'
+      AND (SELECT current_user) = 'magnozy_be_maintenance'
     )
   )
   WITH CHECK (
@@ -432,7 +432,7 @@ CREATE POLICY instagram_accounts_tenant_isolation ON app.instagram_accounts
     )
     OR (
       (SELECT current_setting('app.global_retention_cleanup', true)) = 'true'
-      AND (SELECT current_user) = 'meepzo_be_maintenance'
+      AND (SELECT current_user) = 'magnozy_be_maintenance'
     )
   )
   WITH CHECK (
@@ -455,7 +455,7 @@ CREATE POLICY instagram_account_settings_tenant_isolation ON app.instagram_accou
     )
     OR (
       (SELECT current_setting('app.global_retention_cleanup', true)) = 'true'
-      AND (SELECT current_user) = 'meepzo_be_maintenance'
+      AND (SELECT current_user) = 'magnozy_be_maintenance'
     )
   )
   WITH CHECK (
@@ -527,12 +527,12 @@ $$;
 --> statement-breakpoint
 REVOKE EXECUTE ON FUNCTION app.resolve_organization_public_id_for_instagram_user (TEXT) FROM PUBLIC;
 --> statement-breakpoint
-GRANT EXECUTE ON FUNCTION app.resolve_organization_public_id_for_instagram_user (TEXT) TO meepzo_be_app, meepzo_be_maintenance;
+GRANT EXECUTE ON FUNCTION app.resolve_organization_public_id_for_instagram_user (TEXT) TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
 REVOKE EXECUTE ON FUNCTION app.resolve_organization_public_ids_for_provider_account (TEXT, TEXT) FROM PUBLIC;
 --> statement-breakpoint
-GRANT EXECUTE ON FUNCTION app.resolve_organization_public_ids_for_provider_account (TEXT, TEXT) TO meepzo_be_app, meepzo_be_maintenance;
+GRANT EXECUTE ON FUNCTION app.resolve_organization_public_ids_for_provider_account (TEXT, TEXT) TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
 REVOKE EXECUTE ON FUNCTION app.resolve_organization_public_ids_for_provider_business (TEXT, TEXT) FROM PUBLIC;
 --> statement-breakpoint
-GRANT EXECUTE ON FUNCTION app.resolve_organization_public_ids_for_provider_business (TEXT, TEXT) TO meepzo_be_app, meepzo_be_maintenance;
+GRANT EXECUTE ON FUNCTION app.resolve_organization_public_ids_for_provider_business (TEXT, TEXT) TO magnozy_be_app, magnozy_be_maintenance;

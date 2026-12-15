@@ -14,7 +14,7 @@
 #      post, a live comment automation and three contacts whose runs wait for the 7-day expiry;
 #   2. starts its own worker (Meta faked in-process by `sweep-load/meta-graph-fake.preload.ts` — no
 #      request reaches a Meta host), its own API on :3002 and the database probe, all with the seven
-#      hardening flags on, in their own Redis key namespace (`meepzo:sweep-load:`) so a running
+#      hardening flags on, in their own Redis key namespace (`magnozy:sweep-load:`) so a running
 #      `pnpm dev:worker` neither takes their jobs nor gives them its own;
 #   3. runs `scenarios/sweep-load.js` (DURATION, default 45m: one full 30-minute cadence plus the 10-minute grace);
 #   4. stops exactly the processes it started (by PID).
@@ -71,7 +71,7 @@ with_sweep_load_env() {
     export FAIR_SENDING_ENABLED=true SEND_FENCE_ENABLED=true BILLING_PERIOD_COUNTERS_ENABLED=true
     export META_CALLBACK_VERIFY_ENABLED=true
     export METRICS_ENABLED=true METRICS_SCRAPE_TOKEN
-    export REDIS_KEY_PREFIX=meepzo:sweep-load:
+    export REDIS_KEY_PREFIX=magnozy:sweep-load:
     export PORT="$API_PORT" WORKER_HEALTH_PORT
     # Meta is faked in the worker; these only make the app "configured" (none is a real value).
     export META_APP_ID=1000000000000001 META_CONFIG_ID=1000000000000002

@@ -1,7 +1,7 @@
 # fix-tag-intake-ageing-2026-12-04-kcan — as built
 
 Baseline: none · KICKOFF.md go (lite) 2026-12-04 — the user's overnight brief gave every approval in advance
-([P-D3](plans/decisions.md), [P-D9](plans/decisions.md)) · built in the detached worktree `meepzo-be-wt-reconnect`
+([P-D3](plans/decisions.md), [P-D9](plans/decisions.md)) · built in the detached worktree `magnozy-be-wt-reconnect`
 on `eaac7a30`; changes staged, not committed ([P-D4](plans/decisions.md))
 
 ## Rows
@@ -16,7 +16,7 @@ on `eaac7a30`; changes staged, not committed ([P-D4](plans/decisions.md))
 ## Verification
 
 All runs in the worktree's own test lane (`pnpm test:lane`: its own test databases and Redis database — never the
-live `meepzo` / `meepzo_ti` databases).
+live `magnozy` / `magnozy_ti` databases).
 
 | # | Test | Command | Result |
 | --- | --- | --- | --- |

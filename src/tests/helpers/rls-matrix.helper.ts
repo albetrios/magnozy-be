@@ -150,8 +150,8 @@ export const RLS_MATRIX_SKIP_CRUD_TABLES = new Set([
   tableKey({ schemaName: 'audit', tableName: 'outbox' }),
 ]);
 
-export async function grantMeepzoBeAppRoleForTests(): Promise<void> {
-  await database.execute(drizzleSql`GRANT meepzo_be_app TO CURRENT_USER`).catch(() => undefined);
+export async function grantMagnozyBeAppRoleForTests(): Promise<void> {
+  await database.execute(drizzleSql`GRANT magnozy_be_app TO CURRENT_USER`).catch(() => undefined);
 }
 
 /**
@@ -196,7 +196,7 @@ export async function isForceRlsEnabled(schemaName: string, tableName: string): 
   return rows[0]?.relforcerowsecurity === true;
 }
 
-export async function executeAsMeepzoBeAppTenant<T>(
+export async function executeAsMagnozyBeAppTenant<T>(
   organizationPublicId: string | null,
   callback: (transaction: typeof database) => Promise<T>,
 ): Promise<T> {
@@ -230,17 +230,17 @@ export async function countRowsAsTenant(
   tableName: string,
   organizationPublicId: string | null,
 ): Promise<number> {
-  return executeAsMeepzoBeAppTenant(organizationPublicId, async (transaction) =>
+  return executeAsMagnozyBeAppTenant(organizationPublicId, async (transaction) =>
     queryCountInTransaction(transaction, schemaName, tableName),
   );
 }
 
 /**
- * Runs `callback` as the least-privilege `meepzo_be_app` role with `app.current_user_public_id` set, so
+ * Runs `callback` as the least-privilege `magnozy_be_app` role with `app.current_user_public_id` set, so
  * user-scoped FORCE-RLS policies (audit #7) are exercised exactly as they are in production under a
  * non-superuser connection.
  */
-export async function executeAsMeepzoBeAppUser<T>(
+export async function executeAsMagnozyBeAppUser<T>(
   userPublicId: string | null,
   callback: (transaction: typeof database) => Promise<T>,
 ): Promise<T> {
@@ -259,13 +259,13 @@ export async function countRowsAsUser(
   tableName: string,
   userPublicId: string | null,
 ): Promise<number> {
-  return executeAsMeepzoBeAppUser(userPublicId, async (transaction) =>
+  return executeAsMagnozyBeAppUser(userPublicId, async (transaction) =>
     queryCountInTransaction(transaction, schemaName, tableName),
   );
 }
 
 /**
- * Runs `callback` with `app.global_admin = 'true'` as `meepzo_be_maintenance` — exactly what
+ * Runs `callback` with `app.global_admin = 'true'` as `magnozy_be_maintenance` — exactly what
  * production's {@link withMaintenanceDatabaseContext} global-admin scope does on the maintenance
  * pool, the only role the escape hatch admits. Used to prove the cross-user admin branch of the
  * `auth.users` / `auth.auth_methods` policies (audit #7) under an RLS-subject connection.
@@ -306,7 +306,7 @@ export async function updateRowAsTenant(
 ): Promise<number> {
   const qualified = `"${schemaName}"."${tableName}"`;
   const column = NO_OP_UPDATE_COLUMN[`${schemaName}.${tableName}`] ?? 'id';
-  return executeAsMeepzoBeAppTenant(organizationPublicId, async (transaction) => {
+  return executeAsMagnozyBeAppTenant(organizationPublicId, async (transaction) => {
     const result = await transaction.execute(
       drizzleSql.raw(
         `UPDATE ${qualified} SET "${column}" = "${column}" WHERE id = ${rowId} RETURNING id`,
@@ -325,7 +325,7 @@ export async function deleteRowAsTenant(
   organizationPublicId: string,
 ): Promise<number> {
   const qualified = `"${schemaName}"."${tableName}"`;
-  return executeAsMeepzoBeAppTenant(organizationPublicId, async (transaction) => {
+  return executeAsMagnozyBeAppTenant(organizationPublicId, async (transaction) => {
     const result = await transaction.execute(
       drizzleSql.raw(`DELETE FROM ${qualified} WHERE id = ${rowId} RETURNING id`),
     );

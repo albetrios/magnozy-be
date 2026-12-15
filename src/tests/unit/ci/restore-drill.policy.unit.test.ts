@@ -46,7 +46,7 @@ describe('restore drill automation policy', () => {
   it("derives every Neon name from the environment — never Neon's defaults", () => {
     // One Neon project per environment (the infrastructure repository's rule): project
     // <slug>-<environment>, branch <environment>, database <slug_with_underscores>_<environment>,
-    // and the roles meepzo-infra provisions — <slug_with_underscores>_migrator / _app / _maintenance.
+    // and the roles magnozy-infra provisions — <slug_with_underscores>_migrator / _app / _maintenance.
     // Neon's `main` / `neondb` / `neondb_owner` and the project owner exist nowhere.
     const script = readFileSync(join(ROOT, 'tooling/ci/restore-drill-neon.sh'), 'utf8');
     for (const derivation of [

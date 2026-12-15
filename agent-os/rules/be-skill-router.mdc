@@ -38,7 +38,7 @@ Behaviour: infer sensible defaults from the codebase rather than asking, and run
 | "Review docs" / "audit documentation", or after a large docs reorganization | be-docs-audit | `agent-os/skills/be-docs-audit/SKILL.md` |
 | Port a Supabase Edge Function (manual only — invoke the skill by name; there is no command file) | be-supabase-porting | `agent-os/skills/be-supabase-porting/SKILL.md` |
 | Merge / production-deploy review posture (`.github/rulesets/*.json`, `.github/environments/production.json`) | `pnpm github:tool:governance-mode` (no skill) | `docs/deployment/ci-cd/branch-protection.md` |
-| Product slug, image names, branches, hosted env mapping (no new `meepzo-be` literals) | `be-project-identity.mdc` + `pnpm tool:generate-project-identity` | `agent-os/rules/be-project-identity.mdc` |
+| Product slug, image names, branches, hosted env mapping (no new `magnozy-be` literals) | `be-project-identity.mdc` + `pnpm tool:generate-project-identity` | `agent-os/rules/be-project-identity.mdc` |
 | "Which skill applies?" / full catalog | be-skill-index | `agent-os/skills/be-skill-index/SKILL.md` |
 | Broad read-heavy exploration across many files | be-delegate-search | `agent-os/skills/be-delegate-search/SKILL.md` |
 | PR CI failing — diagnose one check | be-ci-investigation | `agent-os/skills/be-ci-investigation/SKILL.md` |

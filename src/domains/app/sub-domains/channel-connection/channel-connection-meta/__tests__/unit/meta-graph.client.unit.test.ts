@@ -238,7 +238,7 @@ describe('Graph reads (token in the Authorization header, never the URL)', () =>
       )
       .reply(200, {
         id: APP_USER_ID,
-        username: 'meepzo.shop',
+        username: 'magnozy.shop',
         name: 'Acme Shop',
         profile_picture_url: 'https://scontent.cdninstagram.com/picture.jpg',
         followers_count: 1200,
@@ -254,7 +254,7 @@ describe('Graph reads (token in the Authorization header, never the URL)', () =>
       }),
     ).resolves.toEqual({
       instagramUserId: APP_USER_ID,
-      username: 'meepzo.shop',
+      username: 'magnozy.shop',
       name: 'Acme Shop',
       profilePictureUrl: 'https://scontent.cdninstagram.com/picture.jpg',
       followersCount: 1200,
@@ -269,7 +269,7 @@ describe('Graph reads (token in the Authorization header, never the URL)', () =>
     graphWithAccountToken()
       .get(`${VERSION_PATH}/${APP_USER_ID}`)
       .query(true)
-      .reply(200, { data: [{ id: APP_USER_ID, username: 'meepzo.shop', followers_count: 12 }] });
+      .reply(200, { data: [{ id: APP_USER_ID, username: 'magnozy.shop', followers_count: 12 }] });
 
     await expect(
       readInstagramAccountProfile({

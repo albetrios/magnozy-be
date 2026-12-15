@@ -6,8 +6,8 @@ import {
 import { sql as drizzleSql } from 'drizzle-orm';
 import { cleanupDatabase } from '@/tests/helpers/test-database.js';
 import {
-  grantMeepzoBeAppRoleForTests,
-  executeAsMeepzoBeAppTenant,
+  grantMagnozyBeAppRoleForTests,
+  executeAsMagnozyBeAppTenant,
   seedRlsMatrixFixtures,
   tableKey,
   type RlsTenantFixture,
@@ -64,7 +64,7 @@ describe('Security: subscriptions RLS WITH CHECK confines cross-organization wri
   let organizationBInternalId: number;
 
   beforeAll(async () => {
-    await grantMeepzoBeAppRoleForTests();
+    await grantMagnozyBeAppRoleForTests();
   });
 
   beforeEach(async () => {
@@ -82,7 +82,7 @@ describe('Security: subscriptions RLS WITH CHECK confines cross-organization wri
 
     let caught: unknown;
     try {
-      await executeAsMeepzoBeAppTenant(fixture.organizationBPublicId, async (transaction) => {
+      await executeAsMagnozyBeAppTenant(fixture.organizationBPublicId, async (transaction) => {
         await transaction.execute(
           drizzleSql.raw(
             `UPDATE "billing"."subscriptions" SET organization_id = ${organizationAInternalId} WHERE id = ${rowIds!.organizationB} RETURNING id`,
@@ -155,7 +155,7 @@ describe('Security: subscriptions RLS WITH CHECK confines cross-organization wri
       tableKey({ schemaName: 'billing', tableName: 'subscriptions' }),
     )!;
 
-    const affected = await executeAsMeepzoBeAppTenant(
+    const affected = await executeAsMagnozyBeAppTenant(
       fixture.organizationBPublicId,
       async (transaction) => {
         const result = await transaction.execute(

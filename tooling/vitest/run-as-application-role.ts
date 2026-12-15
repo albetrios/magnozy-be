@@ -11,7 +11,7 @@ import { recordGreenCheck, workingTreeHash } from '@tooling/vitest/test-stamp.ut
  * `e2e` exercises the HTTP route surface end to end; `integration` exercises services, workers
  * and repositories directly — where the upload offboarding sweep read zero rows for months and
  * where organization-scoped upload writes 404'd. Both are where a missing database context goes
- * silent. `security` is left out on purpose: its RLS suites already opt into `meepzo_be_app` per
+ * silent. `security` is left out on purpose: its RLS suites already opt into `magnozy_be_app` per
  * statement, which is the stronger assertion for policies themselves.
  *
  * Four integration suites skip themselves under this lane (`describe.runIf`, keyed on
@@ -28,7 +28,7 @@ const DEFAULT_PROJECTS = ['--project', 'e2e', '--project', 'integration'];
  *
  * @remarks
  * - **Why:** every other lane connects with a role that BYPASSES RLS — Compose creates
- *   `POSTGRES_USER: meepzo` as a superuser and the local operator role carries `rolbypassrls`. A
+ *   `POSTGRES_USER: magnozy` as a superuser and the local operator role carries `rolbypassrls`. A
  *   path that reaches a FORCE RLS table without a database context therefore matches no policy
  *   arm, reads zero rows, and reports success, while returning nothing in production. That is
  *   how organization and account deletion came to erase no uploads with every check green.

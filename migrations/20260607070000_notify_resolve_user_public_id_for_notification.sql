@@ -7,7 +7,7 @@
 -- SECURITY DEFINER resolver that returns only `(notification_id → user_public_id)`
 -- and exposes no other columns.
 --
--- Granting EXECUTE to `meepzo_be_app` lets the application role call the function
+-- Granting EXECUTE to `magnozy_be_app` lets the application role call the function
 -- without bypassing RLS broadly; the function itself runs as the function
 -- owner (postgres) and performs exactly one bounded read.
 
@@ -27,4 +27,4 @@ AS $$
 $$;
 
 GRANT EXECUTE ON FUNCTION notify.resolve_user_public_id_for_notification (BIGINT)
-  TO meepzo_be_app;
+  TO magnozy_be_app;

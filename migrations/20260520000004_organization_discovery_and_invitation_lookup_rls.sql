@@ -155,6 +155,6 @@ AS $$
   LIMIT limit_param;
 $$;
 
-GRANT EXECUTE ON FUNCTION tenancy.user_has_active_membership_for_organization (BIGINT, TEXT) TO meepzo_be_app;
-GRANT EXECUTE ON FUNCTION tenancy.resolve_membership_invitation_lookup_by_public_id (TEXT) TO meepzo_be_app;
-GRANT EXECUTE ON FUNCTION tenancy.list_pending_membership_invitations_for_email (TEXT, INTEGER) TO meepzo_be_app;
+GRANT EXECUTE ON FUNCTION tenancy.user_has_active_membership_for_organization (BIGINT, TEXT) TO magnozy_be_app;
+GRANT EXECUTE ON FUNCTION tenancy.resolve_membership_invitation_lookup_by_public_id (TEXT) TO magnozy_be_app;
+GRANT EXECUTE ON FUNCTION tenancy.list_pending_membership_invitations_for_email (TEXT, INTEGER) TO magnozy_be_app;

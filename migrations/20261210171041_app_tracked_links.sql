@@ -68,11 +68,11 @@ CREATE INDEX IF NOT EXISTS idx_tracked_links_automation_clicked ON app.tracked_l
 --> statement-breakpoint
 CREATE INDEX IF NOT EXISTS idx_tracked_links_broadcast_clicked ON app.tracked_links USING btree (organization_id, broadcast_id, first_clicked_at) WHERE broadcast_id IS NOT NULL;
 --> statement-breakpoint
-ALTER TABLE app.tracked_links OWNER TO meepzo_be_owner;
+ALTER TABLE app.tracked_links OWNER TO magnozy_be_owner;
 --> statement-breakpoint
-GRANT SELECT, INSERT, UPDATE, DELETE ON app.tracked_links TO meepzo_be_app, meepzo_be_maintenance;
+GRANT SELECT, INSERT, UPDATE, DELETE ON app.tracked_links TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
-GRANT USAGE, SELECT ON SEQUENCE app.tracked_links_id_seq TO meepzo_be_app, meepzo_be_maintenance;
+GRANT USAGE, SELECT ON SEQUENCE app.tracked_links_id_seq TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
 ALTER TABLE app.tracked_links ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint
@@ -91,7 +91,7 @@ CREATE POLICY tracked_links_tenant_isolation ON app.tracked_links
     )
     OR (
       (SELECT current_setting('app.global_retention_cleanup', true)) = 'true'
-      AND (SELECT current_user) = 'meepzo_be_maintenance'
+      AND (SELECT current_user) = 'magnozy_be_maintenance'
     )
   )
   WITH CHECK (
@@ -118,11 +118,11 @@ CREATE TABLE IF NOT EXISTS app.tracked_link_clicks (
 -- A link's opens, newest last.
 CREATE INDEX IF NOT EXISTS idx_tracked_link_clicks_link ON app.tracked_link_clicks USING btree (organization_id, tracked_link_id, clicked_at);
 --> statement-breakpoint
-ALTER TABLE app.tracked_link_clicks OWNER TO meepzo_be_owner;
+ALTER TABLE app.tracked_link_clicks OWNER TO magnozy_be_owner;
 --> statement-breakpoint
-GRANT SELECT, INSERT, UPDATE, DELETE ON app.tracked_link_clicks TO meepzo_be_app, meepzo_be_maintenance;
+GRANT SELECT, INSERT, UPDATE, DELETE ON app.tracked_link_clicks TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
-GRANT USAGE, SELECT ON SEQUENCE app.tracked_link_clicks_id_seq TO meepzo_be_app, meepzo_be_maintenance;
+GRANT USAGE, SELECT ON SEQUENCE app.tracked_link_clicks_id_seq TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
 ALTER TABLE app.tracked_link_clicks ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint
@@ -141,7 +141,7 @@ CREATE POLICY tracked_link_clicks_tenant_isolation ON app.tracked_link_clicks
     )
     OR (
       (SELECT current_setting('app.global_retention_cleanup', true)) = 'true'
-      AND (SELECT current_user) = 'meepzo_be_maintenance'
+      AND (SELECT current_user) = 'magnozy_be_maintenance'
     )
   )
   WITH CHECK (
@@ -156,9 +156,9 @@ SELECT app.fn_create_monthly_partitions('app.tracked_link_clicks'::regclass, ((n
 --> statement-breakpoint
 CREATE TABLE IF NOT EXISTS app.tracked_link_clicks_default PARTITION OF app.tracked_link_clicks DEFAULT;
 --> statement-breakpoint
-REVOKE ALL ON TABLE app.tracked_link_clicks_default FROM PUBLIC, meepzo_be_app, meepzo_be_maintenance;
+REVOKE ALL ON TABLE app.tracked_link_clicks_default FROM PUBLIC, magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
-ALTER TABLE app.tracked_link_clicks_default OWNER TO meepzo_be_owner;
+ALTER TABLE app.tracked_link_clicks_default OWNER TO magnozy_be_owner;
 --> statement-breakpoint
 
 -- TL1: the organization whose tracked link has this code — the public redirect's only read before its
@@ -180,7 +180,7 @@ $$;
 --> statement-breakpoint
 REVOKE EXECUTE ON FUNCTION app.resolve_organization_public_id_for_tracked_link (TEXT) FROM PUBLIC;
 --> statement-breakpoint
-GRANT EXECUTE ON FUNCTION app.resolve_organization_public_id_for_tracked_link (TEXT) TO meepzo_be_app, meepzo_be_maintenance;
+GRANT EXECUTE ON FUNCTION app.resolve_organization_public_id_for_tracked_link (TEXT) TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
 
 -- The partition upkeep visits the clicks as a month table: the body below is

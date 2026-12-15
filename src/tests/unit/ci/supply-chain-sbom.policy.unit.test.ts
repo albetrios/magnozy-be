@@ -29,7 +29,7 @@ describe('supply chain SBOM policy (#94 p3-sbom-syft)', () => {
 
   it('gates on the production tree first; the full tree is report-only', () => {
     // A dev-only advisory with no published fix must not wedge every PR, and must never
-    // again SKIP the production audit by failing before it (same policy as meepzo-fe).
+    // again SKIP the production audit by failing before it (same policy as magnozy-fe).
     const prCi = readWorkflow('.github/workflows/pr-ci.yml');
     const production = prCi.indexOf('- name: Production dependency audit');
     const fullTree = prCi.indexOf('- name: Dependency audit (all deps, advisory)');

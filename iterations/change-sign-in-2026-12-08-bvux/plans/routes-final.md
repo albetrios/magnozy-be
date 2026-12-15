@@ -1,4 +1,4 @@
-# Meepzo API — final routes for sign-in and account security, sub-domain by sub-domain
+# Magnozy API — final routes for sign-in and account security, sub-domain by sub-domain
 
 **Route review final — 2026-12-08.** Every sub-domain is confirmed; the frontend may kick off on these routes. § 5 rev 2 — 2026-12-09, at Close, after the pre-merge review (D-CL1–D-CL3): EM2, EM5–EM8 and route 14's `code`.
 
@@ -218,7 +218,7 @@ Retired with the code: the keys in PW8, the per-IP failed-login `429` (`IP_FAILE
 
 - Sign-in ways after this: the email code, Google, Apple, a passkey — unchanged.
 - Re-sign-in has had no password factor since P84 (`recent-step-up.util.ts:9`); sub-domain 2 does not depend on this one.
-- meepzo-fe is not in this iteration (D-A2); any call it still makes to these paths already gets 404.
+- magnozy-fe is not in this iteration (D-A2); any call it still makes to these paths already gets 404.
 
 ### 1.11 Code changes (whole sub-domain)
 

@@ -1,6 +1,6 @@
-# Frontend endpoint mapping (FE calls → real meepzo-be routes)
+# Frontend endpoint mapping (FE calls → real magnozy-be routes)
 
-A reconciliation of the paths a browser frontend was calling against the routes meepzo-be actually
+A reconciliation of the paths a browser frontend was calling against the routes magnozy-be actually
 exposes. **Almost every reported "404 / missing feature" already exists — at a different path.**
 This doc is the client-integration checklist to realign the FE; it does not restate server internals.
 
@@ -106,7 +106,7 @@ The confirm step is nested under `/enroll`: **`POST /auth/me/mfa/enroll/confirm`
 
 ### MFA — the real enroll/confirm contract
 
-meepzo-be's MFA is **factor-list based** (TOTP), enrolled with a proof-of-possession ceremony:
+magnozy-be's MFA is **factor-list based** (TOTP), enrolled with a proof-of-possession ceremony:
 
 1. `POST /auth/me/mfa/enroll` — body **must** be `{ "method_type": "MFA_TOTP" }` (this is the `400
    Invalid values` cause — the strict schema rejects any other body). → `{ secret, provisioning_uri }`.

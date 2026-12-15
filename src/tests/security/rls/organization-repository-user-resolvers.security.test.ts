@@ -5,8 +5,8 @@ import { users } from '@/domains/user/user.schema.js';
 import { cleanupDatabase } from '@/tests/helpers/test-database.js';
 import { createTestUser } from '@/tests/factories/user.factory.js';
 import {
-  grantMeepzoBeAppRoleForTests,
-  executeAsMeepzoBeAppUser,
+  grantMagnozyBeAppRoleForTests,
+  executeAsMagnozyBeAppUser,
 } from '@/tests/helpers/rls-matrix.helper.js';
 import {
   runWithPinnedDatabaseHandle,
@@ -20,29 +20,29 @@ import { OrganizationRepository } from '@/domains/tenancy/sub-domains/organizati
  * Both directions are called from ORG-only contexts (`withAppDatabaseContext` sets ONLY
  * `app.current_organization_public_id`) and from post-commit paths with no GUC at all. `auth.users` is
  * FORCE RLS with a single self-or-admin policy, so the plain `auth.users` SELECT these methods
- * used matched ZERO rows under the non-superuser `meepzo_be_app` role — silently nulling
+ * used matched ZERO rows under the non-superuser `magnozy_be_app` role — silently nulling
  * `created_by_user_id` / `updated_by_user_id` attribution, and silently SKIPPING the
  * permission-cache purge in `MembershipService.invalidatePermissionsForMembership`.
  *
  * This mirrors the guard already covering the membership serializer's batch resolver. It runs as
- * `meepzo_be_app` with NO user context precisely because the local/CI superuser bypasses RLS and
+ * `magnozy_be_app` with NO user context precisely because the local/CI superuser bypasses RLS and
  * hides the bug; it fails if either method reverts to a direct `auth.users` query.
  */
 describe('Security: OrganizationRepository user-id resolvers under FORCE RLS', () => {
   const repository = new OrganizationRepository();
 
   beforeAll(async () => {
-    await grantMeepzoBeAppRoleForTests();
+    await grantMagnozyBeAppRoleForTests();
   });
 
   beforeEach(async () => {
     await cleanupDatabase();
   });
 
-  it('resolves internal id → public_id as meepzo_be_app with NO user context', async () => {
+  it('resolves internal id → public_id as magnozy_be_app with NO user context', async () => {
     const user = await createTestUser();
 
-    const resolved = await executeAsMeepzoBeAppUser(null, async (transaction) =>
+    const resolved = await executeAsMagnozyBeAppUser(null, async (transaction) =>
       runWithPinnedDatabaseHandle({
         databaseHandle: transaction as unknown as RequestScopedPostgresDatabase,
         callback: () => repository.resolveUserPublicIdByInternalId(user.id),
@@ -52,10 +52,10 @@ describe('Security: OrganizationRepository user-id resolvers under FORCE RLS', (
     expect(resolved).toBe(user.public_id);
   });
 
-  it('resolves public_id → internal id as meepzo_be_app with NO user context', async () => {
+  it('resolves public_id → internal id as magnozy_be_app with NO user context', async () => {
     const user = await createTestUser();
 
-    const resolved = await executeAsMeepzoBeAppUser(null, async (transaction) =>
+    const resolved = await executeAsMagnozyBeAppUser(null, async (transaction) =>
       runWithPinnedDatabaseHandle({
         databaseHandle: transaction as unknown as RequestScopedPostgresDatabase,
         callback: () => repository.resolveUserIdByPublicId(user.public_id),
@@ -69,7 +69,7 @@ describe('Security: OrganizationRepository user-id resolvers under FORCE RLS', (
     const user = await createTestUser();
     await database.update(users).set({ deleted_at: new Date() }).where(eq(users.id, user.id));
 
-    const [byInternalId, byPublicId] = await executeAsMeepzoBeAppUser(null, async (transaction) =>
+    const [byInternalId, byPublicId] = await executeAsMagnozyBeAppUser(null, async (transaction) =>
       runWithPinnedDatabaseHandle({
         databaseHandle: transaction as unknown as RequestScopedPostgresDatabase,
         callback: async () =>

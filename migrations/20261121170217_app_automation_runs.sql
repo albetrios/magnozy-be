@@ -31,7 +31,7 @@
 --
 -- Month parts. `app.fn_create_monthly_partitions(parent, from_month, to_month)` creates the missing
 -- UTC-month parts of an `app` table split by a timestamptz column, named `<table>_pYYYYMM`, each
--- owned by `meepzo_be_owner` with no grant for the application roles (app code reads and writes
+-- owned by `magnozy_be_owner` with no grant for the application roles (app code reads and writes
 -- through the parent, whose policy applies) — the monthly twin of `app.fn_create_daily_partitions`
 -- (20261121094626). A plain invoker function, EXECUTE revoked from PUBLIC. This file makes the parts
 -- from 3 months back to 3 ahead and one DEFAULT part per table; the shared upkeep (WC-55, ROUTE R49)
@@ -270,13 +270,13 @@ CREATE INDEX IF NOT EXISTS idx_automation_run_open_keys_automation_run ON app.au
 -- The contact reference and her open runs (the lock order, the erase, the pause).
 CREATE INDEX IF NOT EXISTS idx_automation_run_open_keys_contact ON app.automation_run_open_keys USING btree (organization_id, contact_id);
 --> statement-breakpoint
-ALTER TABLE app.automation_runs OWNER TO meepzo_be_owner;
+ALTER TABLE app.automation_runs OWNER TO magnozy_be_owner;
 --> statement-breakpoint
-ALTER TABLE app.automation_run_events OWNER TO meepzo_be_owner;
+ALTER TABLE app.automation_run_events OWNER TO magnozy_be_owner;
 --> statement-breakpoint
-ALTER TABLE app.automation_comment_logs OWNER TO meepzo_be_owner;
+ALTER TABLE app.automation_comment_logs OWNER TO magnozy_be_owner;
 --> statement-breakpoint
-ALTER TABLE app.automation_run_open_keys OWNER TO meepzo_be_owner;
+ALTER TABLE app.automation_run_open_keys OWNER TO magnozy_be_owner;
 --> statement-breakpoint
 CREATE OR REPLACE FUNCTION app.fn_create_monthly_partitions (
   parent_table_param REGCLASS,
@@ -332,10 +332,10 @@ BEGIN
       );
       -- A part is reached only through its parent (whose policy applies): no direct grant.
       EXECUTE format(
-        'REVOKE ALL ON TABLE %I.%I FROM PUBLIC, meepzo_be_app, meepzo_be_maintenance',
+        'REVOKE ALL ON TABLE %I.%I FROM PUBLIC, magnozy_be_app, magnozy_be_maintenance',
         parent_schema_name, partition_name
       );
-      EXECUTE format('ALTER TABLE %I.%I OWNER TO meepzo_be_owner', parent_schema_name, partition_name);
+      EXECUTE format('ALTER TABLE %I.%I OWNER TO magnozy_be_owner', parent_schema_name, partition_name);
       created_count := created_count + 1;
     END IF;
     partition_month := (partition_month + INTERVAL '1 month')::date;
@@ -361,19 +361,19 @@ CREATE TABLE IF NOT EXISTS app.automation_run_events_default PARTITION OF app.au
 --> statement-breakpoint
 CREATE TABLE IF NOT EXISTS app.automation_comment_logs_default PARTITION OF app.automation_comment_logs DEFAULT;
 --> statement-breakpoint
-REVOKE ALL ON TABLE app.automation_runs_default, app.automation_run_events_default, app.automation_comment_logs_default FROM PUBLIC, meepzo_be_app, meepzo_be_maintenance;
+REVOKE ALL ON TABLE app.automation_runs_default, app.automation_run_events_default, app.automation_comment_logs_default FROM PUBLIC, magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
-ALTER TABLE app.automation_runs_default OWNER TO meepzo_be_owner;
+ALTER TABLE app.automation_runs_default OWNER TO magnozy_be_owner;
 --> statement-breakpoint
-ALTER TABLE app.automation_run_events_default OWNER TO meepzo_be_owner;
+ALTER TABLE app.automation_run_events_default OWNER TO magnozy_be_owner;
 --> statement-breakpoint
-ALTER TABLE app.automation_comment_logs_default OWNER TO meepzo_be_owner;
+ALTER TABLE app.automation_comment_logs_default OWNER TO magnozy_be_owner;
 --> statement-breakpoint
-GRANT SELECT, INSERT, UPDATE, DELETE ON app.automation_runs, app.automation_run_events, app.automation_comment_logs TO meepzo_be_app, meepzo_be_maintenance;
+GRANT SELECT, INSERT, UPDATE, DELETE ON app.automation_runs, app.automation_run_events, app.automation_comment_logs TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
-GRANT SELECT, INSERT, DELETE ON app.automation_run_open_keys TO meepzo_be_app, meepzo_be_maintenance;
+GRANT SELECT, INSERT, DELETE ON app.automation_run_open_keys TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
-GRANT USAGE, SELECT ON SEQUENCE app.automation_runs_id_seq, app.automation_run_events_id_seq, app.automation_comment_logs_id_seq TO meepzo_be_app, meepzo_be_maintenance;
+GRANT USAGE, SELECT ON SEQUENCE app.automation_runs_id_seq, app.automation_run_events_id_seq, app.automation_comment_logs_id_seq TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
 ALTER TABLE app.automation_runs ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint
@@ -392,7 +392,7 @@ CREATE POLICY automation_runs_tenant_isolation ON app.automation_runs
     )
     OR (
       (SELECT current_setting('app.global_retention_cleanup', true)) = 'true'
-      AND (SELECT current_user) = 'meepzo_be_maintenance'
+      AND (SELECT current_user) = 'magnozy_be_maintenance'
     )
   )
   WITH CHECK (
@@ -419,7 +419,7 @@ CREATE POLICY automation_run_events_tenant_isolation ON app.automation_run_event
     )
     OR (
       (SELECT current_setting('app.global_retention_cleanup', true)) = 'true'
-      AND (SELECT current_user) = 'meepzo_be_maintenance'
+      AND (SELECT current_user) = 'magnozy_be_maintenance'
     )
   )
   WITH CHECK (
@@ -446,7 +446,7 @@ CREATE POLICY automation_comment_logs_tenant_isolation ON app.automation_comment
     )
     OR (
       (SELECT current_setting('app.global_retention_cleanup', true)) = 'true'
-      AND (SELECT current_user) = 'meepzo_be_maintenance'
+      AND (SELECT current_user) = 'magnozy_be_maintenance'
     )
   )
   WITH CHECK (
@@ -473,7 +473,7 @@ CREATE POLICY automation_run_open_keys_tenant_isolation ON app.automation_run_op
     )
     OR (
       (SELECT current_setting('app.global_retention_cleanup', true)) = 'true'
-      AND (SELECT current_user) = 'meepzo_be_maintenance'
+      AND (SELECT current_user) = 'magnozy_be_maintenance'
     )
   )
   WITH CHECK (

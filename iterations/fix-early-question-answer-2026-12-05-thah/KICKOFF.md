@@ -23,7 +23,7 @@ Her email or phone answer that overtakes the question's send result is never los
 
 - Option A ([P-D1](plans/decisions.md)); invalid early text not kept ([P-D2](plans/decisions.md)); one kept answer per
   ask ([P-D3](plans/decisions.md)).
-- Lite, backend only, detached worktree `meepzo-be-wt-reconnect` at `efde2d4e` ([P-D4](plans/decisions.md)).
+- Lite, backend only, detached worktree `magnozy-be-wt-reconnect` at `efde2d4e` ([P-D4](plans/decisions.md)).
 - Staged, not committed; no push, no PR ([P-D5](plans/decisions.md)); the brief's gate list ([P-D6](plans/decisions.md)).
 
 ## 4. Features and order

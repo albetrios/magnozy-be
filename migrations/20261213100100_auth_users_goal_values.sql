@@ -54,7 +54,7 @@ $$;
 -- Not PUBLIC-executable (20261010135529 default privileges); the runtime roles write auth.users.
 REVOKE EXECUTE ON FUNCTION auth.fn_users_goal_values() FROM PUBLIC;
 --> statement-breakpoint
-GRANT EXECUTE ON FUNCTION auth.fn_users_goal_values() TO meepzo_be_app, meepzo_be_maintenance;
+GRANT EXECUTE ON FUNCTION auth.fn_users_goal_values() TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
 DROP TRIGGER IF EXISTS trg_users_goal_values ON auth.users;
 --> statement-breakpoint

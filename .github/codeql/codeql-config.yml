@@ -1,8 +1,8 @@
-# CodeQL analysis configuration for meepzo-be.
+# CodeQL analysis configuration for magnozy-be.
 # Security-focused query suite (complements Semgrep SAST); quality queries are
 # intentionally omitted because Biome + the custom validators already cover
 # maintainability, keeping CodeQL findings high-signal.
-name: meepzo-be CodeQL config
+name: magnozy-be CodeQL config
 
 queries:
   - uses: security-extended
@@ -38,7 +38,7 @@ paths-ignore:
   # Design-tool exports: a prototype HTML/JS bundle and the specs extracted from
   # it, one folder per iteration (kept byte-identical by the intake gate).
   # Reference material for building src/ — never built or deployed, so outside
-  # the deployed surface this config scopes to (parity with meepzo-fe).
+  # the deployed surface this config scopes to (parity with magnozy-fe).
   - iterations/**
 
 # Suppress queries that are verified architectural false positives for this

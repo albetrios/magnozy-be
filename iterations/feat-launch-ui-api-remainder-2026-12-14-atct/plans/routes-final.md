@@ -1,4 +1,4 @@
-# Meepzo API — final routes, sub-domain by sub-domain (feat-launch-ui-api-remainder)
+# Magnozy API — final routes, sub-domain by sub-domain (feat-launch-ui-api-remainder)
 
 **Route review final — 2026-12-14.** Every sub-domain confirmed under the user's /goal (D20).
 

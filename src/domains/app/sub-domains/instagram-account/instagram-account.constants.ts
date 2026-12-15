@@ -19,7 +19,7 @@ export type InstagramAccountBrokenConnectionStatus = 'expired' | 'error';
 export const INSTAGRAM_ACCOUNT_AUDIT_RESOURCE_TYPE = 'instagram_account';
 
 /**
- * The frontend's Instagram page (meepzo-fe), where the reconnect card lives — the link of the
+ * The frontend's Instagram page (magnozy-fe), where the reconnect card lives — the link of the
  * reconnect notice (IA9), joined to `FRONTEND_URL` so the email's button works too.
  */
 export const INSTAGRAM_ACCOUNT_FRONTEND_PATH = '/instagram';

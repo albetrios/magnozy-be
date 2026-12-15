@@ -8,7 +8,7 @@ import {
   withAppDatabaseContext,
 } from '@/infrastructure/database/contexts/database-context.js';
 import { setLocalApplicationRole } from '@/infrastructure/database/contexts/database-context-runtime.js';
-import { grantMeepzoBeAppRoleForTests } from '@/tests/helpers/rls-matrix.helper.js';
+import { grantMagnozyBeAppRoleForTests } from '@/tests/helpers/rls-matrix.helper.js';
 import {
   createMembership,
   createRoleWithPermissions,
@@ -19,7 +19,7 @@ describe('OrganizationRepository (database)', () => {
   const repository = new OrganizationRepository();
 
   beforeAll(async () => {
-    await grantMeepzoBeAppRoleForTests();
+    await grantMagnozyBeAppRoleForTests();
   });
 
   it('checks owner and active-member access under FORCE RLS even when the tenant claim exposes the row', async () => {

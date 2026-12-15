@@ -48,11 +48,11 @@ $$;
 -- ON FUNCTIONS FROM PUBLIC); the runtime roles insert organizations, so they run both.
 REVOKE EXECUTE ON FUNCTION tenancy.fn_organization_logo_color(text) FROM PUBLIC;
 --> statement-breakpoint
-GRANT EXECUTE ON FUNCTION tenancy.fn_organization_logo_color(text) TO meepzo_be_app, meepzo_be_maintenance;
+GRANT EXECUTE ON FUNCTION tenancy.fn_organization_logo_color(text) TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
 REVOKE EXECUTE ON FUNCTION tenancy.fn_fill_organization_logo_color() FROM PUBLIC;
 --> statement-breakpoint
-GRANT EXECUTE ON FUNCTION tenancy.fn_fill_organization_logo_color() TO meepzo_be_app, meepzo_be_maintenance;
+GRANT EXECUTE ON FUNCTION tenancy.fn_fill_organization_logo_color() TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
 DROP TRIGGER IF EXISTS trg_organizations_logo_color ON tenancy.organizations;
 --> statement-breakpoint

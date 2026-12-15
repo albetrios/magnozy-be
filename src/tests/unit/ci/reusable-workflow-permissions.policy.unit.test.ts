@@ -20,7 +20,7 @@ import { describe, expect, it } from 'vitest';
  *
  * Secrets have a contract too. They live in GitHub Environments, so every job of a reusable
  * workflow that reads one sets `environment:`. And that job reaches its environment's secrets only
- * when the caller passes `secrets: inherit`: meepzo-fe#150 dropped it and the called deploy read
+ * when the caller passes `secrets: inherit`: magnozy-fe#150 dropped it and the called deploy read
  * every secret empty (run 39454666563), so a call whose callee reads a secret must pass it.
  */
 const ROOT = process.cwd();

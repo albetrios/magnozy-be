@@ -22,7 +22,7 @@ send; the echo that proves it is matched by its own time.
 ## 3. Locked decisions
 
 - B1 option A, B2 option A, B3 option A ([P-D1–P-D3](plans/decisions.md)).
-- Lite, backend only, detached worktree `meepzo-be-wt-reconnect` at `9c629727` ([P-D4](plans/decisions.md)).
+- Lite, backend only, detached worktree `magnozy-be-wt-reconnect` at `9c629727` ([P-D4](plans/decisions.md)).
 - Staged, not committed; no push, no PR ([P-D5](plans/decisions.md)); the brief's gate list ([P-D6](plans/decisions.md)).
 
 ## 4. Features and order

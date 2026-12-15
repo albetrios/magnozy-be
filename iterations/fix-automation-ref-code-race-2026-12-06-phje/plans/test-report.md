@@ -61,7 +61,7 @@ Close detail:
   does not touch (`dompurify` high GHSA-hrxw-jjj6-2g2j, `dompurify` GHSA-qm7q-q8h9-jg8q, `minimatch` GHSA-3924-r96c-gp9w).
   User: recorded, out of scope. Its static steps 3–11 and 14–34 then ran one by one → **30/30 green**.
 - `pnpm test:rls-role:changed` selected nothing (it reads committed changes; this change is uncommitted, R-D4), so the
-  user picked a direct run: `pnpm test:rls-role …/automation.integration.test.ts` → **36/36** as `meepzo_be_app`.
+  user picked a direct run: `pnpm test:rls-role …/automation.integration.test.ts` → **36/36** as `magnozy_be_app`.
 - `pnpm test:global` → **177/177** (40 files). `pnpm sonar:scan` → **0 issues / 0 hotspots**.
 - `/be-pre-merge-review` → verifier **PASS**, one nit (race wording on generated codes) — user: keep.
 
@@ -85,7 +85,7 @@ User's pick: 1 + 2 + 3, all of them.
 
 Risk of the skipped replay: the fix is not proven end to end through the long-running API process and its real
 concurrency. Mitigation: AC-1 and AC-2 drive the same Postgres refusal through real HTTP (`fastify.inject`, real
-database, also as `meepzo_be_app`); the replay can be rerun later once the demo sign-in works (`pnpm dev:stack:verify`).
+database, also as `magnozy_be_app`); the replay can be rerun later once the demo sign-in works (`pnpm dev:stack:verify`).
 
 ### Step 8 — the replay retried (2026-12-07, the user's go)
 

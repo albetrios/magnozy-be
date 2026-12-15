@@ -7,12 +7,12 @@ eval gate ([`agent-os/evals/check.ts`](../evals/check.ts)) verifies every
 referenced hook script exists and that hook commands use `$CLAUDE_PROJECT_DIR`
 (never a hardcoded path).
 
-**One runtime** (as in meepzo-fe). Every hook is a Node `.mjs` script run as
+**One runtime** (as in magnozy-fe). Every hook is a Node `.mjs` script run as
 `node agent-os/hooks/<script>`; none needs bash or `jq`. The jobs every hook shares live once, in
 [`_be-hook.mjs`](_be-hook.mjs): reading the JSON payload from stdin (fail-open; `readGuardPayload()` and `failClosed()` for the
 BLOCK guard, which fails closed), the repository
 root (`CLAUDE_PROJECT_DIR`, else two levels above the hook), whether a path is inside this
-repository, the state directory (`$TMPDIR/meepzo-be-hooks`) and the outputs (PreToolUse
+repository, the state directory (`$TMPDIR/magnozy-be-hooks`) and the outputs (PreToolUse
 `permissionDecision`, `additionalContext`, `systemMessage`). The once-per-turn record is
 [`_be-turn-once.mjs`](_be-turn-once.mjs) and telemetry [`_be-telemetry.mjs`](_be-telemetry.mjs).
 Hooks that install or start things (session start) still spawn the installers —
@@ -57,13 +57,13 @@ share (`tool-install.lib.sh`, `stack-lock.lib.sh`) rather than copy them. Pinned
   formatter, the gate hint, the PR guard, the prompt router, the stop reminder, and
   the subagent reminder are Claude-only.)
 - **Claude Code, several repositories in one session** — a web session that holds
-  meepzo-be and meepzo-fe runs from their parent (`/home/user`) and takes hooks only
+  magnozy-be and magnozy-fe runs from their parent (`/home/user`) and takes hooks only
   from `/home/user/.claude/settings.json`. `pnpm agent-os:session-hooks`
   ([`tooling/agent-os/session-hooks.ts`](../../tooling/agent-os/session-hooks.ts), run by
   the cloud bootstrap) writes every repository's hooks there with absolute paths and
   `CLAUDE_PROJECT_DIR="<repository>"` in front of each command, and registers each repository's
   codegraph server at user level (`~/.claude.json`); it is a no-op in a single-repository checkout. Canary: the SessionStart context names the root the hooks
-  ran from (`meepzo-be session ready (hooks from …)`).
+  ran from (`magnozy-be session ready (hooks from …)`).
 - **Cursor** — `.cursor/hooks.json` (symlink to the generated
   `agent-os/platforms/cursor/hooks.json`) → `beforeShellExecution` (shell guard),
   `afterFileEdit` (edit guard, advisory), `beforeReadFile` (secrets-read block),

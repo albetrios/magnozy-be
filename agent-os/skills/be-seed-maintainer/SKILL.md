@@ -6,7 +6,7 @@ triggerNote: Keep per-domain seeds aligned with schemas + routes
 indexNote: keep per-domain seed/ + bulk orchestrator aligned with schemas + routes
 ---
 
-# Seed maintainer (meepzo-be)
+# Seed maintainer (magnozy-be)
 
 ## Purpose
 

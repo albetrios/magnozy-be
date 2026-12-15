@@ -35,11 +35,11 @@ CREATE INDEX IF NOT EXISTS idx_instagram_conversation_notes_conversation ON app.
 -- The author key's index.
 CREATE INDEX IF NOT EXISTS idx_instagram_conversation_notes_author_membership ON app.instagram_conversation_notes USING btree (organization_id, author_membership_id);
 --> statement-breakpoint
-ALTER TABLE app.instagram_conversation_notes OWNER TO meepzo_be_owner;
+ALTER TABLE app.instagram_conversation_notes OWNER TO magnozy_be_owner;
 --> statement-breakpoint
-GRANT SELECT, INSERT, UPDATE, DELETE ON app.instagram_conversation_notes TO meepzo_be_app, meepzo_be_maintenance;
+GRANT SELECT, INSERT, UPDATE, DELETE ON app.instagram_conversation_notes TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
-GRANT USAGE, SELECT ON SEQUENCE app.instagram_conversation_notes_id_seq TO meepzo_be_app, meepzo_be_maintenance;
+GRANT USAGE, SELECT ON SEQUENCE app.instagram_conversation_notes_id_seq TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
 ALTER TABLE app.instagram_conversation_notes ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint

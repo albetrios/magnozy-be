@@ -184,8 +184,8 @@ jobs:
       - name: OpenAPI specs in sync
         env:
           NODE_ENV: development
-          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/meepzo
-          DATABASE_MAINTENANCE_URL: postgresql://postgres:postgres@localhost:5432/meepzo
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/magnozy
+          DATABASE_MAINTENANCE_URL: postgresql://postgres:postgres@localhost:5432/magnozy
           REDIS_URL: redis://localhost:6379
         run: pnpm docs:check
 
@@ -303,11 +303,11 @@ jobs:
         ports:
           - 5432:5432
         env:
-          POSTGRES_USER: meepzo
-          POSTGRES_PASSWORD: meepzo
-          POSTGRES_DB: meepzo
+          POSTGRES_USER: magnozy
+          POSTGRES_PASSWORD: magnozy
+          POSTGRES_DB: magnozy
         options: >-
-          --health-cmd="pg_isready -U meepzo -d meepzo"
+          --health-cmd="pg_isready -U magnozy -d magnozy"
           --health-interval=5s
           --health-timeout=5s
           --health-retries=20
@@ -325,8 +325,8 @@ jobs:
       LOG_LEVEL: warn
       HOST: 0.0.0.0
       PORT: 3000
-      DATABASE_URL: postgresql://meepzo:meepzo@localhost:5432/meepzo
-      DATABASE_MAINTENANCE_URL: postgresql://meepzo:meepzo@localhost:5432/meepzo
+      DATABASE_URL: postgresql://magnozy:magnozy@localhost:5432/magnozy
+      DATABASE_MAINTENANCE_URL: postgresql://magnozy:magnozy@localhost:5432/magnozy
       REDIS_URL: redis://localhost:6379
       RATE_LIMIT_MAX: 1000
       RATE_LIMIT_WINDOW_MS: 60000
@@ -438,7 +438,7 @@ jobs:
       (needs.changes.outputs.src-code == 'true' || needs.changes.outputs.ci-config == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    # Policy-level RLS coverage. These tests opt INTO the non-superuser `meepzo_be_app` role per
+    # Policy-level RLS coverage. These tests opt INTO the non-superuser `magnozy_be_app` role per
     # statement (`SET LOCAL ROLE`, via the rls-matrix helpers), which is what lets them assert what
     # a FORCE ROW LEVEL SECURITY policy does and does not permit — the CI superuser below is
     # RLS-exempt, so without that opt-in they would assert nothing (this is how the
@@ -454,11 +454,11 @@ jobs:
         ports:
           - 5432:5432
         env:
-          POSTGRES_USER: meepzo
-          POSTGRES_PASSWORD: meepzo
-          POSTGRES_DB: meepzo
+          POSTGRES_USER: magnozy
+          POSTGRES_PASSWORD: magnozy
+          POSTGRES_DB: magnozy
         options: >-
-          --health-cmd="pg_isready -U meepzo -d meepzo"
+          --health-cmd="pg_isready -U magnozy -d magnozy"
           --health-interval=5s
           --health-timeout=5s
           --health-retries=20
@@ -476,8 +476,8 @@ jobs:
       LOG_LEVEL: warn
       HOST: 0.0.0.0
       PORT: 3000
-      DATABASE_URL: postgresql://meepzo:meepzo@localhost:5432/meepzo
-      DATABASE_MAINTENANCE_URL: postgresql://meepzo:meepzo@localhost:5432/meepzo
+      DATABASE_URL: postgresql://magnozy:magnozy@localhost:5432/magnozy
+      DATABASE_MAINTENANCE_URL: postgresql://magnozy:magnozy@localhost:5432/magnozy
       REDIS_URL: redis://localhost:6379
       RATE_LIMIT_MAX: 1000
       RATE_LIMIT_WINDOW_MS: 60000
@@ -527,7 +527,7 @@ jobs:
           - shard: 3
             domains: rest,user,notify
     # The job above proves the POLICIES are right. This one proves the APPLICATION obeys them.
-    # The pool under test is opened as `meepzo_be_app` via libpq's `options=-c role=...`, so the
+    # The pool under test is opened as `magnozy_be_app` via libpq's `options=-c role=...`, so the
     # role applies to every statement — including ones inside the app's own transactions —
     # rather than only where a test opts in. A path that reaches a FORCE RLS table without a
     # database context matches no policy arm, reads zero rows and reports success; that is how
@@ -541,11 +541,11 @@ jobs:
         ports:
           - 5432:5432
         env:
-          POSTGRES_USER: meepzo
-          POSTGRES_PASSWORD: meepzo
-          POSTGRES_DB: meepzo
+          POSTGRES_USER: magnozy
+          POSTGRES_PASSWORD: magnozy
+          POSTGRES_DB: magnozy
         options: >-
-          --health-cmd="pg_isready -U meepzo -d meepzo"
+          --health-cmd="pg_isready -U magnozy -d magnozy"
           --health-interval=5s
           --health-timeout=5s
           --health-retries=20
@@ -563,8 +563,8 @@ jobs:
       LOG_LEVEL: warn
       HOST: 0.0.0.0
       PORT: 3000
-      DATABASE_URL: postgresql://meepzo:meepzo@localhost:5432/meepzo
-      DATABASE_MAINTENANCE_URL: postgresql://meepzo:meepzo@localhost:5432/meepzo
+      DATABASE_URL: postgresql://magnozy:magnozy@localhost:5432/magnozy
+      DATABASE_MAINTENANCE_URL: postgresql://magnozy:magnozy@localhost:5432/magnozy
       REDIS_URL: redis://localhost:6379
       RATE_LIMIT_MAX: 1000
       RATE_LIMIT_WINDOW_MS: 60000
@@ -586,8 +586,8 @@ jobs:
         with:
           container: ${{ job.services.postgres.id }}
 
-      # The harness opens the pool under test as meepzo_be_app and the maintenance pool as
-      # meepzo_be_maintenance (`-c role=` on each URL), so both run the production RLS posture.
+      # The harness opens the pool under test as magnozy_be_app and the maintenance pool as
+      # magnozy_be_maintenance (`-c role=` on each URL), so both run the production RLS posture.
       - name: Run e2e + integration as the RLS-subject application role
         env:
           VITEST_DOMAIN_FILTER: ${{ matrix.domains }}
@@ -678,7 +678,7 @@ jobs:
 
       # The full tree (incl. devDependencies) is reported but non-blocking: a dev-only
       # advisory with no published fix would otherwise wedge every PR with no honest way
-      # out. Same policy as meepzo-fe's Security audit. Failures stay visible in this
+      # out. Same policy as magnozy-fe's Security audit. Failures stay visible in this
       # step's log; make it blocking again once the dev-only backlog is empty.
       - name: Dependency audit (all deps, advisory)
         continue-on-error: true

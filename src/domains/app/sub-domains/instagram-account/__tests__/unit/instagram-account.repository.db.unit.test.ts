@@ -85,7 +85,7 @@ describe('InstagramAccountRepository (database)', () => {
           organizationId: owner.id,
           channelAccountId: channelAccount.id,
           instagramUserId,
-          username: 'meepzo_shop',
+          username: 'magnozy_shop',
           biography: 'Handmade things',
           followersCount: 120,
           accountType: 'business',
@@ -106,7 +106,7 @@ describe('InstagramAccountRepository (database)', () => {
     expect(account).toMatchObject({
       channel_account_id: channelAccount.id,
       instagram_user_id: INSTAGRAM_USER_ID,
-      username: 'meepzo_shop',
+      username: 'magnozy_shop',
       account_type: 'business',
       is_private: true,
       followers_count: 120,
@@ -156,7 +156,7 @@ describe('InstagramAccountRepository (database)', () => {
           organizationId: organization.id,
           channelAccountId: channelAccount.id,
           instagramUserId: INSTAGRAM_USER_ID,
-          username: 'meepzo_shop_renamed',
+          username: 'magnozy_shop_renamed',
           followersCount: 300,
         }),
       ),
@@ -164,7 +164,7 @@ describe('InstagramAccountRepository (database)', () => {
 
     expect(again.id).toBe(account.id);
     expect(again).toMatchObject({
-      username: 'meepzo_shop_renamed',
+      username: 'magnozy_shop_renamed',
       followers_count: 300,
       profile_erased_at: null,
     });
@@ -385,7 +385,7 @@ describe('InstagramAccountRepository (database)', () => {
     await expect(
       inOrganization(organization, () => repository.findById(key)),
     ).resolves.toMatchObject({
-      username: 'meepzo_shop',
+      username: 'magnozy_shop',
       biography: 'New bio',
       followers_count: 999,
     });

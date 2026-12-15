@@ -1,5 +1,5 @@
 {
-  "name": "meepzo-be",
+  "name": "magnozy-be",
   "version": "9.5.1",
   "description": "Node.js API with Fastify, Drizzle ORM, and BullMQ",
   "license": "MIT",
@@ -330,10 +330,10 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/albetrios/meepzo-be.git"
+    "url": "git+https://github.com/albetrios/magnozy-be.git"
   },
   "bugs": {
-    "url": "https://github.com/albetrios/meepzo-be/issues"
+    "url": "https://github.com/albetrios/magnozy-be/issues"
   },
-  "homepage": "https://github.com/albetrios/meepzo-be#readme"
+  "homepage": "https://github.com/albetrios/magnozy-be#readme"
 }

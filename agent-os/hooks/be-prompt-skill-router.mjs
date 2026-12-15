@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Claude Code UserPromptSubmit hook for meepzo-be.
+// Claude Code UserPromptSubmit hook for magnozy-be.
 //
 // When a prompt describes a build/change task, inject the relevant skill chain — plus the
 // "consult be-skill-index FIRST" rule and the requirement-intake checklist — as
@@ -50,7 +50,7 @@ if (payload) {
     addModelContext({
       event: "UserPromptSubmit",
       context: [
-        "🧭 meepzo-be skill routing — consult agent-os/skills/be-skill-index/SKILL.md FIRST, then run:",
+        "🧭 magnozy-be skill routing — consult agent-os/skills/be-skill-index/SKILL.md FIRST, then run:",
         ...hints.map((chain) => `  • ${chain}`),
         "New requirement? docs/getting-started/requirement-intake.md · Full map: agent-os/docs/skill-triggers.md",
       ].join("\n"),

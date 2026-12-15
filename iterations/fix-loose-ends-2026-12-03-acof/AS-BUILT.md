@@ -55,7 +55,7 @@ Tests: the union of what each change reaches, run on the final tree (L-D3) — s
 - **`version_numbers` carries run state** (L-D10): `follow_asks` / `follow_tapped_ask` are the engine's memory of the follow ask;
   a later engine change that saves the follow ask must go through `saveFollowAsk`, or an early tap is matched to the wrong ask.
 - **An early tap on a list message's button** before an `unknown` result is still not kept (it proves no pending blocking message).
-- **meepzo-fe mirror (backend only, L-D2):** no shared task changed. meepzo-fe should not present `account_type` / `is_private` as
+- **magnozy-fe mirror (backend only, L-D2):** no shared task changed. magnozy-fe should not present `account_type` / `is_private` as
   real values (R4) — a note for its next account-screen change, not a sibling PR.
 - Everything else from the backlog stays in `plans/pending-and-deferred.md` (owner tests, Meta capabilities, competitor features,
   tech debt including the AC-4 k6 seed, owner decisions).

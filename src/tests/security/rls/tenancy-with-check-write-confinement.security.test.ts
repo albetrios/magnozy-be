@@ -2,8 +2,8 @@ import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
 import { sql as drizzleSql } from 'drizzle-orm';
 import { cleanupDatabase } from '@/tests/helpers/test-database.js';
 import {
-  grantMeepzoBeAppRoleForTests,
-  executeAsMeepzoBeAppTenant,
+  grantMagnozyBeAppRoleForTests,
+  executeAsMagnozyBeAppTenant,
   seedRlsMatrixFixtures,
   tableKey,
   type RlsTenantFixture,
@@ -24,7 +24,7 @@ function rowsOf<T>(result: unknown): T[] {
  *
  * These tenancy policies declare USING with a null WITH CHECK, so Postgres reuses the USING
  * predicate as the WITH CHECK for writes. This closes the gap: under organization B's tenant context (the
- * least-privilege `meepzo_be_app` role with `app.current_organization_public_id` set, no user GUC),
+ * least-privilege `magnozy_be_app` role with `app.current_organization_public_id` set, no user GUC),
  * reassigning a visible organization-B row to organization A must be rejected by the policy — the DB backstop that
  * catches an application bug writing the wrong `organization_id`. A same-organization reassignment is the
  * positive control, proving the rejection is the organization predicate and not a blanket permission denial.
@@ -66,7 +66,7 @@ async function updateReturningCountAsTenant(
   organizationPublicId: string,
   rawSql: string,
 ): Promise<number> {
-  return executeAsMeepzoBeAppTenant(organizationPublicId, async (transaction) => {
+  return executeAsMagnozyBeAppTenant(organizationPublicId, async (transaction) => {
     const result = await transaction.execute(drizzleSql.raw(rawSql));
     const rows = Array.isArray(result) ? result : ((result as { rows?: unknown[] }).rows ?? []);
     return rows.length;
@@ -79,7 +79,7 @@ describe('Security: tenancy RLS WITH CHECK confines cross-organization writes', 
   let organizationBInternalId: number;
 
   beforeAll(async () => {
-    await grantMeepzoBeAppRoleForTests();
+    await grantMagnozyBeAppRoleForTests();
   });
 
   // Seed after cleanup, per-test (the suite cleanup wipes data between tests, so a

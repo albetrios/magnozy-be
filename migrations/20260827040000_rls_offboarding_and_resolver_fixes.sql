@@ -54,5 +54,5 @@ AS $$
   FROM tenancy.api_keys AS k
   WHERE k.public_id = ANY (public_ids_param);
 $$;--> statement-breakpoint
-GRANT EXECUTE ON FUNCTION audit.resolve_organization_ids_for_public_ids (TEXT[]) TO meepzo_be_app, meepzo_be_maintenance;--> statement-breakpoint
-GRANT EXECUTE ON FUNCTION audit.resolve_api_key_ids_for_public_ids (TEXT[]) TO meepzo_be_app, meepzo_be_maintenance;
+GRANT EXECUTE ON FUNCTION audit.resolve_organization_ids_for_public_ids (TEXT[]) TO magnozy_be_app, magnozy_be_maintenance;--> statement-breakpoint
+GRANT EXECUTE ON FUNCTION audit.resolve_api_key_ids_for_public_ids (TEXT[]) TO magnozy_be_app, magnozy_be_maintenance;

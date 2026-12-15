@@ -50,11 +50,11 @@ CREATE INDEX IF NOT EXISTS idx_organization_entitlement_overrides_created_by_use
 --> statement-breakpoint
 CREATE INDEX IF NOT EXISTS idx_organization_entitlement_overrides_updated_by_user_id ON billing.organization_entitlement_overrides (updated_by_user_id) WHERE updated_by_user_id IS NOT NULL;
 --> statement-breakpoint
-ALTER TABLE billing.organization_entitlement_overrides OWNER TO meepzo_be_owner;
+ALTER TABLE billing.organization_entitlement_overrides OWNER TO magnozy_be_owner;
 --> statement-breakpoint
-GRANT SELECT, INSERT, UPDATE, DELETE ON billing.organization_entitlement_overrides TO meepzo_be_app, meepzo_be_maintenance;
+GRANT SELECT, INSERT, UPDATE, DELETE ON billing.organization_entitlement_overrides TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
-GRANT USAGE, SELECT ON SEQUENCE billing.organization_entitlement_overrides_id_seq TO meepzo_be_app, meepzo_be_maintenance;
+GRANT USAGE, SELECT ON SEQUENCE billing.organization_entitlement_overrides_id_seq TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
 ALTER TABLE billing.organization_entitlement_overrides ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint
@@ -96,4 +96,4 @@ $$;
 --> statement-breakpoint
 REVOKE EXECUTE ON FUNCTION billing.resolve_organization_public_id_for_entitlement_override (TEXT) FROM PUBLIC;
 --> statement-breakpoint
-GRANT EXECUTE ON FUNCTION billing.resolve_organization_public_id_for_entitlement_override (TEXT) TO meepzo_be_app, meepzo_be_maintenance;
+GRANT EXECUTE ON FUNCTION billing.resolve_organization_public_id_for_entitlement_override (TEXT) TO magnozy_be_app, magnozy_be_maintenance;

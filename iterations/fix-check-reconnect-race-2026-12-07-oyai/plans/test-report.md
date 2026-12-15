@@ -132,9 +132,9 @@ ran — by name, so they left no green-run stamp (section 5). Everything that ra
 | When | Pick | Command | Result |
 | --- | --- | --- | --- |
 | R1 | 1 + 2 | `vitest run` both integration files `-t reconnect` | 5 failed / 22 skipped — red on the old code, as intended |
-| R2 | 1 + 2 + 3 + 6 | `vitest run` processor unit + both integration files; `test:rls-role` both integration files | 48 / 48 after the S26 mock fix; 27 / 27 as `meepzo_be_app` |
+| R2 | 1 + 2 + 3 + 6 | `vitest run` processor unit + both integration files; `test:rls-role` both integration files | 48 / 48 after the S26 mock fix; 27 / 27 as `magnozy_be_app` |
 | Close, first run | 2 + 3 + 4 + 6 + 7 | the `ci:quality` static steps; `test:global`; `channel-connection/__tests__` + the reconnect, erase and account e2e flows; `sonar:scan`; the pre-merge review | 27 / 28 static (`deps:audit:prod` — pre-existing advisories); 40 files / 177 tests; 23 files / 273 tests; Sonar 1 issue (S3776) → fixed → 39 / 39 and 0 issues; review 0 critical · 0 major |
-| Close, after the review fixes | 1 + 2 + 3 + 4 + 5 + 7 | `vitest run` token-check integration, callback-verify integration, processor unit, `channel-connection.integration.test.ts`; `test:rls-role` the three integration files; `sonar:scan` | 4 files / 91 tests; 3 files / 70 tests as `meepzo_be_app`; Sonar 0 issues / 0 hotspots |
+| Close, after the review fixes | 1 + 2 + 3 + 4 + 5 + 7 | `vitest run` token-check integration, callback-verify integration, processor unit, `channel-connection.integration.test.ts`; `test:rls-role` the three integration files; `sonar:scan` | 4 files / 91 tests; 3 files / 70 tests as `magnozy_be_app`; Sonar 0 issues / 0 hotspots |
 | Step 8 (before the freeze) | 1 + 2 + 3 + 4 | `pnpm dev:stack:wait`; `vitest run` both integration files `-t reconnect` | stack live; 7 / 7 — picks 2 (signed webhook replay) and 3 (a check on the running worker) blocked: `META_*` unset locally, the Graph address fixed to the real Meta (AC-6 recorded blocked, user’s OK) |
 
 Skipped, with the risk:

@@ -39,8 +39,8 @@ calls Meta, and the only code that decrypts a Meta token).
 
 ## Key invariants
 
-- **One schema, granted like every other domain schema**: `app` is owned by `meepzo_be_owner` and gives
-  `meepzo_be_app` and `meepzo_be_maintenance` USAGE plus the same default table privileges (and, for the
+- **One schema, granted like every other domain schema**: `app` is owned by `magnozy_be_owner` and gives
+  `magnozy_be_app` and `magnozy_be_maintenance` USAGE plus the same default table privileges (and, for the
   maintenance role, default sequence privileges) as `auth`, `tenancy`, `billing`, `notify`, `audit` and
   `upload` — `migrations/20261121050908_app_schema.sql`. The schema `app` is not the `app.*` session
   settings (`app.current_organization_public_id`, …); those are GUCs, a separate namespace.

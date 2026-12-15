@@ -28,10 +28,10 @@ All speed and size numbers are estimates. Nothing was load-tested.
 - 15. What the owner sees and can do
 - 16. Riya examples
 
-**Part C. Data in meepzo-be**
+**Part C. Data in magnozy-be**
 
-- 17. Table map: plan to meepzo-be
-- 18. Existing meepzo-be tables: what changes
+- 17. Table map: plan to magnozy-be
+- 18. Existing magnozy-be tables: what changes
 - 19. New tables
 - 20. Statuses and state pictures
 - 21. Partitions and how long rows stay
@@ -75,7 +75,7 @@ All speed and size numbers are estimates. Nothing was load-tested.
 
 **Part G. Build and track**
 
-- 50. Build steps in meepzo-be
+- 50. Build steps in magnozy-be
 - 51. Review items: where each one is fixed
 - 52. Decision history
 - 53. Open items
@@ -86,13 +86,13 @@ All speed and size numbers are estimates. Nothing was load-tested.
 
 ## 1. How to read this plan
 
-**Status: FULL plan, version 8, 23 November 2026, not yet built.** No code is written. Nothing in meepzo-be is changed yet. All speed and size numbers are estimates. Nothing was load-tested.
+**Status: FULL plan, version 8, 23 November 2026, not yet built.** No code is written. Nothing in magnozy-be is changed yet. All speed and size numbers are estimates. Nothing was load-tested.
 
 **Who it is for**
 
 1. The owner of the project: to check every rule before the build.
 2. Senior developers: to review the design.
-3. A developer or an AI coding agent: to build the backend inside meepzo-be, and to know what meepzo-fe (the frontend) can ask the backend for.
+3. A developer or an AI coding agent: to build the backend inside magnozy-be, and to know what magnozy-fe (the frontend) can ask the backend for.
 
 **How it is split**
 
@@ -100,7 +100,7 @@ All speed and size numbers are estimates. Nothing was load-tested.
 |---|---|---|
 | A. Start here | 1 to 3 | Words, all decisions, the whole system in one picture |
 | B. What people and owners see | 4 to 16 | Ways to start, steps and messages, flows, limits, timing, replies, banners, examples |
-| C. Data in meepzo-be | 17 to 23 | Tables, columns, statuses, partitions, row security, Redis keys |
+| C. Data in magnozy-be | 17 to 23 | Tables, columns, statuses, partitions, row security, Redis keys |
 | D. The sending engine | 24 to 35 | Queues, Meta login, webhook, intake, lanes, gates, errors, helper, locks |
 | E. Running it | 36 to 43 | Settings, Neon, deploy, restore, alerts, security, size, tests with Meta |
 | F. The product around sending | 44 to 49 | Sign-in, workspaces and roles, plans, settings and notices, refer, later items |
@@ -119,7 +119,7 @@ All speed and size numbers are estimates. Nothing was load-tested.
 
 ### 1.1 What is new in version 8
 
-1. **Flowdm v4 is the product** (D23). This plan designs its backend in meepzo-be. Screens belong to meepzo-fe.
+1. **Flowdm v4 is the product** (D23). This plan designs its backend in magnozy-be. Screens belong to magnozy-fe.
 2. **15 ways to start** (section 4): comments, Live comments, story replies and mentions, DMs, first messages, shared posts, starter questions, links and QR codes, "no other automation answered", ads, and tags.
 3. **Message list and kinds** (section 5.9): 1 to 10 messages, 7 kinds (text, image, cards, quick replies, audio, file, post), a wait of up to 23 hours before each one.
 4. **Hello buttons and versions** (section 5.6): up to 3 buttons, `{name}`, up to 3 versions picked at random.
@@ -131,7 +131,7 @@ All speed and size numbers are estimates. Nothing was load-tested.
 10. **Many Instagram accounts per workspace** (D26): 1, 3 or 10 by plan.
 11. **DMs per month** (section 10): one month count per workspace, checked in the send commit, notices at 80% and 100%. At the limit only new DMs stop; public replies and hides of DMs that already went still go.
 12. **Stop words** (section 14): after a stop word she starts again only by her own new keyword comment, keyword DM, starter question tap or ig.me link (D49).
-13. **Unified Login only** (section 25): Meta's login for businesses. One token covers all accounts of one business portfolio. Instagram Login is not used: its code is removed from meepzo-be, and nothing is moved (a new app, no customers). A test with 2 creators shows how hard the business-portfolio step is, so we design help screens for it.
+13. **Unified Login only** (section 25): Meta's login for businesses. One token covers all accounts of one business portfolio. Instagram Login is not used: its code is removed from magnozy-be, and nothing is moved (a new app, no customers). A test with 2 creators shows how hard the business-portfolio step is, so we design help screens for it.
 14. **Draft, live, paused** and a go-live check (section 5.1). All-time counters "1.3k runs · 51% tapped" (D36).
 15. **Part F, the product around sending** (sections 44 to 49): sign-in, workspaces, roles, plans, settings, notices, refer.
 16. **Account settings** (section 5.15): replies under comments can start automations (or not), "once per person per post" can be switched to "every time", "mark as seen" after our reply, and an extra delay before each answer (PRO).
@@ -158,11 +158,11 @@ All speed and size numbers are estimates. Nothing was load-tested.
 | Transaction, commit | A group of database changes that are saved all together, or not at all. "Commit" is the moment they are saved. | A bank transfer: money leaves one account and arrives in the other, or nothing happens. |
 | Gate | A check before sending: "is there room under the limit?" Gate 1 is fast (Redis). Gate 2 is exact (Postgres). The month count is checked in the same commit as gate 2 (D18). | A guard at the door (gate 1) and the cashier who counts again (gate 2). |
 | Partition | A big table split into parts by time (a day, a week, a month). Old parts are dropped in one step. | One notebook per month. Throw away old notebooks instead of erasing pages. |
-| Row security | Postgres shows a row only to its own organization. meepzo-be uses it on every table. | A locker: each team opens only its own. |
-| Organization (workspace) | A team in meepzo-be. Flowdm calls it a workspace. It owns its connected Instagram accounts (1, 3 or 10 by plan), its members and its plan. | A shop company with up to 10 counters. |
+| Row security | Postgres shows a row only to its own organization. magnozy-be uses it on every table. | A locker: each team opens only its own. |
+| Organization (workspace) | A team in magnozy-be. Flowdm calls it a workspace. It owns its connected Instagram accounts (1, 3 or 10 by plan), its members and its plan. | A shop company with up to 10 counters. |
 | Redis | Fast memory. It holds the queues, the tickets, fast counts and short notes. It can be rebuilt. | A whiteboard. |
 | Postgres | The main database (on Neon). It holds the truth. | The account book. |
-| BullMQ | The queue library meepzo-be uses on top of Redis. | The bank's token machine. |
+| BullMQ | The queue library magnozy-be uses on top of Redis. | The bank's token machine. |
 | Webhook | Meta calls our server when something happens: a comment, a tap, a DM. | A doorbell. |
 | Private reply | An opening DM sent as an answer to her comment. Meta allows one per comment, up to 7 days after it (on a Live: only while it is on). | A note slipped under her door. |
 | Public reply | Our reply under her comment, visible to all. | Answering her in front of everyone. |
@@ -209,7 +209,7 @@ All speed and size numbers are estimates. Nothing was load-tested.
 
 | # | Decision | Value | Decided by | Date |
 |---|---|---|---|---|
-| D1 | Where it is built | Inside meepzo-be, schema `app`, branch `feat/instagram-automation`. The `app` migrations are changed in place. Other domains get new migrations only (D48). meepzo-be's design-iteration process is followed (section 50) | User | 23 Nov 2026 |
+| D1 | Where it is built | Inside magnozy-be, schema `app`, branch `feat/instagram-automation`. The `app` migrations are changed in place. Other domains get new migrations only (D48). magnozy-be's design-iteration process is followed (section 50) | User | 23 Nov 2026 |
 | D2 | Database | Postgres on Neon. The app uses Neon's pooler link. Migrations and partition work use the direct link. No connection pooler of our own (section 37) | User (Neon), Claude (details) | 22 and 23 Nov 2026 |
 | D3 | Queues | 3 common queues for all accounts: intake (`instagram-webhook`), slow (`instagram-send-slow`, also the broadcast lane's tickets), fast (`instagram-send-fast`). Never one queue per account. Jobs around sending (account set-up, starter questions, file uploads, token check, bulk tags, month wake, plan changes, segment counts, broadcast audiences, past comments, retry failed messages) use a 4th queue, `instagram-tasks`, which sends no DM (section 24) | User (3 queues), Claude (`instagram-tasks`) | 22 and 23 Nov 2026 |
 | D4 | Lanes per account | `slow`: opening DMs as private replies, one at a time. `reply`: public replies and hide-comment calls (D33), one at a time. `fast`: all other DMs, Live-comment private replies (D40), nudges (D30) and "mark as seen" calls (D66), many at once. `broadcast`: broadcast messages, one at a time, lowest priority (D68) (section 6) | Claude, User (broadcast lane: Claude's design, approved) | 23 Nov 2026 |
@@ -231,8 +231,8 @@ All speed and size numbers are estimates. Nothing was load-tested.
 | D20 | Restore and copies | A Neon copy or restore can never send: environment id check, and the global switch `SENDING_ENABLED` outside the database (section 39) | Claude (review) | 23 Nov 2026 |
 | D21 | Deploy | Rolling restart. A server finishes its sends on the way (30 seconds, `SHUTDOWN_SECONDS`). A newer settings version may start, an older one may not (section 38) | Claude (review) | 22 and 23 Nov 2026 |
 | D22 | Settings | Every number in one settings file. Owner values in `app.instagram_account_settings`, empty = file value. No secrets in the file. Values per plan (DMs a month, accounts) live in the billing plan row (section 36) | User | 22 Nov 2026 |
-| D23 | Product | Flowdm v4 (prototype Version 181) is what we build. This plan designs its backend in meepzo-be. Screens are meepzo-fe's, named only where the backend serves them | User | 23 Nov 2026 |
-| D24 | Meta login | Unified Login only: `config_id`, `graph.facebook.com`, `META_GRAPH_VERSION` v27.0, a system user token that never expires by default, a business portfolio needed, no Facebook Page. Instagram Login is not used and is removed from meepzo-be; nothing is migrated (no customers yet). A test with 2 creator accounts without a business portfolio shows how hard that step is, so we design help screens (section 43). Gaps: no handover, no login through the Instagram app, no personal-to-professional switch during login. Permissions now: `instagram_basic`, `instagram_manage_messages`, `instagram_manage_comments`, `ads_read`. 6 webhook fields (section 4.5) | User (Unified Login only), Claude (details) | 23 Nov 2026 |
+| D23 | Product | Flowdm v4 (prototype Version 181) is what we build. This plan designs its backend in magnozy-be. Screens are magnozy-fe's, named only where the backend serves them | User | 23 Nov 2026 |
+| D24 | Meta login | Unified Login only: `config_id`, `graph.facebook.com`, `META_GRAPH_VERSION` v27.0, a system user token that never expires by default, a business portfolio needed, no Facebook Page. Instagram Login is not used and is removed from magnozy-be; nothing is migrated (no customers yet). A test with 2 creator accounts without a business portfolio shows how hard that step is, so we design help screens (section 43). Gaps: no handover, no login through the Instagram app, no personal-to-professional switch during login. Permissions now: `instagram_basic`, `instagram_manage_messages`, `instagram_manage_comments`, `ads_read`. 6 webhook fields (section 4.5) | User (Unified Login only), Claude (details) | 23 Nov 2026 |
 | D25 | Connect | Login, business id, assigned accounts, the owner picks accounts (up to the plan limit), lanes in the same commit, then an `account-setup` job per account: profile read, `subscribed_apps`. One token per connection. A daily `token-check` job (`TOKEN_CHECK_EVERY_HOURS` 24), no renewal; a token error = login stop + "Reconnect" (section 25) | Claude | 23 Nov 2026 |
 | D26 | Many accounts | Accounts per workspace: Free 1, Creator 3, Studio 10 (`instagram_accounts_max` in the plan row). One workspace per Instagram account stays. Plan check at connect under a lock. Account routes get `:instagram_account_id` (section 25) | User (Flowdm v4), Claude (details) | 23 Nov 2026 |
 | D27 | Room for later | `channel` column (`instagram` only for now) on `app.automations` and `app.contacts`. New `app.meta_connections`. Facebook Pages later = a second login configuration in the same Meta app (section 49) | User (Messenger later), Claude (columns) | 23 Nov 2026 |
@@ -256,7 +256,7 @@ All speed and size numbers are estimates. Nothing was load-tested.
 | D45 | Tags | `app.contacts.tags` stays. Tag list with counts (cached 60 s). Tag step adds tags when she finishes. A tag added or removed = a row in `app.contact_tag_events`, written in the same commit as the tag change (kept 8 days), then queued into intake; the helper queues rows that were not queued. Tag starts need an open window. Bulk in pieces of 500 (`TAG_BULK_PIECE`). Never starts itself (section 5.12) | Claude | 23 Nov 2026 |
 | D46 | Contacts | `first_automation_id` ("via"), private `note` (`CONTACT_NOTE_MAX_CHARS` 2000), phone search, sorts, tags for many at once, a detail route. "What happened": our messages of the last 30 days (D50) and her saved answers; her own free text is never kept (section 15) | User (Flowdm v4), Claude (details) | 23 Nov 2026 |
 | D47 | Later | Not part of this build. All later features are listed in `Instagram-DM-Later-Features-v8.md` (section 49). Each permission is asked only when its feature is built | User (Messenger, Facebook, ads later), Claude (list) | 23 Nov 2026 |
-| D48 | Product around sending | Built on meepzo-be's domains. Changes in Part F. Merged domains (auth, tenancy, billing, user, notify, upload, audit) get new migrations only (sections 44 to 50) | Claude | 23 Nov 2026 |
+| D48 | Product around sending | Built on magnozy-be's domains. Changes in Part F. Merged domains (auth, tenancy, billing, user, notify, upload, audit) get new migrations only (sections 44 to 50) | Claude | 23 Nov 2026 |
 | D49 | Stop word | `opted_out_at` set: nothing automatic goes to her on that account (waiting messages `skipped` `opted_out`, open runs `cancelled` `opted_out`). She starts again only by her own new action that matches a keyword comment (post, reel, Live or ad comment), a keyword DM (also through "also start from" DM), a starter question tap or an ig.me link: that clears `opted_out_at` and the run starts normally. "No other automation answered", tag starts, nudges, story replies, mentions and shared posts never restart her. The owner cannot restart her by hand. A new stop word stops her again (sections 4.3, 14) | User | 23 Nov 2026 |
 | D50 | Messages kept | `app.instagram_messages` rows 30 days (`MESSAGE_KEEP_DAYS` 30; weekly parts dropped after 30 days). "What happened" shows the last 30 days of our messages. Runs, run events and comment logs stay 90 days (section 21) | User | 23 Nov 2026 |
 | D51 | Contacts kept | No clean-up by age. A contact stays until the owner deletes it, Meta asks to delete the data, or the workspace is deleted (section 15) | User | 23 Nov 2026 |
@@ -266,7 +266,7 @@ All speed and size numbers are estimates. Nothing was load-tested.
 | D55 | Team and Editor | Unlimited team members on every plan, no seat limit. All 4 roles (Owner, Admin, Editor, Viewer) on every plan; the plan feature `team_roles` is removed (Studio keeps `priority_support`). Editors may create, edit, go live, pause and delete automations (section 45) | User | 23 Nov 2026 |
 | D56 | Trusted device | "Trust this device for 30 days" skips the 2FA code only in a workspace that does not require 2FA. If the workspace requires 2FA, the code is always asked (section 44) | User | 23 Nov 2026 |
 | D57 | Moving down a plan | Allowed. It starts at the end of the billing period. It never stops an automation: the PRO parts the new plan lacks are switched off by the plan and the automation keeps running (email and phone steps skipped, a run waiting for her email or phone moves on; "Reply like a person" works as OFF; only the first public reply line; only version A of the hello and the follow ask). Nothing is deleted: the PRO settings stay saved, the engine reads the plan's features at run time, and after a move up they work again by themselves. A notice and an email go once. Turning a PRO step on still needs PRO; PRO steps already on before the move down stay saved and are ignored. Instagram accounts: the active accounts must fit the plan's limit (1, 3 or 10); at the period end the accounts not kept get lane stop `plan_downgrade` on all 4 lanes (the owner's pick, else the oldest-connected stay). At any time the owner may swap with "choose active accounts" inside the app: making a stopped account active stops another one. A disconnect never starts a stopped account by itself. Scheduled and "when her chat opens" broadcasts end `cancelled` (`plan_feature_off`); drafts and saved segments stay. An unfinished past-comments run ends `failed` (`plan_feature_off`); DMs it already queued still go. Moving up clears all `plan_downgrade` stops (sections 10.4, 46)| User (Claude's suggestion, approved) | 23 Nov 2026 |
-| D58 | File safety | meepzo-be's upload domain scans every uploaded file. A file that is not scanned clean can't be used in a message (sections 5.9, 41) | User | 23 Nov 2026 |
+| D58 | File safety | magnozy-be's upload domain scans every uploaded file. A file that is not scanned clean can't be used in a message (sections 5.9, 41) | User | 23 Nov 2026 |
 | D59 | "Reply like a person" default | ON by default for new automations on Creator and Studio (`REPLY_LIKE_PERSON_DEFAULT_PAID` true). Free: OFF only = no pace (reply right after each DM, no hour cap); the risk that Meta flags a Free account is accepted (section 13) | User | 23 Nov 2026 |
 | D60 | Close spellings in phrases | Also inside keywords of several words: each word of 5 or more letters may have 1 wrong letter; words under 5 letters must be exact; all the words must come together and in the same order (section 5.5) | User (Claude's suggestion, approved) | 23 Nov 2026 |
 | D61 | "% tapped" | = (button taps on the hello + typed answers to the hello) / runs started. A typed answer = her first text while the run waits for `opening_message_button`. Saved apart in `app.automation_counts`: `taps`, `typed_answers`, `runs_by_version`, `taps_by_version`, `typed_by_version` (sections 5.6, 15) | User (Claude's suggestion, approved) | 23 Nov 2026 |
@@ -281,7 +281,7 @@ All speed and size numbers are estimates. Nothing was load-tested.
 | D70 | Later list | Booking, link tracking, AI FAQ, forms, integrations, ads sync, the InstantDM items and the ideas: listed in `Instagram-DM-Later-Features-v8.md` (section 49) | User (Claude's design, approved) | 23 Nov 2026 |
 | D71 | Pause automations for one person | An owner switch on the contact (and in the bulk bar): "Pause automations for this person", `app.contacts.automations_off_at` (+ `automations_off_by_user_id`). While set: no automation starts for her; her waiting messages `skipped` (`contact_excluded`); her open runs `cancelled` (`contact_excluded`); broadcasts leave her out; her comments get no DM, no public reply and no hide; no "mark as seen". Her events are still saved. The owner can turn it off at any time; nothing restarts by itself, her next own action starts normally. A stop word is her choice and the owner can't undo it; this is the owner's choice and can be undone. Owner, Admin, Editor; audit log (sections 4.3, 15) | User (Claude's design, approved) | 23 Nov 2026 |
 | D72 | Retry failed messages | A button on an automation and on a contact: a `retry-failed` job (queue `instagram-tasks`, pieces of `RETRY_FAILED_PIECE` 500). Only `failed` messages of the last 30 days; never `unknown`, `skipped`, `expired`, `cancelled` or broadcast messages. One goes back to `waiting` only if it is allowed now: an opening private reply before its 7-day end (comment time + 7 days - `EXPIRY_SAFETY_MINUTES`); any other DM only while her window is open; not when the error is final for her (she blocked us, user not found, no consent, opted out, paused) or the text is still refused. At most `RETRY_FAILED_MAX` 1 owner retry per message (`owner_retry_at`). The owner sees the count first. Normal lanes, gates, limits and month count. Audit log (section 15) | User (Claude's design, approved) | 23 Nov 2026 |
-| D73 | Free trial | Creator and Studio: 7 days, no card (`PAID_TRIAL_DAYS` 7). One trial per workspace, and never again for an Instagram account that had one (by `instagram_user_id`). The plan's full features and limits. Notices and emails 3 and 1 days before the end (`TRIAL_NOTICE_DAYS` 3, 1). No payment at the end: the workspace moves to Free by the moving-down rule (D57). With payment: the plan goes on. Stripe: a subscription with a trial and no payment method, cancelled at the end; our Stripe webhook moves the workspace to Free. meepzo-be's read-only trial (`NEW_ORGANIZATION_TRIAL_DAYS`) is not used (section 46) | User (Claude's design, approved) | 23 Nov 2026 |
+| D73 | Free trial | Creator and Studio: 7 days, no card (`PAID_TRIAL_DAYS` 7). One trial per workspace, and never again for an Instagram account that had one (by `instagram_user_id`). The plan's full features and limits. Notices and emails 3 and 1 days before the end (`TRIAL_NOTICE_DAYS` 3, 1). No payment at the end: the workspace moves to Free by the moving-down rule (D57). With payment: the plan goes on. Stripe: a subscription with a trial and no payment method, cancelled at the end; our Stripe webhook moves the workspace to Free. magnozy-be's read-only trial (`NEW_ORGANIZATION_TRIAL_DAYS`) is not used (section 46) | User (Claude's design, approved) | 23 Nov 2026 |
 
 ### 2.1 More rules from version 7 (still true)
 
@@ -318,7 +318,7 @@ These were decided with version 7. They have no D number, but they stay.
                     |                                             |
                     v                                             |
   +------------------------------------+                          |
-  | 1. Webhook (meepzo-be)             |                          |
+  | 1. Webhook (magnozy-be)             |                          |
   |    check signature, drop repeats   |                          |
   +-----------------+------------------+                          |
                     | save first                                  |
@@ -413,11 +413,11 @@ Unified Login is the only login (D24). Points to design for:
 2. Unified Login has no handover (passing a chat to another app), no login through the Instagram app, and no switch from a personal to a professional account during login.
 3. Some messaging features are documented by Meta only for its other login (quick replies, cards, button messages, starter questions, profile read, file upload). We test them on Unified Login (section 43).
 
-### 3.1 Where it lives in meepzo-be
+### 3.1 Where it lives in magnozy-be
 
-| Part | Place in meepzo-be | Today | What changes |
+| Part | Place in magnozy-be | Today | What changes |
 |---|---|---|---|
-| Meta login and connect | New sub-domain `src/domains/app/sub-domains/meta-connection/` (name to confirm with the team) | Instagram Login inside `instagram-account/` (not used: removed from meepzo-be), routes for a single account | Built new: Unified Login, `app.meta_connections`, `app.meta_connection_tokens`, many accounts, `token-check` job (section 25) |
+| Meta login and connect | New sub-domain `src/domains/app/sub-domains/meta-connection/` (name to confirm with the team) | Instagram Login inside `instagram-account/` (not used: removed from magnozy-be), routes for a single account | Built new: Unified Login, `app.meta_connections`, `app.meta_connection_tokens`, many accounts, `token-check` job (section 25) |
 | Instagram account, settings, Meta's deauthorize and data deletion | `src/domains/app/sub-domains/instagram-account/` | Exists, routes for one account | Routes get `:instagram_account_id`. Settings keep the limit columns, lose the 5 public reply columns (section 18) |
 | Meta calls | `src/infrastructure/social/instagram.client.ts` | 3 webhook fields, send, private reply, follow read | `graph.facebook.com` `v27.0`, 6 fields, hide, ice breakers, attachments, ad read (sections 25, 30) |
 | Webhook, stored events, intake queue | `src/domains/app/sub-domains/instagram-webhook/` | Exists | New event kinds, match order, tag events (sections 26, 27) |
@@ -433,7 +433,7 @@ Unified Login is the only login (D24). Points to design for:
 | Workspaces, members, roles | `src/domains/tenancy/` | Exists | New migrations only (section 45) |
 | Plans, subscriptions, refer | `src/domains/billing/` | Exists (other plan names), no refer | New migrations only (sections 46, 48) |
 | Profile, settings, notification choices | `src/domains/user/` | Exists | New migrations only (section 47) |
-| Notices, emails, audit log, dead-letter jobs | `src/domains/notify/`, `src/domains/audit/`, meepzo-be infrastructure | Exists | New notice kinds (section 47). Audit log used as it is |
+| Notices, emails, audit log, dead-letter jobs | `src/domains/notify/`, `src/domains/audit/`, magnozy-be infrastructure | Exists | New notice kinds (section 47). Audit log used as it is |
 
 **Migration rule (D1, D48):**
 
@@ -441,7 +441,7 @@ Unified Login is the only login (D24). Points to design for:
 2. Every other domain (auth, tenancy, billing, user, notify, upload, audit) is in `main`. It gets NEW migration files only. A merged migration is never edited.
 3. New `app` tables (section 19): `app.meta_connections` (one login per business portfolio), `app.meta_connection_tokens` (the encrypted token, own table), `app.automation_counts` (all-time runs and taps), `app.automation_reply_state` ("Reply like a person" box), `app.meta_attachments` (Meta's file ids), `app.dm_month_counts` (DMs this month), `app.contact_tag_events` (tag added or removed, kept 8 days), `app.segments` (saved audiences), `app.broadcasts`, `app.broadcast_recipients` (kept 90 days), `app.automation_backfills` (past comments runs). All other tables keep their names (section 17).
 4. New product tables (trusted devices, plan rows, referral tables) are new migrations in merged domains (sections 44 to 48, list in section 50).
-5. Instagram Login is not used. Its code, its own token table, its renewal worker, its scope names and its host are removed from meepzo-be: "remove and replace" in the `app` migrations (changed in place), never "migrate". It is a new app with no customers (section 50).
+5. Instagram Login is not used. Its code, its own token table, its renewal worker, its scope names and its host are removed from magnozy-be: "remove and replace" in the `app` migrations (changed in place), never "migrate". It is a new app with no customers (section 50).
 
 ---
 
@@ -490,8 +490,8 @@ An automation starts when one of 15 things happens. Each has its own `trigger_ty
 | 11 | No other automation answered | `messages`, no match | Open | Fast | `default:<date>`, or `default:<her message id>` if "every time" |
 | 12 | Ad comment | `comments` with `media.ad_id` | Closed (open if she wrote in the last 24 h) | Slow lane private reply (window open: fast DM) | media id |
 | 13 | Ad "Send message" | `messaging_referral` source ADS + `ad_id` | Open | Fast | `ad:<ad id>` |
-| 14 | Tag added | Inside meepzo-be | Must be open | Fast | `tag:<tag>:<event id>` |
-| 15 | Tag removed | Inside meepzo-be | Must be open | Fast | `untag:<tag>:<event id>` |
+| 14 | Tag added | Inside magnozy-be | Must be open | Fast | `tag:<tag>:<event id>` |
+| 15 | Tag removed | Inside magnozy-be | Must be open | Fast | `untag:<tag>:<event id>` |
 
 Rules:
 
@@ -547,7 +547,7 @@ One message from Riya can fit many automations. **Only one automation answers on
 
 Rules:
 
-1. **Inside one level**, the first that fits wins: an exact target first (one story or one post before "any"), then an automation whose own way to start this is (before one that has it only in "also start from"), then the oldest (`created_at`, then `id`, meepzo-be's rule).
+1. **Inside one level**, the first that fits wins: an exact target first (one story or one post before "any"), then an automation whose own way to start this is (before one that has it only in "also start from"), then the oldest (`created_at`, then `id`, magnozy-be's rule).
 2. **A match stopped by its once key still ends the search.** Riya sends "PRICE" twice on Monday: the second time the PRICE automation is found, its key `dm:<date>` is used, so nothing is sent (logged `ignored`). "No other automation answered" does not answer it.
 3. **"First ever DM"** means `first_message_at` on her contact was empty. A person who only commented before still counts as new in DMs.
 4. **Not a start:** reactions, read receipts, deleted or edited messages (`message_edit`), our own "sent" notices and echoes (`is_echo`, `is_self`) never start an automation. A photo, voice note or sticker can start only levels 4 and 5 (it has no words).
@@ -572,11 +572,11 @@ Examples (account A):
 
 ### 4.4 Comments: one comment, one automation
 
-Comments (ways 1, 2 and 12) do not use the order above. They follow meepzo-be's rule (D37):
+Comments (ways 1, 2 and 12) do not use the order above. They follow magnozy-be's rule (D37):
 
 1. Post-linked first: one post, "my next post" once linked, "posts between" for a post in the range, an ad comment automation whose `ad_id` is the comment's `media.ad_id`. Else "any post". The oldest match wins. Live comments: only `live_comment` automations.
 2. Every other match is logged `ignored` (`comment_already_answered`).
-3. An automation with no words answers every comment of its target (meepzo-be's rule today).
+3. An automation with no words answers every comment of its target (magnozy-be's rule today).
 4. She sent a stop word: a keyword comment (post, reel, Live or ad) that matches an automation restarts her (D49). A comment on an automation with no words does not. A paused person (D71): her comments get no DM, no public reply and no hide.
 5. **Replies under comments** (`parent_id`, D64): they start automations like any comment on that post while the account setting `trigger_on_comment_replies` is ON (default). OFF: logged `ignored` (`thread_reply_off`). A comment written by the connected account itself never starts anything (`own_comment`), so our own public replies never trigger.
 
@@ -615,7 +615,7 @@ Meta's rules we follow:
 1. Comment and mention webhooks come only when the account is public. A private account gets a banner, and comment automations get a go-live warning (section 5.1).
 2. "Allow access to messages" must be on in the Instagram app. Else messaging calls fail with (#200) (section 33).
 3. Other customers need Advanced Access per permission (App Review) and our app in Live mode (section 41).
-4. Tag starts (14, 15) need no webhook. They come from meepzo-be itself.
+4. Tag starts (14, 15) need no webhook. They come from magnozy-be itself.
 
 ### 4.6 Ways that need a test, or are not offered
 
@@ -648,7 +648,7 @@ Two owner tools work on top of automations (section 15): "Pause automations for 
 
 ### 5.1 Status: draft, live, paused
 
-An automation is `draft`, `live` or `paused` (D28). meepzo-be's off status becomes `paused`, changed in place.
+An automation is `draft`, `live` or `paused` (D28). magnozy-be's off status becomes `paused`, changed in place.
 
 ```text
                  Save draft (needs only a name)
@@ -783,12 +783,12 @@ Why:
 | `trigger_type` | One of the 15 (section 4.1). In a saved automation, "Change" stays in the same group | No | "This automation starts when", "Change" |
 | `also_start_from` | `TEXT[]`, empty by default. Comment: `story_reply`, `dm`. Story reply: `dm`. DM keyword: `story_reply`. All others: always empty | No | "Also start from" chips |
 | `channel` | `instagram` (the only value now) | — | Pill "New automation for @account" |
-| Account | Fixed when made. Duplicate goes to the current account (meepzo-be's rule) | — | Account menu |
+| Account | Fixed when made. Duplicate goes to the current account (magnozy-be's rule) | — | Account menu |
 
 **Also start from (D38):**
 
-1. It replaces meepzo-be's "also from a DM keyword" switch, which is on for every automation today. In version 8 it is off until the owner turns it on.
-2. The other place uses the automation's own words. A DM never matches an automation without words (meepzo-be's rule), so "also start from" DM needs a word (go-live check 7).
+1. It replaces magnozy-be's "also from a DM keyword" switch, which is on for every automation today. In version 8 it is off until the owner turns it on.
+2. The other place uses the automation's own words. A DM never matches an automation without words (magnozy-be's rule), so "also start from" DM needs a word (go-live check 7).
 3. A comment can never be added to a story or DM automation.
 4. A start from the other place uses that place's once key: `story:<story id>` or `dm:<date>` (section 4.2).
 5. It uses the steps that fit the other place. A story reply start of a comment automation sends no public reply and no hide.
@@ -802,7 +802,7 @@ Example: comment automation GUIDE has words "guide" and "also start from" DM. Ri
 | Choice | `target_scope` | What counts | Example |
 |---|---|---|---|
 | Any post | `any` | Every post and reel of the account | Riya comments on any reel of A |
-| My next post | `next` | The first post published after go-live. Meta sends no webhook for a new post, so a timer job reads `/media` with `since` (meepzo-be's 15-minute job) and links it once (`target_instagram_media_id`). No dates | A goes live on Monday and posts on Tuesday: Tuesday's post |
+| My next post | `next` | The first post published after go-live. Meta sends no webhook for a new post, so a timer job reads `/media` with `since` (magnozy-be's 15-minute job) and links it once (`target_instagram_media_id`). No dates | A goes live on Monday and posts on Tuesday: Tuesday's post |
 | Posts between | `between` | Every post published between `target_starts_at` and `target_ends_at` (`/media` with `since` and `until`) | 1 Dec 00:00 to 7 Dec 23:59: all 5 posts of that week |
 | One post | `specific` | One post picked from recent posts | The "Free guide" reel |
 
@@ -814,7 +814,7 @@ Picker: posts come from `GET /<account>/media` (the newest 10,000). `media_url` 
 
 | Field | Limits | PRO | Flowdm name |
 |---|---|---|---|
-| `keywords` | 0 to 50 words (`AUTOMATION_KEYWORDS_MAX_COUNT` 50), each up to 100 characters (`AUTOMATION_KEYWORD_MAX_LENGTH` 100), meepzo-be's limits | No | "Their comment says" / "Words that start it" |
+| `keywords` | 0 to 50 words (`AUTOMATION_KEYWORDS_MAX_COUNT` 50), each up to 100 characters (`AUTOMATION_KEYWORD_MAX_LENGTH` 100), magnozy-be's limits | No | "Their comment says" / "Words that start it" |
 | Close spellings | Always on. Words of 5 or more letters (`KEYWORD_TYPO_MIN_LETTERS` 5), one change per word (`KEYWORD_TYPO_MAX_EDITS` 1), also inside keywords of several words (D60) | No | The line under the words |
 | Same meaning | Later (D47) | — | Same line |
 
@@ -981,7 +981,7 @@ Rules:
 
 1. Each call into her chat = 1 DM in every count: the month count (D34), the fast limit and the person limit.
 2. A quick reply tap is an answer like text (section 14). It does not change which message comes next: the condition is "Always".
-3. **Files:** kept by meepzo-be's upload domain, which scans every uploaded file. A file that is not scanned clean can't be used in a message (D58). Uploaded to Meta once per account by an `attachment-upload` job (queue `instagram-tasks`), and the attachment id is used again (`app.meta_attachments`). After an attachment error the file is uploaded again, up to 3 tries (`ATTACHMENT_UPLOAD_TRIES` 3). All tries failed: the message is `failed` (reason `attachment_failed`) and not counted (section 30).
+3. **Files:** kept by magnozy-be's upload domain, which scans every uploaded file. A file that is not scanned clean can't be used in a message (D58). Uploaded to Meta once per account by an `attachment-upload` job (queue `instagram-tasks`), and the attachment id is used again (`app.meta_attachments`). After an attachment error the file is uploaded again, up to 3 tries (`ATTACHMENT_UPLOAD_TRIES` 3). All tries failed: the message is `failed` (reason `attachment_failed`) and not counted (section 30).
 4. Templates ("Freebie", "Guide link", ...), "Start with" sets and AI wording fill the editor only. The backend sees normal messages.
 5. Each call is one row: type `message`, `message_no` 1 to 10, `message_kind`. An image with text = 2 rows with the same `message_no` (section 19).
 6. Quick replies, cards, button messages and file upload on Unified Login: test needed (section 43). Video is not a kind now.
@@ -1187,7 +1187,7 @@ The owner picks the kind of each message in the list (section 5). This is what g
 | `post` | 1 | 1 | One of the account's own posts, or the newest one (`MEDIA_SHARE`; Meta allows only the account's own posts) |
 
 1. An attachment error: the file is uploaded again, up to 3 tries in all (`ATTACHMENT_UPLOAD_TRIES` 3). All tries failed: the message is `failed` (`attachment_failed`) and is not counted (section 30).
-2. meepzo-be's upload domain scans every uploaded file. A file that is not scanned clean cannot be used in a message.
+2. magnozy-be's upload domain scans every uploaded file. A file that is not scanned clean cannot be used in a message.
 3. The hello is one call: a text up to 640 characters (`BUTTON_TEXT_MAX_CHARS` 640) with up to 3 buttons (`HELLO_BUTTONS_MAX` 3).
 
 ---
@@ -1248,7 +1248,7 @@ private reply to her comment           normal DM, 500 to 2,000 ms
 Steps in words:
 
 1. The webhook saves the comment (section 26). The intake job reads it (section 27).
-2. Intake finds one live automation for this post and keyword. Post-linked automations come first (one post, my next post, posts between), then the oldest "any post" one. One automation answers one comment (meepzo-be's rule). Keywords match by "contains" and close spellings (section 5).
+2. Intake finds one live automation for this post and keyword. Post-linked automations come first (one post, my next post, posts between), then the oldest "any post" one. One automation answers one comment (magnozy-be's rule). Keywords match by "contains" and close spellings (section 5).
 3. Done before for this automation + post + person: nothing is sent (section 9).
 4. She sent a stop word before: this keyword comment starts her again (`opted_out_at` cleared, section 14.4). The owner paused automations for her (section 14.7): nothing starts, and her comment gets no DM, no public reply and no hide.
 5. A run starts. In the same commit the automation's `runs_started` counter goes up (section 15.1). Intake checks her window.
@@ -1446,7 +1446,7 @@ each one expires 7 days after its own comment time
 
 In these flows she wrote to the account first: a story reply, a DM, a story mention, a shared post, a starter question tap, a link open or an ad message. So her window is open. There is no private reply and no public reply. The first message goes in the fast lane as a normal DM.
 
-Tag starts are the one exception: they come from inside meepzo-be, so her window may be closed (section 8.6).
+Tag starts are the one exception: they come from inside magnozy-be, so her window may be closed (section 8.6).
 
 ### 8.1 One picture for all message starts
 
@@ -1531,8 +1531,8 @@ her message or tap
 | Link or QR code | `messaging_referral` with `ref` | The automation's `ref_code` on this account | `ref:<date>` | Link `https://ig.me/m/<username>?ref=<ref_code>` (format: test needed) |
 | Ad "Send message" | `messaging_referral`, source ADS, `ad_id` | The automation of that ad | `ad:<ad id>` | Window 24 hours (7 days: test needed) |
 | No other automation answered | `messages`, nothing matched | Last in the match order | `default:<date>`; "every time": `default:<her message id>` | "Once a day per person" (default) or "every time" |
-| Tag added | Inside meepzo-be (`app.contact_tag_events`) | The tag name; one tag event starts only the oldest live automation for that tag | `tag:<tag>:<event id>` | Only if her window is open |
-| Tag removed | Inside meepzo-be (`app.contact_tag_events`) | Same as tag added | `untag:<tag>:<event id>` | Only if her window is open |
+| Tag added | Inside magnozy-be (`app.contact_tag_events`) | The tag name; one tag event starts only the oldest live automation for that tag | `tag:<tag>:<event id>` | Only if her window is open |
+| Tag removed | Inside magnozy-be (`app.contact_tag_events`) | Same as tag added | `untag:<tag>:<event id>` | Only if her window is open |
 
 `<date>` = the day in the workspace's time zone. An ice breaker is Meta's name for a starter question. A ref is the code at the end of our link.
 
@@ -1724,7 +1724,7 @@ A broadcast is a message the owner sends to many contacts of one account. It is 
 1. Automation conditions read the runs, which are kept 90 days. "Got message N of X" reads the run's `last_message_no` (`app.automation_runs`), not the message rows (they are kept only 30 days).
 2. **Always left out:** opted-out contacts, contacts paused by the owner (section 14.7), deleted contacts, and anyone who got a broadcast in the last 24 hours (`BROADCAST_MIN_GAP_HOURS` 24, a hard cap).
 3. **Count preview:** "1,240 match. 310 can get it now (chat open)." It is counted again when sending. Hard conditions are counted by a background job (`segment-count` in `instagram-tasks`).
-4. The conditions read contact columns that are updated in the same commits as the events: `first_seen_at`, `last_message_received_at`, `last_comment_at`, `comment_count`, `last_story_activity_at`, `last_broadcast_at`, `is_following_account` and `follow_checked_at` (meepzo-be's columns), `first_automation_id`, `came_in_via` and `came_in_ref` (section 18).
+4. The conditions read contact columns that are updated in the same commits as the events: `first_seen_at`, `last_message_received_at`, `last_comment_at`, `comment_count`, `last_story_activity_at`, `last_broadcast_at`, `is_following_account` and `follow_checked_at` (magnozy-be's columns), `first_automation_id`, `came_in_via` and `came_in_ref` (section 18).
 
 **Content.** 1 to 3 messages (`BROADCAST_MESSAGES_MAX` 3), the same kinds as the message list (section 6.1), with `{name}` and versions A/B. A button may "start automation X" for her: her tap starts that automation's run (a next step).
 
@@ -1881,7 +1881,7 @@ How it is known: the run keeps `post_key` and `dm_sent_at`. A message that is `u
 2. They **share one opening message** while it is not answered. The second run joins the first one's opening message (its hello and its version).
 3. Her **one tap** moves both runs. Follow, email and phone are asked once. Then both message lists go, one message at a time to her.
 4. If she already tapped (her window is open), a new automation on the same post sends its own opening message as a normal DM (9.4).
-5. One comment with both keywords starts only one automation (meepzo-be's rule).
+5. One comment with both keywords starts only one automation (magnozy-be's rule).
 6. The same works for two automations on one Live or one ad.
 
 ### 9.4 Window open or closed
@@ -2058,7 +2058,7 @@ Example: the workspace is on Creator (3 accounts). Accounts A and B are connecte
 |---|---|---|---|
 | Free | Yes, within its limits. Free never ends | Yes, without PRO steps | Month meter |
 | Creator or Studio, paid | Yes | Yes | Month meter |
-| Payment failed | Yes, until the grace date: period end + 14 days (`BILLING_DUNNING_GRACE_DAYS` 14, meepzo-be) | Yes | "Payment failed", with the date |
+| Payment failed | Yes, until the grace date: period end + 14 days (`BILLING_DUNNING_GRACE_DAYS` 14, magnozy-be) | Yes | "Payment failed", with the date |
 | Trial of Creator or Studio (7 days, no card) | Yes, with that plan's features and limits (full month DM limit, accounts, PRO) | Yes | "Trial ends" 3 days and 1 day before the end |
 | Paid plan cancelled | Yes, until the end of the paid period. No grace. Then plan ended | Yes | — |
 | Moved down, PRO parts | Yes: automations keep running; the PRO parts the plan lacks are off by the plan | Yes (PRO steps already on stay saved and are ignored) | Notice and email once |
@@ -2441,7 +2441,7 @@ later, a new event from her on this account
 ### 14.5 Ask once
 
 1. "Already asked" means: a message of this type for her that is `waiting`, `sending`, `unknown`, or `sent` and still waiting for her answer.
-2. Then no new question is made. The new run joins the waiting one: meepzo-be's "queued automations" on the run that waits for her email.
+2. Then no new question is made. The new run joins the waiting one: magnozy-be's "queued automations" on the run that waits for her email.
 3. Her one answer moves all runs that wait for it. Each queued automation then goes on with its own steps.
 4. This is checked in intake (under the contact lock) and again just before sending.
 
@@ -2592,7 +2592,7 @@ Strips at the top of the app. Up to three show at once.
 
 ### 15.4 Owner actions
 
-Every action first checks that the account belongs to the logged-in workspace (meepzo-be row security, section 22) and that the member's role allows it (section 45). Every action is written to the audit log. Account routes carry the account id (`:instagram_account_id`).
+Every action first checks that the account belongs to the logged-in workspace (magnozy-be row security, section 22) and that the member's role allows it (section 45). Every action is written to the audit log. Account routes carry the account id (`:instagram_account_id`).
 
 | Action | What changes | Tickets |
 |---|---|---|
@@ -2621,11 +2621,11 @@ Every action first checks that the account belongs to the logged-in workspace (m
 | Connect accounts | Meta login (Unified Login), the owner picks accounts, plan check (section 10.3), lanes made, webhooks subscribed (section 25) | None |
 | Reconnect | New token, saved **only** if the connection's account list holds the account's `instagram_user_id`. The connection stops of its accounts are cleared | One ticket per lane with waiting messages |
 | Disconnect an account (owner button or Meta deauthorize) | `connection_status` `revoked`, lanes stopped, Redis keys deleted. The token is removed when no other account uses the connection. Its automations, contacts and history stay. Waiting messages stay and expire by the 7-day rule. A reconnect of the same account goes on. No stopped account starts by itself. Only Meta's data deletion, or deleting the workspace, erases the data | None |
-| Meta data deletion | meepzo-be's erase of the account's data | None |
+| Meta data deletion | magnozy-be's erase of the account's data | None |
 | Add or remove a tag (one contact or many) | `app.contacts.tags`. Many: in pieces of 500 (`TAG_BULK_PIECE`). One internal event per contact and tag | Intake jobs; tag starts (section 8.6) |
 | Private note on a contact | `note` (up to 2,000 characters, `CONTACT_NOTE_MAX_CHARS`). Nothing is sent | None |
 | Open a contact | "What happened": our sent messages and her saved answers (email, phone, taps) of the last 30 days (messages are kept 30 days, `MESSAGE_KEEP_DAYS` 30). Her own free text is never kept | None |
-| Delete a person | meepzo-be's contact erase: personal data cleared, open runs cancelled, her waiting messages `cancelled`. There is no clean-up by age: a contact stays until the owner deletes it, Meta asks to delete the data, or the workspace is deleted (D51) | None |
+| Delete a person | magnozy-be's contact erase: personal data cleared, open runs cancelled, her waiting messages `cancelled`. There is no clean-up by age: a contact stays until the owner deletes it, Meta asks to delete the data, or the workspace is deleted (D51) | None |
 | Upgrade, choose a plan, update the card | Billing (section 46). Clears `plan_ended`, every `plan_downgrade` stop, and `plan_limit` when the count is under the new limit. PRO parts that were off by the plan work again | Lanes wake, fast tickets spread over 5 minutes |
 | Move down to a smaller plan | Starts at the end of the billing period. Automations are never stopped: the PRO parts the new plan lacks are off by the plan, and nothing is deleted (notice and email once). The screen shows the extra Instagram accounts; the owner picks which stay. At the period end the others get lane stop `plan_downgrade`; no pick: the oldest-connected stay (section 10.4) | None |
 | Choose active accounts | A switch inside the app, at any time. The owner makes a stopped account active and picks an active one to stop (`plan_downgrade` on its 4 lanes), so the number of active accounts always fits the plan's limit. A disconnect is not part of it. Runs under the workspace lock (section 35) | The new active account's lanes wake |
@@ -2657,13 +2657,13 @@ A refusal says what is missing. The editor jumps to that step.
 1. **Suspend an account:** `suspended_at` on its lane rows. The owner's Resume does not clear it. Only the team can.
 2. **Suspend a workspace** (`SUSPENDED`): `suspended_at` on every lane of every account. The owner sees "Workspace paused".
 3. **Stop all sending:** the global switch `SENDING_ENABLED` (section 39). Webhooks are still saved.
-4. **Audit log:** meepzo-be's `audit.logs` keeps who did which action, on which account, old and new value, and when.
+4. **Audit log:** magnozy-be's `audit.logs` keeps who did which action, on which account, old and new value, and when.
 5. Support staff see counts, never emails, phones or tokens.
 
 ### 15.7 Emails
 
 1. Owner emails: blocked, Meta connection stopped, message access off, refused text, any stop longer than 1 hour, missed comments found, DM limit at 80%, DM limit reached (100%), plan ended, payment failed, PRO parts off after a move down (once) (section 46).
-2. They go through meepzo-be's mail outbox. Its `dedupe_key` (account or workspace + kind + time slot) makes sure two helpers never send the same email twice.
+2. They go through magnozy-be's mail outbox. Its `dedupe_key` (account or workspace + kind + time slot) makes sure two helpers never send the same email twice.
 3. Grouped: one email of the same kind per account per 6 hours (`EMAIL_OWNER_GAP_HOURS`). The month emails: at 80% and at 100%, each once per workspace per month.
 4. Each email checks the member's notification settings (section 47). Email is ON by default for: an automation stopped or has an error, DM limit nearly reached (80%) and reached (100%), team changes, billing, the weekly summary. "A new contact left details" and "A broadcast or a past-comments run is done" are OFF by default (in the app only). Security and billing emails cannot be turned off.
 5. Trial: an email 3 days and 1 day before the trial ends (`TRIAL_NOTICE_DAYS` 3,1).
@@ -2793,17 +2793,17 @@ Account A and account B belong to two different owners. Riya is a person who wri
 
 ---
 
-# Part C. Data in meepzo-be
+# Part C. Data in magnozy-be
 
-## 17. Table map: plan to meepzo-be
+## 17. Table map: plan to magnozy-be
 
-meepzo-be already has 10 tables for Instagram in the schema `app`. The plan reuses 9 of them, drops 1 (`app.instagram_account_tokens`: Unified Login only, D24), and adds 20 new ones: 9 for the sending engine, and 11 for Flowdm v4, Unified Login, broadcasts and past comments. Every `app` table keeps meepzo-be's style: `organization_id` on every row, composite foreign keys `(organization_id, <parent>_id)`, row security ON and FORCE (section 22).
+magnozy-be already has 10 tables for Instagram in the schema `app`. The plan reuses 9 of them, drops 1 (`app.instagram_account_tokens`: Unified Login only, D24), and adds 20 new ones: 9 for the sending engine, and 11 for Flowdm v4, Unified Login, broadcasts and past comments. Every `app` table keeps magnozy-be's style: `organization_id` on every row, composite foreign keys `(organization_id, <parent>_id)`, row security ON and FORCE (section 22).
 
 The product around sending (sign-in, team, plans, refer) adds a few tables and columns in other schemas. Those schemas are already in `main`, so they change only with NEW migrations (D48, Part F).
 
 ### 17.1 Plan idea and its table
 
-| Plan idea | meepzo-be table | Same, changed or new | Why |
+| Plan idea | magnozy-be table | Same, changed or new | Why |
 |---|---|---|---|
 | One Meta login of a workspace (Unified Login) | `app.meta_connections` | New | One row per workspace and client business portfolio. One token covers all its accounts (D25). Facebook Pages and ad accounts can hang off it later (D27). |
 | Login token (Unified Login) | `app.meta_connection_tokens` | New | The system user token, encrypted, in its own table, no sweep access (section 41). |
@@ -2837,11 +2837,11 @@ The product around sending (sign-in, team, plans, refer) adds a few tables and c
 | Tag added or removed (a way to start) | `app.contact_tag_events` | New | One row per tag change, written in the same commit as the change, so no tag event is lost. Never saved as a webhook event (D45, section 27). |
 | Tag list with counts | Query on `app.contacts.tags` | Same | Cached 60 seconds in Redis `tags:{account}` (D45). |
 | Starter questions on Meta | `app.automations.starter_questions`, `app.instagram_accounts.starter_questions_set_at` | Changed | 1 to 4 questions per automation, at most 4 per account. A job sends the account's live questions to Meta (D42). |
-| Uploaded files (image, voice note, PDF, card pictures) | `upload.uploads` | Same | meepzo-be's upload domain keeps the file (D29). |
+| Uploaded files (image, voice note, PDF, card pictures) | `upload.uploads` | Same | magnozy-be's upload domain keeps the file (D29). |
 | Team and owner emails | `auth.mail_outbox` (with `dedupe_key`) | Same | The same email is never sent twice. |
-| Owner banners and notices | `notify.notifications` | Same | meepzo-be's notifications. New notice kinds in section 47. |
-| Who did which action | `audit.logs` | Same | meepzo-be's audit log. |
-| Jobs that failed for good | meepzo-be's dead-letter jobs | Same | Shown to the team, can be replayed. |
+| Owner banners and notices | `notify.notifications` | Same | magnozy-be's notifications. New notice kinds in section 47. |
+| Who did which action | `audit.logs` | Same | magnozy-be's audit log. |
+| Jobs that failed for good | magnozy-be's dead-letter jobs | Same | Shown to the team, can be replayed. |
 | Time zone of the workspace | `tenancy.organizations.timezone` | Same | The day limit, the `<date>` once keys (section 9) and the calendar month of the DM count (D34). |
 | Plan of the workspace and its limits | `billing.plans`, `billing.subscriptions` | Changed (new migration) | DMs a month, accounts, PRO features (section 46). |
 
@@ -2863,13 +2863,13 @@ Trials (D73, 7 days, no card) are billing's (section 46): one per workspace, nev
 
 The writers of Part F may refine these names. Section 50 lists the final ones.
 
-### 17.3 Already solved by meepzo-be
+### 17.3 Already solved by magnozy-be
 
 These need no new work, only use:
 
 1. **Meta callbacks:** deauthorize and data deletion routes exist (`instagram-account-meta-callback`), with the "which organization" resolvers. The routes stay. Which id Meta's callbacks carry with Unified Login is a test (test needed, section 43); the resolver for that id replaces the old app-user resolver (section 22.5). The Instagram-app secret is removed: callbacks are checked with the Meta app secret.
 2. **Contact erase:** `app.contacts.deleted_at`, personal columns cleared, runs and logs cleared (`eraseContactRunCopies`).
-3. **7-day wait end:** meepzo-be's own hourly wait worker (not the helper) cancels runs that waited 7 days (`cancel_reason` `wait_expired`).
+3. **7-day wait end:** magnozy-be's own hourly wait worker (not the helper) cancels runs that waited 7 days (`cancel_reason` `wait_expired`).
 4. **Ask once:** `queued_automations` on a run that waits for the email: other automations wait behind it.
 5. **Encrypted token pattern:** `encrypted_access_token`, one row per owner of the token, own table, organization arm only (no maintenance access). `app.meta_connection_tokens` copies this pattern. `app.instagram_account_tokens` itself is dropped (section 18.2).
 6. **Row security:** every `app` table, organization arm + maintenance arm (section 22).
@@ -2883,7 +2883,7 @@ These need no new work, only use:
 
 ---
 
-## 18. Existing meepzo-be tables: what changes
+## 18. Existing magnozy-be tables: what changes
 
 The `app` migrations (`migrations/20261121*.sql`) are not in `main` yet, so they are changed in place (D1). There is no data to copy. The development database is reset once.
 
@@ -2921,7 +2921,7 @@ The API checks every owner number against the MIN and MAX settings. The worker c
 
 ### 18.2 `app.instagram_accounts`, and the dropped `app.instagram_account_tokens`
 
-Unified Login is the only login (D24). There is no data to move: meepzo-be's Instagram Login code is removed and replaced, not migrated.
+Unified Login is the only login (D24). There is no data to move: magnozy-be's Instagram Login code is removed and replaced, not migrated.
 
 | Column or rule | Change | Type | Default | Check | Why |
 |---|---|---|---|---|---|
@@ -2979,7 +2979,7 @@ Already there and used: `published_at` decides "posts between two dates" and "my
 | `chk_contacts_phone` | Keep | — | — | `^\+?[0-9]{10,15}$` = `PHONE_DIGITS_MIN` to `PHONE_DIGITS_MAX` | |
 | `chk_contacts_erased` | Change | — | — | `last_opening_message_at`, `opted_out_at` and `note` are cleared on erase too | Erase clears all personal data. |
 | `idx_contacts_search_trgm` | Change | — | — | the expression adds `coalesce(phone, '')` | Search also by phone (D46). |
-| The 4 sort indexes (`..._last_message_received_at_id`, `..._first_seen_at_id`, `..._username_id`, `..._username_desc_id`) | Change | — | — | lead with `(organization_id, instagram_account_id, ...)` | A contact belongs to one account (meepzo-be CT13) and the list is per account (D26). "Newest" and "A to Z" read one account. |
+| The 4 sort indexes (`..._last_message_received_at_id`, `..._first_seen_at_id`, `..._username_id`, `..._username_desc_id`) | Change | — | — | lead with `(organization_id, instagram_account_id, ...)` | A contact belongs to one account (magnozy-be CT13) and the list is per account (D26). "Newest" and "A to Z" read one account. |
 | New index `idx_contacts_first_automation` | Add | — | — | `(organization_id, first_automation_id) WHERE first_automation_id IS NOT NULL` | The foreign key. |
 | New index `idx_contacts_chat_open` | Add | — | — | `(organization_id, instagram_account_id, last_direct_message_received_at) WHERE deleted_at IS NULL AND opted_out_at IS NULL AND automations_off_at IS NULL` | A broadcast's "can get it now (chat open)" (D68). |
 | New index `idx_contacts_last_comment` | Add | — | — | `(organization_id, instagram_account_id, last_comment_at) WHERE last_comment_at IS NOT NULL AND deleted_at IS NULL` | "Commented in the last N days". |
@@ -3001,9 +3001,9 @@ An automation is now: flat columns for how it starts and its public reply, and o
 | Column | Change | Type | Default | Check (every save) | Why |
 |---|---|---|---|---|---|
 | `id`, `public_id`, `organization_id` | Keep | | | | |
-| `instagram_account_id` | Keep | BIGINT | — | — | Fixed when made (meepzo-be AU27). Duplicate goes to the account on screen. |
+| `instagram_account_id` | Keep | BIGINT | — | — | Fixed when made (magnozy-be AU27). Duplicate goes to the account on screen. |
 | `name` | Keep | VARCHAR(255) | — | 1 to 255 after trim | The only field a draft needs (D28). |
-| `status` | Change | VARCHAR(10) | `draft` | `draft`, `live`, `paused` | D28. meepzo-be's OFF value becomes `paused`, in place. |
+| `status` | Change | VARCHAR(10) | `draft` | `draft`, `live`, `paused` | D28. magnozy-be's OFF value becomes `paused`, in place. |
 | `trigger_type` | Change | VARCHAR(20) | — | `comment`, `live_comment`, `story_reply`, `story_mention`, `story_repost`, `dm_keyword`, `first_message`, `shared_post`, `starter_question`, `ref_link`, `default_reply`, `ad_comment`, `ad_message`, `tag_added`, `tag_removed` | The 15 ways to start (D37, section 4). `story_repost` goes live only if the Meta test shows the event (section 43). |
 | `channel` | Add | VARCHAR(10) | `instagram` | `instagram` | Room for Messenger later (D27). |
 | `also_start_from` | Add | TEXT[] | empty list | values `story_reply`, `dm`; at most 2; no empty value | D38. Replaces the DM keyword switch (below). |
@@ -3014,7 +3014,7 @@ An automation is now: flat columns for how it starts and its public reply, and o
 | `target_ends_at` | Add | TIMESTAMPTZ, null | empty | after `target_starts_at` | `between`: the owner's end. `next`: always empty (no end date). |
 | `next_post_status` | Change | VARCHAR(10), null | empty | `waiting`, `linked` | No end date, so a "next post" never expires (D39). |
 | `next_post_linked_at` | Keep | TIMESTAMPTZ, null | — | set exactly when `linked` | |
-| `keywords` | Keep | TEXT[] | empty list | at most 50, each up to 100 characters (meepzo-be) | "Contains" + close spellings, also inside keywords of several words (D39, D60). |
+| `keywords` | Keep | TEXT[] | empty list | at most 50, each up to 100 characters (magnozy-be) | "Contains" + close spellings, also inside keywords of several words (D39, D60). |
 | `ref_code` | Add | VARCHAR(64), null | empty | `^[A-Za-z0-9_=-]{1,64}$` (`REF_CODE_MAX_CHARS` 64) | The `?ref=` of the link or QR (D43). Meta allows up to 2,083 characters; 64 keeps links short. |
 | `starter_questions` | Add | TEXT[] | empty list | at most 4 (`STARTER_QUESTIONS_MAX`), each 1 to 80 characters (`STARTER_QUESTION_MAX_CHARS`, test needed), no empty value | 1 to 4 questions in one automation (D42). The account's total over all its live automations is at most 4 too (checked at go-live). |
 | `ad_id` | Add | VARCHAR(64), null | empty | digits | The ad of an ad automation (D41). |
@@ -3022,7 +3022,7 @@ An automation is now: flat columns for how it starts and its public reply, and o
 | `default_reply_mode` | Add | VARCHAR(10), null | empty | `once_a_day`, `every_time` | "No other automation answered" (D44). |
 | `hide_comment_after_dm` | Add | BOOLEAN | false | — | D33. |
 | `public_reply_enabled` | Rename (was `is_public_reply_enabled`) | BOOLEAN | false | — | The "Reply under their comment" step, ON or OFF (D32). |
-| `public_reply_texts` | Keep | TEXT[] | empty list | at most 20 (`PUBLIC_REPLY_TEXTS_MAX`), each up to 300 characters (meepzo-be) | D32. More than 1 line is PRO (D35). With "Reply like a person" ON: 3 or more (`PUBLIC_REPLY_LINES_MIN_ON`, a go-live check, D52). |
+| `public_reply_texts` | Keep | TEXT[] | empty list | at most 20 (`PUBLIC_REPLY_TEXTS_MAX`), each up to 300 characters (magnozy-be) | D32. More than 1 line is PRO (D35). With "Reply like a person" ON: 3 or more (`PUBLIC_REPLY_LINES_MIN_ON`, a go-live check, D52). |
 | `public_reply_mention` | Add | BOOLEAN | true (`PUBLIC_REPLY_MENTION_DEFAULT`) | — | ON: the reply starts with `@username`. OFF: the reply text alone (D63). |
 | `reply_like_person` | Add | BOOLEAN | false; the API sets ON for a new automation on a paid plan (`REPLY_LIKE_PERSON_DEFAULT_PAID` true) | — | D32, D59. PRO: Free has OFF only (no pace, no hour cap). |
 | `public_reply_hour_limit` | Add | SMALLINT, null | empty = `REPLY_LIKE_PERSON_LIMIT_DEFAULT` (60) | 10, 20, 30, 60 or 100 (`REPLY_LIKE_PERSON_LIMITS`) | Used only when `reply_like_person` is ON (D32). |
@@ -3078,7 +3078,7 @@ A short example (automation GUIDE; its second hello version and the parts that a
 
 | Part | Fields | Limits |
 |---|---|---|
-| `hello` | `on`, `nudge`, `versions[]`: `text`, `buttons[]` (`title`, `action` `next` or `link`, `url` for a link) | 1 to 3 versions (`MESSAGE_VERSIONS_MAX`). Text up to 640 characters (`BUTTON_TEXT_MAX_CHARS`), `{name}` allowed. 1 to 3 buttons (`HELLO_BUTTONS_MAX`), title up to 20 (`BUTTON_TITLE_MAX_CHARS`), `https://` link up to 2,048 (meepzo-be). `nudge` only for starts where she messaged first (D30). |
+| `hello` | `on`, `nudge`, `versions[]`: `text`, `buttons[]` (`title`, `action` `next` or `link`, `url` for a link) | 1 to 3 versions (`MESSAGE_VERSIONS_MAX`). Text up to 640 characters (`BUTTON_TEXT_MAX_CHARS`), `{name}` allowed. 1 to 3 buttons (`HELLO_BUTTONS_MAX`), title up to 20 (`BUTTON_TITLE_MAX_CHARS`), `https://` link up to 2,048 (magnozy-be). `nudge` only for starts where she messaged first (D30). |
 | `follow` | `on`, `versions[]`: `text`, `profile_button_title`, `following_button_title` | 1 to 3 versions. Text up to 640. Titles up to 20. |
 | `email`, `phone` | `on`, `wordings[]` | 1 to 10 wordings (`QUESTION_WORDINGS_MAX`), each up to 1,000 bytes (`MESSAGE_TEXT_MAX_BYTES`). PRO (D35). |
 | `messages[]` | `kind`, `wait_minutes`, `condition`, then the kind's fields | 1 to 10 messages (`AUTOMATION_MESSAGES_MAX`). `wait_minutes` 0, or 1 to 1,380 (`MESSAGE_WAIT_MAX_HOURS` 23 x 60). `condition` only `always` now. |
@@ -3089,11 +3089,11 @@ A short example (automation GUIDE; its second hello version and the parts that a
 | kind `audio` | `upload_id` | Voice note: aac, m4a, wav or mp4, up to 25 MB (`MESSAGE_AUDIO_MAX_MB`). |
 | kind `file` | `upload_id` | PDF, up to 25 MB (`MESSAGE_FILE_MAX_MB`). |
 | kind `post` | `media_id` or `"newest"` | One of the account's own posts (Meta's `MEDIA_SHARE` works only for those). |
-| `tags` | `on`, `list[]` | 0 to 20 tags, each up to 50 characters (meepzo-be). Added when she finishes. Never her own `trigger_tag` (D45). |
+| `tags` | `on`, `list[]` | 0 to 20 tags, each up to 50 characters (magnozy-be). Added when she finishes. Never her own `trigger_tag` (D45). |
 
 Uploads are named by their public id (`upl_...`). The API checks each one belongs to the same workspace and is scanned clean (D58).
 
-**Checks: every save, or only "Go live".** meepzo-be checks the whole automation on every save (AU8). Now a draft may be incomplete (D28). So there are two kinds of database checks:
+**Checks: every save, or only "Go live".** magnozy-be checks the whole automation on every save (AU8). Now a draft may be incomplete (D28). So there are two kinds of database checks:
 
 1. **Every save (drafts too):** value lists, lengths, counts, number ranges, "JSON is an object". They are the "Check" column above.
 2. **Go live:** rules about what fits together. Each is written `status = 'draft' OR (...)`. A `live` or `paused` row must pass them. So the API runs the full check at "Go live" and on every save of a live or paused automation. The editor keeps unsaved changes of a live automation in the browser until they are complete.
@@ -3108,7 +3108,7 @@ Uploads are named by their public id (`upl_...`). The API checks each one belong
 | Public reply | `chk_automations_live_public_reply` | Only on `comment` and `ad_comment` (never Live, D40). ON needs 1 or more texts. `reply_like_person` needs the step ON and 3 or more texts (`PUBLIC_REPLY_LINES_MIN_ON`, D52). |
 | Hide | `chk_automations_live_hide` | Only on `comment` and `ad_comment` (D33). |
 | Message list | `chk_automations_live_messages` | `jsonb_array_length(steps -> 'messages')` 1 to 10. |
-| Hello button | `chk_automations_live_hello_next_button` | Replaces meepzo-be's `chk_automations_comment_opening_button`. When the hello is ON, every version has at least one button with `action` `next`, for every kind of start, not only comments. The message list always has 1 or more messages, so there is always a later step, and a link alone sends us no tap (D30). Written with `jsonb_path_exists`. |
+| Hello button | `chk_automations_live_hello_next_button` | Replaces magnozy-be's `chk_automations_comment_opening_button`. When the hello is ON, every version has at least one button with `action` `next`, for every kind of start, not only comments. The message list always has 1 or more messages, so there is always a later step, and a link alone sends us no tap (D30). Written with `jsonb_path_exists`. |
 
 Where each kind of start listens (`chk_automations_live_target`):
 
@@ -3194,7 +3194,7 @@ Kept as they are: `status`, `queued_automations`, `last_instagram_event_key`, `w
 | Step statuses (`public_reply_status`, `opening_dm_status`, `follow_status`, `email_status`, `phone_status`, `messages_status`, `hide_status`) | Check adds `expired`, `unknown` | D9, D17. |
 | `current_step`, `failed_step` | Change check | `final_dm` becomes `messages`; adds `hide_comment`. |
 | `waiting_for` | Change check | Adds `any` (D17). |
-| `ignored_reason` | Change check | `previous_run_final` becomes `once_per_post`: once per automation, person and key (D13). Adds `thread_reply_off` (a reply under a comment while `trigger_on_comment_replies` is OFF) and `own_comment` (written by the account itself, D64), and `contact_excluded` (the owner paused automations for her, D71). meepzo-be's `run_in_progress` is used when "every time" is on (the setting OFF): a new start from her (a comment, a keyword DM or any other) while her run of the same automation is still open (D65). |
+| `ignored_reason` | Change check | `previous_run_final` becomes `once_per_post`: once per automation, person and key (D13). Adds `thread_reply_off` (a reply under a comment while `trigger_on_comment_replies` is OFF) and `own_comment` (written by the account itself, D64), and `contact_excluded` (the owner paused automations for her, D71). magnozy-be's `run_in_progress` is used when "every time" is on (the setting OFF): a new start from her (a comment, a keyword DM or any other) while her run of the same automation is still open (D65). |
 | `public_reply_skip_reason` | Check: `duplicate`, `random`, `hour_limit`, `deleted_comment` | `gap` removed: the reply waits for its box instead. `random` and `hour_limit` happen only with "Reply like a person" ON (D32). `random` lives only here: a reply not chosen by the chance gets no message row. The other words are the same as the message `reason` (section 19.1). |
 | `idx_automation_comment_logs_automation_comment` | Unique becomes a plain index | A unique rule cannot cover many month parts. The duplicate check reads the last 2 months under the contact lock (section 21.4). |
 | `idx_automation_comment_logs_public_replies`, `idx_automation_comment_logs_automation_public_replies` | Remove | The reply gap is on the reply lane row, the box and the last text are in `app.automation_reply_state` (section 19.13). |
@@ -3212,7 +3212,7 @@ Live comments and ad comments get a comment log too. A Live comment's `public_re
 | `next_attempt_at` | Add, TIMESTAMPTZ null | When a `failed` event is tried again (section 34). |
 | `event_kind` | Change check | Adds `live_comment`, `story_mention`, `shared_post`, `referral`, `ice_breaker` (see below the table). `reaction` stays. `read` is removed: `messaging_seen` is not subscribed (D24) and read receipts are never saved (D15). |
 | `skip_reason` | Change check | `read_receipt` removed (same reason). Adds `own_comment`: a comment written by the account itself is saved `skipped` and never starts anything (D64). |
-| `payload` | Rule change | Set to `{}` when the event is `processed` or `skipped` (meepzo-be's masking helper). Kept only while `received`, `queued` or `failed`. A story mention's media link is never copied anywhere else (Meta's rule). D15, review C3 |
+| `payload` | Rule change | Set to `{}` when the event is `processed` or `skipped` (magnozy-be's masking helper). Kept only while `received`, `queued` or `failed`. A story mention's media link is never copied anywhere else (Meta's rule). D15, review C3 |
 | Primary key, `public_id` | `(id, created_at)`, unique `(public_id, created_at)` | Split table. |
 | `idx_instagram_webhook_events_organization_account_event_key` | Remove | Moves to `app.instagram_webhook_event_keys`. |
 | `idx_instagram_webhook_events_created_at` | Remove | Old days go by dropping parts. |
@@ -3225,7 +3225,7 @@ Which Meta field gives which `event_kind`: `live_comments` gives `live_comment`;
 
 ## 19. New tables
 
-All new tables are in schema `app`, owned by `meepzo_be_owner`, with grants to `meepzo_be_app` and `meepzo_be_maintenance`, like the other `app` tables. Ids are `BIGSERIAL`. Times are `TIMESTAMPTZ` and come from the Postgres clock.
+All new tables are in schema `app`, owned by `magnozy_be_owner`, with grants to `magnozy_be_app` and `magnozy_be_maintenance`, like the other `app` tables. Ids are `BIGSERIAL`. Times are `TIMESTAMPTZ` and come from the Postgres clock.
 
 **Rule:** no foreign key points INTO `app.instagram_messages` or `app.instagram_send_attempts`. Their old parts must drop freely.
 
@@ -3316,7 +3316,7 @@ Checks:
 | `worker_lost` | `unknown` | The worker died during the send; the helper found the lease over (section 34). |
 | `assumed_following` | `sent` | Follow check failed 2 times; she is treated as following (D12). |
 
-Disconnect does not cancel messages. It follows meepzo-be's rule: waiting messages stay `waiting`, the lanes are stopped, and each message either expires by the 7-day rule or goes on if the same account reconnects (section 41). Plan stops work the same way (D34, D35).
+Disconnect does not cancel messages. It follows magnozy-be's rule: waiting messages stay `waiting`, the lanes are stopped, and each message either expires by the 7-day rule or goes on if the same account reconnects (section 41). Plan stops work the same way (D34, D35).
 
 | Key or index | Columns | Serves |
 |---|---|---|
@@ -3629,7 +3629,7 @@ The Meta attachment id of one uploaded file, per account (D29).
 | `id` | BIGSERIAL | no | — | |
 | `organization_id` | BIGINT | no | — | |
 | `instagram_account_id` | BIGINT | no | — | |
-| `upload_id` | BIGINT | no | — | meepzo-be's upload (`upload.uploads.id`). |
+| `upload_id` | BIGINT | no | — | magnozy-be's upload (`upload.uploads.id`). |
 | `attachment_id` | VARCHAR(128) | no | — | Meta's id from the attachment API. |
 | `created_at`, `updated_at` | TIMESTAMPTZ | no | now | |
 
@@ -4051,7 +4051,7 @@ Tag events are not webhook events. They live in `app.contact_tag_events` (sectio
 | Slow and reply workers (28, 29) | `waiting` to `sending` to a result; `expired`; `skipped` (`opted_out`, `once_per_post`, `deleted_comment`); `cancelled` (`cancelled_by_owner`, `automation_deleted`); moves a row between lanes (same row) | `waiting`, `cancelled` (expired) | — | `working`, `sleeping`, `ready`, `stopped`; the slow worker sets `plan_limit` on the slow and fast lanes of the workspace |
 | Fast worker (30) | `waiting` to `sending` to a result; makes the next list message; `skipped` (`window_closed`, `opted_out`); `cancelled` (`answered`, `cancelled_by_owner`, `automation_deleted`); `expired` (`live_ended`); `failed` (`attachment_failed`); moves a row to the slow lane (same row) | `waiting`, `running`, `completed`, `failed`, `cancelled` (`window_closed`) | — | fast row `stopped`; `plan_limit` on the slow and fast lanes of the workspace |
 | Helper (34) | `sending` to `unknown` (lease over); `cancelled` (`cancelled_by_owner`, Pause + Cancel); `expired` (also `plan_limit`, `live_ended`); `skipped` (`window_closed`); reply over 500 to `skipped` (`hour_limit`) | `cancelled` (`expired`, `window_closed`) | `received` again, `failed` retried | repairs lanes, adds tickets, ends plan stops at their time |
-| meepzo-be's hourly wait worker | — | `cancelled` (`wait_expired`, 7 days of waiting) | — | — |
+| magnozy-be's hourly wait worker | — | `cancelled` (`wait_expired`, 7 days of waiting) | — | — |
 | Owner (15) | `cancelled` (Pause + Cancel) | — | — | `paused_at`, Resume, limits; "choose active accounts" sets or clears `plan_downgrade` on two accounts |
 | Billing (46) | — | — | — | ends `plan_limit` on upgrade; sets and ends `plan_ended`; at the period end of a move down sets `plan_downgrade` on accounts not kept, and clears it on moving up |
 | Team (15) | — | — | — | `suspended_at` |
@@ -4123,7 +4123,7 @@ While `reading`, each found comment goes into intake as an "old" comment. `found
 
 ## 21. Partitions and how long rows stay
 
-### 21.1 The rule (meepzo-be's own guide)
+### 21.1 The rule (magnozy-be's own guide)
 
 Split a table only when:
 1. it will have over 10 million rows, and
@@ -4159,7 +4159,7 @@ Why these sizes:
 | `app.instagram_accounts`, `app.instagram_account_settings` | 1,000 to 10,000 | Small. | Until the workspace is deleted |
 | `app.meta_connections`, `app.meta_connection_tokens` | about 1,000 | Small. One per workspace and business. | Connections until the workspace is deleted; tokens until disconnect |
 | `app.instagram_media` | hundreds of thousands | Small, read by post. | Until the workspace is deleted or Meta's data deletion |
-| `app.automations` | thousands to tens of thousands | Small. | Soft delete, purged later by meepzo-be's purge |
+| `app.automations` | thousands to tens of thousands | Small. | Soft delete, purged later by magnozy-be's purge |
 | `app.automation_counts` | automations x 16, under 500,000 | Small rows, read by automation, never by time. | With the automation |
 | `app.automation_reply_state` | one per automation with public replies | Small. | With the automation |
 | `app.meta_attachments` | accounts x files, tens of thousands | Small, read by account and file. | With the account and the upload |
@@ -4193,7 +4193,7 @@ The retention job (family `retention`, maintenance role) deletes, once a day and
 
 ### 21.5 The partition worker
 
-A new meepzo-be worker `instagram-partition-maintenance` (family `retention`, like meepzo-be's other clean-up workers). Review B20.
+A new magnozy-be worker `instagram-partition-maintenance` (family `retention`, like magnozy-be's other clean-up workers). Review B20.
 
 ```text
   every day at a quiet hour, and once at server start
@@ -4220,14 +4220,14 @@ A new meepzo-be worker `instagram-partition-maintenance` (family `retention`, li
 
 ## 22. Row security, roles and the organization context
 
-### 22.1 meepzo-be's pattern
+### 22.1 magnozy-be's pattern
 
 Every `app` table with `organization_id` has row security ENABLE + FORCE and one policy `<table>_tenant_isolation`, for all commands:
 
 | Part of the policy | What it allows |
 |---|---|
 | Organization arm (USING and WITH CHECK) | Rows whose `organization_id` is the organization of `app.current_organization_public_id`. |
-| Maintenance arm (USING only) | When `app.global_retention_cleanup = 'true'` and the role is `meepzo_be_maintenance`: read and delete across organizations. Never insert or update across organizations. |
+| Maintenance arm (USING only) | When `app.global_retention_cleanup = 'true'` and the role is `magnozy_be_maintenance`: read and delete across organizations. Never insert or update across organizations. |
 
 `app.meta_connection_tokens` has the organization arm only. No maintenance job reads a token.
 
@@ -4265,21 +4265,21 @@ All new tables with `organization_id` get the same policy. Split tables get it o
 | Daily token check (section 25) | Finds connections due for a check (`idx_meta_connections_check_due`). Reads each token, calls Meta and saves the result inside that organization's own transaction. |
 | Partition worker (section 21.5) | Makes and drops parts. Runs as the migration-level role on the direct link. |
 | Retention (event keys, minute counts, stops, tag events older than 8 days, month counts older than 13 months) | Deletes old rows in small pieces. |
-| meepzo-be's automation purge | Deletes soft-deleted automations later, with their counts and reply state. |
-| meepzo-be's existing 7-day wait worker | Already uses this pattern. |
+| magnozy-be's automation purge | Deletes soft-deleted automations later, with their counts and reply state. |
+| magnozy-be's existing 7-day wait worker | Already uses this pattern. |
 
 ### 22.4 System tables (no organization)
 
-`app.sending_state` and `app.sending_helper_slots` follow meepzo-be's "system tables" pattern (like `auth.mail_outbox`):
+`app.sending_state` and `app.sending_helper_slots` follow magnozy-be's "system tables" pattern (like `auth.mail_outbox`):
 
 1. Row security ENABLE + FORCE.
 2. A deny-all policy for everyone: `USING (false) WITH CHECK (false)`.
-3. An access policy only for `meepzo_be_app` and `meepzo_be_maintenance`.
+3. An access policy only for `magnozy_be_app` and `magnozy_be_maintenance`.
 4. No owner route reads them. Owners see only their own stop and banner data.
 
 ### 22.5 Resolvers ("which organization" before it is known)
 
-meepzo-be answers "which organization" with `SECURITY DEFINER` functions that return organization public ids only, pin `search_path`, and are run only by the two runtime roles.
+magnozy-be answers "which organization" with `SECURITY DEFINER` functions that return organization public ids only, pin `search_path`, and are run only by the two runtime roles.
 
 | Resolver | Used by | Change |
 |---|---|---|
@@ -4292,7 +4292,7 @@ meepzo-be answers "which organization" with `SECURITY DEFINER` functions that re
 
 Tables outside `app` follow their own domain's rules, and change only with new migrations (D48):
 
-1. Rows of a user (for example `auth.trusted_devices`, user columns) use meepzo-be's user arm (`app.current_user_public_id`), like `auth.sessions`, with the retention arm for old rows.
+1. Rows of a user (for example `auth.trusted_devices`, user columns) use magnozy-be's user arm (`app.current_user_public_id`), like `auth.sessions`, with the retention arm for old rows.
 2. Rows of a workspace (for example the referral tables) use the organization arm, like `billing.subscriptions`.
 3. `billing.plans` is reference data, like today.
 4. Sections 44 to 48 name each table and its policy.
@@ -4306,7 +4306,7 @@ Tables outside `app` follow their own domain's rules, and change only with new m
 | Redis | Settings | Holds | If its data is lost |
 |---|---|---|---|
 | **Ticket Redis** | `maxmemory-policy noeviction`, AOF on, one replica | BullMQ queues and tickets, gate 1 counts, notes, save-result jobs, webhook buffer, login state | Helper adds all due tickets again (section 34). Counts are rebuilt from Postgres after a commit, never inside a Postgres transaction, under a short Redis rebuild lock (section 31). A lost login state: the owner presses Connect again. |
-| **Copy Redis** | meepzo-be's cache Redis, may throw old keys out | Copies of settings, automations, banners, Meta usage, month count, tag list | Everything still works, only slower. |
+| **Copy Redis** | magnozy-be's cache Redis, may throw old keys out | Copies of settings, automations, banners, Meta usage, month count, tag list | Everything still works, only slower. |
 
 Both need a password, TLS and a private network (section 41).
 
@@ -4383,7 +4383,7 @@ Broadcast messages are made by the `broadcast-audience` job (24.3) or by intake 
 
 | Queue | Carries | Who adds | Who takes | Job id |
 |---|---|---|---|---|
-| 1. `instagram-webhook` (meepzo-be's queue, kept) | Intake jobs of stored events. Tag event jobs | The webhook, after the save. A tag change, after its commit. The helper, for stuck events and tag events not queued | Intake worker | Stored events: `intake-{kind}-{accountPublicId}`, kind = `messages`, `live` or `comments`. Tag events: `tagevt-{eventId}` |
+| 1. `instagram-webhook` (magnozy-be's queue, kept) | Intake jobs of stored events. Tag event jobs | The webhook, after the save. A tag change, after its commit. The helper, for stuck events and tag events not queued | Intake worker | Stored events: `intake-{kind}-{accountPublicId}`, kind = `messages`, `live` or `comments`. Tag events: `tagevt-{eventId}` |
 | 2. `instagram-send-slow` | Tickets of the **slow**, **reply** and **broadcast** lanes (broadcast tickets at a lower priority, 30.14) | Intake (first ticket), the `broadcast-audience` job, the slow worker (next ticket), the helper (lost ticket), owner actions | Slow worker | `{lane}-{accountId}-{turnNo}`, e.g. `slow-812-44`, `reply-812-9`, `broadcast-812-3` |
 | 3. `instagram-send-fast` | One ticket per fast message | Intake, the result save (next step, next message, nudge), the helper | Fast worker | `fast-{messageId}-{tries}`, e.g. `fast-90311-1` |
 
@@ -4391,7 +4391,7 @@ The helper (section 34), the partition worker (section 21) and the task jobs (24
 
 ### 24.2 Intake: three jobs per account, and tag events
 
-meepzo-be today has one intake job per account and handles its events one by one, in order. We keep "in order", but split each account into three kinds:
+magnozy-be today has one intake job per account and handles its events one by one, in order. We keep "in order", but split each account into three kinds:
 
 | Intake job | Events | Priority | Why |
 |---|---|---|---|
@@ -4402,7 +4402,7 @@ meepzo-be today has one intake job per account and handles its events one by one
 1. Each job takes the account's oldest event of its kind (a 5 minute lease, `INTAKE_EVENT_LEASE_MINUTES`), handles it, then the next.
 2. After 25 events (`INTAKE_EVENTS_PER_JOB`) the job adds one follow-up job and gives its place to other accounts.
 3. **Fairness:** an account with more than 500 waiting comment events (`INTAKE_ACCOUNT_SOFT_LIMIT`) gets priority 10 (`INTAKE_LOW_PRIORITY`) for its `comments` job. A viral post never slows other accounts. Its `messages` and `live` jobs stay at priority 1.
-4. Adding a job that already waits does nothing (same job id, meepzo-be's deduplication).
+4. Adding a job that already waits does nothing (same job id, magnozy-be's deduplication).
 5. **Tag events** are rows of `app.contact_tag_events`: organization, contact, tag, `added` or `removed`, the automation or the owner that made it, the chain number (`chain_no`), `created_at`, `queued_at`, `done_at`. Kept 8 days (`TAG_EVENT_KEEP_DAYS`). The row is written in the same commit as the tag change, so a tag start is never lost. After the commit: one intake job per row (`tagevt-{eventId}`), then `queued_at` is set (like the webhook's `queued`). The helper queues rows that were not queued (section 34, rule 28). Priority 5 (`INTAKE_COMMENTS_PRIORITY`) for one tag change, 10 (`INTAKE_LOW_PRIORITY`) for the rows of an owner's bulk change. They take the contact lock like every intake event, so their order does not matter.
 
 ### 24.3 Task jobs (not sending)
@@ -4414,7 +4414,7 @@ One new queue `instagram-tasks` holds the work around sending. None of these job
 | `account-setup` | Subscribes the 6 webhook fields, sets `webhook_subscribed_at`, sets starter questions if the account has live ones | Connect and reconnect (after the commit). The helper, when a subscription is off | `setup-{accountPublicId}-{connectedAtMs}` | Yes |
 | `starter-questions` | Sets the account's ice breakers (`messenger_profile`) from the questions of its live starter-question automations (1 to 4 each, at most 4 per account, `STARTER_QUESTIONS_MAX`), then saves `starter_questions_set_at` | Go live, pause, delete or a question change of such an automation (after the commit). The helper (retry) | `starters-{accountPublicId}` (one waiting job per account) | Yes |
 | `attachment-upload` | Uploads a file of a live automation to Meta once for its account, saves the id in `app.meta_attachments` | Go live, or a file change of a live automation (after the commit) | `attach-{accountPublicId}-{uploadPublicId}` | Yes |
-| `token-check` | Checks one connection's token and its account list (section 25.8). Replaces meepzo-be's `instagram-account-daily-check` | The helper, spread over the day | `token-{connectionPublicId}-{yyyymmdd}` | Yes |
+| `token-check` | Checks one connection's token and its account list (section 25.8). Replaces magnozy-be's `instagram-account-daily-check` | The helper, spread over the day | `token-{connectionPublicId}-{yyyymmdd}` | Yes |
 | `tag-bulk` | Adds or removes one tag on 500 contacts (`TAG_BULK_PIECE`) and writes their `app.contact_tag_events` rows in the same commit | The contacts bulk route; each piece adds the next | `tagbulk-{bulkPublicId}-{pieceNo}` | No |
 | `month-wake` | Ends `plan_limit` or `plan_ended` stops of a workspace and wakes its lanes | The helper (new month), billing (upgrade, plan active again) | `wake-{organizationPublicId}-{reason}-{yyyymm}` | No |
 | `plan-change` | At the end of a billing period: applies a move down (lane stop `plan_downgrade` on all 4 lanes of the accounts not kept; the PRO parts the new plan lacks are off by the plan: runs waiting for her email or phone move on, their waiting questions become `skipped` (`plan_feature_off`); the notice and email once), or a cancelled plan's end (`plan_ended` on every lane). On a move down without PRO: scheduled and "when her chat opens" broadcasts end `cancelled` (`plan_feature_off`), drafts and saved segments stay; an unfinished past-comments run ends `failed` (`plan_feature_off`), the DMs it already queued still go. A move up clears every `plan_downgrade` stop and wakes the lanes; the PRO parts work again by themselves. "Choose active accounts" uses the same job to swap the stops | Billing (period end, plan change). The helper, as a backup (section 34, rule 29) | `plan-{organizationPublicId}-{changeId}` | No |
@@ -4423,13 +4423,13 @@ One new queue `instagram-tasks` holds the work around sending. None of these job
 | `past-comments` | Reads the old comments of one automation's posts and saves them as events (27.16). One at a time per account | The "also answer comments from the last N days" button; the helper (section 34, rule 32) | `past-{accountPublicId}-{backfillPublicId}` | Yes |
 | `retry-failed` | Puts the owner's failed messages that are still allowed back to `waiting`, in pieces of 500 (`RETRY_FAILED_PIECE`, section 33.10) | The "Retry failed messages" button (an automation or a contact) | `retry-{automationOrContactPublicId}-{n}` | No |
 
-meepzo-be's `instagram-reconnect-notice` queue stays as it is: one notice per account and break.
+magnozy-be's `instagram-reconnect-notice` queue stays as it is: one notice per account and break.
 
 Rules:
 
 1. A task job that calls Meta never holds a transaction open during the call (section 35.4).
 2. A Meta call that fails (not a stop error): the job tries again after 1, 5, 15, then 60 minutes (`META_TASK_RETRY_MINUTES`). After the last one: a banner on that account and one owner email (section 15). The helper keeps trying once an hour (section 34, rule 26).
-3. `instagram-tasks` is not paused by meepzo-be's `instagram` circuit, like the send queues (24.6, rule 6).
+3. `instagram-tasks` is not paused by magnozy-be's `instagram` circuit, like the send queues (24.6, rule 6).
 4. Job ids have no `:` and are never only a number.
 
 ### 24.4 Places on each server
@@ -4474,14 +4474,14 @@ Slow ticket: account A, lane slow, turn 44
 3. `removeOnComplete` and `removeOnFail` are on for **all** jobs (tickets, intake jobs, tag events, task jobs, save-result jobs). So the same job id can be added again later (the helper needs this).
 4. Never use BullMQ's rate limiter. It is global for the whole queue: one account would slow all accounts.
 5. Job ids have no `:` and are never only a number (BullMQ rule).
-6. The send queues and `instagram-tasks` are **not** paused by meepzo-be's `instagram` circuit. A pause of a queue stops all accounts. Our own stop rules decide (section 33).
+6. The send queues and `instagram-tasks` are **not** paused by magnozy-be's `instagram` circuit. A pause of a queue stops all accounts. Our own stop rules decide (section 33).
 7. Intake never calls Meta for sending, so the intake queue is never paused for a Meta outage. The only Meta calls in intake are the profile read of a new contact, and one read of a comment's time when its webhook came over 1 hour late (section 27.3). Each has a 3 second time limit (`PROFILE_READ_TIMEOUT_MS`) and fails open (the contact is saved without a profile; the comment keeps `entry.time`).
 8. The ticket Redis: `maxmemory-policy noeviction`, AOF on (every second), one replica that takes over by itself, memory alarm at 75% (`REDIS_MEMORY_ALARM_PERCENT`).
 9. BullMQ says a delay is quite exact but not perfect. If all places are busy, a ticket starts a little later. That is fine for random times and for message waits.
 
 ## 25. Meta login and connect
 
-We connect Instagram accounts with **Unified Login** only: Meta's "Instagram API with Facebook Login for Business". The person logs in with Instagram **or** Facebook. No Facebook Page is needed. It is a new app with no customers, so nothing is migrated: meepzo-be's old login code is removed and replaced (section 50).
+We connect Instagram accounts with **Unified Login** only: Meta's "Instagram API with Facebook Login for Business". The person logs in with Instagram **or** Facebook. No Facebook Page is needed. It is a new app with no customers, so nothing is migrated: magnozy-be's old login code is removed and replaced (section 50).
 
 Two new words:
 
@@ -4496,7 +4496,7 @@ Two new words:
 2. Meta's migration guide: newly created Meta apps can't set up Instagram Login any more, and new Instagram API features ship only on Unified Login.
 3. Ads (`ads_read` now, ads publishing later) and Facebook Pages later (section 49) need Facebook Login for Business. Instagram Login cannot do ads.
 4. An app can use Facebook Login or Instagram Login, not both (Meta's App Review page).
-5. So meepzo-be's Instagram Login parts are removed, never kept beside it: its API client and version, its 60-day token with its renewal worker, its token table, its own app secret and its permission names. Built new: `app.meta_connections`, `app.meta_connection_tokens` and the flow of 25.4.
+5. So magnozy-be's Instagram Login parts are removed, never kept beside it: its API client and version, its 60-day token with its renewal worker, its token table, its own app secret and its permission names. Built new: `app.meta_connections`, `app.meta_connection_tokens` and the flow of 25.4.
 
 ### 25.2 What Unified Login does not have yet
 
@@ -4567,9 +4567,9 @@ Steps in words:
 1. **Start.** `POST /api/v1/app/meta/connect/start`, only for a role with `instagram-account:manage` (section 45). It makes `state`: 32 random bytes, base64url. It saves `connect:{state}` in the ticket Redis (section 23) with the workspace and the user, for 10 minutes (`CONNECT_STATE_MINUTES`). It answers the login address.
 2. **Login address:** `https://www.facebook.com/dialog/oauth?client_id=<META_APP_ID>&config_id=<META_CONFIG_ID>&redirect_uri=<META_REDIRECT_URI>&response_type=code&state=<state>&prompt=login`. Optional `display=popup`. The redirect address must match the Meta app's setting exactly.
 3. **Meta's screens:** she logs in, picks a business portfolio, then the Instagram account(s), may skip the ad account step, then reviews the permissions.
-4. Meta sends her back to our frontend page with `code` and `state`. The page checks the state it kept (meepzo-be's frontend does this), then calls `POST /api/v1/app/meta/connect/callback` with both. She cancelled: Meta sends `error=access_denied`. The page shows a calm message ("You stopped the connection. Nothing changed.") and saves nothing.
+4. Meta sends her back to our frontend page with `code` and `state`. The page checks the state it kept (magnozy-be's frontend does this), then calls `POST /api/v1/app/meta/connect/callback` with both. She cancelled: Meta sends `error=access_denied`. The page shows a calm message ("You stopped the connection. Nothing changed.") and saves nothing.
 5. **State check (server):** read and delete `connect:{state}` (one use only). Missing, too old, another user or another workspace: `400 meta_connect_state_invalid`. Nothing is saved.
-6. **Code exchange**, server only: `GET https://graph.facebook.com/v27.0/oauth/access_token?client_id=…&client_secret=…&redirect_uri=…&code=…`. This address holds the app secret, so it is never logged. Meta refuses the code: `422 meta_code_invalid`. Meta down: `503 instagram_unavailable` with `Retry-After` (meepzo-be's error).
+6. **Code exchange**, server only: `GET https://graph.facebook.com/v27.0/oauth/access_token?client_id=…&client_secret=…&redirect_uri=…&code=…`. This address holds the app secret, so it is never logged. Meta refuses the code: `422 meta_code_invalid`. Meta down: `503 instagram_unavailable` with `Retry-After` (magnozy-be's error).
 7. **Ids:** `GET /me?fields=client_business_id`, then `GET /me/assigned_instagram_accounts?fields=id,username`. The token goes only in the `Authorization` header (section 41).
 8. **Permissions check:** read which permissions the token has (test needed which call shows them for a system user token, section 43). One of the 3 we must have (`instagram_basic`, `instagram_manage_messages`, `instagram_manage_comments`: `INSTAGRAM_ACCOUNT_REQUIRED_SCOPES`, section 36.16) is missing: `422 meta_permissions_missing`. Nothing is saved. `ads_read` is asked too (25.6), but not required: without it the ad picker asks her to connect again (section 41.2).
 9. **One commit:**
@@ -4654,7 +4654,7 @@ The `account-setup` job calls, with the connection's token in the header:
    - 190, or another "token not valid" answer: the connection `error` (`status_changed_at`, `last_check_error`), every account of it `error`, all their lanes stopped (login, no end time), reconnect notice;
    - Meta down or "too fast": try again later (`META_TASK_RETRY_MINUTES`). Nothing changes.
 3. A send that gets 190 does the same at once, for **every account of that Meta connection** (section 33.1). It never waits for the daily check.
-4. In the same commit as `error`: meepzo-be's guarded change (`markConnectionBroken`). Only the winner adds the reconnect notice (meepzo-be's `instagram-reconnect-notice`).
+4. In the same commit as `error`: magnozy-be's guarded change (`markConnectionBroken`). Only the winner adds the reconnect notice (magnozy-be's `instagram-reconnect-notice`).
 5. The token is read only by the worker that calls Meta, decrypted right before the call, sent only in the `Authorization` header (section 41).
 
 ### 25.9 Errors that mean "connect again"
@@ -4682,7 +4682,7 @@ Meta's rule for these cases: "stop retrying and ask your client to connect again
 
 ### 25.11 Disconnect
 
-The owner presses Disconnect on one account. meepzo-be's rule stays:
+The owner presses Disconnect on one account. magnozy-be's rule stays:
 
 1. **Before the transaction:** remove its starter questions and unsubscribe (`DELETE /<account>/subscribed_apps`). Best effort: a failure is logged, never blocks.
 2. **One commit:** the account `revoked`, `disconnected_at` = now; its lanes `stopped`, no ticket. The connection's token is removed only when no other account uses that Meta connection: then the connection is `revoked` (`disconnected_at`) and its token erased.
@@ -4694,12 +4694,12 @@ The owner presses Disconnect on one account. meepzo-be's rule stays:
 
 ### 25.12 Meta's deauthorize and data deletion
 
-meepzo-be has two public callback routes: route 7 (deauthorize) and route 8 (data deletion). Meta's `signed_request` is checked first. Then, in each workspace that holds that account: `revoked`, token erased, and on data deletion the profile and stored posts erased. These routes are kept and now work with Unified Login:
+magnozy-be has two public callback routes: route 7 (deauthorize) and route 8 (data deletion). Meta's `signed_request` is checked first. Then, in each workspace that holds that account: `revoked`, token erased, and on data deletion the profile and stored posts erased. These routes are kept and now work with Unified Login:
 
 1. Both addresses are set in our Meta app (Facebook Login for Business settings). The signature is checked with the Meta app secret.
 2. Test needed (section 43): which `user_id` Meta signs (the person, an Instagram id, or the business), and whether removing the app from the business portfolio calls deauthorize at all.
 3. Until the test answers:
-   - a `user_id` that matches an account's `instagram_user_id`: meepzo-be's flow as today;
+   - a `user_id` that matches an account's `instagram_user_id`: magnozy-be's flow as today;
    - a `user_id` we cannot match: answer 200 with the confirmation code (Meta needs it), log it, and email the team to handle the deletion by hand;
    - the token check and the first 190 still stop sending within 24 hours at most (25.8).
 4. If the test shows we must keep the person's id, a column for it is added to `app.meta_connections` (section 19).
@@ -4752,13 +4752,13 @@ POST /social/instagram/webhook
 
 ### 26.1 Steps, in this exact order
 
-1. **Signature first** (meepzo-be's ingress plugin, kept): `X-Hub-Signature-256` over the raw bytes, timing-safe compare, before anything is parsed. The key is the Meta app secret (env): Meta signs every POST with it. No header: refused before the body is read. Wrong: 400. Body over 5 MB (`WEBHOOK_MAX_BODY_MB`): 413.
-2. **Split** the delivery into single events and give each its kind and key (meepzo-be's classifier, with the new kinds of 26.2). Keys are per account (`read:<mid>` is never `message:<mid>`). One delivery may hold entries of several of our accounts, even of different workspaces: each entry is checked and saved in its own workspace scope. One bad entry never costs the others theirs (meepzo-be's rule). Meta may put up to 1,000 changes in one POST: each change is its own event.
+1. **Signature first** (magnozy-be's ingress plugin, kept): `X-Hub-Signature-256` over the raw bytes, timing-safe compare, before anything is parsed. The key is the Meta app secret (env): Meta signs every POST with it. No header: refused before the body is read. Wrong: 400. Body over 5 MB (`WEBHOOK_MAX_BODY_MB`): 413.
+2. **Split** the delivery into single events and give each its kind and key (magnozy-be's classifier, with the new kinds of 26.2). Keys are per account (`read:<mid>` is never `message:<mid>`). One delivery may hold entries of several of our accounts, even of different workspaces: each entry is checked and saved in its own workspace scope. One bad entry never costs the others theirs (magnozy-be's rule). Meta may put up to 1,000 changes in one POST: each change is its own event.
 3. **Drop without saving:**
    - read receipts;
    - "message was sent" notices of **our own** messages: the Redis note `mid:{account}:{instagram_message_id}` is there (10 minutes, `SENT_NOTE_MINUTES`). This check comes **before** any save.
    - A notice **without** that note is saved. It may be our own message whose note was not written yet, or the owner typing by hand. Intake decides (section 27.13).
-4. **Account check.** The account is found with meepzo-be's resolver (`app.resolve_organization_public_id_for_instagram_user`) by the id in the event. Not found, or `connection_status` = `revoked`: answer 200, save nothing, one log line and a metric. An account with `connection_status` `error` is still saved: its comments wait until the owner reconnects. Paused or stopped accounts are saved too. Accounts of a workspace whose month limit is full or whose plan ended are saved too (section 27.1, rule 6).
+4. **Account check.** The account is found with magnozy-be's resolver (`app.resolve_organization_public_id_for_instagram_user`) by the id in the event. Not found, or `connection_status` = `revoked`: answer 200, save nothing, one log line and a metric. An account with `connection_status` `error` is still saved: its comments wait until the owner reconnects. Paused or stopped accounts are saved too. Accounts of a workspace whose month limit is full or whose plan ended are saved too (section 27.1, rule 6).
 5. **Replay guard.** An event whose Instagram time is older than 8 days (`EVENT_KEY_KEEP_DAYS`) is dropped. Its key may already be deleted, so it would look new.
 6. **Fast repeat check.** The Redis note `seen:{account}:{event_key}` is there: this event was saved before. Skip it.
 7. **Save**, in one short transaction on the webhook's own small pool (`WEBHOOK_DB_POOL_SIZE` 5), at most 3 seconds (`WEBHOOK_SAVE_TIMEOUT_MS`):
@@ -4786,14 +4786,14 @@ POST /social/instagram/webhook
 | `echo` | `messages` | `is_echo` or `is_self`, or sent by the account. Never a start, never her message | `echo:<mid>` | `messages` (only the notice rule, 27.13) |
 | `edit` | `messages` (`message_edit`) | She edited a message | `edit:<mid>:<num_edit>` | saved `skipped` (`edit`): never an answer, never a start |
 | (read receipt) | — | A read receipt | — | dropped, never saved |
-| `unknown` | any | A deleted message, anything else | as meepzo-be | saved `skipped` `unsupported` |
+| `unknown` | any | A deleted message, anything else | as magnozy-be | saved `skipped` `unsupported` |
 
 Rules:
 
 1. A story mention carries a link to her story on Meta's servers. We never copy that media. The event body is cleared when the event is done (section 18).
 2. "Story repost": test needed whether Meta sends anything (section 43). Until then such items stay `unknown`.
 3. A quick reply tap is a `message` with `quick_reply.payload` (section 30.8).
-4. The event key list keeps meepzo-be's rule: a longer key than 512 characters is saved as `<prefix>:sha256:<64 hex>`.
+4. The event key list keeps magnozy-be's rule: a longer key than 512 characters is saved as `<prefix>:sha256:<64 hex>`.
 5. **Comment time:** the comment webhook carries no comment time. `entry.time` is when Meta sent it, and it is our `trigger_occurred_at`. If it is over 1 hour older than our clock when it arrives (a retry, `COMMENT_TIME_CHECK_LATE_MINUTES` 60), intake reads the comment's `timestamp` once (section 27.3). Live comments the same.
 
 ### 26.3 When Postgres is down or slow
@@ -4809,7 +4809,7 @@ Why: Meta's messaging webhook page says failed deliveries are tried again only a
 ### 26.4 Other webhook rules
 
 1. The webhook has its own pool, so busy workers never make Meta wait.
-2. 1,200 requests a minute per IP (meepzo-be's limit), then 429.
+2. 1,200 requests a minute per IP (magnozy-be's limit), then 429.
 3. The GET check (`hub.challenge`) uses the verify token from env, never from the settings file.
 4. Logs carry ids, kinds, keys and counts. Never a message text, email, phone, story link or token.
 5. **Inbound flood:** each saved message event adds 1 to `inbound:{account}:{contact}` (1 minute). The webhook only counts. Intake uses it (section 27.6).
@@ -4823,7 +4823,7 @@ Intake turns one event into rows: contact, run, messages, comment log, counters.
 
 ### 27.1 Rules for every intake event
 
-1. The job runs in the organization's scope (meepzo-be: `app.current_organization_public_id` set inside each transaction).
+1. The job runs in the organization's scope (magnozy-be: `app.current_organization_public_id` set inside each transaction).
 2. **First statement** of the transaction: mark the event `processed` **only if** it is `received` or `queued`. 0 rows changed: it was done already, stop. If the transaction fails later, this mark is rolled back too. (A tag event: the first statement sets `done_at` only if it is empty, 27.9.)
 3. Locks follow the one order (section 35): contact, automation, run, message, then the `automation_counts` slot row last.
 4. Lanes are woken and fast tickets are added **after** the commit, never inside it.
@@ -4865,7 +4865,7 @@ button tap, starter question tap, link opened, ad message
 Rules:
 
 1. Only live automations of this account take part. One automation answers one message. The first step with a match wins.
-2. Inside one step: an automation of one post or one story beats an "any" one; then automations of the event's own kind beat the ones that "also start from" it (`also_start_from`, section 5); then the oldest (meepzo-be's rule: `created_at`, then id).
+2. Inside one step: an automation of one post or one story beats an "any" one; then automations of the event's own kind beat the ones that "also start from" it (`also_start_from`, section 5); then the oldest (magnozy-be's rule: `created_at`, then id).
 3. **A match blocked by its once rule still counts as the answer.** Example: Riya sends "PRICE" twice in one day. The second time, PRICE's once key `dm:<date>` blocks it. Nothing starts, and step 5 does not run either.
 4. Step 1 keeps the rules of 27.5 and 27.6. A run that moved uses up the event.
 5. **Opted out** (`opted_out_at` set, section 14): nothing automatic goes to her on this account. Only her own new action that matches one of these starts her again:
@@ -4910,9 +4910,9 @@ comment "GUIDE" on post P
 ```
 
 1. Mark the event `processed` (only if not done).
-2. Lock the contact. Save her if new (meepzo-be's upsert). Then two checks: a comment by the account itself never starts anything (`own_comment`), so our own public replies never start a run. A reply under another comment (`parent_id`) starts nothing when the account's `trigger_on_comment_replies` is OFF (logged `ignored`, `thread_reply_off`). ON (default): it counts like any comment on that post; its public reply goes under the top-level comment (Meta).
+2. Lock the contact. Save her if new (magnozy-be's upsert). Then two checks: a comment by the account itself never starts anything (`own_comment`), so our own public replies never start a run. A reply under another comment (`parent_id`) starts nothing when the account's `trigger_on_comment_replies` is OFF (logged `ignored`, `thread_reply_off`). ON (default): it counts like any comment on that post; its public reply goes under the top-level comment (Meta).
 3. Excluded by the owner (`automations_off_at`, 27.17): no run, no DM, no public reply, no hide. Done. `opted_out_at` is set: go on to step 4 only to look for a keyword match. A keyword match restarts her: `opted_out_at` is cleared in this commit (27.2, rule 5). No keyword match: no run. Done.
-4. **Find the automation** (meepzo-be's rule): only live comment and ad comment automations of this account whose keywords match (27.8). Post-linked first: "one post", "my next post" (linked to the first post after go-live; Meta sends no new-post webhook, so meepzo-be's 15-minute job reads `/media` with `since` and links it), "posts between" (the post's time is inside the two dates), and an ad comment automation (the comment's `media.ad_id` is its `ad_id`, or the post is its ad's post, read at go-live with `ads_read`). The oldest post-linked match runs. Only if none: the oldest "any post" match. Every other match is logged `ignored` (`comment_already_answered`). Read from the Redis copy `auto:{account}`; no match in the copy: look once in Postgres, so a new automation is never missed.
+4. **Find the automation** (magnozy-be's rule): only live comment and ad comment automations of this account whose keywords match (27.8). Post-linked first: "one post", "my next post" (linked to the first post after go-live; Meta sends no new-post webhook, so magnozy-be's 15-minute job reads `/media` with `since` and links it), "posts between" (the post's time is inside the two dates), and an ad comment automation (the comment's `media.ad_id` is its `ad_id`, or the post is its ad's post, read at go-live with `ads_read`). The oldest post-linked match runs. Only if none: the oldest "any post" match. Every other match is logged `ignored` (`comment_already_answered`). Read from the Redis copy `auto:{account}`; no match in the copy: look once in Postgres, so a new automation is never missed.
 5. Lock the automation (live check again).
 6. **The post key.** Every run has a `post_key` (table 27.7). For a comment it is the media id. With `once_per_person_per_post` OFF it is `<media id>:<comment id>`, so a new comment starts a new run once her earlier run of this automation on this post has ended (27.7, rule 12).
 7. **Once rule** (once per automation per post): a run of this automation for her with the same `post_key` and `dm_sent_at` set: logged `ignored` (`once_per_post`). Done.
@@ -4966,7 +4966,7 @@ The button payload carries the automation, the run and the message: `<aut_…>::
 5. **What kind of answer** (the table in section 14): text or quick reply is an answer. A reaction only refreshes the times. Media, a story mention, a shared post, deleted or unsupported messages are never a wrong answer.
 6. **Email or phone:** take the first email-like or phone-like part of the text. Save it on the contact **only if** one of her runs waits for `email` or `phone` (strict check, section 14).
 7. **Typed text works like a tap:** a run that waits for `opening_message_button` moves on. Her first text while the run waits for the hello is a **typed answer**: `typed_answers` + 1 and `typed_by_version` + 1, in the same commit (27.11). A run that waits for `follow` gets a new follow check (the same row back to `waiting`).
-8. **Move every run** of hers that waits for this answer, or for `any`. One answer can move many runs. When the email comes, meepzo-be's queued automations start, each as its own run.
+8. **Move every run** of hers that waits for this answer, or for `any`. One answer can move many runs. When the email comes, magnozy-be's queued automations start, each as its own run.
 9. **Ask once:** before a question (follow request, email question, phone question) is created, look for a row of that type for her that is `waiting`, `sending`, `unknown`, or `sent` and still waiting for her answer. Found: do not ask again; this run waits for the same answer.
 10. **Nudge:** any message from her cancels her `waiting` nudges (`cancelled`, reason `answered`). A reaction does not (section 14.3).
 11. Her opening DMs that still wait in the slow lane move to the fast lane (section 27.12).
@@ -5008,7 +5008,7 @@ Rules:
 ### 27.8 Keywords and close spellings
 
 1. Her text is cleaned: lower case, spaces trimmed.
-2. **Contains** (meepzo-be): a keyword inside her text is a match.
+2. **Contains** (magnozy-be): a keyword inside her text is a match.
 3. **Close spelling:** each word of the keyword that has 5 or more letters (`KEYWORD_TYPO_MIN_LETTERS`) also matches a word of her text with one letter changed, added or missing, or two letters next to each other swapped (`KEYWORD_TYPO_MAX_EDITS` 1). Words under 5 letters must be exact. A keyword of several words matches only when all its words come together in her text, in the same order.
 
 | Keyword | She writes | Match? |
@@ -5022,7 +5022,7 @@ Rules:
 | `free guide` | "guide free" | No (wrong order) |
 
 4. Same meaning (AI): later (section 49).
-5. No keywords: matches every comment and story reply (meepzo-be), never a DM.
+5. No keywords: matches every comment and story reply (magnozy-be), never a DM.
 6. The same function answers the "try it" route (section 5), so the screen and intake always agree.
 7. Two live automations of one account share a word: a warning at save (section 5). Intake still picks one (27.2, 27.3).
 
@@ -5108,7 +5108,7 @@ Her window opened while her opening DM waits as a private reply.
 |---|---|
 | Postgres connection or timeout error | The try is not used up. The event goes back to `queued`. The job tries again with backoff (5 seconds, growing, with jitter). The helper also re-adds it after 1 minute |
 | Lock timeout or deadlock | The whole transaction once more, up to 3 times (`DB_DEADLOCK_RETRIES`), then as above |
-| A logic error or a payload that cannot be read | The event becomes `failed` with a code. The runs it left `running` fail too (meepzo-be's rule, same transaction) |
+| A logic error or a payload that cannot be read | The event becomes `failed` with a code. The runs it left `running` fail too (magnozy-be's rule, same transaction) |
 | 5 failed tries (`INTAKE_MAX_ATTEMPTS`) | `failed`. The helper tries it again every hour (`FAILED_EVENT_RETRY_MINUTES` 60, saved in `next_attempt_at`) until the comment is 7 days old |
 | A tag event job fails 5 times | Its row stays not done. The helper queues it again every hour (`FAILED_EVENT_RETRY_MINUTES`) while it is under 24 hours old (`MESSAGING_WINDOW_HOURS`: after that her window is closed anyway) |
 
@@ -5350,7 +5350,7 @@ Both reply modes: up to 7 days after the comment, then `expired`. Never on a del
 2. Made by the result save, **after** the DM of that comment went (the opening DM or the first direct message), also when her window was open.
 3. **OFF** (`reply_like_person` false): always one row, `not_before` = now.
 4. **ON** (`reply_like_person` true, and the plan has PRO): a random number decides now. On a plan without PRO (after a move down) the automation's replies go as OFF (rule 3) and only its first line is used (D57). Under 80% (`PUBLIC_REPLY_CHANCE_PERCENT`): the row is made. Else: no row, comment log `public_reply_status` = `skipped`, reason `random`. People do not answer every comment.
-5. One reply per comment (meepzo-be's `duplicate` rule).
+5. One reply per comment (magnozy-be's `duplicate` rule).
 6. **ON: at most 500 waiting per automation** (`PUBLIC_REPLY_MAX_WAITING`): `waiting_count` + 1 in `app.automation_reply_state`. Over 500: the oldest waiting reply of this automation becomes `skipped` (`hour_limit`), `waiting_count` - 1, and its hide row is made (29.4).
 7. **Text:** one of the automation's lines at random: 1 to 20 (`PUBLIC_REPLY_TEXTS_MAX`); ON needs at least 3 (`PUBLIC_REPLY_LINES_MIN_ON`, a go-live check). Never the same as the automation's last one (`last_text_no`) when it has 2 or more. It starts with `@{username}` when the automation's `public_reply_mention` is on (default true, `PUBLIC_REPLY_MENTION_DEFAULT`) and we know her username. Off: the line goes without `@username`. Example: "@riya.k Sent you a DM 💌". Test needed (section 43): the tag must show and not be refused.
 8. Then wake the reply lane (section 28.6).
@@ -5511,7 +5511,7 @@ Test needed on Unified Login (section 43), because Meta documents these only for
 
 ### 30.4 Files: upload once per account
 
-1. Files (pictures, voice notes, PDFs, card pictures) live in meepzo-be's upload domain, which scans every uploaded file. A file that is not scanned clean cannot be used in a message (go-live refuses it, and the upload job skips it).
+1. Files (pictures, voice notes, PDFs, card pictures) live in magnozy-be's upload domain, which scans every uploaded file. A file that is not scanned clean cannot be used in a message (go-live refuses it, and the upload job skips it).
 2. Meta gets each file **once per account**. Its attachment id is saved in `app.meta_attachments` (one row per account and upload) and used again for every person.
 3. **When:** the `attachment-upload` job uploads each file of an automation when it goes live, and again when a file changes (24.3). So a DM rarely waits for an upload.
 4. **No id yet at send time:** the fast worker uploads it after the claim commit and before the send (one call, at most 15 seconds, group `none`, not a DM). The id is saved in its own small commit ("on conflict do nothing").
@@ -6050,7 +6050,7 @@ The helper repairs. It never sends a DM. It runs every 60 seconds (`HELPER_EVERY
 3. A slot has a lease of 45 seconds (`HELPER_SLOT_LEASE_SECONDS`), renewed every 15 seconds (`HELPER_SLOT_RENEW_SECONDS`). On shutdown (SIGTERM) a server frees its slots at once.
 4. A server dies: its slots are free after at most 45 seconds and another server takes them in its next round. Repair stays within about 2 minutes.
 5. Each rule handles at most 500 rows per round (`HELPER_PASS_LIMIT`). The rest waits for the next minute.
-6. The helper reads across organizations with meepzo-be's maintenance role (ids only) and makes each change in that organization's own scope. It never reads a token: the `token-check` job reads it in the organization's scope.
+6. The helper reads across organizations with magnozy-be's maintenance role (ids only) and makes each change in that organization's own scope. It never reads a token: the `token-check` job reads it in the organization's scope.
 7. The helper does not start when the environment check fails (section 39).
 
 ### 34.2 Rules
@@ -6070,7 +6070,7 @@ The helper repairs. It never sends a DM. It runs every 60 seconds (`HELPER_EVERY
 | 11 | 1 min | **Window closed:** waiting answers, list messages and nudges whose window closed become `skipped` (`window_closed`). Answers: the run waits for `any`. List messages: the run ends (section 30.6). Nudges: the run still waits for her tap |
 | 12 | 1 min | **Too many waiting replies:** an ON automation with more than 500 waiting public replies: the oldest become `skipped` (`hour_limit`), `waiting_count` set right, their hides made |
 | 13 | 1 min | **Counts:** compare Redis and minute counts, and each month copy with its 16 slots (section 31.6). Delete minute rows over 2 hours old |
-| 14 | 1 min | **Emails** through meepzo-be's mail outbox (`auth.mail_outbox`). The `dedupe_key` = reason + account + period, so two helpers never send one email twice. Team emails are grouped (one email for one event for all accounts). Owner emails: one email of the same kind per account per `EMAIL_OWNER_GAP_HOURS` (6). The stop ended before the email was due: not sent |
+| 14 | 1 min | **Emails** through magnozy-be's mail outbox (`auth.mail_outbox`). The `dedupe_key` = reason + account + period, so two helpers never send one email twice. Team emails are grouped (one email for one event for all accounts). Owner emails: one email of the same kind per account per `EMAIL_OWNER_GAP_HOURS` (6). The stop ended before the email was due: not sent |
 | 15 | 1 min | **Clock:** compare the server clock with Postgres `now()`. Over 2 seconds apart (`CLOCK_SKEW_MAX_MS`): team alert, and this server takes no tickets until it is right. (BullMQ wakes delayed tickets by the server clock) |
 | 16 | 10 s | **Down check** (section 33.5) and the app limit check |
 | 17 | 10 min | **Will go / may expire** estimate for each account with waiting opening DMs (section 12). Saved in `estimate:{account}` for the banner. One grouped query per account (count by expiry hour) |
@@ -6140,7 +6140,7 @@ Example of the old problem: the "message was sent" notice came before the worker
 
 | Limit | Value | Where it is set |
 |---|---|---|
-| Statement time-out | 5 seconds (`DB_STATEMENT_TIMEOUT_MS`) | `SET LOCAL` at the start of every transaction (meepzo-be already does this; it works with Neon's pooler) |
+| Statement time-out | 5 seconds (`DB_STATEMENT_TIMEOUT_MS`) | `SET LOCAL` at the start of every transaction (magnozy-be already does this; it works with Neon's pooler) |
 | Lock time-out | 1 second (`DB_LOCK_TIMEOUT_MS`) | `SET LOCAL` at the start of every transaction |
 | Idle in a transaction | 20 seconds (`DB_IDLE_IN_TRANSACTION_TIMEOUT_MS`) | On the database role, so a server that dies with an open transaction frees its locks |
 | Waiting for a pool connection | 2 seconds (`DB_POOL_WAIT_TIMEOUT_MS`) | Pool setting. Over: the ticket goes back |
@@ -6190,7 +6190,7 @@ The month check reads 16 small rows inside the claim (one more statement, no ext
 
 ### 36.1 The rules
 
-1. **Every** number of sending and automations is in **one settings file** in meepzo-be: counts, limits, delays, ages, keep days, sizes, error codes, stop words. Path: `src/shared/config/instagram-sending.config.ts` (or meepzo-be's constants style, which `pnpm validate:constants` checks).
+1. **Every** number of sending and automations is in **one settings file** in magnozy-be: counts, limits, delays, ages, keep days, sizes, error codes, stop words. Path: `src/shared/config/instagram-sending.config.ts` (or magnozy-be's constants style, which `pnpm validate:constants` checks).
 2. The code logic never holds a number. Only 0, 1 and the fixed facts in 36.22.
 3. **Owner values** live in two places. An empty value means "use the settings file". So when you change a default in the file, every account or automation that has no own value follows it.
    - Per account: `app.instagram_account_settings` (limits, stop words, the "automatic" line, and the switches of 36.27).
@@ -6203,7 +6203,7 @@ The month check reads 16 small rows inside the claim (one more statement, no ext
 9. At server start every setting is checked (36.24). One check fails: the server does not start and says which setting is wrong.
 10. The owner screen shows only the values marked "Yes" in the "Owner" column. The owner can only pick values between the minimum and the maximum (or from the list).
 11. A developer who meets a number in this plan uses its setting name, never the number. A number that is not here is added here first.
-12. The product numbers (sign-in, team, billing, notices, refer: sections 44 to 48) are in the product group (36.20). meepzo-be names that already exist and change, or are used as they are, are in 36.25.
+12. The product numbers (sign-in, team, billing, notices, refer: sections 44 to 48) are in the product group (36.20). magnozy-be names that already exist and change, or are used as they are, are in 36.25.
 
 ```text
   Plan value? (DMs a month, accounts, PRO) -- yes --> billing plan row (36.21)
@@ -6303,10 +6303,10 @@ The worker checks the bounds again when it reads the row. A bad value in the dat
 | `PUBLIC_REPLY_MAX_WAITING` | 500 | No | ON: at most this many replies wait per automation. Older ones: `skipped` `hour_limit`. |
 | `PUBLIC_REPLY_MAX_AGE_HOURS` | 168 | No | ON and OFF: up to 7 days after the comment, then `expired`. |
 | `PUBLIC_REPLY_MENTION_DEFAULT` | true | Yes, per automation (column `app.automations.public_reply_mention`) | Default of a new automation: the reply starts with `@username`. Off: the reply text without `@username` (test needed, section 43). |
-| `PUBLIC_REPLY_TEXTS_MIN` | 1 | No | Fewest lines (meepzo check). |
+| `PUBLIC_REPLY_TEXTS_MIN` | 1 | No | Fewest lines (magnozy check). |
 | `PUBLIC_REPLY_LINES_MIN_ON` | 3 | No | ON needs at least this many lines (a go-live check). OFF: 1 line is enough. |
-| `PUBLIC_REPLY_TEXTS_MAX` | 20 | No | Most lines (meepzo check). Free: 1 line, because several lines are PRO (36.21). |
-| `AUTOMATION_PUBLIC_REPLY_TEXT_MAX_LENGTH` | 300 | No | Characters in one line (meepzo-be check today). |
+| `PUBLIC_REPLY_TEXTS_MAX` | 20 | No | Most lines (magnozy check). Free: 1 line, because several lines are PRO (36.21). |
+| `AUTOMATION_PUBLIC_REPLY_TEXT_MAX_LENGTH` | 300 | No | Characters in one line (magnozy-be check today). |
 | `USAGE_SLOW_PERCENT` | 80 | No | Meta's usage header over this: ON reply box x `REPLY_USAGE_FACTOR`, and the missed-comment round is skipped. |
 | `USAGE_STOP_PERCENT` | 95 | No | Over this: all replies and hides wait (Meta's time, else `USAGE_WAIT_DEFAULT_MINUTES`). |
 | `USAGE_WAIT_DEFAULT_MINUTES` | 15 | No | Replies wait this long when usage is very high and Meta gives no time. |
@@ -6326,7 +6326,7 @@ Hides (`hide_comment`) have no number of their own. They go in the reply lane ri
 | `MESSAGE_WAIT_MAX_HOURS` | 23 | No | Longest wait before a message. Under the 24-hour window. |
 | `NUDGE_AFTER_MINUTES` | 60 | No | No tap after the hello for this long: the hello goes once more (only when she messaged first). |
 | `OWNER_CHAT_QUIET_HOURS` | 6 | No | The owner typed to her by hand: no automatic "ask again" and no "no other automation answered" to her for this long. Per contact: other people are not affected. |
-| `RUN_WAIT_MAX_DAYS` | 7 | No | A run that waits longer is cancelled `wait_expired` by meepzo-be's hourly worker. |
+| `RUN_WAIT_MAX_DAYS` | 7 | No | A run that waits longer is cancelled `wait_expired` by magnozy-be's hourly worker. |
 | `ASK_AGAIN_MAX` | 3 | No | Email or phone: the first question plus at most 3 asks again. |
 | `PENDING_ESTIMATE_EVERY_MINUTES` | 10 | No | How often "will go / may expire" is made again. |
 
@@ -6371,8 +6371,8 @@ Month count rows are kept `DM_MONTH_KEEP_MONTHS` (36.18).
 | `DB_IDLE_IN_TRANSACTION_TIMEOUT_MS` | 20000 | No | Postgres ends a transaction that does nothing for this long (set on the role). |
 | `DB_DEADLOCK_RETRIES` | 3 | No | A transaction that hit a deadlock or a lock timeout runs again up to this many times. |
 | `WEBHOOK_SAVE_TIMEOUT_MS` | 3000 | No | The webhook save takes longer: save to the Redis buffer and answer 200; both down: answer 500. |
-| `WEBHOOK_MAX_BODY_MB` | 5 | No | Largest webhook body (meepzo-be today). |
-| `DB_POOL_WAIT_TIMEOUT_MS` | 2000 | No | Longest wait for a pool connection in sending work (meepzo-be's HTTP default is 10,000). |
+| `WEBHOOK_MAX_BODY_MB` | 5 | No | Largest webhook body (magnozy-be today). |
+| `DB_POOL_WAIT_TIMEOUT_MS` | 2000 | No | Longest wait for a pool connection in sending work (magnozy-be's HTTP default is 10,000). |
 | `DB_ERROR_RETRY_SECONDS` | 1, 2, 4, 8 | No | A Postgres error before `sending`: the ticket comes back after these times. |
 | `PROFILE_READ_TIMEOUT_MS` | 3000 | No | Profile read of a new contact in intake. Too slow: go on without it. |
 | `WEBHOOK_ANSWER_MAX_SECONDS` | 5 | No (fixed, Meta) | Meta wants an answer within this time. |
@@ -6387,7 +6387,7 @@ Month count rows are kept `DM_MONTH_KEEP_MONTHS` (36.18).
 | `INTAKE_PLACES` | 20 (start 5) | No | Intake jobs at once on one server. |
 | `FAST_PLACES` | 100 (start 40) | No | Fast tickets at once on one server. |
 | `SLOW_PLACES` | 50 (start 40) | No | Slow, reply and broadcast lane tickets at once on one server. |
-| `DB_POOL_SIZE_PER_SERVER` | 20 | No | Postgres connections the sending work needs on one server (estimate), inside meepzo-be's `DATABASE_POOL_MAX`. |
+| `DB_POOL_SIZE_PER_SERVER` | 20 | No | Postgres connections the sending work needs on one server (estimate), inside magnozy-be's `DATABASE_POOL_MAX`. |
 | `WEBHOOK_DB_POOL_SIZE` | 5 | No | Own small pool for the webhook, so sending never blocks it. |
 | `TASK_PLACES` | 5 (start 2) | No | Task jobs (`instagram-tasks`: account setup, starter questions, file uploads, token check, bulk tags, month wake, plan change, `segment-count`, `broadcast-audience`, `past-comments`, `retry-failed`) at once on one server. |
 | `BULLMQ_EVENTS_MAXLEN` | 1000 | No | Length of BullMQ's event stream. |
@@ -6420,7 +6420,7 @@ Month count rows are kept `DM_MONTH_KEEP_MONTHS` (36.18).
 | `WRONG_PERMISSION_IN_A_ROW` | 3 | No | `CODES_WRONG_PERMISSION` for this many different people in a row: stop all lanes, ask to reconnect. Follow checks never count. |
 | `NEVER_CONNECTED_SECONDS` | 5, 15, 60 | No | Waits after "never connected" (DNS, refused). |
 | `TRY_LATER_MINUTES` | 1, 5, 15 | No | Opening DM "try later" waits. |
-| `INTAKE_MAX_ATTEMPTS` | 5 | No | Intake tries before an event is `failed` (meepzo-be today), backoff from 5 seconds. A connection error does not use a try. |
+| `INTAKE_MAX_ATTEMPTS` | 5 | No | Intake tries before an event is `failed` (magnozy-be today), backoff from 5 seconds. A connection error does not use a try. |
 
 ### 36.11 Error code lists
 
@@ -6488,8 +6488,8 @@ Each code is in **one** group only (start check 36.24). The subcode is read firs
 | `INTAKE_MESSAGES_PRIORITY` | 1 | No | Priority of an account's `messages` intake job (taps, answers, DMs, story replies and the other message starts) and of its `live` job (Live comments). Lower = first. |
 | `INTAKE_COMMENTS_PRIORITY` | 5 | No | Priority of an account's `comments` intake job (comments and ad comments), and of one tag event job (section 24.2). |
 | `COMMENT_TIME_CHECK_LATE_MINUTES` | 60 | No | A comment event that arrives more than this after `entry.time` (Meta's send time; for example a retry): intake reads the comment's `timestamp` once. Else `entry.time` is the comment time. |
-| `INTAKE_EVENT_LEASE_MINUTES` | 5 | No | Lease of an event an intake job is handling (meepzo-be today). |
-| `INTAKE_EVENTS_PER_JOB` | 25 | No | Events per intake job before it adds a follow-up job and yields (meepzo-be today). |
+| `INTAKE_EVENT_LEASE_MINUTES` | 5 | No | Lease of an event an intake job is handling (magnozy-be today). |
+| `INTAKE_EVENTS_PER_JOB` | 25 | No | Events per intake job before it adds a follow-up job and yields (magnozy-be today). |
 | `EVENT_LATE_SECONDS` | 60 | No | An event not handled after this gets help. |
 | `REDIS_DOWN_EMAIL_MINUTES` | 1 | No | Redis down longer: team email. |
 | `REDIS_MEMORY_ALARM_PERCENT` | 75 | No | Ticket Redis memory over this: alarm. |
@@ -6501,8 +6501,8 @@ Each code is in **one** group only (start check 36.24). The subcode is read firs
 | `EMAIL_MAX_LENGTH` | 254 | No | Longest email. |
 | `EMAIL_ALLOWED_LOCAL` | letters, digits, `._%+-` | No | Allowed before the @. |
 | `EMAIL_ALLOWED_DOMAIN` | letters, digits, `.-` | No | Allowed after the @. |
-| `PHONE_DIGITS_MIN` | 10 | No | Fewest digits (meepzo check). |
-| `PHONE_DIGITS_MAX` | 15 | No | Most digits (meepzo check). |
+| `PHONE_DIGITS_MIN` | 10 | No | Fewest digits (magnozy check). |
+| `PHONE_DIGITS_MAX` | 15 | No | Most digits (magnozy check). |
 | `STOP_WORDS` | stop, unsubscribe | Yes, owner can add words | The whole message, after trim, lower case and no punctuation, must be one of them. She starts again only by her own new keyword comment, keyword DM, starter question tap or link (section 14). |
 | `UNKNOWN_RATE_GOOD_PERCENT` | 1 | No | `unknown` under this share is good. |
 | `UNKNOWN_RATE_ALERT_PERCENT` | 3 | No | Over this: team alert. |
@@ -6545,8 +6545,8 @@ Words: **Unified Login** = Meta's login where the person signs in with Instagram
 | `BUTTON_TEXT_MAX_CHARS` | 640 | No (Meta) | Text of a message with buttons (the hello, the follow ask), in characters. |
 | `HELLO_BUTTONS_MAX` | 3 | No (Meta max 3) | Buttons on the hello. Each opens a link or sends the next step. |
 | `LINK_BUTTONS_MAX` | 3 | No (Meta max 3) | Link buttons on a text message. |
-| `BUTTON_TITLE_MAX_CHARS` | 20 | No | Text on one button (meepzo-be check today). |
-| `AUTOMATION_LINK_URL_MAX_LENGTH` | 2048 | No | Longest link, `https` only (meepzo-be check today). |
+| `BUTTON_TITLE_MAX_CHARS` | 20 | No | Text on one button (magnozy-be check today). |
+| `AUTOMATION_LINK_URL_MAX_LENGTH` | 2048 | No | Longest link, `https` only (magnozy-be check today). |
 | `CARDS_MAX` | 10 | No (Meta max 10) | Product cards in one message. |
 | `CARD_TITLE_MAX_CHARS` | 80 | No (Meta max 80) | Card title. |
 | `CARD_SUBTITLE_MAX_CHARS` | 80 | No (Meta max 80) | Card line under the title. |
@@ -6558,8 +6558,8 @@ Words: **Unified Login** = Meta's login where the person signs in with Instagram
 | `STARTER_QUESTION_MAX_CHARS` | 80 | No | Longest starter question (test needed, section 43). |
 | `REF_CODE_MAX_CHARS` | 64 | No | Longest `ref_code` of a link or QR automation: letters, digits, `-`, `_`, `=`. Our own limit (Meta allows 2,083). |
 | `AUTOMATION_STEPS_MAX_BYTES` | 65536 | No | Largest `steps` JSON of one automation. |
-| `AUTOMATION_KEYWORDS_MAX_COUNT` | 50 | No | Keywords in one automation (meepzo-be today). |
-| `AUTOMATION_KEYWORD_MAX_LENGTH` | 100 | No | Characters in one keyword (meepzo-be today). |
+| `AUTOMATION_KEYWORDS_MAX_COUNT` | 50 | No | Keywords in one automation (magnozy-be today). |
+| `AUTOMATION_KEYWORD_MAX_LENGTH` | 100 | No | Characters in one keyword (magnozy-be today). |
 | `KEYWORD_TYPO_MIN_LETTERS` | 5 | No | Close spellings, word by word, also inside keywords of several words: a word of at least this many letters may have `KEYWORD_TYPO_MAX_EDITS` wrong letters; shorter words must be exact; the words come together, in the same order. |
 | `KEYWORD_TYPO_MAX_EDITS` | 1 | No | At most this many wrong letters ("guied" matches "guide"). |
 | `MESSAGE_IMAGE_MAX_MB` | 8 | No (Meta max 8) | Largest image (png or jpeg). |
@@ -6587,10 +6587,10 @@ Words: **Unified Login** = Meta's login where the person signs in with Instagram
 |---|---|---|---|
 | `TAG_BULK_PIECE` | 500 | No | Owner bulk add or remove: contacts per piece (one short transaction each). |
 | `TAG_LIST_CACHE_SECONDS` | 60 | No | The tag list with counts lives this long in Redis (`tags:{account}`). |
-| `AUTOMATION_TAGS_MAX_COUNT` | 20 | No | Tags one automation adds (meepzo-be today). |
-| `AUTOMATION_TAG_MAX_LENGTH` | 50 | No | Characters in one tag (meepzo-be today). |
-| `CONTACT_TAGS_MAX_COUNT` | 50 | No | Tags on one contact (meepzo-be today). |
-| `CONTACT_LIST_TAGS_FILTER_MAX_COUNT` | 10 | No | Tags in one contact list filter (meepzo-be today). |
+| `AUTOMATION_TAGS_MAX_COUNT` | 20 | No | Tags one automation adds (magnozy-be today). |
+| `AUTOMATION_TAG_MAX_LENGTH` | 50 | No | Characters in one tag (magnozy-be today). |
+| `CONTACT_TAGS_MAX_COUNT` | 50 | No | Tags on one contact (magnozy-be today). |
+| `CONTACT_LIST_TAGS_FILTER_MAX_COUNT` | 10 | No | Tags in one contact list filter (magnozy-be today). |
 | `CONTACT_NOTE_MAX_CHARS` | 2000 | No | The owner's private note on a contact (section 41). |
 | `TAG_CHAIN_MAX` | 3 | No | Tag starts stop at this `chain_no` of `app.contact_tag_events`: a run started by a tag that adds a tag makes `chain_no` + 1 (loop guard). |
 
@@ -6606,7 +6606,7 @@ Words: **Unified Login** = Meta's login where the person signs in with Instagram
 | `OAUTH_FORM_CALLBACK_BODY_LIMIT_BYTES` | 16384 | No | Largest body of Apple's form POST return. |
 | `TENANCY_CUSTOM_ROLES_ENABLED` | false | No | Switch: custom roles are off (section 45). |
 | `INVITATION_PREVIEW_PER_MINUTE` | 30 | No | Invitation preview calls per IP per minute. |
-| `INVITATION_EXPIRES_DAYS` | 7 | No | Life of an invitation (meepzo-be's `expires_in_days` default, now named). |
+| `INVITATION_EXPIRES_DAYS` | 7 | No | Life of an invitation (magnozy-be's `expires_in_days` default, now named). |
 | `INVITE_EMAILS_MAX` | 20 | No | Emails in one invite request. |
 | `BILLING_SEAT_SYNC_ENABLED` | false | No | Switch: the member count is not sent to Stripe as seats (flat prices, section 46). |
 | `PLAN_STATE_CHECK_MINUTES` | 15 | No | How often the billing worker looks for graces that ended. |
@@ -6624,7 +6624,7 @@ Words: **Unified Login** = Meta's login where the person signs in with Instagram
 | `TRIAL_NOTICE_DAYS` | 3, 1 | No | Notice and email this many days before the trial ends. |
 | `AUTOMATION_SWITCH_LOCK_SECONDS` | 10 | No | After a change, the automation's Live switch waits this long. The answer says how many seconds are left. |
 
-"App number" = a number the app (meepzo-fe) uses; it is listed here so both sides use the same value.
+"App number" = a number the app (magnozy-fe) uses; it is listed here so both sides use the same value.
 
 ### 36.21 Per-plan values (billing plan rows, not this file)
 
@@ -6640,7 +6640,7 @@ These live in `billing.plans.features` (typed, section 46). A plan change is a r
 
 PRO features: email and phone steps, "Reply like a person", several public reply lines, versions, broadcasts, run on past comments, "Delay before each message". Without PRO: a draft with a PRO step cannot go live (it can still be saved), and a save cannot turn a PRO step on. After a move down, PRO steps that were already on stay saved and are ignored by the engine (D57). All 4 roles (Owner, Admin, Editor, Viewer) on every plan.
 
-Plan states (section 46): Free never ends, only its limits. Payment failed: sending goes on until the grace date (`BILLING_DUNNING_GRACE_DAYS` 14). A cancelled paid plan ends at the period end (no grace). Plan ended: stop `plan_ended` on all lanes, no go-live. Moving down a plan: at the period end, accounts the owner did not keep get lane stop `plan_downgrade` on all their lanes ("choose active accounts" swaps them at any time). Automations are never stopped: the PRO parts the new plan lacks are off by the plan and the engine ignores them. Scheduled and "when her chat opens" broadcasts end `cancelled` (`plan_feature_off`); drafts and saved audiences stay. An unfinished past-comments run ends `failed` (`plan_feature_off`); DMs it already queued still go. Nothing is deleted (D57). Trial (`PAID_TRIAL_DAYS` 7): the plan's full features and limits; at the end with no payment, the same moving-down rule to Free. meepzo-be's `NEW_ORGANIZATION_TRIAL_DAYS` is not used. Workspace `SUSPENDED`: sending stops, like the team suspend (section 15).
+Plan states (section 46): Free never ends, only its limits. Payment failed: sending goes on until the grace date (`BILLING_DUNNING_GRACE_DAYS` 14). A cancelled paid plan ends at the period end (no grace). Plan ended: stop `plan_ended` on all lanes, no go-live. Moving down a plan: at the period end, accounts the owner did not keep get lane stop `plan_downgrade` on all their lanes ("choose active accounts" swaps them at any time). Automations are never stopped: the PRO parts the new plan lacks are off by the plan and the engine ignores them. Scheduled and "when her chat opens" broadcasts end `cancelled` (`plan_feature_off`); drafts and saved audiences stay. An unfinished past-comments run ends `failed` (`plan_feature_off`); DMs it already queued still go. Nothing is deleted (D57). Trial (`PAID_TRIAL_DAYS` 7): the plan's full features and limits; at the end with no payment, the same moving-down rule to Free. magnozy-be's `NEW_ORGANIZATION_TRIAL_DAYS` is not used. Workspace `SUSPENDED`: sending stops, like the team suspend (section 15).
 
 ### 36.22 Fixed facts (not settings)
 
@@ -6670,7 +6670,7 @@ These are maths or rules of Meta and Postgres. They never change behaviour, so t
 | Meta: calls that are not messages, per account per 24 hours | 4,800 x the account's impressions |
 | Meta: webhook answer | within 5 seconds |
 | Meta: Graph host | `graph.facebook.com` |
-| HTTP answers the webhook gives | 200; 400 (wrong signature, as meepzo-be today); 413 (body over `WEBHOOK_MAX_BODY_MB`); 429 (over 1,200 requests a minute per IP, meepzo-be's limit); 500 |
+| HTTP answers the webhook gives | 200; 400 (wrong signature, as magnozy-be today); 413 (body over `WEBHOOK_MAX_BODY_MB`); 429 (over 1,200 requests a minute per IP, magnozy-be's limit); 500 |
 | HTTP answers from Instagram | 429 is in `CODES_TOO_FAST`; 413 (text too large) is in `CODES_BAD_TEXT`; 5xx is in `CODES_TRY_LATER` |
 | The day starts | 00:00 in the organization's time zone (`tenancy.organizations`) |
 | The month starts | 00:00 on the 1st in the organization's time zone |
@@ -6718,7 +6718,7 @@ These are worked out from other settings. The code never stores them on their ow
 11. `CODES_ALREADY_SENT` is not empty in production.
 12. Every owner default sits inside its owner bounds. `REPLY_LIKE_PERSON_LIMIT_DEFAULT` is one of `REPLY_LIKE_PERSON_LIMITS`. `PUBLIC_REPLY_LINES_MIN_ON` is between `PUBLIC_REPLY_TEXTS_MIN` and `PUBLIC_REPLY_TEXTS_MAX`.
 13. `FAST_MAX_PARALLEL_PER_ACCOUNT` x 3600 >= `FAST_HOUR_LIMIT_MAX` (the parallel cap can reach the limit, about 1 second per call).
-14. `DB_POOL_SIZE_PER_SERVER` + `WEBHOOK_DB_POOL_SIZE` <= meepzo-be's `DATABASE_POOL_MAX`.
+14. `DB_POOL_SIZE_PER_SERVER` + `WEBHOOK_DB_POOL_SIZE` <= magnozy-be's `DATABASE_POOL_MAX`.
 15. `SETTINGS_VERSION` is not lower than `app.sending_state.settings_version` (section 38).
 16. `app.sending_state.environment_id` = env `SENDING_ENVIRONMENT_ID` (section 39).
 17. Meta caps (36.22): `MESSAGE_TEXT_MAX_BYTES` <= 1000, `HELLO_BUTTONS_MAX` and `LINK_BUTTONS_MAX` <= 3, `BUTTON_TEXT_MAX_CHARS` <= 640, `CARDS_MAX` <= 10, `CARD_TITLE_MAX_CHARS` and `CARD_SUBTITLE_MAX_CHARS` <= 80, `QUICK_REPLIES_MAX` <= 13, `QUICK_REPLY_MAX_CHARS` <= 20, `STARTER_QUESTIONS_MAX` <= 4, `MESSAGE_IMAGE_MAX_MB` <= 8, `MESSAGE_AUDIO_MAX_MB`, `MESSAGE_VIDEO_MAX_MB` and `MESSAGE_FILE_MAX_MB` <= 25, `REF_CODE_MAX_CHARS` <= 2083.
@@ -6735,11 +6735,11 @@ These are worked out from other settings. The code never stores them on their ow
 28. `PAST_COMMENTS_MAX_DAYS` x 24 <= `PRIVATE_REPLY_MAX_AGE_HOURS`.
 29. Each of `TRIAL_NOTICE_DAYS` is under `PAID_TRIAL_DAYS`. `RETRY_FAILED_MAX` is at least 1.
 
-### 36.25 meepzo-be names that change or are used
+### 36.25 magnozy-be names that change or are used
 
-meepzo-be already has some of these numbers. They move into the one settings file, with the new values.
+magnozy-be already has some of these numbers. They move into the one settings file, with the new values.
 
-| meepzo-be today | Value today | Becomes | New value |
+| magnozy-be today | Value today | Becomes | New value |
 |---|---|---|---|
 | `AUTOMATION_RUN_RETENTION_DAYS` | 180 | `RUN_KEEP_DAYS` | 90 |
 | `AUTOMATION_COMMENT_LOG_RETENTION_DAYS` | 180 | `COMMENT_LOG_KEEP_DAYS` | 90 |
@@ -6768,9 +6768,9 @@ meepzo-be already has some of these numbers. They move into the one settings fil
 | env `DATABASE_IDLE_IN_TRANSACTION_TIMEOUT_MS` | 30 seconds | also set on the app role: `DB_IDLE_IN_TRANSACTION_TIMEOUT_MS` | 20 seconds |
 | columns `public_reply_hour_limit`, `public_reply_chance_percent`, `public_reply_gap_min_seconds`, `public_reply_gap_max_seconds`, `is_public_reply_safety_enabled` on `app.instagram_account_settings` | 60, 80, 20, 60, true | removed (the reply style is per automation) | — |
 
-Existing meepzo-be names the product changes or uses as they are (they stay in meepzo-be's own constants and env):
+Existing magnozy-be names the product changes or uses as they are (they stay in magnozy-be's own constants and env):
 
-| meepzo-be name | Value today | Value in this plan | Used for |
+| magnozy-be name | Value today | Value in this plan | Used for |
 |---|---|---|---|
 | `VERIFICATION_CODE_CHARSET` | letters and digits (Crockford set) | digits `0` to `9` | Email code (section 44) |
 | `VERIFICATION_CODE_LENGTH` | 6 | 6 | Email code |
@@ -6801,7 +6801,7 @@ These are not numbers of behaviour. They are links, ids and secrets, so they are
 |---|---|
 | `SENDING_ENABLED` | Global switch (true or false). False: nothing sends (section 39). |
 | `SENDING_ENVIRONMENT_ID` | Must equal `app.sending_state.environment_id` (section 39). |
-| `SECRETS_ENCRYPTION_KEYS` | meepzo-be's key list with versions. Encrypts the Meta tokens (section 41). |
+| `SECRETS_ENCRYPTION_KEYS` | magnozy-be's key list with versions. Encrypts the Meta tokens (section 41). |
 | `DATABASE_URL` | Neon pooler link (section 37). |
 | `DATABASE_MIGRATION_URL` | Neon direct link (section 37). |
 | ticket Redis link, copy Redis link | With password and TLS (section 41). |
@@ -6840,7 +6840,7 @@ These are owner columns on `app.instagram_account_settings`, not values of the s
 | `SEGMENT_GROUP_LEVELS_MAX` | 2 | No | Levels of AND / OR groups in one audience. |
 
 1. A broadcast message is a DM: it counts in the month count, the person limit and gate 2 (group `broadcast`, Redis `cnt:broadcast:{account}`).
-2. Conditions about automations read the runs of the last `RUN_KEEP_DAYS` (90) days. "Got message N of X" reads the run's `last_message_no`, not the message rows (kept 30 days). Follow conditions read meepzo-be's `is_following_account` and `follow_checked_at`.
+2. Conditions about automations read the runs of the last `RUN_KEEP_DAYS` (90) days. "Got message N of X" reads the run's `last_message_no`, not the message rows (kept 30 days). Follow conditions read magnozy-be's `is_following_account` and `follow_checked_at`.
 3. "When her chat opens" waits `OWNER_CHAT_QUIET_HOURS` after the owner typed to her by hand.
 4. Recipient rows are kept `BROADCAST_RECIPIENT_KEEP_DAYS` (36.7). A cancelled broadcast: its waiting recipients and their waiting messages end with reason `broadcast_cancelled`.
 5. Broadcasts and past comments use the automation permission codes (`automation:create`, `automation:update`, `automation:read`). No new codes.
@@ -6875,7 +6875,7 @@ The `past-comments` job tries again after `META_TASK_RETRY_MINUTES`. Its reads c
 | Link | Used by | Why |
 |---|---|---|
 | Pooler link (host ends with `-pooler`, transaction mode) | the app: API, webhook, workers, helper | Many servers share few real connections. Neon's pooler takes up to 10,000 client connections. |
-| Direct link (no `-pooler`) | migrations (`DATABASE_MIGRATION_URL`), the partition worker, long maintenance | Table changes need one fixed session and a lock time. meepzo-be's migration runner already refuses a pooler link. |
+| Direct link (no `-pooler`) | migrations (`DATABASE_MIGRATION_URL`), the partition worker, long maintenance | Table changes need one fixed session and a lock time. magnozy-be's migration runner already refuses a pooler link. |
 
 We run **no connection pooler of our own**. Neon's pooler is the pooler.
 
@@ -6889,9 +6889,9 @@ In transaction mode, each transaction may land on a different real connection. S
 4. Temporary tables that live longer than one transaction.
 5. Named prepared statements (SQL `PREPARE`).
 
-### 37.3 What meepzo-be already does right
+### 37.3 What magnozy-be already does right
 
-| Item | Where in meepzo-be |
+| Item | Where in magnozy-be |
 |---|---|
 | Every statement is unnamed (Drizzle), so nothing stays prepared | `src/infrastructure/database/database.overview.md` |
 | Organization context with `set_config(key, value, true)` inside the transaction | `contexts/database-context-runtime.ts` |
@@ -6907,7 +6907,7 @@ In transaction mode, each transaction may land on a different real connection. S
 
 1. **Sending transactions set their own short limits** at the start, with `SET LOCAL`: `lock_timeout` = `DB_LOCK_TIMEOUT_MS` (1000), `statement_timeout` = `DB_STATEMENT_TIMEOUT_MS` (5000).
 2. **On the app database role:** `idle_in_transaction_session_timeout` = `DB_IDLE_IN_TRANSACTION_TIMEOUT_MS` (20 seconds). A frozen server can then hold a lane row for at most 20 seconds.
-3. **Test needed (section 43.6):** do meepzo-be's connection-level timeouts really reach Postgres through Neon's pooler? If not, the role setting (point 2) and `SET LOCAL` (point 1) are what protect us.
+3. **Test needed (section 43.6):** do magnozy-be's connection-level timeouts really reach Postgres through Neon's pooler? If not, the role setting (point 2) and `SET LOCAL` (point 1) are what protect us.
 4. **Own small pool for the webhook:** `WEBHOOK_DB_POOL_SIZE` (5). Its save has `WEBHOOK_SAVE_TIMEOUT_MS` (3000). Sending can never fill the webhook's pool.
 5. **Pool for sending:** about `DB_POOL_SIZE_PER_SERVER` (20) connections per server (estimate). No connection is held during an Instagram call or a file upload to Meta (section 35).
 6. **Scale to zero: OFF** for production. A cold start would make the webhook miss Meta's 5 seconds.
@@ -6924,7 +6924,7 @@ In transaction mode, each transaction may land on a different real connection. S
 4. **No new link and no new pool.** The task jobs (`instagram-tasks`: token check, starter questions, file uploads) use the normal sending pool, and never hold a connection during the Meta call.
 5. **History cost:** each +1 writes a little history in Neon. It is small next to the message rows (estimate). Check it in the first month.
 6. **Contact columns for audiences** (`last_comment_at`, `comment_count`, `last_story_activity_at`, `last_broadcast_at`, follow result, how she came in) change in the same commits as their events. No new round trip (estimate).
-7. **Audience counts** use indexes for the common conditions. A complex audience is counted by the `segment-count` job with meepzo-be's normal statement timeout, never inside a sending transaction.
+7. **Audience counts** use indexes for the common conditions. A complex audience is counted by the `segment-count` job with magnozy-be's normal statement timeout, never inside a sending transaction.
 8. **`app.broadcast_recipients`** is split by month (section 21) and dropped whole after `BROADCAST_RECIPIENT_KEEP_DAYS`.
 
 ### 37.6 When Neon has a problem
@@ -7002,7 +7002,7 @@ A database change never breaks the code that still runs.
 2. **Use:** new code writes and reads it. Old code still works.
 3. **Remove:** only when no running code uses the old thing.
 
-A new column carries its data: add it empty, fill old rows, then make it required (meepzo-be rule, `docs/reference/data/migrations.md`).
+A new column carries its data: add it empty, fill old rows, then make it required (magnozy-be rule, `docs/reference/data/migrations.md`).
 
 The `app` migrations are changed in place until they reach `main`. The merged domains (auth, tenancy, billing, user, notify, upload, audit) get **new** migrations only (section 50).
 
@@ -7118,7 +7118,7 @@ Before going live: restore a test project once with these steps. Write down how 
 
 ### 40.1 /health on each server
 
-meepzo-be already has readiness checks. We add these:
+magnozy-be already has readiness checks. We add these:
 
 | Check | Bad when |
 |---|---|
@@ -7136,7 +7136,7 @@ meepzo-be already has readiness checks. We add these:
 
 1. A service **outside** our servers and outside Neon calls `/health` of each server every `HEALTH_CHECK_EVERY_SECONDS` (60).
 2. It alerts by a **second channel** (SMS or chat), not only by email. Email needs our own system, which may be the broken part.
-3. Our own emails go through meepzo-be's mail outbox `auth.mail_outbox`.
+3. Our own emails go through magnozy-be's mail outbox `auth.mail_outbox`.
 
 ### 40.3 Watch numbers
 
@@ -7184,7 +7184,7 @@ A small daily count per account:
 
 Words: a **system user token** is the key Meta gives us with Unified Login. It belongs to the customer's business portfolio, not to a person, covers all the Instagram accounts the customer shared, and does not end by default.
 
-1. meepzo-be keeps the token in its own table `app.meta_connection_tokens`, **only as ciphertext**. No retention sweep and no maintenance role can read it.
+1. magnozy-be keeps the token in its own table `app.meta_connection_tokens`, **only as ciphertext**. No retention sweep and no maintenance role can read it.
 2. The key: only in the secret store (`SECRETS_ENCRYPTION_KEYS`, with versions for rotation). Never in the settings file, never in Postgres, never in Redis.
 3. The token is decrypted only in the worker, just before the call.
 4. The token goes only in the `Authorization` header. **Never in a URL.** (Today's old tool puts it in the URL; see the review, item C1.)
@@ -7252,11 +7252,11 @@ Words: `appsecret_proof` = a short code made from the token and our Meta app sec
 1. Logs and team emails hold **ids and types only**. Never the message text, an email, a phone, a note, a token or a login `code`.
 2. An intake job holds only ids (organization, account, kind), never the event body.
 3. The event body is cleared when the event is done (kept only while `received`, `queued` or `failed`). Our own "message was sent" notices and read receipts are not saved at all.
-4. meepzo-be's comment log keeps Instagram's error class, codes and trace id, never Instagram's error text (it can name the person). Keep this rule.
+4. magnozy-be's comment log keeps Instagram's error class, codes and trace id, never Instagram's error text (it can name the person). Keep this rule.
 
 ### 41.6 Emails and phones she gives
 
-1. **Strict email check** (`EMAIL_ALLOWED_LOCAL`, `EMAIL_ALLOWED_DOMAIN`, `EMAIL_MAX_LENGTH`). meepzo-be's check today also accepts characters like `<`, `>` and `=`, so make it strict.
+1. **Strict email check** (`EMAIL_ALLOWED_LOCAL`, `EMAIL_ALLOWED_DOMAIN`, `EMAIL_MAX_LENGTH`). magnozy-be's check today also accepts characters like `<`, `>` and `=`, so make it strict.
 2. Saved only when one of her runs waits for an email or a phone.
 3. Every screen escapes the text. A CSV export puts `'` before a value that starts with `=`, `+`, `-` or `@`.
 
@@ -7264,14 +7264,14 @@ Words: `appsecret_proof` = a short code made from the token and our Meta app sec
 
 | Question | Rule |
 |---|---|
-| Where they live | meepzo-be's upload domain (private S3 storage, under the workspace's own prefix), bound to the automation |
+| Where they live | magnozy-be's upload domain (private S3 storage, under the workspace's own prefix), bound to the automation |
 | Who may upload | Members with `upload:manage` in the workspace: Owner, Admin and Editor (Editors make automations and their message files, section 45.5). Not Viewer |
-| Who may read | Members of the workspace, through signed links valid `PRESIGNED_URL_EXPIRY_SECONDS` (15 minutes, meepzo-be). Meta, once per account: a 15-minute signed link when we upload the file to Meta |
-| Checks | Type and size (`MESSAGE_IMAGE_MAX_MB`, `MESSAGE_AUDIO_MAX_MB`, `MESSAGE_VIDEO_MAX_MB`, `MESSAGE_FILE_MAX_MB`), the first bytes must match the type (meepzo-be's check). Location data is removed from photos (meepzo-be's `removeImageLocation`) |
-| How long kept | While an automation uses the file. Removed from the automation, or the automation is purged: the file is soft deleted, then deleted after meepzo-be's `TOMBSTONE_RETENTION_DAYS` (90). Its `app.meta_attachments` row goes with it. Meta's own copy follows Meta's rules |
-| Safety | meepzo-be's upload domain scans every uploaded file. A file that is not scanned clean can't be used in a message |
+| Who may read | Members of the workspace, through signed links valid `PRESIGNED_URL_EXPIRY_SECONDS` (15 minutes, magnozy-be). Meta, once per account: a 15-minute signed link when we upload the file to Meta |
+| Checks | Type and size (`MESSAGE_IMAGE_MAX_MB`, `MESSAGE_AUDIO_MAX_MB`, `MESSAGE_VIDEO_MAX_MB`, `MESSAGE_FILE_MAX_MB`), the first bytes must match the type (magnozy-be's check). Location data is removed from photos (magnozy-be's `removeImageLocation`) |
+| How long kept | While an automation uses the file. Removed from the automation, or the automation is purged: the file is soft deleted, then deleted after magnozy-be's `TOMBSTONE_RETENTION_DAYS` (90). Its `app.meta_attachments` row goes with it. Meta's own copy follows Meta's rules |
+| Safety | magnozy-be's upload domain scans every uploaded file. A file that is not scanned clean can't be used in a message |
 
-meepzo-be's workspace file type (`ORGANIZATION_FILE`) allows images and PDF up to 10 MB today. Message files need a new upload purpose (for example `MESSAGE_MEDIA`, name to confirm) with audio types and these sizes (section 50).
+magnozy-be's workspace file type (`ORGANIZATION_FILE`) allows images and PDF up to 10 MB today. Message files need a new upload purpose (for example `MESSAGE_MEDIA`, name to confirm) with audio types and these sizes (section 50).
 
 ### 41.8 What we never keep
 
@@ -7287,7 +7287,7 @@ meepzo-be's workspace file type (`ORGANIZATION_FILE`) allows images and PDF up t
 
 ### 41.10 Disconnect and Meta's callbacks
 
-meepzo-be already has: the owner's disconnect (status `revoked`), Meta's deauthorize and data deletion callbacks, and contact erase. We follow meepzo-be's rule. In the same commit as `revoked` (one account, or a whole connection):
+magnozy-be already has: the owner's disconnect (status `revoked`), Meta's deauthorize and data deletion callbacks, and contact erase. We follow magnozy-be's rule. In the same commit as `revoked` (one account, or a whole connection):
 
 1. A whole connection `revoked`: its token is deleted. One account `revoked`: the token stays for the other accounts of that connection, and is deleted with the last one.
 2. All lanes of the account -> `stopped`, no ticket.
@@ -7295,25 +7295,25 @@ meepzo-be already has: the owner's disconnect (status `revoked`), Meta's deautho
 4. Helper rules (token check, webhook check, missed comments) run only for accounts with `connection_status` = `connected`.
 5. `waiting` messages **stay waiting**. They expire by the 7-day rule, or go on if the same Instagram account reconnects.
 6. A disconnect keeps the account's automations, contacts and history. Sending stops. Only Meta's data deletion callback, or deleting the workspace, erases the data. It never starts an account stopped `plan_downgrade` by itself (section 10.4).
-7. Meta's data deletion callback runs meepzo-be's erasure flow.
+7. Meta's data deletion callback runs magnozy-be's erasure flow.
 8. With Unified Login the callbacks are set in the Meta app's login settings. Which id they carry is a test (section 43).
 9. The customer can also remove our app in Meta (business settings) or move the Instagram account to another portfolio. Meta may send no callback. The daily token check, or the next call, gets a token error: connection `error`, lanes stop, "Reconnect" banner. Meta says: stop retrying and ask the customer to connect again.
 
 ### 41.11 Delete one person
 
-meepzo-be's contact erase clears her personal data in place, also her copies in comment logs and runs. We add: her `waiting` rows in `app.instagram_messages` become `cancelled` (message rows hold no text), her `waiting` broadcast recipient rows become `skipped`, and her note, tags and pause columns are cleared. After erase her stop mark is gone too; a new comment from her starts fresh.
+magnozy-be's contact erase clears her personal data in place, also her copies in comment logs and runs. We add: her `waiting` rows in `app.instagram_messages` become `cancelled` (message rows hold no text), her `waiting` broadcast recipient rows become `skipped`, and her note, tags and pause columns are cleared. After erase her stop mark is gone too; a new comment from her starts fresh.
 
 ### 41.12 Owner checks
 
-1. Every owner action first checks that the account belongs to the logged-in organization. meepzo-be's row security (section 22) also blocks other organizations' rows.
+1. Every owner action first checks that the account belongs to the logged-in organization. magnozy-be's row security (section 22) also blocks other organizations' rows.
 2. **Reconnect:** saved only if the Instagram account id comes back in `assigned_instagram_accounts` of the new login and equals `instagram_user_id` of the row. Another Instagram account: refused.
-3. **One workspace per Instagram account:** an account already live in another workspace is refused (meepzo-be's `idx_instagram_accounts_instagram_user_live`).
+3. **One workspace per Instagram account:** an account already live in another workspace is refused (magnozy-be's `idx_instagram_accounts_instagram_user_live`).
 4. **Accounts per plan:** checked at connect under a lock (`instagram_accounts_max`, 36.21).
 5. Owner numbers are checked against their bounds in the API and again in the worker (36.1).
 
 ### 41.13 Webhook rules
 
-meepzo-be already does these well: signature checked over the raw bytes before parsing, header `X-Hub-Signature-256`, timing-safe compare, wrong signature answered 400, JSON only, body at most `WEBHOOK_MAX_BODY_MB` (5). We add:
+magnozy-be already does these well: signature checked over the raw bytes before parsing, header `X-Hub-Signature-256`, timing-safe compare, wrong signature answered 400, JSON only, body at most `WEBHOOK_MAX_BODY_MB` (5). We add:
 
 1. Drop events whose Instagram time is older than `EVENT_KEY_KEEP_DAYS` (an old signed event sent again).
 2. The verify token comes from env.
@@ -7328,7 +7328,7 @@ meepzo-be already does these well: signature checked over the raw bytes before p
 ### 41.15 Team tools and the audit log
 
 1. **Suspend an account** (team only): `suspended_at` on the lanes. The owner's Resume does not clear it.
-2. Every owner and team action writes an entry in meepzo-be's `audit.logs`: who, which account, what, old and new value, time. Also connect, disconnect, go-live, bulk tag changes, plan changes, the account switches (36.27), every broadcast send and cancel, every past-comments run, every "Retry failed messages", and every pause or unpause of one person.
+2. Every owner and team action writes an entry in magnozy-be's `audit.logs`: who, which account, what, old and new value, time. Also connect, disconnect, go-live, bulk tag changes, plan changes, the account switches (36.27), every broadcast send and cancel, every past-comments run, every "Retry failed messages", and every pause or unpause of one person.
 3. A support role sees counts, not emails, phones, notes or tokens.
 
 ### 41.16 Telling people it is automatic
@@ -7580,7 +7580,7 @@ Tests for later features are in `Instagram-DM-Later-Features-v8.md` (section 9).
 
 | # | Check | Why |
 |---|---|---|
-| 1 | Do meepzo-be's connection-level timeouts reach Postgres through Neon's pooler? | Section 37.4. |
+| 1 | Do magnozy-be's connection-level timeouts reach Postgres through Neon's pooler? | Section 37.4. |
 | 2 | BullMQ: does a delayed ticket wake by the server clock? | Clock rule, section 38.5. |
 | 3 | Row security on partitioned tables: is it on for every part? | Section 22. |
 | 4 | Practise one restore (section 39.5). | Restore steps. |
@@ -7597,18 +7597,18 @@ Tests for later features are in `Instagram-DM-Later-Features-v8.md` (section 9).
 
 ## 44. Sign-in and security
 
-Flowdm signs people in with no password: Google, Apple, a passkey, or a code sent by email. meepzo-be's `auth` domain has most of this already. The `auth` domain is in `main`, so every database change here is a NEW migration (section 50).
+Flowdm signs people in with no password: Google, Apple, a passkey, or a code sent by email. magnozy-be's `auth` domain has most of this already. The `auth` domain is in `main`, so every database change here is a NEW migration (section 50).
 
 Words used here:
 
 1. **Step-up**: a fresh check of who you are, just before a risky action (for example removing a passkey). It opens a short window.
-2. **Passkey**: a sign-in key kept by the phone or laptop (Face ID, fingerprint). meepzo-be calls it WebAuthn.
+2. **Passkey**: a sign-in key kept by the phone or laptop (Face ID, fingerprint). magnozy-be calls it WebAuthn.
 3. **Two-factor (2FA)**: a second check after sign-in: a 6-digit code from an app, or a recovery code.
 4. **Trusted device**: a browser where the person ticked "Trust this device for 30 days". It skips the 2FA screen at sign-in, only in a workspace that does not require 2FA.
 
 ### 44.1 What changes
 
-| # | Flowdm needs | meepzo-be today (route or table) | Change | New migration (domain) |
+| # | Flowdm needs | magnozy-be today (route or table) | Change | New migration (domain) |
 |---|---|---|---|---|
 | 1 | No passwords anywhere | `POST /auth/login`, `/auth/password/forgot`, `/auth/password/reset`, `/auth/password/change` are live; `auth.users.password_hash`; password step-up | Switch `AUTH_PASSWORDS_ENABLED` false: the 4 routes are not registered (404). `POST /auth/step-up` refuses a password | auth: `password_hash` set to NULL; `PASSWORD` rows in `auth.auth_methods` revoked |
 | 2 | Apple sign-in | Google and GitHub only; the return route is a GET | Provider `apple`; a new form POST return route (44.4) | none (`provider` is free text) |
@@ -7629,7 +7629,7 @@ Words used here:
 2. Email code is always on. It is the way back in when everything else is lost.
 3. No password is ever asked, stored or checked.
 4. With no passwords, the mailbox is the key to the account. 2FA is the extra lock.
-5. A first sign-in makes the person (meepzo-be's find-or-create). Every sign-in, step-up, trusted device and removal writes to `audit.logs`. Both as today.
+5. A first sign-in makes the person (magnozy-be's find-or-create). Every sign-in, step-up, trusted device and removal writes to `audit.logs`. Both as today.
 
 ### 44.3 Email code
 
@@ -7655,16 +7655,16 @@ Answers the app gets:
 Rules:
 
 1. `code_expired` only when this email really has an expired newest code. Every other case is `code_wrong`. So a stranger learns nothing new.
-2. A new code ends the old one (meepzo-be's "one live code", as today).
+2. A new code ends the old one (magnozy-be's "one live code", as today).
 3. Digits only gives 1,000,000 codes. With 5 tries per code, a new code at most once a minute and 20 wrong tries a day, a guesser has about 20 in 1,000,000 chances per email per day (estimate). The day cap keeps this small.
-4. A stranger can spend a person's 20 tries and close email code for a day. Google, Apple and passkeys still work, the signed-in step-up has its own try count (meepzo-be's A-8), and our team can clear the count.
+4. A stranger can spend a person's 20 tries and close email code for a day. Google, Apple and passkeys still work, the signed-in step-up has its own try count (magnozy-be's A-8), and our team can clear the count.
 
 ### 44.4 Apple sign-in
 
 Apple sends its answer as a form POST (the browser posts a form to our server) when we ask for the name and email. The app page cannot take a POST, so the server takes it first.
 
 ```text
-App                         meepzo-be                                  Apple
+App                         magnozy-be                                  Apple
  |-- GET /auth/oauth/apple --> state + nonce in Redis (10 min)
  |<-- redirect_url ------------|
  |------------------------------------------------------------> sign-in page
@@ -7689,7 +7689,7 @@ Rules:
 4. Client secret: a short JWT signed with our Apple key (ES256), made fresh for each code swap. Config (secret store): `OAUTH_APPLE_CLIENT_ID`, `OAUTH_APPLE_TEAM_ID`, `OAUTH_APPLE_KEY_ID`, `OAUTH_APPLE_PRIVATE_KEY`, `OAUTH_APPLE_REDIRECT_URI`.
 5. The person is matched by Apple's `sub`. Later sign-ins may carry no email.
 6. The email may be an Apple relay address (`...@privaterelay.appleid.com`). To email it, our sending domain must be registered with Apple (Apple's rule; check when building, section 53).
-7. Same account rules as Google: find or create; link into an existing account only if its email is verified (meepzo-be's guard, as today).
+7. Same account rules as Google: find or create; link into an existing account only if its email is verified (magnozy-be's guard, as today).
 8. PKCE (a second secret that ties the code to our request): kept if Apple accepts it. If not, the `state` and the `nonce` inside Apple's `id_token` do that job (check when building, section 53).
 
 ### 44.5 Sign-in failed
@@ -7745,7 +7745,7 @@ AND the workspace that opens does not require 2FA?
 | How many | At most 10 live per person (`TRUSTED_DEVICES_MAX` 10). An 11th revokes the oldest. |
 | Ends early | 2FA turned off or its factor removed; "Sign out everywhere else" (all but this browser); account deleted or suspended. |
 | Skips | Only the 2FA screen at sign-in. Never a step-up. Never for `super_admin`. |
-| Workspace requires 2FA | The code is always asked (D56). A session opened by a trusted device is not marked as 2FA-checked (`mfa_verified_at` stays empty). Switching to a workspace that requires 2FA asks for the code (meepzo-be's `mfa_required`, as today). |
+| Workspace requires 2FA | The code is always asked (D56). A session opened by a trusted device is not marked as 2FA-checked (`mfa_verified_at` stays empty). Switching to a workspace that requires 2FA asks for the code (magnozy-be's `mfa_required`, as today). |
 
 Where: `POST /auth/mfa/login` takes `trust_device` (true or false). The first-factor finish (`completeFirstFactorAuth`) reads the cookie.
 
@@ -7773,7 +7773,7 @@ Today an email-code step-up is "weak": it can add a factor but cannot remove one
 ### 44.8 Sign-in ways in Settings, and GitHub off
 
 1. Settings > Security lists: Email code (always on), Google (connect or remove), Apple (connect or remove), Passkeys (add or remove), 2FA (on or off, with a confirm).
-2. Connect while signed in: `GET /api/v1/auth/oauth/:provider?intent=link` (signed in, recent step-up). The return links that Google or Apple account to this person, even with another email, and clears a "turned off" mark (meepzo-be's A-5). Already someone else's: 409 `provider_account_in_use`.
+2. Connect while signed in: `GET /api/v1/auth/oauth/:provider?intent=link` (signed in, recent step-up). The return links that Google or Apple account to this person, even with another email, and clears a "turned off" mark (magnozy-be's A-5). Already someone else's: 409 `provider_account_in_use`.
 3. Removing the `EMAIL_CODE` row: 409 `email_code_always_on`. Removing the last other way is fine.
 4. GitHub off: `SUPPORTED_OAUTH_PROVIDERS` = `google`, `apple`, so `GET /auth/oauth/providers` lists those two. A person who used GitHub signs in with an email code (same email), then can connect Google or Apple. The GitHub code stays unused (a later clean-up).
 
@@ -7781,11 +7781,11 @@ Today an email-code step-up is "weak": it can add a factor but cannot remove one
 
 ## 45. Workspaces, members and roles
 
-Workspace = meepzo-be's organization (`tenancy.organizations`, type `TEAM`). The `tenancy` and `user` domains are in `main`: NEW migrations only.
+Workspace = magnozy-be's organization (`tenancy.organizations`, type `TEAM`). The `tenancy` and `user` domains are in `main`: NEW migrations only.
 
 ### 45.1 What changes
 
-| # | Flowdm needs | meepzo-be today (route or table) | Change | New migration (domain) |
+| # | Flowdm needs | magnozy-be today (route or table) | Change | New migration (domain) |
 |---|---|---|---|---|
 | 1 | Onboarding: name, Instagram handle, workspace name, goal | `PATCH /users/me` (name, `job_title`), `POST /users/me/onboarding/complete`, `POST /tenancy/organizations` | 2 new fields (45.2) | user: `auth.users` + `instagram_handle`, `goal` |
 | 2 | Invitation page, 7 states | Accept and decline routes; no read of one invitation | New preview route (45.3) | none |
@@ -7844,23 +7844,23 @@ New route: `POST /api/v1/tenancy/membership-invitations/:membership_invitation_i
 | 6. Wrong account | `valid`, `signed_in` true, `email_matches` false | Switch account |
 | 7. Signed out | `signed_in` false | Sign in to continue, then back to this invite |
 
-An invitation lasts 7 days (meepzo-be's `expires_in_days` default, `INVITATION_EXPIRES_DAYS` 7).
+An invitation lasts 7 days (magnozy-be's `expires_in_days` default, `INVITATION_EXPIRES_DAYS` 7).
 
 ### 45.4 Choose a workspace
 
 `GET /users/me/organizations` changes:
 
 1. Each row adds `role` (main role name), `members_count`, `instagram_accounts_count`, `live_automations_count`. `q` searches by name. The personal workspace is hidden.
-2. The counts come from one SECURITY DEFINER function, limited to the caller's active memberships (meepzo-be already reads across organizations this way). It reads app tables, so it is a migration file next to the `app` ones.
+2. The counts come from one SECURITY DEFINER function, limited to the caller's active memberships (magnozy-be already reads across organizations this way). It reads app tables, so it is a migration file next to the `app` ones.
 3. The app shows the chooser when the person has 2 or more workspaces.
 
-The personal workspace: meepzo-be still makes one for each person. Flowdm never shows it and never opens it. A person with no TEAM workspace gets onboarding. `PATCH /users/me/settings` refuses a personal workspace as `default_organization_id` (422 `team_organization_required`).
+The personal workspace: magnozy-be still makes one for each person. Flowdm never shows it and never opens it. A person with no TEAM workspace gets onboarding. `PATCH /users/me/settings` refuses a personal workspace as `default_organization_id` (422 `team_organization_required`).
 
 Example: the owner of account A is Owner of "Asha Studio" and Editor in "Bloom Agency". The chooser shows both, each with role, members, accounts and live automations.
 
 ### 45.5 Roles and the 9 permissions
 
-| # | Group | Permission (Flowdm screen; names to confirm) | Owner | Admin | Editor | Viewer | meepzo-be codes |
+| # | Group | Permission (Flowdm screen; names to confirm) | Owner | Admin | Editor | Viewer | magnozy-be codes |
 |---|---|---|---|---|---|---|---|
 | 1 | Automations | See automations and their numbers | yes | yes | yes | yes | `automation:read`, `instagram-account:read` |
 | 2 | Automations | Create, edit, duplicate, go live, pause; upload files for messages (images, voice notes, PDFs) | yes | yes | yes | no | `automation:create`, `automation:update`, `upload:manage` |
@@ -7910,11 +7910,11 @@ Example: the owner of account A types 3 emails and picks Editor. Two are new: `i
 
 ## 46. Plans, billing and limits
 
-The `billing` domain is in `main`: NEW migrations only. Stripe stays the truth for payments (meepzo-be's rule).
+The `billing` domain is in `main`: NEW migrations only. Stripe stays the truth for payments (magnozy-be's rule).
 
 ### 46.1 What changes
 
-| # | Flowdm needs | meepzo-be today (route or table) | Change | New migration (domain) |
+| # | Flowdm needs | magnozy-be today (route or table) | Change | New migration (domain) |
 |---|---|---|---|---|
 | 1 | Free, Creator, Studio | `billing.plans` rows Free, Starter, Growth, Pro (with seats) | New rows (46.2) | billing: rows and features |
 | 2 | Plan limits the product checks | `plans.features` is loose JSON; nothing checks it | Typed features (46.2) | billing (same migration) |
@@ -8076,7 +8076,7 @@ Example: on Free, the owner of account A adds an email step. The draft saves. "G
 | Default card | Missing | `POST /api/v1/billing/payment-methods/:payment_method_id/default` (`subscription:manage`, idempotency key). Sets the Stripe customer's default card and the subscription's |
 | Invoices | `GET /billing/invoices` | — |
 
-Stripe calls run outside database contexts (meepzo-be's rule).
+Stripe calls run outside database contexts (magnozy-be's rule).
 
 ### 46.9 Free trial of Creator or Studio (D73)
 
@@ -8108,7 +8108,7 @@ the plan's features and limits at once
 7. Stripe: `POST /billing/subscriptions` takes `trial: true`. The subscription gets 7 trial days, asks for a card only if required, and is set to cancel when the trial ends with no card. With a card, the plan goes on and Stripe charges as usual.
 8. End with no card: Stripe cancels the subscription. Our Stripe webhook sees a trial that ended without payment and moves the workspace to Free by the moving-down rule (46.4): PRO parts switch off, nothing is deleted, accounts above 1 get `plan_downgrade` lane stops, and the owner can swap which account is active. It is not "Plan ended".
 9. The owner can pick in advance which account stays (the same `downgrade_keep` as 46.4). No pick: the oldest-connected account stays.
-10. `GET /auth/me/context` `plan_access` adds `trial_ends_at` (null when there is no trial). meepzo-be's `NEW_ORGANIZATION_TRIAL_DAYS` (a read-only trial) is not used for this product.
+10. `GET /auth/me/context` `plan_access` adds `trial_ends_at` (null when there is no trial). magnozy-be's `NEW_ORGANIZATION_TRIAL_DAYS` (a read-only trial) is not used for this product.
 
 Example: the owner of account A starts a Creator trial on 1 December and connects accounts A and B. She adds an email step. On 5 and 7 December she sees "Your Creator trial ends on 8 Dec". She adds no card. On 8 December the workspace is on Free: account A keeps sending (the oldest connected), B gets `plan_downgrade`, the email step is skipped, and nothing is deleted. Account A can never get a trial again.
 
@@ -8118,7 +8118,7 @@ Example: the owner of account A starts a Creator trial on 1 December and connect
 
 ### 47.1 Settings: the 11 sections
 
-| # | Section | Flowdm shows | meepzo-be today | Change |
+| # | Section | Flowdm shows | magnozy-be today | Change |
 |---|---|---|---|---|
 | 1 | Profile | Name, "what you do", email (read only), avatar, completeness meter | `PATCH /users/me`, `PUT /users/me/avatar` | The app counts completeness from the fields |
 | 2 | Security | Email code (always on), Google, Apple, passkeys, 2FA | auth routes | Section 44 |
@@ -8233,13 +8233,13 @@ Rules:
 3. Order when several apply: Plan ended, DM limit reached, Payment failed, Trial ends soon, DM limit nearly reached, Workspace being set up, Confirm your email. The app shows the first three (Flowdm: up to three at once, section 15.3).
 4. While the limit is reached or the plan has ended, go-live is refused (46.5, 46.7).
 5. "Broadcast done" and "past comments done" are notifications (47.2), not strips. A broadcast that is sending, or waiting for chats, shows its own progress on the broadcast screen (section 15).
-6. System screens: 404 and 500 as built. 403 "No access" = meepzo-be's `permission_denied`. "Workspace paused" = workspace `status` `SUSPENDED` (45.7).
+6. System screens: 404 and 500 as built. 403 "No access" = magnozy-be's `permission_denied`. "Workspace paused" = workspace `status` `SUSPENDED` (45.7).
 
 ---
 
 ## 48. Refer
 
-A person shares a link. When a friend signs up with it and pays, the person earns 30 to 50 % of what the friend pays, every month. meepzo-be has nothing for this. New sub-domain `referral` in the billing domain, with NEW migrations.
+A person shares a link. When a friend signs up with it and pays, the person earns 30 to 50 % of what the friend pays, every month. magnozy-be has nothing for this. New sub-domain `referral` in the billing domain, with NEW migrations.
 
 Words used here: **referrer** = the person who shares the link; **friend** = the person who signs up with it; **tier** = the percent, set by how many friends paid that month; **payout** = money our team sends to a referrer.
 
@@ -8266,7 +8266,7 @@ Words used here: **referrer** = the person who shares the link; **friend** = the
 
 Rules:
 
-1. Row security: a person reads only her own rows (like `auth.user_settings`). The Stripe webhook and the month worker write with meepzo-be's worker role.
+1. Row security: a person reads only her own rows (like `auth.user_settings`). The Stripe webhook and the month worker write with magnozy-be's worker role.
 2. Money is in cents, in the plan currency (USD).
 
 ### 48.3 Tiers and earnings
@@ -8300,7 +8300,7 @@ Example: in December, 3 friends of the owner of account A pay. Tier 30 %. The ow
 2. One referrer per friend. The claim works only within 24 hours of the friend's account being made (`REFERRAL_CLAIM_WINDOW_HOURS` 24).
 3. Only paid months count. Free never counts. Refunds and disputes are taken off.
 4. A 30-day hold before money is approved.
-5. Disposable emails are already refused at sign-up (meepzo-be).
+5. Disposable emails are already refused at sign-up (magnozy-be).
 6. Our team can block a referral (`blocked` + reason). Its `open` and `pending` lines become `void`.
 
 ### 48.6 Routes
@@ -8328,11 +8328,11 @@ Two rules stay here:
 
 # Part G. Build and track
 
-## 50. Build steps in meepzo-be
+## 50. Build steps in magnozy-be
 
 ### 50.1 The process
 
-meepzo-be has its own design-iteration process (`iterations/CLAUDE.md`, `iterations/README.md`, `docs/design-workflow/process/README.md`). A change follows it: questions first, plan before code, the user approves, then build.
+magnozy-be has its own design-iteration process (`iterations/CLAUDE.md`, `iterations/README.md`, `docs/design-workflow/process/README.md`). A change follows it: questions first, plan before code, the user approves, then build.
 
 ```text
 questions -> branch <type>/<topic> -> pnpm iteration:new ... --both -> intake (--check)
@@ -8343,9 +8343,9 @@ questions -> branch <type>/<topic> -> pnpm iteration:new ... --both -> intake (-
 1. The launch iteration `launch-2026-11-20-ujai` is `done`, but not merged to `main`.
 2. Your team picks one:
    - re-open it (`pnpm iteration:status launch-2026-11-20-ujai planning --reason "..."`), or
-   - open new iterations. Suggestion: one `change` iteration for the sending engine and the app (sections 4 to 43), and one `feat` iteration for the product around sending (sections 44 to 48). Both with `--both`, because meepzo-fe builds the screens.
+   - open new iterations. Suggestion: one `change` iteration for the sending engine and the app (sections 4 to 43), and one `feat` iteration for the product around sending (sections 44 to 48). Both with `--both`, because magnozy-fe builds the screens.
 3. Update the iteration's plan files (tables, routes, background work, decisions) from this plan, before any code.
-4. The plan proposes; meepzo-be's agent-os decides. It may change names, types, paths or job details. Each difference goes into `AS-BUILT.md` and back into `plans/db-changes.md`, `route-changes.md` and `worker-changes.md`.
+4. The plan proposes; magnozy-be's agent-os decides. It may change names, types, paths or job details. Each difference goes into `AS-BUILT.md` and back into `plans/db-changes.md`, `route-changes.md` and `worker-changes.md`.
 
 ### 50.2 Step 0: the Meta app check and the creator test
 
@@ -8408,21 +8408,21 @@ account, allow messages; calm errors (#10 account type, #200 message access)
 
 ### 50.4 Track A: app and sending (the `app` migrations change in place)
 
-Step 3, before both tracks: the **settings file**. All numbers of section 36. Remove the old meepzo-be constants that it replaces (section 36).
+Step 3, before both tracks: the **settings file**. All numbers of section 36. Remove the old magnozy-be constants that it replaces (section 36).
 
 1. **A1 Migrations.**
    - Change the 7 `app` migrations **in place** (allowed: they are not in `main`): `20261121050908_app_schema.sql`, `20261121064529_app_instagram_account.sql`, `20261121094404_app_instagram_media.sql`, `20261121094503_app_contacts.sql`, `20261121094626_app_instagram_webhook_events.sql`, `20261121150135_app_automations.sql`, `20261121170217_app_automation_runs.sql`.
    - Put in the changes of section 18 (list in 50.7): new columns; automation status `draft`, `live`, `paused`; `steps JSONB`; `channel`; the 15 `trigger_type` values; `starter_questions`; the 4 account settings of D64 to D67 on `app.instagram_account_settings`; the contact columns for audiences (D68); message type `broadcast`; the 4th lane `broadcast`; the partitions (section 21).
    - Remove what section 18 lists as removed: `app.instagram_account_tokens` (the old token table), the 5 account public reply columns (D32), the old "also from a DM keyword" switch and the finished-run count (D38, D36), `automation_runs.trigger_text`, and the unique index `idx_instagram_accounts_organization_live` (D26).
    - Add new migration files for the new `app` tables (section 19, list in 50.7). Row security ON and FORCE, owner, grants, and the force-RLS table list.
-   - Follow meepzo-be's migration rules: one statement per `--> statement-breakpoint`, `IF NOT EXISTS`, `migration-safety` headers, `pnpm db:migrate:lint`.
+   - Follow magnozy-be's migration rules: one statement per `--> statement-breakpoint`, `IF NOT EXISTS`, `migration-safety` headers, `pnpm db:migrate:lint`.
 2. **A2 Reset the development database:** `pnpm dev:stack:reset-db`. The development database already ran the old files.
 3. **A3 Remove the Instagram Login code and replace it with Unified Login** (section 25).
    - Remove: today's connect flow, `app.instagram_account_tokens` and its code, the daily token renewal worker, the `instagram_business_*` scope names (`INSTAGRAM_ACCOUNT_REQUIRED_SCOPES`), the `graph.instagram.com` client (`src/infrastructure/social/instagram.client.ts`), the Instagram-app secret and its env names.
    - Build: the Unified Login connect (`config_id`, `graph.facebook.com` `v27.0`), `app.meta_connections` and `app.meta_connection_tokens`, pick accounts up to the plan limit (organization lock, section 35), `subscribed_apps` with the 6 fields (a job after the commit), the token check (`token-check` job, in place of `instagram-account-daily-check`), account routes with `:instagram_account_id`, the help screens of step 0.
    - Keep Meta's deauthorize and data-deletion callbacks, checked with our Meta app's secret.
 4. **A4 Sending sub-domain** `src/domains/app/sub-domains/instagram-sending/` (name to confirm with the team): repositories for messages, attempts, lanes, minute counts, month counts, stops; the gates (section 31); the "save result" function used by worker, helper and intake.
-5. **A5 Workers and queues** with meepzo-be's queue setup: `instagram-send-slow` (slow, reply and broadcast lane tickets), `instagram-send-fast`, the helper (every minute; it also queues `app.contact_tag_events` rows that are not queued yet, starts scheduled broadcasts, ends "when chat opens" broadcasts at their end date, and watches past-comments runs), `instagram-partition-maintenance` (family `retention`), and the queue `instagram-tasks` (jobs `account-setup`, `starter-questions`, `attachment-upload`, `token-check`, `tag-bulk`, `month-wake`, `plan-change`, `segment-count`, `broadcast-audience`, `past-comments`, `retry-failed`). Worker places: section 36.
+5. **A5 Workers and queues** with magnozy-be's queue setup: `instagram-send-slow` (slow, reply and broadcast lane tickets), `instagram-send-fast`, the helper (every minute; it also queues `app.contact_tag_events` rows that are not queued yet, starts scheduled broadcasts, ends "when chat opens" broadcasts at their end date, and watches past-comments runs), `instagram-partition-maintenance` (family `retention`), and the queue `instagram-tasks` (jobs `account-setup`, `starter-questions`, `attachment-upload`, `token-check`, `tag-bulk`, `month-wake`, `plan-change`, `segment-count`, `broadcast-audience`, `past-comments`, `retry-failed`). Worker places: section 36.
 6. **A6 Run engine** (`automation-run.service.ts`, `automation-run-message.service.ts`): the steps of section 5 (hello with buttons and versions, nudge, follow, email and phone wordings, message list with waits, tags, hide, public reply ON or OFF); 1 to 4 starter questions per automation, at most 4 per account (D42); the once keys of section 9. "Send" saves a `waiting` message and adds a ticket. The worker never waits. Result handling moves to the shared "save result" function. Draft and go-live with the full check and the PRO gate (needs B3). Fast lane: "Delay before each message" (D67, at most `EXTRA_DELAY_MAX_SECONDS` 20; the whole wait stays under `BOT_ANSWER_MAX_SECONDS` 30 minus `BOT_ANSWER_SAFETY_SECONDS` 5 = 25 seconds) and "mark as seen" after a sent message (D66, not a DM).
 7. **A7 Webhook and intake** (sections 26, 27): the 6 webhook fields, the new event kinds, the 15 ways to start, the match order, tag events (written to `app.contact_tag_events` in the same commit as the tag change); replies under comments (D64: `parent_id`, the account switch) and the account's own comments never start anything; the "once per person per post" switch (D65: "every time" keys); the "when chat opens" broadcast hook; the audience contact columns kept in the same commits as the events; our own notices checked before the save; read receipts not saved; event keys table; Redis buffer when Postgres is down; taps before comments; inbound flood counter.
 8. **A8 Owner and team actions** (section 15): pause (Keep or Cancel), resume, limits, fix text, reconnect, disconnect, delete person, team suspend, workspace suspend, plan stops; banners; "will go / may expire"; counters; contacts (note, bulk tags, detail, "Pause automations for this person" D71); "Retry failed messages" on an automation or a contact (D72: the `retry-failed` job in pieces of 500, `RETRY_FAILED_PIECE` 500; each message at most once, `RETRY_FAILED_MAX` 1; the count shown first); tag list; duplicate; the keyword "try it" route. Each writes to `audit.logs`.
@@ -8441,7 +8441,7 @@ Step 3, before both tracks: the **settings file**. All numbers of section 36. Re
 4. **B4 notify** (section 47): kinds, the check before send, new types, the weekly summary worker, grouped contact notes.
 5. **B5 refer** (section 48).
 6. **B6 upload:** a new upload purpose for message files (name to confirm, for example `MESSAGE_MEDIA`). Today's `ORGANIZATION_FILE` takes only images and PDF up to 10 MB, and no audio. The new purpose: image png or jpeg up to 8 MB (`MESSAGE_IMAGE_MAX_MB` 8), voice note aac, m4a, wav or mp4 up to 25 MB (`MESSAGE_AUDIO_MAX_MB` 25), PDF up to 25 MB (`MESSAGE_FILE_MAX_MB` 25); bound to the workspace. The upload ceiling `UPLOAD_DTO_FILE_SIZE_MAX_BYTES` goes from 10 MB to 25 MB. The purpose list is a code constant (no migration).
-   - **File scan (D58):** the upload domain scans every uploaded file. A file that is not scanned clean cannot be used in a message. meepzo-be has no scanner today, so B6 adds one: a scan step after the upload is confirmed, and a scan result on the upload row (`scan_status`: `pending`, `clean`, `blocked`, `failed`; name to confirm; new migration in upload). The scanner is picked when building.
+   - **File scan (D58):** the upload domain scans every uploaded file. A file that is not scanned clean cannot be used in a message. magnozy-be has no scanner today, so B6 adds one: a scan step after the upload is confirmed, and a scan result on the upload row (`scan_status`: `pending`, `clean`, `blocked`, `failed`; name to confirm; new migration in upload). The scanner is picked when building.
 
 New migrations in merged domains (file name `YYYYMMDDHHMMSS_<name>.sql`; names are sketches):
 
@@ -8490,7 +8490,7 @@ The `app` changes the iteration's `plans/db-changes.md` must carry (details in s
 | New tables | `app.meta_connections`, `app.meta_connection_tokens`, `app.automation_counts` (`taps`, `typed_answers`, `runs_by_version`, `taps_by_version`, `typed_by_version`), `app.automation_reply_state`, `app.meta_attachments`, `app.dm_month_counts`, `app.contact_tag_events` (kept 8 days) |
 | Removed table | `app.instagram_account_tokens` |
 | New columns | `automations.starter_questions` (TEXT[], 1 to 4), `instagram_accounts.starter_questions_set_at`, `automations.target_starts_at`, `automations.target_ends_at`, `automations.public_reply_mention`, `steps.tags`; `instagram_media.live_ended_at`; `meta_connections.status_changed_at`, `last_check_error`, `disconnected_at`; comment log `hide_status`, `hidden_at`; the `messages_*` names of section 18 |
-| New columns (D64 to D68) | `instagram_account_settings.trigger_on_comment_replies`, `once_per_person_per_post`, `mark_seen_after_reply`, `extra_delay_seconds_min`, `extra_delay_seconds_max`; contacts `last_comment_at`, `comment_count`, `last_story_activity_at`, `last_broadcast_at`, `came_in_via`, `came_in_ref` (follow state uses meepzo-be's existing `is_following_account` and `follow_checked_at`); `instagram_account_settings.broadcast_hour_limit` (empty = 600, 1 to 2,000); messages `broadcast_id` |
+| New columns (D64 to D68) | `instagram_account_settings.trigger_on_comment_replies`, `once_per_person_per_post`, `mark_seen_after_reply`, `extra_delay_seconds_min`, `extra_delay_seconds_max`; contacts `last_comment_at`, `comment_count`, `last_story_activity_at`, `last_broadcast_at`, `came_in_via`, `came_in_ref` (follow state uses magnozy-be's existing `is_following_account` and `follow_checked_at`); `instagram_account_settings.broadcast_hour_limit` (empty = 600, 1 to 2,000); messages `broadcast_id` |
 | New columns (D71, D72, alignments) | contacts `automations_off_at`, `automations_off_by_user_id`; messages `owner_retry_at`; runs `last_message_no`; broadcast recipients `replied_at`; `post_key` VARCHAR(255) |
 | Removed columns | `automation_runs.trigger_text`; the 5 account public reply columns; the DM keyword switch; the finished-run count |
 | New values | message reasons `window_closed`, `live_ended`, `plan_limit`, `answered`, `attachment_failed`, `cancelled_by_owner`, `once_per_post`, `plan_feature_off`; run cancel reasons `expired`, `opted_out`, `window_closed`; comment log ignored reason `once_per_post` (was `previous_run_final`); lane stop reasons `plan_limit`, `plan_ended`, `plan_downgrade` (accounts only: a plan change never sets an automation `stopped_reason`); message reason `opted_out`; run events `hello_tapped`, `follow_tapped`; message type `broadcast`; lane `broadcast`; count group `broadcast`; comment log ignored reasons `thread_reply_off`, `own_comment`, `run_in_progress`; message and run reason `contact_excluded`; recipient reasons `recent_broadcast`, `owner_chat`, `window_closed`, `opted_out`, `contact_excluded`, `broadcast_cancelled`, `plan_feature_off`; Redis note `seenmark:{account}:{contact}` (24 hours); broadcast states `draft`, `scheduled`, `sending`, `waiting_for_chats`, `done`, `cancelled`; backfill states `queued`, `reading`, `done`, `failed` |
@@ -8526,8 +8526,8 @@ Approved   Advanced Access -> Live mode -> the first real customers
 
 ### 50.9 Tests and close
 
-1. **Tests:** unit, integration with two connections (locks), chaos (Redis down, Postgres restart), the route suites. meepzo-be's own gates (`pnpm ci:local`).
-2. **Close** each iteration with meepzo-be's steps: pre-merge review (`/be-pre-merge-review`), acceptance (`plans/acceptance.md`), the frontend route map (`pnpm iteration:frontend-map <iteration>`), `pnpm iteration:status <iteration> done`, then `frozen`.
+1. **Tests:** unit, integration with two connections (locks), chaos (Redis down, Postgres restart), the route suites. magnozy-be's own gates (`pnpm ci:local`).
+2. **Close** each iteration with magnozy-be's steps: pre-merge review (`/be-pre-merge-review`), acceptance (`plans/acceptance.md`), the frontend route map (`pnpm iteration:frontend-map <iteration>`), `pnpm iteration:status <iteration> done`, then `frozen`.
 3. Commit, push and pull request only when you say so.
 
 ---
@@ -8547,7 +8547,7 @@ The review of 23 November 2026 had 45 items (`Plan-Review-23-Nov.md`). All are i
 | A5 | No lock order, deadlocks | One lock order, retry on deadlock | 35 |
 | A6 | No Postgres timeouts, shared webhook pool | `SET LOCAL` limits, role timeout, own webhook pool | 35, 37 |
 | A7 | Restore or copy sends again | Environment id, global switch, restore steps | 39 |
-| A8 | No disconnect or Meta callbacks | meepzo-be flows + token removed, lanes stopped, Redis clean; waiting DMs expire or go on after reconnect | 15, 41 |
+| A8 | No disconnect or Meta callbacks | magnozy-be flows + token removed, lanes stopped, Redis clean; waiting DMs expire or go on after reconnect | 15, 41 |
 | A9 | Data kept forever, no delete person | 90 days, partitions dropped, contact erase | 15, 21, 41 |
 | A10 | Alerts used the failing parts | `/health`, outside checker, second channel | 40 |
 | A11 | Failed follow check was a dead end | 2 tries, then "following" | 14, 33 |
@@ -8562,7 +8562,7 @@ The review of 23 November 2026 had 45 items (`Plan-Review-23-Nov.md`). All are i
 | B2 | Typing instead of tapping did nothing | Any text moves a run that waits for the tap | 14 |
 | B3 | "Her answer" not defined; any tap made `unknown` into `sent` | Answer types table; tap proves only its own message | 14, 20 |
 | B4 | Email and phone checks | Take the part out, save only when asked, strict check | 14, 41 |
-| B5 | Same question twice | "Already asked" rule + meepzo-be's queued automations | 14 |
+| B5 | Same question twice | "Already asked" rule + magnozy-be's queued automations | 14 |
 | B6 | Waiting runs never ended | 7-day wait end | 20 |
 | B7 | Stop word not defined | Whole message, cleaned, owner words | 14 |
 | B8 | Deleted or fake comments stopped automations | Read the comment first; gone = person problem | 33 |
@@ -8619,7 +8619,7 @@ The review of 23 November 2026 had 45 items (`Plan-Review-23-Nov.md`). All are i
 
 ### 52.2 Version 7 (23 November 2026)
 
-Your answers after the review, and the move into meepzo-be:
+Your answers after the review, and the move into magnozy-be:
 
 | # | Decision |
 |---|---|
@@ -8627,7 +8627,7 @@ Your answers after the review, and the move into meepzo-be:
 | 2 | Fast lane: each message its own ticket and random delay, many at once per account (at most 20), no gap per account, one person one at a time. Fast limit 10,000 per hour. |
 | 3 | Follow check: 2 tries, then treat her as following. |
 | 4 | 7 days for the opening DM and the public reply, then `expired`. "Will go / may expire" estimate for the owner. |
-| 5 | Built inside meepzo-be, schema `app`. The `app` migrations are changed in place. |
+| 5 | Built inside magnozy-be, schema `app`. The `app` migrations are changed in place. |
 | 6 | Once per automation per post. |
 | 7 | Public replies look human: `@username`, random text, random second, gap, about 80%, newest first, at most 500 waiting. |
 | 8 | Webhook events kept 8 days. Read receipts and our own notices not saved. |
@@ -8649,16 +8649,16 @@ Your answers after the review, and the move into meepzo-be:
 | Same settings version on all servers | Newer may start, older refused |
 | PgBouncer | Neon's pooler |
 | Gate 2 = a count of rows | Gate 2 = minute counts |
-| Events kept 3 days (meepzo-be: 30) | 8 days |
-| Runs and comment logs kept 180 days (meepzo-be) | 90 days |
+| Events kept 3 days (magnozy-be: 30) | 8 days |
+| Runs and comment logs kept 180 days (magnozy-be) | 90 days |
 
 ### 52.4 Version 8 (23 November 2026)
 
-The Flowdm v4 product (prototype Version 181) is added. The plan now designs its whole backend in meepzo-be. Your answers:
+The Flowdm v4 product (prototype Version 181) is added. The plan now designs its whole backend in magnozy-be. Your answers:
 
 | # | Decision |
 |---|---|
-| 1 | Flowdm v4 is what we build (D23). Screens belong to meepzo-fe. |
+| 1 | Flowdm v4 is what we build (D23). Screens belong to magnozy-fe. |
 | 2 | Messenger (Facebook Page) later. Tables get a `channel` column now (D27). |
 | 3 | "Reply like a person" OFF = no pace: the public reply goes right after the DM, every comment gets one. ON (PRO) = the human style, per automation, 10 to 100 an hour (D32). |
 | 4 | All 12 new ways to start are in this version, 15 in all. "Story repost" only if Meta sends it (D37). |
@@ -8673,7 +8673,7 @@ Also decided in version 8 (rule sheet D25 to D48): many accounts by plan, draft 
 
 | # | Decision |
 |---|---|
-| 1 | **Unified Login only.** No Instagram Login, no fallback, no data move: it is a new app with no customers. meepzo-be's Instagram Login code is removed and replaced (section 50.4, A3). Why: Meta says new apps cannot set up Instagram Login; new Instagram API features ship only on Unified Login; ads and Facebook Pages later need it (D24). |
+| 1 | **Unified Login only.** No Instagram Login, no fallback, no data move: it is a new app with no customers. magnozy-be's Instagram Login code is removed and replaced (section 50.4, A3). Why: Meta says new apps cannot set up Instagram Login; new Instagram API features ship only on Unified Login; ads and Facebook Pages later need it (D24). |
 | 2 | Risks accepted: every creator needs a business portfolio; Unified Login has no handover, no login through the Instagram app, no personal-to-professional switch during login; some messaging features are documented only for Instagram Login, so they are tested on Unified Login (section 43). |
 | 3 | The creator test no longer decides the login. It shows how hard the business-portfolio step is, so we write a help guide and screens (section 50.2). |
 | 4 | All of Meta's Instagram Platform docs were read (about 90 pages; notes in `Meta-Instagram-Platform-Notes.md`). Facebook Page permissions are not in Unified Login's own list: they can be added to our setup later, or go in a second setup (section 49). |
@@ -8721,7 +8721,7 @@ Claude's design, approved by you:
 | D67 | Account setting (PRO): "Delay before each message", 1 to 20 seconds; the whole answer stays under 25 seconds. |
 | D68 | Broadcasts (PRO): audiences with conditions, only to people whose chat is open; now, at a set time, or when her chat opens; a 4th lane `broadcast`, 600 an hour by default; they count as DMs. |
 | D69 | Run on past comments (PRO): answer comments of the last 1 to 7 days after go-live, as "old" comments in the slow lane. |
-| D70 | Later list: booking with Google Calendar, link tracking, AI FAQ, forms, integrations through meepzo-be's outgoing webhooks, ads sync, and 12 ideas (section 49). |
+| D70 | Later list: booking with Google Calendar, link tracking, AI FAQ, forms, integrations through magnozy-be's outgoing webhooks, ads sync, and 12 ideas (section 49). |
 
 ### 52.8 Alignments, exclude, retry failed, trial, InstantDM later list (23 November 2026)
 
@@ -8738,7 +8738,7 @@ Claude's design, approved by you:
 
 ### 52.9 Rules that changed in version 8
 
-| Before (version 7 or meepzo-be) | Now |
+| Before (version 7 or magnozy-be) | Now |
 |---|---|
 | One Instagram account per workspace | 1, 3 or 10 by plan |
 | Instagram Login, 60-day token renewed daily | Unified Login only: token that never expires, daily check; the Instagram Login code removed |
@@ -8762,7 +8762,7 @@ Claude's design, approved by you:
 | One global `@username` setting | Per automation `public_reply_mention`, on by default |
 | Once per automation per post, always | An account switch: once per person per post (default) or every time |
 | 3 lanes per account | 4 lanes: `slow`, `reply`, `fast`, `broadcast` |
-| A 14-day read-only trial for a new team (meepzo-be) | A 7-day trial of a paid plan with no card; then Free |
+| A 14-day read-only trial for a new team (magnozy-be) | A 7-day trial of a paid plan with no card; then Free |
 
 ---
 

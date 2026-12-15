@@ -7,11 +7,11 @@ import { PROJECT_SLUG } from '@/shared/constants/project-identity.constants.js';
 const SIDE = {
   prefix: 'be-',
   repository: PROJECT_SLUG,
-  otherRepository: 'meepzo-fe',
+  otherRepository: 'magnozy-fe',
   mirrorTest: 'src/tests/unit/ci/mirrored-files.policy.unit.test.ts',
 } as const;
 
-/** The shared rules, as data (agent-os/shared-contract.json, a true copy in meepzo-fe). */
+/** The shared rules, as data (agent-os/shared-contract.json, a true copy in magnozy-fe). */
 interface SharedContract {
   sharedHooks: Record<string, Record<string, unknown>>;
   prePushRelevant: { runs: string[]; skips: string[] };
@@ -44,7 +44,7 @@ function sameTaskSection(): string {
 }
 
 /**
- * Locks in the rules this repository shares with meepzo-fe, from the one contract both keep
+ * Locks in the rules this repository shares with magnozy-fe, from the one contract both keep
  * (CLAUDE.md → Same task, same pattern in both repositories). A CI run checks out one repository,
  * so each checks its own code against the contract; the mirror test keeps the two copies equal in
  * a session that holds both. Changing a shared rule means changing the contract, in both.

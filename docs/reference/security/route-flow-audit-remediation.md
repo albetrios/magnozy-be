@@ -85,7 +85,7 @@ rationale and a concrete plan for each.
 ### BILL-03 — Stripe delete-before-create no longer resurrects entitlement
 
 - **Fix:** new system table `billing.stripe_subscription_tombstones` (migration
-  `20260614130000_*`, FORCE RLS + deny-all + `meepzo_be_app` policies like
+  `20260614130000_*`, FORCE RLS + deny-all + `magnozy_be_app` policies like
   `stripe_webhook_events`). A `customer.subscription.deleted` that finds no local
   row records a deletion watermark; the create/update handler refuses the fallback
   INSERT / retry when a tombstone at or after the event timestamp exists.

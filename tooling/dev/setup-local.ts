@@ -35,7 +35,7 @@
  *   file, else from the process environment; key names are printed, never values.
  * - `--with-captcha` / `--without-captcha` turn local CAPTCHA on (Cloudflare test keys) or off.
  * - The local-only switches (`local-switches.ts`) turn on unless the file sets them: `TEST_MODE`
- *   (send-code echoes the code, so meepzo-fe's code screen fills itself in; the template keeps it
+ *   (send-code echoes the code, so magnozy-fe's code screen fills itself in; the template keeps it
  *   off for hosted files) and `MAIL_RESERVED_DOMAIN_SKIP_ENABLED` (the mail worker never sends
  *   `example.com` recipients to Resend, which refuses them).
  * - The database logins the migrations create (`local-database-logins.ts`) are enabled and their
@@ -433,7 +433,7 @@ function configureLocalCaptcha(reports: StepReport[], options: BootstrapOptions)
     'on — Turnstile with the always-pass test secret; k6 / API smoke use the dev bypass header',
   );
   logInfo(
-    `      meepzo-fe: set VITE_TURNSTILE_SITE_KEY=${TURNSTILE_ALWAYS_PASS_TEST_SITE_KEY} and leave VITE_CAPTCHA_DISABLED unset.`,
+    `      magnozy-fe: set VITE_TURNSTILE_SITE_KEY=${TURNSTILE_ALWAYS_PASS_TEST_SITE_KEY} and leave VITE_CAPTCHA_DISABLED unset.`,
   );
   logInfo('      Restart pnpm dev (and pnpm dev:worker) to apply.');
 }

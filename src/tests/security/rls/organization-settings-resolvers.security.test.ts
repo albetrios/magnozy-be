@@ -9,8 +9,8 @@ import {
   createRoleWithPermissions,
 } from '@/domains/tenancy/__tests__/factories/permission.factory.js';
 import {
-  grantMeepzoBeAppRoleForTests,
-  executeAsMeepzoBeAppUser,
+  grantMagnozyBeAppRoleForTests,
+  executeAsMagnozyBeAppUser,
 } from '@/tests/helpers/rls-matrix.helper.js';
 import { organization_settings } from '@/domains/tenancy/sub-domains/organization/organization-settings/organization-settings.schema.js';
 import {
@@ -26,11 +26,11 @@ import { OrganizationSettingsRepository } from '@/domains/tenancy/sub-domains/or
  *
  * `tenancy.memberships` / `tenancy.organization_settings` are FORCE ROW LEVEL SECURITY. The
  * login-time MFA-enforcement check and default-locale lookup run before any tenant GUC exists,
- * so under the non-superuser `meepzo_be_app` role (which production uses) a plain SELECT resolves
+ * so under the non-superuser `magnozy_be_app` role (which production uses) a plain SELECT resolves
  * the tenant policy to NULL and returns ZERO rows — which silently disabled organization-mandated MFA.
  * The fix routes both reads through SECURITY DEFINER resolvers that bypass RLS by ownership.
  *
- * These tests run as `meepzo_be_app` precisely because the local/CI default superuser is RLS-exempt
+ * These tests run as `magnozy_be_app` precisely because the local/CI default superuser is RLS-exempt
  * and would hide the bug. If the resolver functions are dropped, or the repository reverts to a
  * raw RLS-subject query, these fail.
  */
@@ -71,19 +71,19 @@ describe('Security: organization-settings login-time resolvers under FORCE RLS',
   const repository = new OrganizationSettingsRepository();
 
   beforeAll(async () => {
-    await grantMeepzoBeAppRoleForTests();
+    await grantMagnozyBeAppRoleForTests();
   });
 
   beforeEach(async () => {
     await cleanupDatabase();
   });
 
-  it('MFA resolver returns true under meepzo_be_app with NO tenant context, where a raw query is RLS-blocked to 0 rows', async () => {
+  it('MFA resolver returns true under magnozy_be_app with NO tenant context, where a raw query is RLS-blocked to 0 rows', async () => {
     const { user } = await seedUserInOrg({ mfaRequired: true });
 
     // Control — reproduce the exact production condition that caused the bug: a plain SELECT
     // under the non-superuser role with no GUC sees zero membership rows (FORCE RLS).
-    const rawMembershipCount = await executeAsMeepzoBeAppUser(null, async (transaction) => {
+    const rawMembershipCount = await executeAsMagnozyBeAppUser(null, async (transaction) => {
       const result = await transaction.execute(
         drizzleSql`SELECT count(*)::int AS count FROM tenancy.memberships WHERE user_id = ${user.id}`,
       );
@@ -92,7 +92,7 @@ describe('Security: organization-settings login-time resolvers under FORCE RLS',
     expect(rawMembershipCount).toBe(0);
 
     // Fix — the SECURITY DEFINER resolver bypasses RLS by ownership and returns the truth.
-    const requiresMfa = await executeAsMeepzoBeAppUser(null, async (transaction) => {
+    const requiresMfa = await executeAsMagnozyBeAppUser(null, async (transaction) => {
       const result = await transaction.execute(
         drizzleSql`SELECT tenancy.user_has_organization_requiring_mfa(${user.id}) AS requires_mfa`,
       );
@@ -147,7 +147,7 @@ describe('Security: organization-settings login-time resolvers under FORCE RLS',
     ).resolves.toBeNull();
 
     // And it must resolve under the non-superuser role too (the production path).
-    const localeUnderAppRole = await executeAsMeepzoBeAppUser(null, async (transaction) => {
+    const localeUnderAppRole = await executeAsMagnozyBeAppUser(null, async (transaction) => {
       const result = await transaction.execute(
         drizzleSql`SELECT tenancy.resolve_organization_default_locale(${organization.public_id}) AS default_locale`,
       );

@@ -6,7 +6,7 @@
 > action is the email code for a person without settled 2FA, the 2FA code otherwise — or, for anyone
 > who has one, a passkey.
 
-How a browser frontend (SPA) authenticates against meepzo-be, keeps the user logged in, switches the
+How a browser frontend (SPA) authenticates against magnozy-be, keeps the user logged in, switches the
 active organization, and which headers it must send on which routes. This is the **client-integration**
 companion to the backend security docs — it does not restate the server internals, it tells the
 frontend exactly what to do.
@@ -40,7 +40,7 @@ frontend exactly what to do.
 
 ## The model
 
-meepzo-be splits one short-lived, JS-held **access token** from one long-lived, browser-held
+magnozy-be splits one short-lived, JS-held **access token** from one long-lived, browser-held
 **refresh cookie**:
 
 | Credential | Where it lives | Lifetime | Sent how | Purpose |
@@ -304,7 +304,7 @@ and for good on the session that added it — it opens only a weak step-up (`fac
 passkey step-up is **not** 2FA: it does not admit the session into an organization that requires MFA
 (`mfa_required` still asks for the 2FA code).
 
-**Client checklist (meepzo-fe).** Each of the calls above needs the same wrapper:
+**Client checklist (magnozy-fe).** Each of the calls above needs the same wrapper:
 
 1. Send the request. On `403` with `errors:recentStepUpRequired`, keep the request and open a
    "confirm it's you" prompt; any other status is handled as before.
@@ -466,7 +466,7 @@ Every way into the app converges on the same tail: **obtain an access token, the
 ```mermaid
 sequenceDiagram
   participant FE as Frontend SPA
-  participant API as meepzo-be
+  participant API as magnozy-be
   Note over FE,API: step 1 — obtain an access token (any entry flow below)
   FE->>API: POST /auth/email/login  [or oauth callback / passkey verify / refresh]
   alt user has 2FA (and this browser is not trusted), or organization policy requires it

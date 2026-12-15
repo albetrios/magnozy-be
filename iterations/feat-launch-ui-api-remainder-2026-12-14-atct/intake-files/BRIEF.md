@@ -1,10 +1,10 @@
-# Brief — Close the launch UI's remaining API gaps (the meepzo-fe REPLACE_WITH_API spots)
+# Brief — Close the launch UI's remaining API gaps (the magnozy-fe REPLACE_WITH_API spots)
 
 ## What changes
 
-meepzo-fe's launch UI (`launch-2026-12-12-ntwn`, branch `feat/launch-ui-redesign`) still runs 16 spots on
+magnozy-fe's launch UI (`launch-2026-12-12-ntwn`, branch `feat/launch-ui-redesign`) still runs 16 spots on
 stand-ins marked `REPLACE_WITH_API`. A read-only audit (2026-12-14) found 3 already served, 4 partial and
-9 missing. This iteration makes meepzo-be serve the missing and partial ones:
+9 missing. This iteration makes magnozy-be serve the missing and partial ones:
 
 1. **Connected accounts list** — `GET /app/social/channel-accounts` rows carry `instagram.followers_count`
    (already stored for the detail answer).
@@ -79,7 +79,7 @@ whole app work end to end against the real backend with seeded data and no Insta
 - [ ] Both AI routes answer with `AI_WRITER_PROVIDER=local`, and 404 with `off`.
 - [ ] Route catalog, OpenAPI, permission matrix, RLS and docs updated; the selected tests, application-role
       tests and SonarQube green.
-- [ ] meepzo-fe's full E2E suite (316 tests) passes against this branch.
+- [ ] magnozy-fe's full E2E suite (316 tests) passes against this branch.
 
 ## Out of scope
 

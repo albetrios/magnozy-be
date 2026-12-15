@@ -1,5 +1,5 @@
 ---
-# Codacy analysis scope for meepzo-be.
+# Codacy analysis scope for magnozy-be.
 #
 # Codacy's cloud analysis additionally runs JSHint, TSQLLint, and Remark-lint on
 # top of the tools this repo standardises on (Biome, CodeQL security-extended,

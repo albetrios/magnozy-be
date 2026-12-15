@@ -37,7 +37,7 @@ async function resolveDemoSeed(): Promise<{
 }
 
 // Skipped under `pnpm test:rls-role`: this suite runs the seeders, which are an operator activity by design (`seed-runtime-url.ts` points them at `DATABASE_OPERATOR_URL`), so running it as the RLS-subject
-// `meepzo_be_app` would assert nothing about whether the application obeys RLS.
+// `magnozy_be_app` would assert nothing about whether the application obeys RLS.
 const runAsApplicationBehaviour = !process.env.TEST_DATABASE_ROLE;
 
 describe.runIf(runAsApplicationBehaviour)('Full seed — integration', () => {

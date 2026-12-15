@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
  * Every third-party GitHub Action in `.github/workflows` and the composite actions is pinned to a
  * full 40-hex commit SHA (a version comment may follow): a tag can be moved to other code, a SHA
  * cannot. Local actions (`./.github/actions/…`) are exempt. The one way both repositories check it
- * — a policy test (meepzo-fe: tests/ci/github-actions-hardening.policy.test.ts); it replaces the
+ * — a policy test (magnozy-fe: tests/ci/github-actions-hardening.policy.test.ts); it replaces the
  * former `tooling/ci/check-action-pins.mjs` script.
  */
 const THIRD_PARTY_ACTION = /^\s*-?\s*uses:\s+(?!\.\/)([\w.-]+\/[\w./-]+)@([^\s#]+)/gm;

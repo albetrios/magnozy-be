@@ -20,7 +20,7 @@ its next step (plan §33.1 "one step longer each time"; §30.14 rule 3 "for the 
 
 - Fix option A: the highest same-reason `stop_count` of the group ([P-D1](plans/decisions.md)), for every reason
   ([P-D4](plans/decisions.md)).
-- Lite, backend only, detached worktree `meepzo-be-wt-reconnect` at `b4729fc3` ([P-D2](plans/decisions.md)).
+- Lite, backend only, detached worktree `magnozy-be-wt-reconnect` at `b4729fc3` ([P-D2](plans/decisions.md)).
 - Staged, not committed; no push, no PR ([P-D3](plans/decisions.md)).
 
 ## 4. Features and order

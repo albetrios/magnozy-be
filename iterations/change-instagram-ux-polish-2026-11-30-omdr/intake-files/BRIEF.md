@@ -1,4 +1,4 @@
-# Brief — Meepzo fixes the Instagram gaps users hit after inbox, engage and insights
+# Brief — Magnozy fixes the Instagram gaps users hit after inbox, engage and insights
 
 ## What changes
 
@@ -6,7 +6,7 @@
   message (and the refusal's copy) says when sending resumes using the refusal's own reset date, not "wait until the
   1st" — correct both for calendar-month counting and for billing-period counting (`BILLING_PERIOD_COUNTERS_ENABLED`).
 - **U2 — a refused insights permission asks for a reconnect.** When Meta refuses `instagram_manage_insights` for an
-  account (an `auth` refusal that is not token code 190), Meepzo records it on the account. The capabilities read (route
+  account (an `auth` refusal that is not token code 190), Magnozy records it on the account. The capabilities read (route
   153) then names the `insights` feature as needing a reconnect, the insights screens show a reconnect prompt instead
   of an empty chart, and the hourly snapshot sweep stops tasking that account until it reconnects.
 - **U3 — a missed insights day is filled in.** When the daily snapshot of an account could not be read (Meta down or
@@ -18,7 +18,7 @@
 - **U5 — a mention stored without its text gets it later.** When Meta was down or busy at intake and the mention was
   stored without text, a small background repair reads the text again later (a bounded number of times), so the
   mention list has no blank rows.
-- **U6 — a public comment reply Meta may have taken is shown as unconfirmed.** When Meepzo sent a public reply but got
+- **U6 — a public comment reply Meta may have taken is shown as unconfirmed.** When Magnozy sent a public reply but got
   no answer from Meta, the comment shows the reply as "unconfirmed" (not lost, not sent). A later read of the comment's
   replies settles it to sent or failed; the team cannot post the same reply twice while it is unconfirmed.
 - **U9 — live reads from Meta are paced.** The tagged-media list (route 181) and the post / story / live pickers record
@@ -33,7 +33,7 @@ in `2026-11-29_next-iteration-ux-pending_v1.md` (U1–U6, U9) and in the frozen 
 
 ## Affected screens, entities and routes
 
-- Screens: none new — backend only; meepzo-fe picks up the API changes from this iteration's route map (the reconnect
+- Screens: none new — backend only; magnozy-fe picks up the API changes from this iteration's route map (the reconnect
   prompt, the unconfirmed reply state, the reset date in the limit message)
 - Entities: `app.instagram_accounts` or the channel capability (the insights refusal, U2); `app.instagram_insight_snapshots`
   (the catch-up read, U3); `app.contacts` (a contact from a mention, U4); `app.instagram_mentions` (the text re-read, U5);
@@ -52,7 +52,7 @@ in `2026-11-29_next-iteration-ux-pending_v1.md` (U1–U6, U9) and in the frozen 
   each bounded (a fixed number of tries / days back), recorded against Meta usage, and never block DMs.
 - A mention from a new person creates exactly one contact (no duplicate under concurrent events) with `came_in_via`
   `mention`.
-- An unconfirmed reply is never re-sent by Meepzo; idempotency on route 176 stays as built.
+- An unconfirmed reply is never re-sent by Magnozy; idempotency on route 176 stays as built.
 - Paced live reads (U9) fail soft: when the pace says wait, the read answers with what it has or a retry-after, never a
   500.
 - Changes to split tables use forward migrations; FORCE RLS and the organization policies stay as built.
@@ -77,4 +77,4 @@ in `2026-11-29_next-iteration-ux-pending_v1.md` (U1–U6, U9) and in the frozen 
 U7 real-time inbox push, U8 conversation backfill at connect, the hardening items (subscription-check queue, the
 disconnected-account sweep, the rate-limit test blind spot, the canary guard, the database error cause), the three product
 choices (analytics plan limit, team replies vs the monthly limit, comments kept after revoke), publishing and AI. The
-frontend screens (meepzo-fe) are not part of this iteration.
+frontend screens (magnozy-fe) are not part of this iteration.

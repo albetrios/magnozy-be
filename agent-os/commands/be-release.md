@@ -17,5 +17,5 @@ green `main` to a live production backend:
 5. **Live** — watch the run to **Environment fully live**. On a failure, read the step's log and
    follow the skill's "When a deploy fails".
 
-`release` (**$ARGUMENTS**) skips step 1 only when the user has said so. When meepzo-fe has a release
+`release` (**$ARGUMENTS**) skips step 1 only when the user has said so. When magnozy-fe has a release
 that depends on this one, it goes next, with **`/fe-release`** in that repository.

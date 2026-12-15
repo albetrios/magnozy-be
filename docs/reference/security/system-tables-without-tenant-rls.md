@@ -20,7 +20,7 @@ Migration headers document the no-RLS decision (e.g. [`20260517000003_stripe_web
 Migration [`20260520000001_system_tables_rls_deny_all.sql`](../../../migrations/20260520000001_system_tables_rls_deny_all.sql) enables **FORCE RLS** with:
 
 - **`deny_all` policy** on `PUBLIC` — blocks accidental access without a role grant
-- **`meepzo_be_app` policy** — allows the application role used by API/worker connections
+- **`magnozy_be_app` policy** — allows the application role used by API/worker connections
 
 Tenant isolation still relies on application query boundaries; these policies prevent cross-table leaks if a connection uses the wrong role.
 
@@ -28,7 +28,7 @@ Tenant isolation still relies on application query boundaries; these policies pr
 
 1. **No HTTP routes** return raw rows from these tables.
 2. Workers pass explicit identifiers (`organizationId`, event ids) in repository queries — do not rely on `app.current_organization_public_id`.
-3. Application DB role (`meepzo_be_app`) should have **minimal** privileges on these tables (insert/update/select only where required).
+3. Application DB role (`magnozy_be_app`) should have **minimal** privileges on these tables (insert/update/select only where required).
 
 ---
 

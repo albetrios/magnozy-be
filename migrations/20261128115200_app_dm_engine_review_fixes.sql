@@ -358,9 +358,9 @@ $$;
 --> statement-breakpoint
 REVOKE EXECUTE ON FUNCTION app.fn_manage_time_partitions (REGCLASS, INTEGER, INTEGER, BOOLEAN, INTEGER) FROM PUBLIC;
 --> statement-breakpoint
-REVOKE EXECUTE ON FUNCTION app.fn_manage_time_partitions (REGCLASS, INTEGER, INTEGER, BOOLEAN, INTEGER) FROM meepzo_be_app;
+REVOKE EXECUTE ON FUNCTION app.fn_manage_time_partitions (REGCLASS, INTEGER, INTEGER, BOOLEAN, INTEGER) FROM magnozy_be_app;
 --> statement-breakpoint
-GRANT EXECUTE ON FUNCTION app.fn_manage_time_partitions (REGCLASS, INTEGER, INTEGER, BOOLEAN, INTEGER) TO meepzo_be_maintenance;
+GRANT EXECUTE ON FUNCTION app.fn_manage_time_partitions (REGCLASS, INTEGER, INTEGER, BOOLEAN, INTEGER) TO magnozy_be_maintenance;
 --> statement-breakpoint
 ALTER INDEX IF EXISTS app.uq_contact_bulk_actions_token RENAME TO idx_contact_bulk_actions_token;
 --> statement-breakpoint

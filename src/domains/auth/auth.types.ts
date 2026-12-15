@@ -37,7 +37,7 @@ export interface EmailSendCodeResult {
   expires_in_seconds: number;
   /**
    * TEST_MODE-only affordance: the plaintext verification code, echoed so an out-of-process client
-   * (a k6 load test; meepzo-fe's code screen on a dev box) can complete the passwordless flow without
+   * (a k6 load test; magnozy-fe's code screen on a dev box) can complete the passwordless flow without
    * reading the email. Populated ONLY when `env.TEST_MODE` is on — a `.refine()` forbids
    * `TEST_MODE=true` in production, and no deployed env file sets it (only `pnpm setup:local`, in
    * `.env.local`), so this is always `undefined` outside a test/load run or a dev box. In-process

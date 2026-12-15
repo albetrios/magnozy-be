@@ -2,7 +2,7 @@
 
 **For:** the owner, and every developer who joins later.
 **Based on:** `Instagram-DM-Sending-Plan-v8.md`, version 8, 23 November 2026. That plan is the full truth with every detail. This guide is the short, simple version. If they ever disagree, the plan wins.
-**Status:** plan only. Nothing is built yet. It will be built inside meepzo-be. The product is Flowdm (its screens are in meepzo-fe). All speed and size numbers are estimates; nothing was load-tested.
+**Status:** plan only. Nothing is built yet. It will be built inside magnozy-be. The product is Flowdm (its screens are in magnozy-fe). All speed and size numbers are estimates; nothing was load-tested.
 
 "(plan section 27)" means: read section 27 of the plan for every detail.
 
@@ -25,7 +25,7 @@
 
 ## Part 2. What is new in version 8
 
-1. **Flowdm v4 is the product.** The plan designs its whole backend in meepzo-be.
+1. **Flowdm v4 is the product.** The plan designs its whole backend in magnozy-be.
 2. **Unified Login only.** No Instagram Login. Its code is removed. Nothing is migrated (Part 6).
 3. **Many accounts per workspace:** Free 1, Creator 3, Studio 10.
 4. **15 ways to start** (was 3), with one fixed match order (Part 7).
@@ -78,7 +78,7 @@
 | Worker, place | A program that takes a ticket and does one job. A place = one job at the same moment on one server (not a DM limit). |
 | Lane | One sending line of one account: `slow`, `reply`, `fast` or `broadcast`. |
 | Gate | "Is there room under the limit?" Gate 1 = Redis (fast). Gate 2 = Postgres (exact). |
-| Workspace | A team (meepzo-be organization). Owns accounts, members and a plan. |
+| Workspace | A team (magnozy-be organization). Owns accounts, members and a plan. |
 | Automation, way to start | One set-up that answers for one account; what starts it (`trigger_type`, 15 kinds). |
 | Run | One automation working for one person. |
 | Contact | One person who talked to one account. Riya on A and on B = 2 contacts. |
@@ -108,7 +108,7 @@
         |
         v
  1. WEBHOOK: check signature, drop repeats, save in Postgres FIRST, answer 200
-        |                 tag added or removed (inside meepzo-be)
+        |                 tag added or removed (inside magnozy-be)
         v                         |
  2. QUEUE `instagram-webhook` <---+
     INTAKE: match order, once key, makes the run and its `waiting`
@@ -217,7 +217,7 @@
 5. At most one live "first message" and one live "no other automation answered" per account.
 6. Examples: "GUIDE" as her first DM, with GUIDE (keyword) and WELCOME (first message) live: **GUIDE** answers (level 3 before 4). "hi" as her first DM: **WELCOME**. "yes" while her GUIDE run waits for a tap: her **run moves on** (level 1).
 
-**Comments** (ways 1, 2, 12) use meepzo-be's rule: post-linked automations first (one post, my next post, posts between, the ad), else "any post"; the oldest wins; others are logged `ignored`. An automation with no words answers every comment. Replies under comments and the account's own comments: Part 10.
+**Comments** (ways 1, 2, 12) use magnozy-be's rule: post-linked automations first (one post, my next post, posts between, the ad), else "any post"; the oldest wins; others are logged `ignored`. An automation with no words answers every comment. Replies under comments and the account's own comments: Part 10.
 
 ---
 
@@ -938,7 +938,7 @@ Example: the owner of A starts a Creator trial on 1 December and connects A and 
 
 ## Part 24. Data
 
-**Existing meepzo-be tables (changed):** `app.instagram_accounts`, `app.instagram_account_settings`, `app.instagram_media`, `app.contacts`, `app.automations`, `app.automation_runs`, `app.automation_run_events`, `app.automation_comment_logs`, `app.instagram_webhook_events`. **Dropped:** `app.instagram_account_tokens` (old Instagram Login token).
+**Existing magnozy-be tables (changed):** `app.instagram_accounts`, `app.instagram_account_settings`, `app.instagram_media`, `app.contacts`, `app.automations`, `app.automation_runs`, `app.automation_run_events`, `app.automation_comment_logs`, `app.instagram_webhook_events`. **Dropped:** `app.instagram_account_tokens` (old Instagram Login token).
 
 **New for sending:** `app.instagram_messages`, `app.instagram_send_attempts`, `app.instagram_send_lanes`, `app.instagram_send_minute_counts`, `app.instagram_webhook_event_keys`, `app.automation_run_open_keys`, `app.instagram_send_stops`, `app.sending_state`, `app.sending_helper_slots`. **New for Flowdm and login:** `app.meta_connections`, `app.meta_connection_tokens`, `app.automation_counts`, `app.automation_reply_state`, `app.meta_attachments`, `app.dm_month_counts`, `app.contact_tag_events`.
 
@@ -1042,7 +1042,7 @@ Later features are not part of this build. They are listed in `Instagram-DM-Late
  5. Tests, then close and freeze the iterations
 ```
 
-1. meepzo-be's own process: questions first, plan before code, the owner approves, then build.
+1. magnozy-be's own process: questions first, plan before code, the owner approves, then build.
 2. Submit to Meta's review after connect, comments, DMs and Live comments work on test accounts.
 3. No real customer before Advanced Access, Live mode and business verification.
 4. A8 also builds the account settings screen, "pause automations for this person" and "retry failed messages". A9 builds segments, broadcasts with their lane, and the past-comments job.

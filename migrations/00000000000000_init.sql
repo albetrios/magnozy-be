@@ -17,7 +17,7 @@ CREATE SCHEMA "upload";
 --> statement-breakpoint
 DO $$
 BEGIN
-	CREATE ROLE meepzo_be_app NOLOGIN;
+	CREATE ROLE magnozy_be_app NOLOGIN;
 EXCEPTION
 	WHEN duplicate_object THEN NULL;
 END $$;
@@ -837,7 +837,7 @@ DO $$
 DECLARE
   database_name TEXT := current_database();
 BEGIN
-  EXECUTE format('GRANT CONNECT ON DATABASE %I TO meepzo_be_app', database_name);
+  EXECUTE format('GRANT CONNECT ON DATABASE %I TO magnozy_be_app', database_name);
 END $$;
 --> statement-breakpoint
 -- tenancy.memberships.staff_number — the "#12" of the team table (launch ROUTE #4): a row inserted
@@ -965,25 +965,25 @@ CREATE POLICY "membership_additional_roles_tenant_isolation" ON "tenancy"."membe
             SELECT id FROM tenancy.organizations
             WHERE public_id = current_setting('app.current_organization_public_id', true)
           ));--> statement-breakpoint
-GRANT USAGE ON SCHEMA auth, tenancy, billing, notify, audit, upload TO meepzo_be_app;
+GRANT USAGE ON SCHEMA auth, tenancy, billing, notify, audit, upload TO magnozy_be_app;
 --> statement-breakpoint
-GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA auth, tenancy, billing, notify, audit, upload TO meepzo_be_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA auth, tenancy, billing, notify, audit, upload TO magnozy_be_app;
 --> statement-breakpoint
-GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA auth, tenancy, billing, notify, audit, upload TO meepzo_be_app;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA auth, tenancy, billing, notify, audit, upload TO magnozy_be_app;
 --> statement-breakpoint
-ALTER DEFAULT PRIVILEGES IN SCHEMA auth GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO meepzo_be_app;
+ALTER DEFAULT PRIVILEGES IN SCHEMA auth GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO magnozy_be_app;
 --> statement-breakpoint
-ALTER DEFAULT PRIVILEGES IN SCHEMA tenancy GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO meepzo_be_app;
+ALTER DEFAULT PRIVILEGES IN SCHEMA tenancy GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO magnozy_be_app;
 --> statement-breakpoint
-ALTER DEFAULT PRIVILEGES IN SCHEMA billing GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO meepzo_be_app;
+ALTER DEFAULT PRIVILEGES IN SCHEMA billing GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO magnozy_be_app;
 --> statement-breakpoint
-ALTER DEFAULT PRIVILEGES IN SCHEMA notify GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO meepzo_be_app;
+ALTER DEFAULT PRIVILEGES IN SCHEMA notify GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO magnozy_be_app;
 --> statement-breakpoint
-ALTER DEFAULT PRIVILEGES IN SCHEMA audit GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO meepzo_be_app;
+ALTER DEFAULT PRIVILEGES IN SCHEMA audit GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO magnozy_be_app;
 --> statement-breakpoint
-ALTER DEFAULT PRIVILEGES IN SCHEMA upload GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO meepzo_be_app;
+ALTER DEFAULT PRIVILEGES IN SCHEMA upload GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO magnozy_be_app;
 --> statement-breakpoint
-GRANT EXECUTE ON FUNCTION billing.resolve_organization_public_id_for_stripe_subscription (TEXT) TO meepzo_be_app;
+GRANT EXECUTE ON FUNCTION billing.resolve_organization_public_id_for_stripe_subscription (TEXT) TO magnozy_be_app;
 --> statement-breakpoint
 ALTER TABLE tenancy.organizations FORCE ROW LEVEL SECURITY;
 --> statement-breakpoint

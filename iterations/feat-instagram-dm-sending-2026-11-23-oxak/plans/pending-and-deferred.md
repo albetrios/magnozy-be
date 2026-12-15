@@ -1,7 +1,7 @@
 # Pending and deferred — feat-instagram-dm-sending-2026-11-23-oxak
 
 Written at the freeze, 2026-11-26 (IST). This lists everything the iteration left open: work deferred to the next
-iteration by the owner, questions only the owner can answer, deploy steps, and the sibling work in meepzo-fe.
+iteration by the owner, questions only the owner can answer, deploy steps, and the sibling work in magnozy-fe.
 The full text of each item is in [`../AS-BUILT.md`](../AS-BUILT.md) › Owner items (numbers below are those items)
 and [`decisions.md`](decisions.md).
 
@@ -40,7 +40,7 @@ steps passed; `pnpm test:rls-role` 217 files / 1,844 tests passed; `pnpm sonar:s
 | 15 | `idleTurnSeconds` pushing a stop back 60 s | 17 |
 | 16 | R54 / R55 acceptance readings (AC-19.10, AC-19.13, the ask-again wording) | 18 |
 | 17 | Every AMBER decision of the build — confirm or change | 19 |
-| 18 | Meta login cancel (`error=access_denied`) on meepzo-fe; reconnect wording by Meta's 190 subcode | 21 ([P357](decisions.md)) |
+| 18 | Meta login cancel (`error=access_denied`) on magnozy-fe; reconnect wording by Meta's 190 subcode | 21 ([P357](decisions.md)) |
 | 19 | Webhook leftovers: mTLS, `META_APP_SECRET` rotation, echoes from other apps, `standby` / handover, unsupported media and the window, shared stories, ad-post comments, an ad message held by its once key, edited messages | 22 ([P261](decisions.md)) |
 | 20 | The webhook store's 8 connections per process and the API pool's headroom | 23 (c) ([P262](decisions.md)) |
 
@@ -62,7 +62,7 @@ override routes keep an MFA-verified session, no step-up ([P370](decisions.md)).
    once the registry is reachable; the route-access widenings named in the PR text; the re-proved engine e2e suites.
 5. Raise the PR (the iteration is frozen in its last commit; a later change needs it unfrozen first).
 
-## 4. meepzo-fe sibling work (item 31, [P30](decisions.md))
+## 4. magnozy-fe sibling work (item 31, [P30](decisions.md))
 
 The frontend's own iteration on this contract, from [`frontend-route-map.md`](frontend-route-map.md); new since the
 first Close: the `with_page` flag on connect / reconnect and `instagram.is_messages_webhook_missing`; the refusal

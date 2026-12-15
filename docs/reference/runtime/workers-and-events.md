@@ -239,7 +239,7 @@ HTTP requests set `app.current_organization_public_id` per unit of work: the aut
 | `withMaintenanceDatabaseContext(MAINTENANCE_SCOPE.SYSTEM_TABLE_WORKER)`     | No tenant RLS — `auth.mail_outbox`, `billing.stripe_webhook_events` only |
 | `withMaintenanceDatabaseContext(MAINTENANCE_SCOPE.APP_PARTITION_UPKEEP)`    | EXECUTE on `app.fn_manage_time_partitions` only — the partition upkeep's processor (`src/domains/app/workers/app-partition-upkeep.*`, P410) |
 
-`src/worker.ts` sets `MEEPZO_BE_RUNTIME=worker`. Calling `getRequestDatabase()` without a pinned ALS session throws `WorkerDatabaseContextError`. Pass `databaseHandle` into `createWorker*Repository(databaseHandle)` for tenant-scoped work.
+`src/worker.ts` sets `MAGNOZY_BE_RUNTIME=worker`. Calling `getRequestDatabase()` without a pinned ALS session throws `WorkerDatabaseContextError`. Pass `databaseHandle` into `createWorker*Repository(databaseHandle)` for tenant-scoped work.
 
 FORCE RLS table list: `src/infrastructure/database/utils/force-rls-tables.constants.ts`. Security regression: `src/tests/security/rls/worker-rls-context.security.test.ts`.
 

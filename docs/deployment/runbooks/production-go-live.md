@@ -1,6 +1,6 @@
 # Runbook: Production go-live
 
-meepzo-be is **single-trunk** — `main` is the only long-lived branch, and it deploys to the
+magnozy-be is **single-trunk** — `main` is the only long-lived branch, and it deploys to the
 development environment on every merge and to production on release.
 
 **How shipping to production works:**
@@ -12,7 +12,7 @@ development environment on every merge and to production on release.
   tags the release and fires `release-deploy.yml` to deploy production (behind the environment
   reviewer approval) ([release-versioning.md](../../process/release-versioning.md)).
 - The whole procedure, readiness plan to live, is the **be-path-to-production** skill
-  (`/be-release`); meepzo-fe runs the same one as `/fe-release`, after this
+  (`/be-release`); magnozy-fe runs the same one as `/fe-release`, after this
   repository when its release depends on the API.
 - Urgent fixes: [hotfix-release.md](hotfix-release.md).
 - Rollback: [rollback-deploy.md](rollback-deploy.md).

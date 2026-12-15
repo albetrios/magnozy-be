@@ -59,24 +59,24 @@ export DOCKER_BUILDKIT=1
 # API (default: last stage is api; MCP SDK omitted from node_modules)
 docker build --target api \
   --build-arg GENERATE_MCP_DOCS=true \
-  -t meepzo-be .
+  -t magnozy-be .
 
 # API with MCP runtime (ENABLE_MCP_SERVER=true in deploy)
 docker build --target api \
   --build-arg GENERATE_MCP_DOCS=true \
   --build-arg INSTALL_MCP_OPTIONAL=true \
-  -t meepzo-be-mcp .
+  -t magnozy-be-mcp .
 
 # Shorthand
-docker build -t meepzo-be .
+docker build -t magnozy-be .
 
 # Worker (Railway path)
-docker build -f Dockerfile.worker -t meepzo-be-worker .
+docker build -f Dockerfile.worker -t magnozy-be-worker .
 
 # Worker via main Dockerfile
 docker build --target worker \
   --build-arg GENERATE_MCP_DOCS=false \
-  -t meepzo-be-worker .
+  -t magnozy-be-worker .
 ```
 
 ### Build commands (docker bake)
@@ -86,8 +86,8 @@ Requires `docker buildx`. Builds from main `Dockerfile` only (not `Dockerfile.wo
 | Script      | Command                                                  |
 | ----------- | -------------------------------------------------------- |
 | Both images | `pnpm docker:build`                                      |
-| API only    | `pnpm docker:build:api` → tag `meepzo-be:latest`           |
-| Worker only | `pnpm docker:build:worker` → tag `meepzo-be-worker:latest` |
+| API only    | `pnpm docker:build:api` → tag `magnozy-be:latest`           |
+| Worker only | `pnpm docker:build:worker` → tag `magnozy-be-worker:latest` |
 
 See [`docker-bake.hcl`](../../docker-bake.hcl). CI still runs `docker build -f Dockerfile.worker` so the Railway Dockerfile is exercised.
 
@@ -105,7 +105,7 @@ RUN pnpm build && pnpm build:check \
 **Runtime (`api` target)** copies:
 
 - `dist/`, `migrations/`, `src/shared/locales/`
-- `docs/routes.txt`, `docs/openapi/` — for `ENABLE_MCP_SERVER` (`meepzo-be://routes`, `meepzo-be://openapi` resources)
+- `docs/routes.txt`, `docs/openapi/` — for `ENABLE_MCP_SERVER` (`magnozy-be://routes`, `magnozy-be://openapi` resources)
 
 **MCP SDK:** `@modelcontextprotocol/sdk` is an **optional** dependency. Production images omit it by default (`INSTALL_MCP_OPTIONAL=false`). When `ENABLE_MCP_SERVER=true`, set `INSTALL_MCP_OPTIONAL=true` at image build time (or run `pnpm install` without `--no-optional` outside Docker).
 
@@ -151,29 +151,29 @@ pnpm docker:smoke:down
 
 ```bash
 export DOCKER_BUILDKIT=1
-docker build --target api -t meepzo-be:local .
+docker build --target api -t magnozy-be:local .
 pnpm compose:up
 # a throwaway RS256 pair — the API parses it at boot, so placeholder strings cannot start it
 node -e "const { generateKeyPairSync } = require('node:crypto'); const fs = require('node:fs'); const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 }); fs.writeFileSync('/tmp/jwt-private.pem', privateKey.export({ type: 'pkcs8', format: 'pem' })); fs.writeFileSync('/tmp/jwt-public.pem', publicKey.export({ type: 'spki', format: 'pem' }));"
-docker run --rm -p 127.0.0.1:3000:3000 --network meepzo-be_default \
+docker run --rm -p 127.0.0.1:3000:3000 --network magnozy-be_default \
   -e NODE_ENV=development \
   `# boot-time safety checks default hardened; relax them for the plaintext local Postgres/Redis:` \
   -e DATABASE_SSL_ENABLED=false -e DATABASE_TLS_ENFORCED=false -e DATABASE_RLS_SAFETY_ENFORCED=false \
   -e DATABASE_CONNECTION_BUDGET_ENFORCED=false -e REDIS_TLS_ENFORCED=false -e TRUST_PROXY_REQUIRED=false \
   -e HOST=0.0.0.0 -e PORT=3000 \
-  -e DATABASE_URL=postgresql://meepzo:meepzo@postgres:5432/meepzo \
-  -e DATABASE_MAINTENANCE_URL=postgresql://meepzo:meepzo@postgres:5432/meepzo \
+  -e DATABASE_URL=postgresql://magnozy:magnozy@postgres:5432/magnozy \
+  -e DATABASE_MAINTENANCE_URL=postgresql://magnozy:magnozy@postgres:5432/magnozy \
   -e REDIS_URL=redis://redis:6379 \
   -e JWT_PRIVATE_KEY="$(cat /tmp/jwt-private.pem)" -e JWT_PUBLIC_KEY="$(cat /tmp/jwt-public.pem)" \
   -e SECRETS_ENCRYPTION_KEY="$(openssl rand -hex 32)" -e METRICS_ENABLED=false \
   -e ALLOWED_ORIGINS=http://localhost:3000 \
   -e AUDIT_RETENTION_DAYS=90 -e AUTH_SESSION_RETENTION_DAYS=30 \
-  meepzo-be:local
+  magnozy-be:local
 ```
 
 Postgres and Redis publish their ports on `127.0.0.1` only (H-8), so `host.docker.internal` (the
 bridge gateway on Linux) does not reach them: the container joins the compose project's network
-(`meepzo-be_default` from a checkout in a `meepzo-be` folder; `docker network ls` names it) and
+(`magnozy-be_default` from a checkout in a `magnozy-be` folder; `docker network ls` names it) and
 reaches them by service name, as the `smoke` profile does.
 
 ## Compose vs production
@@ -185,15 +185,15 @@ Default `docker compose up` runs **Postgres and Redis only**. Daily dev uses `pn
 On **every pull request and push**, the `docker-build` job:
 
 1. `node tooling/ci/check-dockerfile-sync.mjs`
-2. Builds `meepzo-be:ci` (API) and `meepzo-be-worker:ci` (`Dockerfile.worker`)
+2. Builds `magnozy-be:ci` (API) and `magnozy-be-worker:ci` (`Dockerfile.worker`)
 3. Trivy-scans both images (CRITICAL/HIGH; fails the job on findings)
 4. Worker: `node --check` + native module imports
 5. API: run migrations in the container under `NODE_ENV=development`, verify the image boots
 
 On **push to `main`** (after scan), images are pushed to GHCR:
 
-- `ghcr.io/<owner>/<repo>/meepzo-be-api:<commit-sha>` and `:latest`
-- `ghcr.io/<owner>/<repo>/meepzo-be-worker:<commit-sha>` and `:latest`
+- `ghcr.io/<owner>/<repo>/magnozy-be-api:<commit-sha>` and `:latest`
+- `ghcr.io/<owner>/<repo>/magnozy-be-worker:<commit-sha>` and `:latest`
 
 [reusable-railway-deploy.yml](../../.github/workflows/reusable-railway-deploy.yml) logs the expected GHCR refs and redeploys the configured Railway API and worker services with `railway redeploy --service ... --yes`. The current Railway CLI does not support `railway redeploy --image`.
 

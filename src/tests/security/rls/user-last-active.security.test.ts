@@ -4,14 +4,14 @@ import { cleanupDatabase } from '@/tests/helpers/test-database.js';
 import { getOperatorDatabase } from '@/tests/helpers/operator-database.js';
 import { createTestUser } from '@/tests/factories/user.factory.js';
 import {
-  grantMeepzoBeAppRoleForTests,
-  executeAsMeepzoBeAppUser,
+  grantMagnozyBeAppRoleForTests,
+  executeAsMagnozyBeAppUser,
 } from '@/tests/helpers/rls-matrix.helper.js';
 import { users } from '@/domains/user/user.schema.js';
 
 /**
  * change-billing-and-team D12 — a member's "last seen" under FORCE RLS, as the non-superuser
- * `meepzo_be_app` role (the local/CI superuser would hide both failures).
+ * `magnozy_be_app` role (the local/CI superuser would hide both failures).
  *
  * - **Read:** the member list runs under organization-only context, where `auth.users` shows no row
  *   to anyone but its owner; the SECURITY DEFINER `auth.resolve_user_summaries_by_ids` must answer
@@ -31,14 +31,14 @@ function rowsFromResult(result: unknown): Record<string, unknown>[] {
 
 describe("Security: a user's last activity under FORCE RLS (D12)", () => {
   beforeAll(async () => {
-    await grantMeepzoBeAppRoleForTests();
+    await grantMagnozyBeAppRoleForTests();
   });
 
   beforeEach(async () => {
     await cleanupDatabase();
   });
 
-  it('the user-summary resolver answers last_active_at under meepzo_be_app with NO user context', async () => {
+  it('the user-summary resolver answers last_active_at under magnozy_be_app with NO user context', async () => {
     const seen = await createTestUser();
     const never = await createTestUser();
     const lastActiveAt = new Date('2026-12-09T09:30:00.000Z');
@@ -47,7 +47,7 @@ describe("Security: a user's last activity under FORCE RLS (D12)", () => {
       .set({ last_active_at: lastActiveAt })
       .where(eq(users.id, seen.id));
 
-    const resolved = await executeAsMeepzoBeAppUser(null, async (transaction) =>
+    const resolved = await executeAsMagnozyBeAppUser(null, async (transaction) =>
       rowsFromResult(
         await transaction.execute(
           drizzleSql`SELECT id, last_active_at FROM auth.resolve_user_summaries_by_ids(ARRAY[${seen.id}, ${never.id}]::bigint[])`,
@@ -67,7 +67,7 @@ describe("Security: a user's last activity under FORCE RLS (D12)", () => {
     const intruder = await createTestUser();
 
     const writeAs = (contextUserPublicId: string) =>
-      executeAsMeepzoBeAppUser(contextUserPublicId, async (transaction) => {
+      executeAsMagnozyBeAppUser(contextUserPublicId, async (transaction) => {
         const updated = rowsFromResult(
           await transaction.execute(
             drizzleSql`UPDATE auth.users SET last_active_at = now() WHERE public_id = ${owner.public_id} RETURNING id`,

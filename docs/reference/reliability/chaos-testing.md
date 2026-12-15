@@ -1,6 +1,6 @@
 # Chaos testing (fault injection)
 
-meepzo-be validates graceful degradation paths (permission-cache misses, mail enqueue swallowing,
+magnozy-be validates graceful degradation paths (permission-cache misses, mail enqueue swallowing,
 Stripe circuit breaker local snapshots, readiness probes, BullMQ webhook retries, idempotency
 replay) against **live Postgres + Redis**, with failures injected by
 [Shopify Toxiproxy](https://github.com/Shopify/toxiproxy).
@@ -11,7 +11,7 @@ replay) against **live Postgres + Redis**, with failures injected by
    - `docker compose up -d postgres redis`
    - `pnpm chaos:up` (or `docker compose --profile chaos up -d toxiproxy`)
 2. Point the **API process** at proxied ports (**not** the defaults in `.env` unless you override):
-   - `DATABASE_URL=postgresql://meepzo:meepzo@127.0.0.1:25432/meepzo`
+   - `DATABASE_URL=postgresql://magnozy:magnozy@127.0.0.1:25432/magnozy`
    - `DATABASE_MAINTENANCE_URL` on the same `127.0.0.1:25432` listener (the suite reroutes it
      itself, keeping its login)
    - `REDIS_URL=redis://127.0.0.1:26379`

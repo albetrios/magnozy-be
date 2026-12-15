@@ -1,6 +1,6 @@
 # Re-test on the real account — fix-instagram-automation-test-run-2026-11-29-diec (ROUTE R19)
 
-Run on local Meepzo (API + worker) with channel account `cha_wryvfor4jknskycwkkbap` (@rm_learn.ai) and the customer
+Run on local Magnozy (API + worker) with channel account `cha_wryvfor4jknskycwkkbap` (@rm_learn.ai) and the customer
 account (@r_mavani_), exactly as the 2026-11-27 test run: reset the customer before each case (`DELETE
 /app/contacts/<contact_id>`), create the automation, go live, watch the worker log, the `instagram_outgoing_messages`
 rows, the fast-queue jobs in Redis and the run.

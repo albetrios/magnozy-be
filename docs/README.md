@@ -1,4 +1,4 @@
-# Documentation index (meepzo-be)
+# Documentation index (magnozy-be)
 
 Hand-written guides live in **topic subfolders**; generated API artifacts stay at the repo root of `docs/`.
 
@@ -98,7 +98,7 @@ Grouped index: **[deployment/README.md](deployment/README.md)** (`setup/`, `ci-c
 | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
 | [deployment/setup/railway-github-cli-setup.md](deployment/setup/railway-github-cli-setup.md)                 | Manual Railway + GitHub CLI setup.                                                                |
 | [deployment/ci-cd/cicd-and-deployment.md](deployment/ci-cd/cicd-and-deployment.md)                           | CI pipeline, Railway deploy, GitHub secrets.                                                      |
-| [deployment/ci-cd/deploy-artifact-and-secret-decisions.md](deployment/ci-cd/deploy-artifact-and-secret-decisions.md) | Standing decisions on how meepzo-be ships: deploy artifact + secret handling (the *why*).   |
+| [deployment/ci-cd/deploy-artifact-and-secret-decisions.md](deployment/ci-cd/deploy-artifact-and-secret-decisions.md) | Standing decisions on how magnozy-be ships: deploy artifact + secret handling (the *why*).   |
 | [deployment/ci-cd/branch-protection.md](deployment/ci-cd/branch-protection.md)                               | Required CI checks for `main` (single trunk; `main.json` is the only ruleset).                    |
 | [deployment/runbooks/hotfix-release.md](deployment/runbooks/hotfix-release.md)                               | Ship an urgent fix (fast-tracked `fix:` PR to `main`, fix-forward).                               |
 | [deployment/runbooks/rollback-deploy.md](deployment/runbooks/rollback-deploy.md)                             | One-click rollback of a bad release: redeploy the `:previous` GHCR images.                        |
@@ -109,7 +109,7 @@ Grouped index: **[deployment/README.md](deployment/README.md)** (`setup/`, `ci-c
 | [deployment/runbooks/redis-topology.md](deployment/runbooks/redis-topology.md)                               | Cache vs BullMQ logical Redis DBs and AOF.                                                        |
 | [reference/reliability/external-service-resilience.md](reference/reliability/external-service-resilience.md) | Circuit breakers for Stripe, Resend, S3, and mail retries.                                        |
 | [reference/data/billing-database-schema.md](reference/data/billing-database-schema.md)                       | Billing tables: primary keys, foreign keys, RLS, indexes.                                         |
-| [database/meepzo-be.dbml](database/meepzo-be.dbml)                                                               | Full ER diagram (DBML) for [dbdiagram.io](https://dbdiagram.io/) — `pnpm tool:generate-dbdiagram` |
+| [database/magnozy-be.dbml](database/magnozy-be.dbml)                                                               | Full ER diagram (DBML) for [dbdiagram.io](https://dbdiagram.io/) — `pnpm tool:generate-dbdiagram` |
 | [deployment/runbooks/observability.md](deployment/runbooks/observability.md)                                 | Sentry, logs, health; Prometheus re-enable checklist.                                             |
 | [deployment/runbooks/upload-storage.md](deployment/runbooks/upload-storage.md)                               | Direct-to-S3 upload hardening: validation, presigned POST, PENDING sweeper, lifecycle policy.     |
 | [deployment/github-production-environment.md](deployment/github-production-environment.md)                     | GitHub production Environment protection and required reviewers.                                  |
@@ -127,7 +127,7 @@ Grouped index: **[deployment/README.md](deployment/README.md)** (`setup/`, `ci-c
 | ------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------- |
 | [reference/runtime/bull-board.md](reference/runtime/bull-board.md)                               | BullMQ dashboard at `/admin/queues`.                                                                |
 | [integrations/agentic-third-party-tooling.md](integrations/agentic-third-party-tooling.md)       | CLI vs MCP vs SDK by consumer; per-service mapping for every third party.                            |
-| [integrations/cursor-backend-mcp.md](integrations/cursor-backend-mcp.md)                         | Connect frontend to meepzo-be MCP.                                                                    |
+| [integrations/cursor-backend-mcp.md](integrations/cursor-backend-mcp.md)                         | Connect frontend to magnozy-be MCP.                                                                    |
 | [integrations/codegraph.md](integrations/codegraph.md)                                           | Semantic code index for AI agents (MCP); auto-set-up in `setup:local` (phase 7/9).                  |
 | [integrations/understand-anything.md](integrations/understand-anything.md)                         | Knowledge graph, dashboard, and learning-curve steps (`/understand`, tour, chat, diff).             |
 | [integrations/claude-code-sessions.md](integrations/claude-code-sessions.md)                     | Claude Code session setup: the common hooks, gates, and skill routing every session runs. |

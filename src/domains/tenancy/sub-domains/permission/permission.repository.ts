@@ -34,7 +34,7 @@ import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
  * (`app.current_organization_public_id` is set, but `app.current_user_public_id` is not), and
  * `auth.users` is FORCE-RLS protected by an owner policy keyed on
  * `app.current_user_public_id`. A direct join would therefore return zero rows under
- * the non-superuser `meepzo_be_app` role and silently strip every permission
+ * the non-superuser `magnozy_be_app` role and silently strip every permission
  * (403 on all organization PERM-gated routes). The resolver also filters
  * `deleted_at IS NULL`, so a soft-deleted user resolves to `null` → empty set. An organization
  * that is not `ACTIVE` (suspended, archived) resolves an empty set for everyone but its owner, who

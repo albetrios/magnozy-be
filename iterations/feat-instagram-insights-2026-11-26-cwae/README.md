@@ -10,7 +10,7 @@
 | Branch | feat/instagram-automation |
 | Baseline | none |
 | Status | frozen |
-| Summary | Meepzo shows what Instagram automations bring: its own analytics beside Instagram account, post and story insights — opened with a brief, not planned yet |
+| Summary | Magnozy shows what Instagram automations bring: its own analytics beside Instagram account, post and story insights — opened with a brief, not planned yet |
 | Drop placed | 2026-11-26 |
 | Drop source | _brief-insights |
 | Intake mode | brief |

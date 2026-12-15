@@ -20,7 +20,7 @@ regression tests (red today), fence on and off.
 
 Out of scope ([BRIEF](intake-files/BRIEF.md) › Out of scope): the stop ladders, the app-limit scopes and the break
 ports; the attachment service's classification of the upload error; other places an outcome is decided; migrations;
-meepzo-fe.
+magnozy-fe.
 
 ## 3. Locked decisions
 

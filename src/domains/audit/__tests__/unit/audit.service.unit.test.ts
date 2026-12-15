@@ -170,7 +170,7 @@ describe('AuditService', () => {
         resource_type: 'role',
         organization_public_id: 'org_public',
       });
-      // Without this context the outbox WITH CHECK rejects the INSERT under meepzo_be_app.
+      // Without this context the outbox WITH CHECK rejects the INSERT under magnozy_be_app.
       expect(vi.mocked(withAppDatabaseContext)).toHaveBeenCalledWith({
         scope: expect.objectContaining({ organizationPublicId: 'org_public' }),
         callback: expect.any(Function),

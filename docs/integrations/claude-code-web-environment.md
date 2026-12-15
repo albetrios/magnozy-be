@@ -1,4 +1,4 @@
-# Claude Code on the web — environment for meepzo-be
+# Claude Code on the web — environment for magnozy-be
 
 Use this when you run **[Claude Code on the web](https://code.claude.com/docs/en/claude-code-on-the-web)** (cloud sessions at claude.ai/code) against this repository. It describes the environment you must create so `pnpm install`, the validation gates, and the test suite work — and what to add when you need a database or live third-party calls.
 
@@ -23,7 +23,7 @@ That makes `pnpm install` → `pnpm validate` / `pnpm test:unit` / `pnpm agent-o
 
 ## Why a setup script is required
 
-The cloud image ships **Node 20, 21, and 22**; meepzo-be's `engines` require **Node 24+** (pinned in [`.nvmrc`](../../.nvmrc)). Node 24 is **not** pre-installed, so a setup script must install it. [`tooling/setup/agent/install-node.sh`](../../tooling/setup/agent/install-node.sh) installs the `.nvmrc` version into `/opt/node24` — the same layout the image uses and exactly where the [`be-session-start.mjs`](../../agent-os/hooks/be-session-start.mjs) hook looks — so the hook switches `PATH` to it and runs `pnpm install` automatically. The repo's Node version is unchanged.
+The cloud image ships **Node 20, 21, and 22**; magnozy-be's `engines` require **Node 24+** (pinned in [`.nvmrc`](../../.nvmrc)). Node 24 is **not** pre-installed, so a setup script must install it. [`tooling/setup/agent/install-node.sh`](../../tooling/setup/agent/install-node.sh) installs the `.nvmrc` version into `/opt/node24` — the same layout the image uses and exactly where the [`be-session-start.mjs`](../../agent-os/hooks/be-session-start.mjs) hook looks — so the hook switches `PATH` to it and runs `pnpm install` automatically. The repo's Node version is unchanged.
 
 The hook's switch reaches only the Bash tool, and only when the hook loads — a session that holds both repos loads none. So `install-node.sh` also links the pinned `node`, `npm`, `npx`, `corepack` and `pnpm` into `~/.local/bin`, which the image puts ahead of its own `/opt/node22/bin`: every shell runs Node 24, Claude Code's own process (the MCP servers) included. It links only when the `node` on `PATH` is the image's (`/opt/node<major>`), so a Node from nvm is left alone; `NODE_LINK_USER_BIN=0` turns it off.
 
@@ -86,19 +86,19 @@ work itself. In every web session the session-start hook then runs the same scri
 flag in the background. See [Session startup — the live playground](#session-startup--the-live-playground).
 
 **Both repos in one environment.** The Setup script runs once for the environment, so name each repo's
-script by its path — the clones sit side by side (in this setup `/home/user/meepzo-be` and
-`/home/user/meepzo-fe`), and each has the same entry point at the same path:
+script by its path — the clones sit side by side (in this setup `/home/user/magnozy-be` and
+`/home/user/magnozy-fe`), and each has the same entry point at the same path:
 
 ```bash
-bash /home/user/meepzo-be/tooling/setup/agent/bootstrap.sh --install-only
-bash /home/user/meepzo-fe/tooling/setup/agent/bootstrap.sh --install-only
+bash /home/user/magnozy-be/tooling/setup/agent/bootstrap.sh --install-only
+bash /home/user/magnozy-fe/tooling/setup/agent/bootstrap.sh --install-only
 ```
 
 Both take the same switch, and each script is its repository's one entry point: without it, a
-session's run ends with the app left running (here the API and worker, in meepzo-fe the dev server
+session's run ends with the app left running (here the API and worker, in magnozy-fe the dev server
 on :5173); with it, the run only installs and starts no server. Any other option is refused by both,
 so a mistyped flag fails the line instead of being ignored. Run them one after the other, not in
-parallel: both start the Docker daemon and pull images. meepzo-fe's script also builds its
+parallel: both start the Docker daemon and pull images. magnozy-fe's script also builds its
 codegraph index; the first build takes about 2–3 minutes, later runs only sync it.
 
 Both scripts also register the session's hooks (`pnpm agent-os:session-hooks`,
@@ -111,12 +111,12 @@ at user level, in `~/.claude.json` ([MCP servers](#mcp-servers)). It keeps any o
 backs the file up to `settings.json.bak` before a change, and `--dry-run` prints the file without
 writing it. In a single-repo checkout it writes nothing.
 
-- **Each repo's hooks judge only its own files.** meepzo-be's import, `NODE_ENV` and generated-file
-  rules and meepzo-fe's Prettier pass never touch the other repo. The secret and destructive-command
+- **Each repo's hooks judge only its own files.** magnozy-be's import, `NODE_ENV` and generated-file
+  rules and magnozy-fe's Prettier pass never touch the other repo. The secret and destructive-command
   guards, and the ask on edits to hook wiring, still cover every path.
 - **Check it in a new session (canary).** The session context has one "session ready" line per repo,
-  each naming the root its hooks ran from (`meepzo-be session ready (hooks from /home/user/meepzo-be)`).
-  `grep session-start /home/user/meepzo-*/agent-os/hooks/.telemetry.log` shows one row per repo.
+  each naming the root its hooks ran from (`magnozy-be session ready (hooks from /home/user/magnozy-be)`).
+  `grep session-start /home/user/magnozy-*/agent-os/hooks/.telemetry.log` shows one row per repo.
   Whether a cloud session reads `/home/user/.claude/settings.json` is not documented, which is why
   the canary exists.
 - **The live stack starts too.** Once hooks load, a two-repo session brings the stack up in the
@@ -271,7 +271,7 @@ session starts → session-start hook (returns at once) → bootstrap.sh, detach
   → install-agent-tools.sh, detached: gh, CodeGraph sync, Headroom + MCP + session hooks,
     gitleaks, semgrep, k6 — the app needs none of them, so they never hold "live" up
   → start-sonarqube.sh, detached: once the bring-up's lock clears, SonarQube for the pre-push gate
-meepzo-fe in the same session → its own hook launches its own bootstrap.sh, detached:
+magnozy-fe in the same session → its own hook launches its own bootstrap.sh, detached:
   Node → dependencies → .env.local → Vite on :5173, kept running → its agent tools, then its
   own start-sonarqube.sh (the same script), which waits for this bring-up's lock — first
   checked after 30 s, so a check at once cannot miss a bring-up that is just starting
@@ -284,13 +284,13 @@ meepzo-fe in the same session → its own hook launches its own bootstrap.sh, de
 | Check sign-in end to end | `pnpm dev:stack:verify` — the demo user signs in through the API, and through Vite when it serves |
 | Follow the frontend | `tail -f /tmp/agent-stack/frontend.log`; stop it with `pkill -s "$(cat /tmp/agent-stack/frontend.pid)"` (the pid is its session's: Vite runs in another process group) |
 | Sign in without the email | the code screen fills itself in: `TEST_MODE` is on in `.env.local`, so send-code echoes `debug_verification_code` |
-| Know where it is | `pnpm dev:stack:status` — the running step (or `live`), API + worker `/livez` · `/readyz`, meepzo-fe's dev server, both SonarQube servers, the agent tools, the session-start checks (`agent-os:check`, tool pins), the settings file the session's hooks load from (the parent's `.claude/settings.json` when the session holds both repositories), containers, logs |
+| Know where it is | `pnpm dev:stack:status` — the running step (or `live`), API + worker `/livez` · `/readyz`, magnozy-fe's dev server, both SonarQube servers, the agent tools, the session-start checks (`agent-os:check`, tool pins), the settings file the session's hooks load from (the parent's `.claude/settings.json` when the session holds both repositories), containers, logs |
 | Know when each step ran | `pnpm dev:stack:timeline` — in UTC, the Setup script's run (each repository's `bootstrap.sh --install-only`, recorded in `~/.cache/agent-stack/` so it is cached with the environment), this boot's bring-up step by step with the processes it launched, and the containers' start times |
 | Stop the API + worker | `pnpm dev:stack:stop` (Postgres + Redis stay; `pnpm compose:down` stops them) |
 | Bring it back | `bash tooling/setup/agent/bootstrap.sh` |
 | A scratch database again | `pnpm dev:stack:reset-db` — drops and recreates the local Compose database, then migrate, logins, seed, API and worker (the installs are skipped) |
 | The demo sign-in | sign `demo@example.com` in by email code — `TEST_MODE` echoes the code (no passwords, P84) |
-| Follow SonarQube | `tail -f /tmp/agent-stack/sonarqube-backend.log` (meepzo-fe's: `sonarqube-frontend.log`). [`start-sonarqube.sh`](../../tooling/setup/agent/start-sonarqube.sh) waits until no bring-up holds the lock and Docker answers, then starts the server, so the first push finds it up instead of waiting about two minutes. Its first lock check comes after 30 s, so meepzo-fe's copy, launched by a hook that runs beside this repository's, cannot miss a bring-up that has not taken the lock yet. `SONAR=0` in the environment's variables skips it |
+| Follow SonarQube | `tail -f /tmp/agent-stack/sonarqube-backend.log` (magnozy-fe's: `sonarqube-frontend.log`). [`start-sonarqube.sh`](../../tooling/setup/agent/start-sonarqube.sh) waits until no bring-up holds the lock and Docker answers, then starts the server, so the first push finds it up instead of waiting about two minutes. Its first lock check comes after 30 s, so magnozy-fe's copy, launched by a hook that runs beside this repository's, cannot miss a bring-up that has not taken the lock yet. `SONAR=0` in the environment's variables skips it |
 
 The banner shows `Stack: starting…` / `live` and tells the agent to run `pnpm dev:stack:wait`
 before any database or API work; `docker starting (bootstrap.sh starts it)` means the bring-up has the
@@ -321,7 +321,7 @@ flowchart TD
 
 ---
 
-## meepzo-be gotchas
+## magnozy-be gotchas
 
 - **Node 24 is not pre-installed** — the setup script is mandatory; without it the session is stuck on Node 22 and `engines` rejects it.
 - **`nodejs.org` is not in the default Trusted allowlist** — the most common miss.
@@ -334,7 +334,7 @@ flowchart TD
 
 A cloud session can touch GitHub only after the platform is **authorized** on this repo, and opening a PR is a deliberate, gated step — not something the agent does unprompted.
 
-- **One-time authorization (the connect-GitHub prompt).** Install / authorize the platform's GitHub App or connector on `albetrios/meepzo-be` with **least-privilege** scopes — `contents` (read/write the working branch), `pull_requests` (open/update PRs), and `actions: read` (CI status / logs). Without it the session cannot fetch, push, or open a PR.
+- **One-time authorization (the connect-GitHub prompt).** Install / authorize the platform's GitHub App or connector on `albetrios/magnozy-be` with **least-privilege** scopes — `contents` (read/write the working branch), `pull_requests` (open/update PRs), and `actions: read` (CI status / logs). Without it the session cannot fetch, push, or open a PR.
 - **The branch name is yours to choose — but only before the first push.** The cloud git proxy does **not** pin a session to its assigned `claude/<slug>` branch: a push to any conventional `<type>/<slug>` name succeeds. What it does refuse is **deletes** — `git push --delete`, `git push :ref`, and `DELETE /git/refs/…` all fail (the last with `403 Write access to this GitHub API path is not permitted through this proxy`). A `claude/*` branch that has already been pushed therefore cannot be removed from inside the session; it disappears only when the PR squash-merges. Rename with `git branch -m <type>/<slug>` **before** pushing, per [be-git-branch-naming.mdc](../../agent-os/rules/be-git-branch-naming.mdc), which keeps `claude/*` allowlisted as the fallback.
 - **"Create PR" asks first — by design.** Opening a pull request is an outward-facing action, so the agent won't do it unsolicited; it confirms first (Claude Code web uses the scoped **GitHub MCP** tools rather than `gh`). Ask explicitly when you want the PR opened, then drive CI to green per [trunk-based-workflow.md](../process/trunk-based-workflow.md).
 
@@ -351,7 +351,7 @@ Claude Code connects MCP servers **when it starts**: the platform's own (GitHub,
 The repo splits the MCP set into two tiers:
 
 - **Default auto-start pair — `be-codegraph` + `be-headroom`** (committed in [`.mcp.default.json`](../../.mcp.default.json)). Two zero-config, agent-only servers (local CLIs, no token): CodeGraph (semantic code index) and Headroom (context compression). `pnpm setup:local` and the cloud bootstrap ([`install-codegraph.sh`](../../tooling/setup/agent/install-codegraph.sh) + [`install-headroom.sh`](../../tooling/setup/agent/install-headroom.sh)) install their CLIs and declare both in `.mcp.json`, so a session is useful with no setup.
-- **On-demand set — everything else.** [`.mcp.example.json`](../../.mcp.example.json) (mirrored at [`agent-os/mcp/mcp.example.json`](../../agent-os/mcp/mcp.example.json)) lists the full set: `context7`, `meepzo-be:api`, `neon`, `sentry`, `railway`, `aws`, `stripe`, `semgrep`, `sonarqube`, `redis`, `postman`, `resend`, `codegraph`, `headroom`. Most need a provider token (put them in the environment **Variables**) and several need `uvx` / `docker`, so connect only the subset a task needs. Scaffold them into a local `.mcp.json` with **`pnpm mcp:setup`** — all, or a subset by name (`pnpm mcp:setup stripe sentry`); `pnpm mcp:setup:default` for just the pair, `pnpm mcp:setup --list` to see status. The full catalog (per-server runtime + token) is in [agentic-third-party-tooling.md](agentic-third-party-tooling.md#setting-up-mcp-locally-pnpm-mcpsetup).
+- **On-demand set — everything else.** [`.mcp.example.json`](../../.mcp.example.json) (mirrored at [`agent-os/mcp/mcp.example.json`](../../agent-os/mcp/mcp.example.json)) lists the full set: `context7`, `magnozy-be:api`, `neon`, `sentry`, `railway`, `aws`, `stripe`, `semgrep`, `sonarqube`, `redis`, `postman`, `resend`, `codegraph`, `headroom`. Most need a provider token (put them in the environment **Variables**) and several need `uvx` / `docker`, so connect only the subset a task needs. Scaffold them into a local `.mcp.json` with **`pnpm mcp:setup`** — all, or a subset by name (`pnpm mcp:setup stripe sentry`); `pnpm mcp:setup:default` for just the pair, `pnpm mcp:setup --list` to see status. The full catalog (per-server runtime + token) is in [agentic-third-party-tooling.md](agentic-third-party-tooling.md#setting-up-mcp-locally-pnpm-mcpsetup).
 
 ### Configure the web environment (one-time, in the web UI)
 

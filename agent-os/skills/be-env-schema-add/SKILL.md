@@ -6,7 +6,7 @@ triggerNote: Env var add/rename/remove
 indexNote: add/rename/remove an env var; keep schema + .env.example + GitHub envs in sync
 ---
 
-# Env schema add (meepzo-be)
+# Env schema add (magnozy-be)
 
 Use this skill whenever you **add, rename, or remove** an environment variable.
 Adding a key is **two aligned decisions**: its **classification** (GitHub Secret vs
@@ -28,7 +28,7 @@ is a developer's machine (a stock `pnpm dev`, a local `pnpm db:*`). Every DEPLOY
 `NODE_ENV` explicitly (workflows, both Docker stages, the Vitest harness pin it), so the default never
 reaches a deployed or CI runtime. The Railway deploy derives it from the resolved environment, never
 from the GitHub Environment (`reusable-railway-deploy.yml`, pinned by
-`src/tests/unit/ci/deploy-node-env.policy.unit.test.ts`) — as meepzo-fe derives `VITE_APP_ENV`. The Vitest suite runs as `development`; test-only behaviour is driven
+`src/tests/unit/ci/deploy-node-env.policy.unit.test.ts`) — as magnozy-fe derives `VITE_APP_ENV`. The Vitest suite runs as `development`; test-only behaviour is driven
 by explicit flags the harness sets. An out-of-enum value fails loudly at boot (`env.config.ts`
 eager-parses `envSchema` and throws) — never a silent default.
 

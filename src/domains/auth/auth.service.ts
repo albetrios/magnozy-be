@@ -79,7 +79,7 @@ export class AuthService {
 
     // E-2: the server owns the idle and absolute limits. A live session idle past
     // AUTH_SESSION_IDLE_TIMEOUT_SECONDS, or older than AUTH_SESSION_ABSOLUTE_TIMEOUT_SECONDS, is
-    // revoked and refused with the `error.reason` meepzo-fe reads to say why. A revoked row skips
+    // revoked and refused with the `error.reason` magnozy-fe reads to say why. A revoked row skips
     // this and reaches the reuse detection below (sec-re-05).
     if (!session.is_revoked) {
       const lapse = findSessionLapse({

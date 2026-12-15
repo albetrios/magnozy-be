@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 // only — published on every interface, Postgres (a fixed password), Redis (no password) and the
 // SonarQube server (admin / admin until the gate changes it) answered anyone on the network. H-12:
 // every pulled image is pinned by digest, which, unlike a tag, cannot be re-pointed at other bytes.
-// meepzo-fe pins its own compose files the same way (tests/ci/compose-stack.policy.test.ts).
+// magnozy-fe pins its own compose files the same way (tests/ci/compose-stack.policy.test.ts).
 
 const composeFiles = readdirSync('.').filter((file) =>
   /^(?:docker-)?compose(?:\.[\w-]+)?\.ya?ml$/.test(file),

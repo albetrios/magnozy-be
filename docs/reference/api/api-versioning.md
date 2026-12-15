@@ -31,7 +31,7 @@ Constants and helpers live in **`src/shared/utils/http/api-versioning.util.ts`**
 
 ---
 
-## Runtime behavior (meepzo-be)
+## Runtime behavior (magnozy-be)
 
 | Surface | Headers | Mechanism |
 | ------- | ------- | --------- |

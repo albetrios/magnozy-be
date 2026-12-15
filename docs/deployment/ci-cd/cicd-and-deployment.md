@@ -12,7 +12,7 @@ Versions are stable `X.Y.Z` only.
 
 ### Project identity (branches, images, slug)
 
-Git branch names, GitHub Environment names, Docker/GHCR image names, and the product slug (`meepzo-be` today) are declared in **`tooling/setup/setup.config.json`**. Run **`pnpm tool:generate-project-identity`** after editing that manifest; it writes:
+Git branch names, GitHub Environment names, Docker/GHCR image names, and the product slug (`magnozy-be` today) are declared in **`tooling/setup/setup.config.json`**. Run **`pnpm tool:generate-project-identity`** after editing that manifest; it writes:
 
 - `src/shared/constants/project-identity.constants.ts` (runtime + OpenAPI defaults)
 - `.github/actions/setup-project-identity/action.yml` (composite action; sets identity env vars for CI jobs)
@@ -74,7 +74,7 @@ flowchart TD
 
 ### PR lane ([pr-ci.yml](../../../.github/workflows/pr-ci.yml))
 
-All jobs run **in parallel** (~2–3 min target). Caching: `actions/setup-node` with `cache: pnpm`, Vitest `node_modules/.vitest`, Docker BuildKit GHA cache scopes `meepzo-be-api` / `meepzo-be-worker`.
+All jobs run **in parallel** (~2–3 min target). Caching: `actions/setup-node` with `cache: pnpm`, Vitest `node_modules/.vitest`, Docker BuildKit GHA cache scopes `magnozy-be-api` / `magnozy-be-worker`.
 
 | Job | What |
 | --- | ---- |
@@ -101,7 +101,7 @@ Runs when a PR **merges** into `main` (or manual dispatch). A single-PR push doe
 | Job | Order | When | What |
 | --- | --- | ---- | ---- |
 | **Commitlint** | parallel | Every merge | Conventional commit messages on merged commits |
-| **Docker** | parallel | `src-code`, `docker`, or `ci-config` | Build + Trivy + ephemeral Postgres/Redis container boot (`/readyz`), then the full seed and `pnpm test:api-smoke` against the container (post-merge only) + push `ghcr.io/.../meepzo-be-api:{sha}` (and `:latest` on `main`) |
+| **Docker** | parallel | `src-code`, `docker`, or `ci-config` | Build + Trivy + ephemeral Postgres/Redis container boot (`/readyz`), then the full seed and `pnpm test:api-smoke` against the container (post-merge only) + push `ghcr.io/.../magnozy-be-api:{sha}` (and `:latest` on `main`) |
 | **SBOM** | parallel | `src-code` | CycloneDX artifact (workflow artifact) |
 | **API docs** | parallel | `src-code` or openapi paths | `pnpm docs:all`, Postman + Scalar publish |
 | **Release Please** | after Docker | Every merge | Opens/updates release PR; may publish GitHub Release |
@@ -209,7 +209,7 @@ sequenceDiagram
 
   Dev->>GH: Push to main
   GH->>GH: CI docker-build (build, Trivy, push)
-  GH->>GHCR: meepzo-be-api:sha, meepzo-be-worker:sha
+  GH->>GHCR: magnozy-be-api:sha, magnozy-be-worker:sha
   Dev->>GH: CI success triggers deploy
   GH->>GH: validate:github-env-runtime, db:migrate, db:seed
   GH->>GH: Resolve GHCR image refs (commit SHA or secrets)
@@ -229,7 +229,7 @@ Steps in each deploy workflow:
 
 1. Checkout code, install dependencies (migrations only — no app `pnpm build`), and install the Railway CLI at its pin (`tooling/ci/install-railway-cli.sh`: `RAILWAY_VERSION`, SHA-256-verified). No secret is in the job's env until both installs are done (H-2): the steps that read the GitHub Environment name `GH_SECRETS_JSON` themselves, and the export step then hands it to the steps after it.
 2. Run `pnpm validate:github-env-runtime` against the exported GitHub environment (schema-required keys present).
-3. **Log expected scanned CI image refs from GHCR** — default `ghcr.io/<owner>/<repo>/meepzo-be-api:<commit-sha>` and `meepzo-be-worker:<commit-sha>`; optional secrets **`GHCR_API_IMAGE`** / **`GHCR_WORKER_IMAGE`** override the logged ref. These are the exact refs the next step pins onto Railway.
+3. **Log expected scanned CI image refs from GHCR** — default `ghcr.io/<owner>/<repo>/magnozy-be-api:<commit-sha>` and `magnozy-be-worker:<commit-sha>`; optional secrets **`GHCR_API_IMAGE`** / **`GHCR_WORKER_IMAGE`** override the logged ref. These are the exact refs the next step pins onto Railway.
 4. Run `pnpm db:migrate` + `pnpm db:seed` (reference data), sync app env vars with `railway variable set`.
 5. Deploy API + worker with **`pnpm tool:railway-deploy-image --service <id> --image <ghcr-ref> --label <api|worker>`** (`tooling/setup/railway/deploy-image.ts`). For each service the tool calls the Railway GraphQL API to (a) resolve the project-token scope with **`projectToken { projectId environmentId }`** using the `Project-Access-Token` header; (b) **`serviceInstanceUpdate`** with `{ source: { image } }` so the service is pinned to the freshly built, Trivy-scanned image; (c) **`serviceInstanceDeployV2(serviceId, environmentId)`** to create a brand-new deployment from the updated configuration; (d) poll `deployment(id)` until terminal status; (e) **boot verification** — the workflow passes `--boot-ready-marker` / `--boot-crash-marker` for both services (`Server listening` / `Server failed to start` for the API, `Worker started` / `Worker failed to start` for the worker, plus `uncaughtException` for both), and after SUCCESS the tool polls `deployment(id)` and `deploymentLogs(id)` for a 90 s window, failing on a crash marker, on the status leaving SUCCESS, or on a missing ready marker. Railway's SUCCESS alone is **not** a gate: it is set when the container starts (Railway runs no Dockerfile `HEALTHCHECK`), before the boot guards have run, so a crash-looping process reads SUCCESS — production shipped five such worker releases in October 2026 before this check existed. The hard deploy gates are therefore boot verification for both services, the API `/readyz` + surface probe, and the post-deploy API smoke. A project token that cannot read deployments fails the deploy when boot verification is on (a gate that cannot observe must not pass). Worker readiness is **not** probed from the GitHub runner because Postgres/Redis sit on Railway's private network (`*.railway.internal`) which is unreachable from public CI hosts — its container logs are the one observable signal.
 
@@ -247,14 +247,14 @@ Steps in each deploy workflow:
 
 | Secret              | Purpose                                                                               |
 | ------------------- | ------------------------------------------------------------------------------------- |
-| `GHCR_API_IMAGE`    | Override API image ref (e.g. digest-pinned `ghcr.io/owner/repo/meepzo-be-api@sha256:…`) |
+| `GHCR_API_IMAGE`    | Override API image ref (e.g. digest-pinned `ghcr.io/owner/repo/magnozy-be-api@sha256:…`) |
 | `GHCR_WORKER_IMAGE` | Override worker image ref                                                             |
 
 **Variables synced to Railway on deploy** (when present in GitHub environment secrets):
 
 `DATABASE_URL`, `REDIS_URL`, `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY`, `ALLOWED_ORIGINS`, `PORT`, `HOST`, `LOG_LEVEL`, `FRONTEND_URL`, `RATE_LIMIT_MAX`, `RATE_LIMIT_WINDOW_MS`, `SENTRY_DSN`, `SENTRY_ENVIRONMENT`, `SENTRY_TRACES_SAMPLE_RATE`, `SENTRY_PROFILE_SAMPLE_RATE`, `AUDIT_RETENTION_DAYS`, `AUTH_SESSION_RETENTION_DAYS`, `NODE_OPTIONS`, `DEPLOYMENT_TOTAL_REPLICA_COUNT`, `DEPLOYMENT_API_REPLICA_COUNT`, `DEPLOYMENT_WORKER_REPLICA_COUNT`, `DATABASE_POOL_MAX`, `POSTGRES_RESERVED_CONNECTIONS`, `POSTGRES_MAX_CONNECTIONS`.
 
-**`NODE_ENV` comes from the deploy target, not the GitHub Environment.** The deploy sets `NODE_ENV` to the resolved environment (`development` or `production`) on the runner and on both Railway services — as meepzo-fe derives `VITE_APP_ENV`. Leave it out of the GitHub Environment; a value there that names another environment stops the deploy. (The runtime image defaults to `NODE_ENV=production`, so before this a development environment missing `NODE_ENV` ran as production.)
+**`NODE_ENV` comes from the deploy target, not the GitHub Environment.** The deploy sets `NODE_ENV` to the resolved environment (`development` or `production`) on the runner and on both Railway services — as magnozy-fe derives `VITE_APP_ENV`. Leave it out of the GitHub Environment; a value there that names another environment stops the deploy. (The runtime image defaults to `NODE_ENV=production`, so before this a development environment missing `NODE_ENV` ran as production.)
 
 Set **`DEPLOYMENT_TOTAL_REPLICA_COUNT`** to `api_replicas + worker_replicas` on **both** Railway API and worker services (production **required** — startup fails without it). You can use **`DEPLOYMENT_API_REPLICA_COUNT`** and **`DEPLOYMENT_WORKER_REPLICA_COUNT`** instead when split counts are clearer. Optional **`POSTGRES_MAX_CONNECTIONS`** when `SHOW max_connections` is misleading behind a pooler. See [resource-limits.md](../runbooks/resource-limits.md).
 
@@ -280,7 +280,7 @@ Use **workflow_dispatch** when you need to run part of the pipeline without a fu
 | [reusable-railway-deploy.yml](../../../.github/workflows/reusable-railway-deploy.yml) | Redeploy a known GHCR image without rebuilding | `target`, `image_override` (`:sha`, `:previous`, `:latest`, `:vX.Y.Z`), `debug` |
 | Reusable test/docker workflows | Ad-hoc validation on a branch tip | `merge_commit_sha`, `target_branch` on `reusable-vitest-postgres-redis.yml`, `reusable-docker-build-trivy.yml`, `reusable-chaos-toxiproxy.yml`, `reusable-openapi-postman-publish.yml` |
 
-**Rollback:** Dispatch **Reusable — Railway deploy** with `image_override=ghcr.io/<owner>/<repo>/meepzo-be-api:previous` (and the worker ref derived automatically when the override contains `meepzo-be-api`).
+**Rollback:** Dispatch **Reusable — Railway deploy** with `image_override=ghcr.io/<owner>/<repo>/magnozy-be-api:previous` (and the worker ref derived automatically when the override contains `magnozy-be-api`).
 
 **Cleanup:** [cleanup-cache.yml](../../../.github/workflows/cleanup-cache.yml) prunes Actions caches (outcome-aware LRU; daily safety net on `main`). [cleanup-ghcr.yml](../../../.github/workflows/cleanup-ghcr.yml) prunes stale GHCR manifests weekly while preserving `:latest`, `:current`, `:previous`, `:vX.Y.Z` release tags, and recent SHA tags; it addresses each package as `<repository>/<image>` under the owner's `/orgs/` or `/users/` scope, and a manual run with `dry_run` lists what it would prune without deleting. An image's cosign signature and attestations (the version tagged `sha256-<image digest>`) are deleted only in the run that deletes that image, so every image it keeps still passes `release-deploy.yml`'s `cosign verify`.
 

@@ -1,6 +1,6 @@
 # Brief — narrower test selection for shared constants, a selector fixture, Instagram k6 reads, a debt sweep
 
-Backend only (meepzo-fe mirrors noted in AS-BUILT for a later sibling). Lite fix. Agent hooks left out (user's choice).
+Backend only (magnozy-fe mirrors noted in AS-BUILT for a later sibling). Lite fix. Agent hooks left out (user's choice).
 
 ## What changes
 
@@ -44,7 +44,7 @@ pushes and reviews this backend.
 
 ## Out of scope
 
-The two silent hooks (`be-push-ci-watch`, `be-injection-scan`) — left out by the user. meepzo-fe changes.
+The two silent hooks (`be-push-ci-watch`, `be-injection-scan`) — left out by the user. magnozy-fe changes.
 
 ## Acceptance criteria
 

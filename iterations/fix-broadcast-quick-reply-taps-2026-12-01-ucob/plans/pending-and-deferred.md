@@ -7,4 +7,4 @@
 | Chaos (8 files) and smoke (9 files) not run on this tree | skipped by the user ([AS-BUILT › Test selection](../AS-BUILT.md)) | — | they run in PR CI |
 | The turn-end hook (`agent-os/hooks/be-turn-end-tests.mjs`) reported an empty failure while another test run held the machine | agent-os follow-up | — | look at it in a tooling iteration |
 | Deploy steps | none — no migration, env var, route or worker change | — | — |
-| meepzo-fe sibling work | none — backend only; the broadcast numbers the screens read become right | — | — |
+| magnozy-fe sibling work | none — backend only; the broadcast numbers the screens read become right | — | — |

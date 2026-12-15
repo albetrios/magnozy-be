@@ -1,7 +1,7 @@
 # fix-early-question-answer-2026-12-05-thah — as built
 
 Baseline: none · KICKOFF.md go (lite) 2026-12-05 — the user's brief gave every approval in advance
-([P-D4](plans/decisions.md), [P-D6](plans/decisions.md)) · built in the detached worktree `meepzo-be-wt-reconnect`
+([P-D4](plans/decisions.md), [P-D6](plans/decisions.md)) · built in the detached worktree `magnozy-be-wt-reconnect`
 from `efde2d4e`
 
 ## Rows
@@ -16,7 +16,7 @@ from `efde2d4e`
 ## Verification
 
 All runs in the worktree's own test lane (`pnpm test:lane`: its own test databases and Redis database 1 — never the
-live `meepzo` / `meepzo_ti` databases). The proof rows were read only (`meepzo_ti`, run 114858, 4 Dec 23:57Z).
+live `magnozy` / `magnozy_ti` databases). The proof rows were read only (`magnozy_ti`, run 114858, 4 Dec 23:57Z).
 
 | # | Test | Command | Result |
 | --- | --- | --- | --- |
@@ -42,5 +42,5 @@ for an answer she already gave (TB-38, run 114858). Invalid early text and a sec
 waiting path and the re-ask rules are unchanged. No migration, no route change.
 
 Follow-ups (not built): a valid email typed while the question is still queued is kept too — she still gets the
-question (P-D7); a kept answer then a `failed` question ends the run as before (P-D8); run 114858 in `meepzo_ti`
+question (P-D7); a kept answer then a `failed` question ends the run as before (P-D8); run 114858 in `magnozy_ti`
 stays as it is (no data repair).

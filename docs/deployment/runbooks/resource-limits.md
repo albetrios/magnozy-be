@@ -223,14 +223,14 @@ Keep **`SCHEDULER_ENABLED=true` (the default) on every worker service.** Each pr
 
 Worker processes also poll pool pressure (same intervals as API) and attach `workerQueueFamilies` / `workerPeakPostgresConcurrency` to Sentry pool alerts when `METRICS_ENABLED` is on.
 
-Use **`DATABASE_MIGRATION_URL`** (`meepzo_be_migrator`) for migrations and **`DATABASE_URL`** (`meepzo_be_app`, a non-superuser `NOBYPASSRLS` login) for runtime (see [Database runtime role](#database-runtime-role-row-level-security-safety) below). The [baseline migration](../../../migrations/00000000000000_init.sql) creates `meepzo_be_app` `NOLOGIN` only when it is missing; hosted environments get it as a login from meepzo-infra before the first deploy. RLS is enforced via `FORCE ROW LEVEL SECURITY`, also defined in the baseline.
+Use **`DATABASE_MIGRATION_URL`** (`magnozy_be_migrator`) for migrations and **`DATABASE_URL`** (`magnozy_be_app`, a non-superuser `NOBYPASSRLS` login) for runtime (see [Database runtime role](#database-runtime-role-row-level-security-safety) below). The [baseline migration](../../../migrations/00000000000000_init.sql) creates `magnozy_be_app` `NOLOGIN` only when it is missing; hosted environments get it as a login from magnozy-infra before the first deploy. RLS is enforced via `FORCE ROW LEVEL SECURITY`, also defined in the baseline.
 
 ### Neon connection strings
 
 | Variable                     | Use                                       | Notes                                                                                                                                  |
 | ---------------------------- | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
 | **`DATABASE_URL`**           | API + worker runtime                      | Prefer **pooled** endpoint (`-pooler` host / `?pgbouncer=true` per Neon docs). Provisioning derives the pooled host (`<endpoint>-pooler`) from the direct one. |
-| **`DATABASE_MIGRATION_URL`** | `pnpm db:migrate`, deploy pre-deploy step | **Direct** (non-pooler) connection as `meepzo_be_migrator`.                                                                           |
+| **`DATABASE_MIGRATION_URL`** | `pnpm db:migrate`, deploy pre-deploy step | **Direct** (non-pooler) connection as `magnozy_be_migrator`.                                                                           |
 
 Size the connection budget against Neon `max_connections` (see formula above).
 
@@ -320,12 +320,12 @@ Declare **memory `limits`** (and generally **`requests`** for scheduling). Omit 
 apiVersion: v1
 kind: Pod
 metadata:
-  name: meepzo-be-api
+  name: magnozy-be-api
 spec:
   terminationGracePeriodSeconds: 35
   containers:
     - name: api
-      image: your-registry/meepzo-be:latest
+      image: your-registry/magnozy-be:latest
       env:
         - name: NODE_OPTIONS
           value: '--max-old-space-size=768'
@@ -407,37 +407,37 @@ The deploy's **"Deploy API and worker to Railway"** step fails: the image builds
 
 ```text
 [ERROR] Server failed to start error="database.rls_safety.unsafe_role: DATABASE_URL connects as
-"meepzo_be_production_owner" with rolsuper=false rolbypassrls=true. ..."
+"magnozy_be_production_owner" with rolsuper=false rolbypassrls=true. ..."
 ```
 
-Common triggers: **the Neon project's database owner** (`meepzo_be_<environment>_owner`, `BYPASSRLS=true`), **Railway's default `postgres`** superuser, or a role created through Neon's REST API / console / CLI (all of which grant `BYPASSRLS`) used directly as `DATABASE_URL`.
+Common triggers: **the Neon project's database owner** (`magnozy_be_<environment>_owner`, `BYPASSRLS=true`), **Railway's default `postgres`** superuser, or a role created through Neon's REST API / console / CLI (all of which grant `BYPASSRLS`) used directly as `DATABASE_URL`.
 
 ### Fix — split the database URLs by role
 
 | Env var | Database user | Why |
 | --- | --- | --- |
-| `DATABASE_URL` (runtime, pooled) | `meepzo_be_app` — `LOGIN NOSUPERUSER NOBYPASSRLS` | enforces RLS / tenant isolation |
-| `DATABASE_MAINTENANCE_URL` (maintenance pool, pooled) | `meepzo_be_maintenance` — `LOGIN NOBYPASSRLS` | maintenance contexts stay RLS-subject ([runbook](maintenance-database-role.md)) |
-| `DATABASE_MIGRATION_URL` (migrations only, direct host) | `meepzo_be_migrator` — `LOGIN CREATEROLE BYPASSRLS` | DDL + role management; runs every migration, the first one on an empty database included |
+| `DATABASE_URL` (runtime, pooled) | `magnozy_be_app` — `LOGIN NOSUPERUSER NOBYPASSRLS` | enforces RLS / tenant isolation |
+| `DATABASE_MAINTENANCE_URL` (maintenance pool, pooled) | `magnozy_be_maintenance` — `LOGIN NOBYPASSRLS` | maintenance contexts stay RLS-subject ([runbook](maintenance-database-role.md)) |
+| `DATABASE_MIGRATION_URL` (migrations only, direct host) | `magnozy_be_migrator` — `LOGIN CREATEROLE BYPASSRLS` | DDL + role management; runs every migration, the first one on an empty database included |
 
-API and worker share these users (tenant jobs on `DATABASE_URL`, retention/cleanup on the maintenance pool). The provider owner (`meepzo_be_<environment>_owner` on Neon / `postgres` on Railway) is in none of them — it only creates the users. `BYPASSRLS` on the migrator mirrors the provider owner it replaces: SECURITY DEFINER resolvers run as the role that created them, and `FORCE ROW LEVEL SECURITY` would otherwise make them return zero rows (see the header of `migrations/20260827050000_role_taxonomy_owner_operator_migrator.sql`). Create the users **as the provider owner** with SQL `CREATE ROLE` — not Neon's REST API, which taints roles with `BYPASSRLS`:
+API and worker share these users (tenant jobs on `DATABASE_URL`, retention/cleanup on the maintenance pool). The provider owner (`magnozy_be_<environment>_owner` on Neon / `postgres` on Railway) is in none of them — it only creates the users. `BYPASSRLS` on the migrator mirrors the provider owner it replaces: SECURITY DEFINER resolvers run as the role that created them, and `FORCE ROW LEVEL SECURITY` would otherwise make them return zero rows (see the header of `migrations/20260827050000_role_taxonomy_owner_operator_migrator.sql`). Create the users **as the provider owner** with SQL `CREATE ROLE` — not Neon's REST API, which taints roles with `BYPASSRLS`:
 
 ```sql
--- The environment's database: meepzo_be_development or meepzo_be_production.
-CREATE ROLE meepzo_be_app LOGIN PASSWORD '<generated>';
-CREATE ROLE meepzo_be_maintenance LOGIN PASSWORD '<generated>';
-CREATE ROLE meepzo_be_migrator LOGIN CREATEROLE BYPASSRLS PASSWORD '<generated>';
-GRANT CONNECT ON DATABASE meepzo_be_production TO meepzo_be_app, meepzo_be_maintenance, meepzo_be_migrator;
-GRANT ALL ON DATABASE meepzo_be_production TO meepzo_be_migrator WITH GRANT OPTION;
-GRANT ALL ON SCHEMA public TO meepzo_be_migrator WITH GRANT OPTION;
+-- The environment's database: magnozy_be_development or magnozy_be_production.
+CREATE ROLE magnozy_be_app LOGIN PASSWORD '<generated>';
+CREATE ROLE magnozy_be_maintenance LOGIN PASSWORD '<generated>';
+CREATE ROLE magnozy_be_migrator LOGIN CREATEROLE BYPASSRLS PASSWORD '<generated>';
+GRANT CONNECT ON DATABASE magnozy_be_production TO magnozy_be_app, magnozy_be_maintenance, magnozy_be_migrator;
+GRANT ALL ON DATABASE magnozy_be_production TO magnozy_be_migrator WITH GRANT OPTION;
+GRANT ALL ON SCHEMA public TO magnozy_be_migrator WITH GRANT OPTION;
 -- ADMIN only (no inherited privileges): the migrations grant these roles to others.
-GRANT meepzo_be_app TO meepzo_be_migrator WITH ADMIN TRUE, INHERIT FALSE, SET FALSE;
-GRANT meepzo_be_maintenance TO meepzo_be_migrator WITH ADMIN TRUE, INHERIT FALSE, SET FALSE;
+GRANT magnozy_be_app TO magnozy_be_migrator WITH ADMIN TRUE, INHERIT FALSE, SET FALSE;
+GRANT magnozy_be_maintenance TO magnozy_be_migrator WITH ADMIN TRUE, INHERIT FALSE, SET FALSE;
 ```
 
-The migrations create every role `NOLOGIN` only when it is missing, so they leave these users' attributes alone and attach the grants — including `meepzo_be_migrator`'s membership in `meepzo_be_owner`, the `NOLOGIN` group that owns the tables. Point each URL at its user (pooler host for the two runtime URLs, direct host for the migration URL) and re-deploy. Confirm with `SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = session_user` on `DATABASE_URL` — both must be `false`.
+The migrations create every role `NOLOGIN` only when it is missing, so they leave these users' attributes alone and attach the grants — including `magnozy_be_migrator`'s membership in `magnozy_be_owner`, the `NOLOGIN` group that owns the tables. Point each URL at its user (pooler host for the two runtime URLs, direct host for the migration URL) and re-deploy. Confirm with `SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = session_user` on `DATABASE_URL` — both must be `false`.
 
-> meepzo-infra's Neon provisioning (`setup-neon`) creates one Neon project per environment (`meepzo-be-<environment>`: branch `<environment>`, database `meepzo_be_<environment>`, owner `meepzo_be_<environment>_owner`) and these three users in it before the first deploy — via SQL as that owner — and writes the three URLs into `.env.<environment>`. A database set up **outside** that flow (e.g. a hand-created Neon project) must have the users created and wired manually as above.
+> magnozy-infra's Neon provisioning (`setup-neon`) creates one Neon project per environment (`magnozy-be-<environment>`: branch `<environment>`, database `magnozy_be_<environment>`, owner `magnozy_be_<environment>_owner`) and these three users in it before the first deploy — via SQL as that owner — and writes the three URLs into `.env.<environment>`. A database set up **outside** that flow (e.g. a hand-created Neon project) must have the users created and wired manually as above.
 
 ### Do NOT disable the guard to "fix" it
 

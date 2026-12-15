@@ -4,7 +4,7 @@
 
 B3 "Audience": one filter language for the contact list and saved segments, the filters, counts, bulk delete, export
 and custom properties the Audience screen needs, and a broadcast setting that skips people who are in an automation
-(BRIEF.md:3-19). Backend only (AU-D1): meepzo-fe builds the Audience screen later from the frontend route map; the API
+(BRIEF.md:3-19). Backend only (AU-D1): magnozy-fe builds the Audience screen later from the frontend route map; the API
 keeps the `contacts` name (BRIEF.md:5).
 
 Started from `feat/instagram-automation` at `5a3cd47` (2026-12-09); the iteration's opening commit `6969776` adds only
@@ -178,7 +178,7 @@ Code: the **`contact` sub-domain folder** — `src/domains/app/sub-domains/conta
 1.12 Nested sub-domains · then **1.A Contacts · 1.B Contact properties · 1.C Contact bulk actions · 1.D Contact exports** — each with
 the same eleven sections.
 
-The people who wrote to, commented on or were reached by one channel account — the Audience screen in meepzo-fe; the API keeps
+The people who wrote to, commented on or were reached by one channel account — the Audience screen in magnozy-fe; the API keeps
 the `contacts` name (BRIEF.md:5, BRIEF.md:39). This iteration gives the list the segments' condition tree (one filter language),
 the new chips (in a flow, chat filters, followers, tag modes, "you follow them", custom properties), engagement counts on the
 detail, typed custom properties, a bulk erase and a CSV export (BRIEF.md:7–8, BRIEF.md:11–14, BRIEF.md:16–19). Design read:

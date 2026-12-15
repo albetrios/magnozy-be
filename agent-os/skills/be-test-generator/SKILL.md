@@ -1,16 +1,16 @@
 ---
 name: be-test-generator
-description: Decides which test layer to add and writes tests following meepzo-be conventions — unit for pure layers (validators, serializers, shared/utils, errors) and domain e2e via fastify.inject. Use when adding or changing routes, controllers, services, workers, validators, or serializers, after creating a domain/sub-domain, or when tests are missing.
+description: Decides which test layer to add and writes tests following magnozy-be conventions — unit for pure layers (validators, serializers, shared/utils, errors) and domain e2e via fastify.inject. Use when adding or changing routes, controllers, services, workers, validators, or serializers, after creating a domain/sub-domain, or when tests are missing.
 trigger: src/domains/**/*.validator.ts, src/domains/**/*.serializer.ts, src/shared/utils/**, src/domains/**/__tests__/**, src/tests/unit/**
 triggerNote: Pure-layer units + domain e2e per the testing pyramid
 indexNote: pick the test layer + write unit / domain-e2e per the testing pyramid
 ---
 
-# Test generator (meepzo-be)
+# Test generator (magnozy-be)
 
 ## Purpose
 
-Decide **which test layer** to add or update when a feature is created or changed, then implement tests following meepzo-be conventions.
+Decide **which test layer** to add or update when a feature is created or changed, then implement tests following magnozy-be conventions.
 
 Covers:
 
@@ -113,7 +113,7 @@ Examples: `auth/__tests__/auth.test.ts` (bundled e2e), `billing/sub-domains/subs
 
 k6 scenarios and helpers live in `src/tests/load/k6/` (`.js` files, not Vitest). Run via `pnpm load:*`.
 
-## Testing pyramid (meepzo-be)
+## Testing pyramid (magnozy-be)
 
 | Layer                 | Command                                            | Use for                                                                                   |
 | --------------------- | -------------------------------------------------- | ----------------------------------------------------------------------------------------- |

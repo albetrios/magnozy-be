@@ -7,7 +7,7 @@ import { provisionPersonalOrganization } from '@/domains/tenancy/sub-domains/org
 import { seedAllPermissions } from '@/domains/tenancy/__tests__/factories/permission.factory.js';
 import {
   executeAsGlobalAdmin,
-  grantMeepzoBeAppRoleForTests,
+  grantMagnozyBeAppRoleForTests,
 } from '@/tests/helpers/rls-matrix.helper.js';
 
 /**
@@ -23,9 +23,9 @@ import {
  * `global_admin` arm to a tenancy policy, this fails and forces that to be a deliberate, reviewed
  * decision rather than a silent widening of the escape hatch.
  *
- * Runs as `meepzo_be_maintenance` — the role production's global-admin contexts connect as, and the
- * only one the escape hatch admits. The local/CI superuser (`POSTGRES_USER: meepzo`) bypasses RLS,
- * and `meepzo_be_app` opens no bypass arm at all; either would make every assertion here vacuous.
+ * Runs as `magnozy_be_maintenance` — the role production's global-admin contexts connect as, and the
+ * only one the escape hatch admits. The local/CI superuser (`POSTGRES_USER: magnozy`) bypasses RLS,
+ * and `magnozy_be_app` opens no bypass arm at all; either would make every assertion here vacuous.
  */
 function rowCount(result: unknown): number {
   return (Array.isArray(result) ? result : ((result as { rows?: unknown[] }).rows ?? [])).length;
@@ -33,7 +33,7 @@ function rowCount(result: unknown): number {
 
 describe('Security: app.global_admin does not expose tenancy tables', () => {
   beforeAll(async () => {
-    await grantMeepzoBeAppRoleForTests();
+    await grantMagnozyBeAppRoleForTests();
   });
 
   beforeEach(async () => {

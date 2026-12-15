@@ -326,7 +326,7 @@ export interface ProvisionOrganizationResult {
  *   equals the organization being created. The organization row then satisfies its tenant-isolation WITH CHECK
  *   (`public_id = app.current_organization_public_id`) and the child rows (roles, role_permissions,
  *   memberships) satisfy theirs (`organization_id` → the just-inserted organization) — all under the
- *   non-superuser `meepzo_be_app` role with NO admin escape hatch (the tenancy policies do not honor
+ *   non-superuser `magnozy_be_app` role with NO admin escape hatch (the tenancy policies do not honor
  *   `app.global_admin`; only `auth`/`audit` do, which is why the former global-admin path failed
  *   its WITH CHECK with 42501 in deployed environments). One transaction keeps the owner-bootstrap
  *   atomic — a partial failure can never leave an organization whose owner has no access. TEAM
@@ -385,7 +385,7 @@ async function provisionOrganization(
   // This replaces `withMaintenanceDatabaseContext`, which was both improper on a self-service
   // login/signup path AND ineffective: the tenancy policies never honor `app.global_admin` (only
   // auth/audit do), so the organization INSERT failed its WITH CHECK with SQLSTATE 42501 under the
-  // non-superuser `meepzo_be_app` role in deployed environments.
+  // non-superuser `magnozy_be_app` role in deployed environments.
   const organizationPublicId = generatePublicId('organization');
   return withAppDatabaseContext({
     scope: PRINCIPAL_SCOPE.VERIFIED({ organizationPublicId: organizationPublicId }),

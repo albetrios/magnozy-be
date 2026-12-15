@@ -83,11 +83,11 @@ flowchart TB
 
 ---
 
-## 3. Attack taxonomy — real-world cases mapped to meepzo-be
+## 3. Attack taxonomy — real-world cases mapped to magnozy-be
 
 Each row is a real attack pattern, its applicability here, the structural defense, and the residual that this plan's tests must assert.
 
-| # | Attack pattern (real world) | meepzo-be applicability | Structural defense | Test residual to assert |
+| # | Attack pattern (real world) | magnozy-be applicability | Structural defense | Test residual to assert |
 | - | --------------------------- | --------------------- | ------------------ | ----------------------- |
 | 1 | **Sequential ID increment** (`/trips/5501→5502`) | None — ids are `prefix_<21 rand>` | Non-enumerable public ids | N/A (assert no integer ids leak in serializers) |
 | 2 | **Cross-tenant object read** (organization A reads organization B) | All organization-owned by-id routes | Org RLS → 404 | Foreign-organization id under attacker's claim → `404` |

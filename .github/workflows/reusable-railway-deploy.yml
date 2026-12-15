@@ -218,7 +218,7 @@ jobs:
 
       - name: Derive NODE_ENV from the deploy environment
         # NODE_ENV is the deploy TARGET, so it comes from the resolved environment — the
-        # same way meepzo-fe derives VITE_APP_ENV — and is never a hand-set value. Both
+        # same way magnozy-fe derives VITE_APP_ENV — and is never a hand-set value. Both
         # mirrors below (to the runner and to Railway) set NODE_ENV=$ENVIRONMENT. Before
         # this, NODE_ENV reached Railway only if `pnpm github:sync` had pushed it, and the
         # runtime image defaults to NODE_ENV=production (Dockerfile), so a development
@@ -229,7 +229,7 @@ jobs:
         # Both mirrors also set HOSTED_DEPLOYMENT=true (A-4): the hosted-deploy marker under which
         # the env schema refuses every test-only switch (TEST_MODE, relaxed rate caps, captcha
         # bypass, the committed CI JWT keypair, …) on development as well as production. Only this
-        # workflow sets it — never the image (CI runs the image with TEST_MODE for meepzo-fe's
+        # workflow sets it — never the image (CI runs the image with TEST_MODE for magnozy-fe's
         # e2e) — and the literal wins over any GitHub Environment value. Pinned by
         # src/tests/unit/ci/hosted-deployment-marker.policy.unit.test.ts.
         env:

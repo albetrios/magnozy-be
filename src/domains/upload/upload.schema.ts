@@ -99,7 +99,7 @@ export const uploads = uploadSchema
         // which is read/delete-only under retention): the pending-sweep worker UPDATEs
         // rows (auto-confirm / mark-FAILED) under the global-retention context, and
         // without the arm those writes are RLS-rejected under the production
-        // meepzo_be_app role. organization_id is never changed by those updates.
+        // magnozy_be_app role. organization_id is never changed by those updates.
         withCheck: sql`(
             ${table.organization_id} IS NOT NULL
             AND ${table.organization_id} = (

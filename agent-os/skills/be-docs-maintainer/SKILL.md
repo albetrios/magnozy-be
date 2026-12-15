@@ -6,7 +6,7 @@ triggerNote: Hand-written docs — index + cross-links
 indexNote: keep docs/ index + cross-links consistent on add/rename/move
 ---
 
-# Docs maintainer (meepzo-be)
+# Docs maintainer (magnozy-be)
 
 ## Purpose
 
@@ -26,7 +26,7 @@ When **documentation under `docs/`** is added, renamed, or reorganized, this ski
 2. **Naming**  
    Hand-written docs live in **subfolders** with **lowercase kebab-case** filenames (e.g. `getting-started/setup.md`, `reference/testing/load-testing.md`). When adding a new doc, place it in the correct subfolder (`getting-started`, `process`, `deployment` with `setup/` · `ci-cd/` · `runbooks/`, `integrations`, `reference/<topic>`, `design-workflow` with `prompts/` · `process/`, or point-in-time `reviews/`) and use this convention. Avoid new markdown files at `docs/` root (except `docs/README.md` and generated artifacts). **CI/CD:** one canonical doc — `deployment/ci-cd/cicd-and-deployment.md` (do not add parallel flow/diagram-only copies).
 
-   **Known subfolders:** `getting-started/`, `process/`, `deployment/` (setup/, ci-cd/, runbooks/), `integrations/`, `reference/`, `reviews/`, `design-workflow/` (prompts/, process/ — the design-iteration process and paste prompts), `database/` (`meepzo-be.dbml` — auto-generated database diagram).
+   **Known subfolders:** `getting-started/`, `process/`, `deployment/` (setup/, ci-cd/, runbooks/), `integrations/`, `reference/`, `reviews/`, `design-workflow/` (prompts/, process/ — the design-iteration process and paste prompts), `database/` (`magnozy-be.dbml` — auto-generated database diagram).
 
 3. **Cross-links**  
    When a doc is renamed or moved, search the repo for the old path and update:

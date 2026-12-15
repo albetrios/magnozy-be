@@ -7,7 +7,7 @@ How the direct-to-S3 upload flow is hardened in production: server-side validati
 ```mermaid
 sequenceDiagram
     participant Client
-    participant API as meepzo-be API
+    participant API as magnozy-be API
     participant S3
     participant Sweeper as upload-pending-sweep worker
 
@@ -56,7 +56,7 @@ decides whether the page may. A bucket that does not admit the web app's origin 
 upload (avatar, organization logo, organization files) with a CORS error in the console,
 while every API step still answers 200: `POST /uploads` succeeds and the confirm never arrives.
 
-**meepzo-infra owns the bucket's CORS** — its AWS provisioning creates the bucket and writes the
+**magnozy-infra owns the bucket's CORS** — its AWS provisioning creates the bucket and writes the
 rule; this repository neither checks nor applies it, and the app's own keys cannot (the development
 IAM user is denied even `s3:GetBucketCORS`). What this repository defines is what the rule must
 admit, because these are the requests the upload flow makes:
@@ -139,7 +139,7 @@ Additional bucket hardening:
 
 - Public access block enabled (Block all public access).
 - Server-side encryption (`AES256` or KMS) default.
-- CORS admits the web app's origins (`ALLOWED_ORIGINS`) for `POST`, `PUT`, `GET` and `HEAD` — set by meepzo-infra, see [Bucket CORS](#bucket-cors); `*` is acceptable for development only.
+- CORS admits the web app's origins (`ALLOWED_ORIGINS`) for `POST`, `PUT`, `GET` and `HEAD` — set by magnozy-infra, see [Bucket CORS](#bucket-cors); `*` is acceptable for development only.
 
 ### Every object is private — reads are presigned
 
@@ -182,7 +182,7 @@ before organization files are opened to sensitive documents. The two options wei
 
 | Symptom                                                   | First checks                                                                                                                                                                                                          |
 | --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Browser upload fails at once ("Couldn't send the file to storage", console: `blocked by CORS policy`); the API logged `POST /uploads` 200 and no confirm | The bucket's CORS refuses the web app's origin or the method (often `POST`, the default upload): preflight it ([Bucket CORS](#bucket-cors)), then fix the rule in meepzo-infra's AWS provisioning. |
+| Browser upload fails at once ("Couldn't send the file to storage", console: `blocked by CORS policy`); the API logged `POST /uploads` 200 and no confirm | The bucket's CORS refuses the web app's origin or the method (often `POST`, the default upload): preflight it ([Bucket CORS](#bucket-cors)), then fix the rule in magnozy-infra's AWS provisioning. |
 | Many uploads stuck in `PENDING`                           | Inspect sweeper logs (`upload-pending-sweep.completed`); verify the worker process is running and the scheduler is enabled (`SCHEDULER_ENABLED=true`).                                                                |
 | Client reports `400 errors:uploadPendingQuotaExceeded`    | Expected when a buggy or malicious client loops `createUpload` without `confirmUpload`. Increase `UPLOAD_MAX_PENDING_PER_USER` only after confirming the workload is legitimate; otherwise let the sweeper reconcile. |
 | `confirmUpload` returns `errors:uploadVerificationFailed` | S3 `HEAD` returned a content type or length that does not match what the client declared. Verify the client actually uploaded to the returned key/method and did not strip the `Content-Type` header.                 |

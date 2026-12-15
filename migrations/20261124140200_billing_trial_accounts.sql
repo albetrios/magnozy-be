@@ -48,11 +48,11 @@ CREATE INDEX IF NOT EXISTS idx_trial_accounts_subscription ON billing.trial_acco
 --> statement-breakpoint
 CREATE INDEX IF NOT EXISTS idx_trial_accounts_plan ON billing.trial_accounts (plan_id);
 --> statement-breakpoint
-ALTER TABLE billing.trial_accounts OWNER TO meepzo_be_owner;
+ALTER TABLE billing.trial_accounts OWNER TO magnozy_be_owner;
 --> statement-breakpoint
-GRANT SELECT, INSERT, UPDATE, DELETE ON billing.trial_accounts TO meepzo_be_app, meepzo_be_maintenance;
+GRANT SELECT, INSERT, UPDATE, DELETE ON billing.trial_accounts TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
-GRANT USAGE, SELECT ON SEQUENCE billing.trial_accounts_id_seq TO meepzo_be_app, meepzo_be_maintenance;
+GRANT USAGE, SELECT ON SEQUENCE billing.trial_accounts_id_seq TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
 ALTER TABLE billing.trial_accounts ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint
@@ -93,4 +93,4 @@ $$;
 --> statement-breakpoint
 REVOKE EXECUTE ON FUNCTION billing.resolve_trialled_instagram_user_ids (TEXT[]) FROM PUBLIC;
 --> statement-breakpoint
-GRANT EXECUTE ON FUNCTION billing.resolve_trialled_instagram_user_ids (TEXT[]) TO meepzo_be_app, meepzo_be_maintenance;
+GRANT EXECUTE ON FUNCTION billing.resolve_trialled_instagram_user_ids (TEXT[]) TO magnozy_be_app, magnozy_be_maintenance;

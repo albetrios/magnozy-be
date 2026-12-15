@@ -17,5 +17,5 @@ They run at once, in the background. Scope: `git log --oneline <last tag>..origi
 finding is one line in `REVIEW.md` → Findings format and names the procedural skill that fixes it,
 per the pipeline's `handoff` map. Produce one report: satisfied items, then the findings by severity —
 `critical` and `major` block the release, `minor` and `nit` are the optional improvements. This is
-review-only: do not edit files. It is step 1 of **`/be-release`**; meepzo-fe runs the same
+review-only: do not edit files. It is step 1 of **`/be-release`**; magnozy-fe runs the same
 sweep as **`/fe-prod-readiness`**.

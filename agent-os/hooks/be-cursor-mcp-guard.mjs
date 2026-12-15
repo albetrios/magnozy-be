@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Cursor `beforeMCPExecution` guardrail for meepzo-be (Cursor agent hooks, beta).
+// Cursor `beforeMCPExecution` guardrail for magnozy-be (Cursor agent hooks, beta).
 //
 // Mirrors the Claude-side MCP protections for Cursor sessions:
 //   - deny an MCP call whose input references a real secrets file
@@ -44,7 +44,7 @@ const touchesSecret = inputText
   .some((token) => isReadableSecretPath(token.replace(/^['"]|['"]$/g, "")));
 if (touchesSecret) {
   deny(
-    "meepzo-be guardrail: this MCP call references a secrets file (.env.<env> / .setup-credentials / .setup-state.*) — not allowed for the agent.",
+    "magnozy-be guardrail: this MCP call references a secrets file (.env.<env> / .setup-credentials / .setup-state.*) — not allowed for the agent.",
   );
 }
 
@@ -61,7 +61,7 @@ if (command && typeof command === "string") {
     /\bmkfs\b|\bdd\s+if=/i.test(scan)
   ) {
     deny(
-      `meepzo-be guardrail blocked a destructive command routed through MCP tool "${toolName}": "${command.slice(0, 160)}". Run it yourself if you truly intend this.`,
+      `magnozy-be guardrail blocked a destructive command routed through MCP tool "${toolName}": "${command.slice(0, 160)}". Run it yourself if you truly intend this.`,
     );
   }
 }

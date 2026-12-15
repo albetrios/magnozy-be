@@ -12,7 +12,7 @@ import { createTestUser } from '@/tests/factories/user.factory.js';
 import { createTestWebhook } from '@/tests/factories/webhook.factory.js';
 import { deleteInBatchesByCondition } from '@/infrastructure/database/utils/batch-delete.util.js';
 import { webhooks } from '@/domains/notify/sub-domains/webhook/webhook.schema.js';
-import { grantMeepzoBeAppRoleForTests } from '@/tests/helpers/rls-matrix.helper.js';
+import { grantMagnozyBeAppRoleForTests } from '@/tests/helpers/rls-matrix.helper.js';
 import {
   setLocalApplicationRole,
   setLocalDatabaseConfig,
@@ -43,7 +43,7 @@ describe('Security: retention cleanup RLS', () => {
   let migrationApplied = false;
 
   beforeAll(async () => {
-    await grantMeepzoBeAppRoleForTests();
+    await grantMagnozyBeAppRoleForTests();
     migrationApplied = await hasGlobalRetentionCleanupPolicyOnWebhooks();
   });
 
@@ -51,7 +51,7 @@ describe('Security: retention cleanup RLS', () => {
     await cleanupDatabase();
   });
 
-  it('hard-deletes tombstoned webhooks only as meepzo_be_maintenance with global_retention_cleanup set', async () => {
+  it('hard-deletes tombstoned webhooks only as magnozy_be_maintenance with global_retention_cleanup set', async () => {
     if (!migrationApplied) {
       console.warn(
         'Skipping retention RLS test: apply migrations/00000000000000_init.sql (defines the global_retention_cleanup RLS policies)',
@@ -91,7 +91,7 @@ describe('Security: retention cleanup RLS', () => {
     expect(withoutRetentionGuc.deletedCount).toBe(0);
 
     // The runtime role arming the bypass GUC itself opens nothing: the arm is bound to the
-    // maintenance role, so a compromised meepzo_be_app connection cannot purge across tenants.
+    // maintenance role, so a compromised magnozy_be_app connection cannot purge across tenants.
     const applicationRoleWithRetentionGuc = await database.transaction(async (transaction) => {
       const databaseHandle = transaction as unknown as RequestScopedPostgresDatabase;
       await setLocalApplicationRole(databaseHandle);

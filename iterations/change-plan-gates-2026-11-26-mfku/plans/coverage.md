@@ -81,7 +81,7 @@ Requirement identifiers are proposals until Step 6 writes `plans/requirements/`.
 | BRIEF:L133 | Any entitlements cache | out-of-scope: BRIEF:L133 (BL2) |
 | BRIEF:L134 | Rate limits as plan features | out-of-scope: BRIEF:L134 |
 | BRIEF:L135 | Price or plan changes, new tiers | out-of-scope: BRIEF:L135, **except P13** (Free gets segments and broadcasts, now in scope) |
-| BRIEF:L136 | meepzo-fe changes | out-of-scope: BRIEF:L136 (frontend route map only) |
+| BRIEF:L136 | magnozy-fe changes | out-of-scope: BRIEF:L136 (frontend route map only) |
 
 ## Delta
 

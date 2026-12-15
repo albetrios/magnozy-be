@@ -94,7 +94,7 @@ describe('Auth Session Sub-Domain — Integration', () => {
         userId: user.public_id,
       });
       // Fixture rows are planted over the operator connection: the pool under test may be the
-      // row-level-security subject `meepzo_be_app`, which sees no session without a context.
+      // row-level-security subject `magnozy_be_app`, which sees no session without a context.
       await getOperatorDatabase()
         .update(sessions)
         .set({ place_city: 'Mumbai', place_country: 'IN' })

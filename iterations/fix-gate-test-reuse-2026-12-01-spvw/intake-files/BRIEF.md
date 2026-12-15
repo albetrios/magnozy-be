@@ -62,6 +62,6 @@ can be checked and corrected over time.
 
 ## Out of scope
 
-meepzo-fe's sibling change (recorded as pending — repository not in this session); narrowing `src/shared` /
+magnozy-fe's sibling change (recorded as pending — repository not in this session); narrowing `src/shared` /
 `src/infrastructure` changes by additive vs behaviour-changed diffs (a proposal in pipeline-tuning's report, decided
 after a few iterations of the log); CI workflow changes.

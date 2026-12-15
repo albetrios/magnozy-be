@@ -15,7 +15,7 @@ Verification (F1): `pnpm vitest run` channel-connection unit + integration (conn
 
 Verification (F2): `pnpm vitest run` instagram-sending, channel-connection-meta, automation-run, comment-to-DM e2e — 63 files, 569 tests pass (after removing two leftover flag assertions); `pnpm test:contract` 94 pass; `pnpm typecheck`, `pnpm validate`, `pnpm tsdoc:check` clean.
 
-Verification (F3): `pnpm db:migrate:lint` 0 violations (159 files); `pnpm db:migrate` applied; `pnpm vitest run` channel-connection — 22 files, 361 tests; `pnpm test:contract` 94; `schema-rls-parity.global.test.ts` 5; `pnpm test:rls-role:changed` — 44 files, 631 tests as `meepzo_be_app`; `pnpm validate`, `pnpm tsdoc:check` clean.
+Verification (F3): `pnpm db:migrate:lint` 0 violations (159 files); `pnpm db:migrate` applied; `pnpm vitest run` channel-connection — 22 files, 361 tests; `pnpm test:contract` 94; `schema-rls-parity.global.test.ts` 5; `pnpm test:rls-role:changed` — 44 files, 631 tests as `magnozy_be_app`; `pnpm validate`, `pnpm tsdoc:check` clean.
 
 Verification (F4): `channel-connection.integration.test.ts` — 26 tests pass; `pnpm typecheck`, `pnpm validate`, `pnpm tsdoc:check` clean.
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Claude Code Stop hook for meepzo-be, registered with `asyncRewake`: at turn end, in the
+// Claude Code Stop hook for magnozy-be, registered with `asyncRewake`: at turn end, in the
 // background, it runs the unit-level tests the uncommitted changes affect — `pnpm test:select`,
 // then its unit, property and global files — within a 60-second budget, one run at a time. A
 // failure exits 2, which wakes the model with the failing tests; a pass, a timeout, a skip or

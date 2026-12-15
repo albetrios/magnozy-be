@@ -1,4 +1,4 @@
-# Documentation system (meepzo-be)
+# Documentation system (magnozy-be)
 
 How agents and contributors keep **skills**, **CLAUDE.md**, **hand-written docs in `docs/`**, and **in-source documentation** aligned. Skills orchestrate; docs own the narrative; TSDoc and `<folder>.overview.md` anchor documentation to the code it describes.
 

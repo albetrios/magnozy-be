@@ -116,10 +116,10 @@ process.env.HOOK_TELEMETRY_LOG ??= join(
  *
  * @remarks
  * Applied AFTER {@link pointHarnessAtLocalTestDatabase}, which is the point: that function
- * deliberately swaps in the elevated `meepzo_be_operator` handle, and that role carries
+ * deliberately swaps in the elevated `magnozy_be_operator` handle, and that role carries
  * `rolbypassrls`. So by default **no test in this repo has row-level security applied to it** —
  * a path that reaches a FORCE RLS table without a database context reads rows here and returns
- * none in production. `pnpm test:rls-role` sets this to `meepzo_be_app` to close that.
+ * none in production. `pnpm test:rls-role` sets this to `magnozy_be_app` to close that.
  *
  * It has to be its own variable rather than a pre-rewritten `DATABASE_URL`, because the
  * machine-local env file is loaded with `override: true` and would clobber an injected URL —
@@ -237,7 +237,7 @@ process.env.CAPTCHA_PROVIDER = 'disabled';
 /**
  * Placeholder smell — `.env.example` (and the seeded `.env.development`) use `host` as a
  * literal hostname placeholder for connection URLs (e.g. `redis://host:6379`,
- * `postgresql://user:pass@host:5432/meepzo`). When a contributor copies the template but hasn't
+ * `postgresql://user:pass@host:5432/magnozy`). When a contributor copies the template but hasn't
  * filled in real values, `host` is not resolvable and tests hang on ENOTFOUND. Drop these so
  * the `??=` fallbacks below point at the Docker Compose defaults.
  */
@@ -334,7 +334,7 @@ process.env.SECRETS_ENCRYPTION_KEY ??= 'a'.repeat(64);
 process.env.METRICS_SCRAPE_TOKEN ??= 'test-metrics-bearer-token-min-32-chars';
 process.env.OPS_ADMIN_TOKEN ??= 'test-ops-admin-token-min-32-characters-x';
 process.env.COOKIE_SECURE ??= 'false';
-// Hard-set (not `??=`) so a developer's `.env.local` ALLOWED_ORIGINS (e.g. a dashboards / meepzo-fe
+// Hard-set (not `??=`) so a developer's `.env.local` ALLOWED_ORIGINS (e.g. a dashboards / magnozy-fe
 // origin) cannot break the auth origin/CSRF e2e tests, which assert against `http://localhost:3000`.
 process.env.ALLOWED_ORIGINS = 'http://localhost:3000';
 process.env.RATE_LIMIT_MAX ??= '1000';

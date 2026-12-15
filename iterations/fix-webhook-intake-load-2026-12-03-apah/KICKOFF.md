@@ -9,7 +9,7 @@ Iteration `fix-webhook-intake-load-2026-12-03-apah` · Process **lite** · Mode 
 
 Instagram webhook intake under load: (1) a 1,000-entry Meta delivery of one account answers in well under 5 s,
 every event still saved once before OK (fake test TB-28 took ~60 s); (2) a flooded account's comment intake jobs
-(priority 10) can no longer wait without end behind a steady DM stream (verified in `meepzo_ti` / Redis: 17–26 min,
+(priority 10) can no longer wait without end behind a steady DM stream (verified in `magnozy_ti` / Redis: 17–26 min,
 no attempt).
 
 - In scope: `InstagramWebhookService` (route 61's store: batches per account, the fallback, counts and logs), a new

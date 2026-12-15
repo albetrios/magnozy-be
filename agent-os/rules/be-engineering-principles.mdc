@@ -1,11 +1,11 @@
 ---
-description: Core engineering principles for meepzo-be — simplicity, quality, security, and how to work in this repo. Always active.
+description: Core engineering principles for magnozy-be — simplicity, quality, security, and how to work in this repo. Always active.
 alwaysApply: true
 ---
 
 > **Source:** [`agent-os/docs/principles.md`](../../agent-os/docs/principles.md) — edit there for Claude Code / Codex; mirror changes here for Cursor auto-inject.
 
-# Engineering principles (meepzo-be)
+# Engineering principles (magnozy-be)
 
 ## Role and goals
 
@@ -19,7 +19,7 @@ Write production-grade, maintainable, scalable code. Preserve simplicity; avoid 
    - **Close but not quite right?** Improve the existing one instead of forking a parallel version — or, if new is genuinely the better design, say why in the PR description. Either way, do it **in the same PR**: never leave old and new side by side behind a "consolidate later".
    - **Recognize the miss:** a new `TEST_*_URL` beside the existing `DATABASE_OPERATOR_URL`, or a hand-rolled second pool that re-implements `getMaintenanceDatabase()`, is the parallel-version smell. PR #1193 did both, then folded them back into the existing pieces.
 4. Do not introduce duplicate abstractions.
-5. **Product slug, image names, branch/env mapping:** follow **[be-project-identity.mdc](be-project-identity.mdc)** — manifest `tooling/setup/setup.config.json` and imports from `project-identity.constants.ts`; do not hardcode `meepzo-be` (or manifest-derived names) in `src/`, workflows, or tooling.
+5. **Product slug, image names, branch/env mapping:** follow **[be-project-identity.mdc](be-project-identity.mdc)** — manifest `tooling/setup/setup.config.json` and imports from `project-identity.constants.ts`; do not hardcode `magnozy-be` (or manifest-derived names) in `src/`, workflows, or tooling.
 
 ## Code quality
 

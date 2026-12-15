@@ -30,14 +30,14 @@ flowchart LR
 
 | Step | Automated action |
 | ---- | ---------------- |
-| **Parent branch** | The only branch of the resolved **GitHub Environment**'s Neon project (`main` → **`production`** → project `meepzo-be-production`, branch `production`; the drill runs from `main` only) |
+| **Parent branch** | The only branch of the resolved **GitHub Environment**'s Neon project (`main` → **`production`** → project `magnozy-be-production`, branch `production`; the drill runs from `main` only) |
 | **Install** | Node, pnpm and dependencies — before the branch exists, so the copy of production lives only as long as the restore steps |
 | **Branch create** | Child branch from that parent at **15-minute** PITR lookback; its id is recorded first, so the delete step finds it even if a later step fails |
 | **Recovery** | `pnpm db:migrate` over the branch's **direct** endpoint (the migration advisory lock needs one backend), then `pnpm db:sequences:advance` (the [DR runbook](dr-runbook.md#advance-the-id-sequences-after-a-restore) step), then `pnpm db:restore:smoke` over the **pooled** endpoint, as in production: every migration applied, every table reads, the seeded reference rows (permission codes, plans) present, every id sequence past its ids, and a sign-in round trip on the booted app that must reach an organization with permissions — nothing deleted, no test suite (their setup truncates every table). The weekly restore smoke runs the same three |
 | **RTO clock** | Starts at branch creation; ends after smoke passes |
 | **Cleanup** | Ephemeral branch deleted; it also expires **1 hour** after creation |
 
-Each GitHub Environment has its own Neon project, and every name derives from it: project `meepzo-be-<environment>`, branch `<environment>`, database `meepzo_be_<environment>`, and the drill branch logs in as the roles meepzo-infra provisions — `meepzo_be_migrator` (migrations and the smoke's checks), `meepzo_be_app` and `meepzo_be_maintenance` (the app) — never Neon's project owner. Nothing is named after a git branch or Neon's defaults.
+Each GitHub Environment has its own Neon project, and every name derives from it: project `magnozy-be-<environment>`, branch `<environment>`, database `magnozy_be_<environment>`, and the drill branch logs in as the roles magnozy-infra provisions — `magnozy_be_migrator` (migrations and the smoke's checks), `magnozy_be_app` and `magnozy_be_maintenance` (the app) — never Neon's project owner. Nothing is named after a git branch or Neon's defaults.
 
 **Public logs.** This repository is public, and so are its Actions logs. The drill branch is a full copy of production, so the drill keeps it out of them:
 
@@ -57,7 +57,7 @@ Set in `.env.development` / `.env.production` under the **GitHub Secrets** half 
 | --- | --- |
 | `MONTHLY_DATABASE_RESTORE_DRILL_NEON_API_KEY` | Neon API key — written by the infrastructure repository's setup; an **organization** key is preferred (with a personal key the drill looks up the key's only organization) |
 
-Neon **project ID** is resolved automatically via the Neon API from the project name **`meepzo-be-<environment>`**. Single trunk: the workflow maps **`main` → `production`** (environment ≠ branch; there is no `dev` branch). Without the API key in the matching GitHub Environment, the monthly workflow **fails**.
+Neon **project ID** is resolved automatically via the Neon API from the project name **`magnozy-be-<environment>`**. Single trunk: the workflow maps **`main` → `production`** (environment ≠ branch; there is no `dev` branch). Without the API key in the matching GitHub Environment, the monthly workflow **fails**.
 
 ---
 

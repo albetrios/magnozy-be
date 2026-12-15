@@ -74,4 +74,4 @@ $$;
 --> statement-breakpoint
 REVOKE EXECUTE ON FUNCTION app.list_organization_counts_for_user (TEXT, TEXT[]) FROM PUBLIC;
 --> statement-breakpoint
-GRANT EXECUTE ON FUNCTION app.list_organization_counts_for_user (TEXT, TEXT[]) TO meepzo_be_app, meepzo_be_maintenance;
+GRANT EXECUTE ON FUNCTION app.list_organization_counts_for_user (TEXT, TEXT[]) TO magnozy_be_app, magnozy_be_maintenance;

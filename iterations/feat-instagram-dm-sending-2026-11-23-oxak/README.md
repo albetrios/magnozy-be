@@ -12,7 +12,7 @@
 | Status | frozen |
 | Summary | Turn the Instagram automation into the Flowdm v4 product: Unified Login, the paced DM sending engine, 15 ways to start, broadcasts, and plans / roles / sign-in around it |
 | Drop placed | 2026-11-23 |
-| Drop source | /tmp/claude-0/-home-user-meepzo-be/3f88a5a9-e63e-5fc8-9298-3bd816ce4a1e/scratchpad/drop |
+| Drop source | /tmp/claude-0/-home-user-magnozy-be/3f88a5a9-e63e-5fc8-9298-3bd816ce4a1e/scratchpad/drop |
 | Intake mode | brief |
 | Intake note | 3 received (BRIEF.md, DM-System-Simple-Guide-v8.md, Instagram-DM-Sending-Plan-v8.md) · from scratch |
 | Schema-routes | — |

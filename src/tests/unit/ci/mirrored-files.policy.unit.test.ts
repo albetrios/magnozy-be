@@ -4,14 +4,14 @@ import { describe, expect, it } from 'vitest';
 
 /**
  * The sibling repository's checkout: `MIRROR_SIBLING_CHECKOUT` when set (the nightly main canary
- * checks out meepzo-fe's main there), else the one beside this checkout, as in a session that
+ * checks out magnozy-fe's main there), else the one beside this checkout, as in a session that
  * holds both.
  */
 const SIBLING_FROM_CANARY = process.env.MIRROR_SIBLING_CHECKOUT;
-const SIBLING = SIBLING_FROM_CANARY ?? join(process.cwd(), '..', 'meepzo-fe');
+const SIBLING = SIBLING_FROM_CANARY ?? join(process.cwd(), '..', 'magnozy-fe');
 
 /**
- * The files this repository and meepzo-fe keep as true copies: a change to one is a change to both.
+ * The files this repository and magnozy-fe keep as true copies: a change to one is a change to both.
  * Everything else the two repositories share the shape of (session-hooks.ts, mcp-config.ts,
  * lint-changed-markdown.sh, check-patch-coverage.mjs, …) is a parallel implementation — each
  * repository's own formatter, helpers and doc links — and is not listed here.
@@ -22,7 +22,7 @@ const COPIES = [
   'tooling/setup/agent/stack-lock.lib.sh',
   'tooling/setup/agent/start-sonarqube.sh',
   'tooling/ci/early-failure-alert.d.mts',
-  // This repository's CI actions, which meepzo-fe copies rather than using them as
+  // This repository's CI actions, which magnozy-fe copies rather than using them as
   // `<owner>/<this repository>/...@<sha>`: the runner downloads that whole repository, and its
   // tracked `.mcp.json` and `.cursor/mcp.json` link to a gitignored file, so the download stops at
   // "Could not find file" before any step. .gitleaksignore lists test-env's fake keypair.
@@ -34,27 +34,27 @@ const COPIES = [
 
 /** A file's text with the repository names folded together, so "the other one" reads the same. */
 const normalised = (path: string) =>
-  readFileSync(path, 'utf8').replace(/meepzo-(?:be|fe)\b/g, 'meepzo-<repository>');
+  readFileSync(path, 'utf8').replace(/magnozy-(?:be|fe)\b/g, 'magnozy-<repository>');
 
 /**
  * Locks in the true copies across the two repositories. It compares against the sibling checkout
  * when the session holds both (a cloud session, a developer with both cloned side by side). A PR's
  * CI checks out one repository, so there it checks only that each copy is still here; the nightly
- * main canary checks out meepzo-fe's main beside it, so a copy edited on one side only is caught
+ * main canary checks out magnozy-fe's main beside it, so a copy edited on one side only is caught
  * within a day.
  */
-describe('files mirrored in meepzo-fe', () => {
+describe('files mirrored in magnozy-fe', () => {
   it('keeps every listed copy in this repository', () => {
     for (const path of COPIES) expect(existsSync(path), path).toBe(true);
   });
 
-  it("is compared nightly with meepzo-fe's main, and a difference opens the ci-failure issue", () => {
+  it("is compared nightly with magnozy-fe's main, and a difference opens the ci-failure issue", () => {
     const workflow = readFileSync(
       join('.github', 'workflows', 'scheduled-main-canary.yml'),
       'utf8',
     );
     // biome-ignore lint/suspicious/noTemplateCurlyInString: GitHub Actions expression syntax, asserted verbatim
-    expect(workflow).toContain('repository: ${{ github.repository_owner }}/meepzo-fe');
+    expect(workflow).toContain('repository: ${{ github.repository_owner }}/magnozy-fe');
     expect(workflow).toMatch(/ref: main\s+path: \.mirror-sibling/);
     expect(workflow).toContain('MIRROR_SIBLING_CHECKOUT: .mirror-sibling');
     expect(workflow).toContain('src/tests/unit/ci/mirrored-files.policy.unit.test.ts');

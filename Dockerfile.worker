@@ -33,8 +33,8 @@ WORKDIR /app
 # NODE_ENV is only development | production; the build stage uses `development` (a non-production
 # value) so the placeholder secrets above pass the schema (production-only refines reject them).
 ENV NODE_ENV=development \
-  DATABASE_URL=postgresql://postgres:postgres@localhost:5432/meepzo \
-  DATABASE_MAINTENANCE_URL=postgresql://postgres:postgres@localhost:5432/meepzo \
+  DATABASE_URL=postgresql://postgres:postgres@localhost:5432/magnozy \
+  DATABASE_MAINTENANCE_URL=postgresql://postgres:postgres@localhost:5432/magnozy \
   REDIS_URL=redis://localhost:6379 \
   JWT_PRIVATE_KEY=test-private-key \
   JWT_PUBLIC_KEY=test-public-key \

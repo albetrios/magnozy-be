@@ -91,7 +91,7 @@ seeds the local dev database and stops exactly the processes it starts.
    every request to a Meta host — comments as an empty page, the webhook subscription with every
    field, never an auth error — so no request leaves for Meta), an API on `:3002` and the database
    probe (`sweep-load/sweep-load-probe.ts`, `:4992`), all with the seven hardening flags on and in
-   their own Redis key namespace (`meepzo:sweep-load:`), so a running `pnpm dev:worker` neither takes
+   their own Redis key namespace (`magnozy:sweep-load:`), so a running `pnpm dev:worker` neither takes
    their jobs nor hands them its own. The scrape token and the fake Meta secret are generated per run.
 3. **Run** `scenarios/sweep-load.js` (`DURATION`, default `45m`): one VU polls the worker's
    `repair_duty_seconds_behind` and `repair_duty_backlog` for `repair-missed-comment-sweep` and
@@ -132,7 +132,7 @@ The service containers are plaintext and the connection is the superuser, while 
 | Role                 | Scenarios                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Job outcome                                                          |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------- |
 | **Gate (must pass)** | `health-stress.js`, `api-stress.js`, `login-smoke.js`, `permission-cached.js`, `stripe-webhook-ingest.js`, `idempotency-storm.js`                                                                                                                                                                                                                                                                                                                                                                                        | Workflow **fails** if any k6 threshold fails                         |
-| **Informational**    | `auth-onboarding.js`, `passwordless-signup.js`, `daily-ops.js`, `webhooks.js`, `admin.js`; the organization-scoped set (`audit-list.js`, `organization-membership-list.js`, `notification-policy-crud.js`, `billing-subscriptions-rls.js`, `user-data-export.js`, `rls-concurrency-beyond-pool.js`); and the organization writes (`member-role-permission-list.js`, `permission-write.js`, `tenancy-role-write.js`, `organization-settings-write.js`, `organization-api-key-lifecycle.js`); and `fe-full-surface.js`, every call meepzo-fe makes, walked once by each of 20 pool users (the job seeds the pool with `pnpm db:seed:loadtest` and starts the API with `TEST_MODE=true`, so each login presents the code `send-code` echoes; with `SUBSCRIBE=true` each user's new organization also subscribes to the cheapest paid plan — see [The subscription step](#the-subscription-step)) | `continue-on-error`; failures do not fail the workflow by themselves |
+| **Informational**    | `auth-onboarding.js`, `passwordless-signup.js`, `daily-ops.js`, `webhooks.js`, `admin.js`; the organization-scoped set (`audit-list.js`, `organization-membership-list.js`, `notification-policy-crud.js`, `billing-subscriptions-rls.js`, `user-data-export.js`, `rls-concurrency-beyond-pool.js`); and the organization writes (`member-role-permission-list.js`, `permission-write.js`, `tenancy-role-write.js`, `organization-settings-write.js`, `organization-api-key-lifecycle.js`); and `fe-full-surface.js`, every call magnozy-fe makes, walked once by each of 20 pool users (the job seeds the pool with `pnpm db:seed:loadtest` and starts the API with `TEST_MODE=true`, so each login presents the code `send-code` echoes; with `SUBSCRIBE=true` each user's new organization also subscribes to the cheapest paid plan — see [The subscription step](#the-subscription-step)) | `continue-on-error`; failures do not fail the workflow by themselves |
 | **Strict (must pass)** | On the seeded pool: `multi-tenant-membership-read.js`, `notification-write.js`, `auth-security-lifecycle.js`; then `tenancy-role-write.js`, `organization-api-key-lifecycle.js`, `notification-policy-crud.js`, `organization-settings-write.js`, `webhooks.js` and `billing.js` as completed-journey gates | Workflow **fails** if any check, completion count or threshold fails |
 
 **SLO-style thresholds (k6):** Scenarios define `http_req_duration` percentiles on tagged requests and `http_req_failed` (see each file under `src/tests/load/k6/scenarios/`). A `{name:<tag>}` threshold only measures requests sent with exactly that `name` tag; on a tag no request carries it has no samples, reports p(95)=0s and always passes, so `k6-coverage.policy.unit.test.ts` fails on any threshold its scenario never tags. The gate enforces:
@@ -274,7 +274,7 @@ from noise.
    only appears in one order it was the data growth.
 3. **Check the journey against what the client actually calls.** A step the real client never issues
    inflates the route it targets and adds load that does not exist in production. `POST
-   /auth/switch-to-organization` returns the active-organization context inline and meepzo-fe writes it straight
+   /auth/switch-to-organization` returns the active-organization context inline and magnozy-fe writes it straight
    into its cache, so a `GET /auth/me/context` after a switch measures a request the app never makes.
 4. **Hold the auth method constant, and know what it costs.** Every sign-in is an email code
    (passwords are off, P84): `send-code` pays the 300 ms anti-enumeration floor, and `AUTH=otp`
@@ -418,7 +418,7 @@ The same signals are observable live via `GET /readyz` (verbose), `GET /metrics`
 - **Env**: `ADMIN_TOKEN` (required)
 - **Run**: `pnpm load:admin` with `ADMIN_TOKEN`, or `ADMIN_TOKEN=<token> k6 run src/tests/load/k6/scenarios/admin.js`. Obtain token via: `pnpm tool:admin-token` (see below).
 
-### 8. meepzo-fe full journey
+### 8. magnozy-fe full journey
 
 Walks the complete front-end user journey once per virtual user, so **VUs are users** — 50 VUs means
 50 people each performing the journey a single time, not 50 people looping.
@@ -446,7 +446,7 @@ Walks the complete front-end user journey once per virtual user, so **VUs are us
 always does and its cost belongs in the numbers; login then presents the code `send-code` echoed, so a
 non-200 on `send-code`, or no code in its answer, ends that user's journey.
 
-**The second `me/context` after the organization switch is a benchmark, not a fidelity claim.** meepzo-fe does
+**The second `me/context` after the organization switch is a benchmark, not a fidelity claim.** magnozy-fe does
 **not** make that call — `switch-to-organization` already returns the active-organization context inline and
 the client writes it into its cache with `setQueryData` (verified against live responses: the switch
 payload's `active_organization` and `my_permissions` are byte-identical to what the re-read returns).

@@ -15,12 +15,12 @@ fake-Instagram test:
 
 ## Why
 
-Problem (bug fix process step 1). Fake-Instagram bulk test TB-39 on the test copy (meepzo-be on
-3100, database `meepzo_ti`), account @eighth.shop, user 7311007000115777, contact 268386, run
+Problem (bug fix process step 1). Fake-Instagram bulk test TB-39 on the test copy (magnozy-be on
+3100, database `magnozy_ti`), account @eighth.shop, user 7311007000115777, contact 268386, run
 129788, 5 Dec UTC, fence off (`SEND_FENCE_ENABLED` off):
 
 - 04:21:55.7 she sends a valid email → `email_received`; the phone question row 288424 is saved.
-- 04:21:58.7 send attempt 270039 starts; the fake froze 10.4 s, so at 04:22:08.7 meepzo-be times
+- 04:21:58.7 send attempt 270039 starts; the fake froze 10.4 s, so at 04:22:08.7 magnozy-be times
   out: `no_answer`, row → `unknown`, run waits for `any` (D17).
 - 04:22:09.27 the fake delivers the phone question after all; then sends her phone ANSWER
   (04:22:10.263) and only then the ECHO of our DM (04:22:10.286). Meta does not promise order.
@@ -34,7 +34,7 @@ Problem (bug fix process step 1). Fake-Instagram bulk test TB-39 on the test cop
   `recordInstagramAppMessage` → the conversation is `taken_by = 'instagram_app'`. From then the
   waiting question is refused `conversation_taken` every 5 minutes for 24 hours.
 
-Proof (read only, `meepzo_ti`): row 288424 `waiting`, `asks` 1, no Meta id, updated 04:22:12.340;
+Proof (read only, `magnozy_ti`): row 288424 `waiting`, `asks` 1, no Meta id, updated 04:22:12.340;
 run 129788 `running` / `phone_collect`, `phone_asks` 2; run events end `status_changed:waiting`
 04:22:08.95, `status_changed:running` 04:22:12.34, no `phone_received`.
 
@@ -123,5 +123,5 @@ re-ask (her unrelated text, or invalid text, while the run waits for `any`, then
 
 ## Out of scope
 
-Data repair of run 129788 / row 288424 / the taken conversation in `meepzo_ti`; a re-ask already
+Data repair of run 129788 / row 288424 / the taken conversation in `magnozy_ti`; a re-ask already
 sent with its own id before the old echo comes (fence off); any migration, route or screen.

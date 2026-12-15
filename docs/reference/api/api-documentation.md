@@ -1,4 +1,4 @@
-# API documentation hub (meepzo-be)
+# API documentation hub (magnozy-be)
 
 How OpenAPI specs, interactive reference UI, Postman collections, and the Scalar Registry fit together.
 
@@ -28,7 +28,7 @@ List endpoints that use cursor pagination document these **query parameters**:
 
 Responses use `meta.pagination`: `per_page`, `next` (cursor or null), `has_more`, and optional `estimated_total` — the capped count, on the first page only, on lists that count (some only with `include_total=true`); a list that never counts is mapped with `wrapUncountedPaginated` (`tooling/openapi/response-map/building-blocks.ts`) so its document has no `estimated_total`. The canonical route list is `tooling/openapi/pagination-openapi.ts` (`CURSOR_PAGINATED_LIST_ROUTE_KEYS`); query DTOs are mapped in `tooling/openapi/query-schema-map.ts`.
 
-> **Note**: list queries are strict, so a parameter they do not declare — `page` included — is a 400 `validation_error`. Page with `limit` + `after`; see [api-versioning.md](../api/api-versioning.md#runtime-behavior-meepzo-be).
+> **Note**: list queries are strict, so a parameter they do not declare — `page` included — is a 400 `validation_error`. Page with `limit` + `after`; see [api-versioning.md](../api/api-versioning.md#runtime-behavior-magnozy-be).
 
 ---
 
@@ -46,7 +46,7 @@ Prerequisites:
 1. `pnpm docs:generate` — produces `docs/openapi/openapi.json`
 2. `pnpm dev` — API serves Scalar at [http://localhost:3000/reference/](http://localhost:3000/reference/)
 
-The generated spec includes **MCP** routes (`GET`/`POST /api/v1/mcp`), root `x-mcp` metadata (tools `call_api`, resources `meepzo-be://openapi` and `meepzo-be://routes`), and `components.schemas.CallApiToolInput`. When `ENABLE_MCP_SERVER=true`, Scalar also links the live MCP endpoint at `/api/v1/mcp`.
+The generated spec includes **MCP** routes (`GET`/`POST /api/v1/mcp`), root `x-mcp` metadata (tools `call_api`, resources `magnozy-be://openapi` and `magnozy-be://routes`), and `components.schemas.CallApiToolInput`. When `ENABLE_MCP_SERVER=true`, Scalar also links the live MCP endpoint at `/api/v1/mcp`.
 
 The UI also exposes the spec at `/reference/openapi.json` and `/reference/openapi.yaml`.
 
@@ -69,13 +69,13 @@ Single trunk (after Quality passes), CI regenerates specs and uploads to the mat
 
 | GitHub Environment | Typical `SCALAR_SLUG` | Trigger           |
 | ------------------ | --------------------- | ----------------- |
-| `development`      | `meepzo-be-dev`         | merge to `main`   |
-| `production`       | `meepzo-be`             | release published |
+| `development`      | `magnozy-be-dev`         | merge to `main`   |
+| `production`       | `magnozy-be`             | release published |
 
 | Target | Command | Secrets / env (per GitHub Environment) |
 | ------ | ------- | -------------------------------------- |
 | Postman workspace | `pnpm docs:upload` | `POSTMAN_API_KEY`, `POSTMAN_WORKSPACE_ID` |
-| Scalar Registry | `pnpm docs:upload:scalar` | `SCALAR_API_KEY`, `SCALAR_NAMESPACE`; optional `SCALAR_SLUG` (default `meepzo-be`) |
+| Scalar Registry | `pnpm docs:upload:scalar` | `SCALAR_API_KEY`, `SCALAR_NAMESPACE`; optional `SCALAR_SLUG` (default `magnozy-be`) |
 | Both | `pnpm docs:upload:hosted` | All of the above |
 
 Hosted publish steps are best-effort in post-merge CI: OpenAPI/Postman generation,

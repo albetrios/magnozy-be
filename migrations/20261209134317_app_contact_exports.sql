@@ -69,11 +69,11 @@ CREATE INDEX IF NOT EXISTS idx_contact_exports_expires_at ON app.contact_exports
 --> statement-breakpoint
 CREATE INDEX IF NOT EXISTS idx_contact_exports_requested_by_user_id ON app.contact_exports USING btree (requested_by_user_id) WHERE requested_by_user_id IS NOT NULL;
 --> statement-breakpoint
-ALTER TABLE app.contact_exports OWNER TO meepzo_be_owner;
+ALTER TABLE app.contact_exports OWNER TO magnozy_be_owner;
 --> statement-breakpoint
-GRANT SELECT, INSERT, UPDATE, DELETE ON app.contact_exports TO meepzo_be_app, meepzo_be_maintenance;
+GRANT SELECT, INSERT, UPDATE, DELETE ON app.contact_exports TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
-GRANT USAGE, SELECT ON SEQUENCE app.contact_exports_id_seq TO meepzo_be_app, meepzo_be_maintenance;
+GRANT USAGE, SELECT ON SEQUENCE app.contact_exports_id_seq TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
 ALTER TABLE app.contact_exports ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint
@@ -92,7 +92,7 @@ CREATE POLICY contact_exports_tenant_isolation ON app.contact_exports
     )
     OR (
       (SELECT current_setting('app.global_retention_cleanup', true)) = 'true'
-      AND (SELECT current_user) = 'meepzo_be_maintenance'
+      AND (SELECT current_user) = 'magnozy_be_maintenance'
     )
   )
   WITH CHECK (

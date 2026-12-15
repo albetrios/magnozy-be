@@ -104,7 +104,7 @@ describe('post-merge CI trigger policy', () => {
 
   it('closes the ci-failure issue on a green run that skips release-please (an ordinary merge)', () => {
     // release-please runs on demand only, so an ordinary merge skips it: a close gated on its
-    // success never fires. Same shape as meepzo-fe: no failure, no cancellation. Compared
+    // success never fires. Same shape as magnozy-fe: no failure, no cancellation. Compared
     // without whitespace: an expression reads the same with or without spaces around its
     // operators, so a literal match would let `result=='success'` through.
     const workflow = readFileSync(POST_MERGE_WORKFLOW, 'utf8');

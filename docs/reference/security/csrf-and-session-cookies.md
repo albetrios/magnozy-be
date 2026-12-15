@@ -1,6 +1,6 @@
 # CSRF and session cookies
 
-meepzo-be uses **JWT Bearer tokens** for most authenticated API calls and an **httpOnly session cookie** only for **refreshing** those tokens. This page describes how that split affects **cross-site request forgery (CSRF)** and what to do if cookie rules change.
+magnozy-be uses **JWT Bearer tokens** for most authenticated API calls and an **httpOnly session cookie** only for **refreshing** those tokens. This page describes how that split affects **cross-site request forgery (CSRF)** and what to do if cookie rules change.
 
 ---
 
@@ -11,7 +11,7 @@ flowchart LR
   subgraph client [Browser or API client]
     L[Login and related]
   end
-  subgraph api [meepzo-be]
+  subgraph api [magnozy-be]
     SetCookie[Set session_id cookie]
     Refresh[POST /api/v1/auth/refresh]
     Api[JWT on other routes]
@@ -133,7 +133,7 @@ flowchart TB
   subgraph browser [User browser]
     CookiePolicy[SameSite COOKIE_SAMESITE on session_id]
   end
-  subgraph meepzobe [API]
+  subgraph magnozybe [API]
     Refresh[POST /auth/refresh]
   end
   Form --> browser

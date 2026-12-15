@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 /**
- * Regression guard: the `meepzo_be_app` least-privilege migration must stay Neon-safe.
+ * Regression guard: the `magnozy_be_app` least-privilege migration must stay Neon-safe.
  *
  * `ALTER ROLE ... NOSUPERUSER / NOBYPASSRLS / NOREPLICATION` requires the **SUPERUSER** attribute to
  * execute — even when setting a role to attribute values it already has. On managed Postgres (Neon,
@@ -18,14 +18,14 @@ import { describe, expect, it } from 'vitest';
  */
 const migrationPath = join(
   process.cwd(),
-  'migrations/20260603150000_meepzo_be_app_role_least_privilege.sql',
+  'migrations/20260603150000_magnozy_be_app_role_least_privilege.sql',
 );
 
-describe('meepzo_be_app least-privilege migration is Neon-safe', () => {
+describe('magnozy_be_app least-privilege migration is Neon-safe', () => {
   const migrationSql = readFileSync(migrationPath, 'utf8');
 
-  it('still pins the least-privilege attributes on meepzo_be_app', () => {
-    expect(migrationSql).toMatch(/ALTER ROLE meepzo_be_app[\s\S]*NOSUPERUSER[\s\S]*NOBYPASSRLS/);
+  it('still pins the least-privilege attributes on magnozy_be_app', () => {
+    expect(migrationSql).toMatch(/ALTER ROLE magnozy_be_app[\s\S]*NOSUPERUSER[\s\S]*NOBYPASSRLS/);
   });
 
   it('wraps the ALTER in an insufficient_privilege-safe DO block (managed Postgres has no superuser)', () => {

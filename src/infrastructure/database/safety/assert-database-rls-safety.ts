@@ -30,7 +30,7 @@ type SessionRoleSafetyRow = {
  * @remarks
  * - **Algorithm**: queries `SELECT rolname, rolsuper, rolbypassrls, current_user FROM
  *   pg_roles WHERE rolname = session_user`. If `rolsuper` or `rolbypassrls` is
- *   true — or the connection acts as `meepzo_be_maintenance`, the one role the bypass
+ *   true — or the connection acts as `magnozy_be_maintenance`, the one role the bypass
  *   policy arms admit — the boot fails closed in hosted deployments; in local/CI it logs a
  *   loud warning so docker-compose's `postgres` superuser keeps working.
  * - **Failure modes**: throws when the lookup returns no row (defensive — the
@@ -40,7 +40,7 @@ type SessionRoleSafetyRow = {
  *   any session state.
  * - **Notes**: `session_user` (the actual login role) is preferred over
  *   `current_user` so a later `SET ROLE` cannot mask the underlying privilege.
- *   The application's intended runtime role is `meepzo_be_app` (NOLOGIN, granted
+ *   The application's intended runtime role is `magnozy_be_app` (NOLOGIN, granted
  *   to a dedicated login role in production).
  */
 export async function assertDatabaseRoleRlsSafety(): Promise<void> {
@@ -97,8 +97,8 @@ export async function assertDatabaseRoleRlsSafety(): Promise<void> {
 
 /**
  * The RLS-safety check for the maintenance pool (`DATABASE_MAINTENANCE_URL` →
- * `meepzo_be_maintenance`). The pool must stay SUBJECT to RLS — bypass authority comes from
- * the policy arms, which admit only `current_user = 'meepzo_be_maintenance'` with the kind's
+ * `magnozy_be_maintenance`). The pool must stay SUBJECT to RLS — bypass authority comes from
+ * the policy arms, which admit only `current_user = 'magnozy_be_maintenance'` with the kind's
  * GUC — so a superuser/BYPASSRLS maintenance URL would reintroduce the exempt pool this role
  * exists to eliminate, and a URL acting as any other role would leave every maintenance
  * context (retention, admin reads, the audit drain) silently matching no rows.

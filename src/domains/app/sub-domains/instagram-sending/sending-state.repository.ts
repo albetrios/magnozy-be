@@ -26,7 +26,7 @@ const NO_ALL_STOP_TEST = {
 /**
  * Drizzle access to `app.sending_states` (feat-instagram-dm-sending routes-final § 6.A.3, SN7, P16):
  * the one tenantless row. Run only under `MAINTENANCE_SCOPE.SENDING_STATE` on the maintenance login —
- * the row's policy opens to nothing else, and `meepzo_be_app` has no grant.
+ * the row's policy opens to nothing else, and `magnozy_be_app` has no grant.
  *
  * @remarks
  * - **Algorithm:** the row is created only when missing (never overwritten — a restore keeps its

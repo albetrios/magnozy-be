@@ -1,4 +1,4 @@
-# Infrastructure — meepzo-be
+# Infrastructure — magnozy-be
 
 Claude Code loads this file when it works in `src/infrastructure/`. It holds sections moved out of the root [`CLAUDE.md`](../../CLAUDE.md), which keeps a pointer to each; the root rules apply here too.
 
@@ -67,5 +67,5 @@ src/infrastructure/
   mcp/
     mcp-server.ts             # MCP (ENABLE_MCP_SERVER, dynamic import; @modelcontextprotocol/sdk optionalDependency): POST /api/v1/mcp
     mcp-capabilities.ts       # Canonical MCP tools/resources (shared by MCP server + OpenAPI /reference UI)
-    mcp-client-guide.ts       # Client integration guide served as the meepzo-be://client-guide MCP resource
+    mcp-client-guide.ts       # Client integration guide served as the magnozy-be://client-guide MCP resource
 ```

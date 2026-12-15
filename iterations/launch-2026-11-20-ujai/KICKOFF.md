@@ -12,7 +12,7 @@
 | Intake hash | `f91eaeb355eb` |
 | Schema-routes | `b4fc53c41bfa` |
 | Date | 2026-11-21 |
-| Repositories | backend only (meepzo-fe is sibling work, not opened here) |
+| Repositories | backend only (magnozy-fe is sibling work, not opened here) |
 
 The plan proposes; agent-os decides. The route review ([plans/routes-final.md](plans/routes-final.md), final
 2026-11-21) is built **ditto** — where agent-os cannot build it as written, kickoff stops and asks before anything
@@ -20,7 +20,7 @@ differs. Every other difference is recorded in `AS-BUILT.md` and synced back int
 
 ## 2. Goal and scope
 
-**Goal.** Bring the Instagram automation into meepzo: a team connects its Instagram professional account, builds
+**Goal.** Bring the Instagram automation into magnozy: a team connects its Instagram professional account, builds
 automations that answer comments, DMs and story replies with a step-by-step DM flow (opening message, follow check,
 email, phone, final message), and sees the people who interacted as contacts — all inside a new `app` domain on the
 platform's tenancy, permissions, workers and audit.
@@ -46,7 +46,7 @@ platform's tenancy, permissions, workers and audit.
 - Read routes for runs and comment logs ([D13](plans/decisions.md)).
 - A contact data export ([D25](plans/decisions.md), CQ4) and a backend status route for Meta's data deletion
   ([D24](plans/decisions.md), IQ2).
-- The frontend (meepzo-fe): the callback page's OAuth `state` check, the Instagram page, the deletion status page — named
+- The frontend (magnozy-fe): the callback page's OAuth `state` check, the Instagram page, the deletion status page — named
   in the route review for the sibling work only.
 
 ## 3. Locked decisions

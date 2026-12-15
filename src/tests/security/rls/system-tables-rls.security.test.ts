@@ -32,7 +32,7 @@ describe('Security: system tables RLS deny-all', () => {
     }
   });
 
-  it('defines deny-all and meepzo_be_app policies on stripe_webhook_events', async () => {
+  it('defines deny-all and magnozy_be_app policies on stripe_webhook_events', async () => {
     const policies = rowsOf<{ policyname: string }>(
       await database.execute(sql`
       SELECT policyname
@@ -45,7 +45,7 @@ describe('Security: system tables RLS deny-all', () => {
     expect(names).toContain('stripe_webhook_events_app_access');
   });
 
-  it('defines deny-all and meepzo_be_app policies on stripe_subscription_tombstones (BILL-03)', async () => {
+  it('defines deny-all and magnozy_be_app policies on stripe_subscription_tombstones (BILL-03)', async () => {
     const policies = rowsOf<{ policyname: string }>(
       await database.execute(sql`
       SELECT policyname
@@ -75,8 +75,8 @@ describe('Security: system tables RLS deny-all', () => {
     ]);
     const appAccess = policies.find((row) => row.policyname === 'plan_prices_app_access');
     expect([...(appAccess?.roles ?? [])].sort()).toEqual([
-      'meepzo_be_app',
-      'meepzo_be_maintenance',
+      'magnozy_be_app',
+      'magnozy_be_maintenance',
     ]);
     expect(appAccess?.qual).toBe('true');
     const denyAll = policies.find((row) => row.policyname === 'plan_prices_deny_all');
@@ -85,8 +85,8 @@ describe('Security: system tables RLS deny-all', () => {
   });
 
   it('every role-scoped *_app_access policy names both runtime roles', async () => {
-    // The maintenance pool (meepzo_be_maintenance) runs the retention purges and system-table
-    // maintenance. A policy naming only meepzo_be_app admits it solely through its role
+    // The maintenance pool (magnozy_be_maintenance) runs the retention purges and system-table
+    // maintenance. A policy naming only magnozy_be_app admits it solely through its role
     // membership (20260827020000) — revoke that grant and the purge silently matches no rows.
     // auth.verification_tokens carried exactly that gap until 20261006022303.
     const policies = rowsOf<{ table_name: string; policyname: string; roles: string[] }>(
@@ -99,14 +99,14 @@ describe('Security: system tables RLS deny-all', () => {
     );
     // Seven system tables carry the pair today; fewer means a policy was dropped or renamed.
     expect(policies.length).toBeGreaterThanOrEqual(7);
-    const runtimeRoles = ['meepzo_be_app', 'meepzo_be_maintenance'];
+    const runtimeRoles = ['magnozy_be_app', 'magnozy_be_maintenance'];
     const missingARuntimeRole = policies
       .filter((policy) => !runtimeRoles.every((role) => policy.roles.includes(role)))
       .map((policy) => `${policy.table_name} → ${policy.policyname} {${policy.roles.join(',')}}`);
     expect(missingARuntimeRole).toEqual([]);
   });
 
-  it('defines deny-all and meepzo_be_app policies on mail_outbox', async () => {
+  it('defines deny-all and magnozy_be_app policies on mail_outbox', async () => {
     const policies = rowsOf<{ policyname: string }>(
       await database.execute(sql`
       SELECT policyname

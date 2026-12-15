@@ -12,7 +12,7 @@
 | Status | frozen |
 | Summary | Save webhook events for every Instagram account in an organization, not only the oldest-connected one |
 | Drop placed | 2026-12-03 |
-| Drop source | /tmp/claude-0/-home-user-meepzo-be/e446718c-2e0c-5f4c-8847-b5d93c5e6e0a/scratchpad/brief/BRIEF.md |
+| Drop source | /tmp/claude-0/-home-user-magnozy-be/e446718c-2e0c-5f4c-8847-b5d93c5e6e0a/scratchpad/brief/BRIEF.md |
 | Intake mode | brief |
 | Intake note | 1 received (BRIEF.md) · from scratch |
 | Schema-routes | — |

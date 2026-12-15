@@ -1,4 +1,4 @@
-# Skill triggers (meepzo-be)
+# Skill triggers (magnozy-be)
 
 When you edit a file matching a pattern below, invoke the listed skill(s).
 Single source of truth — consult instead of reading all 25 sync rules.

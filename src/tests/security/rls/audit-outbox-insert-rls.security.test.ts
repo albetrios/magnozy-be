@@ -8,8 +8,8 @@ import { cleanupDatabase } from '@/tests/helpers/test-database.js';
 import { createTestUser } from '@/tests/factories/user.factory.js';
 import { createTestOrganization } from '@/tests/factories/organization.factory.js';
 import {
-  grantMeepzoBeAppRoleForTests,
-  executeAsMeepzoBeAppTenant,
+  grantMagnozyBeAppRoleForTests,
+  executeAsMagnozyBeAppTenant,
 } from '@/tests/helpers/rls-matrix.helper.js';
 import { generatePublicId } from '@/shared/utils/identity/public-id.util.js';
 import { DATABASE_APP_ROLE } from '@/shared/constants/project-identity.constants.js';
@@ -31,14 +31,14 @@ function rowsOf<T>(result: unknown): T[] {
  * Post-sec-M4 the per-request organization RLS transaction is a no-op, and HTTP controllers emit audit AFTER
  * the service's `withAppDatabaseContext` block has already closed — so `AuditService.record`
  * used to call `insertAuditOutboxRow` on the bare pool with NO GUC set. Under the production
- * `meepzo_be_app` role (FORCE/ENABLE RLS, NOBYPASSRLS) the WITH CHECK rejected EVERY such INSERT, and
+ * `magnozy_be_app` role (FORCE/ENABLE RLS, NOBYPASSRLS) the WITH CHECK rejected EVERY such INSERT, and
  * `recordAuditEvent` swallowed the error — so the production audit trail was silently dropped. The
  * harness never caught it because tests run as the Compose superuser, which bypasses RLS.
  *
  * The fix opens the matching context inside `AuditService.record`: organization rows under
  * `withAppDatabaseContext`, tenantless rows under `withMaintenanceDatabaseContext`. These
- * tests prove the policy behavior under the production roles: `SET LOCAL ROLE meepzo_be_app`
- * for request paths, `meepzo_be_maintenance` for the system-audit-insert context.
+ * tests prove the policy behavior under the production roles: `SET LOCAL ROLE magnozy_be_app`
+ * for request paths, `magnozy_be_maintenance` for the system-audit-insert context.
  */
 
 /** Minimal valid outbox row (satisfies chk_audit_outbox_actor_present + status/severity checks). */
@@ -65,14 +65,14 @@ function flattenErrorChain(error: unknown): string {
 
 describe('Security: audit.outbox INSERT RLS (audit R10)', () => {
   beforeAll(async () => {
-    await grantMeepzoBeAppRoleForTests();
+    await grantMagnozyBeAppRoleForTests();
   });
 
   beforeEach(async () => {
     await cleanupDatabase();
   });
 
-  it('R10 BUG: plain meepzo_be_app (no GUC) CANNOT INSERT an organization-scoped outbox row', async () => {
+  it('R10 BUG: plain magnozy_be_app (no GUC) CANNOT INSERT an organization-scoped outbox row', async () => {
     const owner = await createTestUser();
     const organization = await createTestOrganization({ ownerUserId: owner.id });
 
@@ -99,7 +99,7 @@ describe('Security: audit.outbox INSERT RLS (audit R10)', () => {
     expect(flattenErrorChain(caught)).toMatch(/row-level security|permission denied/i);
   });
 
-  it('R10 BUG: plain meepzo_be_app (no GUC) CANNOT INSERT a tenantless outbox row', async () => {
+  it('R10 BUG: plain magnozy_be_app (no GUC) CANNOT INSERT a tenantless outbox row', async () => {
     let caught: unknown;
     try {
       await database.transaction(async (transaction) => {
@@ -123,11 +123,11 @@ describe('Security: audit.outbox INSERT RLS (audit R10)', () => {
     expect(flattenErrorChain(caught)).toMatch(/row-level security|permission denied/i);
   });
 
-  it('R10 FIX: meepzo_be_app under organization context CAN INSERT the organization-scoped outbox row', async () => {
+  it('R10 FIX: magnozy_be_app under organization context CAN INSERT the organization-scoped outbox row', async () => {
     const owner = await createTestUser();
     const organization = await createTestOrganization({ ownerUserId: owner.id });
 
-    await executeAsMeepzoBeAppTenant(organization.public_id, (transaction) =>
+    await executeAsMagnozyBeAppTenant(organization.public_id, (transaction) =>
       transaction.execute(outboxInsertSql(organization.public_id)),
     );
 
@@ -140,7 +140,7 @@ describe('Security: audit.outbox INSERT RLS (audit R10)', () => {
     expect(rows[0]?.count).toBe('1');
   });
 
-  it('R10 FIX: the system-audit-insert context (meepzo_be_maintenance) CAN INSERT the tenantless outbox row', async () => {
+  it('R10 FIX: the system-audit-insert context (magnozy_be_maintenance) CAN INSERT the tenantless outbox row', async () => {
     let caught: unknown;
     try {
       await withMaintenanceDatabaseContext({

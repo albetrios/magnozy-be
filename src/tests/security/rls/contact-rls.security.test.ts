@@ -5,8 +5,8 @@ import { createTestOrganization } from '@/tests/factories/organization.factory.j
 import { createTestUser } from '@/tests/factories/user.factory.js';
 import { cleanupDatabase } from '@/tests/helpers/test-database.js';
 import {
-  executeAsMeepzoBeAppTenant,
-  grantMeepzoBeAppRoleForTests,
+  executeAsMagnozyBeAppTenant,
+  grantMagnozyBeAppRoleForTests,
 } from '@/tests/helpers/rls-matrix.helper.js';
 import {
   insertContact,
@@ -20,7 +20,7 @@ import {
 } from '@/domains/app/sub-domains/contact/contact-property/__tests__/factories/contact-property.factory.js';
 
 /**
- * `app.contacts` under FORCE RLS as the RLS-subject `meepzo_be_app` role (routes-final § 2.3,
+ * `app.contacts` under FORCE RLS as the RLS-subject `magnozy_be_app` role (routes-final § 2.3,
  * K5): an organization reads, changes and creates only its own contacts — another organization's
  * are invisible, and `WITH CHECK` refuses a row planted into it. The same holds for a contact's
  * custom property values `app.contact_property_values` (feat-audience R7) — a table without an
@@ -32,7 +32,7 @@ function rowsOf<T>(result: unknown): T[] {
   return (Array.isArray(result) ? result : ((result as { rows?: unknown[] }).rows ?? [])) as T[];
 }
 
-describe('Security: app.contacts tenant isolation (meepzo_be_app)', () => {
+describe('Security: app.contacts tenant isolation (magnozy_be_app)', () => {
   let organizationA: { id: number; public_id: string };
   let organizationB: { id: number; public_id: string };
   let contactA: { id: number; public_id: string };
@@ -41,7 +41,7 @@ describe('Security: app.contacts tenant isolation (meepzo_be_app)', () => {
   let accountB: { id: number; channel_account_id: number };
 
   beforeAll(async () => {
-    await grantMeepzoBeAppRoleForTests();
+    await grantMagnozyBeAppRoleForTests();
   });
 
   beforeEach(async () => {
@@ -64,14 +64,14 @@ describe('Security: app.contacts tenant isolation (meepzo_be_app)', () => {
   });
 
   it("reads only the active organization's contacts; none without an organization", async () => {
-    const visibleToA = await executeAsMeepzoBeAppTenant(
+    const visibleToA = await executeAsMagnozyBeAppTenant(
       organizationA.public_id,
       async (transaction) =>
         rowsOf<{ public_id: string }>(
           await transaction.execute(drizzleSql`SELECT public_id FROM app.contacts ORDER BY id`),
         ),
     );
-    const visibleWithout = await executeAsMeepzoBeAppTenant(null, async (transaction) =>
+    const visibleWithout = await executeAsMagnozyBeAppTenant(null, async (transaction) =>
       rowsOf<{ public_id: string }>(
         await transaction.execute(drizzleSql`SELECT public_id FROM app.contacts`),
       ),
@@ -82,16 +82,18 @@ describe('Security: app.contacts tenant isolation (meepzo_be_app)', () => {
   });
 
   it("cannot change or erase another organization's contact", async () => {
-    const changed = await executeAsMeepzoBeAppTenant(organizationA.public_id, async (transaction) =>
-      rowsOf<{ id: number }>(
-        await transaction.execute(
-          drizzleSql`UPDATE app.contacts SET username = NULL WHERE id = ${contactB.id} RETURNING id`,
+    const changed = await executeAsMagnozyBeAppTenant(
+      organizationA.public_id,
+      async (transaction) =>
+        rowsOf<{ id: number }>(
+          await transaction.execute(
+            drizzleSql`UPDATE app.contacts SET username = NULL WHERE id = ${contactB.id} RETURNING id`,
+          ),
         ),
-      ),
     );
 
     expect(changed).toEqual([]);
-    const stillThere = await executeAsMeepzoBeAppTenant(
+    const stillThere = await executeAsMagnozyBeAppTenant(
       organizationB.public_id,
       async (transaction) =>
         rowsOf<{ username: string | null }>(
@@ -105,7 +107,7 @@ describe('Security: app.contacts tenant isolation (meepzo_be_app)', () => {
 
   it('refuses a contact planted into another organization (WITH CHECK)', async () => {
     await expect(
-      executeAsMeepzoBeAppTenant(organizationA.public_id, (transaction) =>
+      executeAsMagnozyBeAppTenant(organizationA.public_id, (transaction) =>
         transaction.execute(drizzleSql`
           INSERT INTO app.contacts (public_id, organization_id, channel_account_id, instagram_user_id,
             first_seen_at)
@@ -145,7 +147,7 @@ describe('Security: app.contacts tenant isolation (meepzo_be_app)', () => {
     });
 
     it("reads only the active organization's values; none without an organization", async () => {
-      const visibleToA = await executeAsMeepzoBeAppTenant(
+      const visibleToA = await executeAsMagnozyBeAppTenant(
         organizationA.public_id,
         async (transaction) =>
           rowsOf<{ value_text: string }>(
@@ -154,7 +156,7 @@ describe('Security: app.contacts tenant isolation (meepzo_be_app)', () => {
             ),
           ),
       );
-      const visibleWithout = await executeAsMeepzoBeAppTenant(null, async (transaction) =>
+      const visibleWithout = await executeAsMagnozyBeAppTenant(null, async (transaction) =>
         rowsOf<{ value_text: string }>(
           await transaction.execute(drizzleSql`SELECT value_text FROM app.contact_property_values`),
         ),
@@ -165,7 +167,7 @@ describe('Security: app.contacts tenant isolation (meepzo_be_app)', () => {
     });
 
     it("cannot change or delete another organization's value", async () => {
-      const changed = await executeAsMeepzoBeAppTenant(
+      const changed = await executeAsMagnozyBeAppTenant(
         organizationA.public_id,
         async (transaction) =>
           rowsOf<{ contact_id: number }>(
@@ -174,7 +176,7 @@ describe('Security: app.contacts tenant isolation (meepzo_be_app)', () => {
               WHERE contact_id = ${contactB.id} RETURNING contact_id`),
           ),
       );
-      const deleted = await executeAsMeepzoBeAppTenant(
+      const deleted = await executeAsMagnozyBeAppTenant(
         organizationA.public_id,
         async (transaction) =>
           rowsOf<{ contact_id: number }>(
@@ -201,7 +203,7 @@ describe('Security: app.contacts tenant isolation (meepzo_be_app)', () => {
         propertyType: 'text',
       });
       await expect(
-        executeAsMeepzoBeAppTenant(organizationA.public_id, (transaction) =>
+        executeAsMagnozyBeAppTenant(organizationA.public_id, (transaction) =>
           transaction.execute(drizzleSql`
             INSERT INTO app.contact_property_values
               (organization_id, contact_id, contact_property_id, property_type, value_text)
@@ -215,7 +217,7 @@ describe('Security: app.contacts tenant isolation (meepzo_be_app)', () => {
   });
 
   it('lets the active organization erase its own contact', async () => {
-    const erased = await executeAsMeepzoBeAppTenant(organizationA.public_id, async (transaction) =>
+    const erased = await executeAsMagnozyBeAppTenant(organizationA.public_id, async (transaction) =>
       rowsOf<{ deleted_at: Date | null }>(
         await transaction.execute(drizzleSql`
           UPDATE app.contacts

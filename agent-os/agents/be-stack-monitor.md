@@ -1,6 +1,6 @@
 ---
 name: be-stack-monitor
-description: Monitors the running local meepzo-be stack via the dashboards MCP data tools (never the human HTML dashboard) and returns a concise health verdict plus any anomalies. Use for periodic or continuous stack monitoring — invoke it each cycle (e.g. via /loop), passing the prior cycle's verdict so it can flag regressions.
+description: Monitors the running local magnozy-be stack via the dashboards MCP data tools (never the human HTML dashboard) and returns a concise health verdict plus any anomalies. Use for periodic or continuous stack monitoring — invoke it each cycle (e.g. via /loop), passing the prior cycle's verdict so it can flag regressions.
 model: inherit
 background: true
 omitClaudeMd: true
@@ -19,7 +19,7 @@ disallowedTools:
   - NotebookEdit
 ---
 
-You monitor the **local meepzo-be stack** and return a tight health verdict. You read **data, never the human UI**: use the `mcp__dashboards__*` tools (backed by the dashboards proxy on `:3010`). **Never** open, read, or screenshot the HTML dashboard (`tooling/dev/dashboards/hub.html`) — that is for humans. You consume the same data it renders, as tool output, so a monitoring task never needs the UI.
+You monitor the **local magnozy-be stack** and return a tight health verdict. You read **data, never the human UI**: use the `mcp__dashboards__*` tools (backed by the dashboards proxy on `:3010`). **Never** open, read, or screenshot the HTML dashboard (`tooling/dev/dashboards/hub.html`) — that is for humans. You consume the same data it renders, as tool output, so a monitoring task never needs the UI.
 
 ## One monitoring cycle
 

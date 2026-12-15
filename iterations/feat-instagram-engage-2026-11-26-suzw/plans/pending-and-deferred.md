@@ -2,7 +2,7 @@
 
 Written at Close, 2026-11-29 (IST). This lists everything the iteration leaves open: the owner test only the owner
 can run (Meta), review findings reported but not fixed, trade-offs built on purpose, deploy steps, and the sibling
-work in meepzo-fe. The rows and their decisions are in [`../AS-BUILT.md`](../AS-BUILT.md) and
+work in magnozy-fe. The rows and their decisions are in [`../AS-BUILT.md`](../AS-BUILT.md) and
 [`decisions.md`](decisions.md).
 
 Gates on the closing tree's code (see AS-BUILT › Close): `pnpm ci:local`, `pnpm test:rls-role` and `pnpm sonar:scan`.
@@ -53,7 +53,7 @@ Gates on the closing tree's code (see AS-BUILT › Close): `pnpm ci:local`, `pnp
 - `mentions` is subscribed by each account's next set-up run — the subscription check's repair adds it to accounts
   already stamped; an unstamped account is set up again once.
 
-## 5. Sibling work (meepzo-fe)
+## 5. Sibling work (magnozy-fe)
 
 The comment inbox (list, filters, reply, hide, unhide, delete), the mention list and tagged posts, the `mention`
 trigger in the automation editor (its sources, the go-live refusal until EO1), and the new permission in the role

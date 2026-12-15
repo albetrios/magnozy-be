@@ -92,7 +92,7 @@ beyond that run), #5 `pnpm test:global` (deferred to Close — risk: none for th
 - User's pick (P-D7): **#1–#4** (2026-12-07), and "look into the hook failure". Skipped: **#5** the two neighbouring e2e
   files — risk: low (green at Close; only docs changed since).
 - The turn-end hook's failure ("173 file(s), unit + global: `Error:`", no test named) — looked into, at the user's
-  word: a **stale test-database lock**, not this change. `/tmp/meepzo-be-test-database-18ffbd233229.lock` named pid
+  word: a **stale test-database lock**, not this change. `/tmp/magnozy-be-test-database-18ffbd233229.lock` named pid
   3361, the vitest run from 14:02, before the container restarted; after the restart pid 3361 was reused by SonarQube's
   `docker-proxy`, so the lock's stale check (`process.kill(pid, 0)`) took it as alive and every vitest run on this
   database stopped in global setup ("Another test run is already using this database"). The hook showed a bare

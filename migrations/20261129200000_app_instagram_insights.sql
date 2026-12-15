@@ -44,11 +44,11 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_instagram_insight_snapshots_once ON app.in
 -- Routes 185–186's reads: one subject's days of the account, newest first.
 CREATE INDEX IF NOT EXISTS idx_instagram_insight_snapshots_read ON app.instagram_insight_snapshots USING btree (organization_id, channel_account_id, subject, snapshot_date DESC);
 --> statement-breakpoint
-ALTER TABLE app.instagram_insight_snapshots OWNER TO meepzo_be_owner;
+ALTER TABLE app.instagram_insight_snapshots OWNER TO magnozy_be_owner;
 --> statement-breakpoint
-GRANT SELECT, INSERT, UPDATE, DELETE ON app.instagram_insight_snapshots TO meepzo_be_app, meepzo_be_maintenance;
+GRANT SELECT, INSERT, UPDATE, DELETE ON app.instagram_insight_snapshots TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
-GRANT USAGE, SELECT ON SEQUENCE app.instagram_insight_snapshots_id_seq TO meepzo_be_app, meepzo_be_maintenance;
+GRANT USAGE, SELECT ON SEQUENCE app.instagram_insight_snapshots_id_seq TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
 ALTER TABLE app.instagram_insight_snapshots ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint
@@ -67,7 +67,7 @@ CREATE POLICY instagram_insight_snapshots_tenant_isolation ON app.instagram_insi
     )
     OR (
       (SELECT current_setting('app.global_retention_cleanup', true)) = 'true'
-      AND (SELECT current_user) = 'meepzo_be_maintenance'
+      AND (SELECT current_user) = 'magnozy_be_maintenance'
     )
   )
   WITH CHECK (
@@ -82,9 +82,9 @@ SELECT app.fn_create_monthly_partitions('app.instagram_insight_snapshots'::regcl
 --> statement-breakpoint
 CREATE TABLE IF NOT EXISTS app.instagram_insight_snapshots_default PARTITION OF app.instagram_insight_snapshots DEFAULT;
 --> statement-breakpoint
-REVOKE ALL ON TABLE app.instagram_insight_snapshots_default FROM PUBLIC, meepzo_be_app, meepzo_be_maintenance;
+REVOKE ALL ON TABLE app.instagram_insight_snapshots_default FROM PUBLIC, magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
-ALTER TABLE app.instagram_insight_snapshots_default OWNER TO meepzo_be_owner;
+ALTER TABLE app.instagram_insight_snapshots_default OWNER TO magnozy_be_owner;
 --> statement-breakpoint
 CREATE TABLE IF NOT EXISTS app.instagram_story_insights (
   id BIGSERIAL NOT NULL,
@@ -113,11 +113,11 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_instagram_story_insights_once ON app.insta
 -- Route 188's keyset: newest first, then id.
 CREATE INDEX IF NOT EXISTS idx_instagram_story_insights_list ON app.instagram_story_insights USING btree (organization_id, channel_account_id, received_at DESC, id DESC);
 --> statement-breakpoint
-ALTER TABLE app.instagram_story_insights OWNER TO meepzo_be_owner;
+ALTER TABLE app.instagram_story_insights OWNER TO magnozy_be_owner;
 --> statement-breakpoint
-GRANT SELECT, INSERT, UPDATE, DELETE ON app.instagram_story_insights TO meepzo_be_app, meepzo_be_maintenance;
+GRANT SELECT, INSERT, UPDATE, DELETE ON app.instagram_story_insights TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
-GRANT USAGE, SELECT ON SEQUENCE app.instagram_story_insights_id_seq TO meepzo_be_app, meepzo_be_maintenance;
+GRANT USAGE, SELECT ON SEQUENCE app.instagram_story_insights_id_seq TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
 ALTER TABLE app.instagram_story_insights ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint
@@ -136,7 +136,7 @@ CREATE POLICY instagram_story_insights_tenant_isolation ON app.instagram_story_i
     )
     OR (
       (SELECT current_setting('app.global_retention_cleanup', true)) = 'true'
-      AND (SELECT current_user) = 'meepzo_be_maintenance'
+      AND (SELECT current_user) = 'magnozy_be_maintenance'
     )
   )
   WITH CHECK (
@@ -151,9 +151,9 @@ SELECT app.fn_create_monthly_partitions('app.instagram_story_insights'::regclass
 --> statement-breakpoint
 CREATE TABLE IF NOT EXISTS app.instagram_story_insights_default PARTITION OF app.instagram_story_insights DEFAULT;
 --> statement-breakpoint
-REVOKE ALL ON TABLE app.instagram_story_insights_default FROM PUBLIC, meepzo_be_app, meepzo_be_maintenance;
+REVOKE ALL ON TABLE app.instagram_story_insights_default FROM PUBLIC, magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
-ALTER TABLE app.instagram_story_insights_default OWNER TO meepzo_be_owner;
+ALTER TABLE app.instagram_story_insights_default OWNER TO magnozy_be_owner;
 --> statement-breakpoint
 
 -- The partition upkeep visits both as month tables: the body below is

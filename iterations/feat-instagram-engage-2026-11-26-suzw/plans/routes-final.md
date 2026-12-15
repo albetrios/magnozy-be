@@ -1,4 +1,4 @@
-# Meepzo API — Instagram engage (comments, mentions, tagged media), final routes, sub-domain by sub-domain
+# Magnozy API — Instagram engage (comments, mentions, tagged media), final routes, sub-domain by sub-domain
 
 **Route review final — 2026-11-27.** Every sub-domain is confirmed; the frontend may kick off on these routes.
 

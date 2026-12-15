@@ -1788,7 +1788,7 @@ erDiagram
   keeps sending ([P95](decisions.md), S16) — the stop for all accounts and its count, and the one test for
   all accounts after it. No organization — a
   documented exemption, maintenance login only (A16).
-- **Built R18** ([AS-BUILT](../AS-BUILT.md), [P306](decisions.md)): as designed **plus** S13's `app_usage_percent`, `app_usage_read_at`; policy `sending_states_maintenance_access` on `app.sending_state_access` (`MAINTENANCE_SCOPE.SENDING_STATE`), granted to `meepzo_be_maintenance` only. **New with it (S8):** `app.instagram_send_day_counts` — `organization_id`, `channel_account_id`, `day_date` (organization time zone), `sent_count`, `unknown_count`, `skipped_count`, `skipped_window_closed_count`, `expired_count`, `updated_at`; primary key organization, account, day; FORCE RLS with the sweep arm; fillfactor 80.
+- **Built R18** ([AS-BUILT](../AS-BUILT.md), [P306](decisions.md)): as designed **plus** S13's `app_usage_percent`, `app_usage_read_at`; policy `sending_states_maintenance_access` on `app.sending_state_access` (`MAINTENANCE_SCOPE.SENDING_STATE`), granted to `magnozy_be_maintenance` only. **New with it (S8):** `app.instagram_send_day_counts` — `organization_id`, `channel_account_id`, `day_date` (organization time zone), `sent_count`, `unknown_count`, `skipped_count`, `skipped_window_closed_count`, `expired_count`, `updated_at`; primary key organization, account, day; FORCE RLS with the sweep arm; fillfactor 80.
 - **Built R42** ([AS-BUILT](../AS-BUILT.md), [P138](decisions.md)): migration `20261125174213_app_instagram_send_core.sql` adds `app_limit_channel_account_id` (bigint) and `app_limit_seen_at` (timestamptz), both empty or both set (`chk_sending_states_app_limit_seen`) — the last account that met Meta's app limit, so a second account within 5 minutes stops every account (plan §33.6, AC-17.11).
 - **Built R62** ([AS-BUILT](../AS-BUILT.md), [P452](decisions.md)): migration `20261125233000_app_sending_state_release.sql` adds `all_release_started_at` (timestamptz, nullable) — when the all-accounts test passed and the lanes went back over 5 minutes at half speed (plan §33.6 rule 3); a new all-accounts stop and the 24-hour reset empty it with `testing_lane` / `testing_until`.
 - **Table:** `app.sending_states` (common, [P43](decisions.md): the global send switch; the plan names
@@ -2014,10 +2014,10 @@ New rows in the existing tenancy tables (`tenancy.permissions`, `tenancy.roles`,
   — the SECURITY DEFINER `tenancy.resolve_membership_invitation_preview(invitation_public_id, token_hash)` over
   `tenancy.membership_invitations`, `tenancy.memberships`, `tenancy.roles`, `tenancy.organizations` and `auth.users`
   (`state`, `organization_name`, `organization_logo_color`, `role_name`, `inviter_first_name`, `expires_at`,
-  `invitee_email`); EXECUTE for `meepzo_be_app` and `meepzo_be_maintenance` only.
+  `invitee_email`); EXECUTE for `magnozy_be_app` and `magnozy_be_maintenance` only.
 - The shared chip tone `lav` → `lavender` everywhere — the roles' and memberships' `tone` rows and
   checks and the organization's `logo_color` — so one tone list serves them ([P81](decisions.md), TNQ1;
-  a tenancy migration; meepzo-fe follows).
+  a tenancy migration; magnozy-fe follows).
   **Built R27**: `20261124062834_tenancy_chip_tone_lavender.sql` rewrote `tenancy.roles.tone` and
   `tenancy.memberships.tone`, replaced `chk_roles_tone` / `chk_memberships_tone`, and keeps a `lav` the previous
   release writes as `lavender` (trigger `trg_roles_tone_lavender`, `trg_memberships_tone_lavender`, [P202](decisions.md)).

@@ -7,7 +7,7 @@ import { sql as drizzleSql } from 'drizzle-orm';
 import { cleanupDatabase } from '@/tests/helpers/test-database.js';
 import { createTestOrganization } from '@/tests/factories/organization.factory.js';
 import { createTestUser } from '@/tests/factories/user.factory.js';
-import { grantMeepzoBeAppRoleForTests } from '@/tests/helpers/rls-matrix.helper.js';
+import { grantMagnozyBeAppRoleForTests } from '@/tests/helpers/rls-matrix.helper.js';
 import { generatePublicId } from '@/shared/utils/identity/public-id.util.js';
 import { DATABASE_APP_ROLE } from '@/shared/constants/project-identity.constants.js';
 import { database } from '@/infrastructure/database/connection.js';
@@ -34,7 +34,7 @@ function rowsOf<T>(result: unknown): T[] {
  * arm requires `organization_id IS NULL`, a process that flips this GUC
  * cannot impersonate a tenant — only tenantless rows can be written.
  *
- * The context tests MUST run under `SET LOCAL ROLE meepzo_be_maintenance` (the context
+ * The context tests MUST run under `SET LOCAL ROLE magnozy_be_maintenance` (the context
  * helper's `useMaintenanceDatabaseRole` option) — the role the arm is bound to — so the
  * harness's Compose superuser bypass does not silently mask RLS regressions.
  */
@@ -56,7 +56,7 @@ describe('Security: audit.logs INSERT system-audit arm (sec-r5-async-queue-1)', 
   let migrationApplied = false;
 
   beforeAll(async () => {
-    await grantMeepzoBeAppRoleForTests();
+    await grantMagnozyBeAppRoleForTests();
     migrationApplied = await isSystemAuditInsertArmApplied();
   });
 
@@ -132,7 +132,7 @@ describe('Security: audit.logs INSERT system-audit arm (sec-r5-async-queue-1)', 
     expect(errorMessage).toMatch(/new row violates row-level security policy|permission denied/i);
   });
 
-  it('plain `meepzo_be_app` role (no GUC) CANNOT INSERT a tenantless row', async () => {
+  it('plain `magnozy_be_app` role (no GUC) CANNOT INSERT a tenantless row', async () => {
     if (!migrationApplied) return;
 
     // sec-r5-async-queue-1: this is the exact scenario the pre-fix DLQ
@@ -154,7 +154,7 @@ describe('Security: audit.logs INSERT system-audit arm (sec-r5-async-queue-1)', 
 
     expect(
       caught,
-      'bare meepzo_be_app INSERT without system-audit-insert GUC must be rejected',
+      'bare magnozy_be_app INSERT without system-audit-insert GUC must be rejected',
     ).toBeDefined();
     const errorMessage = String(caught) + String((caught as { cause?: unknown }).cause ?? '');
     expect(errorMessage).toMatch(/new row violates row-level security policy|permission denied/i);

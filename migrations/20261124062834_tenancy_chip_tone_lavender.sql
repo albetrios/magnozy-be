@@ -46,7 +46,7 @@ $$;
 -- Not PUBLIC-executable (20261010135529 default privileges); the runtime roles write both tables.
 REVOKE EXECUTE ON FUNCTION tenancy.fn_chip_tone_lavender() FROM PUBLIC;
 --> statement-breakpoint
-GRANT EXECUTE ON FUNCTION tenancy.fn_chip_tone_lavender() TO meepzo_be_app, meepzo_be_maintenance;
+GRANT EXECUTE ON FUNCTION tenancy.fn_chip_tone_lavender() TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
 DROP TRIGGER IF EXISTS trg_roles_tone_lavender ON tenancy.roles;
 --> statement-breakpoint

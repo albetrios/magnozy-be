@@ -14,7 +14,7 @@ a **pre-production review** or whether it is **ready for production**:
 3. **Ask the user to review the plan** and confirm before any production action.
 4. Then the release: the Release PR, its merge, the production deploy the user approves in GitHub,
    and the live check. Never approve a production deployment yourself.
-5. When the frontend release depends on this one, finish here first; meepzo-fe follows with
+5. When the frontend release depends on this one, finish here first; magnozy-fe follows with
    **fe-path-to-production**.
 
 Refer to **`docs/deployment/runbooks/production-go-live.md`** for the workflow.

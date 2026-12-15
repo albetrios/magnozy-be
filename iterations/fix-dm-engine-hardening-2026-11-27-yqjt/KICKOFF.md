@@ -10,7 +10,7 @@
 | Owner | Claude (D6) |
 | Branch | `feat/instagram-automation`, one PR with the frozen iteration (D5); no commit or push until the owner confirms (D4) |
 | Date | 2026-11-27 (IST) |
-| Repositories | backend only; meepzo-fe reads RC-1, RC-2 and RC-5 from `plans/frontend-route-map.md` later |
+| Repositories | backend only; magnozy-fe reads RC-1, RC-2 and RC-5 from `plans/frontend-route-map.md` later |
 
 ## 2. Goal and scope
 
@@ -23,7 +23,7 @@ fixes the 37 review findings of the owner's design review (F1–F37, listed in `
 6 callbacks), in the nine sub-domains of [`plans/routes-final.md`](plans/routes-final.md), plus the shared infrastructure rules K1–K13.
 5 routes change (none added or removed). 5 new tables, 9 changed. 23 background pieces.
 
-**Out of scope:** meepzo-fe screens (D4); preventing every duplicate (D1, A4); cross-process fair queueing in Redis (P32);
+**Out of scope:** magnozy-fe screens (D4); preventing every duplicate (D1, A4); cross-process fair queueing in Redis (P32);
 the frozen iteration's deferred items other than #8, #15, #20 (D11); the referral program, the malware scan, later features.
 
 ## 3. Locked decisions

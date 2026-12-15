@@ -1,6 +1,6 @@
 # Lane C notes — R10 only (Developer B tie-ins)
 
-Worktree `/home/user/meepzo-be-lane-c`, branch `feat/a4-lane-notify` (base `714e30f`), uncommitted. Lane A merges
+Worktree `/home/user/magnozy-be-lane-c`, branch `feat/a4-lane-notify` (base `714e30f`), uncommitted. Lane A merges
 these rows into `AS-BUILT.md` and `plans/decisions.md`. Built from routes-final § 5 (5.1–5.12, 5.A, 5.B) as
 written; the open details are the AMBER rows below.
 

@@ -239,7 +239,7 @@ jobs:
       - name: Fail when automated restore did not complete
         if: needs.restore-integration.result != 'success'
         run: |
-          echo "::error title=Restore drill not measured::Configure MONTHLY_DATABASE_RESTORE_DRILL_NEON_API_KEY, ensure the Neon project meepzo-be-production (branch production) exists, and verify migrate + the restore smoke pass."
+          echo "::error title=Restore drill not measured::Configure MONTHLY_DATABASE_RESTORE_DRILL_NEON_API_KEY, ensure the Neon project magnozy-be-production (branch production) exists, and verify migrate + the restore smoke pass."
           exit 1
 
       - name: Download automated RTO report

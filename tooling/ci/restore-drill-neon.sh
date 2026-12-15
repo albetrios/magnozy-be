@@ -9,10 +9,10 @@
 # repository's Actions logs are public — plus the RTO fields.
 # Every Neon name derives from PROJECT_SLUG (setup manifest) and the environment — the infrastructure
 # repository's rule, one Neon project per environment:
-#   project   <slug>-<environment>                e.g. meepzo-be-production
+#   project   <slug>-<environment>                e.g. magnozy-be-production
 #   branch    <environment>                       the project's only branch, the drill's parent
 #   database  <slug_with_underscores>_<environment>
-# and the drill logs in as the roles meepzo-infra provisions with logins (migrations/
+# and the drill logs in as the roles magnozy-infra provisions with logins (migrations/
 # 20260827050000_role_taxonomy_owner_operator_migrator.sql), as production does:
 #   migrator  <slug_with_underscores>_migrator    DATABASE_MIGRATION_URL (BYPASSRLS, owns the tables)
 #   app       <slug_with_underscores>_app         DATABASE_URL (runtime, RLS-subject)
@@ -31,7 +31,7 @@ fi
 
 NEON_API_BASE="${NEON_API_BASE:-https://console.neon.tech/api/v2}"
 RESTORE_DRILL_ENVIRONMENT="${RESTORE_DRILL_ENVIRONMENT:?RESTORE_DRILL_ENVIRONMENT is required (the GitHub Environment, e.g. production)}"
-NEON_PROJECT_NAME="${RESTORE_DRILL_NEON_PROJECT_NAME:-${PROJECT_SLUG:-meepzo-be}-${RESTORE_DRILL_ENVIRONMENT}}"
+NEON_PROJECT_NAME="${RESTORE_DRILL_NEON_PROJECT_NAME:-${PROJECT_SLUG:-magnozy-be}-${RESTORE_DRILL_ENVIRONMENT}}"
 NEON_PARENT_BRANCH_NAME="${RESTORE_DRILL_ENVIRONMENT}"
 NEON_DATABASE_NAME="${NEON_PROJECT_NAME//-/_}"
 # The roles' prefix is the database name without its environment suffix (<slug_with_underscores>).

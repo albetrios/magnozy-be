@@ -43,7 +43,7 @@ background piece (`plans/worker-changes.md`).
 | A "codes left" count | [D-C10](plans/decisions.md) |
 | IP or place on trusted devices | [D-C1](plans/decisions.md) |
 | A revoke-all-devices route | [D-C3](plans/decisions.md) |
-| The frontend | [D-A2](plans/decisions.md) — backend only; meepzo-fe builds from `plans/frontend-route-map.md` |
+| The frontend | [D-A2](plans/decisions.md) — backend only; magnozy-fe builds from `plans/frontend-route-map.md` |
 | The rest of plan v5 | [D-C14](plans/decisions.md) |
 
 ## 3. Locked decisions

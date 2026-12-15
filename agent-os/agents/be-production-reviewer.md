@@ -1,6 +1,6 @@
 ---
 name: be-production-reviewer
-description: Runs a full production-readiness review of meepzo-be and returns a prioritized plan (satisfied items, blocking gaps, optional improvements). Use before any path-to-production action — release, deploy, or "ready for production" sign-off. Read-only; produces a plan for the user to approve, never deploys.
+description: Runs a full production-readiness review of magnozy-be and returns a prioritized plan (satisfied items, blocking gaps, optional improvements). Use before any path-to-production action — release, deploy, or "ready for production" sign-off. Read-only; produces a plan for the user to approve, never deploys.
 model: inherit
 background: true
 wrapsSkill: be-path-to-production + be-production-hardening-guard

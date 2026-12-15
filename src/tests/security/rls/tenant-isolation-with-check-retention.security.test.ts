@@ -6,8 +6,8 @@ import {
 import { sql as drizzleSql } from 'drizzle-orm';
 import { cleanupDatabase } from '@/tests/helpers/test-database.js';
 import {
-  grantMeepzoBeAppRoleForTests,
-  executeAsMeepzoBeAppTenant,
+  grantMagnozyBeAppRoleForTests,
+  executeAsMagnozyBeAppTenant,
   seedRlsMatrixFixtures,
   tableKey,
   type RlsTenantFixture,
@@ -112,7 +112,7 @@ describe('Security: tenant-isolation WITH CHECK propagation confines cross-organ
   let organizationBInternalId: number;
 
   beforeAll(async () => {
-    await grantMeepzoBeAppRoleForTests();
+    await grantMagnozyBeAppRoleForTests();
   });
 
   beforeEach(async () => {
@@ -163,7 +163,7 @@ describe('Security: tenant-isolation WITH CHECK propagation confines cross-organ
 
       let caught: unknown;
       try {
-        await executeAsMeepzoBeAppTenant(fixture.organizationBPublicId, async (transaction) => {
+        await executeAsMagnozyBeAppTenant(fixture.organizationBPublicId, async (transaction) => {
           await transaction.execute(
             drizzleSql.raw(
               `UPDATE "${schemaName}"."${tableName}" SET organization_id = ${organizationAInternalId} WHERE id = ${rowIds.organizationB} RETURNING id`,
@@ -209,7 +209,7 @@ describe('Security: tenant-isolation WITH CHECK propagation confines cross-organ
       tableKey({ schemaName: 'tenancy', tableName: 'memberships' }),
     )!;
 
-    const affected = await executeAsMeepzoBeAppTenant(
+    const affected = await executeAsMagnozyBeAppTenant(
       fixture.organizationBPublicId,
       async (transaction) => {
         const result = await transaction.execute(

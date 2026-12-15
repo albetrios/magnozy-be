@@ -1,4 +1,4 @@
-# Meepzo API — Instagram inbox, final routes, sub-domain by sub-domain
+# Magnozy API — Instagram inbox, final routes, sub-domain by sub-domain
 
 **Route review final — 2026-11-26.** Every sub-domain is confirmed; the frontend may kick off on these routes.
 

@@ -11,8 +11,8 @@ import { cleanupDatabase } from '@/tests/helpers/test-database.js';
 import { createTestUser } from '@/tests/factories/user.factory.js';
 import { createTestOrganization } from '@/tests/factories/organization.factory.js';
 import {
-  executeAsMeepzoBeAppTenant,
-  grantMeepzoBeAppRoleForTests,
+  executeAsMagnozyBeAppTenant,
+  grantMagnozyBeAppRoleForTests,
 } from '@/tests/helpers/rls-matrix.helper.js';
 import { operatorQuery } from '@/tests/helpers/operator-database.js';
 import { insertChannelAccount } from '@/domains/app/sub-domains/channel-account/__tests__/factories/channel-account.factory.js';
@@ -35,13 +35,13 @@ function flattenErrorChain(error: unknown): string {
 
 /**
  * The sending tables the generic RLS matrix cannot cover (feat-instagram-dm-sending § 6.A.3, R18):
- * the three keyed counter tables (no `id`) are organization-isolated for `meepzo_be_app`, and the
+ * the three keyed counter tables (no `id`) are organization-isolated for `magnozy_be_app`, and the
  * tenantless `app.sending_states` (P16) is closed to the application role and open only to the
  * maintenance role with `app.sending_state_access` armed.
  */
 describe('Security: Instagram sending tables RLS', () => {
   beforeAll(async () => {
-    await grantMeepzoBeAppRoleForTests();
+    await grantMagnozyBeAppRoleForTests();
   });
 
   beforeEach(async () => {
@@ -92,7 +92,7 @@ describe('Security: Instagram sending tables RLS', () => {
         VALUES (${organization.id}, ${account.id}, ${automation.id}, current_date, 'triggered', '', 0, 1)`;
     }
 
-    const visible = await executeAsMeepzoBeAppTenant(organizationA.public_id, (transaction) =>
+    const visible = await executeAsMagnozyBeAppTenant(organizationA.public_id, (transaction) =>
       transaction.execute(drizzleSql.raw(`SELECT organization_id FROM ${table}`)),
     );
     const rows = (
@@ -100,7 +100,7 @@ describe('Security: Instagram sending tables RLS', () => {
     ) as Array<{ organization_id: string | number }>;
     expect(rows.map((row) => Number(row.organization_id))).toEqual([organizationA.id]);
 
-    const updated = await executeAsMeepzoBeAppTenant(organizationA.public_id, (transaction) =>
+    const updated = await executeAsMagnozyBeAppTenant(organizationA.public_id, (transaction) =>
       transaction.execute(
         drizzleSql.raw(
           `UPDATE ${table} SET organization_id = organization_id WHERE organization_id = ${organizationB.id} RETURNING organization_id`,
@@ -118,7 +118,7 @@ describe('Security: Instagram sending tables RLS', () => {
 
     let caught: unknown;
     try {
-      await executeAsMeepzoBeAppTenant(organization.public_id, (transaction) =>
+      await executeAsMagnozyBeAppTenant(organization.public_id, (transaction) =>
         transaction.execute(drizzleSql`SELECT id FROM app.sending_states`),
       );
     } catch (error) {

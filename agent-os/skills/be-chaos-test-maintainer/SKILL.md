@@ -6,7 +6,7 @@ triggerNote: Toxiproxy fault-injection suite
 indexNote: Toxiproxy fault-injection tests under src/tests/chaos
 ---
 
-# Chaos test maintainer (meepzo-be)
+# Chaos test maintainer (magnozy-be)
 
 Keeps **Toxiproxy** fault-injection tests and provision scripts aligned. See `docs/reference/reliability/chaos-testing.md`.
 

@@ -2,7 +2,7 @@
  * Design-iteration tooling — `pnpm iteration:intake` and its `--check` gate
  * (`tooling/iterations/iteration-intake.util.ts`).
  *
- * Pins the shared intake contract with meepzo-fe: the three modes (full, overlay, brief) and the
+ * Pins the shared intake contract with magnozy-fe: the three modes (full, overlay, brief) and the
  * snapshot each builds, the Intake note formats, the README rows, the launch-is-full rule, the
  * approved-or-later lock, replace-only-while-planning (removals included), the BRIEF.md sections,
  * `--both` on the sibling's own Baseline, and every gate failure with its message.

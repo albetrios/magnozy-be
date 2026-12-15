@@ -1,4 +1,4 @@
-# Understand Anything (meepzo-be learning curve)
+# Understand Anything (magnozy-be learning curve)
 
 [Understand Anything](https://github.com/karpathy/understand-anything) builds an interactive **knowledge graph** of this repo under `.understand-anything/`. Use it to onboard faster, explore architecture layers, ask questions grounded in the graph, and review PR impact against known components.
 
@@ -17,9 +17,9 @@ Hand-written architecture docs remain canonical for production decisions: [proje
 
 ## Prerequisites
 
-1. **Clone and install** meepzo-be per [getting-started/setup.md](../getting-started/setup.md) (`pnpm install`, env, optional `pnpm compose:up`).
+1. **Clone and install** magnozy-be per [getting-started/setup.md](../getting-started/setup.md) (`pnpm install`, env, optional `pnpm compose:up`).
 2. **Install the Understand Anything plugin** in your AI environment (Cursor / Claude Code / Copilot — follow the plugin’s install guide for your platform).
-3. **Open the repo root** (`meepzo-be/`) as the working directory before invoking skills.
+3. **Open the repo root** (`magnozy-be/`) as the working directory before invoking skills.
 4. **First run builds the plugin** if needed (`@understand-anything/core`). Allow several minutes on a full scan (~1.6k analyzed files in a typical run).
 
 ---
@@ -49,7 +49,7 @@ In the agent chat (from the repo root):
 
 ---
 
-## Step 2 — Tune what gets analyzed (meepzo-be)
+## Step 2 — Tune what gets analyzed (magnozy-be)
 
 Edit `.understand-anything/.understandignore` (already excludes `.cursor/` and `.claude/`). Uncomment patterns when you want a smaller graph:
 
@@ -73,7 +73,7 @@ Explore **layers**, **tour** steps, and node detail in the browser. If the comma
 
 ## Learning curve workflow (recommended order)
 
-Use this sequence when ramping on meepzo-be. Each step assumes `knowledge-graph.json` exists.
+Use this sequence when ramping on magnozy-be. Each step assumes `knowledge-graph.json` exists.
 
 ```mermaid
 flowchart LR
@@ -168,7 +168,7 @@ CI does not run Understand Anything today; analysis is developer-local.
 
 ---
 
-## meepzo-be hotspots to explore early
+## magnozy-be hotspots to explore early
 
 | Topic | Starter prompt or path |
 | --- | --- |

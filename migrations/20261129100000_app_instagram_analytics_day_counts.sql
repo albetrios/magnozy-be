@@ -54,9 +54,9 @@ CREATE INDEX IF NOT EXISTS idx_instagram_analytics_day_counts_broadcast ON app.i
 -- "DMs started from this post" (routes 186–187).
 CREATE INDEX IF NOT EXISTS idx_instagram_analytics_day_counts_media ON app.instagram_analytics_day_counts USING btree (organization_id, channel_account_id, instagram_media_id, day_date) WHERE instagram_media_id IS NOT NULL;
 --> statement-breakpoint
-ALTER TABLE app.instagram_analytics_day_counts OWNER TO meepzo_be_owner;
+ALTER TABLE app.instagram_analytics_day_counts OWNER TO magnozy_be_owner;
 --> statement-breakpoint
-GRANT SELECT, INSERT, UPDATE, DELETE ON app.instagram_analytics_day_counts TO meepzo_be_app, meepzo_be_maintenance;
+GRANT SELECT, INSERT, UPDATE, DELETE ON app.instagram_analytics_day_counts TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
 ALTER TABLE app.instagram_analytics_day_counts ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint
@@ -75,7 +75,7 @@ CREATE POLICY instagram_analytics_day_counts_tenant_isolation ON app.instagram_a
     )
     OR (
       (SELECT current_setting('app.global_retention_cleanup', true)) = 'true'
-      AND (SELECT current_user) = 'meepzo_be_maintenance'
+      AND (SELECT current_user) = 'magnozy_be_maintenance'
     )
   )
   WITH CHECK (
@@ -148,10 +148,10 @@ BEGIN
       );
       -- A part is reached only through its parent (whose policy applies): no direct grant.
       EXECUTE format(
-        'REVOKE ALL ON TABLE %I.%I FROM PUBLIC, meepzo_be_app, meepzo_be_maintenance',
+        'REVOKE ALL ON TABLE %I.%I FROM PUBLIC, magnozy_be_app, magnozy_be_maintenance',
         parent_schema_name, partition_name
       );
-      EXECUTE format('ALTER TABLE %I.%I OWNER TO meepzo_be_owner', parent_schema_name, partition_name);
+      EXECUTE format('ALTER TABLE %I.%I OWNER TO magnozy_be_owner', parent_schema_name, partition_name);
       -- The day counts are a counter table updated in every source commit: leave room for HOT
       -- updates, as the other counters (fillfactor 80, 20261124143012).
       IF parent_schema_name = 'app' AND parent_table_name = 'instagram_analytics_day_counts' THEN
@@ -174,9 +174,9 @@ SELECT app.fn_create_monthly_partitions('app.instagram_analytics_day_counts'::re
 CREATE TABLE IF NOT EXISTS app.instagram_analytics_day_counts_default PARTITION OF app.instagram_analytics_day_counts DEFAULT;
 ALTER TABLE app.instagram_analytics_day_counts_default SET (fillfactor = 80);
 --> statement-breakpoint
-REVOKE ALL ON TABLE app.instagram_analytics_day_counts_default FROM PUBLIC, meepzo_be_app, meepzo_be_maintenance;
+REVOKE ALL ON TABLE app.instagram_analytics_day_counts_default FROM PUBLIC, magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
-ALTER TABLE app.instagram_analytics_day_counts_default OWNER TO meepzo_be_owner;
+ALTER TABLE app.instagram_analytics_day_counts_default OWNER TO magnozy_be_owner;
 --> statement-breakpoint
 
 -- The partition upkeep visits it as a month table: the body below is

@@ -1,4 +1,4 @@
-# Cursor cloud agent development environment (meepzo-be)
+# Cursor cloud agent development environment (magnozy-be)
 
 Use this when you run **Cursor cloud agents** (or similar automation) against this repository and need a Linux environment with **full dependencies** (including devDependencies), **Git**, and **SSH client** for typical agent workflows.
 
@@ -20,7 +20,7 @@ Use this when you run **Cursor cloud agents** (or similar automation) against th
 From the repository root:
 
 ```bash
-docker build -f Dockerfile.agent -t meepzo-be-agent .
+docker build -f Dockerfile.agent -t magnozy-be-agent .
 ```
 
 The build context is the full repo. The committed [`.dockerignore`](../../.dockerignore) excludes `node_modules/`, `dist/`, host `docs/`, `.env*`, and test/lint configs from the **build context** — not from the final image. The agent Dockerfile runs `pnpm install` then `COPY . .`, so agents get source and can run `pnpm docs:generate` / `pnpm routes:catalog` inside the container even when host `docs/` is absent from context.
@@ -52,7 +52,7 @@ This image does **not** start PostgreSQL or Redis. For tests that need a databas
 
 A cloud session can touch GitHub only after the platform is **authorized** on this repo, and opening a PR is a deliberate, gated step — not something the agent does unprompted.
 
-- **One-time authorization (the connect-GitHub prompt).** Install / authorize the platform's GitHub App or connector on `albetrios/meepzo-be` with **least-privilege** scopes — `contents` (read/write the working branch), `pull_requests` (open/update PRs), and `actions: read` (CI status / logs). Without it the session cannot fetch, push, or open a PR.
+- **One-time authorization (the connect-GitHub prompt).** Install / authorize the platform's GitHub App or connector on `albetrios/magnozy-be` with **least-privilege** scopes — `contents` (read/write the working branch), `pull_requests` (open/update PRs), and `actions: read` (CI status / logs). Without it the session cannot fetch, push, or open a PR.
 - **Pushes are pinned to the session branch.** The cloud git proxy restricts a web session to pushing only its assigned working branch (`claude/<slug>` on Claude Code web). Repo hooks run *inside* the session and cannot rename it — `claude/*` is allowlisted by [be-git-branch-naming.mdc](../../agent-os/rules/be-git-branch-naming.mdc) by design. To land work under a `feature/` / `fix/` name, rename at the PR / merge layer.
 - **"Create PR" asks first — by design.** Opening a pull request is an outward-facing action, so the agent won't do it unsolicited; it confirms first. Ask explicitly when you want the PR opened, then drive CI to green per [trunk-based-workflow.md](../process/trunk-based-workflow.md).
 

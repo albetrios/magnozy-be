@@ -18,7 +18,7 @@ readonly INTERVAL_SECONDS="${WAIT_FOR_POSTGRES_INTERVAL_SECONDS:-1}"
 
 for ((attempt_index = 1; attempt_index <= MAXIMUM_ATTEMPTS; attempt_index++)); do
   set +e
-  readiness_output="$(docker compose exec -T postgres pg_isready -h 127.0.0.1 -U meepzo -d meepzo 2>&1)"
+  readiness_output="$(docker compose exec -T postgres pg_isready -h 127.0.0.1 -U magnozy -d magnozy 2>&1)"
   readiness_exit_code=$?
   set -e
 

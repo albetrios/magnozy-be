@@ -10,7 +10,7 @@
 | Branch | fix/instagram-flow-tests |
 | Baseline | none |
 | Status | done |
-| Summary | meepzo-be does what the Instagram flow test list (14 Dec 2026, 525 tests on the fake Instagram) expects: the failing and not-run tests pass, and where the list and today's design differ the list wins |
+| Summary | magnozy-be does what the Instagram flow test list (14 Dec 2026, 525 tests on the fake Instagram) expects: the failing and not-run tests pass, and where the list and today's design differ the list wins |
 | Drop placed | — |
 | Drop source | — |
 | Intake mode | — |

@@ -29,7 +29,7 @@
 --
 -- Week parts. `app.fn_create_weekly_partitions(parent, from_day, to_day)` creates the missing ISO
 -- week parts (UTC, Monday to Monday) covering the two days, named `<table>_pIYYYwIW`, each owned by
--- `meepzo_be_owner` with no grant for the application roles — the weekly twin of
+-- `magnozy_be_owner` with no grant for the application roles — the weekly twin of
 -- `app.fn_create_daily_partitions` (20261121094626) and `app.fn_create_monthly_partitions`
 -- (20261121170217). A plain invoker function, EXECUTE revoked from PUBLIC. This file makes the
 -- message parts from 5 weeks back to 3 ahead and the attempt parts from 8 days back to 14 ahead (S17),
@@ -199,9 +199,9 @@ CREATE INDEX IF NOT EXISTS idx_instagram_send_attempts_automation ON app.instagr
 -- The all-accounts 30 % rule (WC-22).
 CREATE INDEX IF NOT EXISTS idx_instagram_send_attempts_started ON app.instagram_send_attempts USING btree (started_at) INCLUDE (result_group);
 --> statement-breakpoint
-ALTER TABLE app.instagram_messages OWNER TO meepzo_be_owner;
+ALTER TABLE app.instagram_messages OWNER TO magnozy_be_owner;
 --> statement-breakpoint
-ALTER TABLE app.instagram_send_attempts OWNER TO meepzo_be_owner;
+ALTER TABLE app.instagram_send_attempts OWNER TO magnozy_be_owner;
 --> statement-breakpoint
 CREATE OR REPLACE FUNCTION app.fn_create_weekly_partitions (
   parent_table_param REGCLASS,
@@ -258,10 +258,10 @@ BEGIN
       );
       -- A part is reached only through its parent (whose policy applies): no direct grant.
       EXECUTE format(
-        'REVOKE ALL ON TABLE %I.%I FROM PUBLIC, meepzo_be_app, meepzo_be_maintenance',
+        'REVOKE ALL ON TABLE %I.%I FROM PUBLIC, magnozy_be_app, magnozy_be_maintenance',
         parent_schema_name, partition_name
       );
-      EXECUTE format('ALTER TABLE %I.%I OWNER TO meepzo_be_owner', parent_schema_name, partition_name);
+      EXECUTE format('ALTER TABLE %I.%I OWNER TO magnozy_be_owner', parent_schema_name, partition_name);
       created_count := created_count + 1;
     END IF;
     partition_week := partition_week + 7;
@@ -285,15 +285,15 @@ CREATE TABLE IF NOT EXISTS app.instagram_messages_default PARTITION OF app.insta
 --> statement-breakpoint
 CREATE TABLE IF NOT EXISTS app.instagram_send_attempts_default PARTITION OF app.instagram_send_attempts DEFAULT;
 --> statement-breakpoint
-REVOKE ALL ON TABLE app.instagram_messages_default, app.instagram_send_attempts_default FROM PUBLIC, meepzo_be_app, meepzo_be_maintenance;
+REVOKE ALL ON TABLE app.instagram_messages_default, app.instagram_send_attempts_default FROM PUBLIC, magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
-ALTER TABLE app.instagram_messages_default OWNER TO meepzo_be_owner;
+ALTER TABLE app.instagram_messages_default OWNER TO magnozy_be_owner;
 --> statement-breakpoint
-ALTER TABLE app.instagram_send_attempts_default OWNER TO meepzo_be_owner;
+ALTER TABLE app.instagram_send_attempts_default OWNER TO magnozy_be_owner;
 --> statement-breakpoint
-GRANT SELECT, INSERT, UPDATE, DELETE ON app.instagram_messages, app.instagram_send_attempts TO meepzo_be_app, meepzo_be_maintenance;
+GRANT SELECT, INSERT, UPDATE, DELETE ON app.instagram_messages, app.instagram_send_attempts TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
-GRANT USAGE, SELECT ON SEQUENCE app.instagram_messages_id_seq, app.instagram_send_attempts_id_seq TO meepzo_be_app, meepzo_be_maintenance;
+GRANT USAGE, SELECT ON SEQUENCE app.instagram_messages_id_seq, app.instagram_send_attempts_id_seq TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
 ALTER TABLE app.instagram_messages ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint
@@ -312,7 +312,7 @@ CREATE POLICY instagram_messages_tenant_isolation ON app.instagram_messages
     )
     OR (
       (SELECT current_setting('app.global_retention_cleanup', true)) = 'true'
-      AND (SELECT current_user) = 'meepzo_be_maintenance'
+      AND (SELECT current_user) = 'magnozy_be_maintenance'
     )
   )
   WITH CHECK (
@@ -339,7 +339,7 @@ CREATE POLICY instagram_send_attempts_tenant_isolation ON app.instagram_send_att
     )
     OR (
       (SELECT current_setting('app.global_retention_cleanup', true)) = 'true'
-      AND (SELECT current_user) = 'meepzo_be_maintenance'
+      AND (SELECT current_user) = 'magnozy_be_maintenance'
     )
   )
   WITH CHECK (

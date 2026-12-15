@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Claude Code PreToolUse guardrail for meepzo-be.
+// Claude Code PreToolUse guardrail for magnozy-be.
 //
 // BLOCK (deny): reading or writing secret files, secret content, destructive shell commands,
 //   skipping the git hooks (--no-verify, `git commit -n`, HUSKY=0).
@@ -47,7 +47,7 @@ const isWrite = tool === "Write" || tool === "Edit" || tool === "MultiEdit";
 const edits = Array.isArray(input.edits) ? input.edits.map((edit) => edit?.new_string) : [];
 const content = [input.content, input.new_string, ...edits].filter(Boolean).join("\n");
 
-// The WARN rules are meepzo-be's conventions, so they judge only files in this repository; the
+// The WARN rules are magnozy-be's conventions, so they judge only files in this repository; the
 // BLOCK rules (destructive shell, secrets) guard every path. A session that holds several
 // repositories runs every repository's hooks on every call (tooling/agent-os/session-hooks.ts).
 const inRepository = isInsideRepository(filePath);
@@ -56,7 +56,7 @@ const warnings = [];
 
 
 const SECRET_READ_DENIAL =
-  "Blocked by meepzo-be guardrail: reading secrets files (.env.<env> / .setup-credentials / .setup-state.*) " +
+  "Blocked by magnozy-be guardrail: reading secrets files (.env.<env> / .setup-credentials / .setup-state.*) " +
   "is not allowed for the agent — they hold provisioned secrets. App config goes in .env.<environment> " +
   "(editable), setup creds in .setup-credentials (off-limits). If a human needs a value, read it from " +
   ".env.<environment> directly.";
@@ -129,7 +129,7 @@ if (tool === "Bash" && command) {
   const why = destructiveShellReason(command);
   if (why) {
     deny(
-      `Blocked by meepzo-be guardrail: ${why}. Command: "${command.slice(0, 160)}". If you truly intend this, run it yourself in a terminal.`,
+      `Blocked by magnozy-be guardrail: ${why}. Command: "${command.slice(0, 160)}". If you truly intend this, run it yourself in a terminal.`,
     );
   }
   if (/\bgit\s+(?:-C\s+\S+\s+)?push\b/i.test(scan)) {
@@ -151,7 +151,7 @@ if (tool === "Bash" && command) {
 // (templates `*.example` excluded). Edit app config in `.env.<environment>`, never these.
 if (isWrite && isReadableSecretPath(filePath)) {
   deny(
-    `Blocked by meepzo-be guardrail: "${filePath}" is a gitignored secrets file. App config templates go in .env.example; setup-tooling creds in .setup-credentials are written by the setup CLI, not by hand.`,
+    `Blocked by magnozy-be guardrail: "${filePath}" is a gitignored secrets file. App config templates go in .env.example; setup-tooling creds in .setup-credentials are written by the setup CLI, not by hand.`,
   );
 }
 const secretPatterns = [
@@ -163,7 +163,7 @@ const secretPatterns = [
 ];
 if (isWrite && content && secretPatterns.some((re) => re.test(content))) {
   deny(
-    "Blocked by meepzo-be guardrail: the content looks like a private key or live credential. Use environment variables / a secret manager instead of committing secrets.",
+    "Blocked by magnozy-be guardrail: the content looks like a private key or live credential. Use environment variables / a secret manager instead of committing secrets.",
   );
 }
 
@@ -210,7 +210,7 @@ if (isWrite && inRepository && /src\/domains\/[^/]+\/.*\.service\.ts$/.test(file
 }
 
 if (warnings.length) {
-  showSystemMessage(`⚠️ meepzo-be guardrail:\n- ${warnings.join("\n- ")}`);
+  showSystemMessage(`⚠️ magnozy-be guardrail:\n- ${warnings.join("\n- ")}`);
 }
 recordTelemetry("be-guardrails", "PreToolUse", warnings.length ? "fired" : "silent");
 process.exit(0);

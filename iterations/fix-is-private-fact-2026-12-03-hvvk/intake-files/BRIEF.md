@@ -39,4 +39,4 @@ accounts' public fields; Instagram Login `/me` has `account_type` only. Scraping
 
 ## Out of scope
 
-B's build (after the owner test); `account_type` (stays "not served"); meepzo-fe (backend only).
+B's build (after the owner test); `account_type` (stays "not served"); magnozy-fe (backend only).

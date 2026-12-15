@@ -4,7 +4,7 @@
 
 | Field | Value |
 | --- | --- |
-| Iteration | `feat-launch-ui-api-remainder-2026-12-14-atct` (meepzo-fe launch UI's remaining `REPLACE_WITH_API` spots, audit 2026-12-14) |
+| Iteration | `feat-launch-ui-api-remainder-2026-12-14-atct` (magnozy-fe launch UI's remaining `REPLACE_WITH_API` spots, audit 2026-12-14) |
 | Mode | initial (Baseline `none`) — the reference is the code at `8470c2d` |
 | Intake mode | brief |
 | Intake note | 1 received (BRIEF.md) · from scratch |
@@ -16,7 +16,7 @@
 
 ## 2. Goal and scope
 
-**Goal:** make meepzo-be serve the launch UI's missing and partial API spots, so the whole app works end to end against
+**Goal:** make magnozy-be serve the launch UI's missing and partial API spots, so the whole app works end to end against
 the real backend with seeded data and no Instagram connection (`BRIEF.md:41-44`).
 
 **In scope:** routes-final § 1–8 — **3 new routes, 13 changed, 0 removed**; one existing table gains one column
@@ -83,7 +83,7 @@ touched is existing (CHANGE table) → driver `/be-build-requirement`; a new sub
 | R10 | **Lane D** — `AI_WRITER_PROVIDER` env flag: schema (default `off`), `.env.example` (`local`), validators, test setup, env docs (§ 8, 8C1) — `integrations.ai-writer-provider`, `quality.ai-writer-off-by-default` | sub-domain | — (lane order: after R9) | be-env-schema-add | A-9 (part); tests: env-schema unit | Claude | open |
 | R11 | **Lane D** — AI writer: new sub-domain folder, writer port + `local` writer, the two routes, `ai_writer_disabled`, permission matrix rows (§ 8, 8C2–8C3) — `operations.ai-suggestions`, `operations.ai-broadcast-message`, `access.ai-writer-permission`, `quality.ai-writes-nothing` | sub-domain | R10 | `/be-build-requirement` + be-domain-generator, be-api-contract-guard, be-i18n-message-guard, be-test-generator | A-9; tests: local writer unit (deterministic per target), AI integration (local answers, off → 404, gate, foreign account) | Claude | open |
 | R12 | Docs and catalog — route catalog, OpenAPI (all locales), permission matrix, locales, overviews of every touched folder, `src/FLOWS.md` / `src/POLICIES.md` where touched — `quality.translation-keys`, `quality.backward-compatible-responses` | flow | R1–R11 | be-change-completeness-guard, `/be-routes-sync` (be-route-catalog), be-openapi-multilingual, be-overview-doc-maintainer, be-docs-maintainer | A-10 | Claude | open |
-| R13 | Acceptance and Close — the owner's Meta check (section 2), `plans/acceptance.md`, the Close gates, `/be-pre-merge-review`, meepzo-fe's full E2E suite against this branch, the test report; freeze only on your approval | flow | R12 | be-kickoff-iteration › Close | A-1–A-11 | Claude | open |
+| R13 | Acceptance and Close — the owner's Meta check (section 2), `plans/acceptance.md`, the Close gates, `/be-pre-merge-review`, magnozy-fe's full E2E suite against this branch, the test report; freeze only on your approval | flow | R12 | be-kickoff-iteration › Close | A-1–A-11 | Claude | open |
 
 **Order and lanes.** One row at a time is the default (be-kickoff-iteration). Under the `/goal`, three lanes run in
 parallel without touching the same files: **lane B** R1 → R2 → R3 → R4 (`channel-connection/`, `channel-account/`);
@@ -129,7 +129,7 @@ n/a — Baseline `none`. The code reference is `8470c2d`; no earlier iteration's
 - `plans/acceptance.md` filled (A-1–A-11), with the owner's Meta check.
 - `AS-BUILT.md` with every row's decisions, its summary and Standing deviations.
 - The Close gates green; `plans/test-report.md` and its row in `docs/reference/testing/test-selection-log.md`.
-- meepzo-fe's full E2E suite passes against this branch (A-11).
+- magnozy-fe's full E2E suite passes against this branch (A-11).
 - Frozen only on your approval; pushed per [D19](plans/decisions.md).
 
 ## 10. Verification

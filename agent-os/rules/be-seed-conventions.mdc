@@ -4,7 +4,7 @@ globs: src/domains/**, src/scripts/seed/**
 alwaysApply: false
 ---
 
-# Seed conventions (meepzo-be)
+# Seed conventions (magnozy-be)
 
 Owner: **[be-seed-maintainer](../skills/be-seed-maintainer/SKILL.md)** — full layout, contract, idempotency, and tier rules live there (and in `src/scripts/seed/seed.overview.md`).
 

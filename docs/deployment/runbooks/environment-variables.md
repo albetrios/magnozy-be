@@ -1,7 +1,7 @@
 # Runbook: environment variables
 
 Canonical reference for every workflow that touches environment variables in
-meepzo-be — from first-time local bootstrap through hosted-environment sync,
+magnozy-be — from first-time local bootstrap through hosted-environment sync,
 adding/renaming/removing keys, and troubleshooting.
 
 If you only need to deal with the `dev` ↔ `prod` plumbing, see
@@ -351,7 +351,7 @@ boot (and the deploy's `pnpm db:seed` step, before Railway is touched) refuses `
 `CAPTCHA_BYPASS_ALLOWED=true`, `RATE_LIMIT_RELAXED_CAPS=true`, `RATE_LIMIT_IN_MEMORY_FALLBACK_ALLOWED=true`,
 `MEMBERSHIP_INVITATION_TOKEN_ECHO_ENABLED=true`, `AUTH_EMAIL_CODE_RESEND_COOLDOWN_ENABLED=false`,
 captcha off or on a Cloudflare test secret, and the committed CI JWT keypair. The image never sets
-the marker — CI runs it with `TEST_MODE` for meepzo-fe's e2e — and neither does any env file; local
+the marker — CI runs it with `TEST_MODE` for magnozy-fe's e2e — and neither does any env file; local
 machines and CI runners (restore drills, k6) keep these switches. A hosted `.env.development`
 scaffolded from `.env.example` must drop the dev values it copied (`RATE_LIMIT_RELAXED_CAPS=true`,
 the token echo, the cooldown switch). A refused variable stops the deploy at "Prepare the database"

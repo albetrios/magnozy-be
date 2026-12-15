@@ -1,7 +1,7 @@
 # fix-stop-history-replace-2026-12-04-vonz — as built
 
 Baseline: none · KICKOFF.md go (lite) 2026-12-04 — the user's overnight brief gave every approval in advance
-([P-D2](plans/decisions.md), [P-D6](plans/decisions.md)) · built in the detached worktree `meepzo-be-wt-reconnect`
+([P-D2](plans/decisions.md), [P-D6](plans/decisions.md)) · built in the detached worktree `magnozy-be-wt-reconnect`
 from `a5b90b33`
 
 ## Rows
@@ -16,7 +16,7 @@ from `a5b90b33`
 ## Verification
 
 All runs in the worktree's own test lane (`pnpm test:lane`: its own test databases and Redis database — never the
-live `meepzo` / `meepzo_ti` databases).
+live `magnozy` / `magnozy_ti` databases).
 
 | # | Test | Command | Result |
 | --- | --- | --- | --- |
@@ -45,5 +45,5 @@ repair duties, the active stop) are untouched; route 63 shows the newest open ro
 problem emails join touching rows of one group, so "stop over 1 hour" keeps today's timing.
 
 Follow-ups (not built): a stronger group replacing a weaker one still leaves the weaker row open until that group's
-next end (P-D4); the rows already written in `meepzo_ti` keep their old ends; a clearer `replaced` value would need a
+next end (P-D4); the rows already written in `magnozy_ti` keep their old ends; a clearer `replaced` value would need a
 CHECK change (P-D1, option C).

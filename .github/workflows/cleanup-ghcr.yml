@@ -40,8 +40,8 @@ jobs:
     strategy:
       matrix:
         package:
-          - meepzo-be-api
-          - meepzo-be-worker
+          - magnozy-be-api
+          - magnozy-be-worker
     steps:
       - name: Login to GHCR
         uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4

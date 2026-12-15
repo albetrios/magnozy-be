@@ -8,8 +8,8 @@ import {
   createRoleWithPermissions,
 } from '@/domains/tenancy/__tests__/factories/permission.factory.js';
 import {
-  grantMeepzoBeAppRoleForTests,
-  executeAsMeepzoBeAppTenant,
+  grantMagnozyBeAppRoleForTests,
+  executeAsMagnozyBeAppTenant,
 } from '@/tests/helpers/rls-matrix.helper.js';
 
 /**
@@ -19,12 +19,12 @@ import {
  * Server-side member search matches on the member's user email / name, which live in `auth.users` —
  * a FORCE ROW LEVEL SECURITY table behind a self-owner policy keyed on `app.current_user_public_id`. The
  * members list runs under ORG-only context (`app.current_organization_public_id` set, `app.current_user_public_id`
- * NOT set), so under the non-superuser `meepzo_be_app` role a plain join from `tenancy.memberships`
+ * NOT set), so under the non-superuser `magnozy_be_app` role a plain join from `tenancy.memberships`
  * to `auth.users` resolves the auth.users policy to NULL and returns ZERO rows — search would
  * silently match nothing in production while passing under the RLS-exempt CI superuser. The resolver
  * bypasses RLS by explicit organization scoping.
  *
- * These tests run as `meepzo_be_app` precisely because the local/CI default superuser is RLS-exempt
+ * These tests run as `magnozy_be_app` precisely because the local/CI default superuser is RLS-exempt
  * and would hide the bug. If the resolver is dropped or the repository reverts to a raw join, the
  * "definer returns the match" assertion fails.
  */
@@ -44,7 +44,7 @@ function idsFromResult(result: unknown): number[] {
 
 describe('Security: member-search resolver under FORCE RLS', () => {
   beforeAll(async () => {
-    await grantMeepzoBeAppRoleForTests();
+    await grantMagnozyBeAppRoleForTests();
   });
 
   beforeEach(async () => {
@@ -70,7 +70,7 @@ describe('Security: member-search resolver under FORCE RLS', () => {
       roleId: role.id,
     });
 
-    await executeAsMeepzoBeAppTenant(organization.public_id, async (transaction) => {
+    await executeAsMagnozyBeAppTenant(organization.public_id, async (transaction) => {
       // Memberships ARE visible under the organization GUC (proves the organization policy is satisfied)…
       const membershipCount = await transaction.execute(
         drizzleSql`SELECT count(*)::int AS count FROM tenancy.memberships WHERE organization_id = ${organization.id}`,
@@ -125,7 +125,7 @@ describe('Security: member-search resolver under FORCE RLS', () => {
       roleId: roleB.id,
     });
 
-    await executeAsMeepzoBeAppTenant(organizationA.public_id, async (transaction) => {
+    await executeAsMagnozyBeAppTenant(organizationA.public_id, async (transaction) => {
       const resolved = await transaction.execute(
         drizzleSql`SELECT id FROM tenancy.search_organization_membership_ids(${organizationA.id}::bigint, ${'%rls-shared%'}::text)`,
       );

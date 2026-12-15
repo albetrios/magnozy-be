@@ -3723,7 +3723,7 @@ src/
     │   │   ├── instagram-account-resolvers.security.test.ts
     │   │   ├── instagram-sending-rls.security.test.ts
     │   │   ├── instagram-webhook-events-rls.security.test.ts
-    │   │   ├── meepzo-be-app-role-privileges.security.test.ts
+    │   │   ├── magnozy-be-app-role-privileges.security.test.ts
     │   │   ├── membership-name-sort.security.test.ts
     │   │   ├── membership-search-resolver.security.test.ts
     │   │   ├── onboarding-checklist-rls.security.test.ts

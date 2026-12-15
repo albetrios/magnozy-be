@@ -24,23 +24,23 @@ describe('postgres connection options', () => {
       // node-postgres reads URL parameters over `ssl`; a `sslmode=require` left in the URL would
       // turn into certificate verification and break Railway's self-signed proxy.
       const options = buildPostgresOptions(
-        'postgresql://user:pass@db.example.test:5432/meepzo?sslmode=require',
+        'postgresql://user:pass@db.example.test:5432/magnozy?sslmode=require',
       );
-      expect(options.connectionString).toBe('postgresql://user:pass@db.example.test:5432/meepzo');
+      expect(options.connectionString).toBe('postgresql://user:pass@db.example.test:5432/magnozy');
       // Encrypted, certificate not verified — what `sslmode=require` means.
       expect(options.ssl).toBeTypeOf('object');
       expect((options.ssl as { rejectUnauthorized: boolean }).rejectUnauthorized).toBe(false);
     });
 
     it('sets the three per-connection timeouts as startup parameters', () => {
-      const options = buildPostgresOptions('postgresql://user:pass@localhost:5432/meepzo');
+      const options = buildPostgresOptions('postgresql://user:pass@localhost:5432/magnozy');
       expect(options.statement_timeout).toBeGreaterThan(0);
       expect(options.idle_in_transaction_session_timeout).toBeGreaterThan(0);
       expect(options.lock_timeout).toBe(env.DATABASE_LOCK_TIMEOUT_MS);
     });
 
     it('resolves the pool max from DATABASE_POOL_MAX (defaults to 80 in the env schema)', () => {
-      const options = buildPostgresOptions('postgresql://user:pass@localhost:5432/meepzo');
+      const options = buildPostgresOptions('postgresql://user:pass@localhost:5432/magnozy');
       // DATABASE_POOL_MAX has an explicit schema default of 80; the env is always a number.
       expect(options.max).toBe(env.DATABASE_POOL_MAX);
     });

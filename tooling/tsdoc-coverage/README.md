@@ -2,7 +2,7 @@
 
 # TSDoc coverage gate
 
-This is the canonical documentation gate for `meepzo-be`. It enforces that
+This is the canonical documentation gate for `magnozy-be`. It enforces that
 public exports in `src/**/*.ts` carry a TSDoc summary, and that exports in
 service-like files (`*.service.ts`, `*.worker.ts`, `*.processor.ts`) and
 policy-like files (`*.policy.ts`) also carry an `@remarks` block.

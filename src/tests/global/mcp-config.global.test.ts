@@ -9,7 +9,7 @@
  * - H-7: every server runs a pinned version — a `uvx` package spec names `==<version>` (semgrep
  *   equal to tooling/setup/agent/tool-versions.sh) or a git commit, an `npx` package names
  *   `@<version>`, a docker image its digest, and nothing names `@latest`. The default pair runs the
- *   codegraph and headroom CLIs the installers pin (tool-versions.sh), as meepzo-fe's
+ *   codegraph and headroom CLIs the installers pin (tool-versions.sh), as magnozy-fe's
  *   tests/ci/mcp-config.policy.test.ts holds its own.
  *
  * See docs/integrations/agentic-third-party-tooling.md and CLAUDE.md (MCP servers).

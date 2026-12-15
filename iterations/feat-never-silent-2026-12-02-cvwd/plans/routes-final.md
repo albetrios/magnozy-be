@@ -1,4 +1,4 @@
-# Meepzo API — never silent: final routes, sub-domain by sub-domain
+# Magnozy API — never silent: final routes, sub-domain by sub-domain
 
 **Route review final — 2026-12-02.** Every sub-domain is confirmed; the frontend may kick off on these routes.
 

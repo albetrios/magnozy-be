@@ -10,8 +10,8 @@ import { createTestOrganization } from '@/tests/factories/organization.factory.j
 import { createTestUser } from '@/tests/factories/user.factory.js';
 import { logs } from '@/domains/audit/audit.schema.js';
 import {
-  grantMeepzoBeAppRoleForTests,
-  executeAsMeepzoBeAppTenant,
+  grantMagnozyBeAppRoleForTests,
+  executeAsMagnozyBeAppTenant,
 } from '@/tests/helpers/rls-matrix.helper.js';
 import { generatePublicId } from '@/shared/utils/identity/public-id.util.js';
 
@@ -25,14 +25,14 @@ function rowsOf<T>(result: unknown): T[] {
  * `FOR ALL` policy whose USING predicate doubled as the write predicate. Any
  * caller with the correct `app.current_organization_public_id` GUC could UPDATE or
  * DELETE audit rows for their own organization through the standard
- * `meepzo_be_app` role. Append-only was convention, not invariant.
+ * `magnozy_be_app` role. Append-only was convention, not invariant.
  *
  * The fix splits the policy and tightens grants:
  *   1. `audit_logs_tenant_isolation_select`  FOR SELECT (USING unchanged)
  *   2. `audit_logs_tenant_isolation_insert`  FOR INSERT (WITH CHECK unchanged)
  *   3. `audit_logs_tenant_isolation_delete`  FOR DELETE — retention-only
  *   4. No UPDATE policy → RLS denies updates structurally
- *   5. `REVOKE UPDATE ON audit.logs FROM meepzo_be_app` → grant-layer denial
+ *   5. `REVOKE UPDATE ON audit.logs FROM magnozy_be_app` → grant-layer denial
  *      fires before RLS, surfacing as `permission denied` rather than a silent
  *      zero-row affected count.
  *
@@ -60,7 +60,7 @@ describe('Security: audit.logs is append-only at the DB layer (sec-U3)', () => {
   let migrationApplied = false;
 
   beforeAll(async () => {
-    await grantMeepzoBeAppRoleForTests();
+    await grantMagnozyBeAppRoleForTests();
     migrationApplied = await isPolicySplitMigrationApplied();
   });
 
@@ -99,7 +99,7 @@ describe('Security: audit.logs is append-only at the DB layer (sec-U3)', () => {
 
     let caught: unknown;
     try {
-      await executeAsMeepzoBeAppTenant(organization.public_id, async (transaction) => {
+      await executeAsMagnozyBeAppTenant(organization.public_id, async (transaction) => {
         await transaction.execute(
           drizzleSql`UPDATE audit.logs SET metadata = '{"tampered":true}'::jsonb WHERE id = ${rowId}`,
         );
@@ -132,7 +132,7 @@ describe('Security: audit.logs is append-only at the DB layer (sec-U3)', () => {
 
     // Grant DELETE is kept (retention needs it), so this does NOT throw — RLS
     // filters DELETE candidates to zero. The row must remain in place.
-    await executeAsMeepzoBeAppTenant(organization.public_id, async (transaction) => {
+    await executeAsMagnozyBeAppTenant(organization.public_id, async (transaction) => {
       await transaction.execute(drizzleSql`DELETE FROM audit.logs WHERE id = ${rowId}`);
     });
 
@@ -163,7 +163,7 @@ describe('Security: audit.logs is append-only at the DB layer (sec-U3)', () => {
     const owner = await createTestUser();
     const organization = await createTestOrganization({ ownerUserId: owner.id });
 
-    const result = await executeAsMeepzoBeAppTenant(organization.public_id, async (transaction) =>
+    const result = await executeAsMagnozyBeAppTenant(organization.public_id, async (transaction) =>
       transaction.execute(
         drizzleSql`INSERT INTO audit.logs (public_id, organization_id, action, resource_type, ip_address, user_agent, metadata)
                    VALUES (${generatePublicId('auditLog')}, ${organization.id}, 'test.regression', 'test', '127.0.0.1', 'vitest', '{}'::jsonb)

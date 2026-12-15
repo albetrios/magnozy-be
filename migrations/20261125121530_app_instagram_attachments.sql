@@ -41,11 +41,11 @@ CREATE TABLE IF NOT EXISTS app.instagram_attachments (
 -- composite key's index (it leads with organization_id, channel_account_id).
 CREATE UNIQUE INDEX IF NOT EXISTS idx_instagram_attachments_account_upload ON app.instagram_attachments USING btree (organization_id, channel_account_id, upload_public_id);
 --> statement-breakpoint
-ALTER TABLE app.instagram_attachments OWNER TO meepzo_be_owner;
+ALTER TABLE app.instagram_attachments OWNER TO magnozy_be_owner;
 --> statement-breakpoint
-GRANT SELECT, INSERT, UPDATE, DELETE ON app.instagram_attachments TO meepzo_be_app, meepzo_be_maintenance;
+GRANT SELECT, INSERT, UPDATE, DELETE ON app.instagram_attachments TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
-GRANT USAGE, SELECT ON SEQUENCE app.instagram_attachments_id_seq TO meepzo_be_app, meepzo_be_maintenance;
+GRANT USAGE, SELECT ON SEQUENCE app.instagram_attachments_id_seq TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
 ALTER TABLE app.instagram_attachments ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint
@@ -64,7 +64,7 @@ CREATE POLICY instagram_attachments_tenant_isolation ON app.instagram_attachment
     )
     OR (
       (SELECT current_setting('app.global_retention_cleanup', true)) = 'true'
-      AND (SELECT current_user) = 'meepzo_be_maintenance'
+      AND (SELECT current_user) = 'magnozy_be_maintenance'
     )
   )
   WITH CHECK (

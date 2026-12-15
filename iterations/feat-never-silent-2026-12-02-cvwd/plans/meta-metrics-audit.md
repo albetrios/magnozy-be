@@ -1,6 +1,6 @@
 # Meta metrics audit — N-D20 (R5)
 
-Every Instagram metric name meepzo-be asks Meta for, checked on 2026-12-02 against Meta's current reference
+Every Instagram metric name magnozy-be asks Meta for, checked on 2026-12-02 against Meta's current reference
 (both pages show "latest version v27.0"; neither shows a page date). Rule (N-D15, N-D16, N-D20): a name that is retired,
 renamed or not served for our media type is removed with no replacement.
 

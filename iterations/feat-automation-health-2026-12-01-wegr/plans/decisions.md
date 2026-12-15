@@ -6,7 +6,7 @@ default, still open), `SCOPE` (a scope decision during implementation).
 | # | Question | Options | Decision | Date | Who | Kind |
 | --- | --- | --- | --- | --- | --- | --- |
 | H-D1 | Push policy | push per row · push once after the freeze | **commit locally per green row, push once after the freeze** | 2026-12-01 | user | RED |
-| H-D2 | Process and repositories | full · lite; backend only · both | **full process (route review), backend only** on `feat/instagram-automation`; meepzo-fe builds its screens from the frontend route map | 2026-12-01 | user | RED |
+| H-D2 | Process and repositories | full · lite; backend only · both | **full process (route review), backend only** on `feat/instagram-automation`; magnozy-fe builds its screens from the frontend route map | 2026-12-01 | user | RED |
 | H-D3 | Scope | as the brief · without the ad window · health without alerts | **as the brief**: delivery funnel, health status, contact lookup, account health, webhook-silence detection, alerts, the 7-day ad window | 2026-12-01 | user | RED |
 | H-D4 | Baseline | none · an earlier iteration | **none** — from scratch (brief mode); the current code is the reference | 2026-12-01 | user | RED |
 | H-D5 | Where the durable outcome counts live (coverage R1) | a new per-reason day-count table · widen `instagram_analytics_day_counts` | **a new table, `app.automation_outcome_day_counts`** — one row per account × automation × day × outcome × reason; the analytics row would need a column per reason (34 send reasons, 26 run reasons) and a migration for every new reason | 2026-12-01 | user (go with the recommendation) | RED |

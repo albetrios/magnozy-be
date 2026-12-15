@@ -1,12 +1,12 @@
 ---
 name: be-pr-babysit
-description: Keep a meepzo-be PR merge-ready — triage review comments, resolve merge conflicts, and fix CI in a loop. Use when the user asks to babysit a PR, fix CI on a PR, or get a branch merge-ready.
+description: Keep a magnozy-be PR merge-ready — triage review comments, resolve merge conflicts, and fix CI in a loop. Use when the user asks to babysit a PR, fix CI on a PR, or get a branch merge-ready.
 indexNote: keep a PR merge-ready — triage reviews, resolve conflicts, fix CI in a loop
 ---
 
-# PR babysit (meepzo-be)
+# PR babysit (magnozy-be)
 
-Get the current PR to **mergeable + green CI + review comments addressed**, then **merge it when green** (on the user's go-ahead). This is meepzo-be's babysit skill: agent-os names carry the `be-` prefix, so there is no bare `babysit` (or `steward`) skill. meepzo-fe's is **fe-pr-babysit**.
+Get the current PR to **mergeable + green CI + review comments addressed**, then **merge it when green** (on the user's go-ahead). This is magnozy-be's babysit skill: agent-os names carry the `be-` prefix, so there is no bare `babysit` (or `steward`) skill. magnozy-fe's is **fe-pr-babysit**.
 
 Command: `/be-watch-pr <n>` (the watch loop) · `/be-merge-pr <n>` (auto-merge once green).
 

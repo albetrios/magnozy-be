@@ -1,4 +1,4 @@
-# Requirement intake form (meepzo-be)
+# Requirement intake form (magnozy-be)
 
 This is the **format** `/be-build-requirement` produces and builds from. You don't have to
 fill it all — give `/be-build-requirement` a direct task and it **drafts the whole form,

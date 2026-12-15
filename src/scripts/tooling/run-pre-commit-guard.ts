@@ -19,12 +19,12 @@ import { requireTool } from '@tooling/setup/common/require-tool.js';
 const ROUTES_CATALOG_PATH = 'docs/routes.txt';
 const SRC_STRUCTURE_TREE_PATH = 'docs/reference/architecture/src-structure-tree.txt';
 const DBML_PATH = DBML_OUTPUT_PATH;
-/** Largest blob a commit may stage — 3 MB (parity with meepzo-fe's before-commit guard). */
+/** Largest blob a commit may stage — 3 MB (parity with magnozy-fe's before-commit guard). */
 const STAGED_FILE_LIMIT_BYTES = 3 * 1024 * 1024;
 /**
  * Design iterations hold the design tool's exports (a prototype HTML/JS bundle and the specs
  * extracted from it) — reference material, never built or deployed — so the top-level
- * `iterations/` folder is exempt from the size limit, as in meepzo-fe.
+ * `iterations/` folder is exempt from the size limit, as in magnozy-fe.
  */
 const SIZE_LIMIT_EXEMPT_PREFIX = 'iterations/';
 
@@ -483,7 +483,7 @@ export function buildRunnableSteps(options: {
       {
         label: 'Staged secrets scan',
         description:
-          'gitleaks protect --staged --redact --verbose --config .gitleaks.toml (the same flags as meepzo-fe)',
+          'gitleaks protect --staged --redact --verbose --config .gitleaks.toml (the same flags as magnozy-fe)',
         applies: true,
         phase: 'check',
         run: () => {

@@ -4,7 +4,7 @@ import { formatFindings } from '@tooling/sonar/sonar-gate.js';
 
 // The gate's failure report names every finding: an issue AND a security hotspot each with its
 // rule, file and line. It used to print only the hotspot count, so a push stopped on "1 security
-// hotspot(s) to review" with nothing to say which one. meepzo-fe pins its own in
+// hotspot(s) to review" with nothing to say which one. magnozy-fe pins its own in
 // tooling/sonar/sonar-gate.test.mjs.
 
 const dashboard = `http://localhost:9000/dashboard?id=${PROJECT_SLUG}`;

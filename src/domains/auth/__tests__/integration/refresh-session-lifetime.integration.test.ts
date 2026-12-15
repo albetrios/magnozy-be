@@ -25,7 +25,7 @@ function sessionCookiePair(headers: {
 /**
  * E-2 — the server, not the browser, ends an idle or old session. Before this, refresh checked
  * only the 7-day `expires_at`: a closed laptop's cookie refreshed for a week and the 30-minute idle
- * sign-out existed only in meepzo-fe. The two refusals carry the `error.reason` meepzo-fe reads.
+ * sign-out existed only in magnozy-fe. The two refusals carry the `error.reason` magnozy-fe reads.
  */
 describe('POST /auth/refresh — idle timeout and absolute lifetime (E-2)', () => {
   let application: FastifyInstance;

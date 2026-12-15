@@ -6,7 +6,7 @@ Owned by this repo under `tooling/db-viewer` — same pattern as `tooling/dev/da
 
 ## Run
 
-From the meepzo-be root:
+From the magnozy-be root:
 
 ```bash
 pnpm db:viewer
@@ -68,7 +68,7 @@ When enabled it still requires loopback bind, a local `Host`, a local `Origin` (
 
 ```json
 {
-  "name": "meepzo-be",
+  "name": "magnozy-be",
   "schema": "./src",
   "migrations": "./migrations",
   "iterations": "./iterations",

@@ -64,7 +64,7 @@ Baseline: none · KICKOFF.md go (lite) 2026-12-09 — the user's `/goal` (U-D4)
   - `biome.json`'s `$schema` still names Biome 2.6.3 while the CLI is 2.6.10 (an info notice only; `biome migrate` updates it).
   - The generated OpenAPI document fails `scalar document validate` (OpenAPI `3.0.0` with `type` arrays), on the old and the new Scalar CLI alike; no gate runs it.
   - The two `escapeHtml` helpers (`src/shared/utils/text/html-escape.util.ts`, `src/infrastructure/mail/templates/escape-html.util.ts`) duplicate each other.
-  - meepzo-fe: the same Node pin and checksums, if it pins Node 24.21.0 (CLAUDE.md › same task, same pattern) — not reachable from this session.
+  - magnozy-fe: the same Node pin and checksums, if it pins Node 24.21.0 (CLAUDE.md › same task, same pattern) — not reachable from this session.
 
 ## Standing deviations
 

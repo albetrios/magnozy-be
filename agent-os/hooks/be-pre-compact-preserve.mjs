@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Claude Code PreCompact hook for meepzo-be.
+// Claude Code PreCompact hook for magnozy-be.
 //
 // Before the conversation is compacted, emit a small, high-signal "resume card" so the essentials
 // survive: the current branch + uncommitted-change count, any in-progress autonomous build under

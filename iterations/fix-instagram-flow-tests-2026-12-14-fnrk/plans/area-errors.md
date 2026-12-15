@@ -3,7 +3,7 @@
 Branch `fix/instagram-flow-tests-errors` (from `fix/instagram-flow-tests` at `a82e9ec4`). Vitest lane
 `TEST_DATABASE_NAME_SUFFIX=fixerrors`. The test list is `test-instagram/SINGLE-TEST-CASES.md`.
 
-Design decisions taken here (the user's rule: where the list and meepzo-be differ, meepzo-be changes):
+Design decisions taken here (the user's rule: where the list and magnozy-be differ, magnozy-be changes):
 
 - **DD-1** An `unknown` saved after Meta was called counts its one call: `tries` 1 (S-META-09, S-META-11).
 - **DD-2** With the fence off, an echo matched by person and time alone is no proof: the `unknown` row
@@ -27,7 +27,7 @@ Design decisions taken here (the user's rule: where the list and meepzo-be diffe
 
 ### Options
 
-1. Change meepzo-be to the list: count the try on `unknown`; a time-only echo match keeps `unknown`.
+1. Change magnozy-be to the list: count the try on `unknown`; a time-only echo match keeps `unknown`.
    Good: the list holds; matches the fence-on rule "a single time-window match is never proof".
    Bad: with the fence off a real DM that did arrive stays `unknown` (no `sent` count), and her next
    message may send it once more (D17 re-ask).
@@ -160,11 +160,11 @@ Option 1.
 
 ## 4. S-STEP-43 — go-live upload
 
-- The list says only the text goes to her and the picture is uploaded ahead at go-live. meepzo-be does both
+- The list says only the text goes to her and the picture is uploaded ahead at go-live. magnozy-be does both
   today; the case passed at 20:01 once it waited for the go-live B21 first.
 - The ahead upload must stay: S-FILE-11 needs it, and message 1 of a comment automation can go as a direct
   DM with its picture when her chat is open.
-- No meepzo-be change.
+- No magnozy-be change.
 
 ## 5. S-RUN-09, S-FILE-10, S-FILE-11 — usage leaks and where the test looks
 
@@ -172,15 +172,15 @@ Option 1.
   96 % (left by S-FILE-11), so next-post linking paused (`next_post_linking_paused`, pause at 80 % — as the
   list allows). It passed at 22:16 once the usage was low. Test-side: before step 1, refresh the account's
   stored usage at 1 % (one call with the fake's usage set low, like `tools/clear-usage.mjs`); at the end, put
-  usage back off with `regain_min` 0. No meepzo-be change. (Product question, not a list break: a stored usage
+  usage back off with `regain_min` 0. No magnozy-be change. (Product question, not a list break: a stored usage
   reading never ages out.)
-- **S-FILE-10:** case A checks the row's `not_before`. meepzo-be keeps the row's `not_before` and holds the
+- **S-FILE-10:** case A checks the row's `not_before`. magnozy-be keeps the row's `not_before` and holds the
   fast ticket until the usage wait ends (`ticket_returned`, delay 55 380 ms). The list says "next try waits
   for Meta's usage time"; it does not name `not_before`. Test-side: check the job's due time (the
   `ticket_returned` delay) and that her next B21/B11 comes at or after the wait end; send `regain_min` 0 on
-  clean-up. No meepzo-be change.
+  clean-up. No magnozy-be change.
 - **S-FILE-11:** passes (21:43, 21:58). Earlier fails were a DM spilled from S-FILE-10 and a missing
-  `usage_wait` log line that meepzo-be does not write by design. No change.
+  `usage_wait` log line that magnozy-be does not write by design. No change.
 
 ## 6. Test runs and state
 

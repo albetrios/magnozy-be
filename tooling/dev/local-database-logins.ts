@@ -238,7 +238,7 @@ export type LocalDatabaseLoginsOutcome = {
 };
 
 /**
- * Turns on the three database logins `.env.local` connects as — runtime (`meepzo_be_app`),
+ * Turns on the three database logins `.env.local` connects as — runtime (`magnozy_be_app`),
  * maintenance and operator — and writes their URLs (docs/deployment/runbooks/
  * maintenance-database-role.md).
  *

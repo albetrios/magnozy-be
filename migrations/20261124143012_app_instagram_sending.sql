@@ -33,7 +33,7 @@
 -- bound to the maintenance role (the repair duties and clean-ups read across organizations, SN6),
 -- WITH CHECK the organization arm only. app.sending_states is the documented exemption (P16): one
 -- policy whose USING and WITH CHECK are the app.sending_state_access arm bound to the maintenance
--- role, and no grant to meepzo_be_app — the maintenance login under MAINTENANCE_SCOPE.SENDING_STATE
+-- role, and no grant to magnozy_be_app — the maintenance login under MAINTENANCE_SCOPE.SENDING_STATE
 -- is the only reader and writer (the audit.outbox pattern).
 
 CREATE TABLE IF NOT EXISTS app.instagram_send_lanes (
@@ -191,27 +191,27 @@ CREATE TABLE IF NOT EXISTS app.sending_states (
   CONSTRAINT chk_sending_states_app_usage CHECK ((app_usage_percent IS NULL) = (app_usage_read_at IS NULL) AND (app_usage_percent IS NULL OR app_usage_percent BETWEEN 0 AND 100))
 );
 --> statement-breakpoint
-ALTER TABLE app.instagram_send_lanes OWNER TO meepzo_be_owner;
+ALTER TABLE app.instagram_send_lanes OWNER TO magnozy_be_owner;
 --> statement-breakpoint
-ALTER TABLE app.instagram_send_stops OWNER TO meepzo_be_owner;
+ALTER TABLE app.instagram_send_stops OWNER TO magnozy_be_owner;
 --> statement-breakpoint
-ALTER TABLE app.instagram_send_minute_counts OWNER TO meepzo_be_owner;
+ALTER TABLE app.instagram_send_minute_counts OWNER TO magnozy_be_owner;
 --> statement-breakpoint
-ALTER TABLE app.message_month_counts OWNER TO meepzo_be_owner;
+ALTER TABLE app.message_month_counts OWNER TO magnozy_be_owner;
 --> statement-breakpoint
-ALTER TABLE app.instagram_send_day_counts OWNER TO meepzo_be_owner;
+ALTER TABLE app.instagram_send_day_counts OWNER TO magnozy_be_owner;
 --> statement-breakpoint
-ALTER TABLE app.sending_states OWNER TO meepzo_be_owner;
+ALTER TABLE app.sending_states OWNER TO magnozy_be_owner;
 --> statement-breakpoint
-GRANT SELECT, INSERT, UPDATE, DELETE ON app.instagram_send_lanes, app.instagram_send_stops, app.instagram_send_minute_counts, app.message_month_counts, app.instagram_send_day_counts TO meepzo_be_app, meepzo_be_maintenance;
+GRANT SELECT, INSERT, UPDATE, DELETE ON app.instagram_send_lanes, app.instagram_send_stops, app.instagram_send_minute_counts, app.message_month_counts, app.instagram_send_day_counts TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
-GRANT USAGE, SELECT ON SEQUENCE app.instagram_send_lanes_id_seq, app.instagram_send_stops_id_seq TO meepzo_be_app, meepzo_be_maintenance;
+GRANT USAGE, SELECT ON SEQUENCE app.instagram_send_lanes_id_seq, app.instagram_send_stops_id_seq TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
 -- P16: the maintenance login only — the schema's default privileges gave both runtime roles every
--- write, so take them back: nothing for meepzo_be_app, and no DELETE (the row is never removed).
-REVOKE ALL ON app.sending_states FROM meepzo_be_app, meepzo_be_maintenance;
+-- write, so take them back: nothing for magnozy_be_app, and no DELETE (the row is never removed).
+REVOKE ALL ON app.sending_states FROM magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
-GRANT SELECT, INSERT, UPDATE ON app.sending_states TO meepzo_be_maintenance;
+GRANT SELECT, INSERT, UPDATE ON app.sending_states TO magnozy_be_maintenance;
 --> statement-breakpoint
 ALTER TABLE app.instagram_send_lanes ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint
@@ -250,7 +250,7 @@ CREATE POLICY instagram_send_lanes_tenant_isolation ON app.instagram_send_lanes
     )
     OR (
       (SELECT current_setting('app.global_retention_cleanup', true)) = 'true'
-      AND (SELECT current_user) = 'meepzo_be_maintenance'
+      AND (SELECT current_user) = 'magnozy_be_maintenance'
     )
   )
   WITH CHECK (
@@ -273,7 +273,7 @@ CREATE POLICY instagram_send_stops_tenant_isolation ON app.instagram_send_stops
     )
     OR (
       (SELECT current_setting('app.global_retention_cleanup', true)) = 'true'
-      AND (SELECT current_user) = 'meepzo_be_maintenance'
+      AND (SELECT current_user) = 'magnozy_be_maintenance'
     )
   )
   WITH CHECK (
@@ -296,7 +296,7 @@ CREATE POLICY instagram_send_minute_counts_tenant_isolation ON app.instagram_sen
     )
     OR (
       (SELECT current_setting('app.global_retention_cleanup', true)) = 'true'
-      AND (SELECT current_user) = 'meepzo_be_maintenance'
+      AND (SELECT current_user) = 'magnozy_be_maintenance'
     )
   )
   WITH CHECK (
@@ -319,7 +319,7 @@ CREATE POLICY message_month_counts_tenant_isolation ON app.message_month_counts
     )
     OR (
       (SELECT current_setting('app.global_retention_cleanup', true)) = 'true'
-      AND (SELECT current_user) = 'meepzo_be_maintenance'
+      AND (SELECT current_user) = 'magnozy_be_maintenance'
     )
   )
   WITH CHECK (
@@ -342,7 +342,7 @@ CREATE POLICY instagram_send_day_counts_tenant_isolation ON app.instagram_send_d
     )
     OR (
       (SELECT current_setting('app.global_retention_cleanup', true)) = 'true'
-      AND (SELECT current_user) = 'meepzo_be_maintenance'
+      AND (SELECT current_user) = 'magnozy_be_maintenance'
     )
   )
   WITH CHECK (
@@ -362,9 +362,9 @@ CREATE POLICY sending_states_maintenance_access ON app.sending_states
   TO PUBLIC
   USING (
     (SELECT current_setting('app.sending_state_access', true)) = 'true'
-    AND (SELECT current_user) = 'meepzo_be_maintenance'
+    AND (SELECT current_user) = 'magnozy_be_maintenance'
   )
   WITH CHECK (
     (SELECT current_setting('app.sending_state_access', true)) = 'true'
-    AND (SELECT current_user) = 'meepzo_be_maintenance'
+    AND (SELECT current_user) = 'magnozy_be_maintenance'
   );

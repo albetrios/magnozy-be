@@ -50,4 +50,4 @@ and a lost tap that leaves a person with no next step. The debt keeps `pnpm vali
 ## Out of scope
 
 Everything else in the 2026-12-03 backlog: owner tests, the AC-4 k6 seed, DM history import, outbound webhooks, the human-agent
-tag and all competitor features — recorded in this iteration's `plans/pending-and-deferred.md`. meepzo-fe (backend only).
+tag and all competitor features — recorded in this iteration's `plans/pending-and-deferred.md`. magnozy-fe (backend only).

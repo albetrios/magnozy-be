@@ -1,4 +1,4 @@
-# Agent platform access (meepzo-be)
+# Agent platform access (magnozy-be)
 
 All project agents in [`agent-os/agents/`](../agents/) are **read-only** — they run in
 isolation, produce a structured report, and never edit files. To apply findings,

@@ -80,7 +80,7 @@ erDiagram
 
 ## Related
 
-- [database/meepzo-be.dbml](../../database/meepzo-be.dbml) — full billing + all schemas on [dbdiagram.io](https://dbdiagram.io/) (`pnpm tool:generate-dbdiagram`)
+- [database/magnozy-be.dbml](../../database/magnozy-be.dbml) — full billing + all schemas on [dbdiagram.io](https://dbdiagram.io/) (`pnpm tool:generate-dbdiagram`)
 - [external-service-resilience.md](../reliability/external-service-resilience.md) — Stripe/Resend circuits and webhook flow
 - [migrations.md](migrations.md) — how to change schema safely
 - [domains-and-public-api-design.md](../architecture/domains-and-public-api-design.md) — billing routes and permissions

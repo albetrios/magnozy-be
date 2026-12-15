@@ -10,9 +10,9 @@
 | Branch | feat/instagram-automation |
 | Baseline | none |
 | Status | frozen |
-| Summary | Bring the Instagram automation (connect, webhook, automations, contacts) into meepzo |
+| Summary | Bring the Instagram automation (connect, webhook, automations, contacts) into magnozy |
 | Drop placed | 2026-11-20 |
-| Drop source | /private/tmp/claude-501/-Users-rimeetmavani-workspace-1-Projeact-Meepzo-meepzo-be/9ab7e706-be4d-4aab-8a81-69b76b3167b0/scratchpad/intake-drop |
+| Drop source | /private/tmp/claude-501/-Users-rimeetmavani-workspace-1-Projeact-Magnozy-magnozy-be/9ab7e706-be4d-4aab-8a81-69b76b3167b0/scratchpad/intake-drop |
 | Intake mode | full |
 | Intake note | 2 received |
 | Schema-routes | b4fc53c41bfa |

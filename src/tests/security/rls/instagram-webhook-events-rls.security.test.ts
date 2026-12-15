@@ -4,8 +4,8 @@ import { cleanupDatabase } from '@/tests/helpers/test-database.js';
 import { createTestUser } from '@/tests/factories/user.factory.js';
 import { createTestOrganization } from '@/tests/factories/organization.factory.js';
 import {
-  executeAsMeepzoBeAppTenant,
-  grantMeepzoBeAppRoleForTests,
+  executeAsMagnozyBeAppTenant,
+  grantMagnozyBeAppRoleForTests,
 } from '@/tests/helpers/rls-matrix.helper.js';
 import {
   MAINTENANCE_SCOPE,
@@ -28,7 +28,7 @@ import {
  * parent, the organization arm in `USING` and `WITH CHECK`, the retention sweep arm (maintenance
  * role only) in `USING` only; the parts carry no grant for the application roles.
  *
- * Run as `meepzo_be_app` (the production role, subject to FORCE RLS): an organization reads and
+ * Run as `magnozy_be_app` (the production role, subject to FORCE RLS): an organization reads and
  * writes only its own events, nothing is visible without a context, and only the maintenance role's
  * retention context reads across organizations (the stuck-event pick-up and the 30-day clean-up).
  * The superuser the harness normally connects as would hide a broken policy.
@@ -50,14 +50,14 @@ function flattenErrorChain(error: unknown): string {
   return parts.join(' | ');
 }
 
-describe('Security: Instagram webhook events row-level security as meepzo_be_app', () => {
+describe('Security: Instagram webhook events row-level security as magnozy_be_app', () => {
   let organizationA: { id: number; public_id: string };
   let organizationB: { id: number; public_id: string };
   let accountA: TestInstagramAccount;
   let accountB: TestInstagramAccount;
 
   beforeAll(async () => {
-    await grantMeepzoBeAppRoleForTests();
+    await grantMagnozyBeAppRoleForTests();
   });
 
   beforeEach(async () => {
@@ -72,7 +72,7 @@ describe('Security: Instagram webhook events row-level security as meepzo_be_app
   });
 
   function countAs(organizationPublicId: string | null): Promise<number> {
-    return executeAsMeepzoBeAppTenant(organizationPublicId, async (transaction) => {
+    return executeAsMagnozyBeAppTenant(organizationPublicId, async (transaction) => {
       const [row] = rowsOf<{ count: number }>(
         await transaction.execute(
           drizzleSql`SELECT count(*)::int AS count FROM app.instagram_webhook_events`,
@@ -91,7 +91,7 @@ describe('Security: Instagram webhook events row-level security as meepzo_be_app
   it("refuses storing an event under another organization's id (WITH CHECK)", async () => {
     let caught: unknown;
     try {
-      await executeAsMeepzoBeAppTenant(organizationA.public_id, async (transaction) =>
+      await executeAsMagnozyBeAppTenant(organizationA.public_id, async (transaction) =>
         transaction.execute(drizzleSql`
           INSERT INTO app.instagram_webhook_events
             (public_id, organization_id, channel_account_id, instagram_user_id, event_kind,
@@ -110,7 +110,7 @@ describe('Security: Instagram webhook events row-level security as meepzo_be_app
   });
 
   it("cannot update or delete another organization's events", async () => {
-    const changed = await executeAsMeepzoBeAppTenant(
+    const changed = await executeAsMagnozyBeAppTenant(
       organizationA.public_id,
       async (transaction) => {
         const updated = rowsOf<{ id: number }>(
@@ -131,7 +131,7 @@ describe('Security: Instagram webhook events row-level security as meepzo_be_app
   });
 
   it('does not open the sweep arm to the app role, even with the retention setting', async () => {
-    const visible = await executeAsMeepzoBeAppTenant(null, async (transaction) => {
+    const visible = await executeAsMagnozyBeAppTenant(null, async (transaction) => {
       await transaction.execute(
         drizzleSql`SELECT set_config('app.global_retention_cleanup', 'true', true)`,
       );
@@ -203,7 +203,7 @@ describe('Security: Instagram webhook events row-level security as meepzo_be_app
     });
 
     function countKeysAs(organizationPublicId: string | null): Promise<number> {
-      return executeAsMeepzoBeAppTenant(organizationPublicId, async (transaction) => {
+      return executeAsMagnozyBeAppTenant(organizationPublicId, async (transaction) => {
         const [row] = rowsOf<{ count: number }>(
           await transaction.execute(
             drizzleSql`SELECT count(*)::int AS count FROM app.instagram_webhook_event_keys`,
@@ -222,7 +222,7 @@ describe('Security: Instagram webhook events row-level security as meepzo_be_app
     it("is never blocked by another organization's key: the same key and day on its own account is new", async () => {
       await operatorQuery`
         DELETE FROM app.instagram_webhook_event_keys WHERE organization_id = ${organizationA.id}`;
-      const inserted = await executeAsMeepzoBeAppTenant(
+      const inserted = await executeAsMagnozyBeAppTenant(
         organizationA.public_id,
         async (transaction) =>
           rowsOf<{ event_key: string }>(
@@ -239,7 +239,7 @@ describe('Security: Instagram webhook events row-level security as meepzo_be_app
     it("refuses a key under another organization's id (WITH CHECK)", async () => {
       let caught: unknown;
       try {
-        await executeAsMeepzoBeAppTenant(organizationA.public_id, async (transaction) =>
+        await executeAsMagnozyBeAppTenant(organizationA.public_id, async (transaction) =>
           transaction.execute(drizzleSql`
             INSERT INTO app.instagram_webhook_event_keys
               (organization_id, channel_account_id, event_key, event_day)
@@ -282,7 +282,7 @@ describe('Security: Instagram webhook events row-level security as meepzo_be_app
     ]) {
       let caught: unknown;
       try {
-        await executeAsMeepzoBeAppTenant(organizationA.public_id, async (transaction) =>
+        await executeAsMagnozyBeAppTenant(organizationA.public_id, async (transaction) =>
           transaction.execute(drizzleSql.raw(`SELECT count(*) FROM ${qualified}`)),
         );
       } catch (error) {

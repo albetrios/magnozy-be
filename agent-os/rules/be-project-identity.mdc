@@ -1,5 +1,5 @@
 ---
-description: Canonical project slug, image names, and branch/environment mapping — use setup.config.json and generated constants; never hardcode meepzo-be (or sibling literals) in application code, workflows, or tooling that should follow the manifest.
+description: Canonical project slug, image names, and branch/environment mapping — use setup.config.json and generated constants; never hardcode magnozy-be (or sibling literals) in application code, workflows, or tooling that should follow the manifest.
 alwaysApply: true
 ---
 
@@ -23,17 +23,17 @@ Import from `@/shared/constants/project-identity.constants.js`:
 
 | Need | Constant | Avoid |
 | ---- | -------- | ----- |
-| Product slug (issuer, Neon project prefix, MCP scheme) | `PROJECT_SLUG` | `'meepzo-be'` |
-| Human-facing product name (emails, copy) | `PROJECT_DISPLAY_NAME` | `'meepzo-be'` |
-| OpenAPI default `info.title` (emitter fallback) | `PROJECT_OPENAPI_TITLE` | `'meepzo-be API'` |
+| Product slug (issuer, Neon project prefix, MCP scheme) | `PROJECT_SLUG` | `'magnozy-be'` |
+| Human-facing product name (emails, copy) | `PROJECT_DISPLAY_NAME` | `'magnozy-be'` |
+| OpenAPI default `info.title` (emitter fallback) | `PROJECT_OPENAPI_TITLE` | `'magnozy-be API'` |
 | JWT `iss` | `JWT_ISSUER` | slug literal |
 | TOTP authenticator issuer | `TOTP_ISSUER` | slug literal |
 | WebAuthn RP name when env unset | `WEBAUTHN_RP_NAME_DEFAULT` | slug literal |
-| MCP URI scheme | `MCP_URI_SCHEME` | `'meepzo-be'` |
-| MCP resource URIs | `MCP_OPENAPI_RESOURCE_URI`, `MCP_ROUTES_RESOURCE_URI` | `meepzo-be://…` |
+| MCP URI scheme | `MCP_URI_SCHEME` | `'magnozy-be'` |
+| MCP resource URIs | `MCP_OPENAPI_RESOURCE_URI`, `MCP_ROUTES_RESOURCE_URI` | `magnozy-be://…` |
 | OTEL tracer scope | `OTEL_TRACER_NAME` | slug literal |
-| Local Docker tags (scripts/docs only) | `DOCKER_LOCAL_API_TAG`, `DOCKER_LOCAL_WORKER_TAG` | `meepzo-be`, `meepzo-be-worker` |
-| GHCR image repo names (reference) | `GHCR_API_IMAGE_NAME`, `GHCR_WORKER_IMAGE_NAME` | `meepzo-be-api`, … |
+| Local Docker tags (scripts/docs only) | `DOCKER_LOCAL_API_TAG`, `DOCKER_LOCAL_WORKER_TAG` | `magnozy-be`, `magnozy-be-worker` |
+| GHCR image repo names (reference) | `GHCR_API_IMAGE_NAME`, `GHCR_WORKER_IMAGE_NAME` | `magnozy-be-api`, … |
 | Protected git branches | `PROTECTED_GIT_BRANCHES` | `['dev','main']` in app logic |
 | Default / prod / non-prod branch | `GIT_DEFAULT_BRANCH`, `GIT_PRODUCTION_BRANCH`, `GIT_NON_PRODUCTION_BRANCH` | `'dev'`, `'main'` |
 | Branch → hosted environment | `BRANCH_TO_ENVIRONMENT_MAP` | ad-hoc `main` → `production` maps |
@@ -42,7 +42,7 @@ Import from `@/shared/constants/project-identity.constants.js`:
 
 ## GitHub Actions and Docker
 
-- **Never** hardcode image names (`meepzo-be-api`, `meepzo-be-worker`, `meepzo-be:ci`) or protected branch lists in workflow YAML.
+- **Never** hardcode image names (`magnozy-be-api`, `magnozy-be-worker`, `magnozy-be:ci`) or protected branch lists in workflow YAML.
 - Use generated job `env`: `API_IMAGE`, `WORKER_IMAGE`, `DOCKER_LOCAL_API_TAG`, `GHCR_CACHE_SCOPE_*`, `PROTECTED_BRANCHES_JSON`.
 - To change branches or environments, edit the manifest and run `pnpm tool:generate-project-identity` — do not edit deploy `case` blocks by hand.
 

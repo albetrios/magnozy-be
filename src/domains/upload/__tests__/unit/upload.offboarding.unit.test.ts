@@ -14,7 +14,7 @@ vi.mock('@/domains/tenancy/sub-domains/organization/organization.service.js', ()
 // opens a `database.transaction()`, and the unit lane has no Postgres, so pass the callback
 // through here. The context itself is asserted for real in
 // `src/tests/security/rls/uploads-offboarding-rls.security.test.ts`, which runs as
-// `meepzo_be_app` where RLS actually applies.
+// `magnozy_be_app` where RLS actually applies.
 vi.mock('@/infrastructure/database/contexts/database-context.js', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   return {

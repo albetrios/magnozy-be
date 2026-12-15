@@ -9,9 +9,9 @@ import {
   countRowsAsUser,
   deleteRowAsTenant,
   executeAsGlobalAdmin,
-  executeAsMeepzoBeAppTenant,
-  executeAsMeepzoBeAppUser,
-  grantMeepzoBeAppRoleForTests,
+  executeAsMagnozyBeAppTenant,
+  executeAsMagnozyBeAppUser,
+  grantMagnozyBeAppRoleForTests,
   listForceRlsTablesFromDatabase,
   seedRlsMatrixFixtures,
   seedUserScopedRlsFixtures,
@@ -102,7 +102,7 @@ async function tenantRowSnapshot(
   rowId: number,
   organizationPublicId: string,
 ): Promise<unknown> {
-  return executeAsMeepzoBeAppTenant(organizationPublicId, async (transaction) => {
+  return executeAsMagnozyBeAppTenant(organizationPublicId, async (transaction) => {
     const result = await transaction.execute(
       drizzleSql.raw(
         `SELECT to_jsonb(target) AS snapshot FROM "${schemaName}"."${tableName}" AS target WHERE id = ${rowId}`,
@@ -116,7 +116,7 @@ async function tenantRowSnapshot(
 
 describe('Security: RLS matrix (all FORCE RLS tables)', () => {
   beforeAll(async () => {
-    await grantMeepzoBeAppRoleForTests();
+    await grantMagnozyBeAppRoleForTests();
   });
 
   beforeEach(async () => {
@@ -143,7 +143,7 @@ describe('Security: RLS matrix (all FORCE RLS tables)', () => {
   it('should block SELECT of other tenant organizations when context is set', async () => {
     const fixture = await seedRlsMatrixFixtures();
 
-    await executeAsMeepzoBeAppTenant(fixture.organizationAPublicId, async (transaction) => {
+    await executeAsMagnozyBeAppTenant(fixture.organizationAPublicId, async (transaction) => {
       const rows = await transaction
         .select({ public_id: organizations.public_id })
         .from(organizations)
@@ -202,7 +202,7 @@ describe('Security: RLS matrix (all FORCE RLS tables)', () => {
         );
         expect(visibleForA).toBeGreaterThan(0);
 
-        await executeAsMeepzoBeAppTenant(fixture.organizationAPublicId, async (transaction) => {
+        await executeAsMagnozyBeAppTenant(fixture.organizationAPublicId, async (transaction) => {
           const qualified = `"${schemaName}"."${tableName}"`;
           const result = await transaction.execute<{ count: number }>(
             drizzleSql.raw(
@@ -299,7 +299,7 @@ describe('Security: RLS matrix (all FORCE RLS tables)', () => {
         const rowIds = fixture.rowIdsByTable.get(
           tableKey({ schemaName: schemaName, tableName: tableName }),
         )!;
-        await executeAsMeepzoBeAppUser(fixture.userAPublicId, async (transaction) => {
+        await executeAsMagnozyBeAppUser(fixture.userAPublicId, async (transaction) => {
           const qualified = `"${schemaName}"."${tableName}"`;
           const idColumn = tableName === 'user_settings' ? 'user_id' : 'id';
           const result = await transaction.execute<{ count: number }>(
@@ -336,7 +336,7 @@ describe('Security: RLS matrix (all FORCE RLS tables)', () => {
       const rowIds = fixture.rowIdsByTable.get(
         tableKey({ schemaName: 'auth', tableName: 'auth_methods' }),
       )!;
-      await executeAsMeepzoBeAppUser(fixture.userAPublicId, async (transaction) => {
+      await executeAsMagnozyBeAppUser(fixture.userAPublicId, async (transaction) => {
         const result = await transaction.execute<{ count: number }>(
           drizzleSql.raw(
             `SELECT count(*)::int AS count FROM auth.auth_methods WHERE id = ${rowIds.userB}`,
@@ -352,7 +352,7 @@ describe('Security: RLS matrix (all FORCE RLS tables)', () => {
     it('resolve_user_for_authentication_by_email returns the row with NO user context (pre-session login)', async () => {
       const fixture = await seedUserScopedRlsFixtures();
 
-      const resolved = await executeAsMeepzoBeAppUser(null, async (transaction) => {
+      const resolved = await executeAsMagnozyBeAppUser(null, async (transaction) => {
         const result = await transaction.execute(
           drizzleSql`SELECT * FROM auth.resolve_user_for_authentication_by_email(${fixture.userAEmail})`,
         );
@@ -368,7 +368,7 @@ describe('Security: RLS matrix (all FORCE RLS tables)', () => {
     it('resolve_user_by_internal_id returns the row with NO user context (token-consume flows)', async () => {
       const fixture = await seedUserScopedRlsFixtures();
 
-      const resolved = await executeAsMeepzoBeAppUser(null, async (transaction) => {
+      const resolved = await executeAsMagnozyBeAppUser(null, async (transaction) => {
         const result = await transaction.execute(
           drizzleSql`SELECT * FROM auth.resolve_user_by_internal_id(${fixture.userAInternalId})`,
         );
@@ -385,8 +385,8 @@ describe('Security: RLS matrix (all FORCE RLS tables)', () => {
       const fixture = await seedUserScopedRlsFixtures();
 
       // The OAuth callback has no user context; the resolver bypasses RLS by ownership. Run it under
-      // the non-superuser meepzo_be_app role with no context to prove EXECUTE + pre-session lookup work.
-      const resolved = await executeAsMeepzoBeAppUser(null, async (transaction) => {
+      // the non-superuser magnozy_be_app role with no context to prove EXECUTE + pre-session lookup work.
+      const resolved = await executeAsMagnozyBeAppUser(null, async (transaction) => {
         const result = await transaction.execute(
           drizzleSql`SELECT * FROM auth.resolve_auth_method_by_provider(${fixture.oauthProvider}, ${fixture.oauthProviderUserId})`,
         );
@@ -404,7 +404,7 @@ describe('Security: RLS matrix (all FORCE RLS tables)', () => {
   describe('permission resolution under ORG-only FORCE RLS (no app.current_user_public_id)', () => {
     // Regression guard: requireOrganizationPermission resolves permissions inside
     // withAppDatabaseContext, which sets app.current_organization_public_id but NOT
-    // app.current_user_public_id. Under the non-superuser meepzo_be_app role with FORCE RLS,
+    // app.current_user_public_id. Under the non-superuser magnozy_be_app role with FORCE RLS,
     // a direct auth.users join returned zero rows → empty permission set → 403 on all
     // organization PERM-gated routes in production (CI runs as a superuser and never saw it).
     // The repository now resolves the user via a SECURITY DEFINER function, so this
@@ -425,7 +425,7 @@ describe('Security: RLS matrix (all FORCE RLS tables)', () => {
       });
 
       const repository = new PermissionRepository();
-      const codes = await executeAsMeepzoBeAppTenant(organization.public_id, (transaction) =>
+      const codes = await executeAsMagnozyBeAppTenant(organization.public_id, (transaction) =>
         repository.findPermissionCodesForUserInOrganization(
           member.public_id,
           organization.public_id,
@@ -457,7 +457,7 @@ describe('Security: RLS matrix (all FORCE RLS tables)', () => {
       );
 
       const repository = new PermissionRepository();
-      const codes = await executeAsMeepzoBeAppTenant(organization.public_id, (transaction) =>
+      const codes = await executeAsMagnozyBeAppTenant(organization.public_id, (transaction) =>
         repository.findPermissionCodesForUserInOrganization(
           member.public_id,
           organization.public_id,
@@ -495,7 +495,7 @@ describe('Security: RLS matrix (all FORCE RLS tables)', () => {
 
       // The GDPR export worker reads audit.logs under app.current_user_public_id with NO organization context.
       // The audit_logs_user_export_select policy must expose only the actor's own rows.
-      await executeAsMeepzoBeAppUser(userA.public_id, async (transaction) => {
+      await executeAsMagnozyBeAppUser(userA.public_id, async (transaction) => {
         const ownRows = await transaction.execute(
           drizzleSql`SELECT count(*)::int AS count FROM audit.logs WHERE actor_user_id = ${userA.id}`,
         );
@@ -519,7 +519,7 @@ describe('Security: RLS matrix (all FORCE RLS tables)', () => {
         resource_type: 'organization',
       });
 
-      await executeAsMeepzoBeAppUser(null, async (transaction) => {
+      await executeAsMagnozyBeAppUser(null, async (transaction) => {
         const result = await transaction.execute(
           drizzleSql`SELECT count(*)::int AS count FROM audit.logs`,
         );
@@ -579,8 +579,8 @@ describe('Security: RLS matrix (all FORCE RLS tables)', () => {
     it('resolver returns the candidate key + owning organization with no organization context (non-superuser)', async () => {
       const fixture = await seedRlsMatrixFixtures();
 
-      // meepzo_be_app (non-superuser) with NO organization context — exactly the auth-phase connection state.
-      const resolved = await executeAsMeepzoBeAppTenant(null, async (transaction) => {
+      // magnozy_be_app (non-superuser) with NO organization context — exactly the auth-phase connection state.
+      const resolved = await executeAsMagnozyBeAppTenant(null, async (transaction) => {
         const result = await transaction.execute(
           drizzleSql`SELECT * FROM tenancy.resolve_api_key_for_authentication('prefix-a')`,
         );

@@ -15,7 +15,7 @@ import { MEMBERSHIP_STATUS } from '@/domains/tenancy/sub-domains/membership/memb
 import { notifications } from '@/domains/notify/sub-domains/notification/notification.schema.js';
 import { createTestNotification } from '@/tests/factories/notification.factory.js';
 import { generatePublicId } from '@/shared/utils/identity/public-id.util.js';
-import { grantMeepzoBeAppRoleForTests } from '@/tests/helpers/rls-matrix.helper.js';
+import { grantMagnozyBeAppRoleForTests } from '@/tests/helpers/rls-matrix.helper.js';
 import { setLocalApplicationRole } from '@/infrastructure/database/contexts/database-context-runtime.js';
 
 /** Rows of a `database.execute()` result. */
@@ -38,11 +38,11 @@ function rowsOf<T>(result: unknown): T[] {
  *      without an active `app.current_organization_public_id` GUC, then wrap the actual write
  *      in `withAppDatabaseContext`.
  *
- * All assertions run under `meepzo_be_app` so RLS is enforced (the test runner role
+ * All assertions run under `magnozy_be_app` so RLS is enforced (the test runner role
  * the Compose superuser typically inherits BYPASSRLS, which would mask regressions).
  */
 
-async function executeAsMeepzoBeAppUser<T>(
+async function executeAsMagnozyBeAppUser<T>(
   userPublicId: string | null,
   callback: (transaction: typeof database) => Promise<T>,
 ): Promise<T> {
@@ -58,7 +58,7 @@ async function executeAsMeepzoBeAppUser<T>(
 
 describe('Security: organization user-discovery RLS + invitation SECURITY DEFINER lookups', () => {
   beforeAll(async () => {
-    await grantMeepzoBeAppRoleForTests();
+    await grantMagnozyBeAppRoleForTests();
   });
 
   beforeEach(async () => {
@@ -69,7 +69,7 @@ describe('Security: organization user-discovery RLS + invitation SECURITY DEFINE
     const owner = await createTestUser();
     const organization = await createTestOrganization({ ownerUserId: owner.id });
 
-    const rows = await executeAsMeepzoBeAppUser(owner.public_id, (transaction) =>
+    const rows = await executeAsMagnozyBeAppUser(owner.public_id, (transaction) =>
       transaction
         .select({ public_id: organizations.public_id })
         .from(organizations)
@@ -92,7 +92,7 @@ describe('Security: organization user-discovery RLS + invitation SECURITY DEFINE
       roleId: role.id,
     });
 
-    const rows = await executeAsMeepzoBeAppUser(member.public_id, (transaction) =>
+    const rows = await executeAsMagnozyBeAppUser(member.public_id, (transaction) =>
       transaction
         .select({ public_id: organizations.public_id })
         .from(organizations)
@@ -106,7 +106,7 @@ describe('Security: organization user-discovery RLS + invitation SECURITY DEFINE
     const stranger = await createTestUser();
     const organization = await createTestOrganization({ ownerUserId: owner.id });
 
-    const rows = await executeAsMeepzoBeAppUser(stranger.public_id, (transaction) =>
+    const rows = await executeAsMagnozyBeAppUser(stranger.public_id, (transaction) =>
       transaction
         .select({ public_id: organizations.public_id })
         .from(organizations)
@@ -119,7 +119,7 @@ describe('Security: organization user-discovery RLS + invitation SECURITY DEFINE
     const owner = await createTestUser();
     const organization = await createTestOrganization({ ownerUserId: owner.id });
 
-    const rows = await executeAsMeepzoBeAppUser(null, (transaction) =>
+    const rows = await executeAsMagnozyBeAppUser(null, (transaction) =>
       transaction
         .select({ public_id: organizations.public_id })
         .from(organizations)
@@ -142,7 +142,7 @@ describe('Security: organization user-discovery RLS + invitation SECURITY DEFINE
       roleId: role.id,
     });
 
-    const rows = await executeAsMeepzoBeAppUser(member.public_id, (transaction) =>
+    const rows = await executeAsMagnozyBeAppUser(member.public_id, (transaction) =>
       transaction
         .select({ id: memberships.id })
         .from(memberships)
@@ -315,7 +315,7 @@ describe('Security: organization user-discovery RLS + invitation SECURITY DEFINE
     it('a member can neither take ownership of the organization nor delete it', async () => {
       const { member, organization } = await createMemberOfOrganization();
 
-      const updated = await executeAsMeepzoBeAppUser(member.public_id, (transaction) =>
+      const updated = await executeAsMagnozyBeAppUser(member.public_id, (transaction) =>
         transaction
           .update(organizations)
           .set({ owner_user_id: member.id })
@@ -324,7 +324,7 @@ describe('Security: organization user-discovery RLS + invitation SECURITY DEFINE
       );
       expect(updated).toEqual([]);
 
-      const deleted = await executeAsMeepzoBeAppUser(member.public_id, (transaction) =>
+      const deleted = await executeAsMagnozyBeAppUser(member.public_id, (transaction) =>
         transaction
           .delete(organizations)
           .where(eq(organizations.id, organization.id))
@@ -336,7 +336,7 @@ describe('Security: organization user-discovery RLS + invitation SECURITY DEFINE
     it('a member can neither rewrite nor delete their own membership', async () => {
       const { member, membership } = await createMemberOfOrganization();
 
-      const updated = await executeAsMeepzoBeAppUser(member.public_id, (transaction) =>
+      const updated = await executeAsMagnozyBeAppUser(member.public_id, (transaction) =>
         transaction
           .update(memberships)
           .set({ status: MEMBERSHIP_STATUS.SUSPENDED })
@@ -345,7 +345,7 @@ describe('Security: organization user-discovery RLS + invitation SECURITY DEFINE
       );
       expect(updated).toEqual([]);
 
-      const deleted = await executeAsMeepzoBeAppUser(member.public_id, (transaction) =>
+      const deleted = await executeAsMagnozyBeAppUser(member.public_id, (transaction) =>
         transaction
           .delete(memberships)
           .where(eq(memberships.id, membership.id))
@@ -359,7 +359,7 @@ describe('Security: organization user-discovery RLS + invitation SECURITY DEFINE
       const stranger = await createTestUser();
 
       await expect(
-        executeAsMeepzoBeAppUser(stranger.public_id, (transaction) =>
+        executeAsMagnozyBeAppUser(stranger.public_id, (transaction) =>
           transaction.insert(memberships).values({
             public_id: generatePublicId('memberRole'),
             user_id: stranger.id,
@@ -385,7 +385,7 @@ describe('Security: organization user-discovery RLS + invitation SECURITY DEFINE
         organizationId: organization.id,
       });
 
-      const marked = await executeAsMeepzoBeAppUser(owner.public_id, (transaction) =>
+      const marked = await executeAsMagnozyBeAppUser(owner.public_id, (transaction) =>
         transaction
           .update(notifications)
           .set({ is_read: true, read_at: new Date() })
@@ -396,7 +396,7 @@ describe('Security: organization user-discovery RLS + invitation SECURITY DEFINE
 
       // The application role may change a notification's read state only.
       await expect(
-        executeAsMeepzoBeAppUser(owner.public_id, (transaction) =>
+        executeAsMagnozyBeAppUser(owner.public_id, (transaction) =>
           transaction
             .update(notifications)
             .set({ organization_id: elsewhere.id })
@@ -407,7 +407,7 @@ describe('Security: organization user-discovery RLS + invitation SECURITY DEFINE
       });
 
       await expect(
-        executeAsMeepzoBeAppUser(owner.public_id, (transaction) =>
+        executeAsMagnozyBeAppUser(owner.public_id, (transaction) =>
           transaction.insert(notifications).values({
             public_id: generatePublicId('notification'),
             user_id: owner.id,
@@ -421,7 +421,7 @@ describe('Security: organization user-discovery RLS + invitation SECURITY DEFINE
         cause: expect.objectContaining({ message: expect.stringMatching(/row-level security/) }),
       });
 
-      const deleted = await executeAsMeepzoBeAppUser(owner.public_id, (transaction) =>
+      const deleted = await executeAsMagnozyBeAppUser(owner.public_id, (transaction) =>
         transaction
           .delete(notifications)
           .where(eq(notifications.id, notification.id))

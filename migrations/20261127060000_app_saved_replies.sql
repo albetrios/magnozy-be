@@ -40,11 +40,11 @@ CREATE INDEX IF NOT EXISTS idx_saved_replies_created_by_user_id ON app.saved_rep
 --> statement-breakpoint
 CREATE INDEX IF NOT EXISTS idx_saved_replies_updated_by_user_id ON app.saved_replies USING btree (updated_by_user_id) WHERE updated_by_user_id IS NOT NULL;
 --> statement-breakpoint
-ALTER TABLE app.saved_replies OWNER TO meepzo_be_owner;
+ALTER TABLE app.saved_replies OWNER TO magnozy_be_owner;
 --> statement-breakpoint
-GRANT SELECT, INSERT, UPDATE, DELETE ON app.saved_replies TO meepzo_be_app, meepzo_be_maintenance;
+GRANT SELECT, INSERT, UPDATE, DELETE ON app.saved_replies TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
-GRANT USAGE, SELECT ON SEQUENCE app.saved_replies_id_seq TO meepzo_be_app, meepzo_be_maintenance;
+GRANT USAGE, SELECT ON SEQUENCE app.saved_replies_id_seq TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
 ALTER TABLE app.saved_replies ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint

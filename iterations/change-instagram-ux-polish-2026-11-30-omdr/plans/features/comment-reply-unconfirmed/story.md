@@ -19,7 +19,7 @@ Depends on: none
 - Up to 3 reads of the comment's replies over about 15 minutes settle it: found → sent, not found → back to its earlier
   state; Meta's failures are not counted, capped at one hour (`background.comment-reply-settle`,
   `quality.bounded-repairs`).
-- Meepzo never re-sends the reply (`quality.reply-never-resent`).
+- Magnozy never re-sends the reply (`quality.reply-never-resent`).
 - The new answer values and fields only add (`quality.additive-api`); the new refusal's message is a translation key
   (`quality.i18n-messages`).
 - The new comment fields come in forward migrations; row-level security as built (`quality.forward-migrations`,

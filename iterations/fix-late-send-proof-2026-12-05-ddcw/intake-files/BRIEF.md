@@ -23,8 +23,8 @@ and its run after a send times out (`unknown`) and proof that it went out arrive
 
 ## Why
 
-Problem (bug fix process step 1). Fake-Instagram test round on the test copy (meepzo-be on 3100,
-database `meepzo_ti`), 4 Dec 22:52 UTC (5 Dec IST): the fake froze ~16 s; meepzo-be's sends timed
+Problem (bug fix process step 1). Fake-Instagram test round on the test copy (magnozy-be on 3100,
+database `magnozy_ti`), 4 Dec 22:52 UTC (5 Dec IST): the fake froze ~16 s; magnozy-be's sends timed
 out after 10 s (`outbound-defaults.ts:56`) → rows `unknown`; the fake delivered some of them.
 
 - **B1** (TB-25, run 97026, contact 189587 / IG 7311005000111480, row 221420, message 1 of 1):

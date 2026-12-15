@@ -5,7 +5,7 @@
 # (whichever is installed) and waits for it. Cloud agent images can have the Docker
 # CLI installed while dockerd is stopped: there it starts dockerd when possible, waits
 # for the socket, and prints useful diagnostics when the platform does not permit
-# nested Docker. Identical in meepzo-fe.
+# nested Docker. Identical in magnozy-fe.
 set -uo pipefail
 
 readonly LOG_FILE="${DOCKERD_AGENT_LOG:-/tmp/dockerd-agent.log}"

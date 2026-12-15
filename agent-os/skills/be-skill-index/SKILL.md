@@ -4,7 +4,7 @@ description: Master index of all project skills with trigger conditions. Use thi
 indexNote: master index — consult FIRST to route a change to its skill(s)
 ---
 
-# Skill index (meepzo-be)
+# Skill index (magnozy-be)
 
 Master directory of all project skills. **Consult this skill first** to determine which skill(s) to invoke based on what you just changed or are about to change.
 
@@ -109,10 +109,10 @@ Generated from each `agent-os/rules/*.mdc` frontmatter — `pnpm agent-os:genera
 | Rule file | Attaches | Description |
 | --------- | -------- | ----------- |
 | `be-agent-behavior.mdc` | always | Complete all dependent work in the same change without asking — tests, route/OpenAPI registration, docs, lint, i18n. The ONE confirmation checkpoint is the be-new-requirement-intake plan gate; destructive/outward actions still follow be-ai-guardrails. |
-| `be-ai-guardrails.mdc` | always | meepzo-be guardrails (advisory) — protected paths, secrets, cross-domain imports, env |
-| `be-api-contract.mdc` | `- "src/domains/**/*.routes.ts" - "src/domains/**/*.dto.ts" - "src/domains/**/*.controller.ts" - "tooling/openapi/**"` | meepzo-be public API contract — route params, public ids, status policy, headers |
+| `be-ai-guardrails.mdc` | always | magnozy-be guardrails (advisory) — protected paths, secrets, cross-domain imports, env |
+| `be-api-contract.mdc` | `- "src/domains/**/*.routes.ts" - "src/domains/**/*.dto.ts" - "src/domains/**/*.controller.ts" - "tooling/openapi/**"` | magnozy-be public API contract — route params, public ids, status policy, headers |
 | `be-before-commit-guard-sync.mdc` | `.husky/pre-commit`, `package.json` | Invokes be-before-commit-guard when user runs git commit (pre-commit hook) or fixes a failed commit. Also when editing pre-commit or lint-staged config. |
-| `be-change-completeness.mdc` | always | Change-completeness definition-of-done for meepzo-be — every code change must propagate to the artifacts that mirror it (its own tests, cross-cutting suites, docs, rules, skills). Always active. |
+| `be-change-completeness.mdc` | always | Change-completeness definition-of-done for magnozy-be — every code change must propagate to the artifacts that mirror it (its own tests, cross-cutting suites, docs, rules, skills). Always active. |
 | `be-chaos-test-maintainer-sync.mdc` | `src/tests/chaos/**/*.ts`, `tooling/vitest/chaos.config.ts`, `docker-compose.yml` | When changing chaos tests, Toxiproxy provision, or chaos Vitest config, run be-chaos-test-maintainer. |
 | `be-code-quality-guard-sync.mdc` | `biome.json`, `.biomeignore`, `.husky/pre-commit`, `.github/workflows/**/*.yml`, `.gitleaks.toml`, `.semgrepignore` | Auto-triggers be-code-quality-guard skill when lint, pre-commit, or CI security config changes. |
 | `be-code-smells-and-best-practices-sync.mdc` | `src/**/*.ts` | Single quality gate for src/ edits — fix Biome issues in touched files; full validate runs on commit/CI (do not duplicate). |
@@ -122,7 +122,7 @@ Generated from each `agent-os/rules/*.mdc` frontmatter — `pnpm agent-os:genera
 | `be-dependency-security-sync.mdc` | `package.json`, `pnpm-lock.yaml`, `tooling/setup/agent/tool-versions.sh` | Auto-triggers be-dependency-security skill when dependencies, the lockfile, or the pinned agent-tool versions change. |
 | `be-docs-maintainer-sync.mdc` | `docs/**/*.md` | When adding, renaming, or reorganizing docs under docs/, run the be-docs-maintainer skill to update the index and cross-links. |
 | `be-domain-generator-sync.mdc` | `src/domains/**/*.container.ts`, `src/domains/**/*.routes.ts`, `src/routes.ts` | Domain layout + route catalog when domain structure or routes change (single rule for containers, routes, src/routes.ts). |
-| `be-engineering-principles.mdc` | always | Core engineering principles for meepzo-be — simplicity, quality, security, and how to work in this repo. Always active. |
+| `be-engineering-principles.mdc` | always | Core engineering principles for magnozy-be — simplicity, quality, security, and how to work in this repo. Always active. |
 | `be-env-schema-add-sync.mdc` | `src/shared/config/env-schema.ts`, `.env.example` | When changing the env schema or .env.example, run the be-env-schema-add skill to keep schema, template, operator .env.<env> files, and GitHub Environments in sync, and to decide Secret vs Variable correctly. |
 | `be-full-names-only.mdc` | `src/**/*.ts` | Use full names only for all identifiers — no abbreviations in functions, methods, variables, classes, interfaces, enums, types, parameters, or file names. |
 | `be-git-branch-naming.mdc` | always | Git branch naming policy — working branches use <type>/<short-description>; main is the only long-lived branch; hotfixes are ordinary fix/* branches (fix-forward, no protected release/*); claude/* is reserved for AI web sessions. Enforced by .husky/pre-push. |
@@ -140,7 +140,7 @@ Generated from each `agent-os/rules/*.mdc` frontmatter — `pnpm agent-os:genera
 | `be-path-to-production.mdc` | `docs/deployment/runbooks/production-go-live.md` | Before any path-to-production action (release, deploy, "ready for production"), follow the be-path-to-production skill — the readiness plan the user approves, then the Release PR, the production deploy the user approves, and the live check. |
 | `be-production-hardening.mdc` | `src/infrastructure/**/*.ts`, `src/shared/middlewares/**/*.ts`, `src/shared/config/**/*.ts` | Enforces production hardening patterns for infrastructure and security. |
 | `be-project-identity-sync.mdc` | `tooling/setup/setup.config.json`, `tooling/setup/codegen/**`, `tooling/setup/init-project.ts`, `src/shared/constants/project-identity.constants.ts`, `.github/workflows/**/*.yml`, `.github/CODEOWNERS`, `.github/environments/*.json`, `sonar-project.properties`, `docker-bake.hcl`, `docker-compose*.yml`, `src/shared/locales/*/openapi.json` | When changing project identity (manifest, generated constants, workflows, OpenAPI locales, identity codegen), regenerate artifacts and use constants from project-identity.constants.ts — never duplicate slug or image names. |
-| `be-project-identity.mdc` | always | Canonical project slug, image names, and branch/environment mapping — use setup.config.json and generated constants; never hardcode meepzo-be (or sibling literals) in application code, workflows, or tooling that should follow the manifest. |
+| `be-project-identity.mdc` | always | Canonical project slug, image names, and branch/environment mapping — use setup.config.json and generated constants; never hardcode magnozy-be (or sibling literals) in application code, workflows, or tooling that should follow the manifest. |
 | `be-queue-worker-conventions.mdc` | `src/domains/**/queues/**/*.ts`, `src/domains/**/workers/**/*.ts`, `src/infrastructure/queue/**/*.ts`, `src/infrastructure/mail/queues/**/*.ts`, `src/infrastructure/mail/workers/**/*.ts` | Mandatory rules for BullMQ queues, workers, crons and sweeps — registration, job data, enqueue after commit, job identity, lost-enqueue sweeps, provider pause, failures, database contexts, scheduler. |
 | `be-rls-tenant-isolation-guard-sync.mdc` | `src/domains/**/*.schema.ts`, `migrations/*.sql`, `src/infrastructure/database/contexts/**`, `src/infrastructure/database/utils/force-rls-tables.constants.ts`, `src/infrastructure/queue/worker-runtime/worker-processor.util.ts`, `src/domains/**/*.worker.ts`, `src/domains/**/*.processor.ts` | When changing a tenant table, an RLS migration, a database context wrapper, or a worker that reads tenant data, verify RLS / tenant-isolation correctness so no cross-organization leak or GUC-less query slips in. |
 | `be-route-catalog-sync.mdc` | `src/domains/**/*.routes.ts` | Regenerate route catalog and OpenAPI metadata when only routes change. |
@@ -149,7 +149,7 @@ Generated from each `agent-os/rules/*.mdc` frontmatter — `pnpm agent-os:genera
 | `be-seed-maintainer-sync.mdc` | `src/domains/**/seed/**`, `src/scripts/seed/**/*.ts` | When changing a per-domain seed/ dir or seed orchestration scripts, run be-seed-maintainer so seeds stay aligned with routes and schemas. |
 | `be-skill-router.mdc` | always | Always-in-context task → skill routing table. When a task matches a row, read that skill's SKILL.md and run its steps end-to-end. Companion to be-skill-index (full catalog) and agent-os/docs/skill-triggers.md (file-pattern map). |
 | `be-sql-design-guard-sync.mdc` | `src/domains/**/*.schema.ts` | Drizzle schema design + conventions when *.schema.ts changes (single rule). |
-| `be-src-architecture.mdc` | `src/**/*.ts` | Enforces meepzo-be Node/Fastify architecture for src/ (domains layout, dependency boundaries, Drizzle snake_case, events/workers patterns). |
+| `be-src-architecture.mdc` | `src/**/*.ts` | Enforces magnozy-be Node/Fastify architecture for src/ (domains layout, dependency boundaries, Drizzle snake_case, events/workers patterns). |
 | `be-structure-maintainer-sync.mdc` | `AGENTS.md`, `CLAUDE.md`, `README.md`, `agent-os/rules/**/*.mdc`, `agent-os/skills/**/SKILL.md`, `agent-os/agents/*.md`, `agent-os/mcp/*.json`, `.mcp.example.json`, `.mcp.default.json` | Auto-triggers be-structure-maintainer skill when project documentation, rules, or skill files change. |
 | `be-system-narrative-maintainer-sync.mdc` | `src/OVERVIEW.md`, `src/PATTERNS.md`, `src/FLOWS.md`, `src/POLICIES.md` | When editing system narrative files at src/ root, run be-system-narrative-maintainer so Domains, Patterns, Flows, and Policies tables stay current. |
 | `be-testing-conventions.mdc` | `src/domains/**/__tests__/**/*.test.ts`, `src/tests/**/*.test.ts`, `src/domains/**/*.validator.ts`, `src/domains/**/*.serializer.ts`, `src/shared/utils/**/*.ts`, `src/domains/**/workers/**/*.ts` | Enforces testing layout (src/tests = common, domains = per-domain) and invokes be-test-generator when tests or pure layers change. |

@@ -4,7 +4,7 @@ description: When adding or modifying code in src/, fix Biome lint issues in tou
 indexNote: fix Biome issues in touched src/ files while implementing
 ---
 
-# Code smells and best practices (meepzo-be)
+# Code smells and best practices (magnozy-be)
 
 ## Purpose
 

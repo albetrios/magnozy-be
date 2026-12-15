@@ -92,15 +92,15 @@ CREATE INDEX IF NOT EXISTS idx_contact_property_values_contact_property ON app.c
 --> statement-breakpoint
 CREATE INDEX IF NOT EXISTS idx_contact_property_values_updated_by_user_id ON app.contact_property_values USING btree (updated_by_user_id) WHERE updated_by_user_id IS NOT NULL;
 --> statement-breakpoint
-ALTER TABLE app.contact_properties OWNER TO meepzo_be_owner;
+ALTER TABLE app.contact_properties OWNER TO magnozy_be_owner;
 --> statement-breakpoint
-ALTER TABLE app.contact_property_values OWNER TO meepzo_be_owner;
+ALTER TABLE app.contact_property_values OWNER TO magnozy_be_owner;
 --> statement-breakpoint
-GRANT SELECT, INSERT, UPDATE, DELETE ON app.contact_properties TO meepzo_be_app, meepzo_be_maintenance;
+GRANT SELECT, INSERT, UPDATE, DELETE ON app.contact_properties TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
-GRANT USAGE, SELECT ON SEQUENCE app.contact_properties_id_seq TO meepzo_be_app, meepzo_be_maintenance;
+GRANT USAGE, SELECT ON SEQUENCE app.contact_properties_id_seq TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
-GRANT SELECT, INSERT, UPDATE, DELETE ON app.contact_property_values TO meepzo_be_app, meepzo_be_maintenance;
+GRANT SELECT, INSERT, UPDATE, DELETE ON app.contact_property_values TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
 ALTER TABLE app.contact_properties ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint
@@ -123,7 +123,7 @@ CREATE POLICY contact_properties_tenant_isolation ON app.contact_properties
     )
     OR (
       (SELECT current_setting('app.global_retention_cleanup', true)) = 'true'
-      AND (SELECT current_user) = 'meepzo_be_maintenance'
+      AND (SELECT current_user) = 'magnozy_be_maintenance'
     )
   )
   WITH CHECK (
@@ -146,7 +146,7 @@ CREATE POLICY contact_property_values_tenant_isolation ON app.contact_property_v
     )
     OR (
       (SELECT current_setting('app.global_retention_cleanup', true)) = 'true'
-      AND (SELECT current_user) = 'meepzo_be_maintenance'
+      AND (SELECT current_user) = 'magnozy_be_maintenance'
     )
   )
   WITH CHECK (

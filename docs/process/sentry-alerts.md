@@ -1,6 +1,6 @@
 # Sentry alert rules (Sentry-only)
 
-Operational alerts for **meepzo-be** use **Sentry** issue and metric alerts only. There is no PagerDuty integration in this repository.
+Operational alerts for **magnozy-be** use **Sentry** issue and metric alerts only. There is no PagerDuty integration in this repository.
 
 ---
 

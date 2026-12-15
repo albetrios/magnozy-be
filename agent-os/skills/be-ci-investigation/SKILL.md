@@ -1,10 +1,10 @@
 ---
 name: be-ci-investigation
-description: Investigate a single failing PR CI check in meepzo-be and return a short root-cause summary with a fix plan. Use when the user asks why CI failed or to diagnose a specific GitHub Actions job.
+description: Investigate a single failing PR CI check in magnozy-be and return a short root-cause summary with a fix plan. Use when the user asks why CI failed or to diagnose a specific GitHub Actions job.
 indexNote: diagnose one failing PR CI check → root cause + fix plan
 ---
 
-# CI investigator (meepzo-be)
+# CI investigator (magnozy-be)
 
 Produce a **short root-cause summary** for **one** failing check (not full PR babysit — see **be-pr-babysit** for the full loop).
 

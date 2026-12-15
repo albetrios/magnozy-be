@@ -2,7 +2,7 @@
 
 ## What changes
 
-No screen work in this repository (meepzo-fe builds the Audience screen — formerly Contacts — later from the frontend route map). The API keeps the `contacts` name. The backend gains, in this order where it matters (jobs 1 → 2 → 3 → 4; job 12 after job 1; job 13 after its Meta check; the rest in any order):
+No screen work in this repository (magnozy-fe builds the Audience screen — formerly Contacts — later from the frontend route map). The API keeps the `contacts` name. The backend gains, in this order where it matters (jobs 1 → 2 → 3 → 4; job 12 after job 1; job 13 after its Meta check; the rest in any order):
 
 1. **One filter language (first, AU1).** `GET /app/contacts` accepts the segment condition tree (for example a `conditions` JSON), so every Audience chip works on the list and as a saved segment. Today's segment conditions: `commented`, `active`, `automation` (started / finished / in_progress…), `came_in`, `tags`, `details`, `story_activity`, `no_broadcast`; today's list filters: `first_seen_from/to`, `first_automation_id`, `tags`, `has_email`. Reuse the segment's condition-to-query code (`buildSegmentAudienceCondition`). A "clicked a link" condition added by the other developer comes along by itself.
 2. **"In a flow" (N8).** `is_in_automation=true|false` on the contact list (any open run), `current_automation {id, name}` on each listed contact, and the segment condition `{field: "in_automation", value: true|false}`. Reuse the open-run read that already exists (the contact detail's open-run count / the open-run keys): read only, no new check.
@@ -24,7 +24,7 @@ The Audience screen (formerly Contacts) shows filter chips that must work both o
 
 ## Affected screens, entities and routes
 
-- Screens: none in this repository (the Audience screen is built in meepzo-fe).
+- Screens: none in this repository (the Audience screen is built in magnozy-fe).
 - Entities: contacts, contact tags and tag counts, contact bulk actions, segments and their count cache, broadcasts, broadcast recipients, automation runs and their open-run keys (read only), conversations (read by join only), permissions and role seeds; new — contact property definitions, contact property values, contact exports.
 - Routes: changed — `GET /app/contacts` (filter language, in a flow, chat filters, followers, tag modes, custom properties, followed flag), `GET /app/contacts/{contact_id}` (counts, properties, followed flag), `PATCH /app/contacts/{contact_id}` (properties), `POST /app/contacts/bulk-actions` (bulk delete), the segment routes (permissions, new conditions), the segment audience count (`skipped_in_automation`), broadcast create / update (`skip_in_automation`); new — custom property definition CRUD, the contact CSV export (create, status, download).
 
@@ -55,7 +55,7 @@ The Audience screen (formerly Contacts) shows filter chips that must work both o
 
 ## Out of scope
 
-- meepzo-fe screens (they come from the frontend route map).
+- magnozy-fe screens (they come from the frontend route map).
 - Link tracking, the "clicked a link" condition and `link_clicks` (AU2), manage tags (AU8), the inbox (N1, N2) — the other developer (A4); the post list cache (A13) — the other developer (A5).
 - AU3 (the email or phone filter already exists) and AU9 (columns are saved in the front end) — no work.
 - Any change to the broadcast sending lane, the automation folders or `automation.validator.ts`.

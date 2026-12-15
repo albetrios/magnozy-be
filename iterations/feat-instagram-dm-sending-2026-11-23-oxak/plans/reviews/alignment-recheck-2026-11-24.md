@@ -3,7 +3,7 @@
 2026-11-24. Same method and scope as `plans/reviews/alignment-check-2026-11-24.md`, done again by script after the
 sync to routes-final rev 5 and P100. RF = routes-final.md (source of truth, not edited), RC = route-changes.md,
 DB = db-changes.md, WC = worker-changes.md, COV = coverage.md. Scripts:
-`/tmp/claude-0/-home-user-meepzo-be/3f88a5a9-e63e-5fc8-9298-3bd816ce4a1e/scratchpad/recheck/`
+`/tmp/claude-0/-home-user-magnozy-be/3f88a5a9-e63e-5fc8-9298-3bd816ce4a1e/scratchpad/recheck/`
 (`routes.py`, `cmp.py`, `rfcounts.py`, `tables.py`, `cols.py`, `wc.py`, `leftovers.py`, `decisions.py`, `prior.py`).
 
 ## What changed in the sync (Job 1)

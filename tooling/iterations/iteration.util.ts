@@ -298,7 +298,7 @@ export function parseNewIterationArguments(commandLine: readonly string[]): NewI
     },
     maxPositionals: 2,
     usage: 'expected <type> [topic].',
-    messages: { needsValue: () => '--sibling needs a path, e.g. --sibling ../meepzo-fe' },
+    messages: { needsValue: () => '--sibling needs a path, e.g. --sibling ../magnozy-fe' },
   });
   return {
     type: positionals[0],
@@ -724,7 +724,7 @@ function intakeFolderOf(location: {
  * Baseline's resolved snapshot (up the Baseline chain) with its own files laid over it. An intake
  * that still stores copies of its Baseline's files resolves to the same snapshot (`--compact`
  * removes the copies). Every reader of a snapshot — the gate, the Intake hash, `iteration:diff`,
- * `iteration:list`, the Baseline checks — goes through here, as in meepzo-fe.
+ * `iteration:list`, the Baseline checks — goes through here, as in magnozy-fe.
  *
  * Failure modes: never throws; a chain that loops, reaches an iteration without a README or an
  * intake, or a layered intake without a Baseline is reported in `problem`.

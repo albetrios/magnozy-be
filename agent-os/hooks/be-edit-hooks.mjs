@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Claude Code PostToolUse (Edit | Write) and Stop hook for meepzo-be; Codex Stop hook.
+// Claude Code PostToolUse (Edit | Write) and Stop hook for magnozy-be; Codex Stop hook.
 //
 // One process per edit (it replaced three bash hooks: the formatter, the skill reminders and the
 // gate reminders):

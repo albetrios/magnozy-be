@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { sql as drizzleSql } from 'drizzle-orm';
 import { database } from '@/infrastructure/database/connection.js';
 import { cleanupDatabase } from '@/tests/helpers/test-database.js';
-import { grantMeepzoBeAppRoleForTests } from '@/tests/helpers/rls-matrix.helper.js';
+import { grantMagnozyBeAppRoleForTests } from '@/tests/helpers/rls-matrix.helper.js';
 import {
   setLocalApplicationRole,
   setLocalMaintenanceRole,
@@ -22,16 +22,16 @@ function rowsOf<T>(result: unknown): T[] {
  * soft-delete updated zero rows, and organization / account deletion reported success while
  * every upload row and object survived indefinitely. That is a GDPR Article 17 failure.
  *
- * It was invisible everywhere it was tested. Compose creates `POSTGRES_USER: meepzo` as a
+ * It was invisible everywhere it was tested. Compose creates `POSTGRES_USER: magnozy` as a
  * superuser, and the local operator role carries `rolbypassrls` — both bypass RLS, so the rows
  * came back in dev and CI and only vanished where it mattered.
  *
  * This suite pins the invariant the fix rests on, as the production roles (both RLS-subject):
  *
- *   1. as `meepzo_be_app` with NO GUC set, an upload row is invisible — the exact production
+ *   1. as `magnozy_be_app` with NO GUC set, an upload row is invisible — the exact production
  *      failure;
  *   2. under the `app.global_retention_cleanup` arm the offboarding sweep now uses — on the
- *      maintenance pool, as `meepzo_be_maintenance`, the only role the arm admits — the same
+ *      maintenance pool, as `magnozy_be_maintenance`, the only role the arm admits — the same
  *      row is both readable and tombstonable;
  *   3. that arm covers organization-scoped AND user-scoped (`organization_id IS NULL`) rows,
  *      because `uploads_owner_access` alone cannot see the former and the tenant arm alone
@@ -73,7 +73,7 @@ describe('uploads offboarding RLS (as the production roles)', () => {
 
   beforeAll(async () => {
     await cleanupDatabase();
-    await grantMeepzoBeAppRoleForTests();
+    await grantMagnozyBeAppRoleForTests();
 
     // Seeded through the privileged harness connection; the assertions below all run as an
     // RLS-subject production role.

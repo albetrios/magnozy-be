@@ -72,4 +72,4 @@ $$;
 REVOKE EXECUTE ON FUNCTION tenancy.resolve_membership_invitation_preview (TEXT, TEXT) FROM PUBLIC;
 --> statement-breakpoint
 
-GRANT EXECUTE ON FUNCTION tenancy.resolve_membership_invitation_preview (TEXT, TEXT) TO meepzo_be_app, meepzo_be_maintenance;
+GRANT EXECUTE ON FUNCTION tenancy.resolve_membership_invitation_preview (TEXT, TEXT) TO magnozy_be_app, magnozy_be_maintenance;

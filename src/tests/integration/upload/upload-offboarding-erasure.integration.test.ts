@@ -23,7 +23,7 @@ function rowsOf<T>(result: unknown): T[] {
  *
  * This is the assertion that was missing. It uses the real repository against real rows, so the
  * count it checks is Postgres's, and under `pnpm test:rls-role` — where the connection is the
- * RLS-subject `meepzo_be_app` role — it fails on the unfixed code and passes on the fixed code.
+ * RLS-subject `magnozy_be_app` role — it fails on the unfixed code and passes on the fixed code.
  * Run on the ordinary harness role it passes either way, which is exactly why the role lane and
  * this assertion are both needed: neither catches the bug alone.
  */

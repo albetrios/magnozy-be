@@ -5,7 +5,7 @@ Add-only. Kind: `RED` (answered by the user), `AMBER` (safe default, still open)
 | # | Question | Options | Decision | Date | Who | Kind |
 | --- | --- | --- | --- | --- | --- | --- |
 | N-D1 | Scope | core (rank 1 comment trace + test, rank 2 Conversation Routing guard, catalog v6 F1–F3, the carried-over TSDoc fix) · + rule clarity (rank 11) · + diagnostics in "Get help" (rank 9) | **core + diagnostics (rank 9)**; rule clarity not taken | 2026-12-02 | user | RED |
-| N-D2 | Process | feat full, backend only · feat full, both repositories · fix lite | **feat, full process, backend only** — meepzo-fe screens later from the frontend route map | 2026-12-02 | user | RED |
+| N-D2 | Process | feat full, backend only · feat full, both repositories · fix lite | **feat, full process, backend only** — magnozy-fe screens later from the frontend route map | 2026-12-02 | user | RED |
 | N-D3 | Branch | stay on `feat/instagram-automation` · new `feat/never-silent` | **stay on `feat/instagram-automation`** | 2026-12-02 | user | RED |
 | N-D4 | Push policy | push during the build · commit locally after every green row and push once after the freeze | **commit locally after every green row, push once after the freeze** | 2026-12-02 | user | RED |
 | N-D5 | Baseline | none · a named iteration | **none** (from scratch; the brief carries the change) | 2026-12-02 | user | RED |

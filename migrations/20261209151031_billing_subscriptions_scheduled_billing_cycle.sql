@@ -37,7 +37,7 @@ $$;
 -- Not PUBLIC-executable (20261010135529 default privileges); the runtime roles write the table.
 REVOKE EXECUTE ON FUNCTION billing.fn_subscriptions_scheduled_billing_cycle_cleared() FROM PUBLIC;
 --> statement-breakpoint
-GRANT EXECUTE ON FUNCTION billing.fn_subscriptions_scheduled_billing_cycle_cleared() TO meepzo_be_app, meepzo_be_maintenance;
+GRANT EXECUTE ON FUNCTION billing.fn_subscriptions_scheduled_billing_cycle_cleared() TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
 DROP TRIGGER IF EXISTS trg_subscriptions_scheduled_billing_cycle_cleared ON billing.subscriptions;
 --> statement-breakpoint

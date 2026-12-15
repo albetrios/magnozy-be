@@ -1,18 +1,18 @@
 ---
 name: be-cursor-global-skills
-description: Reference for Cursor-built-in skills in ~/.cursor/skills-cursor/. Use when deciding whether a task needs a project skill (meepzo-be) or a global Cursor skill. Not invoked for domain/API work.
+description: Reference for Cursor-built-in skills in ~/.cursor/skills-cursor/. Use when deciding whether a task needs a project skill (magnozy-be) or a global Cursor skill. Not invoked for domain/API work.
 indexNote: reference only
 ---
 
 # Cursor global skills (reference)
 
-These skills ship with **Cursor** under `~/.cursor/skills-cursor/`. They are **not** part of the meepzo-be repo. Use **be-skill-index** and `agent-os/skills/*` for backend work in this project.
+These skills ship with **Cursor** under `~/.cursor/skills-cursor/`. They are **not** part of the magnozy-be repo. Use **be-skill-index** and `agent-os/skills/*` for backend work in this project.
 
 ## When to use global vs project skills
 
 | Task                                               | Use                                                                                |
 | -------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| New domain, routes, tests, migrations, seeds       | **meepzo-be** skills (`be-skill-index` first)                                           |
+| New domain, routes, tests, migrations, seeds       | **magnozy-be** skills (`be-skill-index` first)                                           |
 | PR CI failures, merge conflicts, review comments   | **be-pr-babysit** (project) — or global **babysit** if project skill unavailable      |
 | Diagnose one failing CI check on a PR              | **be-ci-investigation** (project)                                                     |
 | Split branch into multiple PRs                     | **be-split-to-prs** (project) — domain-aware slices                                   |
@@ -33,14 +33,14 @@ command file and rule file (`pnpm agent-os:check`, Check 17). Upstream skills ke
 
 | Skill                      | Purpose                                                    |
 | -------------------------- | ---------------------------------------------------------- |
-| **automate**               | Create Cursor Automations (usually not needed for meepzo-be) |
+| **automate**               | Create Cursor Automations (usually not needed for magnozy-be) |
 | **babysit**                | Keep a PR merge-ready: triage comments, conflicts, CI      |
 | **canvas**                 | Standalone React canvas for visual/analytical deliverables |
 | **create-hook**            | Author Cursor hook scripts and `hooks.json`                |
 | **create-rule**            | Author `agent-os/rules/*.mdc`                               |
 | **create-skill**           | Author `SKILL.md` files (project or user)                  |
 | **create-subagent**        | Define custom subagent types                               |
-| **loop**                   | Recurring prompt intervals (usually not needed for meepzo-be) |
+| **loop**                   | Recurring prompt intervals (usually not needed for magnozy-be) |
 | **migrate-to-skills**      | Convert rules/commands to Agent Skills format              |
 | **sdk**                    | Cursor TypeScript SDK for external automation              |
 | **shell**                  | Shell/command specialist (subagent)                        |
@@ -52,10 +52,10 @@ command file and rule file (`pnpm agent-os:check`, Check 17). Upstream skills ke
 ## Skills you usually do not need
 
 - **migrate-to-skills** — unless actively converting legacy rules
-- **create-subagent** / **shell** — unless building custom agent workflows outside meepzo-be conventions
+- **create-subagent** / **shell** — unless building custom agent workflows outside magnozy-be conventions
 - **automate** / **loop** — automation outside normal PR/feature workflow
 
-## meepzo-be project skills (46)
+## magnozy-be project skills (46)
 
 **46 total** — 43 actionable skills plus **be-skill-index** (meta) and **be-cursor-global-skills** (this reference). **be-lint-warnings-handler** is a detail skill invoked via **be-code-smells-and-best-practices**, not counted separately.
 

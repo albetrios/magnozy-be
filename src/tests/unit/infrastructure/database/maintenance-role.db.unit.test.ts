@@ -8,7 +8,7 @@ import { database } from '@/infrastructure/database/connection.js';
  * docs/deployment/runbooks/maintenance-database-role.md), and carries the
  * data-plane grants bypass workers need.
  */
-describe('meepzo_be_maintenance role (migration 20260827010000)', () => {
+describe('magnozy_be_maintenance role (migration 20260827010000)', () => {
   it('exists, is NOLOGIN by default, and holds data-plane grants', async () => {
     const rows = await database.execute<{
       rolcanlogin: boolean;
@@ -21,10 +21,10 @@ describe('meepzo_be_maintenance role (migration 20260827010000)', () => {
         SELECT r.rolcanlogin,
                r.rolsuper,
                r.rolbypassrls,
-               has_table_privilege('meepzo_be_maintenance', 'auth.sessions', 'SELECT') AS can_select_sessions,
-               has_table_privilege('meepzo_be_maintenance', 'audit.logs', 'DELETE') AS can_delete_logs
+               has_table_privilege('magnozy_be_maintenance', 'auth.sessions', 'SELECT') AS can_select_sessions,
+               has_table_privilege('magnozy_be_maintenance', 'audit.logs', 'DELETE') AS can_delete_logs
         FROM pg_roles r
-        WHERE r.rolname = 'meepzo_be_maintenance'
+        WHERE r.rolname = 'magnozy_be_maintenance'
       `,
     );
     const resultRows = Array.isArray(rows)

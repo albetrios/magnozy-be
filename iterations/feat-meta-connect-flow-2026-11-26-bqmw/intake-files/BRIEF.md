@@ -114,5 +114,5 @@ connect-start preconditions.
 ## Out of scope
 
 Building the Facebook Page channel (its webhooks, Messenger sending, Page tokens), WhatsApp, ads management beyond
-today's read-only ad picker, the frontend screens themselves (meepzo-fe plans them from this iteration's route map),
+today's read-only ad picker, the frontend screens themselves (magnozy-fe plans them from this iteration's route map),
 and the review fixes F1–F4 (`fix-meta-unified-login-2026-11-26-ceuy`).

@@ -15,4 +15,4 @@
 -- tenantless rows is restated as it was (20261005170000).
 ALTER POLICY "audit_logs_tenant_isolation_insert" ON "audit"."logs"
   WITH CHECK (((organization_id = ( SELECT resolved.id
-   FROM audit.resolve_organization_ids_for_public_ids(ARRAY[( SELECT current_setting('app.current_organization_public_id'::text, true) AS current_setting)]) AS resolved)) OR ((organization_id IS NULL) AND ((( SELECT current_setting('app.system_audit_insert'::text, true) AS current_setting) = 'true'::text) AND (( SELECT CURRENT_USER AS "current_user") = 'meepzo_be_maintenance'::name)))));
+   FROM audit.resolve_organization_ids_for_public_ids(ARRAY[( SELECT current_setting('app.current_organization_public_id'::text, true) AS current_setting)]) AS resolved)) OR ((organization_id IS NULL) AND ((( SELECT current_setting('app.system_audit_insert'::text, true) AS current_setting) = 'true'::text) AND (( SELECT CURRENT_USER AS "current_user") = 'magnozy_be_maintenance'::name)))));

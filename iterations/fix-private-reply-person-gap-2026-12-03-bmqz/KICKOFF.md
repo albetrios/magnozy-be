@@ -22,7 +22,7 @@ opening private reply's 1 / 5 / 15-minute "try later" retries (fake test TS-24).
 ## 3. Locked decisions
 
 - Fix option B: "opening DM" = hello in any channel **or** any private reply ([P-D1](plans/decisions.md)).
-- Lite, backend only, detached worktree `meepzo-be-wt-reconnect` on `32ccc28d` ([P-D2](plans/decisions.md)).
+- Lite, backend only, detached worktree `magnozy-be-wt-reconnect` on `32ccc28d` ([P-D2](plans/decisions.md)).
 - One local commit, no push, no PR ([P-D3](plans/decisions.md)).
 
 ## 4. Features and order

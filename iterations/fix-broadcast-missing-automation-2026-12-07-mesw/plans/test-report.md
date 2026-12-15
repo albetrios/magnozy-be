@@ -56,7 +56,7 @@ record, row by row, is [AS-BUILT › Test runs](../AS-BUILT.md); in short:
 | --- | --- | --- | --- |
 | R1–R5 | the broadcast, segment, recipient and notify files per row; `test:global` at R4 | the full selection, the git-hook / tooling units, `test:global` at R1–R3 | red first (R1), then 45/46 (the expected red), 57/57, 70/70, 177/177, 5/5 |
 | Close gates | `test:rls-role:changed`, `sonar:scan`, `test:global` | `ci:local --selected` (the build and the wide app-boot selection) | rls-role selected nothing (uncommitted change); Sonar 0 issues / 0 hotspots; 177/177 |
-| Review fixes | missing-automation (4), recipient service db + unit, audience processor, broadcast service unit, `test:global` | the broadcast integration as `meepzo_be_app` | 28/28; 177/177 |
+| Review fixes | missing-automation (4), recipient service db + unit, audience processor, broadcast service unit, `test:global` | the broadcast integration as `magnozy_be_app` | 28/28; 177/177 |
 | Step 8 | the 3 bug-test files; the replay through the running stack (AC-6) | the broadcast flow and quick-reply e2e | 38/38; AC-6 ✅ |
 
 Never run in this iteration: the whole `pnpm test` / `ci:local`, the e2e project, the RLS lane with

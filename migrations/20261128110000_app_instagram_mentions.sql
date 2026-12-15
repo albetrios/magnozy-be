@@ -63,11 +63,11 @@ CREATE INDEX IF NOT EXISTS idx_instagram_mentions_list ON app.instagram_mentions
 -- The contact key and the contact erase.
 CREATE INDEX IF NOT EXISTS idx_instagram_mentions_contact ON app.instagram_mentions USING btree (organization_id, contact_id) WHERE contact_id IS NOT NULL;
 --> statement-breakpoint
-ALTER TABLE app.instagram_mentions OWNER TO meepzo_be_owner;
+ALTER TABLE app.instagram_mentions OWNER TO magnozy_be_owner;
 --> statement-breakpoint
-GRANT SELECT, INSERT, UPDATE, DELETE ON app.instagram_mentions TO meepzo_be_app, meepzo_be_maintenance;
+GRANT SELECT, INSERT, UPDATE, DELETE ON app.instagram_mentions TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
-GRANT USAGE, SELECT ON SEQUENCE app.instagram_mentions_id_seq TO meepzo_be_app, meepzo_be_maintenance;
+GRANT USAGE, SELECT ON SEQUENCE app.instagram_mentions_id_seq TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
 ALTER TABLE app.instagram_mentions ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint
@@ -86,7 +86,7 @@ CREATE POLICY instagram_mentions_tenant_isolation ON app.instagram_mentions
     )
     OR (
       (SELECT current_setting('app.global_retention_cleanup', true)) = 'true'
-      AND (SELECT current_user) = 'meepzo_be_maintenance'
+      AND (SELECT current_user) = 'magnozy_be_maintenance'
     )
   )
   WITH CHECK (
@@ -101,9 +101,9 @@ SELECT app.fn_create_monthly_partitions('app.instagram_mentions'::regclass, ((no
 --> statement-breakpoint
 CREATE TABLE IF NOT EXISTS app.instagram_mentions_default PARTITION OF app.instagram_mentions DEFAULT;
 --> statement-breakpoint
-REVOKE ALL ON TABLE app.instagram_mentions_default FROM PUBLIC, meepzo_be_app, meepzo_be_maintenance;
+REVOKE ALL ON TABLE app.instagram_mentions_default FROM PUBLIC, magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
-ALTER TABLE app.instagram_mentions_default OWNER TO meepzo_be_owner;
+ALTER TABLE app.instagram_mentions_default OWNER TO magnozy_be_owner;
 --> statement-breakpoint
 
 -- The partition upkeep visits it as a month table: the body below is

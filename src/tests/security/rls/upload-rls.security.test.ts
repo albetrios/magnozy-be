@@ -7,8 +7,8 @@ import { database } from '@/infrastructure/database/connection.js';
 import { uploads } from '@/domains/upload/upload.schema.js';
 import { generatePublicId } from '@/shared/utils/identity/public-id.util.js';
 import {
-  executeAsMeepzoBeAppTenant,
-  executeAsMeepzoBeAppUser,
+  executeAsMagnozyBeAppTenant,
+  executeAsMagnozyBeAppUser,
 } from '@/tests/helpers/rls-matrix.helper.js';
 import { setLocalApplicationRole } from '@/infrastructure/database/contexts/database-context-runtime.js';
 
@@ -62,7 +62,7 @@ function buildUserUploadValues(userId: number) {
 
 describe('Security: Upload RLS', () => {
   beforeAll(async () => {
-    await database.execute(drizzleSql`GRANT meepzo_be_app TO CURRENT_USER`).catch(() => undefined);
+    await database.execute(drizzleSql`GRANT magnozy_be_app TO CURRENT_USER`).catch(() => undefined);
   });
 
   beforeEach(async () => {
@@ -145,7 +145,7 @@ describe('Security: Upload RLS', () => {
   });
 
   it('sec-r7/M4: REJECTS an organization-scoped upload INSERT under USER context (the production bug)', async () => {
-    // As meepzo_be_app (FORCE RLS, like production) with ONLY app.current_user_public_id set — exactly what
+    // As magnozy_be_app (FORCE RLS, like production) with ONLY app.current_user_public_id set — exactly what
     // withAppDatabaseContext (user scope) does — inserting an ORG-scoped upload row is rejected: the
     // uploads_tenant_isolation WITH CHECK needs app.current_organization_public_id, and uploads_owner_access
     // only covers organization_id IS NULL. The upload service used to reserve organization slots under user
@@ -155,7 +155,7 @@ describe('Security: Upload RLS', () => {
 
     let caught: unknown;
     try {
-      await executeAsMeepzoBeAppUser(owner.public_id, (transaction) =>
+      await executeAsMagnozyBeAppUser(owner.public_id, (transaction) =>
         transaction.insert(uploads).values(buildOrgUploadValues(owner.id, organization.id)),
       );
     } catch (error) {
@@ -178,7 +178,7 @@ describe('Security: Upload RLS', () => {
     const owner = await createTestUser();
     const organization = await createTestOrganization({ ownerUserId: owner.id });
 
-    await executeAsMeepzoBeAppTenant(organization.public_id, (transaction) =>
+    await executeAsMagnozyBeAppTenant(organization.public_id, (transaction) =>
       transaction.insert(uploads).values(buildOrgUploadValues(owner.id, organization.id)),
     );
 
@@ -194,7 +194,7 @@ describe('Security: Upload RLS', () => {
     // the owner-access policy — the fix only reroutes ORG-scoped uploads.
     const owner = await createTestUser();
 
-    await executeAsMeepzoBeAppUser(owner.public_id, (transaction) =>
+    await executeAsMagnozyBeAppUser(owner.public_id, (transaction) =>
       transaction.insert(uploads).values(buildUserUploadValues(owner.id)),
     );
 

@@ -3,7 +3,7 @@ import { MILLISECONDS_PER_SECOND } from '@/shared/constants/ttl.constants.js';
 
 /**
  * Why `POST /auth/refresh` refuses a session it found: it has been idle too long, or it reached
- * its absolute lifetime. The value is the response's `error.reason` — meepzo-fe reads it to
+ * its absolute lifetime. The value is the response's `error.reason` — magnozy-fe reads it to
  * say why the user was signed out, so the two strings are a public contract.
  */
 export const SESSION_LAPSE_REASON = {

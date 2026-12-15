@@ -12,7 +12,7 @@ tests were chosen at every freeze.
 
 - In scope: T-1–T-9 (`intake-files/BRIEF.md`): migration-aware selection, the lane honoured on "all", the green stamp
   and its reuse, Close by selection, the test report and the running log, the iteration flow docs and skills.
-- Out of scope: meepzo-fe's sibling change (pending — not in this session); narrowing `src/shared` /
+- Out of scope: magnozy-fe's sibling change (pending — not in this session); narrowing `src/shared` /
   `src/infrastructure` by additive vs behaviour-changed diffs ([G-D10](plans/decisions.md)); CI workflow changes.
 
 ## 3. Locked decisions
@@ -21,7 +21,7 @@ tests were chosen at every freeze.
   [G-D3](plans/decisions.md)).
 - No prompt to the user about tests; migrations by domain; a report at every freeze plus a running log
   ([G-D4](plans/decisions.md)–[G-D6](plans/decisions.md)).
-- Defaults to confirm with the go: the stamp under `.git/meepzo-be-test-stamps/` keyed by tree hash (G-D7); reuse decided
+- Defaults to confirm with the go: the stamp under `.git/magnozy-be-test-stamps/` keyed by tree hash (G-D7); reuse decided
   by running the selector on the diff since the stamped tree — a lane is rerun only when that diff selects a test in it
   (G-D8); this iteration's own Close runs the full suite once, since it changes gate tooling (G-D9).
 

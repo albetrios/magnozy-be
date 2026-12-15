@@ -69,7 +69,7 @@ describe('audit-retention.worker — purge', () => {
     await ensureAuditLogPartitionsForTimestamps([staleCreatedAt, recentCreatedAt]);
 
     // Fixture seeding uses the operator pool: the retention context grants read/delete only
-    // (no INSERT arm), and the maintenance pool is the RLS-subject meepzo_be_maintenance —
+    // (no INSERT arm), and the maintenance pool is the RLS-subject magnozy_be_maintenance —
     // seeding through it is (correctly) rejected by the audit.logs INSERT policy.
     await getOperatorDatabase()
       .insert(logs)
@@ -202,9 +202,9 @@ describe('audit-retention.worker — purge', () => {
   });
 
   it('purges verification tokens long past expiry and keeps live or recently expired ones', async () => {
-    // The purge runs on the maintenance pool as meepzo_be_maintenance, a role the
+    // The purge runs on the maintenance pool as magnozy_be_maintenance, a role the
     // verification_tokens_app_access policy names explicitly (20261006022303) instead of
-    // admitting it only through its meepzo_be_app membership.
+    // admitting it only through its magnozy_be_app membership.
     const user = await createTestUser();
     const oneDay = 24 * 60 * 60 * 1000;
     const now = Date.now();

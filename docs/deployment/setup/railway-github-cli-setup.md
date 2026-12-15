@@ -23,7 +23,7 @@ flowchart LR
 ## What you need before starting
 
 - **Railway account** (sign up at [railway.app](https://railway.app) if needed).
-- **GitHub repo** for meepzo-be.
+- **GitHub repo** for magnozy-be.
 - **Local `.env`** with at least `DATABASE_URL`, `REDIS_URL`, `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY`, `ALLOWED_ORIGINS` (see [.env.example](../../../.env.example)). You will add these to GitHub environment secrets.
 
 ---
@@ -48,7 +48,7 @@ gh --version
 ### 2.1 Login (one-time; opens browser)
 
 ```bash
-cd /path/to/meepzo-be
+cd /path/to/magnozy-be
 railway login
 ```
 

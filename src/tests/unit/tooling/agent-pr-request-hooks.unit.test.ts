@@ -32,7 +32,7 @@ afterEach(removeScratchFolders);
 /**
  * Locks in that a prompt to drive a PR names this repository's babysit skill — be-pr-babysit, the
  * be- prefixed name, since there is no bare `babysit` or `steward` skill — without a build verb,
- * while an ordinary prompt still produces nothing. meepzo-fe pins the same for fe-pr-babysit.
+ * while an ordinary prompt still produces nothing. magnozy-fe pins the same for fe-pr-babysit.
  */
 describe('be-prompt-skill-router.mjs routes a PR to drive to be-pr-babysit', () => {
   it('names be-pr-babysit for babysit / make it green / fix CI, and stays silent otherwise', () => {

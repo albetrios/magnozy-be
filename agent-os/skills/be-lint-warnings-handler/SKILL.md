@@ -5,7 +5,7 @@ indexNote: detail; via code-smells
 disable-model-invocation: true
 ---
 
-# Lint warnings handler (meepzo-be)
+# Lint warnings handler (magnozy-be)
 
 ## Purpose
 

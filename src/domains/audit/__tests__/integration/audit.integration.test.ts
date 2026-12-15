@@ -52,7 +52,7 @@ describe('Audit Domain — Integration', () => {
   const repository = new AuditRepository();
   // Seeds go through the REAL repository, pinned to the operator connection. These rows are
   // paging fixtures for a super-admin read, not the behaviour under test; under
-  // `pnpm test:rls-role` the pool under test is `meepzo_be_app`, whose tenant-scoped INSERT
+  // `pnpm test:rls-role` the pool under test is `magnozy_be_app`, whose tenant-scoped INSERT
   // policy would reject a fixture written with no organization context.
   const seedAuditRow = (row: Parameters<AuditRepository['insert']>[0]) =>
     runWithPinnedDatabaseHandle({

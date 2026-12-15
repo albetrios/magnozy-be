@@ -17,7 +17,7 @@ describe.runIf(runExplainTests)('Performance: EXPLAIN index eligibility', () => 
   const auditRepository = new AuditRepository();
 
   beforeAll(async () => {
-    await database.execute(sql`GRANT meepzo_be_app TO CURRENT_USER`).catch(() => undefined);
+    await database.execute(sql`GRANT magnozy_be_app TO CURRENT_USER`).catch(() => undefined);
     await database.execute(sql`CREATE EXTENSION IF NOT EXISTS pg_trgm`);
     await database.execute(sql`
       CREATE INDEX IF NOT EXISTS idx_users_email_trgm

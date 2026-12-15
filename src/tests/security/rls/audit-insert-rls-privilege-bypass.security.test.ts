@@ -9,7 +9,7 @@ import { cleanupDatabase } from '@/tests/helpers/test-database.js';
 import { createTestOrganization } from '@/tests/factories/organization.factory.js';
 import { createTestUser } from '@/tests/factories/user.factory.js';
 import {
-  grantMeepzoBeAppRoleForTests,
+  grantMagnozyBeAppRoleForTests,
   executeAsGlobalAdmin,
 } from '@/tests/helpers/rls-matrix.helper.js';
 import { generatePublicId } from '@/shared/utils/identity/public-id.util.js';
@@ -63,7 +63,7 @@ describe('Security: audit.logs INSERT RLS rejects privilege-bypass contexts (sec
   let migrationApplied = false;
 
   beforeAll(async () => {
-    await grantMeepzoBeAppRoleForTests();
+    await grantMagnozyBeAppRoleForTests();
     migrationApplied = await isPrivilegeBypassMigrationApplied();
   });
 

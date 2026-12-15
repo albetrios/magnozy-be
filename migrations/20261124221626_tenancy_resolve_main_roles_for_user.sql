@@ -44,4 +44,4 @@ $$;
 --> statement-breakpoint
 REVOKE EXECUTE ON FUNCTION tenancy.resolve_main_roles_for_user (TEXT, BIGINT[]) FROM PUBLIC;
 --> statement-breakpoint
-GRANT EXECUTE ON FUNCTION tenancy.resolve_main_roles_for_user (TEXT, BIGINT[]) TO meepzo_be_app, meepzo_be_maintenance;
+GRANT EXECUTE ON FUNCTION tenancy.resolve_main_roles_for_user (TEXT, BIGINT[]) TO magnozy_be_app, magnozy_be_maintenance;

@@ -119,8 +119,9 @@ function applyStatement(options: {
   statement: string;
   migration: string;
   tables: Map<string, RlsTableState>;
+  renames: Map<string, string>;
 }): string[] {
-  const { statement, migration, tables } = options;
+  const { statement, migration, tables, renames } = options;
   const stateOf = (table: string): RlsTableState => {
     let state = tables.get(table);
     if (!state) {
@@ -178,6 +179,7 @@ function applyStatement(options: {
       tables.delete(from);
       tables.set(to, state);
     }
+    renames.set(from, to);
     return [to];
   }
   const createPolicy = CREATE_POLICY.exec(statement);
@@ -219,6 +221,18 @@ function applyStatement(options: {
   return [];
 }
 
+/** The name `table` ends up with after every later `RENAME TO` (a rename cycle stops at its start). */
+function finalName(options: { table: string; renames: Map<string, string> }): string {
+  let current = options.table;
+  const seen = new Set<string>([current]);
+  for (let next = options.renames.get(current); next && !seen.has(next); ) {
+    current = next;
+    seen.add(current);
+    next = options.renames.get(current);
+  }
+  return current;
+}
+
 /**
  * Replays the migrations, in name order, into each table's final RLS state, and returns which
  * tables each migration touched.
@@ -231,17 +245,32 @@ export function buildRlsState(migrations: readonly MigrationSource[]): {
   touchedBy: Map<string, Set<string>>;
 } {
   const tables = new Map<string, RlsTableState>();
+  const renames = new Map<string, string>();
   const touchedBy = new Map<string, Set<string>>();
   const ordered = [...migrations].sort((left, right) => left.name.localeCompare(right.name));
   for (const migration of ordered) {
     const touched = new Set<string>();
     for (const { text } of splitSqlStatements(migration.content)) {
       const statement = normalizeStatement(text);
-      for (const table of applyStatement({ statement, migration: migration.name, tables })) {
+      for (const table of applyStatement({
+        statement,
+        migration: migration.name,
+        tables,
+        renames,
+      })) {
         touched.add(table);
       }
     }
     touchedBy.set(migration.name, touched);
+  }
+  // A table a later migration renamed is checked under its final name; one it dropped is gone.
+  for (const [name, touched] of touchedBy) {
+    const final = new Set<string>();
+    for (const table of touched) {
+      const current = finalName({ table, renames });
+      if (tables.has(current)) final.add(current);
+    }
+    touchedBy.set(name, final);
   }
   return { tables, touchedBy };
 }

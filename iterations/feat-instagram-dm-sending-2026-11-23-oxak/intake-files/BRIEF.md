@@ -39,7 +39,7 @@ workspace, bill by DMs a month, or offer the v4 features (plan:418–436).
 
 ## Affected screens, entities and routes
 
-- Screens: meepzo-fe's Flowdm v4 screens (prototype Version 181, D23) — named in the plan only where
+- Screens: magnozy-fe's Flowdm v4 screens (prototype Version 181, D23) — named in the plan only where
   the backend serves them; no `_index.md` slugs in this drop.
 - Entities: changed `app` tables — instagram accounts and settings, media, contacts, webhook events,
   automations, runs, run events, comment logs; removed `app.instagram_account_tokens`; new
@@ -61,7 +61,7 @@ The plan's decisions D1–D73 (§2) and the version-7 rules (§2.1) are the rule
 the truth and Redis is never the last check nor called inside a transaction (D18, plan:302); a worker
 never waits — every wait is a delayed job (plan:301); an unclear send result is never resent by itself
 (D17); the `app` migrations are not in `main` and change in place, every merged domain gets new
-migrations only (D1, D48); the plan proposes and meepzo-be's agent-os decides (plan:8348).
+migrations only (D1, D48); the plan proposes and magnozy-be's agent-os decides (plan:8348).
 
 ## Acceptance criteria
 
@@ -80,4 +80,4 @@ migrations only (D1, D48); the plan proposes and meepzo-be's agent-os decides (p
 
 Everything in `Instagram-DM-Later-Features-v8.md` (D47, D70, §49) — booking, link tracking, AI FAQ and
 same-meaning keywords, forms, integrations, ads sync, Facebook / Messenger. The Meta app set-up,
-business verification and App Review are the owner's tasks, not code (§50.2, §50.8). meepzo-fe's screens.
+business verification and App Review are the owner's tasks, not code (§50.2, §50.8). magnozy-fe's screens.

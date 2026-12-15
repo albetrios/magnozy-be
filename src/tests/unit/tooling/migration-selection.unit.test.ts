@@ -41,7 +41,7 @@ const FIXTURE: Record<string, string> = {
     'ALTER TABLE billing.plans ADD COLUMN IF NOT EXISTS tier TEXT;',
     '--> statement-breakpoint',
     'CREATE INDEX IF NOT EXISTS idx_plans_tier ON billing.plans (tier);',
-    'GRANT SELECT, INSERT ON billing.plan_prices TO meepzo_be_app;',
+    'GRANT SELECT, INSERT ON billing.plan_prices TO magnozy_be_app;',
     'COMMENT ON COLUMN billing.plans.tier IS $q$ignored$q$;',
   ]
     .filter((line) => !line.startsWith('COMMENT'))
@@ -53,7 +53,7 @@ const FIXTURE: Record<string, string> = {
   [migration('4_do_block')]: 'DO $$ BEGIN EXECUTE format($f$SELECT 1$f$); END $$;',
   [migration('5_core_table')]: 'ALTER TABLE tenancy.memberships ADD COLUMN c INT;',
   [migration('6_unknown_table')]: 'ALTER TABLE billing.gone_table ADD COLUMN d INT;',
-  [migration('7_role')]: 'GRANT meepzo_be_app TO meepzo_be_operator;',
+  [migration('7_role')]: 'GRANT magnozy_be_app TO magnozy_be_operator;',
   [migration('8_core_reference')]:
     'ALTER TABLE billing.plans ADD CONSTRAINT fk FOREIGN KEY (m) REFERENCES tenancy.memberships(id);',
   [migration('9_two_tables_one_core')]:

@@ -1,6 +1,6 @@
 # Release versioning (conventional commits → release-please)
 
-How a version number is chosen and a release is cut in meepzo-be. You never set the version by hand: the
+How a version number is chosen and a release is cut in magnozy-be. You never set the version by hand: the
 **conventional-commit prefix** on each squash-merged PR decides the bump, and
 **[release-please](https://github.com/googleapis/release-please)** does the math and keeps one Release PR
 open. **Merging that PR cuts the release.**

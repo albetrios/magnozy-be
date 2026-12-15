@@ -1,4 +1,4 @@
-# Pull request review (meepzo-be)
+# Pull request review (magnozy-be)
 
 **Authors:** use [`.github/PULL_REQUEST_TEMPLATE.md`](../../.github/PULL_REQUEST_TEMPLATE.md) and run `pnpm ci:local` (or wait for CI).  
 **Reviewers (human and agent):** use this doc as the shared rubric. Severity labels match [`.cursor/rules/be-engineering-principles.mdc`](../../.cursor/rules/be-engineering-principles.mdc) PR review mode.

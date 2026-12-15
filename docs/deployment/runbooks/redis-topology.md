@@ -1,6 +1,6 @@
 # Redis topology (isolated cache and BullMQ surfaces)
 
-meepzo-be uses **two Redis surfaces**:
+magnozy-be uses **two Redis surfaces**:
 
 | Surface | Env | Workloads |
 | ------- | --- | --------- |
@@ -56,12 +56,12 @@ For production, prefer a managed Redis offering with a **replica + automatic fai
 | -------- | ---- | ------- |
 | `REDIS_URL` | Cache, rate limits, idempotency, OAuth state, permission cache, circuit-breaker state | required |
 | `REDIS_BULLMQ_URL` | Dedicated BullMQ endpoint (recommended in production). Falls back to `REDIS_URL` when unset | unset; BullMQ uses `REDIS_URL` |
-| `REDIS_KEY_PREFIX` | Override of the cache + BullMQ key prefix, for several deployments with the same `NODE_ENV` on one Redis (e.g. preview environments) | unset; `<product>:<NODE_ENV>:` (e.g. `meepzo:production:`) |
+| `REDIS_KEY_PREFIX` | Override of the cache + BullMQ key prefix, for several deployments with the same `NODE_ENV` on one Redis (e.g. preview environments) | unset; `<product>:<NODE_ENV>:` (e.g. `magnozy:production:`) |
 | `REDIS_MEMORY_WARN_RATIO` | `used_memory/maxmemory` ratio that logs a warning | `0.8` |
 | `REDIS_MEMORY_CRITICAL_RATIO` | `used_memory/maxmemory` ratio that escalates to Sentry (must be ≥ warn) | `0.9` |
 | `QUEUE_WAITING_DEPTH_WARN_THRESHOLD` | BullMQ `waiting`+`delayed` depth that warns/escalates | `1000` |
 
-Every key carries `<product>:<NODE_ENV>:` — the product from the generated identity stem (`REDIS_KEY_PREFIX_STEM`), the full environment name (`local`, `development`, `production`) — so environments sharing one Redis instance never cross-pollinate without any configuration. Set `REDIS_KEY_PREFIX` only when several deployments with the SAME `NODE_ENV` share one instance. Both key families derive from [`resolveRedisKeyPrefix()`](../../../src/infrastructure/cache/redis-prefix.util.ts): the cache client uses it as its ioredis `keyPrefix`, and BullMQ — which rejects an ioredis `keyPrefix` and reads its prefix only from the `prefix` option of each `Queue` / `Worker` / `QueueEvents` — uses [`getBullMQKeyPrefix()`](../../../src/infrastructure/queue/connection.ts) = `<REDIS_KEY_PREFIX>bull`, so a queue lives at `<REDIS_KEY_PREFIX>bull:<queue>:…` (e.g. `meepzo:production:bull:mail:wait`). Every BullMQ construction must pass it; `bullmq-key-prefix.global.test.ts` fails the build on one that does not.
+Every key carries `<product>:<NODE_ENV>:` — the product from the generated identity stem (`REDIS_KEY_PREFIX_STEM`), the full environment name (`local`, `development`, `production`) — so environments sharing one Redis instance never cross-pollinate without any configuration. Set `REDIS_KEY_PREFIX` only when several deployments with the SAME `NODE_ENV` share one instance. Both key families derive from [`resolveRedisKeyPrefix()`](../../../src/infrastructure/cache/redis-prefix.util.ts): the cache client uses it as its ioredis `keyPrefix`, and BullMQ — which rejects an ioredis `keyPrefix` and reads its prefix only from the `prefix` option of each `Queue` / `Worker` / `QueueEvents` — uses [`getBullMQKeyPrefix()`](../../../src/infrastructure/queue/connection.ts) = `<REDIS_KEY_PREFIX>bull`, so a queue lives at `<REDIS_KEY_PREFIX>bull:<queue>:…` (e.g. `magnozy:production:bull:mail:wait`). Every BullMQ construction must pass it; `bullmq-key-prefix.global.test.ts` fails the build on one that does not.
 
 Boot validation in every runtime:
 

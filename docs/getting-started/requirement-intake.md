@@ -1,4 +1,4 @@
-# New Requirement Intake (meepzo-be)
+# New Requirement Intake (magnozy-be)
 
 **Use this format when giving a new requirement.** Providing the details below in your request helps the AI perform best and ensures the right skills and rules are invoked.
 
@@ -209,9 +209,9 @@ When the requirement comes from a design iteration ([iterations/README.md](../..
 **Details to provide:**
 
 - **Source**: path or description of the Supabase function(s) (e.g. `supabase/functions/_shared/...` or "auth callback")
-- **Target domain/sub-domain** in meepzo-be: **\*\***\_**\*\***
+- **Target domain/sub-domain** in magnozy-be: **\*\***\_**\*\***
 - **Routes to expose** (method, path, body, response)
-- **Env/secrets**: list any Supabase-specific env vars and their meepzo-be equivalent (e.g. `SUPABASE_URL` → `DATABASE_URL`)
+- **Env/secrets**: list any Supabase-specific env vars and their magnozy-be equivalent (e.g. `SUPABASE_URL` → `DATABASE_URL`)
 
 **Defaults:** Target domain follows canonical layout; map Deno handlers to Fastify routes + services; use **be-env-schema-add** for any new env vars.
 
@@ -401,7 +401,7 @@ flowchart LR
 | be-test-generator                 | `.cursor/skills/be-test-generator/SKILL.md`                 | Tests, validators, serializers                            |
 | be-seed-maintainer                | `.cursor/skills/be-seed-maintainer/SKILL.md`                | Seed scripts or seed data                                 |
 | be-structure-maintainer           | `.cursor/skills/be-structure-maintainer/SKILL.md`           | Renames, moves, layout sync                               |
-| be-supabase-porting               | `.cursor/skills/be-supabase-porting/SKILL.md`               | Supabase Edge Functions → meepzo-be (manual)                |
+| be-supabase-porting               | `.cursor/skills/be-supabase-porting/SKILL.md`               | Supabase Edge Functions → magnozy-be (manual)                |
 | be-code-quality-guard             | `.cursor/skills/be-code-quality-guard/SKILL.md`             | ESLint, Husky, CI security                                |
 | be-production-hardening-guard     | `.cursor/skills/be-production-hardening-guard/SKILL.md`     | Middleware, infra, security                               |
 | be-path-to-production        | `.cursor/skills/be-path-to-production/SKILL.md`        | Pre-release / deploy review                               |

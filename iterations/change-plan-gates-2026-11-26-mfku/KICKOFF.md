@@ -23,7 +23,7 @@ flag defaults to `false` (P5) · docs.
 
 **Out of scope:** namespaced keys (P17) · seat overrides (P18) · a `consume()` in billing (P23) · any entitlements
 cache (BL2) · a shared entitlements service, bundles, pricing tables, an admin UI · rate limits as plan features ·
-other price or plan changes · meepzo-fe changes (handed over in the frontend route map) (BRIEF:L129-L136).
+other price or plan changes · magnozy-fe changes (handed over in the frontend route map) (BRIEF:L129-L136).
 
 ## 3. Locked decisions
 

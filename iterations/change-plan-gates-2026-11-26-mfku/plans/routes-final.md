@@ -1,4 +1,4 @@
-# meepzo API — plan gates, final design part by part
+# magnozy API — plan gates, final design part by part
 
 **Route review final — 2026-11-26.** Every part is confirmed (P25, P28, P30, P31, P32, P34).
 

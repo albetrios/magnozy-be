@@ -21,7 +21,7 @@ import { describe, expect, it } from 'vitest';
  *   permission-cache purge on role change and nulling `created_by_user_id` attribution.
  *
  * Each was invisible locally and in CI, because `docker-compose.yml` and every workflow connect as
- * `POSTGRES_USER: meepzo` — a container superuser that bypasses RLS wholesale. A static guard is
+ * `POSTGRES_USER: magnozy` — a container superuser that bypasses RLS wholesale. A static guard is
  * therefore the only cheap defence.
  *
  * Comment mentions are allowed (both surviving references explain why the hatch is NOT used);

@@ -2,203 +2,203 @@
 
 All notable changes to this project will be documented in this file.
 
-## [9.5.1](https://github.com/albetrios/meepzo-be/compare/v9.5.0...v9.5.1) (2026-11-07)
+## [9.5.1](https://github.com/albetrios/magnozy-be/compare/v9.5.0...v9.5.1) (2026-11-07)
 
 
 ### Fixed
 
-* **ci:** a passing re-run clears a stale early failure alert ([#207](https://github.com/albetrios/meepzo-be/issues/207)) ([015c5db](https://github.com/albetrios/meepzo-be/commit/015c5dbb3dffd5ad051c657dab7d19abb993e79a))
-* **ci:** mark the test-env JWT fixture key gitleaks:allow ([#208](https://github.com/albetrios/meepzo-be/issues/208)) ([969dc6a](https://github.com/albetrios/meepzo-be/commit/969dc6a461aaf89c5605a2a23e75255df4376528))
-* **deps:** fix minimatch via Stryker override and drop every audit waiver ([#209](https://github.com/albetrios/meepzo-be/issues/209)) ([3814d10](https://github.com/albetrios/meepzo-be/commit/3814d10f5e072f6bf9221776a4321083e87eb353))
+* **ci:** a passing re-run clears a stale early failure alert ([#207](https://github.com/albetrios/magnozy-be/issues/207)) ([015c5db](https://github.com/albetrios/magnozy-be/commit/015c5dbb3dffd5ad051c657dab7d19abb993e79a))
+* **ci:** mark the test-env JWT fixture key gitleaks:allow ([#208](https://github.com/albetrios/magnozy-be/issues/208)) ([969dc6a](https://github.com/albetrios/magnozy-be/commit/969dc6a461aaf89c5605a2a23e75255df4376528))
+* **deps:** fix minimatch via Stryker override and drop every audit waiver ([#209](https://github.com/albetrios/magnozy-be/issues/209)) ([3814d10](https://github.com/albetrios/magnozy-be/commit/3814d10f5e072f6bf9221776a4321083e87eb353))
 
-## [9.5.0](https://github.com/albetrios/meepzo-be/compare/v9.4.1...v9.5.0) (2026-11-04)
+## [9.5.0](https://github.com/albetrios/magnozy-be/compare/v9.4.1...v9.5.0) (2026-11-04)
 
 
 ### Added
 
-* **app:** patient photo grids load a 320 px thumbnail made in the background ([#186](https://github.com/albetrios/meepzo-be/issues/186)) ([3bfcb39](https://github.com/albetrios/meepzo-be/commit/3bfcb39544f2426015da0400c32b285526679f4f))
-* **billing:** a bill line carries an optional description ([#183](https://github.com/albetrios/meepzo-be/issues/183)) ([00c350a](https://github.com/albetrios/meepzo-be/commit/00c350a1b961ca2fa03b214ac2388f71764ba123))
-* **contacts:** register a contact by age — approximate birth date, age on every answer, age filters ([#185](https://github.com/albetrios/meepzo-be/issues/185)) ([22641d9](https://github.com/albetrios/meepzo-be/commit/22641d9e6c6a884eebcfe9f5b0bc82a5de6fff96))
-* **leads:** a lead follows its bookings — Booked, walk-ins, win-back ([#181](https://github.com/albetrios/meepzo-be/issues/181)) ([b5dd42b](https://github.com/albetrios/meepzo-be/commit/b5dd42b0e740756caead7c47ec659af756abae94))
-* **medical:** pharmacy records keep HSN, pack, loose units, batch MRP, supplier contact and order notes ([#182](https://github.com/albetrios/meepzo-be/issues/182)) ([0470857](https://github.com/albetrios/meepzo-be/commit/0470857887d9f87a67d214042246ef8a7273d2f5))
-* **medical:** purchase lines carry GST and a monthly purchase GST summary ([#187](https://github.com/albetrios/meepzo-be/issues/187)) ([791352c](https://github.com/albetrios/meepzo-be/commit/791352ccf4e30274484fd6c08249b125e40ebb07))
-* **medical:** short deliveries — received quantities per purchase line ([#189](https://github.com/albetrios/meepzo-be/issues/189)) ([868b9e8](https://github.com/albetrios/meepzo-be/commit/868b9e8e8de4560abab13305a0a9fb1d6c19497d))
+* **app:** patient photo grids load a 320 px thumbnail made in the background ([#186](https://github.com/albetrios/magnozy-be/issues/186)) ([3bfcb39](https://github.com/albetrios/magnozy-be/commit/3bfcb39544f2426015da0400c32b285526679f4f))
+* **billing:** a bill line carries an optional description ([#183](https://github.com/albetrios/magnozy-be/issues/183)) ([00c350a](https://github.com/albetrios/magnozy-be/commit/00c350a1b961ca2fa03b214ac2388f71764ba123))
+* **contacts:** register a contact by age — approximate birth date, age on every answer, age filters ([#185](https://github.com/albetrios/magnozy-be/issues/185)) ([22641d9](https://github.com/albetrios/magnozy-be/commit/22641d9e6c6a884eebcfe9f5b0bc82a5de6fff96))
+* **leads:** a lead follows its bookings — Booked, walk-ins, win-back ([#181](https://github.com/albetrios/magnozy-be/issues/181)) ([b5dd42b](https://github.com/albetrios/magnozy-be/commit/b5dd42b0e740756caead7c47ec659af756abae94))
+* **medical:** pharmacy records keep HSN, pack, loose units, batch MRP, supplier contact and order notes ([#182](https://github.com/albetrios/magnozy-be/issues/182)) ([0470857](https://github.com/albetrios/magnozy-be/commit/0470857887d9f87a67d214042246ef8a7273d2f5))
+* **medical:** purchase lines carry GST and a monthly purchase GST summary ([#187](https://github.com/albetrios/magnozy-be/issues/187)) ([791352c](https://github.com/albetrios/magnozy-be/commit/791352ccf4e30274484fd6c08249b125e40ebb07))
+* **medical:** short deliveries — received quantities per purchase line ([#189](https://github.com/albetrios/magnozy-be/issues/189)) ([868b9e8](https://github.com/albetrios/magnozy-be/commit/868b9e8e8de4560abab13305a0a9fb1d6c19497d))
 
 
 ### Fixed
 
-* **ci:** the API smoke sweep expects 400 from the GST summary reads without a month ([#191](https://github.com/albetrios/meepzo-be/issues/191)) ([1a1f7d8](https://github.com/albetrios/meepzo-be/commit/1a1f7d8077e5b86c3d237d1c1325dd9f270ee06a)), closes [#188](https://github.com/albetrios/meepzo-be/issues/188)
-* **ci:** the GHCR cleanup addresses the organization's &lt;repository&gt;/&lt;image&gt; packages ([#174](https://github.com/albetrios/meepzo-be/issues/174)) ([c3edfa5](https://github.com/albetrios/meepzo-be/commit/c3edfa509cbef3fef6ff058524326dbf6e002e1d))
-* **ci:** the GHCR cleanup keeps the signature of every image it keeps ([#175](https://github.com/albetrios/meepzo-be/issues/175)) ([7cc4c40](https://github.com/albetrios/meepzo-be/commit/7cc4c4083e14c73878eb1c815bf5599fae103bc2))
-* **ci:** the restore drills log in as the roles production uses, never Neon's owner ([#177](https://github.com/albetrios/meepzo-be/issues/177)) ([93f2be3](https://github.com/albetrios/meepzo-be/commit/93f2be34e9b352e1cbf830832931aa3db0277013))
-* **ci:** the restore smoke configures mail with the CI fixture key, so send-code answers 200 ([#179](https://github.com/albetrios/meepzo-be/issues/179)) ([f5d0f6d](https://github.com/albetrios/meepzo-be/commit/f5d0f6df5b055b0b3325ba6eee0849be0bf5c341))
-* **deps:** lift qs to the 6.16.1 floor and take the npm-non-major group ([#170](https://github.com/albetrios/meepzo-be/issues/170)) ([f0975e7](https://github.com/albetrios/meepzo-be/commit/f0975e70224c30aef0ee00c7c33e0ab5f7862223))
-* **deps:** lift re2js to 2.8.7 under markdownlint (GHSA-gg6h-894w-4m9c) ([#201](https://github.com/albetrios/meepzo-be/issues/201)) ([f059c9c](https://github.com/albetrios/meepzo-be/commit/f059c9cf8f0b24d0cfa43d8ae3c3dff774b45607))
-* **migrations:** existing attachments keep their links, and v9.4.1 writes pass through the release ([#202](https://github.com/albetrios/meepzo-be/issues/202)) ([fe9622e](https://github.com/albetrios/meepzo-be/commit/fe9622e24a1667a1ce7c994aa38f653c1f7c03d0))
-* **security:** close the backend findings of the 2026-10-31 security triage ([#190](https://github.com/albetrios/meepzo-be/issues/190)) ([0c0e92c](https://github.com/albetrios/meepzo-be/commit/0c0e92cd07607ff6d9a66e7648ffa8875d867e26))
-* **thumbnails:** bound the image decoder, and a photo the job cannot use stops being re-queued ([#203](https://github.com/albetrios/meepzo-be/issues/203)) ([f4f6611](https://github.com/albetrios/meepzo-be/commit/f4f6611a277bbffcaa4c17deac840d99384b4c41))
+* **ci:** the API smoke sweep expects 400 from the GST summary reads without a month ([#191](https://github.com/albetrios/magnozy-be/issues/191)) ([1a1f7d8](https://github.com/albetrios/magnozy-be/commit/1a1f7d8077e5b86c3d237d1c1325dd9f270ee06a)), closes [#188](https://github.com/albetrios/magnozy-be/issues/188)
+* **ci:** the GHCR cleanup addresses the organization's &lt;repository&gt;/&lt;image&gt; packages ([#174](https://github.com/albetrios/magnozy-be/issues/174)) ([c3edfa5](https://github.com/albetrios/magnozy-be/commit/c3edfa509cbef3fef6ff058524326dbf6e002e1d))
+* **ci:** the GHCR cleanup keeps the signature of every image it keeps ([#175](https://github.com/albetrios/magnozy-be/issues/175)) ([7cc4c40](https://github.com/albetrios/magnozy-be/commit/7cc4c4083e14c73878eb1c815bf5599fae103bc2))
+* **ci:** the restore drills log in as the roles production uses, never Neon's owner ([#177](https://github.com/albetrios/magnozy-be/issues/177)) ([93f2be3](https://github.com/albetrios/magnozy-be/commit/93f2be34e9b352e1cbf830832931aa3db0277013))
+* **ci:** the restore smoke configures mail with the CI fixture key, so send-code answers 200 ([#179](https://github.com/albetrios/magnozy-be/issues/179)) ([f5d0f6d](https://github.com/albetrios/magnozy-be/commit/f5d0f6df5b055b0b3325ba6eee0849be0bf5c341))
+* **deps:** lift qs to the 6.16.1 floor and take the npm-non-major group ([#170](https://github.com/albetrios/magnozy-be/issues/170)) ([f0975e7](https://github.com/albetrios/magnozy-be/commit/f0975e70224c30aef0ee00c7c33e0ab5f7862223))
+* **deps:** lift re2js to 2.8.7 under markdownlint (GHSA-gg6h-894w-4m9c) ([#201](https://github.com/albetrios/magnozy-be/issues/201)) ([f059c9c](https://github.com/albetrios/magnozy-be/commit/f059c9cf8f0b24d0cfa43d8ae3c3dff774b45607))
+* **migrations:** existing attachments keep their links, and v9.4.1 writes pass through the release ([#202](https://github.com/albetrios/magnozy-be/issues/202)) ([fe9622e](https://github.com/albetrios/magnozy-be/commit/fe9622e24a1667a1ce7c994aa38f653c1f7c03d0))
+* **security:** close the backend findings of the 2026-10-31 security triage ([#190](https://github.com/albetrios/magnozy-be/issues/190)) ([0c0e92c](https://github.com/albetrios/magnozy-be/commit/0c0e92cd07607ff6d9a66e7648ffa8875d867e26))
+* **thumbnails:** bound the image decoder, and a photo the job cannot use stops being re-queued ([#203](https://github.com/albetrios/magnozy-be/issues/203)) ([f4f6611](https://github.com/albetrios/magnozy-be/commit/f4f6611a277bbffcaa4c17deac840d99384b4c41))
 
 
 ### Documentation
 
-* name no dead path in the babysit note ([#169](https://github.com/albetrios/meepzo-be/issues/169)) ([f7aa3a0](https://github.com/albetrios/meepzo-be/commit/f7aa3a0b2515509cfdfc93f85cbc709f08f4e63e))
+* name no dead path in the babysit note ([#169](https://github.com/albetrios/magnozy-be/issues/169)) ([f7aa3a0](https://github.com/albetrios/magnozy-be/commit/f7aa3a0b2515509cfdfc93f85cbc709f08f4e63e))
 
-## [9.4.1](https://github.com/albetrios/meepzo-be/compare/v9.4.0...v9.4.1) (2026-10-25)
+## [9.4.1](https://github.com/albetrios/magnozy-be/compare/v9.4.0...v9.4.1) (2026-10-25)
 
 
 ### Fixed
 
-* **ci:** CI-only secrets stay out of the runtime; one release skill and command in both repos ([#163](https://github.com/albetrios/meepzo-be/issues/163)) ([6abd9a3](https://github.com/albetrios/meepzo-be/commit/6abd9a3341be0c6225871b73686bfdff8f42f08c))
+* **ci:** CI-only secrets stay out of the runtime; one release skill and command in both repos ([#163](https://github.com/albetrios/magnozy-be/issues/163)) ([6abd9a3](https://github.com/albetrios/magnozy-be/commit/6abd9a3341be0c6225871b73686bfdff8f42f08c))
 
-## [9.4.0](https://github.com/albetrios/meepzo-be/compare/v9.3.0...v9.4.0) (2026-10-24)
+## [9.4.0](https://github.com/albetrios/magnozy-be/compare/v9.3.0...v9.4.0) (2026-10-24)
 
 
 ### Added
 
-* **appointments:** the 17 Oct QA fixes — reschedule slots, Sentry query strings, security contact, CI budget ([#161](https://github.com/albetrios/meepzo-be/issues/161)) ([e9d8bd0](https://github.com/albetrios/meepzo-be/commit/e9d8bd0548b0017284fba830d037e2228b0dde9f))
+* **appointments:** the 17 Oct QA fixes — reschedule slots, Sentry query strings, security contact, CI budget ([#161](https://github.com/albetrios/magnozy-be/issues/161)) ([e9d8bd0](https://github.com/albetrios/magnozy-be/commit/e9d8bd0548b0017284fba830d037e2228b0dde9f))
 
 
 ### Fixed
 
-* **agent-os:** the review pipelines carry the repository prefix ([#137](https://github.com/albetrios/meepzo-be/issues/137)) ([0fc60e5](https://github.com/albetrios/meepzo-be/commit/0fc60e525aa904dfe38f12f4c79e760bcf016c78))
-* **agent:** a cold session goes live in about 25 s and repairs a Postgres setup a pause cut short ([#149](https://github.com/albetrios/meepzo-be/issues/149)) ([35e0dfe](https://github.com/albetrios/meepzo-be/commit/35e0dfe1a595ba666c1407b954441720b00b6a67))
-* **agent:** a Docker pid file left by a pause no longer blocks the daemon's start ([#150](https://github.com/albetrios/meepzo-be/issues/150)) ([d8e3cff](https://github.com/albetrios/meepzo-be/commit/d8e3cffcdbf6d445fb70492ee1eb8858ad6f084e))
-* **agent:** a slow dockerd is waited for, not recorded as the restricted fallback ([#148](https://github.com/albetrios/meepzo-be/issues/148)) ([09b0ad4](https://github.com/albetrios/meepzo-be/commit/09b0ad411f3f594775f567ead097d13179f9476f))
-* **agent:** cloud sessions go live sooner, with the frontend up and the sign-in code filled in ([#134](https://github.com/albetrios/meepzo-be/issues/134)) ([2089465](https://github.com/albetrios/meepzo-be/commit/208946590963f8d5ffee0336049b3e382347bef2))
-* **agent:** restart dockerd only through ensure-docker-daemon.sh, which waits for it to exit ([#160](https://github.com/albetrios/meepzo-be/issues/160)) ([17018f2](https://github.com/albetrios/meepzo-be/commit/17018f23e248c222fb0e495c5a9aa8f2c29fd64d))
-* **agent:** the SonarQube starter waits for a bring-up that has not taken the lock yet ([#147](https://github.com/albetrios/meepzo-be/issues/147)) ([e67cec8](https://github.com/albetrios/meepzo-be/commit/e67cec8aeee848d046c725de71be6edd88aa161e))
-* **ci:** the Railway variables push skips the job token ([#142](https://github.com/albetrios/meepzo-be/issues/142)) ([fc7c52f](https://github.com/albetrios/meepzo-be/commit/fc7c52f3fbbaa815a24ea282ac39c028798a0afd))
-* **ci:** the Railway variables push stops at a token error ([#144](https://github.com/albetrios/meepzo-be/issues/144)) ([cb7e00b](https://github.com/albetrios/meepzo-be/commit/cb7e00bf29dd621961f35987802ba7b7c22dabe6))
-* **deps:** ip-address 10.7.4 for GHSA-rxp7-6hxx-x8q5 ([#157](https://github.com/albetrios/meepzo-be/issues/157)) ([d10e037](https://github.com/albetrios/meepzo-be/commit/d10e0370dd18e8cb65aabc9a56518a1b16dda051))
-* **gates:** repository statements name their organization, and a ci-failure issue tracks main only ([#125](https://github.com/albetrios/meepzo-be/issues/125)) ([2edb74b](https://github.com/albetrios/meepzo-be/commit/2edb74b458028134783fea0ce0670348885c2655))
-* **gates:** the smaller gaps the drill found ([#119](https://github.com/albetrios/meepzo-be/issues/119)) ([0f0998a](https://github.com/albetrios/meepzo-be/commit/0f0998a7130017281ae6dfe49eb40d43d7951d98))
-* **mail:** local and development drop reserved-domain recipients instead of sending them to Resend ([#145](https://github.com/albetrios/meepzo-be/issues/145)) ([7be7b02](https://github.com/albetrios/meepzo-be/commit/7be7b02b14f34cc8509a04a59df03b7e71a3c5c6))
-* **observability:** alert on unscoped database access and pin bypass arms in WITH CHECK ([#158](https://github.com/albetrios/meepzo-be/issues/158)) ([35baa6d](https://github.com/albetrios/meepzo-be/commit/35baa6ddffd908c92d2604baed1bd7ae4a33a9f9))
-* **pre-push:** a changed domain file runs its tests as the application role ([#130](https://github.com/albetrios/meepzo-be/issues/130)) ([c5dc26a](https://github.com/albetrios/meepzo-be/commit/c5dc26a1bfe0b8e9caa3ae969460383a43d2f722))
-* **pre-push:** a changed test runs the fixture policy first, and the policy sees every git call ([#115](https://github.com/albetrios/meepzo-be/issues/115)) ([2dd79e1](https://github.com/albetrios/meepzo-be/commit/2dd79e1669a74672a44ad4c9c636913fcda51e97))
-* **pre-push:** a new docs/routes.txt reader is checked at push ([#124](https://github.com/albetrios/meepzo-be/issues/124)) ([b38899a](https://github.com/albetrios/meepzo-be/commit/b38899a1b39455adc4c98f4050d06e8fa552c97b))
-* **pre-push:** a pushed agent-os change runs the integrity evals ([#131](https://github.com/albetrios/meepzo-be/issues/131)) ([3a33083](https://github.com/albetrios/meepzo-be/commit/3a33083eb2aa3771761cd92c741ac044d6bc7032))
-* **redis:** a client that is not connected no longer holds the process open on close ([#133](https://github.com/albetrios/meepzo-be/issues/133)) ([d385119](https://github.com/albetrios/meepzo-be/commit/d3851197ffea0a7e2341792c63014f738e04bc74))
-* **security:** the secret scan loads gitleaks' built-in rules ([#113](https://github.com/albetrios/meepzo-be/issues/113)) ([3551e5c](https://github.com/albetrios/meepzo-be/commit/3551e5ce6e8ef4caf5f24cbcf5922bd89db8ff97))
-* **validate:** the domain gate checks every domain again ([#114](https://github.com/albetrios/meepzo-be/issues/114)) ([5d44146](https://github.com/albetrios/meepzo-be/commit/5d44146ab0105508025bdc91728260ca33c6a40a))
+* **agent-os:** the review pipelines carry the repository prefix ([#137](https://github.com/albetrios/magnozy-be/issues/137)) ([0fc60e5](https://github.com/albetrios/magnozy-be/commit/0fc60e525aa904dfe38f12f4c79e760bcf016c78))
+* **agent:** a cold session goes live in about 25 s and repairs a Postgres setup a pause cut short ([#149](https://github.com/albetrios/magnozy-be/issues/149)) ([35e0dfe](https://github.com/albetrios/magnozy-be/commit/35e0dfe1a595ba666c1407b954441720b00b6a67))
+* **agent:** a Docker pid file left by a pause no longer blocks the daemon's start ([#150](https://github.com/albetrios/magnozy-be/issues/150)) ([d8e3cff](https://github.com/albetrios/magnozy-be/commit/d8e3cffcdbf6d445fb70492ee1eb8858ad6f084e))
+* **agent:** a slow dockerd is waited for, not recorded as the restricted fallback ([#148](https://github.com/albetrios/magnozy-be/issues/148)) ([09b0ad4](https://github.com/albetrios/magnozy-be/commit/09b0ad411f3f594775f567ead097d13179f9476f))
+* **agent:** cloud sessions go live sooner, with the frontend up and the sign-in code filled in ([#134](https://github.com/albetrios/magnozy-be/issues/134)) ([2089465](https://github.com/albetrios/magnozy-be/commit/208946590963f8d5ffee0336049b3e382347bef2))
+* **agent:** restart dockerd only through ensure-docker-daemon.sh, which waits for it to exit ([#160](https://github.com/albetrios/magnozy-be/issues/160)) ([17018f2](https://github.com/albetrios/magnozy-be/commit/17018f23e248c222fb0e495c5a9aa8f2c29fd64d))
+* **agent:** the SonarQube starter waits for a bring-up that has not taken the lock yet ([#147](https://github.com/albetrios/magnozy-be/issues/147)) ([e67cec8](https://github.com/albetrios/magnozy-be/commit/e67cec8aeee848d046c725de71be6edd88aa161e))
+* **ci:** the Railway variables push skips the job token ([#142](https://github.com/albetrios/magnozy-be/issues/142)) ([fc7c52f](https://github.com/albetrios/magnozy-be/commit/fc7c52f3fbbaa815a24ea282ac39c028798a0afd))
+* **ci:** the Railway variables push stops at a token error ([#144](https://github.com/albetrios/magnozy-be/issues/144)) ([cb7e00b](https://github.com/albetrios/magnozy-be/commit/cb7e00bf29dd621961f35987802ba7b7c22dabe6))
+* **deps:** ip-address 10.7.4 for GHSA-rxp7-6hxx-x8q5 ([#157](https://github.com/albetrios/magnozy-be/issues/157)) ([d10e037](https://github.com/albetrios/magnozy-be/commit/d10e0370dd18e8cb65aabc9a56518a1b16dda051))
+* **gates:** repository statements name their organization, and a ci-failure issue tracks main only ([#125](https://github.com/albetrios/magnozy-be/issues/125)) ([2edb74b](https://github.com/albetrios/magnozy-be/commit/2edb74b458028134783fea0ce0670348885c2655))
+* **gates:** the smaller gaps the drill found ([#119](https://github.com/albetrios/magnozy-be/issues/119)) ([0f0998a](https://github.com/albetrios/magnozy-be/commit/0f0998a7130017281ae6dfe49eb40d43d7951d98))
+* **mail:** local and development drop reserved-domain recipients instead of sending them to Resend ([#145](https://github.com/albetrios/magnozy-be/issues/145)) ([7be7b02](https://github.com/albetrios/magnozy-be/commit/7be7b02b14f34cc8509a04a59df03b7e71a3c5c6))
+* **observability:** alert on unscoped database access and pin bypass arms in WITH CHECK ([#158](https://github.com/albetrios/magnozy-be/issues/158)) ([35baa6d](https://github.com/albetrios/magnozy-be/commit/35baa6ddffd908c92d2604baed1bd7ae4a33a9f9))
+* **pre-push:** a changed domain file runs its tests as the application role ([#130](https://github.com/albetrios/magnozy-be/issues/130)) ([c5dc26a](https://github.com/albetrios/magnozy-be/commit/c5dc26a1bfe0b8e9caa3ae969460383a43d2f722))
+* **pre-push:** a changed test runs the fixture policy first, and the policy sees every git call ([#115](https://github.com/albetrios/magnozy-be/issues/115)) ([2dd79e1](https://github.com/albetrios/magnozy-be/commit/2dd79e1669a74672a44ad4c9c636913fcda51e97))
+* **pre-push:** a new docs/routes.txt reader is checked at push ([#124](https://github.com/albetrios/magnozy-be/issues/124)) ([b38899a](https://github.com/albetrios/magnozy-be/commit/b38899a1b39455adc4c98f4050d06e8fa552c97b))
+* **pre-push:** a pushed agent-os change runs the integrity evals ([#131](https://github.com/albetrios/magnozy-be/issues/131)) ([3a33083](https://github.com/albetrios/magnozy-be/commit/3a33083eb2aa3771761cd92c741ac044d6bc7032))
+* **redis:** a client that is not connected no longer holds the process open on close ([#133](https://github.com/albetrios/magnozy-be/issues/133)) ([d385119](https://github.com/albetrios/magnozy-be/commit/d3851197ffea0a7e2341792c63014f738e04bc74))
+* **security:** the secret scan loads gitleaks' built-in rules ([#113](https://github.com/albetrios/magnozy-be/issues/113)) ([3551e5c](https://github.com/albetrios/magnozy-be/commit/3551e5ce6e8ef4caf5f24cbcf5922bd89db8ff97))
+* **validate:** the domain gate checks every domain again ([#114](https://github.com/albetrios/magnozy-be/issues/114)) ([5d44146](https://github.com/albetrios/magnozy-be/commit/5d44146ab0105508025bdc91728260ca33c6a40a))
 
 
 ### Performance
 
-* **test-selection:** judge tenancy and user changes by the import graph ([#139](https://github.com/albetrios/meepzo-be/issues/139)) ([b6ee465](https://github.com/albetrios/meepzo-be/commit/b6ee465f213261af6d4fe4c81acb2deb2391f1d6))
+* **test-selection:** judge tenancy and user changes by the import graph ([#139](https://github.com/albetrios/magnozy-be/issues/139)) ([b6ee465](https://github.com/albetrios/magnozy-be/commit/b6ee465f213261af6d4fe4c81acb2deb2391f1d6))
 
 
 ### Documentation
 
-* **pr-template:** a change to how a job gets its secrets names the run that proves it ([#128](https://github.com/albetrios/meepzo-be/issues/128)) ([825bfb1](https://github.com/albetrios/meepzo-be/commit/825bfb1827b80e820f107e51a121137c8f9ef7b8))
+* **pr-template:** a change to how a job gets its secrets names the run that proves it ([#128](https://github.com/albetrios/magnozy-be/issues/128)) ([825bfb1](https://github.com/albetrios/magnozy-be/commit/825bfb1827b80e820f107e51a121137c8f9ef7b8))
 
-## [9.3.0](https://github.com/albetrios/meepzo-be/compare/v9.2.1...v9.3.0) (2026-10-19)
+## [9.3.0](https://github.com/albetrios/magnozy-be/compare/v9.2.1...v9.3.0) (2026-10-19)
 
 
 ### Added
 
-* **billing:** read-only mode for an unpaid clinic after its grace period ([#88](https://github.com/albetrios/meepzo-be/issues/88)) ([7c80aa2](https://github.com/albetrios/meepzo-be/commit/7c80aa29d91555692363cd98afad18e3e4808af6))
-* launch phase 0 — green main, keep staff on a lapsed plan, demo medical and stock data ([#86](https://github.com/albetrios/meepzo-be/issues/86)) ([0e52ca2](https://github.com/albetrios/meepzo-be/commit/0e52ca2b67fae54df23a21caaa9f0d84b7a486b7))
+* **billing:** read-only mode for an unpaid clinic after its grace period ([#88](https://github.com/albetrios/magnozy-be/issues/88)) ([7c80aa2](https://github.com/albetrios/magnozy-be/commit/7c80aa29d91555692363cd98afad18e3e4808af6))
+* launch phase 0 — green main, keep staff on a lapsed plan, demo medical and stock data ([#86](https://github.com/albetrios/magnozy-be/issues/86)) ([0e52ca2](https://github.com/albetrios/magnozy-be/commit/0e52ca2b67fae54df23a21caaa9f0d84b7a486b7))
 
 
 ### Fixed
 
-* **app:** keep a typed pending-credit party on its settlement payments ([#96](https://github.com/albetrios/meepzo-be/issues/96)) ([75f23d7](https://github.com/albetrios/meepzo-be/commit/75f23d728abb33f0a9cd55778a270befe9b81d40)), closes [#94](https://github.com/albetrios/meepzo-be/issues/94)
-* **ci:** smoke a restored copy without wiping it; refuse test wipes off the runner ([#93](https://github.com/albetrios/meepzo-be/issues/93)) ([9f0d8a4](https://github.com/albetrios/meepzo-be/commit/9f0d8a4e9db5a04f211eb1ba5e9861abde591c87))
+* **app:** keep a typed pending-credit party on its settlement payments ([#96](https://github.com/albetrios/magnozy-be/issues/96)) ([75f23d7](https://github.com/albetrios/magnozy-be/commit/75f23d728abb33f0a9cd55778a270befe9b81d40)), closes [#94](https://github.com/albetrios/magnozy-be/issues/94)
+* **ci:** smoke a restored copy without wiping it; refuse test wipes off the runner ([#93](https://github.com/albetrios/magnozy-be/issues/93)) ([9f0d8a4](https://github.com/albetrios/magnozy-be/commit/9f0d8a4e9db5a04f211eb1ba5e9861abde591c87))
 
 
 ### Documentation
 
-* **auth:** remove leftover organization capabilities mentions ([#92](https://github.com/albetrios/meepzo-be/issues/92)) ([d308af5](https://github.com/albetrios/meepzo-be/commit/d308af5d43c6ddb471e229fb4c2d810147b0d592))
-* correct eight doc and agent-os drifts against the code ([#91](https://github.com/albetrios/meepzo-be/issues/91)) ([e68ce3f](https://github.com/albetrios/meepzo-be/commit/e68ce3f2284670302cc87f199c6fa6e2d5dfe4e5))
-* correct five doc drifts against the code ([#90](https://github.com/albetrios/meepzo-be/issues/90)) ([3a39eae](https://github.com/albetrios/meepzo-be/commit/3a39eaeef53c8fb3f8fec71951dc8a1721016e16))
+* **auth:** remove leftover organization capabilities mentions ([#92](https://github.com/albetrios/magnozy-be/issues/92)) ([d308af5](https://github.com/albetrios/magnozy-be/commit/d308af5d43c6ddb471e229fb4c2d810147b0d592))
+* correct eight doc and agent-os drifts against the code ([#91](https://github.com/albetrios/magnozy-be/issues/91)) ([e68ce3f](https://github.com/albetrios/magnozy-be/commit/e68ce3f2284670302cc87f199c6fa6e2d5dfe4e5))
+* correct five doc drifts against the code ([#90](https://github.com/albetrios/magnozy-be/issues/90)) ([3a39eae](https://github.com/albetrios/magnozy-be/commit/3a39eaeef53c8fb3f8fec71951dc8a1721016e16))
 
-## [9.2.1](https://github.com/albetrios/meepzo-be/compare/v9.2.0...v9.2.1) (2026-10-17)
+## [9.2.1](https://github.com/albetrios/magnozy-be/compare/v9.2.0...v9.2.1) (2026-10-17)
 
 
 ### Fixed
 
-* **ci:** verify container boot after Railway SUCCESS and raise the DATABASE_POOL_MAX default to 70 ([#82](https://github.com/albetrios/meepzo-be/issues/82)) ([903ee3e](https://github.com/albetrios/meepzo-be/commit/903ee3ea1433ade663a513fa93960b7afb19d89e))
+* **ci:** verify container boot after Railway SUCCESS and raise the DATABASE_POOL_MAX default to 70 ([#82](https://github.com/albetrios/magnozy-be/issues/82)) ([903ee3e](https://github.com/albetrios/magnozy-be/commit/903ee3ea1433ade663a513fa93960b7afb19d89e))
 
-## [9.2.0](https://github.com/albetrios/meepzo-be/compare/v9.1.0...v9.2.0) (2026-10-16)
+## [9.2.0](https://github.com/albetrios/magnozy-be/compare/v9.1.0...v9.2.0) (2026-10-16)
 
 
 ### Added
 
-* **app:** a branches section, so Branches is its own room in the navbar ([#74](https://github.com/albetrios/meepzo-be/issues/74)) ([2a7e9a1](https://github.com/albetrios/meepzo-be/commit/2a7e9a1006d42f29dd985e042e480d97d24f46d3))
-* **auth:** sign-in opens the clinic you used last, or the one you pin ([#76](https://github.com/albetrios/meepzo-be/issues/76)) ([9ed7f2a](https://github.com/albetrios/meepzo-be/commit/9ed7f2ab65d9c3c9aa58add3959bd9e72d65b633))
-* **branches:** every member reads the branch's google review link ([#81](https://github.com/albetrios/meepzo-be/issues/81)) ([a8c6ff1](https://github.com/albetrios/meepzo-be/commit/a8c6ff1079b0e67fed6b640b2920fb416e1dff1d))
-* **contacts:** find a person by every typed word, in any order ([#77](https://github.com/albetrios/meepzo-be/issues/77)) ([aae4db8](https://github.com/albetrios/meepzo-be/commit/aae4db8323b400001b1cc3d1d5c4a33961699871))
+* **app:** a branches section, so Branches is its own room in the navbar ([#74](https://github.com/albetrios/magnozy-be/issues/74)) ([2a7e9a1](https://github.com/albetrios/magnozy-be/commit/2a7e9a1006d42f29dd985e042e480d97d24f46d3))
+* **auth:** sign-in opens the clinic you used last, or the one you pin ([#76](https://github.com/albetrios/magnozy-be/issues/76)) ([9ed7f2a](https://github.com/albetrios/magnozy-be/commit/9ed7f2ab65d9c3c9aa58add3959bd9e72d65b633))
+* **branches:** every member reads the branch's google review link ([#81](https://github.com/albetrios/magnozy-be/issues/81)) ([a8c6ff1](https://github.com/albetrios/magnozy-be/commit/a8c6ff1079b0e67fed6b640b2920fb416e1dff1d))
+* **contacts:** find a person by every typed word, in any order ([#77](https://github.com/albetrios/magnozy-be/issues/77)) ([aae4db8](https://github.com/albetrios/magnozy-be/commit/aae4db8323b400001b1cc3d1d5c4a33961699871))
 
 
 ### Fixed
 
-* **billing:** the seat reconcile purges suspended members' permissions in the worker ([#79](https://github.com/albetrios/meepzo-be/issues/79)) ([707fd9c](https://github.com/albetrios/meepzo-be/commit/707fd9cbf99409566c18a1f74569d8e7e186a86f))
-* **branches:** a branch phone is a mobile, never a landline ([#80](https://github.com/albetrios/meepzo-be/issues/80)) ([f1d97bb](https://github.com/albetrios/meepzo-be/commit/f1d97bb67c9635d2673f28c29df4e6d5abe1ee0d))
+* **billing:** the seat reconcile purges suspended members' permissions in the worker ([#79](https://github.com/albetrios/magnozy-be/issues/79)) ([707fd9c](https://github.com/albetrios/magnozy-be/commit/707fd9cbf99409566c18a1f74569d8e7e186a86f))
+* **branches:** a branch phone is a mobile, never a landline ([#80](https://github.com/albetrios/magnozy-be/issues/80)) ([f1d97bb](https://github.com/albetrios/magnozy-be/commit/f1d97bb67c9635d2673f28c29df4e6d5abe1ee0d))
 
-## [9.1.0](https://github.com/albetrios/meepzo-be/compare/v9.0.1...v9.1.0) (2026-10-14)
+## [9.1.0](https://github.com/albetrios/magnozy-be/compare/v9.0.1...v9.1.0) (2026-10-14)
 
 
 ### Added
 
-* **app:** clinic setup — first branch is main, setup status, answers and go live ([#70](https://github.com/albetrios/meepzo-be/issues/70)) ([f3153cb](https://github.com/albetrios/meepzo-be/commit/f3153cb35df666da357a35b93c2a58c3b71ce927))
-* **medical:** the medical store's rev 2 for the frontend integration ([#65](https://github.com/albetrios/meepzo-be/issues/65)) ([3821bf8](https://github.com/albetrios/meepzo-be/commit/3821bf856b3a493dd4eaa4a7fbd67fd18d21a0c5))
-* **seed:** add a real-looking demo clinic seed ([#62](https://github.com/albetrios/meepzo-be/issues/62)) ([af62803](https://github.com/albetrios/meepzo-be/commit/af62803475e0ecec0597b36f03351a631c8b361d))
-* **user-bug-report:** store bug reports with the signed-in reporter ([#69](https://github.com/albetrios/meepzo-be/issues/69)) ([4cebdbe](https://github.com/albetrios/meepzo-be/commit/4cebdbe737141693af0fd65f9f9787b03b55b869))
+* **app:** clinic setup — first branch is main, setup status, answers and go live ([#70](https://github.com/albetrios/magnozy-be/issues/70)) ([f3153cb](https://github.com/albetrios/magnozy-be/commit/f3153cb35df666da357a35b93c2a58c3b71ce927))
+* **medical:** the medical store's rev 2 for the frontend integration ([#65](https://github.com/albetrios/magnozy-be/issues/65)) ([3821bf8](https://github.com/albetrios/magnozy-be/commit/3821bf856b3a493dd4eaa4a7fbd67fd18d21a0c5))
+* **seed:** add a real-looking demo clinic seed ([#62](https://github.com/albetrios/magnozy-be/issues/62)) ([af62803](https://github.com/albetrios/magnozy-be/commit/af62803475e0ecec0597b36f03351a631c8b361d))
+* **user-bug-report:** store bug reports with the signed-in reporter ([#69](https://github.com/albetrios/magnozy-be/issues/69)) ([4cebdbe](https://github.com/albetrios/magnozy-be/commit/4cebdbe737141693af0fd65f9f9787b03b55b869))
 
 
 ### Fixed
 
-* **env:** require both Stripe keys in production ([#67](https://github.com/albetrios/meepzo-be/issues/67)) ([527f5c9](https://github.com/albetrios/meepzo-be/commit/527f5c961851c97dd1fdc88f3078f5043fa660da))
-* **upload:** ship the bucket CORS the browser upload needs, and sign the PUT fallback's headers ([#66](https://github.com/albetrios/meepzo-be/issues/66)) ([c4c2d93](https://github.com/albetrios/meepzo-be/commit/c4c2d93358fc90a89d4530cb6af8d03f7d953037))
+* **env:** require both Stripe keys in production ([#67](https://github.com/albetrios/magnozy-be/issues/67)) ([527f5c9](https://github.com/albetrios/magnozy-be/commit/527f5c961851c97dd1fdc88f3078f5043fa660da))
+* **upload:** ship the bucket CORS the browser upload needs, and sign the PUT fallback's headers ([#66](https://github.com/albetrios/magnozy-be/issues/66)) ([c4c2d93](https://github.com/albetrios/magnozy-be/commit/c4c2d93358fc90a89d4530cb6af8d03f7d953037))
 
 
 ### Changed
 
-* **storage:** remove pnpm ops:storage:cors — meepzo-infra owns the bucket CORS ([#68](https://github.com/albetrios/meepzo-be/issues/68)) ([9940e25](https://github.com/albetrios/meepzo-be/commit/9940e25558836ee092e1dafea6f3e1086235c755))
+* **storage:** remove pnpm ops:storage:cors — magnozy-infra owns the bucket CORS ([#68](https://github.com/albetrios/magnozy-be/issues/68)) ([9940e25](https://github.com/albetrios/magnozy-be/commit/9940e25558836ee092e1dafea6f3e1086235c755))
 
 
 ### Documentation
 
-* **idempotency:** point at the route catalog instead of a fixed count ([#71](https://github.com/albetrios/meepzo-be/issues/71)) ([128c8ab](https://github.com/albetrios/meepzo-be/commit/128c8ab0780cbf48f90c61ae3f75854da6d71147))
-* **user-bug-report:** cite the co-located integration suite in the overview ([#73](https://github.com/albetrios/meepzo-be/issues/73)) ([367c6a8](https://github.com/albetrios/meepzo-be/commit/367c6a89e35cffb75b4801ca73be53b07c1a2f1f))
+* **idempotency:** point at the route catalog instead of a fixed count ([#71](https://github.com/albetrios/magnozy-be/issues/71)) ([128c8ab](https://github.com/albetrios/magnozy-be/commit/128c8ab0780cbf48f90c61ae3f75854da6d71147))
+* **user-bug-report:** cite the co-located integration suite in the overview ([#73](https://github.com/albetrios/magnozy-be/issues/73)) ([367c6a8](https://github.com/albetrios/magnozy-be/commit/367c6a89e35cffb75b4801ca73be53b07c1a2f1f))
 
-## [9.0.1](https://github.com/albetrios/meepzo-be/compare/v9.0.0...v9.0.1) (2026-10-13)
+## [9.0.1](https://github.com/albetrios/magnozy-be/compare/v9.0.0...v9.0.1) (2026-10-13)
 
 
 ### Fixed
 
-* **ci:** let the restore drills run — set up Node and migrate on a direct URL ([#54](https://github.com/albetrios/meepzo-be/issues/54)) ([75495bf](https://github.com/albetrios/meepzo-be/commit/75495bfc0f8b9a1a5dd1ce45431a11e7072666ce))
-* **load:** bring the k6 scenarios back to the launch contract ([#60](https://github.com/albetrios/meepzo-be/issues/60)) ([2d3ea6a](https://github.com/albetrios/meepzo-be/commit/2d3ea6a2f29412376a3106a2b6f9cb9ff6623064))
-* restore drills reach the smoke and keep production out of public logs ([#55](https://github.com/albetrios/meepzo-be/issues/55)) ([c3822a0](https://github.com/albetrios/meepzo-be/commit/c3822a0da854cc2ce64f15b6e1260964d35438be))
-* restore drills use the environment's own Neon project ([#52](https://github.com/albetrios/meepzo-be/issues/52)) ([dd43bdb](https://github.com/albetrios/meepzo-be/commit/dd43bdbdfded3b890a440fb9e4ea4c24c679c697))
+* **ci:** let the restore drills run — set up Node and migrate on a direct URL ([#54](https://github.com/albetrios/magnozy-be/issues/54)) ([75495bf](https://github.com/albetrios/magnozy-be/commit/75495bfc0f8b9a1a5dd1ce45431a11e7072666ce))
+* **load:** bring the k6 scenarios back to the launch contract ([#60](https://github.com/albetrios/magnozy-be/issues/60)) ([2d3ea6a](https://github.com/albetrios/magnozy-be/commit/2d3ea6a2f29412376a3106a2b6f9cb9ff6623064))
+* restore drills reach the smoke and keep production out of public logs ([#55](https://github.com/albetrios/magnozy-be/issues/55)) ([c3822a0](https://github.com/albetrios/magnozy-be/commit/c3822a0da854cc2ce64f15b6e1260964d35438be))
+* restore drills use the environment's own Neon project ([#52](https://github.com/albetrios/magnozy-be/issues/52)) ([dd43bdb](https://github.com/albetrios/magnozy-be/commit/dd43bdbdfded3b890a440fb9e4ea4c24c679c697))
 
 
 ### Documentation
 
-* **iterations:** freeze change-cookie-consent through a fix iteration ([#61](https://github.com/albetrios/meepzo-be/issues/61)) ([f2cc59c](https://github.com/albetrios/meepzo-be/commit/f2cc59c0568dab9d0e2943ea7b4844c127ad647f))
-* **user-settings:** keep analytics consent as a receipt; pin that sign-out keeps it ([#58](https://github.com/albetrios/meepzo-be/issues/58)) ([7e89402](https://github.com/albetrios/meepzo-be/commit/7e89402708f59ba6a1b1524d33ac60f0bd261b88))
+* **iterations:** freeze change-cookie-consent through a fix iteration ([#61](https://github.com/albetrios/magnozy-be/issues/61)) ([f2cc59c](https://github.com/albetrios/magnozy-be/commit/f2cc59c0568dab9d0e2943ea7b4844c127ad647f))
+* **user-settings:** keep analytics consent as a receipt; pin that sign-out keeps it ([#58](https://github.com/albetrios/magnozy-be/issues/58)) ([7e89402](https://github.com/albetrios/magnozy-be/commit/7e89402708f59ba6a1b1524d33ac60f0bd261b88))
 
-## [9.0.0](https://github.com/albetrios/meepzo-be/compare/v8.0.0...v9.0.0) (2026-10-12)
+## [9.0.0](https://github.com/albetrios/magnozy-be/compare/v8.0.0...v9.0.0) (2026-10-12)
 
 
 ### ⚠ BREAKING CHANGES
 
-* close the full-codebase review findings across security, billing, reliability and tests ([#47](https://github.com/albetrios/meepzo-be/issues/47))
+* close the full-codebase review findings across security, billing, reliability and tests ([#47](https://github.com/albetrios/magnozy-be/issues/47))
 
 ### Added
 
-* **setup:** bring cloud sessions fully live, pin agent tools, guard env connection URLs ([#44](https://github.com/albetrios/meepzo-be/issues/44)) ([03211ff](https://github.com/albetrios/meepzo-be/commit/03211ff1c202ab0469ab985d0de88b100d7fb355))
-* the clinic launch API, on main's concepts ([#50](https://github.com/albetrios/meepzo-be/issues/50)) ([e438fa5](https://github.com/albetrios/meepzo-be/commit/e438fa5829e4720b19faf3c816bfb5b47af31dc2))
+* **setup:** bring cloud sessions fully live, pin agent tools, guard env connection URLs ([#44](https://github.com/albetrios/magnozy-be/issues/44)) ([03211ff](https://github.com/albetrios/magnozy-be/commit/03211ff1c202ab0469ab985d0de88b100d7fb355))
+* the clinic launch API, on main's concepts ([#50](https://github.com/albetrios/magnozy-be/issues/50)) ([e438fa5](https://github.com/albetrios/magnozy-be/commit/e438fa5829e4720b19faf3c816bfb5b47af31dc2))
 
 
 ### Fixed
 
-* close the full-codebase review findings across security, billing, reliability and tests ([#47](https://github.com/albetrios/meepzo-be/issues/47)) ([34a85f6](https://github.com/albetrios/meepzo-be/commit/34a85f6958db013b710aad9a51e357e6c8120af5))
-* resolve tenant load overload and strengthen test oracles ([#46](https://github.com/albetrios/meepzo-be/issues/46)) ([06f2f3b](https://github.com/albetrios/meepzo-be/commit/06f2f3bf5e4c4e2b6b915ed8e9dcd1d3aee87b34))
-* **setup:** enable database logins after migrate in cloud bootstrap ([#42](https://github.com/albetrios/meepzo-be/issues/42)) ([aead401](https://github.com/albetrios/meepzo-be/commit/aead401b6ce4c079dacf7138f8a7257f0765446e))
+* close the full-codebase review findings across security, billing, reliability and tests ([#47](https://github.com/albetrios/magnozy-be/issues/47)) ([34a85f6](https://github.com/albetrios/magnozy-be/commit/34a85f6958db013b710aad9a51e357e6c8120af5))
+* resolve tenant load overload and strengthen test oracles ([#46](https://github.com/albetrios/magnozy-be/issues/46)) ([06f2f3b](https://github.com/albetrios/magnozy-be/commit/06f2f3bf5e4c4e2b6b915ed8e9dcd1d3aee87b34))
+* **setup:** enable database logins after migrate in cloud bootstrap ([#42](https://github.com/albetrios/magnozy-be/issues/42)) ([aead401](https://github.com/albetrios/magnozy-be/commit/aead401b6ce4c079dacf7138f8a7257f0765446e))
 
-## [8.0.0](https://github.com/albetrios/meepzo-be/compare/v7.2.1...v8.0.0) (2026-10-06)
+## [8.0.0](https://github.com/albetrios/magnozy-be/compare/v7.2.1...v8.0.0) (2026-10-06)
 
 
 ### ⚠ BREAKING CHANGES
@@ -207,65 +207,65 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
-* production-readiness hardening across identity, queues, audit and config ([#40](https://github.com/albetrios/meepzo-be/issues/40)) ([34cdd4a](https://github.com/albetrios/meepzo-be/commit/34cdd4a10362668c69ef7745c8e6c027f5d18390))
+* production-readiness hardening across identity, queues, audit and config ([#40](https://github.com/albetrios/magnozy-be/issues/40)) ([34cdd4a](https://github.com/albetrios/magnozy-be/commit/34cdd4a10362668c69ef7745c8e6c027f5d18390))
 
-## [7.2.1](https://github.com/albetrios/meepzo-be/compare/v7.2.0...v7.2.1) (2026-10-03)
+## [7.2.1](https://github.com/albetrios/magnozy-be/compare/v7.2.0...v7.2.1) (2026-10-03)
 
 
 ### Fixed
 
-* **env:** deploy-derived NODE_ENV, production-first audit gate, cloud Variables kept ([#31](https://github.com/albetrios/meepzo-be/issues/31)) ([d364e13](https://github.com/albetrios/meepzo-be/commit/d364e138163d1c25dc63083cb68f737434dc6b24))
-* security audit findings, verification fixes and local setup parity ([#35](https://github.com/albetrios/meepzo-be/issues/35)) ([ae2e766](https://github.com/albetrios/meepzo-be/commit/ae2e7663495197e5a3904c65e8bdf5078027cf46))
+* **env:** deploy-derived NODE_ENV, production-first audit gate, cloud Variables kept ([#31](https://github.com/albetrios/magnozy-be/issues/31)) ([d364e13](https://github.com/albetrios/magnozy-be/commit/d364e138163d1c25dc63083cb68f737434dc6b24))
+* security audit findings, verification fixes and local setup parity ([#35](https://github.com/albetrios/magnozy-be/issues/35)) ([ae2e766](https://github.com/albetrios/magnozy-be/commit/ae2e7663495197e5a3904c65e8bdf5078027cf46))
 
 
 ### Documentation
 
-* **iterations:** plan the launch iteration, with DB Viewer plan mode ([#33](https://github.com/albetrios/meepzo-be/issues/33)) ([b51bf0a](https://github.com/albetrios/meepzo-be/commit/b51bf0a4e0f6b13341481d629cc6dfcdd33f9c3b))
+* **iterations:** plan the launch iteration, with DB Viewer plan mode ([#33](https://github.com/albetrios/magnozy-be/issues/33)) ([b51bf0a](https://github.com/albetrios/magnozy-be/commit/b51bf0a4e0f6b13341481d629cc6dfcdd33f9c3b))
 
-## [7.2.0](https://github.com/albetrios/meepzo-be/compare/v7.1.0...v7.2.0) (2026-10-02)
+## [7.2.0](https://github.com/albetrios/magnozy-be/compare/v7.1.0...v7.2.0) (2026-10-02)
 
 
 ### Added
 
-* **config:** raise the DATABASE_POOL_MAX default to 30 ([#27](https://github.com/albetrios/meepzo-be/issues/27)) ([2a24510](https://github.com/albetrios/meepzo-be/commit/2a24510584d12a6f2f9b22758f016828067d289c))
-* **github-sync:** --only KEY,KEY pushes just the values that changed ([#28](https://github.com/albetrios/meepzo-be/issues/28)) ([6eda421](https://github.com/albetrios/meepzo-be/commit/6eda4216e12f9bfa019ae40bc7e6be7d9513b3b8))
+* **config:** raise the DATABASE_POOL_MAX default to 30 ([#27](https://github.com/albetrios/magnozy-be/issues/27)) ([2a24510](https://github.com/albetrios/magnozy-be/commit/2a24510584d12a6f2f9b22758f016828067d289c))
+* **github-sync:** --only KEY,KEY pushes just the values that changed ([#28](https://github.com/albetrios/magnozy-be/issues/28)) ([6eda421](https://github.com/albetrios/magnozy-be/commit/6eda4216e12f9bfa019ae40bc7e6be7d9513b3b8))
 
 
 ### Fixed
 
-* **auth:** unblock Google sign-in — allow Sentry trace headers; no captcha on OAuth start ([#29](https://github.com/albetrios/meepzo-be/issues/29)) ([120bbfa](https://github.com/albetrios/meepzo-be/commit/120bbfaa09f662e21ae91610fd3f8d4b768b9589))
+* **auth:** unblock Google sign-in — allow Sentry trace headers; no captcha on OAuth start ([#29](https://github.com/albetrios/magnozy-be/issues/29)) ([120bbfa](https://github.com/albetrios/magnozy-be/commit/120bbfaa09f662e21ae91610fd3f8d4b768b9589))
 
 
 ### Documentation
 
-* **deploy:** a published release deploys production by itself ([#25](https://github.com/albetrios/meepzo-be/issues/25)) ([022ee2f](https://github.com/albetrios/meepzo-be/commit/022ee2f870dbcb3c95a6f907c0ff31d88e808adf))
+* **deploy:** a published release deploys production by itself ([#25](https://github.com/albetrios/magnozy-be/issues/25)) ([022ee2f](https://github.com/albetrios/magnozy-be/commit/022ee2f870dbcb3c95a6f907c0ff31d88e808adf))
 
-## [7.1.0](https://github.com/albetrios/meepzo-be/compare/v7.0.2...v7.1.0) (2026-10-02)
+## [7.1.0](https://github.com/albetrios/magnozy-be/compare/v7.0.2...v7.1.0) (2026-10-02)
 
 
 ### Added
 
-* add the design-iteration workflow (iterations/, planning + kickoff skills, iteration:* commands) ([c7b2950](https://github.com/albetrios/meepzo-be/commit/c7b2950dc14820fd662eed3c908ac4f725ec59fa))
-* iteration intake modes (full/overlay/brief), the intake hash and the --check gate ([712baa3](https://github.com/albetrios/meepzo-be/commit/712baa3175bdf133c2441bcbddaeac1f150fdd10))
-* **tooling:** add pnpm iteration:status, the schema-routes hash and the iteration guide ([f90392c](https://github.com/albetrios/meepzo-be/commit/f90392cc6f2f576ff1317e7c124c6e62236dfba8))
+* add the design-iteration workflow (iterations/, planning + kickoff skills, iteration:* commands) ([c7b2950](https://github.com/albetrios/magnozy-be/commit/c7b2950dc14820fd662eed3c908ac4f725ec59fa))
+* iteration intake modes (full/overlay/brief), the intake hash and the --check gate ([712baa3](https://github.com/albetrios/magnozy-be/commit/712baa3175bdf133c2441bcbddaeac1f150fdd10))
+* **tooling:** add pnpm iteration:status, the schema-routes hash and the iteration guide ([f90392c](https://github.com/albetrios/magnozy-be/commit/f90392cc6f2f576ff1317e7c124c6e62236dfba8))
 
 
 ### Fixed
 
-* **database:** let the pre-created meepzo_be_migrator run every migration and document the hosted database users ([#16](https://github.com/albetrios/meepzo-be/issues/16)) ([bc492b6](https://github.com/albetrios/meepzo-be/commit/bc492b6e584d30fbd93e656d820fc54b8ab6ba5a))
-* **deps:** override transitive packages with new advisories ([0e85895](https://github.com/albetrios/meepzo-be/commit/0e858958eb5b31f9e8d48f85ca2677435841bd42))
-* **github:** let github:sync finish when the plan can't enforce required reviewers ([#20](https://github.com/albetrios/meepzo-be/issues/20)) ([fed858e](https://github.com/albetrios/meepzo-be/commit/fed858e45689392aaca7243ea0c566021ecfd244))
+* **database:** let the pre-created magnozy_be_migrator run every migration and document the hosted database users ([#16](https://github.com/albetrios/magnozy-be/issues/16)) ([bc492b6](https://github.com/albetrios/magnozy-be/commit/bc492b6e584d30fbd93e656d820fc54b8ab6ba5a))
+* **deps:** override transitive packages with new advisories ([0e85895](https://github.com/albetrios/magnozy-be/commit/0e858958eb5b31f9e8d48f85ca2677435841bd42))
+* **github:** let github:sync finish when the plan can't enforce required reviewers ([#20](https://github.com/albetrios/magnozy-be/issues/20)) ([fed858e](https://github.com/albetrios/magnozy-be/commit/fed858e45689392aaca7243ea0c566021ecfd244))
 
 
 ### Documentation
 
-* add the iteration planning and kickoff skills with their process ([069b915](https://github.com/albetrios/meepzo-be/commit/069b9153aaa78dbb75c5b07d6d118bf1c238260e))
-* adopt the design-iteration model and add the iteration generator ([2d048a9](https://github.com/albetrios/meepzo-be/commit/2d048a93029d27f075545674325acddf23396bcf))
-* correct the project skill count in cursor-agent-system.md (47) ([83e936b](https://github.com/albetrios/meepzo-be/commit/83e936be96084180d6a0703b5f0e73d83c4697d0))
-* import v1 PRD and schema-routes into legacy, drop superpowers docs ([8facc65](https://github.com/albetrios/meepzo-be/commit/8facc6523b9634731b8cf05bf9320394a8b14390))
-* intake modes, the intake gate and standing deviations in the iteration workflow ([3525360](https://github.com/albetrios/meepzo-be/commit/3525360a7aa8b199d2f2383b04ee3d91bc40480b))
-* move design iterations to intake-files, KICKOFF.md and AS-BUILT.md ([715773e](https://github.com/albetrios/meepzo-be/commit/715773ed251f1fbf8ea79bd5a8174bdec42dd95d))
-* note that Summary is the one README field written by hand ([9ecc31e](https://github.com/albetrios/meepzo-be/commit/9ecc31edaac938517921d2005347c949b0d681a9))
+* add the iteration planning and kickoff skills with their process ([069b915](https://github.com/albetrios/magnozy-be/commit/069b9153aaa78dbb75c5b07d6d118bf1c238260e))
+* adopt the design-iteration model and add the iteration generator ([2d048a9](https://github.com/albetrios/magnozy-be/commit/2d048a93029d27f075545674325acddf23396bcf))
+* correct the project skill count in cursor-agent-system.md (47) ([83e936b](https://github.com/albetrios/magnozy-be/commit/83e936be96084180d6a0703b5f0e73d83c4697d0))
+* import v1 PRD and schema-routes into legacy, drop superpowers docs ([8facc65](https://github.com/albetrios/magnozy-be/commit/8facc6523b9634731b8cf05bf9320394a8b14390))
+* intake modes, the intake gate and standing deviations in the iteration workflow ([3525360](https://github.com/albetrios/magnozy-be/commit/3525360a7aa8b199d2f2383b04ee3d91bc40480b))
+* move design iterations to intake-files, KICKOFF.md and AS-BUILT.md ([715773e](https://github.com/albetrios/magnozy-be/commit/715773ed251f1fbf8ea79bd5a8174bdec42dd95d))
+* note that Summary is the one README field written by hand ([9ecc31e](https://github.com/albetrios/magnozy-be/commit/9ecc31edaac938517921d2005347c949b0d681a9))
 
 ## [7.0.2](https://github.com/albetrios/core-be/compare/v7.0.1...v7.0.2) (2026-09-22)
 

@@ -1,6 +1,6 @@
 # Brief — Fix what the 2026-11-27 real Instagram test run found, and the same kinds of bugs in the newly merged code
 
-<!-- Source: the real test run on 2026-11-27 (local Meepzo, the real Instagram account, 25 cases:
+<!-- Source: the real test run on 2026-11-27 (local Magnozy, the real Instagram account, 25 cases:
 P00, C01–C08, DK01–DK08, SR01–SR08; raw recordings in raw/<case>-<time>/), re-verified on 2026-11-29 against
 feat/instagram-automation at 8465c3ed (203 commits newer than the run's 2909391), plus two read-only sweeps of
 those 203 commits for the same bug classes. Backend only. Every finding names the code that causes it;

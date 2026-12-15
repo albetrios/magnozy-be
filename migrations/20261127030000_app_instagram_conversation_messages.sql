@@ -67,11 +67,11 @@ CREATE INDEX IF NOT EXISTS idx_instagram_conversation_messages_conversation ON a
 --> statement-breakpoint
 CREATE INDEX IF NOT EXISTS idx_instagram_conversation_messages_sent_by_membership ON app.instagram_conversation_messages USING btree (organization_id, sent_by_membership_id) WHERE sent_by_membership_id IS NOT NULL;
 --> statement-breakpoint
-ALTER TABLE app.instagram_conversation_messages OWNER TO meepzo_be_owner;
+ALTER TABLE app.instagram_conversation_messages OWNER TO magnozy_be_owner;
 --> statement-breakpoint
-GRANT SELECT, INSERT, UPDATE, DELETE ON app.instagram_conversation_messages TO meepzo_be_app, meepzo_be_maintenance;
+GRANT SELECT, INSERT, UPDATE, DELETE ON app.instagram_conversation_messages TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
-GRANT USAGE, SELECT ON SEQUENCE app.instagram_conversation_messages_id_seq TO meepzo_be_app, meepzo_be_maintenance;
+GRANT USAGE, SELECT ON SEQUENCE app.instagram_conversation_messages_id_seq TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
 ALTER TABLE app.instagram_conversation_messages ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint
@@ -90,7 +90,7 @@ CREATE POLICY instagram_conversation_messages_tenant_isolation ON app.instagram_
     )
     OR (
       (SELECT current_setting('app.global_retention_cleanup', true)) = 'true'
-      AND (SELECT current_user) = 'meepzo_be_maintenance'
+      AND (SELECT current_user) = 'magnozy_be_maintenance'
     )
   )
   WITH CHECK (
@@ -105,9 +105,9 @@ SELECT app.fn_create_monthly_partitions('app.instagram_conversation_messages'::r
 --> statement-breakpoint
 CREATE TABLE IF NOT EXISTS app.instagram_conversation_messages_default PARTITION OF app.instagram_conversation_messages DEFAULT;
 --> statement-breakpoint
-REVOKE ALL ON TABLE app.instagram_conversation_messages_default FROM PUBLIC, meepzo_be_app, meepzo_be_maintenance;
+REVOKE ALL ON TABLE app.instagram_conversation_messages_default FROM PUBLIC, magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
-ALTER TABLE app.instagram_conversation_messages_default OWNER TO meepzo_be_owner;
+ALTER TABLE app.instagram_conversation_messages_default OWNER TO magnozy_be_owner;
 --> statement-breakpoint
 
 -- The partition upkeep visits it as a month table: the body below is

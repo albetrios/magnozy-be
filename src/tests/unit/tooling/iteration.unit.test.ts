@@ -648,7 +648,7 @@ describe('iteration:baseline', () => {
   });
 });
 
-describe('the Intake hash (shared byte for byte with meepzo-fe)', () => {
+describe('the Intake hash (shared byte for byte with magnozy-fe)', () => {
   it('feeds name, NUL, bytes, NUL per file, names in code-unit order, and keeps 12 hex characters', () => {
     const files = new Map([
       ['a.md', Buffer.from('lower')],

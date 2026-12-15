@@ -17,7 +17,7 @@ No screen changes. One backend fix in the Instagram webhook receiver (route 61):
 
 Problem (bug fix process step 1).
 
-**Proven — fake test TB-27** (fake-Instagram copy, meepzo-be on 3100, database `meepzo_ti`): at
+**Proven — fake test TB-27** (fake-Instagram copy, magnozy-be on 3100, database `magnozy_ti`): at
 00:37 UTC on 2026-12-04 the hourly partition upkeep (the first after midnight:
 `app-partition-upkeep.completed`, `createdParts` 3, `droppedParts` 3) ran
 `app.fn_manage_time_partitions`. Postgres log 00:37:01–02 UTC: 4 deadlocks (`40P01`) — the upkeep

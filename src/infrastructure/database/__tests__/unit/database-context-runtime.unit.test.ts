@@ -30,33 +30,33 @@ vi.mock('@/infrastructure/database/connection.js', () => ({
 }));
 
 describe('worker database context', () => {
-  const originalRuntime = process.env.MEEPZO_BE_RUNTIME;
+  const originalRuntime = process.env.MAGNOZY_BE_RUNTIME;
 
   afterEach(() => {
     if (originalRuntime === undefined) {
-      delete process.env.MEEPZO_BE_RUNTIME;
+      delete process.env.MAGNOZY_BE_RUNTIME;
     } else {
-      process.env.MEEPZO_BE_RUNTIME = originalRuntime;
+      process.env.MAGNOZY_BE_RUNTIME = originalRuntime;
     }
   });
 
-  it('isWorkerRuntime returns true when MEEPZO_BE_RUNTIME is worker', () => {
-    process.env.MEEPZO_BE_RUNTIME = 'worker';
+  it('isWorkerRuntime returns true when MAGNOZY_BE_RUNTIME is worker', () => {
+    process.env.MAGNOZY_BE_RUNTIME = 'worker';
     expect(isWorkerRuntime()).toBe(true);
   });
 
   it('assertWorkerDatabaseContext throws in worker runtime without pinned context', () => {
-    process.env.MEEPZO_BE_RUNTIME = 'worker';
+    process.env.MAGNOZY_BE_RUNTIME = 'worker';
     expect(() => assertWorkerDatabaseContext()).toThrow(WorkerDatabaseContextError);
   });
 
   it('getRequestDatabase throws in worker runtime without pinned context', () => {
-    process.env.MEEPZO_BE_RUNTIME = 'worker';
+    process.env.MAGNOZY_BE_RUNTIME = 'worker';
     expect(() => getRequestDatabase()).toThrow(WorkerDatabaseContextError);
   });
 
   it('withAppDatabaseContext sets organization worker context kind', async () => {
-    process.env.MEEPZO_BE_RUNTIME = 'worker';
+    process.env.MAGNOZY_BE_RUNTIME = 'worker';
     const scope = PRINCIPAL_SCOPE.JOB({
       organizationPublicId: 'org_public_test',
     });
@@ -70,7 +70,7 @@ describe('worker database context', () => {
   });
 
   it('withMaintenanceDatabaseContext sets global_retention_cleanup kind', async () => {
-    process.env.MEEPZO_BE_RUNTIME = 'worker';
+    process.env.MAGNOZY_BE_RUNTIME = 'worker';
     await withMaintenanceDatabaseContext({
       scope: MAINTENANCE_SCOPE.GLOBAL_RETENTION_CLEANUP,
       callback: async () => {
@@ -80,7 +80,7 @@ describe('worker database context', () => {
   });
 
   it('MAINTENANCE_SCOPE.SYSTEM_TABLE_WORKER sets system_table kind in worker runtime', async () => {
-    process.env.MEEPZO_BE_RUNTIME = 'worker';
+    process.env.MAGNOZY_BE_RUNTIME = 'worker';
     await withMaintenanceDatabaseContext({
       scope: MAINTENANCE_SCOPE.SYSTEM_TABLE_WORKER,
       callback: async () => {
@@ -91,7 +91,7 @@ describe('worker database context', () => {
   });
 
   it('assertWorkerForceRlsTableAccess rejects system_table for FORCE RLS tables', async () => {
-    process.env.MEEPZO_BE_RUNTIME = 'worker';
+    process.env.MAGNOZY_BE_RUNTIME = 'worker';
     await runWithWorkerDatabaseContext({
       context: { kind: 'system_table' },
       callback: async () => {
@@ -103,7 +103,7 @@ describe('worker database context', () => {
   });
 
   it('assertWorkerForceRlsTableAccess allows organization context for tenant tables', async () => {
-    process.env.MEEPZO_BE_RUNTIME = 'worker';
+    process.env.MAGNOZY_BE_RUNTIME = 'worker';
     const scope = PRINCIPAL_SCOPE.JOB({
       organizationPublicId: 'org_public_test',
     });
@@ -118,7 +118,7 @@ describe('worker database context', () => {
   });
 
   it('sec-new-Q4: MAINTENANCE_SCOPE.SYSTEM_TABLE_RETENTION sets system_table kind in worker runtime', async () => {
-    process.env.MEEPZO_BE_RUNTIME = 'worker';
+    process.env.MAGNOZY_BE_RUNTIME = 'worker';
     await withMaintenanceDatabaseContext({
       scope: MAINTENANCE_SCOPE.SYSTEM_TABLE_RETENTION,
       callback: async () => {
@@ -129,7 +129,7 @@ describe('worker database context', () => {
   });
 
   it('sec-new-Q4: system_table_retention opens a transaction and applies statement timeout', async () => {
-    process.env.MEEPZO_BE_RUNTIME = 'worker';
+    process.env.MAGNOZY_BE_RUNTIME = 'worker';
     const { database: mockedDatabase } = await import('@/infrastructure/database/connection.js');
     mockExecute.mockClear();
     await withMaintenanceDatabaseContext({

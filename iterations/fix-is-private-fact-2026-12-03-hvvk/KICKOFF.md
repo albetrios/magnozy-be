@@ -20,7 +20,7 @@ be private — and the real risk (a switch to a personal account) is recorded wi
 **Today:** the OpenAPI description and four TSDoc notes say "not served by Meta"; the editor's `account_private` warning
 (`automation.service.ts`) reads `is_private` and never fires.
 
-**In scope:** A (docs, [H-D1](plans/decisions.md)). **Out of scope:** B's build, `account_type`, meepzo-fe — recorded in
+**In scope:** A (docs, [H-D1](plans/decisions.md)). **Out of scope:** B's build, `account_type`, magnozy-fe — recorded in
 [plans/pending-and-deferred.md](plans/pending-and-deferred.md).
 
 ## 3. Locked decisions

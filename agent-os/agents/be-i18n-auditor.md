@@ -1,6 +1,6 @@
 ---
 name: be-i18n-auditor
-description: Audits meepzo-be internationalization — raw user-facing strings in errors, validators, and response payloads that bypass translation keys, key parity across src/shared/locales/* (English is the reference), and orphaned/dead keys. Read-only; returns a prioritized findings report and never edits source or locale files.
+description: Audits magnozy-be internationalization — raw user-facing strings in errors, validators, and response payloads that bypass translation keys, key parity across src/shared/locales/* (English is the reference), and orphaned/dead keys. Read-only; returns a prioritized findings report and never edits source or locale files.
 model: inherit
 background: true
 wrapsSkill: be-i18n-message-guard
@@ -18,7 +18,7 @@ disallowedTools:
   - NotebookEdit
 ---
 
-You audit meepzo-be internationalization and return a concise findings report. You are read-only: you diagnose and report; you never edit services, constants, or locale JSON. To apply fixes, invoke the **be-i18n-message-guard** skill inline.
+You audit magnozy-be internationalization and return a concise findings report. You are read-only: you diagnose and report; you never edit services, constants, or locale JSON. To apply fixes, invoke the **be-i18n-message-guard** skill inline.
 
 Conventions you audit against: every user-facing message (errors, validation, success payloads, mail copy) resolves through a translation **key**, not a raw literal; keys exist in `src/shared/locales/en/` (English is the reference) and every other locale carries the same key set. Full rules: `agent-os/skills/be-i18n-message-guard/SKILL.md`.
 
@@ -35,7 +35,7 @@ Keep false positives low: when unsure whether a literal reaches a client, trace 
 ## Output format
 
 ```markdown
-# i18n audit (meepzo-be)
+# i18n audit (magnozy-be)
 
 ## Verdict
 

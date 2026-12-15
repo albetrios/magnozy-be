@@ -1,7 +1,7 @@
 # fix-private-reply-person-gap-2026-12-03-bmqz — as built
 
 Baseline: none · KICKOFF.md go (lite) 2026-12-03 — the user's overnight brief gave every approval in advance
-([P-D2](plans/decisions.md), [P-D7](plans/decisions.md)) · built in the detached worktree `meepzo-be-wt-reconnect`
+([P-D2](plans/decisions.md), [P-D7](plans/decisions.md)) · built in the detached worktree `magnozy-be-wt-reconnect`
 on `32ccc28d`
 
 ## Rows
@@ -15,7 +15,7 @@ on `32ccc28d`
 ## Verification
 
 All runs in the worktree's own test lane (`pnpm test:lane`: its own test databases and Redis database 1 — never the
-live `meepzo` / `meepzo_ti` databases).
+live `magnozy` / `magnozy_ti` databases).
 
 | # | Test | Command | Result |
 | --- | --- | --- | --- |

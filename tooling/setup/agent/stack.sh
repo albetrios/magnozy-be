@@ -6,7 +6,7 @@
 #                                              #   live (exit 0) or failed (exit 1, with the step
 #                                              #   and the log's tail); prints each step as it starts
 #   bash tooling/setup/agent/stack.sh status   # pnpm dev:stack:status — the bring-up step (or
-#                                              #   "live"), API + worker health, meepzo-fe's dev
+#                                              #   "live"), API + worker health, magnozy-fe's dev
 #                                              #   server, SonarQube, the agent tools, the
 #                                              #   session-start checks, where the session's hooks
 #                                              #   come from, logs
@@ -35,13 +35,13 @@ source "${AGENT_DIR}/stack-lock.lib.sh"
 readonly STACK_DIR="${AGENT_STACK_DIR:-/tmp/agent-stack}"
 readonly API_URL="http://127.0.0.1:${PORT:-3000}"
 readonly WORKER_URL="http://127.0.0.1:${WORKER_HEALTH_PORT:-9090}"
-# meepzo-fe's dev server, as its bootstrap.sh and healthcheck probe it (Vite binds localhost).
+# magnozy-fe's dev server, as its bootstrap.sh and healthcheck probe it (Vite binds localhost).
 readonly FRONTEND_URL="${FRONTEND_URL:-http://localhost:5173}"
 
 # curl prints 000 itself when nothing answers.
 http_code() { curl -s -o /dev/null -m 3 -w '%{http_code}' "$1" 2>/dev/null || true; }
 
-# True when meepzo-fe's dev server serves the app shell (Vite rewrites the /src/main.tsx entry).
+# True when magnozy-fe's dev server serves the app shell (Vite rewrites the /src/main.tsx entry).
 frontend_serves() { curl -s -m 3 "${FRONTEND_URL}/" 2>/dev/null | grep -q '/src/main.tsx'; }
 
 # A SonarQube server's state on a host port: UP, STARTING, … or "down".
@@ -145,7 +145,7 @@ show_status() {
   if frontend_serves; then
     echo "  frontend   ${FRONTEND_URL}  serving the app shell"
   else
-    echo "  frontend   ${FRONTEND_URL}  not serving (meepzo-fe's bootstrap.sh starts it; logs ${STACK_DIR}/bootstrap-frontend.log, frontend.log)"
+    echo "  frontend   ${FRONTEND_URL}  not serving (magnozy-fe's bootstrap.sh starts it; logs ${STACK_DIR}/bootstrap-frontend.log, frontend.log)"
   fi
   echo "  SonarQube  backend :9000 $(sonarqube_state 9000) · frontend :9001 $(sonarqube_state 9001)"
   echo "  agent      $(agent_tools_state)"
@@ -242,7 +242,7 @@ wait_for_live() {
   done
 }
 
-# The demo user signs in through the API and, when meepzo-fe's dev server serves, through it too.
+# The demo user signs in through the API and, when magnozy-fe's dev server serves, through it too.
 verify_stack() {
   local status=0
   node "${AGENT_DIR}/verify-sign-in.mjs" "${API_URL}" || status=$?

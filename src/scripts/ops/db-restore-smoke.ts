@@ -18,7 +18,7 @@
  * `send-code` answers 503 until mail is configured; any key does, because the email only lands in
  * the outbox and Redis and no worker runs (the drills pass the CI fixture key, never production's).
  * `--database-only` stops after the database checks: a real restore is live, and gets no drill user.
- * The database checks run as the migration role (`meepzo_be_migrator`, which bypasses row-level
+ * The database checks run as the migration role (`magnozy_be_migrator`, which bypasses row-level
  * security and owns the tables — see {@link findSequencesBehindTheirIds}): `DATABASE_MIGRATION_URL`
  * when set, else `DATABASE_URL` — the rule `pnpm db:sequences:advance` follows. The app boots on
  * `DATABASE_URL`, so a drill passes the app's runtime role there, as production does: only the app

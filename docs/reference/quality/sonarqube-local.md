@@ -1,6 +1,6 @@
 # SonarQube — local quality gate
 
-SonarQube runs **locally** (Docker) and is enforced as a **pre-push gate** (as in meepzo-fe): when you push
+SonarQube runs **locally** (Docker) and is enforced as a **pre-push gate** (as in magnozy-fe): when you push
 changes that touch deployed-surface code (`src/` runtime), the hook scans the project and **blocks
 the push if SonarQube reports any unresolved issue or hotspot**. The gate is **mandatory — there
 is no bypass**; every finding must be resolved. There is no hosted SonarQube: PR CI runs the same
@@ -36,13 +36,13 @@ whose shared `.git/config` sets `core.bare = true` with per-worktree overrides
 scanner log both values in plain text ("Property 'sonar.token' … is overridden with value …") on
 every pre-push run.
 
-### Sharing port 9000 with meepzo-fe
+### Sharing port 9000 with magnozy-fe
 
-Both repos use `localhost:9000` — **one server, two projects** (`meepzo-be` and `meepzo-fe` appear
+Both repos use `localhost:9000` — **one server, two projects** (`magnozy-be` and `magnozy-fe` appear
 side by side in the same UI). Whichever repo starts SonarQube first owns the container; the other
-repo's gate **reuses it** instead of starting a second one. For meepzo-fe's gate to mint its own
-token there, copy `SONAR_ADMIN_PASSWORD` from this repo's `.env.local` into meepzo-fe's
-`.env.development` (see meepzo-fe's `docs/reference/quality/sonarqube-local.md` for its side).
+repo's gate **reuses it** instead of starting a second one. For magnozy-fe's gate to mint its own
+token there, copy `SONAR_ADMIN_PASSWORD` from this repo's `.env.local` into magnozy-fe's
+`.env.development` (see magnozy-fe's `docs/reference/quality/sonarqube-local.md` for its side).
 
 ## Commands (`sonar:*` namespace)
 

@@ -12,7 +12,7 @@
 | Status | frozen |
 | Summary | Green-run stamps record each lane's own start, so the test report's per-lane duration is the lane's, not the whole run's |
 | Drop placed | 2026-12-02 |
-| Drop source | /tmp/claude-0/-home-user-meepzo-be/367e6728-07f1-5390-a4d0-5e5cae6ac2bf/scratchpad/gate-follow-ups-intake |
+| Drop source | /tmp/claude-0/-home-user-magnozy-be/367e6728-07f1-5390-a4d0-5e5cae6ac2bf/scratchpad/gate-follow-ups-intake |
 | Intake mode | brief |
 | Intake note | 1 received (BRIEF.md) · from scratch |
 | Schema-routes | — |

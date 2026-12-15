@@ -13,7 +13,7 @@ inputs:
   user:
     description: The superuser the service was created with (POSTGRES_USER)
     required: false
-    default: meepzo
+    default: magnozy
 
 runs:
   using: composite

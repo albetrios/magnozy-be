@@ -15,7 +15,7 @@ let operatorDatabaseHandle: ReturnType<typeof drizzle> | undefined;
  *
  * @remarks
  * The two only diverge under `pnpm test:rls-role`, where `src/tests/setup.ts` re-opens
- * `DATABASE_URL` as the RLS-subject `meepzo_be_app` role and keeps the operator URL for the
+ * `DATABASE_URL` as the RLS-subject `magnozy_be_app` role and keeps the operator URL for the
  * harness. Everywhere else they are the same connection — locally `setup.ts` already points
  * `DATABASE_URL` at the operator, and CI connects as the superuser directly — so there is no
  * second pool to open.
@@ -52,7 +52,7 @@ export function getOperatorPool(): pg.Pool {
  * Drizzle handle on the operator connection, for fixture setup.
  *
  * @remarks
- * - **Why:** under `pnpm test:rls-role` the pool under test is `meepzo_be_app`, which is subject
+ * - **Why:** under `pnpm test:rls-role` the pool under test is `magnozy_be_app`, which is subject
  *   to row-level security. Fixtures seed preconditions — often deliberately cross-tenant ones —
  *   and the harness truncates every table between suites; neither is something the application
  *   role may do. Seed on the operator, assert through the application's own pool.

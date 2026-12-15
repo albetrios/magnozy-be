@@ -1,6 +1,6 @@
 # Process error handling (API and worker)
 
-Production-readiness audit finding **#14** — how `meepzo-be` treats fatal synchronous errors vs unhandled promise rejections.
+Production-readiness audit finding **#14** — how `magnozy-be` treats fatal synchronous errors vs unhandled promise rejections.
 
 ## Policy summary
 

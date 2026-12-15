@@ -1,6 +1,6 @@
 # Queue and worker rules
 
-Every rule for adding or changing a BullMQ queue, worker, cron or sweep in meepzo-be, on one page:
+Every rule for adding or changing a BullMQ queue, worker, cron or sweep in magnozy-be, on one page:
 what to do, why, and what enforces it. The mechanisms behind the rules are explained in
 [workers-and-events.md](workers-and-events.md); the step-by-step procedure is the
 [be-workers-events](../../../agent-os/skills/be-workers-events/SKILL.md) skill. A rule marked

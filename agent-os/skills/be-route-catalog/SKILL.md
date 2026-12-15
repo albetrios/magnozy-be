@@ -4,7 +4,7 @@ description: Generates a docs/routes.txt file listing every API route grouped by
 indexNote: regenerate docs/routes.txt after any route change
 ---
 
-# Route catalog generator (meepzo-be)
+# Route catalog generator (magnozy-be)
 
 Produces **`docs/routes.txt`** — a single-file overview of **every** HTTP route (method, path, access). Auto-generated; do not edit by hand. Tests parse this file via `@/tests/helpers/route-catalog-registry.js`.
 
@@ -70,7 +70,7 @@ Use this exact format:
 
 ```text
 ================================================================================
-  ROUTE CATALOG — meepzo-be
+  ROUTE CATALOG — magnozy-be
   Total routes: <count>
 ================================================================================
 

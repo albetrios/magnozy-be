@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Cursor `afterFileEdit` guardrail for meepzo-be (Cursor agent hooks, beta).
+// Cursor `afterFileEdit` guardrail for magnozy-be (Cursor agent hooks, beta).
 //
 // Cursor cannot veto a file edit before it lands, so this is the after-the-fact mirror of the
 // Claude `be-guard-edits.mjs` PreToolUse rules — the same rules, from _be-guard-rules.mjs: when an
@@ -39,7 +39,7 @@ const violations = editRuleViolations({ filePath, content, inRepository: isInsid
 if (violations.length) {
   done(
     "fired",
-    `meepzo-be guard (afterFileEdit) — the edit to "${filePath}" violates a hard rule; fix it NOW, before pre-commit/CI:\n- ${violations.map((violation) => violation.reason).join("\n- ")}`,
+    `magnozy-be guard (afterFileEdit) — the edit to "${filePath}" violates a hard rule; fix it NOW, before pre-commit/CI:\n- ${violations.map((violation) => violation.reason).join("\n- ")}`,
   );
 }
 done("silent");

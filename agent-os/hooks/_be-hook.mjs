@@ -1,7 +1,7 @@
-// The one copy of what every meepzo-be hook does around its own rule: read the JSON payload
+// The one copy of what every magnozy-be hook does around its own rule: read the JSON payload
 // from stdin, find this repository's root, tell whether a path is inside it, and write the
 // outputs Claude Code reads. Every hook under agent-os/hooks/ is a Node script built on it (the
-// shape of meepzo-fe's _fe-hook.mjs), so no hook needs bash or jq, and no two hooks can read the
+// shape of magnozy-fe's _fe-hook.mjs), so no hook needs bash or jq, and no two hooks can read the
 // payload or judge "this repository" differently.
 //
 // Fails open: a payload that cannot be read or parsed is `null`, and each hook then exits 0
@@ -24,9 +24,9 @@ export const repositoryRoot = resolve(
 
 /**
  * Where the hooks keep their per-session state (the turn record, the format queue, the locks,
- * the background probes): `$TMPDIR/meepzo-be-hooks`, `/tmp` when `TMPDIR` is unset.
+ * the background probes): `$TMPDIR/magnozy-be-hooks`, `/tmp` when `TMPDIR` is unset.
  */
-export const hookStateDirectory = join(process.env.TMPDIR || "/tmp", "meepzo-be-hooks");
+export const hookStateDirectory = join(process.env.TMPDIR || "/tmp", "magnozy-be-hooks");
 
 /**
  * The hook payload on stdin as an object, or `null` when there is none to read — a terminal, an
@@ -79,7 +79,7 @@ export function readGuardPayload(guard) {
 /**
  * True when `path` — absolute, or relative to the repository root — is the root or inside it. A
  * session that holds several repositories runs every repository's hooks on every call, and
- * meepzo-be's conventions judge only its own files.
+ * magnozy-be's conventions judge only its own files.
  */
 export function isInsideRepository(path) {
   const absolute = resolve(repositoryRoot, path);

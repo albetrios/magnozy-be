@@ -17,7 +17,7 @@ target "api" {
   args = {
     GENERATE_MCP_DOCS = "true"
   }
-  tags = ["meepzo-be:latest"]
+  tags = ["magnozy-be:latest"]
 }
 
 target "worker" {
@@ -26,5 +26,5 @@ target "worker" {
   args = {
     GENERATE_MCP_DOCS = "false"
   }
-  tags = ["meepzo-be-worker:latest"]
+  tags = ["magnozy-be-worker:latest"]
 }

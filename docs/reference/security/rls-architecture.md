@@ -1,6 +1,6 @@
 # RLS architecture — scopes, layers, and GUCs
 
-The single reference for how Row-Level Security works in meepzo-be after the
+The single reference for how Row-Level Security works in magnozy-be after the
 principal-database-context overhaul (PR #1127): what exists, how it evolved from the old
 wrapper family, the layer model, and exactly which `app.*` GUC each query runs under.
 
@@ -19,9 +19,9 @@ those GUCs by entering a **database context**, and a context can only be entered
 **unforgeable scope** minted at a trust boundary. There are exactly **three scope
 patterns** — principal (who), session (pre-auth artifact), maintenance (bypass) — living
 in exactly **two files**, and the connection itself is an RLS-subject role
-(`meepzo_be_app` for runtime traffic — in production AND local, which mirrors it;
-`meepzo_be_maintenance` for bypass contexts), so nothing short of a policy arm grants a
-row. Elevated access exists only as the named fixture role `meepzo_be_operator`
+(`magnozy_be_app` for runtime traffic — in production AND local, which mirrors it;
+`magnozy_be_maintenance` for bypass contexts), so nothing short of a policy arm grants a
+row. Elevated access exists only as the named fixture role `magnozy_be_operator`
 (local/CI) and the bootstrap superuser (fresh-clone first migrate only).
 
 The repositories repeat the boundary: every organization-scoped statement also filters on
@@ -75,10 +75,10 @@ tests. Holding a scope IS the authority.
 | `app.current_organization_id` | `app.current_organization_public_id` | the GUC carries a PUBLIC id (`org_…`), never the internal bigserial — the name now says so (migration `20260827060000`, all 30 policies ALTERed) |
 | `app.current_user_id` | `app.current_user_public_id` | same reasoning (`usr_…`) |
 | `app.current_session_refresh_token_hash` | *(removed)* | dead policy arm no code ever set — dropped by the InitPlan-hygiene migration |
-| local superuser runtime (the Compose `POSTGRES_USER`) | `meepzo_be_app` login | local↔live parity: `pnpm dev` now connects RLS-subject exactly like production |
-| implicit superuser fixtures | `meepzo_be_operator` (BYPASSRLS, local/CI only) | fixture power is a named, auditable role instead of a superuser side effect |
-| "provider superuser" mental model | `meepzo_be_owner` NOLOGIN group + `meepzo_be_migrator` | ownership and DDL authority are named roles; managed Postgres has no true superusers anyway |
-| `withPrincipalDatabaseContext` / `withSessionDatabaseContext` | `withAppDatabaseContext` | one wrapper per connection role: the name states the pool (`meepzo_be_app` vs `meepzo_be_maintenance`), the scope states the GUCs — principal and session stay distinct as SCOPE types (branded, separately confined), not as wrappers |
+| local superuser runtime (the Compose `POSTGRES_USER`) | `magnozy_be_app` login | local↔live parity: `pnpm dev` now connects RLS-subject exactly like production |
+| implicit superuser fixtures | `magnozy_be_operator` (BYPASSRLS, local/CI only) | fixture power is a named, auditable role instead of a superuser side effect |
+| "provider superuser" mental model | `magnozy_be_owner` NOLOGIN group + `magnozy_be_migrator` | ownership and DDL authority are named roles; managed Postgres has no true superusers anyway |
+| `withPrincipalDatabaseContext` / `withSessionDatabaseContext` | `withAppDatabaseContext` | one wrapper per connection role: the name states the pool (`magnozy_be_app` vs `magnozy_be_maintenance`), the scope states the GUCs — principal and session stay distinct as SCOPE types (branded, separately confined), not as wrappers |
 | `REQUEST_SCOPE.ORGANIZATION/.USER` + `resolveJob/VerifiedPrincipalScope` (5 minter names) | `PRINCIPAL_SCOPE.REQUEST/.JOB/.VERIFIED` + `SESSION_SCOPE.ARTIFACT` | one family namespace per scope family, members = sources, raw pre-proven ids always in objects; the auth middleware eagerly attaches `request.principalScope`, controllers narrow via `requireOrganizationScope` / `requireUserScope` |
 
 **Naming symmetry (end-to-end, no translation anywhere):** scope field
@@ -96,7 +96,7 @@ mistaken for the current one:
 | - | ------- | --- | -------------- |
 | 1 | 9+ string-argument wrappers, one file each | 2 files, branded scopes, registries | forgeable authority → unforgeable objects |
 | 2 | GUCs named `*_id` carrying public ids | `*_public_id` names | name says what it holds |
-| 3 | superuser local runtime + fixtures | 5-role taxonomy (`meepzo_be_app/maintenance/operator/migrator/owner`), local mirrors live | superuser masking hid 8 production bugs |
+| 3 | superuser local runtime + fixtures | 5-role taxonomy (`magnozy_be_app/maintenance/operator/migrator/owner`), local mirrors live | superuser masking hid 8 production bugs |
 | 4 | 3 wrappers (principal / session / maintenance) | 2 wrappers — `withAppDatabaseContext` + `withMaintenanceDatabaseContext` | name = pool/role, scope = GUCs (one axis each) |
 | 5 | lowercase kind keys | CONSTANT_CASE members (`GLOBAL_ADMIN`, `ARTIFACT`, …) | matches the event-constant grammar; GUC strings and ALS kinds stay snake_case (runtime data) |
 | 6 | minters re-validated the organization claim | only caller-supplied path params validated (S2) | verification happens once per boundary; the claim is server-signed |
@@ -161,7 +161,7 @@ out of organization routes or un-types 102 field reads).
                                                 │  same handle, same connection
                                                 ▼
 ┌────────────────────────────────────────── POSTGRES ──────────────────────────────────────────────────┐
-│  Connection role: meepzo_be_app (HTTP/worker) · meepzo_be_maintenance (bypass pool) — both RLS-SUBJECT,  │
+│  Connection role: magnozy_be_app (HTTP/worker) · magnozy_be_maintenance (bypass pool) — both RLS-SUBJECT,  │
 │  never superuser/BYPASSRLS (boot guards fail closed in hosted deployments)                           │
 │                                                                                                      │
 │  FORCE-RLS policies read the GUCs:  USING (read/lock old row) + WITH CHECK (new row)                 │
@@ -288,8 +288,8 @@ Authoritative, live-verified map: `rls-table-scope-map.db.unit.test.ts` (asserts
 | `auth.sessions` | `app.current_user_public_id`, `app.current_session_public_id`, `app.current_session_token_hash`, `app.session_retention_cleanup` |
 | `audit.logs` | organization arm, `app.current_user_public_id` (own-actions export), `app.global_admin`, `app.global_retention_cleanup`, `app.system_audit_insert` |
 | `audit.outbox` | organization arm + `app.system_audit_insert` (INSERT); `app.audit_outbox_drain` (SELECT/UPDATE/DELETE — drain-exclusive) |
-| `app.sending_states` | `app.sending_state_access` only, in USING and WITH CHECK — no organization (documented exemption, P16); no grant to `meepzo_be_app` |
-| System tables (`auth.mail_outbox`, `billing.stripe_webhook_events`, `billing.plans`, tombstones, `audit.dead_letter_jobs`, `tenancy.permissions`, `auth.verification_tokens`) | no GUC — role-scoped `*_app_access` policies (`meepzo_be_app`, `meepzo_be_maintenance`) or `USING (true)` |
+| `app.sending_states` | `app.sending_state_access` only, in USING and WITH CHECK — no organization (documented exemption, P16); no grant to `magnozy_be_app` |
+| System tables (`auth.mail_outbox`, `billing.stripe_webhook_events`, `billing.plans`, tombstones, `audit.dead_letter_jobs`, `tenancy.permissions`, `auth.verification_tokens`) | no GUC — role-scoped `*_app_access` policies (`magnozy_be_app`, `magnozy_be_maintenance`) or `USING (true)` |
 
 † `tenancy.organizations` / `tenancy.api_keys` deliberately have **no** `global_admin`
 arm — cross-tenant admin/system reads go through narrow `SECURITY DEFINER` resolver
@@ -340,8 +340,8 @@ relay the scope into services — no minting call ever appears in HTTP code.
    `(organization_id, <column>) → <parent> (organization_id, id)` (launch K8 for memberships; B2-5
    for the role links, `20261101101100_tenant_composite_foreign_keys.sql`).
 6. **Superuser masking:** none of the above is visible on a superuser connection —
-   which is why local dev provisions the RLS-subject `meepzo_be_maintenance` pool, the
-   regression suite runs `SET LOCAL ROLE meepzo_be_app`, and boot guards refuse
+   which is why local dev provisions the RLS-subject `magnozy_be_maintenance` pool, the
+   regression suite runs `SET LOCAL ROLE magnozy_be_app`, and boot guards refuse
    superuser/BYPASSRLS on both URLs in hosted deployments.
 
 ---
@@ -349,27 +349,27 @@ relay the scope into services — no minting call ever appears in HTTP code.
 ## 7. Roles and pools — the five-role taxonomy (local mirrors live)
 
 Postgres note: "role" and "user" are the same object — `CREATE USER` is just
-`CREATE ROLE … LOGIN`. `meepzo_be_owner` is a pure NOLOGIN group; the other four gain
+`CREATE ROLE … LOGIN`. `magnozy_be_owner` is a pure NOLOGIN group; the other four gain
 LOGIN when provisioned and act as connection users.
 
 | Role | Connects via | RLS posture | Purpose |
 | ---- | ------------ | ----------- | ------- |
-| `meepzo_be_owner` | never (NOLOGIN group) | subject (FORCE binds owners) | owns every app schema/table/sequence — DDL + TRUNCATE authority lives here; migrator/operator act through membership |
-| `meepzo_be_migrator` | `DATABASE_MIGRATION_URL` (local + hosted; locally the bootstrap superuser is needed ONLY for a fresh clone's first migrate, before the roles exist — hosted, meepzo-infra pre-creates it and it runs the first migrate too) | subject locally; **BYPASSRLS** hosted (granted by meepzo-infra so the SECURITY DEFINER resolvers it creates keep working) | migrations/DDL (owner-member, `CREATEROLE`, ledger read/write) |
-| `meepzo_be_app` | `DATABASE_URL` | **subject** | ALL runtime traffic — local `pnpm dev` now connects as it too (production parity; boot logs `rls_safety.ok` locally) |
-| `meepzo_be_maintenance` | `DATABASE_MAINTENANCE_URL` | **subject** | maintenance (bypass) contexts — every bypass arm requires this role AND its GUC, so the GUC alone opens nothing on any other connection |
-| `meepzo_be_operator` | `DATABASE_OPERATOR_URL` (**local/CI only — never hosted**) | **BYPASSRLS** | test-harness fixtures, full/bulk seeds, ops scratch; owner-member + member of app/maintenance so suites can `SET LOCAL ROLE meepzo_be_app` to exercise real policies |
+| `magnozy_be_owner` | never (NOLOGIN group) | subject (FORCE binds owners) | owns every app schema/table/sequence — DDL + TRUNCATE authority lives here; migrator/operator act through membership |
+| `magnozy_be_migrator` | `DATABASE_MIGRATION_URL` (local + hosted; locally the bootstrap superuser is needed ONLY for a fresh clone's first migrate, before the roles exist — hosted, magnozy-infra pre-creates it and it runs the first migrate too) | subject locally; **BYPASSRLS** hosted (granted by magnozy-infra so the SECURITY DEFINER resolvers it creates keep working) | migrations/DDL (owner-member, `CREATEROLE`, ledger read/write) |
+| `magnozy_be_app` | `DATABASE_URL` | **subject** | ALL runtime traffic — local `pnpm dev` now connects as it too (production parity; boot logs `rls_safety.ok` locally) |
+| `magnozy_be_maintenance` | `DATABASE_MAINTENANCE_URL` | **subject** | maintenance (bypass) contexts — every bypass arm requires this role AND its GUC, so the GUC alone opens nothing on any other connection |
+| `magnozy_be_operator` | `DATABASE_OPERATOR_URL` (**local/CI only — never hosted**) | **BYPASSRLS** | test-harness fixtures, full/bulk seeds, ops scratch; owner-member + member of app/maintenance so suites can `SET LOCAL ROLE magnozy_be_app` to exercise real policies |
 
 Locks: `role-taxonomy.db.unit.test.ts` pins the role set, non-superuser/non-BYPASSRLS
 posture (operator excepted — this is the local/CI posture; the hosted migrator carries
 BYPASSRLS by design), the owner's table-ownership sweep (drift lock — new tables
-must `ALTER TABLE … OWNER TO meepzo_be_owner`), and membership edges.
+must `ALTER TABLE … OWNER TO magnozy_be_owner`), and membership edges.
 
 **SECURITY DEFINER nuance (empirically proven):** a definer function executes as its
 OWNER, and FORCE RLS binds a non-exempt owner — so resolver functions are deliberately
-NOT owned by `meepzo_be_owner` (they would silently return zero rows). They stay owned by
-the per-environment migration role: local Compose superuser / hosted `meepzo_be_migrator`
-(BYPASSRLS, granted by meepzo-infra's provisioning). Verify resolver behavior after
+NOT owned by `magnozy_be_owner` (they would silently return zero rows). They stay owned by
+the per-environment migration role: local Compose superuser / hosted `magnozy_be_migrator`
+(BYPASSRLS, granted by magnozy-infra's provisioning). Verify resolver behavior after
 provisioning any new hosted environment.
 
 **Maintenance-only definer** (feat-instagram-dm-sending P410): `app.fn_manage_time_partitions`
@@ -378,21 +378,21 @@ fix-dm-engine-hardening R16, `app.instagram_conversation_messages` at feat-insta
 comments and mentions at feat-instagram-engage R1–R2, the analytics day counts, insight snapshots and
 story insights at feat-instagram-insights R1–R3; with `SCALED_SWEEPS_ENABLED` one part per call, AW2). Partition DDL needs the parent's
 owner and the maintenance login is no owner member, so the function runs as its (migration-role)
-owner — but its EXECUTE is granted to `meepzo_be_maintenance` alone (`MAINTENANCE_SCOPE.APP_PARTITION_UPKEEP`),
-never to `meepzo_be_app`; it accepts the sixteen tables only and returns counts and part names. It
+owner — but its EXECUTE is granted to `magnozy_be_maintenance` alone (`MAINTENANCE_SCOPE.APP_PARTITION_UPKEEP`),
+never to `magnozy_be_app`; it accepts the sixteen tables only and returns counts and part names. It
 reads the parts directly (a part carries no policy), so it does not depend on the owner's RLS posture.
 
 End-state (operator-gated): after every hosted environment provisions the maintenance
-URL, a migration adds `current_user = 'meepzo_be_maintenance'` to the bypass arms — bypass
+URL, a migration adds `current_user = 'magnozy_be_maintenance'` to the bypass arms — bypass
 authority then requires the dedicated **connection**, not just a GUC, so a compromised
-`meepzo_be_app` session cannot use any bypass at all.
+`magnozy_be_app` session cannot use any bypass at all.
 
 ---
 
 ## 8. Bug ledger — what RLS-subject execution caught before first deployment
 
 All nine were pre-existing, invisible on a superuser connection, and each is pinned by
-an as-`meepzo_be_app` (or maintenance-role) regression:
+an as-`magnozy_be_app` (or maintenance-role) regression:
 
 | # | Bug (production impact) | Fix |
 | - | ----------------------- | --- |
@@ -404,7 +404,7 @@ an as-`meepzo_be_app` (or maintenance-role) regression:
 | 6 | Audit drain permanently discarded organization / API-key-actor rows — `global_admin` grants nothing on `tenancy.*` | `SECURITY DEFINER` resolvers `audit.resolve_*_ids_for_public_ids` |
 | 7 | User tombstone purge + offboarding reconciler were silent no-ops — users policy had no retention arm | USING-only retention arm on `users_self_or_admin_access` |
 | 8 | Manual DLQ replay always failed its actor pre-condition — lookup ran with no RLS context | wrapped in `MAINTENANCE_SCOPE.GLOBAL_ADMIN` |
-| 9 | **First hosted deploy: taxonomy migration 42501** — `ALTER SCHEMA … OWNER TO meepzo_be_owner` failed on Neon: PG16+ `createrole_self_grant` gave the executor inherit-only membership (no SET), the `pg_has_role('member')` guard skipped the grant, and PG16's self-administration removal means an executor can NEVER self-add SET (0LP01). Superuser local/CI masked it end to end. | migration `20260827050000`: session `createrole_self_grant='inherit, set'` before role creation + layered ensure-SET (superuser skip → set_option check → independent-ADMIN grant → recreate-if-unowned with `DROP OWNED` → loud manual-fix error). Proven on a fresh PG17 cluster as a Neon-like non-superuser, both fresh and half-provisioned states |
+| 9 | **First hosted deploy: taxonomy migration 42501** — `ALTER SCHEMA … OWNER TO magnozy_be_owner` failed on Neon: PG16+ `createrole_self_grant` gave the executor inherit-only membership (no SET), the `pg_has_role('member')` guard skipped the grant, and PG16's self-administration removal means an executor can NEVER self-add SET (0LP01). Superuser local/CI masked it end to end. | migration `20260827050000`: session `createrole_self_grant='inherit, set'` before role creation + layered ensure-SET (superuser skip → set_option check → independent-ADMIN grant → recreate-if-unowned with `DROP OWNED` → loud manual-fix error). Proven on a fresh PG17 cluster as a Neon-like non-superuser, both fresh and half-provisioned states |
 
 The recurring root causes worth remembering: superuser masking (local + fixtures),
 `RETURNING`/NEW-row SELECT-visibility, and bypass arms present in USING but missing in
@@ -447,7 +447,7 @@ route preHandler: [app.authenticate, requireOrganizationPermission(…)]
  │
  ├─ withAppDatabaseContext            contexts/database-context.ts
  │    'source' in scope → principal branch: same-organization ALS reuse, else
- │    checkout (meepzo_be_app) → BEGIN → ONE set_config round trip (organization and/or user GUC)
+ │    checkout (magnozy_be_app) → BEGIN → ONE set_config round trip (organization and/or user GUC)
  │    → pin handle in ALS → callback → COMMIT|ROLLBACK → release + checkout metrics
  │
  └─ Postgres: FORCE-RLS policies read the GUCs (USING + WITH CHECK) — no GUC/arm = zero rows
@@ -485,7 +485,7 @@ membership-invitation.service.ts (ledgered): invitation token matched (the calle
 ```text
 queue/scheduler.ts (cron) → workers/<x>-retention.worker.ts
   withMaintenanceDatabaseContext({ scope: MAINTENANCE_SCOPE.GLOBAL_RETENTION_CLEANUP, callback })
-  pool: getMaintenanceDatabase() (meepzo_be_maintenance) · registry row decides guc/trx/timeout
+  pool: getMaintenanceDatabase() (magnozy_be_maintenance) · registry row decides guc/trx/timeout
   USING arm admits cross-tenant read/purge; WITH CHECK does not → never plants rows
 ```
 

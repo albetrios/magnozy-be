@@ -23,7 +23,7 @@ index.
 Examples: `launch-2026-12-01-qrst`, `feat-webhook-retries-2026-12-08-kqzx`. There is only ever one
 launch. The date is a value (when the iteration was opened) and the only part that carries digits.
 
-The same name is used in meepzo-fe and meepzo-be. Create the folder only in the repository the
+The same name is used in magnozy-fe and magnozy-be. Create the folder only in the repository the
 change touches; `pnpm iteration:new <type> <topic> --both` creates it in both.
 
 **One shared plan, the backend owns the contract.** Under `--both` there is one plan of the
@@ -61,7 +61,7 @@ needs in the contract is a request to this plan, decided here.
   `frozen`; kickoff confirms each proposed route and records any change in `AS-BUILT.md`.
 - **`KICKOFF.md`** is frozen at approval: afterwards only its ROUTE Status column and
   "revised → AS-BUILT #n" markers change.
-- `schema-routes.md` is the same file, byte-for-byte, in the same-named meepzo-fe iteration —
+- `schema-routes.md` is the same file, byte-for-byte, in the same-named magnozy-fe iteration —
   `pnpm iteration:list` shows its fingerprint in both repositories.
 
 ## README fields

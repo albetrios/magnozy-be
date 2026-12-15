@@ -6,7 +6,7 @@ triggerNote: Public export added/renamed — TSDoc summary (+ @remarks on servic
 indexNote: TSDoc summary (+ @remarks on service/worker/policy exports) on public exports
 ---
 
-# TSDoc export guard (meepzo-be)
+# TSDoc export guard (magnozy-be)
 
 Owns symbol-level documentation: the TSDoc comment that sits immediately above every public `export <kind> <name>` declaration. TSDoc is the canonical per-symbol documentation in this codebase — IDE hover, [TypeDoc](https://typedoc.org/), and the `pnpm tsdoc:check` coverage gate all read directly from it.
 

@@ -15,7 +15,7 @@ function listFiles(directory: string): string[] {
 /**
  * A-4 — the hosted-deploy marker. The env schema refuses every test-only switch when
  * HOSTED_DEPLOYMENT is true, so the marker must reach every hosted service and nothing else: CI
- * runs the API image with TEST_MODE for meepzo-fe's e2e, and the restore drills and k6 jobs carry
+ * runs the API image with TEST_MODE for magnozy-fe's e2e, and the restore drills and k6 jobs carry
  * a job-level TEST_MODE on CI runners — a marker baked into the image or set by another workflow
  * would refuse their boot.
  */

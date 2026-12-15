@@ -42,7 +42,7 @@ Deferred with reasons: `plans/pending-and-deferred.md`.
 
 - Planned, not built (deferred — user OK under L-D26): none of the BRIEF's nine changes. The release-time check `chk_automations_published` waits one release (P-1).
 - Built, not planned: the Close review fixes (`a24078b`); `published_at` in the OpenAPI automation schema; the bulk seed stamps `published_at`; a production-tree security update the Close gate demanded — dompurify 3.5.1, minimatch 11.0.11, lockfile only (`eeef150`).
-- Follow-ups for the next iteration: `plans/pending-and-deferred.md` — P-1 the `published_at` check after the rollout, P-2 newest-wins across trigger groups (a product question), P-3 three untested edges; the meepzo-fe work listed there.
+- Follow-ups for the next iteration: `plans/pending-and-deferred.md` — P-1 the `published_at` check after the rollout, P-2 newest-wins across trigger groups (a product question), P-3 three untested edges; the magnozy-fe work listed there.
 - Close gates: `pnpm ci:local --selected` green on `a24078b` + the lockfile (the selection escalated to everything: fast 961 files, unit-db 173, e2e 43, integration, security, performance — 6,576 s wall); `pnpm test:rls-role` green (243 files passed, 5 skipped, 28.7 min); `pnpm sonar:scan` clean (0 issues, 0 hotspots); `pnpm test:fast` green on the final tree (961 files) — `plans/test-report.md`.
 
 ## Standing deviations

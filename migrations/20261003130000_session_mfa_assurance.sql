@@ -38,4 +38,4 @@ AS $$
   );
 $$;--> statement-breakpoint
 
-GRANT EXECUTE ON FUNCTION tenancy.organization_requires_mfa (TEXT) TO meepzo_be_app;
+GRANT EXECUTE ON FUNCTION tenancy.organization_requires_mfa (TEXT) TO magnozy_be_app;

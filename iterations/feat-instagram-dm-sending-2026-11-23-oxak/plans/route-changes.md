@@ -71,7 +71,7 @@ one when it builds it and records any change in `AS-BUILT.md`; the built truth i
   ([P72](decisions.md)): the plan's "workspace" is written "organization" in every name and here. Every
   route of the plan's Part F (§44–47) is in its own area, **Product around sending**, in this iteration
   ([P28](decisions.md)); the referral program (§48, [P39](decisions.md)) and the file scan
-  ([P34](decisions.md)) are out — see **Out of scope** after that area. Backend only: meepzo-fe opens its
+  ([P34](decisions.md)) are out — see **Out of scope** after that area. Backend only: magnozy-fe opens its
   own iteration later on this contract ([P30](decisions.md)).
 
 **Counts**
@@ -503,7 +503,7 @@ password routes are **disabled, not removed** — restored with their code and r
     and save nothing) or the PUBLIC Meta routes; the
     `docs/routes.txt` `I` column is the built truth.
 14. **The month meter's home** — the plan's notices read everything from `GET /auth/me/context`
-    (plan:L8231); with [P14](decisions.md) meepzo-fe reads RC-56 as well. The sibling meepzo-fe iteration
+    (plan:L8231); with [P14](decisions.md) magnozy-fe reads RC-56 as well. The sibling magnozy-fe iteration
     must follow this contract (backend only now, [P30](decisions.md)).
 15. **Webhook-events list horizon** — with 8 days and bodies cleared (D15), RC-19 is a much shorter
     debugging view than the launch's (risk, plan D15).

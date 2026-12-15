@@ -31,4 +31,4 @@ replacing the editor's dead `account_private` warning).
 - **The professional-account rule is unverified by Meta:** it rests on third-party guides; Instagram's help page was not reachable
   on 2026-12-03 (pending list, help-page check).
 - **The `account_private` warning still exists** and never fires, until B replaces it after PT-1.
-- **meepzo-fe (backend only):** it may show `is_private` as a fact (`false`); no sibling PR needed.
+- **magnozy-fe (backend only):** it may show `is_private` as a fact (`false`); no sibling PR needed.

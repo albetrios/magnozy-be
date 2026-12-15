@@ -14,7 +14,7 @@ function rowsOf<T>(result: unknown): T[] {
  * connections while it is busiest. Proof that priming opened them: every connection a full-width
  * burst then lands on was started before priming returned.
  */
-// Skipped under `pnpm test:rls-role`: that lane switches each pooled session to `meepzo_be_app`
+// Skipped under `pnpm test:rls-role`: that lane switches each pooled session to `magnozy_be_app`
 // after login, and Postgres then hides `pg_stat_activity.backend_start` of those sessions from the
 // role itself. Priming is a `SELECT 1` per connection — nothing about it depends on the role.
 const runAsApplicationBehaviour = !process.env.TEST_DATABASE_ROLE;

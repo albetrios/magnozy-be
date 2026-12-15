@@ -1,5 +1,5 @@
 # Nightly k6 load tests against an ephemeral API (Postgres + Redis).
-# Gate: health-stress, api-stress, login-smoke, permission-cached, stripe-webhook-ingest, idempotency-storm (SLO thresholds); strict journeys on the seeded pool (multi-tenant reads, notifications, auth security; roles, API keys, policies, settings, webhooks, billing reads). Informational: auth, daily-ops, webhooks, admin, org-scoped routes (incl. rls-concurrency-beyond-pool), organization writes (roles, permissions, settings, API keys), fe-full-surface (every call meepzo-fe makes).
+# Gate: health-stress, api-stress, login-smoke, permission-cached, stripe-webhook-ingest, idempotency-storm (SLO thresholds); strict journeys on the seeded pool (multi-tenant reads, notifications, auth security; roles, API keys, policies, settings, webhooks, billing reads). Informational: auth, daily-ops, webhooks, admin, org-scoped routes (incl. rls-concurrency-beyond-pool), organization writes (roles, permissions, settings, API keys), fe-full-surface (every call magnozy-fe makes).
 name: Scheduled k6 API load & SLO
 
 on:
@@ -33,11 +33,11 @@ jobs:
         ports:
           - 5432:5432
         env:
-          POSTGRES_USER: meepzo
-          POSTGRES_PASSWORD: meepzo
-          POSTGRES_DB: meepzo
+          POSTGRES_USER: magnozy
+          POSTGRES_PASSWORD: magnozy
+          POSTGRES_DB: magnozy
         options: >-
-          --health-cmd="pg_isready -U meepzo -d meepzo"
+          --health-cmd="pg_isready -U magnozy -d magnozy"
           --health-interval=5s
           --health-timeout=5s
           --health-retries=20
@@ -58,8 +58,8 @@ jobs:
       LOG_LEVEL: warn
       HOST: 0.0.0.0
       PORT: 3000
-      DATABASE_URL: postgresql://meepzo:meepzo@localhost:5432/meepzo
-      DATABASE_MAINTENANCE_URL: postgresql://meepzo:meepzo@localhost:5432/meepzo
+      DATABASE_URL: postgresql://magnozy:magnozy@localhost:5432/magnozy
+      DATABASE_MAINTENANCE_URL: postgresql://magnozy:magnozy@localhost:5432/magnozy
       REDIS_URL: redis://localhost:6379
       ENABLE_MCP_SERVER: 'true'
       BASE_URL: http://localhost:3000
@@ -283,7 +283,7 @@ jobs:
       - name: k6 fe-full-surface (informational)
         if: ${{ !cancelled() }}
         continue-on-error: true
-        # Every call meepzo-fe makes, walked once by each of 20 pool users; the scenario header lists the
+        # Every call magnozy-fe makes, walked once by each of 20 pool users; the scenario header lists the
         # calls it cannot reach. Signs in with the code send-code echoes (TEST_MODE in the job env), so
         # it needs no mail.
         run: k6 run --summary-export=k6-fe-full-surface.json src/tests/load/k6/scenarios/fe-full-surface.js

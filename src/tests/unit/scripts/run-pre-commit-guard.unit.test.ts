@@ -148,7 +148,7 @@ describe('run-pre-commit-guard conditionals', () => {
   });
 });
 
-describe('run-pre-commit-guard staged-file size limit (parity with meepzo-fe)', () => {
+describe('run-pre-commit-guard staged-file size limit (parity with magnozy-fe)', () => {
   const LIMIT_BYTES = 3 * 1024 * 1024;
 
   it('rejects a staged file over the limit', () => {
@@ -233,7 +233,7 @@ describe('run-pre-commit-guard parallel runner', () => {
     }
   });
 
-  it('scans the staged files with the same gitleaks flags as meepzo-fe', () => {
+  it('scans the staged files with the same gitleaks flags as magnozy-fe', () => {
     const scan = buildRunnableSteps({ stagedFiles: [], scripts }).find(
       (step) => step.label === 'Staged secrets scan',
     );

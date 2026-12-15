@@ -1,6 +1,6 @@
-# meepzo-be API — final routes, sub-domain by sub-domain (fix-dm-engine-hardening)
+# magnozy-be API — final routes, sub-domain by sub-domain (fix-dm-engine-hardening)
 
-**Route review final — 2026-11-27.** Every sub-domain is confirmed (D25–D34). Backend only, so there is no frontend kickoff signal; meepzo-fe reads RC-1, RC-2 and RC-5 from `frontend-route-map.md` later.
+**Route review final — 2026-11-27.** Every sub-domain is confirmed (D25–D34). Backend only, so there is no frontend kickoff signal; magnozy-fe reads RC-1, RC-2 and RC-5 from `frontend-route-map.md` later.
 
 Started from `feat/instagram-automation` at `2909391` (the frozen Instagram DM iteration). This is a reliability fix,
 so most sub-domains change **behaviour and tables, not routes**. Four routes change, none are added or removed.

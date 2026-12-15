@@ -54,11 +54,11 @@ jobs:
         ports:
           - 5432:5432
         env:
-          POSTGRES_USER: meepzo
-          POSTGRES_PASSWORD: meepzo
-          POSTGRES_DB: meepzo
+          POSTGRES_USER: magnozy
+          POSTGRES_PASSWORD: magnozy
+          POSTGRES_DB: magnozy
         options: >-
-          --health-cmd="pg_isready -U meepzo -d meepzo"
+          --health-cmd="pg_isready -U magnozy -d magnozy"
           --health-interval=5s
           --health-timeout=5s
           --health-retries=20
@@ -68,8 +68,8 @@ jobs:
       LOG_LEVEL: warn
       # Migrations connect to Postgres only; REDIS_URL / ALLOWED_ORIGINS are set to satisfy the
       # env-schema (both are required strings) — nothing here connects to Redis.
-      DATABASE_URL: postgresql://meepzo:meepzo@localhost:5432/meepzo
-      DATABASE_MAINTENANCE_URL: postgresql://meepzo:meepzo@localhost:5432/meepzo
+      DATABASE_URL: postgresql://magnozy:magnozy@localhost:5432/magnozy
+      DATABASE_MAINTENANCE_URL: postgresql://magnozy:magnozy@localhost:5432/magnozy
       REDIS_URL: redis://localhost:6379
       ALLOWED_ORIGINS: http://localhost:3000
 
@@ -107,12 +107,12 @@ jobs:
 
       - name: Dry-run applies the full sequence on a disposable database
         env:
-          DATABASE_MIGRATION_URL: postgresql://meepzo:meepzo@localhost:5432/meepzo_dryrun
+          DATABASE_MIGRATION_URL: postgresql://magnozy:magnozy@localhost:5432/magnozy_dryrun
         run: |
           set -euo pipefail
           # db:migrate:dry-run applies every pending migration WITHOUT recording it — the
           # "validate against a disposable database" path the script is built for. A fresh
           # database means all migrations are pending, so this replays the entire SQL sequence
           # top-to-bottom and fails loudly on any statement error.
-          psql "$DATABASE_URL" -c 'CREATE DATABASE meepzo_dryrun;'
+          psql "$DATABASE_URL" -c 'CREATE DATABASE magnozy_dryrun;'
           pnpm db:migrate:dry-run

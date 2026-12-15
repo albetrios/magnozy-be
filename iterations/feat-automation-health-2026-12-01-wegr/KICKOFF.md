@@ -13,7 +13,7 @@ Every automation and Instagram account shows its health, and the team hears abou
 - In scope: the delivery funnel with reasons, a health status per automation, the contact and comment lookup, account
   health in one read, webhook-silence detection, alerts, Meta's 7-day window for ad-started conversations
   ([H-D3](plans/decisions.md)).
-- Out of scope: the frontend screens (meepzo-fe, from the frontend route map); outbound customer webhooks and a Zapier
+- Out of scope: the frontend screens (magnozy-fe, from the frontend route map); outbound customer webhooks and a Zapier
   / Make app (the next iteration); an agency view; a public status page; AI; send or retry changes beyond the window
   rule ([H-D3](plans/decisions.md)).
 

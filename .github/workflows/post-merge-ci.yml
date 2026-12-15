@@ -247,7 +247,7 @@ jobs:
 
       # Artifact attestations need GitHub Enterprise Cloud on a private repository; on any
       # other plan GitHub refuses to store them and the step fails. There, set the repository
-      # variable ARTIFACT_ATTESTATIONS=disabled (meepzo-infra's `pnpm setup:infra:deploy`
+      # variable ARTIFACT_ATTESTATIONS=disabled (magnozy-infra's `pnpm setup:infra:deploy`
       # sets it from the plan) to skip them with this warning instead.
       - name: Artifact attestations disabled
         if: vars.ARTIFACT_ATTESTATIONS == 'disabled'

@@ -11,10 +11,10 @@ the opening private reply's 1 / 5 / 15-minute retries instead of `unknown`.
 
 ## Why
 
-Problem (bug fix process step 1). Fake test TS-24 (fake-Instagram copy, meepzo-be on 3100,
-database `meepzo_ti`, at `b862732a`) failed "Exactly one opening DM (private reply) for the 3
+Problem (bug fix process step 1). Fake test TS-24 (fake-Instagram copy, magnozy-be on 3100,
+database `magnozy_ti`, at `b862732a`) failed "Exactly one opening DM (private reply) for the 3
 comments": the same person commented 3 times on a post of an automation with no hello step;
-meepzo-be sent 2 private replies 31 s apart. Proof rows: 3 outgoing rows `message` / `slow` /
+magnozy-be sent 2 private replies 31 s apart. Proof rows: 3 outgoing rows `message` / `slow` /
 `private_reply` — row 1 `sent`, row 2 `skipped` · `replaced` (P35: her third comment's run replaced
 the second's), row 3 `sent`; her contact activity `last_opening_message_at` NULL.
 

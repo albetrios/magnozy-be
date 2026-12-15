@@ -1,4 +1,4 @@
-# Iteration → meepzo-be process
+# Iteration → magnozy-be process
 
 How a design iteration becomes built, verified backend work — two phases: **planning** writes the
 plan (no code), **kickoff** implements it one ROUTE row at a time. The iteration rules (naming,

@@ -1,6 +1,6 @@
-# meepzo-be API — final routes, sub-domain by sub-domain (fix-instagram-automation-test-run)
+# magnozy-be API — final routes, sub-domain by sub-domain (fix-instagram-automation-test-run)
 
-**Route review final — 2026-11-29.** Every sub-domain is confirmed (D10–D14). Backend only, so there is no frontend kickoff signal; meepzo-fe reads the changed outputs (RC-1, RC-2, RC-7, RC-8) from `frontend-route-map.md` later.
+**Route review final — 2026-11-29.** Every sub-domain is confirmed (D10–D14). Backend only, so there is no frontend kickoff signal; magnozy-fe reads the changed outputs (RC-1, RC-2, RC-7, RC-8) from `frontend-route-map.md` later.
 
 Started from `feat/instagram-automation` at `8465c3ed`. This is a bug fix from a real test run plus a sweep of the newly
 merged code, so the sub-domains change **behaviour, not routes**: 10 routes change behaviour or output, none are added

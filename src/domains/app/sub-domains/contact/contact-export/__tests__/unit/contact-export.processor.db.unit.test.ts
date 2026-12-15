@@ -33,7 +33,7 @@ import { createTestOrganization } from '@/tests/factories/organization.factory.j
 import { createTestUser } from '@/tests/factories/user.factory.js';
 import { createObjectStoragePortMock } from '@/tests/helpers/object-storage-mock.helper.js';
 import { getOperatorDatabase } from '@/tests/helpers/operator-database.js';
-import { grantMeepzoBeAppRoleForTests } from '@/tests/helpers/rls-matrix.helper.js';
+import { grantMagnozyBeAppRoleForTests } from '@/tests/helpers/rls-matrix.helper.js';
 import { cleanupDatabase } from '@/tests/helpers/test-database.js';
 import { createDomainContainers } from '@/worker-containers.js';
 
@@ -43,7 +43,7 @@ import { createDomainContainers } from '@/worker-containers.js';
  * handler the app container registers on the shared `instagram-database-tasks` queue (AU-A20) —
  * a duplicated job builds nothing twice. Every statement runs in the job's scope: the organization
  * and the requester, so her saved `assignee=me` export reads her membership under the RLS-subject
- * `meepzo_be_app` role.
+ * `magnozy_be_app` role.
  */
 const storage: Mocked<ObjectStoragePort> = createObjectStoragePortMock();
 const containers = createDomainContainers(storage);
@@ -170,12 +170,12 @@ describe('contact-export task (database)', () => {
 
   describe('the requester in the job scope (RLS)', () => {
     beforeAll(async () => {
-      await grantMeepzoBeAppRoleForTests();
+      await grantMagnozyBeAppRoleForTests();
     });
 
     /**
      * The container's export service with each page's unit switched to the RLS-subject
-     * `meepzo_be_app` role before its read — the local and CI superuser is RLS-exempt, so only this
+     * `magnozy_be_app` role before its read — the local and CI superuser is RLS-exempt, so only this
      * role shows what production reads.
      */
     function exportServiceReadingPagesAsApplicationRole(): ContactExportService {
@@ -209,7 +209,7 @@ describe('contact-export task (database)', () => {
         .map((line) => line.split(',')[0] ?? '');
     }
 
-    it('builds her saved assignee=me export as her: exactly the contacts whose conversation she took, under meepzo_be_app (a scope without her selects nobody)', async () => {
+    it('builds her saved assignee=me export as her: exactly the contacts whose conversation she took, under magnozy_be_app (a scope without her selects nobody)', async () => {
       const role = await createRoleWithPermissions({
         organizationId: organization.id,
         permissionCodes: [],

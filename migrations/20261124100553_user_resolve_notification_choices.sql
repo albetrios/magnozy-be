@@ -7,7 +7,7 @@
 -- (an event handler inside the tenancy write, or an organization-scoped worker job), while
 -- `auth.user_notification_preferences` is FORCE ROW LEVEL SECURITY behind the owner policy keyed on
 -- `app.current_user_public_id` — a plain read of the recipients' choices there matches ZERO rows as
--- the `meepzo_be_app` role. Mirror the established siblings (`auth.resolve_user_public_ids_by_ids`,
+-- the `magnozy_be_app` role. Mirror the established siblings (`auth.resolve_user_public_ids_by_ids`,
 -- `auth.resolve_user_summaries_by_ids`): a narrow SECURITY DEFINER reader, array input so the
 -- dispatch reads every recipient's choices for the kind's types in ONE query.
 --
@@ -46,4 +46,4 @@ $$;
 --> statement-breakpoint
 REVOKE EXECUTE ON FUNCTION auth.resolve_notification_choices_by_user_ids (BIGINT[], TEXT[]) FROM PUBLIC;
 --> statement-breakpoint
-GRANT EXECUTE ON FUNCTION auth.resolve_notification_choices_by_user_ids (BIGINT[], TEXT[]) TO meepzo_be_app, meepzo_be_maintenance;
+GRANT EXECUTE ON FUNCTION auth.resolve_notification_choices_by_user_ids (BIGINT[], TEXT[]) TO magnozy_be_app, magnozy_be_maintenance;

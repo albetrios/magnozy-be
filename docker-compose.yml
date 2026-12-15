@@ -8,20 +8,20 @@ services:
   postgres:
     image: postgres:17.10-alpine@sha256:742f40ea20b9ff2ff31db5458d127452988a2164df9e17441e191f3b72252193
     restart: unless-stopped
-    container_name: meepzo-be-postgres
+    container_name: magnozy-be-postgres
     command: postgres -c max_connections=500 -c shared_buffers=256MB -c work_mem=8MB -c effective_cache_size=1GB -c maintenance_work_mem=64MB
     mem_limit: 2g
     shm_size: 512m
     environment:
-      POSTGRES_USER: meepzo
-      POSTGRES_PASSWORD: meepzo
-      POSTGRES_DB: meepzo
+      POSTGRES_USER: magnozy
+      POSTGRES_PASSWORD: magnozy
+      POSTGRES_DB: magnozy
     ports:
       - '127.0.0.1:5432:5432'
     volumes:
-      - meepzo_be_postgres_data:/var/lib/postgresql/data
+      - magnozy_be_postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -U meepzo -d meepzo']
+      test: ['CMD-SHELL', 'pg_isready -U magnozy -d magnozy']
       interval: 5s
       timeout: 5s
       retries: 5
@@ -29,7 +29,7 @@ services:
   redis:
     image: redis:8.6.3-alpine@sha256:d146f83b1e0f02fc27c26a50cee39338c736674c5959db84363e6ae3cd9e02d2
     restart: unless-stopped
-    container_name: meepzo-be-redis
+    container_name: magnozy-be-redis
     ports:
       - '127.0.0.1:6379:6379'
     healthcheck:
@@ -67,8 +67,8 @@ services:
       TRUST_PROXY_REQUIRED: 'false'
       HOST: 0.0.0.0
       PORT: 3000
-      DATABASE_URL: postgresql://meepzo:meepzo@postgres:5432/meepzo
-      DATABASE_MAINTENANCE_URL: postgresql://meepzo:meepzo@postgres:5432/meepzo
+      DATABASE_URL: postgresql://magnozy:magnozy@postgres:5432/magnozy
+      DATABASE_MAINTENANCE_URL: postgresql://magnozy:magnozy@postgres:5432/magnozy
       REDIS_URL: redis://redis:6379
       # JWT_PRIVATE_KEY / JWT_PUBLIC_KEY come from the entrypoint below: the boot parses the RS256
       # pair (assertJwtKeyMaterial), so a placeholder string cannot start the API.
@@ -97,8 +97,8 @@ services:
     build:
       context: ./tooling/chaos
       dockerfile: toxiproxy.Dockerfile
-    image: meepzo-be-toxiproxy:2.12.0
-    container_name: meepzo-be-toxiproxy
+    image: magnozy-be-toxiproxy:2.12.0
+    container_name: magnozy-be-toxiproxy
     profiles: ['chaos']
     ports:
       - '127.0.0.1:8474:8474'
@@ -111,4 +111,4 @@ services:
         condition: service_healthy
 
 volumes:
-  meepzo_be_postgres_data:
+  magnozy_be_postgres_data:

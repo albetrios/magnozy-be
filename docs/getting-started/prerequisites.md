@@ -61,7 +61,7 @@ Check them with `pnpm tool:agent-tools --smoke` (installed vs pin + an MCP hands
 ## Docker images (pulled by Compose, not host installs)
 
 `postgres:17.10` · `redis:8.6.3` · `sonarqube:25.5.0` + `sonar-scanner-cli:11` ·
-`meepzo-be-toxiproxy:2.12.0` — pulled on `pnpm compose:up` / `pnpm sonar:up`.
+`magnozy-be-toxiproxy:2.12.0` — pulled on `pnpm compose:up` / `pnpm sonar:up`.
 
 ## Notes
 

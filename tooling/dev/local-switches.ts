@@ -4,7 +4,7 @@ import { upsertEnvAssignment } from './env-file.util.js';
 /**
  * The local-only switches `pnpm setup:local` turns on, each refused in production by the env schema:
  * - `TEST_MODE` — `POST /auth/email/send-code` echoes the code it sent as
- *   `debug_verification_code`, which meepzo-fe's code screen fills in and the k6 scenarios sign in
+ *   `debug_verification_code`, which magnozy-fe's code screen fills in and the k6 scenarios sign in
  *   with. `.env.example` keeps it off, so no hosted `.env.<environment>` scaffolded from the
  *   template carries the echo — on a reachable server it would hand any address's sign-in code to
  *   whoever asks for it.

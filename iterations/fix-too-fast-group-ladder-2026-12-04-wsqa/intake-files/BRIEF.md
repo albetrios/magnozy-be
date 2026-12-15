@@ -10,8 +10,8 @@ order. The broadcast-own-message ×2 rule and the Retry-After-wins rule stay as 
 
 ## Why
 
-Problem (bug fix process step 1). Found 4 Dec on the fake-Instagram test copy (meepzo-be on 3100,
-database `meepzo_ti`), @fake.test.shop: a fast-lane 429 at 01:19:46Z started stops 26 (`broadcast`)
+Problem (bug fix process step 1). Found 4 Dec on the fake-Instagram test copy (magnozy-be on 3100,
+database `magnozy_ti`), @fake.test.shop: a fast-lane 429 at 01:19:46Z started stops 26 (`broadcast`)
 and 27 (`fast`), `too_fast`, 15 minutes — the broadcast lane's `stop_count` became 1. A slow-lane 429
 at 01:30:24Z then started stops 28 (`broadcast`) and 29 (`slow`) with 15 minutes again
 (`stop_until` 01:45:24Z). The broadcast lane's own count said step 2 = 30 minutes.

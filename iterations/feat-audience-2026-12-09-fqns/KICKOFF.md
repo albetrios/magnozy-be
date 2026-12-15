@@ -29,7 +29,7 @@ background work (WC-1 … WC-9, of which 3 new). The API keeps the `contacts` na
 
 **Out of scope:**
 
-- meepzo-fe screens — built later from the frontend route map ([AU-D1](plans/decisions.md)).
+- magnozy-fe screens — built later from the frontend route map ([AU-D1](plans/decisions.md)).
 - The other developer's lane: link tracking, the "clicked a link" condition and `link_clicks` (AU2), manage tags (AU8), the inbox
   (N1, N2), the post list cache (A13) — this plan only keeps room for them (AC-24).
 - AU3 (the email or phone filter already exists) and AU9 (columns are saved in the front end) — no work.
@@ -46,7 +46,7 @@ background work (WC-1 … WC-9, of which 3 new). The API keeps the `contacts` na
 Every RED below was answered by the owner on 2026-12-09 ("yes go" — every recommended option). All in
 [plans/decisions.md](plans/decisions.md).
 
-- **AU-D1** feat, full process, backend only — meepzo-fe builds the Audience screen later from the frontend route map.
+- **AU-D1** feat, full process, backend only — magnozy-fe builds the Audience screen later from the frontend route map.
 - **AU-D2** branch `feat/instagram-automation`, created locally from main.
 - **AU-D3** push during the build, after each green ROUTE row (see O2).
 - **AU-D4** Baseline none — the brief carries the change.
@@ -426,7 +426,7 @@ n/a — Baseline none. Context — built-versus-intended points this change touc
 - No file changed outside the allowed set (AC-20).
 - The Close gates green — run with the owner's yes (O1); `/be-pre-merge-review` with every critical or major finding fixed or
   accepted.
-- `plans/frontend-route-map.md` for meepzo-fe; `plans/test-report.md` and its log row.
+- `plans/frontend-route-map.md` for magnozy-fe; `plans/test-report.md` and its log row.
 - Status `done` → `frozen`; pushed per AU-D3 (O2).
 
 ## 10. Verification

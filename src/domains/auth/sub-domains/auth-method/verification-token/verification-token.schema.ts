@@ -6,8 +6,8 @@ import { users } from '@/domains/user/user.schema.js';
  * Drizzle table for `auth.verification_tokens` — unified store for the email sign-in code and
  * the confirm-email link (`VERIFICATION_TOKEN_TYPE`; historic password-reset rows age out, P84). `token_hash` is
  * unique and indexed for replay-safe lookups; FORCE RLS is role-gated — deny-all
- * for every role except the two runtime roles (`meepzo_be_app`,
- * `meepzo_be_maintenance`), which get full access. See sec-D9 notes below.
+ * for every role except the two runtime roles (`magnozy_be_app`,
+ * `magnozy_be_maintenance`), which get full access. See sec-D9 notes below.
  *
  * @remarks
  * **sec-D9 — application-trust safety model (read this before touching the
@@ -60,7 +60,7 @@ export const verification_tokens = authSchema
       index('idx_verification_tokens_expires_at').on(table.expires_at),
       // Role-gated like the other system tables, so the policies live only in migrations:
       // `verification_tokens_deny_all` (TO PUBLIC, USING false) plus
-      // `verification_tokens_app_access` (TO meepzo_be_app, meepzo_be_maintenance) —
+      // `verification_tokens_app_access` (TO magnozy_be_app, magnozy_be_maintenance) —
       // 20260923120000 and 20261006022303. The permissive TO public policy this file used to
       // declare was dropped by 20260923120000.
     ],

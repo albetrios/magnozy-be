@@ -8,7 +8,7 @@ const deployWorkflow = readFileSync('.github/workflows/reusable-railway-deploy.y
  * (Dockerfile), and NODE_ENV used to reach Railway only if `pnpm github:sync` had pushed it
  * from `.env.<environment>` — so a development GitHub Environment without it ran its services
  * as production, with nothing to say so. The deploy now derives NODE_ENV from the resolved
- * environment (as meepzo-fe derives VITE_APP_ENV) and stops on a value naming another one.
+ * environment (as magnozy-fe derives VITE_APP_ENV) and stops on a value naming another one.
  */
 describe('deploy NODE_ENV (policy)', () => {
   it('derives the environment from the resolved deploy target', () => {

@@ -26,7 +26,7 @@ reads have a k6 check; two long functions are split and the migration guidance s
 | k6 | no scenario covers Instagram | `src/tests/load/k6/scenarios/` |
 | Debt | `createAppContainer` 144 lines, `getAccountHealth` 115 lines (Biome `noExcessiveLinesPerFunction`); "partitioned (no NOT VALID CHECK)" copied into 10 migration notes, while Postgres accepts NOT VALID CHECKs on partitioned tables (the limit is on foreign keys) | `src/domains/app/app.container.ts`, `instagram-account-health.service.ts`, `docs/reference/data/migrations.md` |
 
-**In scope:** the four items ([S-D1](plans/decisions.md)). **Out of scope:** the silent hooks (S-D4), meepzo-fe (S-D3), editing old
+**In scope:** the four items ([S-D1](plans/decisions.md)). **Out of scope:** the silent hooks (S-D4), magnozy-fe (S-D3), editing old
 migration files (S-D7), any route, table or user-facing change.
 
 ## 3. Locked decisions
@@ -50,7 +50,7 @@ R4 → R5 (Close).
 | R2 | Selector fixtures: the run engine's comment handling (`automation-run.service.ts`) must select `instagram-next-post-flow.e2e.test.ts`; `instagram.constants.ts` must select the webhook classifier's and the account schema's tests; `pnpm agent-os:check` runs them | tooling | R1 | `be-test-generator` | AC-3 | done |
 | R3 | k6 scenario `instagram-reads.js`: login, list accounts → an Instagram account, its comments, a contact; then the comment trace, the contact trace, the diagnostics and the account health with p95 thresholds; skips a read without an id (S-D8); README / load-testing doc entry; one local run at low load | load test | — | `be-structure-maintainer` (k6 path) | AC-4 | done |
 | R4 | Debt: `createAppContainer` and `getAccountHealth` split under 100 lines (no behaviour change); `docs/reference/data/migrations.md` gains the partitioned-table rule (NOT VALID CHECK works, NOT VALID FOREIGN KEY does not) and the `add_check_without_not_valid` lint advice names it | refactor + docs | — | `be-change-completeness-guard`, `be-docs-maintainer` | AC-5, AC-6 | done |
-| R5 | Close: the affected tests, `pnpm validate`, `pnpm tsdoc:check`, SonarQube, `plans/acceptance.md`, `AS-BUILT.md` (with the meepzo-fe mirror note), the test report; done → frozen → one push | verify | R1–R4 | the Close gates | all | open |
+| R5 | Close: the affected tests, `pnpm validate`, `pnpm tsdoc:check`, SonarQube, `plans/acceptance.md`, `AS-BUILT.md` (with the magnozy-fe mirror note), the test report; done → frozen → one push | verify | R1–R4 | the Close gates | all | open |
 
 ## 6. Done when
 

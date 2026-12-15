@@ -1,6 +1,6 @@
 /**
  * A GitHub Actions workflow sliced into its top-level jobs — the one slicer the `src/tests/unit/ci`
- * workflow policies share, as meepzo-fe's `tests/utils/workflow-jobs.ts`. Line by line, without a
+ * workflow policies share, as magnozy-fe's `tests/utils/workflow-jobs.ts`. Line by line, without a
  * backtracking regex: a job runs from its `  <job>:` header to the next 2-space-indented line (the
  * next job, or a comment above it).
  */

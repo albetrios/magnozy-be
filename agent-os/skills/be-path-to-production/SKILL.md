@@ -1,22 +1,22 @@
 ---
 name: be-path-to-production
-description: Take main to production: readiness plan, Release PR, the deploy the user approves, live check, rollback; before meepzo-fe. Use to release, deploy, go live. Command /be-release.
+description: Take main to production: readiness plan, Release PR, the deploy the user approves, live check, rollback; before magnozy-fe. Use to release, deploy, go live. Command /be-release.
 trigger: docs/deployment/runbooks/production-go-live.md
 triggerNote: Or the user asks to release / deploy to production / path to production — the readiness plan the user approves, then the Release PR, the approved deploy and the live check
 indexNote: release to production — readiness plan the user approves, Release PR, approved deploy, live check, rollback
 ---
 
-# Path to production (meepzo-be)
+# Path to production (magnozy-be)
 
 One procedure from a green `main` to a live production backend. Command:
-**`/be-release`** (`review` stops after step 1, `release` skips it). meepzo-fe runs the same
+**`/be-release`** (`review` stops after step 1, `release` skips it). magnozy-fe runs the same
 steps for the frontend: skill **fe-path-to-production**, command **`/fe-release`**.
 
 **Workflow doc:** [docs/deployment/runbooks/production-go-live.md](../../../docs/deployment/runbooks/production-go-live.md).
 
 ## The order between the two repositories
 
-Release **meepzo-be first** when the frontend release depends on anything new in the API (a
+Release **magnozy-be first** when the frontend release depends on anything new in the API (a
 parameter, a field, a route): the frontend must never reach production before the backend it calls.
 The query DTOs are `.strict()`, so a frontend that sends a parameter the live backend does not
 know gets a 400 on every such read (a new list filter the frontend sends before the backend
@@ -85,7 +85,7 @@ Review this plan. Confirm whether to address gaps first or proceed to the releas
 An ordinary merge to `main` deploys development only; it never opens a Release PR. Ask for one:
 
 ```bash
-gh workflow run post-merge-ci.yml -R albetrios/meepzo-be -f release_pr=true -f skip_docker=true -f skip_docs=true
+gh workflow run post-merge-ci.yml -R albetrios/magnozy-be -f release_pr=true -f skip_docker=true -f skip_docs=true
 ```
 
 (Or Actions → **Post-merge CI** → Run workflow → tick `release_pr`.) The dispatched run runs the
@@ -121,7 +121,7 @@ The deploy job runs, in order:
 - **Environment fully live**.
 
 Only that last step means done. Then, when the frontend has a release waiting, start
-**fe-path-to-production** in meepzo-fe.
+**fe-path-to-production** in magnozy-fe.
 
 ## When a deploy fails
 
@@ -131,7 +131,7 @@ Only that last step means done. Then, when the frontend has a release waiting, s
   too: on 24 Oct a token replaced for development on 21 Oct was still dead in production.
 - Re-run on the same run: **Re-run failed jobs**. It reuses the built and signed image, and the
   approval prompt appears again. Or redeploy a tag:
-  `gh workflow run release-deploy.yml -R albetrios/meepzo-be -f tag=vX.Y.Z`.
+  `gh workflow run release-deploy.yml -R albetrios/magnozy-be -f tag=vX.Y.Z`.
 - A failure after **Prepare the database** leaves the previous app on the migrated schema; say so,
   with the migrations the release added.
 
@@ -162,11 +162,11 @@ counts as rolling back past it: follow
 - **be-production-hardening-guard** — the checklist at the core of step 1.
 - **be-i18n-message-guard** — the user-facing strings check.
 - **be-ci-investigation** — a failed deploy step.
-- **fe-path-to-production** (meepzo-fe) — the frontend half; same steps, same order rules.
+- **fe-path-to-production** (magnozy-fe) — the frontend half; same steps, same order rules.
 
 ## Maintaining this skill
 
 A new production-readiness check (here or in **be-production-hardening-guard**) goes into step 1. A
 change to `post-merge-ci.yml`, `release-deploy.yml` or `rollback-deploy.yml` (inputs, job names, the
-approval) goes into steps 2–5 and the rollback, here and in meepzo-fe's **fe-path-to-production**,
+approval) goes into steps 2–5 and the rollback, here and in magnozy-fe's **fe-path-to-production**,
 so both stay one procedure.

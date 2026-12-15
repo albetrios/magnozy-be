@@ -561,18 +561,18 @@ const envSchemaBase = z.object({
   DATABASE_MIGRATION_URL: z.string().min(1).optional(), // elevated-privilege user for migrations
   /**
    * Connection string for maintenance (RLS-bypass) database contexts, connecting as the
-   * `meepzo_be_maintenance` role — the only role the bypass policy arms admit, so a bypass GUC
+   * `magnozy_be_maintenance` role — the only role the bypass policy arms admit, so a bypass GUC
    * armed on any other connection grants nothing. Provisioning:
    * docs/deployment/runbooks/maintenance-database-role.md.
    */
   DATABASE_MAINTENANCE_URL: z.string().min(1),
   /**
    * Elevated LOCAL/CI connection for the test harness, full/bulk seeds, and fixture
-   * tooling, connecting as `meepzo_be_operator` (member of `meepzo_be_owner`; local
+   * tooling, connecting as `magnozy_be_operator` (member of `magnozy_be_owner`; local
    * provisioning grants LOGIN + BYPASSRLS so cross-tenant fixtures work). Unset in
    * hosted environments — the operator role is never provisioned there. When set,
    * the Vitest harness and seed entrypoints run on it so DATABASE_URL can stay the
-   * production-parity `meepzo_be_app` login.
+   * production-parity `magnozy_be_app` login.
    */
   DATABASE_OPERATOR_URL: z.string().min(1).optional(),
 
@@ -725,7 +725,7 @@ const envSchemaBase = z.object({
    * A-4: the hosted-deploy marker. `.github/workflows/reusable-railway-deploy.yml` sets it `true`
    * for every Railway service it deploys (both environments) and for the runner steps that act on
    * them; no env file, image or other workflow sets it — so CI runners (which run the image with
-   * TEST_MODE for meepzo-fe's e2e, the restore drills and k6) and developer machines keep `false`.
+   * TEST_MODE for magnozy-fe's e2e, the restore drills and k6) and developer machines keep `false`.
    *
    * @remarks
    * When `true`, refines refuse every test-only switch — TEST_MODE, CAPTCHA_BYPASS_ALLOWED, the
@@ -1015,7 +1015,7 @@ const envSchemaBase = z.object({
 
   // Stripe
   STRIPE_SECRET_KEY: z.string().min(1).optional(),
-  // The Stripe publishable key is meepzo-fe's (`VITE_STRIPE_PUBLISHABLE_KEY`); the backend has none.
+  // The Stripe publishable key is magnozy-fe's (`VITE_STRIPE_PUBLISHABLE_KEY`); the backend has none.
   STRIPE_WEBHOOK_SECRET: z.string().min(1).optional(),
   /** Stripe Node client per-request HTTP timeout (ms). */
   STRIPE_HTTP_TIMEOUT_MS: z.coerce.number().int().min(1000).max(180_000).default(30_000),
@@ -1045,7 +1045,7 @@ const envSchemaBase = z.object({
 
   // Sentry
   SENTRY_DSN: z.url().optional(),
-  // The frontend Sentry DSN is meepzo-fe's (`VITE_SENTRY_DSN`); the backend has none.
+  // The frontend Sentry DSN is magnozy-fe's (`VITE_SENTRY_DSN`); the backend has none.
   SENTRY_ENVIRONMENT: z.string().min(1).optional(),
   SENTRY_TRACES_SAMPLE_RATE: z.coerce.number().min(0).max(1).optional(),
   SENTRY_PROFILE_SAMPLE_RATE: z.coerce.number().min(0).max(1).optional(),
@@ -1509,7 +1509,7 @@ const envSchemaBase = z.object({
   CAPTCHA_PROVIDER: z.enum(['turnstile', 'disabled']).default('disabled'),
   /** Turnstile secret key — required when CAPTCHA_PROVIDER=turnstile. */
   CAPTCHA_SECRET: z.string().min(1).optional(),
-  // The public Turnstile site key is meepzo-fe's (`VITE_TURNSTILE_SITE_KEY`); the backend has none.
+  // The public Turnstile site key is magnozy-fe's (`VITE_TURNSTILE_SITE_KEY`); the backend has none.
   /**
    * Dev/test only: request header name that bypasses CAPTCHA when value is true/1.
    * Ignored in production.

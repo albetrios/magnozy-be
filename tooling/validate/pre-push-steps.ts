@@ -5,7 +5,7 @@
  *
  * @remarks
  * Each step is a pnpm command; the branch-name policy runs in-process first. The SonarQube gate
- * runs here, at push, as in meepzo-fe — not at every commit.
+ * runs here, at push, as in magnozy-fe — not at every commit.
  */
 import { pushSemgrepTargets } from '@/scripts/tooling/run-push-semgrep.js';
 
@@ -26,7 +26,7 @@ export interface PrePushStep {
  * push that changes only a workflow runs the ones that name it; `agent-os/` counts because the
  * hook tests (`src/tests/unit/tooling`) spawn the hooks, so a hooks-only push runs them; a changed
  * test selects itself. The same rule as
- * meepzo-fe's `tooling/ci/affected.mjs`, on this repository's paths (its tests live under `src/`).
+ * magnozy-fe's `tooling/ci/affected.mjs`, on this repository's paths (its tests live under `src/`).
  */
 export const UNIT_RELEVANT =
   /^(src\/|tooling\/|\.github\/|agent-os\/|vitest\.config\.ts$|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$)/;
@@ -213,7 +213,7 @@ export function prePushSteps(options: {
       withBase: true,
       runs: applicationRole,
       why: applicationRole
-        ? 'pushed code or e2e/integration tests under src/domains/ — their e2e and integration tests, as the application role (meepzo_be_app, subject to RLS)'
+        ? 'pushed code or e2e/integration tests under src/domains/ — their e2e and integration tests, as the application role (magnozy_be_app, subject to RLS)'
         : 'nothing under src/domains/ beyond unit tests pushed',
     }),
     pnpm({

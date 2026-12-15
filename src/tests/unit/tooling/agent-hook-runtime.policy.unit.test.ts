@@ -21,7 +21,7 @@ const code = (name: string) =>
     .replace(/^\s*\/\*[\s\S]*?\*\//gm, '');
 
 /**
- * Locks in one hook runtime, as in meepzo-fe: every hook is a Node `.mjs` script built on
+ * Locks in one hook runtime, as in magnozy-fe: every hook is a Node `.mjs` script built on
  * `_be-hook.mjs`, which alone reads the payload from stdin, finds the repository root and names
  * the state directory — so no hook needs bash or jq, and no two hooks read the payload or judge
  * "this repository" differently.

@@ -1,6 +1,6 @@
 # Claude Code session setup
 
-How Claude Code is set up for meepzo-be. The setup is **one common configuration** —
+How Claude Code is set up for magnozy-be. The setup is **one common configuration** —
 the hooks, the `pnpm` gates, and the `agent-os/` skills/rules are committed to the
 repo and apply to **every session the same way**. The same files drive every
 session, so there is nothing surface-specific to maintain.

@@ -120,7 +120,7 @@ jobs:
           # PAT (falling back to github.token) so the eventual merge is
           # PAT-attributed and its push to main TRIGGERS post-merge CI. A
           # GITHUB_TOKEN merge produces no post-merge run — no SBOM, no release
-          # processing for that commit. Same fix as meepzo-fe / the release PRs.
+          # processing for that commit. Same fix as magnozy-fe / the release PRs.
           # The fallback covers an ABSENT secret, not an expired one — an invalid
           # PAT is passed through and fails auth, so this must resolve the
           # environment copy (see `environment:` on the job).

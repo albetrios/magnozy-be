@@ -6,7 +6,7 @@
 
 | Field | Value |
 | --- | --- |
-| Iteration | `feat-launch-ui-api-gaps-2026-12-13-oxfv` (meepzo-fe launch build requests B1–B19, Q1–Q4) |
+| Iteration | `feat-launch-ui-api-gaps-2026-12-13-oxfv` (magnozy-fe launch build requests B1–B19, Q1–Q4) |
 | Mode | initial (Baseline `none`) — the reference is the code on `main` `72f4263` |
 | Intake mode | brief |
 | Intake note | 1 received (BRIEF.md) · from scratch |
@@ -18,7 +18,7 @@
 
 ## 2. Goal and scope
 
-**Goal:** give the meepzo-fe launch UI a real backend answer for every stand-in it ships — Instagram connect finishes
+**Goal:** give the magnozy-fe launch UI a real backend answer for every stand-in it ships — Instagram connect finishes
 again (B1), and each `REPLACE_WITH_API` control gets its route or field.
 
 **In scope:** routes-final § 1–12 — **10 new routes, 22 changed, 0 removed**; 8 existing tables change (no new table);
@@ -26,7 +26,7 @@ again (B1), and each `REPLACE_WITH_API` control gets its route or field.
 
 **Out of scope:** B10 media picker — already served ([D22](plans/decisions.md)); B18 `new_follower` trigger
 ([D15](plans/decisions.md), *pending*); Q1–Q4 and the frontend's rate limit — answers only ([D16](plans/decisions.md),
-[D17](plans/decisions.md), [D26](plans/decisions.md)–[D28](plans/decisions.md)); meepzo-fe ([D4](plans/decisions.md)).
+[D17](plans/decisions.md), [D26](plans/decisions.md)–[D28](plans/decisions.md)); magnozy-fe ([D4](plans/decisions.md)).
 
 **Owner actions (after the build, before the frontend goes live):**
 
@@ -135,7 +135,7 @@ n/a — Baseline `none`. The code reference is `main` `72f4263`; no earlier iter
 - `plans/acceptance.md` filled (A-1–A-17), with your Meta and Stripe checks.
 - `AS-BUILT.md` with every row's decisions, its summary and Standing deviations.
 - The Close gates green; `plans/test-report.md` and its row in `docs/reference/testing/test-selection-log.md`;
-  `plans/frontend-route-map.md` for meepzo-fe.
+  `plans/frontend-route-map.md` for magnozy-fe.
 - Frozen only on your approval; pushed once after it ([D1](plans/decisions.md)); you raise the PR.
 
 ## 10. Verification

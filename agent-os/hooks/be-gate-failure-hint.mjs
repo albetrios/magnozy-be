@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Claude Code PostToolUseFailure hook (Bash).
 //
-// When a known meepzo-be *sync / validation gate* fails, inject a concise hint with the fix
+// When a known magnozy-be *sync / validation gate* fails, inject a concise hint with the fix
 // command and the owning skill — turning a raw non-zero exit into a fix path. The one non-gate
 // rule is the pnpm flag pnpm 12 rejects outright (`-s`), so the next try is right. Scoped to
 // those: an ordinary failed command (a grep with no match, a test mid-TDD) produces no output, so
@@ -34,7 +34,7 @@ const hints = command ? GATES.filter(([matches]) => matches(command)).map(([, hi
 if (hints.length > 0) {
   addModelContext({
     event: "PostToolUseFailure",
-    context: ["⚡ meepzo-be command failed — likely fix:", ...hints.map((hint) => `  • ${hint}`), "Skill map: agent-os/docs/skill-triggers.md"].join("\n"),
+    context: ["⚡ magnozy-be command failed — likely fix:", ...hints.map((hint) => `  • ${hint}`), "Skill map: agent-os/docs/skill-triggers.md"].join("\n"),
   });
 }
 recordTelemetry("be-gate-failure-hint", "PostToolUseFailure", hints.length > 0 ? "fired" : "silent");

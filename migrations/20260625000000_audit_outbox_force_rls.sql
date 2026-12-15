@@ -9,7 +9,7 @@
 --
 -- This brings audit.outbox in line with the tenant-isolation invariant ("every tenant-owned table is
 -- ENABLE + FORCE RLS") and with its sibling audit tables (audit.logs and audit.dead_letter_jobs are
--- both FORCE'd). The runtime role meepzo_be_app is a non-owner NOBYPASSRLS role, so ENABLE alone
+-- both FORCE'd). The runtime role magnozy_be_app is a non-owner NOBYPASSRLS role, so ENABLE alone
 -- already enforced the policies against it (proven by
 -- src/tests/security/rls/audit-outbox-insert-rls.security.test.ts) — this is the residual
 -- defense-in-depth fix: FORCE makes the policies apply to the table OWNER too, so isolation holds

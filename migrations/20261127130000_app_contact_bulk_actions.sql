@@ -46,11 +46,11 @@ CREATE INDEX IF NOT EXISTS idx_contact_bulk_actions_finished ON app.contact_bulk
 -- The channel account foreign key's cascade.
 CREATE INDEX IF NOT EXISTS idx_contact_bulk_actions_channel_account ON app.contact_bulk_actions USING btree (organization_id, channel_account_id);
 --> statement-breakpoint
-ALTER TABLE app.contact_bulk_actions OWNER TO meepzo_be_owner;
+ALTER TABLE app.contact_bulk_actions OWNER TO magnozy_be_owner;
 --> statement-breakpoint
-GRANT SELECT, INSERT, UPDATE, DELETE ON app.contact_bulk_actions TO meepzo_be_app, meepzo_be_maintenance;
+GRANT SELECT, INSERT, UPDATE, DELETE ON app.contact_bulk_actions TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
-GRANT USAGE, SELECT ON SEQUENCE app.contact_bulk_actions_id_seq TO meepzo_be_app, meepzo_be_maintenance;
+GRANT USAGE, SELECT ON SEQUENCE app.contact_bulk_actions_id_seq TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
 ALTER TABLE app.contact_bulk_actions ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint
@@ -69,7 +69,7 @@ CREATE POLICY contact_bulk_actions_tenant_isolation ON app.contact_bulk_actions
     )
     OR (
       (SELECT current_setting('app.global_retention_cleanup', true)) = 'true'
-      AND (SELECT current_user) = 'meepzo_be_maintenance'
+      AND (SELECT current_user) = 'magnozy_be_maintenance'
     )
   )
   WITH CHECK (

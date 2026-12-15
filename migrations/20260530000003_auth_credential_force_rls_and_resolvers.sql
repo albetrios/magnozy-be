@@ -66,7 +66,7 @@ AS $$
     AND organization_row.deleted_at IS NULL;
 $$;
 
-GRANT EXECUTE ON FUNCTION tenancy.resolve_api_key_for_authentication (TEXT) TO meepzo_be_app;
+GRANT EXECUTE ON FUNCTION tenancy.resolve_api_key_for_authentication (TEXT) TO magnozy_be_app;
 
 -- ─────────────────────────────────────────────────────────────────────────────
 -- #7 — User-scoped FORCE RLS on credential / MFA / settings / export tables
@@ -74,11 +74,11 @@ GRANT EXECUTE ON FUNCTION tenancy.resolve_api_key_for_authentication (TEXT) TO m
 
 -- Defensive (idempotent) grants — these tables predate this migration, but make the
 -- application role's table privileges explicit alongside the new RLS policies.
-GRANT SELECT, INSERT, UPDATE, DELETE ON auth.user_settings TO meepzo_be_app;
-GRANT SELECT, INSERT, UPDATE, DELETE ON auth.mfa_methods TO meepzo_be_app;
-GRANT SELECT, INSERT, UPDATE, DELETE ON auth.mfa_recovery_codes TO meepzo_be_app;
-GRANT SELECT, INSERT, UPDATE, DELETE ON auth.webauthn_credentials TO meepzo_be_app;
-GRANT SELECT, INSERT, UPDATE, DELETE ON auth.user_data_exports TO meepzo_be_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON auth.user_settings TO magnozy_be_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON auth.mfa_methods TO magnozy_be_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON auth.mfa_recovery_codes TO magnozy_be_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON auth.webauthn_credentials TO magnozy_be_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON auth.user_data_exports TO magnozy_be_app;
 
 -- auth.user_settings — singleton row per user (PK = user_id).
 ALTER TABLE auth.user_settings ENABLE ROW LEVEL SECURITY;

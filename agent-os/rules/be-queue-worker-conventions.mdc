@@ -4,7 +4,7 @@ globs: src/domains/**/queues/**/*.ts, src/domains/**/workers/**/*.ts, src/infras
 alwaysApply: false
 ---
 
-# Queue and worker conventions (meepzo-be)
+# Queue and worker conventions (magnozy-be)
 
 Owner: **[be-workers-events](../skills/be-workers-events/SKILL.md)**. Every rule below, with its reason and the test that enforces it: **[docs/reference/runtime/queue-and-worker-rules.md](../../docs/reference/runtime/queue-and-worker-rules.md)**.
 

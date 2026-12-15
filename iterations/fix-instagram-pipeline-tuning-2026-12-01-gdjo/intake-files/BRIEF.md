@@ -1,4 +1,4 @@
-# Brief — Meepzo's Instagram pipeline shows where work waits and stops the avoidable waits
+# Brief — Magnozy's Instagram pipeline shows where work waits and stops the avoidable waits
 
 ## What changes
 

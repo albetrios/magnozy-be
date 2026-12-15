@@ -1,4 +1,4 @@
-# Cloud agent instructions (meepzo-be)
+# Cloud agent instructions (magnozy-be)
 
 Read this on **remote / cloud** sessions (Cursor Cloud Agents, Claude Code on the web)
 before tasks that need Postgres, Redis, migrations, seeds, or a live API.

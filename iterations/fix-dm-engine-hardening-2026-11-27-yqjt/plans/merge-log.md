@@ -14,7 +14,7 @@ meta-connect-flow, meta-unified-login and change-plan-gates iterations. The dry-
    (`instagramMessageId`, `sendInstagramMessage`, `InstagramMessageAccess*`, the column `instagram_message_id`).
 2. **Re-merge.** Each conflicted file was merged again (`git merge-file --diff3`), with the base and our side renamed
    first: 16 of the 47 hand-merged files then merged cleanly, leaving 42 real hunks in 31 files. The three generated files
-   (`agent-os/skills-lock.json`, `docs/database/meepzo-be.dbml`, `docs/reference/architecture/src-structure-tree.txt`)
+   (`agent-os/skills-lock.json`, `docs/database/magnozy-be.dbml`, `docs/reference/architecture/src-structure-tree.txt`)
    were regenerated, not merged.
 3. **Our side's other files** got the same name map (17 files: 5 migrations, 12 code, test and runbook files). The
    frozen iteration records were left as written.
@@ -49,7 +49,7 @@ same flake, fixed their way).
 | --- | --- | --- |
 | `plan-gate-coverage.global.test.ts` (theirs, change-plan-gates) | seven of our new jobs predate the rule that every job declares its plan gate | declared: `work-channel-connection-checks` ACCOUNT_UPKEEP; `repair-tag-count-fold` "keeps the tag counts true — no paid work"; `repair-bulk-action-resume`, `repair-broadcast-audience-resume` RECOVERY; `repair-run-wait-expiry` REMOVING; `repair-missed-comment-sweep` FAN_OUT; `canary-pass` OBSERVABILITY |
 | `app-partition-upkeep.processor.unit.test.ts` | three counts still 8 | 9 |
-| `app-partition-upkeep.db.unit.test.ts`, e2e retention / outage | the local test template had our pre-merge migrations applied; their older-timestamped ones then ran on top | the stale template renamed to `meepzo_be_test_pre_merge` (kept, not dropped); the harness rebuilt it from all 184 migrations in order |
+| `app-partition-upkeep.db.unit.test.ts`, e2e retention / outage | the local test template had our pre-merge migrations applied; their older-timestamped ones then ran on top | the stale template renamed to `magnozy_be_test_pre_merge` (kept, not dropped); the harness rebuilt it from all 184 migrations in order |
 | `app-query-plans.db.unit.test.ts` D60 | our R21 test counted every part holding a row — an earlier test's few rows from `now()` sit in today's part, where a sequential scan is right (time-of-day dependent) | the check reads only the parts its own rows fill; its seed anchored to the UTC day's start |
 | `broadcast.integration.test.ts` (theirs, AP4) | expected `resets_on` on the 1st; with `BILLING_PERIOD_COUNTERS_ENABLED` on (the harness) it is the billing period's end (BP4, D45) | the expectation follows the flag |
 

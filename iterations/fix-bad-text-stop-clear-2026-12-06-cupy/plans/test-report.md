@@ -133,7 +133,7 @@ ran (2026-12-06).
 | 1 | Static gates: `pnpm lint`, `pnpm typecheck`, `pnpm tsdoc:check`, `pnpm build`, `pnpm validate:domain`, `pnpm docs:lint` | yes | clean (TSDoc 0 / 0) |
 | 2 | `src/domains/app/sub-domains/automation/__tests__/**` (`--project unit --project unit-db --project integration`) | yes | **9 files, 119 / 119 passed** (85 s) |
 | 3 | `pnpm test:select --changed-only` (161 files) | no | risk: a caller of `automation.service.ts` outside the folder is not re-run — low, the change is one boolean on route 30's save |
-| 4 | `pnpm test:rls-role:changed` (application role) | no | risk: the save as `meepzo_be_app` not re-proven — none from this change, which issues no query |
+| 4 | `pnpm test:rls-role:changed` (application role) | no | risk: the save as `magnozy_be_app` not re-proven — none from this change, which issues no query |
 | 5 | `pnpm sonar:scan` | no | risk: a Sonar issue on the two changed files goes unseen until the pre-push gate |
 | 6 | `pnpm test:global` | at commit | the pre-commit hook runs it (R5) |
 | 7 | the full selection (455 files) | no | risk: as #3, plus the always-run suites — none reach the changed line |
@@ -149,7 +149,7 @@ Earlier, at R1/R2: the validator unit only (33 / 33) — [AS-BUILT](../AS-BUILT.
 | 3 | Around the fix — `instagram-comment-to-dm.e2e.test.ts` (the 5-refusal stop) + `automation.service.unit.test.ts` | no | risk: the stop-setting path is untouched by the change; the service unit has no `updateAutomation` case |
 | 4 | `pnpm test:global` now | no | runs in the pre-commit hook (R5) |
 
-The replay's fixture, in the local `meepzo` database only (Demo Organization): one revoked fake Meta connection, one
+The replay's fixture, in the local `magnozy` database only (Demo Organization): one revoked fake Meta connection, one
 revoked fake Instagram account (`@b05_replay`) and one paused automation per run — 3 runs (the second run's insert
 failed on a duplicate business id before any request; the script then took a unique id).
 

@@ -8,8 +8,8 @@ import {
   createRoleWithPermissions,
 } from '@/domains/tenancy/__tests__/factories/permission.factory.js';
 import {
-  grantMeepzoBeAppRoleForTests,
-  executeAsMeepzoBeAppTenant,
+  grantMagnozyBeAppRoleForTests,
+  executeAsMagnozyBeAppTenant,
 } from '@/tests/helpers/rls-matrix.helper.js';
 
 /**
@@ -17,13 +17,13 @@ import {
  *
  * The member's name used to come from `auth.users` — a FORCE ROW LEVEL SECURITY table behind a
  * self-owner policy keyed on `app.current_user_public_id` — so under the organization-only context
- * the list runs in, a join to it resolves to ZERO rows as the non-superuser `meepzo_be_app` role
+ * the list runs in, a join to it resolves to ZERO rows as the non-superuser `magnozy_be_app` role
  * (a SECURITY DEFINER resolver worked around it until launch #126). The name now lives on the
  * membership itself (`tenancy.memberships.display_name`, kept by `trg_memberships_display_name` and
  * `trg_users_sync_membership_display_names`), so the list sorts and pages on its own row with the
  * `(display_name, id)` keyset and needs no join.
  *
- * These tests run as `meepzo_be_app` precisely because the local/CI default superuser is RLS-exempt
+ * These tests run as `magnozy_be_app` precisely because the local/CI default superuser is RLS-exempt
  * and would hide a regression to the join.
  */
 function orderedRowsFromResult(result: unknown): Array<{ id: number; display_name: string }> {
@@ -43,7 +43,7 @@ function scalarFromResult<T>(result: unknown, key: string): T {
 
 describe('Security: member name sort under FORCE RLS', () => {
   beforeAll(async () => {
-    await grantMeepzoBeAppRoleForTests();
+    await grantMagnozyBeAppRoleForTests();
   });
 
   beforeEach(async () => {
@@ -95,7 +95,7 @@ describe('Security: member name sort under FORCE RLS', () => {
     const { organization, ownerMembership, aliceMembership, zoeMembership } =
       await organizationWithThreeMembers('sort');
 
-    await executeAsMeepzoBeAppTenant(organization.public_id, async (transaction) => {
+    await executeAsMagnozyBeAppTenant(organization.public_id, async (transaction) => {
       // The join the name used to need is RLS-blocked to 0 rows — why the name lives on the row.
       const rawJoinCount = await transaction.execute(
         drizzleSql`SELECT count(*)::int AS count
@@ -134,7 +134,7 @@ describe('Security: member name sort under FORCE RLS', () => {
   it('pages by the (display_name, id) keyset: the second page starts after the boundary', async () => {
     const { organization, zoeMembership } = await organizationWithThreeMembers('keyset');
 
-    await executeAsMeepzoBeAppTenant(organization.public_id, async (transaction) => {
+    await executeAsMagnozyBeAppTenant(organization.public_id, async (transaction) => {
       const firstPage = await transaction.execute(
         drizzleSql`SELECT id, display_name FROM tenancy.memberships
                    WHERE organization_id = ${organization.id} AND deleted_at IS NULL
@@ -161,7 +161,7 @@ describe('Security: member name sort under FORCE RLS', () => {
     const first = await organizationWithThreeMembers('first');
     const second = await organizationWithThreeMembers('second');
 
-    await executeAsMeepzoBeAppTenant(first.organization.public_id, async (transaction) => {
+    await executeAsMagnozyBeAppTenant(first.organization.public_id, async (transaction) => {
       const visible = await transaction.execute(
         drizzleSql`SELECT id, display_name FROM tenancy.memberships ORDER BY display_name, id`,
       );

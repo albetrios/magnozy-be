@@ -6,9 +6,9 @@
 # broken account/org deletion, no-op retention) until local parity exposed
 # them in Aug 2026. This canary re-runs the DB-bound suites nightly with the
 # role taxonomy provisioned the way production runs: fixtures as
-# `meepzo_be_operator` (BYPASSRLS, harness-only), maintenance contexts on a real
-# `meepzo_be_maintenance` pool (RLS-SUBJECT), and the security suites'
-# `SET LOCAL ROLE meepzo_be_app` exercising real policies. A regression in any
+# `magnozy_be_operator` (BYPASSRLS, harness-only), maintenance contexts on a real
+# `magnozy_be_maintenance` pool (RLS-SUBJECT), and the security suites'
+# `SET LOCAL ROLE magnozy_be_app` exercising real policies. A regression in any
 # policy arm, WITH CHECK, RETURNING visibility, or plan shape that only bites
 # RLS-subject roles becomes a next-morning ci-failure issue instead of a
 # first-deployment surprise. Companion canaries: scheduled-main-canary.yml
@@ -70,11 +70,11 @@ jobs:
         ports:
           - 5432:5432
         env:
-          POSTGRES_USER: meepzo
-          POSTGRES_PASSWORD: meepzo
-          POSTGRES_DB: meepzo
+          POSTGRES_USER: magnozy
+          POSTGRES_PASSWORD: magnozy
+          POSTGRES_DB: magnozy
         options: >-
-          --health-cmd="pg_isready -U meepzo -d meepzo"
+          --health-cmd="pg_isready -U magnozy -d magnozy"
           --health-interval=5s
           --health-timeout=5s
           --health-retries=20
@@ -97,16 +97,16 @@ jobs:
       NODE_ENV: development
       # Migrations run as the bootstrap superuser (fresh database, roles do not
       # exist yet — same as a fresh clone locally).
-      DATABASE_MIGRATION_URL: postgresql://meepzo:meepzo@localhost:5432/meepzo
-      # The harness pool: meepzo_be_operator (owner-member + BYPASSRLS), matching
+      DATABASE_MIGRATION_URL: postgresql://magnozy:magnozy@localhost:5432/magnozy
+      # The harness pool: magnozy_be_operator (owner-member + BYPASSRLS), matching
       # the local parity model — fixtures and TRUNCATE work, while every context
       # wrapper still arms real GUCs and the SET LOCAL ROLE suites drop to the
-      # RLS-subject meepzo_be_app.
-      DATABASE_URL: postgresql://meepzo_be_operator:parity-canary@localhost:5432/meepzo
-      DATABASE_OPERATOR_URL: postgresql://meepzo_be_operator:parity-canary@localhost:5432/meepzo
+      # RLS-subject magnozy_be_app.
+      DATABASE_URL: postgresql://magnozy_be_operator:parity-canary@localhost:5432/magnozy
+      DATABASE_OPERATOR_URL: postgresql://magnozy_be_operator:parity-canary@localhost:5432/magnozy
       # Maintenance contexts on the dedicated RLS-SUBJECT role — the posture the
       # hosted runbook provisions.
-      DATABASE_MAINTENANCE_URL: postgresql://meepzo_be_maintenance:parity-canary@localhost:5432/meepzo
+      DATABASE_MAINTENANCE_URL: postgresql://magnozy_be_maintenance:parity-canary@localhost:5432/magnozy
       REDIS_URL: redis://localhost:6379
     steps:
       - name: Checkout
@@ -144,13 +144,13 @@ jobs:
         # container — not secrets. BYPASSRLS requires the superuser, exactly as
         # the maintenance-database-role runbook documents for local provisioning.
         env:
-          PGPASSWORD: meepzo
+          PGPASSWORD: magnozy
         run: |
           set -euo pipefail
-          psql -h localhost -U meepzo -d meepzo <<'SQL'
-          ALTER ROLE meepzo_be_operator LOGIN BYPASSRLS PASSWORD 'parity-canary';
-          ALTER ROLE meepzo_be_maintenance LOGIN PASSWORD 'parity-canary';
-          ALTER ROLE meepzo_be_app LOGIN PASSWORD 'parity-canary';
+          psql -h localhost -U magnozy -d magnozy <<'SQL'
+          ALTER ROLE magnozy_be_operator LOGIN BYPASSRLS PASSWORD 'parity-canary';
+          ALTER ROLE magnozy_be_maintenance LOGIN PASSWORD 'parity-canary';
+          ALTER ROLE magnozy_be_app LOGIN PASSWORD 'parity-canary';
           SQL
 
       - name: unit-db (RLS-subject maintenance pool + operator fixtures)
@@ -169,13 +169,13 @@ jobs:
           VITEST_DOMAIN_FILTER: ${{ matrix.domains }}
         run: pnpm test:integration
 
-      - name: security (SET LOCAL ROLE meepzo_be_app suites)
+      - name: security (SET LOCAL ROLE magnozy_be_app suites)
         if: matrix.suite == 'security'
         env:
           VITEST_SECURITY_SLICE: ${{ matrix.security_slice }}
         run: pnpm test:security
 
-      # Only main saves (as in meepzo-fe): cleanup-cache.yml drops every PR-scoped cache when the
+      # Only main saves (as in magnozy-fe): cleanup-cache.yml drops every PR-scoped cache when the
       # PR's run ends, so a PR-saved copy never reached the next run.
       - name: Save the Vitest cache (main only)
         if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
@@ -229,7 +229,7 @@ jobs:
           title: RLS parity canary failing
           body: |
             The DB suites are red under the PRODUCTION role posture (operator fixtures +
-            RLS-subject maintenance pool + SET LOCAL ROLE meepzo_be_app) while the superuser
+            RLS-subject maintenance pool + SET LOCAL ROLE magnozy_be_app) while the superuser
             PR lanes may still be green — this is the RLS-masking bug class.
 
             Reproduce locally (parity is already provisioned per the

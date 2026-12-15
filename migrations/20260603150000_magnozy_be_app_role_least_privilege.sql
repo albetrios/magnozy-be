@@ -1,8 +1,8 @@
 -- Make the application role's least-privilege posture EXPLICIT.
 --
--- `meepzo_be_app` is the non-superuser role the application runs as in production, and the role the
--- non-superuser RLS test lane assumes when it does `SET LOCAL ROLE meepzo_be_app`. It was created in
--- the baseline as `CREATE ROLE meepzo_be_app NOLOGIN;`, relying on Postgres defaults (NOSUPERUSER,
+-- `magnozy_be_app` is the non-superuser role the application runs as in production, and the role the
+-- non-superuser RLS test lane assumes when it does `SET LOCAL ROLE magnozy_be_app`. It was created in
+-- the baseline as `CREATE ROLE magnozy_be_app NOLOGIN;`, relying on Postgres defaults (NOSUPERUSER,
 -- NOBYPASSRLS) being correct.
 --
 -- The risk: if a future migration or a manual change ever granted BYPASSRLS or SUPERUSER to this
@@ -24,8 +24,8 @@
 -- verifies the end state regardless of which path ran.
 DO $$
 BEGIN
-  ALTER ROLE meepzo_be_app NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION;
+  ALTER ROLE magnozy_be_app NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION;
 EXCEPTION
   WHEN insufficient_privilege THEN
-    RAISE NOTICE 'meepzo_be_app least-privilege ALTER skipped (migration role lacks SUPERUSER); the NOLOGIN defaults already apply';
+    RAISE NOTICE 'magnozy_be_app least-privilege ALTER skipped (migration role lacks SUPERUSER); the NOLOGIN defaults already apply';
 END $$;

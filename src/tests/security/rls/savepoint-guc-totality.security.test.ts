@@ -11,7 +11,7 @@ import {
 } from '@/infrastructure/database/contexts/database-context-runtime.js';
 import { createTestUser } from '@/tests/factories/user.factory.js';
 import { database } from '@/infrastructure/database/connection.js';
-import { grantMeepzoBeAppRoleForTests } from '@/tests/helpers/rls-matrix.helper.js';
+import { grantMagnozyBeAppRoleForTests } from '@/tests/helpers/rls-matrix.helper.js';
 
 /**
  * Pins the savepoint-settings semantics that the audit-outbox drain depends on.
@@ -32,7 +32,7 @@ function scalar(result: unknown): string | null {
 
 describe('Security: savepoints do not restore session settings', () => {
   beforeAll(async () => {
-    await grantMeepzoBeAppRoleForTests();
+    await grantMagnozyBeAppRoleForTests();
   });
 
   it('RELEASE SAVEPOINT keeps a GUC set inside the savepoint (the trap)', async () => {
@@ -115,7 +115,7 @@ describe('Security: savepoints do not restore session settings', () => {
 
 describe('Security: original principal identity reuse', () => {
   beforeAll(async () => {
-    await grantMeepzoBeAppRoleForTests();
+    await grantMagnozyBeAppRoleForTests();
   });
 
   async function visibleUserPublicIds(): Promise<string[]> {

@@ -7,7 +7,7 @@ below in one batch on 2026-12-09 ("yes go" — every recommended option), from t
 
 | # | Question | Options | Decision | Date | Who | Kind |
 | --- | --- | --- | --- | --- | --- | --- |
-| AU-D1 | Process | feat full, backend only · feat full, both repositories | **feat, full process, backend only** — meepzo-fe builds the Audience screen later from the frontend route map | 2026-12-09 | user | RED |
+| AU-D1 | Process | feat full, backend only · feat full, both repositories | **feat, full process, backend only** — magnozy-fe builds the Audience screen later from the frontend route map | 2026-12-09 | user | RED |
 | AU-D2 | Branch | stay on `feat/instagram-automation` · new `feat/audience` | **`feat/instagram-automation`** (plan v5: both developers push there); it did not exist on the remote, so it was created locally from `origin/main` `5a3cd47` (main brought in) | 2026-12-09 | user | RED |
 | AU-D3 | Push policy | push during the build · commit locally after every green row and push once after the freeze | **push during the build, after each green ROUTE row** (plan v5) — the first push creates `feat/instagram-automation` on the remote | 2026-12-09 | user | RED |
 | AU-D4 | Baseline | none · a named iteration | **none** (from scratch; the brief carries the change) | 2026-12-09 | user | RED |

@@ -39,7 +39,7 @@ the sibling repository's work. "Unverified" means not confirmed against a real M
 4. After deploy: watch the two `business_name_unread` warnings and `meta_graph.ad_accounts_of_ads_unread` — a steady
    stream answers OQ-1 / OQ-2 as "refused".
 
-## 4. Sibling repository (meepzo-fe)
+## 4. Sibling repository (magnozy-fe)
 
 | # | Work | Contract |
 | --- | --- | --- |
@@ -48,4 +48,4 @@ the sibling repository's work. "Unverified" means not confirmed against a real M
 | FE-3 | "Also start from" saves the automation's existing `also_start_from` ([D55](decisions.md)) | no backend change |
 | FE-4 | Plan-change preview wired to `GET …/change-plan/preview`; `profile_synced_at` as last sync; inbox attachments and broadcast pictures via `POST /uploads` purpose `message-media` | existing routes |
 | FE-5 | Remove the dropped features ([`frontend-route-map.md`](frontend-route-map.md) § 4) | — |
-| FE-6 | meepzo-fe's full E2E suite (316 tests) against this branch — acceptance A-11 | see `acceptance.md` |
+| FE-6 | magnozy-fe's full E2E suite (316 tests) against this branch — acceptance A-11 | see `acceptance.md` |

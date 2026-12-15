@@ -1,10 +1,10 @@
 ---
-description: Enforces meepzo-be Node/Fastify architecture for src/ (domains layout, dependency boundaries, Drizzle snake_case, events/workers patterns).
+description: Enforces magnozy-be Node/Fastify architecture for src/ (domains layout, dependency boundaries, Drizzle snake_case, events/workers patterns).
 globs: src/**/*.ts
 alwaysApply: false
 ---
 
-# meepzo-be src architecture
+# magnozy-be src architecture
 
 Owner: **CLAUDE.md** (Architecture Rules · Dependency Rules) and **src/domains/CLAUDE.md** (Domain Structure · Drizzle) + the **[be-domain-generator](../skills/be-domain-generator/SKILL.md)** skill.
 

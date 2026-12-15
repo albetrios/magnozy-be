@@ -6,7 +6,7 @@ triggerNote: Route registrations outside *.routes.ts — schema summary / descri
 indexNote: every route registration carries schema summary / description / tags
 ---
 
-# Route schema doc guard (meepzo-be)
+# Route schema doc guard (magnozy-be)
 
 Owns the **`schema`** block on every Fastify route registration. The block is the single source of truth for the OpenAPI document and the route catalog descriptions.
 

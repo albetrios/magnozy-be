@@ -1,5 +1,5 @@
 /**
- * The frontend's data-deletion status page (meepzo-fe, launch IQ2): it says the data is deleted and
+ * The frontend's data-deletion status page (magnozy-fe, launch IQ2): it says the data is deleted and
  * shows the confirmation code. Route 17's `url` is `FRONTEND_URL` + this path + `?code=<code>`.
  */
 export const INSTAGRAM_DATA_DELETION_FRONTEND_PATH = '/instagram/data-deletion';

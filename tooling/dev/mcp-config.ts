@@ -47,7 +47,7 @@ interface McpConfig {
 
 /**
  * Server keys this repository used before the `be-` prefix (18 Oct 2026), by their current key.
- * meepzo-fe declares servers of the same names with other launchers, so a client that loads
+ * magnozy-fe declares servers of the same names with other launchers, so a client that loads
  * both repositories' configs would otherwise run one repository's server for the other.
  */
 const PREVIOUS_SERVER_KEYS: ReadonlyMap<string, string> = new Map([

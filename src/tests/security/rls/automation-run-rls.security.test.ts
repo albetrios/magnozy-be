@@ -8,8 +8,8 @@ import { createTestOrganization } from '@/tests/factories/organization.factory.j
 import { createTestUser } from '@/tests/factories/user.factory.js';
 import { cleanupDatabase } from '@/tests/helpers/test-database.js';
 import {
-  executeAsMeepzoBeAppTenant,
-  grantMeepzoBeAppRoleForTests,
+  executeAsMagnozyBeAppTenant,
+  grantMagnozyBeAppRoleForTests,
 } from '@/tests/helpers/rls-matrix.helper.js';
 import {
   insertContact,
@@ -23,7 +23,7 @@ import {
 
 /**
  * The run engine's four tables (runs, run events, comment logs, open-run keys — feat-instagram-dm-sending
- * § 4.B.3, AU37) under FORCE RLS as the RLS-subject `meepzo_be_app` role
+ * § 4.B.3, AU37) under FORCE RLS as the RLS-subject `magnozy_be_app` role
  * (routes-final § 3.B.3, K5): an organization reads, changes and creates only its own runs, run
  * events and comment logs — another organization's are invisible and `WITH CHECK` refuses a row
  * planted into it; the retention sweep (the 7-day wait scan, run and comment-log retention) reads
@@ -43,12 +43,12 @@ type Side = {
   commentLogId: number;
 };
 
-describe('Security: app.automation_runs / _run_events / _comment_logs tenant isolation (meepzo_be_app)', () => {
+describe('Security: app.automation_runs / _run_events / _comment_logs tenant isolation (magnozy_be_app)', () => {
   let sideA: Side;
   let sideB: Side;
 
   beforeAll(async () => {
-    await grantMeepzoBeAppRoleForTests();
+    await grantMagnozyBeAppRoleForTests();
   });
 
   async function seedSide(): Promise<Side> {
@@ -74,7 +74,7 @@ describe('Security: app.automation_runs / _run_events / _comment_logs tenant iso
       contactId: contact.id,
       run,
     });
-    await executeAsMeepzoBeAppTenant(organization.public_id, (transaction) =>
+    await executeAsMagnozyBeAppTenant(organization.public_id, (transaction) =>
       transaction.execute(drizzleSql`
         INSERT INTO app.automation_run_events (organization_id, automation_run_id, automation_run_started_at, event_type, status)
         VALUES (${organization.id}, ${run.id}, ${run.started_at.toISOString()}, 'status_changed', 'waiting')`),
@@ -102,7 +102,7 @@ describe('Security: app.automation_runs / _run_events / _comment_logs tenant iso
   ] as const)(
     "%s: reads only the active organization's rows; none without an organization",
     async (table, column, keyOf) => {
-      const visibleToA = await executeAsMeepzoBeAppTenant(
+      const visibleToA = await executeAsMagnozyBeAppTenant(
         sideA.organization.public_id,
         async (transaction) =>
           rowsOf<{ key: number }>(
@@ -111,7 +111,7 @@ describe('Security: app.automation_runs / _run_events / _comment_logs tenant iso
             ),
           ),
       );
-      const visibleWithout = await executeAsMeepzoBeAppTenant(null, async (transaction) =>
+      const visibleWithout = await executeAsMagnozyBeAppTenant(null, async (transaction) =>
         rowsOf<{ key: number }>(
           await transaction.execute(drizzleSql.raw(`SELECT ${column} AS key FROM ${table}`)),
         ),
@@ -123,7 +123,7 @@ describe('Security: app.automation_runs / _run_events / _comment_logs tenant iso
   );
 
   it("cannot change another organization's run or comment log", async () => {
-    const changed = await executeAsMeepzoBeAppTenant(
+    const changed = await executeAsMagnozyBeAppTenant(
       sideA.organization.public_id,
       async (transaction) => [
         ...rowsOf(
@@ -143,7 +143,7 @@ describe('Security: app.automation_runs / _run_events / _comment_logs tenant iso
 
   it('refuses a run, a run event and a comment log planted into another organization (WITH CHECK)', async () => {
     await expect(
-      executeAsMeepzoBeAppTenant(sideA.organization.public_id, (transaction) =>
+      executeAsMagnozyBeAppTenant(sideA.organization.public_id, (transaction) =>
         transaction.execute(drizzleSql`
           INSERT INTO app.automation_runs (public_id, organization_id, automation_id, contact_id,
             trigger_type, trigger_occurred_at, once_key, last_instagram_event_key)
@@ -152,21 +152,21 @@ describe('Security: app.automation_runs / _run_events / _comment_logs tenant iso
       ),
     ).rejects.toThrow();
     await expect(
-      executeAsMeepzoBeAppTenant(sideA.organization.public_id, (transaction) =>
+      executeAsMagnozyBeAppTenant(sideA.organization.public_id, (transaction) =>
         transaction.execute(drizzleSql`
           INSERT INTO app.automation_run_events (organization_id, automation_run_id, automation_run_started_at, event_type, status)
           SELECT ${sideB.organization.id}, ${sideB.runId}, now(), 'status_changed', 'failed'`),
       ),
     ).rejects.toThrow();
     await expect(
-      executeAsMeepzoBeAppTenant(sideA.organization.public_id, (transaction) =>
+      executeAsMagnozyBeAppTenant(sideA.organization.public_id, (transaction) =>
         transaction.execute(drizzleSql`
           INSERT INTO app.automation_run_open_keys (organization_id, automation_id, contact_id, automation_run_id, automation_run_started_at)
           VALUES (${sideB.organization.id}, ${sideB.automationId}, ${sideB.contactId}, ${sideB.runId}, now())`),
       ),
     ).rejects.toThrow();
     await expect(
-      executeAsMeepzoBeAppTenant(sideA.organization.public_id, (transaction) =>
+      executeAsMagnozyBeAppTenant(sideA.organization.public_id, (transaction) =>
         transaction.execute(drizzleSql`
           INSERT INTO app.automation_comment_logs (public_id, organization_id, automation_id,
             automation_name, contact_id, instagram_media_id, instagram_comment_id)

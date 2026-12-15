@@ -187,7 +187,7 @@ describe('local test database harness', () => {
       const operator = new URL(process.env.DATABASE_OPERATOR_URL ?? '');
       expect(operator.username).toBe('operator');
       expect(operator.pathname).toBe(`/${localTestDatabaseName()}_worker_3`);
-      expect(testRedisKeyPrefix('meepzo')).toBe('meepzo:worker-3:test:');
+      expect(testRedisKeyPrefix('magnozy')).toBe('magnozy:worker-3:test:');
     });
 
     it('points a CI worker at its clone of the service container database too', () => {
@@ -205,7 +205,7 @@ describe('local test database harness', () => {
       for (const name of [
         `${localTestDatabaseName()}_worker_`,
         `${localTestDatabaseName()}_worker_1x`,
-        'meepzo_be_worker_1',
+        'magnozy_be_worker_1',
         `dev_${localTestDatabaseName()}_worker_1`,
       ]) {
         await expect(assertConnectedToTestDatabase(fakeQuery(name).sql)).rejects.toThrow(
@@ -217,7 +217,7 @@ describe('local test database harness', () => {
     it('refuses to run outside a Vitest worker', () => {
       process.env.DATABASE_URL = localTestDatabaseUrl();
       expect(() => pointWorkerAtItsOwnDatabase()).toThrow(/VITEST_POOL_ID/);
-      expect(() => testRedisKeyPrefix('meepzo')).toThrow(/VITEST_POOL_ID/);
+      expect(() => testRedisKeyPrefix('magnozy')).toThrow(/VITEST_POOL_ID/);
     });
 
     it('runs e2e and integration files in parallel, one per core up to 4, and one at a time under coverage', () => {
@@ -258,33 +258,33 @@ describe('local test database harness', () => {
   describe('lanes (TEST_DATABASE_NAME_SUFFIX, TEST_REDIS_DATABASE)', () => {
     it('keeps the unsuffixed names when no lane is set', () => {
       expect(testLaneSuffix()).toBeUndefined();
-      expect(localTestDatabaseName()).toBe('meepzo_be_test');
+      expect(localTestDatabaseName()).toBe('magnozy_be_test');
       process.env.TEST_DATABASE_NAME_SUFFIX = '';
-      expect(localTestDatabaseName()).toBe('meepzo_be_test');
+      expect(localTestDatabaseName()).toBe('magnozy_be_test');
     });
 
     it('suffixes the test database, its worker clones, the fallback URL and the Redis namespace', () => {
       process.env.TEST_DATABASE_NAME_SUFFIX = 'lane_b';
       process.env.VITEST_POOL_ID = '2';
-      expect(localTestDatabaseName()).toBe('meepzo_be_test_lane_b');
-      expect(new URL(localTestDatabaseUrl()).pathname).toBe('/meepzo_be_test_lane_b');
+      expect(localTestDatabaseName()).toBe('magnozy_be_test_lane_b');
+      expect(new URL(localTestDatabaseUrl()).pathname).toBe('/magnozy_be_test_lane_b');
       process.env.DATABASE_URL = 'postgresql://app_login@localhost:5432/devdb';
       pointHarnessAtLocalTestDatabase();
       pointWorkerAtItsOwnDatabase();
-      expect(new URL(process.env.DATABASE_URL).pathname).toBe('/meepzo_be_test_lane_b_worker_2');
-      expect(testRedisKeyPrefix('meepzo')).toBe('meepzo:lane_b:worker-2:test:');
+      expect(new URL(process.env.DATABASE_URL).pathname).toBe('/magnozy_be_test_lane_b_worker_2');
+      expect(testRedisKeyPrefix('magnozy')).toBe('magnozy:lane_b:worker-2:test:');
     });
 
     it("lets a lane's wipe guard accept only its own worker clones", async () => {
       process.env.TEST_DATABASE_NAME_SUFFIX = 'lane_b';
       await expect(
-        assertConnectedToTestDatabase(fakeQuery('meepzo_be_test_lane_b_worker_3').sql),
+        assertConnectedToTestDatabase(fakeQuery('magnozy_be_test_lane_b_worker_3').sql),
       ).resolves.toBeUndefined();
       for (const name of [
-        'meepzo_be_test_worker_3',
-        'meepzo_be_test_lane_c_worker_3',
-        'meepzo_be_test_lane_b',
-        'meepzo_be_test_lane_bx_worker_3',
+        'magnozy_be_test_worker_3',
+        'magnozy_be_test_lane_c_worker_3',
+        'magnozy_be_test_lane_b',
+        'magnozy_be_test_lane_bx_worker_3',
       ]) {
         await expect(assertConnectedToTestDatabase(fakeQuery(name).sql)).rejects.toThrow(
           /Refusing to wipe/,
@@ -292,7 +292,7 @@ describe('local test database harness', () => {
       }
       delete process.env.TEST_DATABASE_NAME_SUFFIX;
       await expect(
-        assertConnectedToTestDatabase(fakeQuery('meepzo_be_test_lane_b_worker_3').sql),
+        assertConnectedToTestDatabase(fakeQuery('magnozy_be_test_lane_b_worker_3').sql),
       ).rejects.toThrow(/Refusing to wipe/);
     });
 

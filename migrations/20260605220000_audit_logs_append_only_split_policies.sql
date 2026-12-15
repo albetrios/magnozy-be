@@ -3,7 +3,7 @@
 -- The previous `audit_logs_tenant_isolation` policy was `FOR ALL`, so the
 -- USING predicate doubled as the WITH CHECK / write predicate. Any caller
 -- with `app.current_organization_id` set could UPDATE or DELETE audit rows
--- for their own organization through `meepzo_be_app` — the standard runtime
+-- for their own organization through `magnozy_be_app` — the standard runtime
 -- role. Append-only was convention only, not a database-layer invariant.
 --
 -- Three changes harden this:
@@ -14,10 +14,10 @@
 --      Admin (`app.global_admin`) is intentionally NOT on DELETE — admin is
 --      a read escape hatch, never a delete one.
 --   2. With no `FOR UPDATE` policy, RLS structurally denies UPDATE.
---   3. `REVOKE UPDATE ON audit.logs FROM meepzo_be_app` — belt-and-suspenders
+--   3. `REVOKE UPDATE ON audit.logs FROM magnozy_be_app` — belt-and-suspenders
 --      so the grant layer surfaces tampering as `permission denied` before
 --      RLS even runs. DELETE is left granted because the retention worker
---      runs as `meepzo_be_app` with the retention GUC set; the new DELETE
+--      runs as `magnozy_be_app` with the retention GUC set; the new DELETE
 --      policy enforces "retention-only" precisely.
 --
 -- The unrelated `audit_logs_user_export_select` policy (GDPR export read
@@ -67,4 +67,4 @@ CREATE POLICY audit_logs_tenant_isolation_delete ON audit.logs
     current_setting('app.global_retention_cleanup', true) = 'true'
   );
 --> statement-breakpoint
-REVOKE UPDATE ON audit.logs FROM meepzo_be_app;
+REVOKE UPDATE ON audit.logs FROM magnozy_be_app;

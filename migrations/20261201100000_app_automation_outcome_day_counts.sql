@@ -39,9 +39,9 @@ CREATE TABLE IF NOT EXISTS app.automation_outcome_day_counts (
 -- The funnel's read: one automation's days.
 CREATE INDEX IF NOT EXISTS idx_automation_outcome_day_counts_automation ON app.automation_outcome_day_counts USING btree (organization_id, automation_id, day_date);
 --> statement-breakpoint
-ALTER TABLE app.automation_outcome_day_counts OWNER TO meepzo_be_owner;
+ALTER TABLE app.automation_outcome_day_counts OWNER TO magnozy_be_owner;
 --> statement-breakpoint
-GRANT SELECT, INSERT, UPDATE, DELETE ON app.automation_outcome_day_counts TO meepzo_be_app, meepzo_be_maintenance;
+GRANT SELECT, INSERT, UPDATE, DELETE ON app.automation_outcome_day_counts TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
 ALTER TABLE app.automation_outcome_day_counts ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint
@@ -60,7 +60,7 @@ CREATE POLICY automation_outcome_day_counts_tenant_isolation ON app.automation_o
     )
     OR (
       (SELECT current_setting('app.global_retention_cleanup', true)) = 'true'
-      AND (SELECT current_user) = 'meepzo_be_maintenance'
+      AND (SELECT current_user) = 'magnozy_be_maintenance'
     )
   )
   WITH CHECK (
@@ -75,9 +75,9 @@ SELECT app.fn_create_monthly_partitions('app.automation_outcome_day_counts'::reg
 --> statement-breakpoint
 CREATE TABLE IF NOT EXISTS app.automation_outcome_day_counts_default PARTITION OF app.automation_outcome_day_counts DEFAULT;
 --> statement-breakpoint
-REVOKE ALL ON TABLE app.automation_outcome_day_counts_default FROM PUBLIC, meepzo_be_app, meepzo_be_maintenance;
+REVOKE ALL ON TABLE app.automation_outcome_day_counts_default FROM PUBLIC, magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
-ALTER TABLE app.automation_outcome_day_counts_default OWNER TO meepzo_be_owner;
+ALTER TABLE app.automation_outcome_day_counts_default OWNER TO magnozy_be_owner;
 --> statement-breakpoint
 
 -- The partition upkeep visits it as a month table: the body below is 20261129200000's, with the

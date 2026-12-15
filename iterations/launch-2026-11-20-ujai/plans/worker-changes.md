@@ -174,7 +174,7 @@ Agent-os decides the new mechanics at kickoff ([D21](decisions.md)).
 - Duplicates tracked in memory for 10 minutes and only logged (`PRD.md:36`); two entries in the same
   millisecond dropped (`PRD.md:34`) → each event stored once by its key, repeats dropped
   (`schema-routes.md:527`, [D15](decisions.md)).
-- The environment name inside queue names (`PRD.md:40`) → removed; meepzo never branches on the
+- The environment name inside queue names (`PRD.md:40`) → removed; magnozy never branches on the
   environment name ([D20](decisions.md)).
 - The list of queues kept in memory only (`PRD.md:50`) → each event's status is in the database
   (`schema-routes.md:818`).

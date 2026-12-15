@@ -134,4 +134,4 @@ AS $$
 $$;
 --> statement-breakpoint
 
-GRANT EXECUTE ON FUNCTION tenancy.list_pending_membership_invitations_for_email (TEXT, INTEGER, TIMESTAMPTZ, BIGINT) TO meepzo_be_app, meepzo_be_maintenance;
+GRANT EXECUTE ON FUNCTION tenancy.list_pending_membership_invitations_for_email (TEXT, INTEGER, TIMESTAMPTZ, BIGINT) TO magnozy_be_app, magnozy_be_maintenance;

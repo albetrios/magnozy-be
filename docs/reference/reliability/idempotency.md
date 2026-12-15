@@ -1,6 +1,6 @@
 # HTTP idempotency
 
-meepzo-be deduplicates mutating HTTP requests when clients send an **`X-Idempotency-Key`** header.
+magnozy-be deduplicates mutating HTTP requests when clients send an **`X-Idempotency-Key`** header.
 
 ---
 

@@ -5,8 +5,8 @@ import { database } from '@/infrastructure/database/connection.js';
 import { createTestUser } from '@/tests/factories/user.factory.js';
 import { createTestOrganization } from '@/tests/factories/organization.factory.js';
 import {
-  executeAsMeepzoBeAppTenant,
-  grantMeepzoBeAppRoleForTests,
+  executeAsMagnozyBeAppTenant,
+  grantMagnozyBeAppRoleForTests,
 } from '@/tests/helpers/rls-matrix.helper.js';
 import {
   MAINTENANCE_SCOPE,
@@ -34,7 +34,7 @@ import { ChannelConnectionRepository } from '@/domains/app/sub-domains/channel-c
  *   a connection of that provider and `client_business_id`, any status (MC15 (2) — tried when (1)
  *   finds none).
  *
- * Run as `meepzo_be_app` (the production role, subject to FORCE RLS): a plain read of another
+ * Run as `magnozy_be_app` (the production role, subject to FORCE RLS): a plain read of another
  * organization's account sees nothing, the resolvers still answer, and they answer only a public
  * id. The superuser the harness normally connects as would hide a broken policy or resolver.
  *
@@ -107,12 +107,12 @@ async function insertAccount(options: {
   return account!;
 }
 
-describe('Security: Instagram account resolvers and token isolation (IA5, IA6) as meepzo_be_app', () => {
+describe('Security: Instagram account resolvers and token isolation (IA5, IA6) as magnozy_be_app', () => {
   let organizationA: { id: number; public_id: string };
   let organizationB: { id: number; public_id: string };
 
   beforeAll(async () => {
-    await grantMeepzoBeAppRoleForTests();
+    await grantMagnozyBeAppRoleForTests();
   });
 
   beforeEach(async () => {
@@ -145,7 +145,7 @@ describe('Security: Instagram account resolvers and token isolation (IA5, IA6) a
   });
 
   it('control: a plain read under organization A sees none of B’s rows, and nothing without a context', async () => {
-    const visibleToA = await executeAsMeepzoBeAppTenant(
+    const visibleToA = await executeAsMagnozyBeAppTenant(
       organizationA.public_id,
       async (transaction) =>
         rowsOf<{ organization_id: number }>(
@@ -156,7 +156,7 @@ describe('Security: Instagram account resolvers and token isolation (IA5, IA6) a
     );
     expect(visibleToA.map((row) => Number(row.organization_id))).toEqual([organizationA.id]);
 
-    const visibleWithoutContext = await executeAsMeepzoBeAppTenant(null, async (transaction) =>
+    const visibleWithoutContext = await executeAsMagnozyBeAppTenant(null, async (transaction) =>
       rowsOf<{ count: number }>(
         await transaction.execute(
           drizzleSql`SELECT count(*)::int AS count FROM app.instagram_accounts`,
@@ -167,14 +167,16 @@ describe('Security: Instagram account resolvers and token isolation (IA5, IA6) a
   });
 
   it('resolves the organization of the NOT-revoked account across RLS, and only its public id', async () => {
-    const answers = await executeAsMeepzoBeAppTenant(organizationA.public_id, async (transaction) =>
-      rowsOf<{ held_by_a: string | null; held_by_b: string | null; unknown: string | null }>(
-        await transaction.execute(drizzleSql`
+    const answers = await executeAsMagnozyBeAppTenant(
+      organizationA.public_id,
+      async (transaction) =>
+        rowsOf<{ held_by_a: string | null; held_by_b: string | null; unknown: string | null }>(
+          await transaction.execute(drizzleSql`
           SELECT app.resolve_organization_public_id_for_instagram_user(${INSTAGRAM_USER.onlyInA}) AS held_by_a,
                  app.resolve_organization_public_id_for_instagram_user(${INSTAGRAM_USER.revokedInAConnectedInB}) AS held_by_b,
                  app.resolve_organization_public_id_for_instagram_user(${INSTAGRAM_USER.unknown}) AS unknown
         `),
-      ),
+        ),
     );
     // A's revoked row of the same Instagram account is not an answer: B holds it live.
     expect(answers[0]).toEqual({
@@ -186,7 +188,7 @@ describe('Security: Instagram account resolvers and token isolation (IA5, IA6) a
 
   it('resolves every organization holding a provider account id, any status — public ids only', async () => {
     const resolve = (providerAccountId: string, provider = 'meta') =>
-      executeAsMeepzoBeAppTenant(null, async (transaction) =>
+      executeAsMagnozyBeAppTenant(null, async (transaction) =>
         rowsOf<Record<string, unknown>>(
           await transaction.execute(
             drizzleSql`SELECT * FROM app.resolve_organization_public_ids_for_provider_account(${provider}, ${providerAccountId}) AS organization_public_id`,
@@ -210,7 +212,7 @@ describe('Security: Instagram account resolvers and token isolation (IA5, IA6) a
 
   it('resolves every organization with a connection of a business, any status — public ids only', async () => {
     const resolve = (clientBusinessId: string) =>
-      executeAsMeepzoBeAppTenant(organizationA.public_id, async (transaction) =>
+      executeAsMagnozyBeAppTenant(organizationA.public_id, async (transaction) =>
         rowsOf<Record<string, unknown>>(
           await transaction.execute(
             drizzleSql`SELECT * FROM app.resolve_organization_public_ids_for_provider_business('meta', ${clientBusinessId}) AS organization_public_id`,
@@ -270,7 +272,7 @@ describe('Security: Instagram account resolvers and token isolation (IA5, IA6) a
                p.proconfig AS config,
                EXISTS (SELECT 1 FROM aclexplode(COALESCE(p.proacl, acldefault('f', p.proowner))) AS acl
                         WHERE acl.grantee = 0 AND acl.privilege_type = 'EXECUTE') AS public_can_execute,
-               has_function_privilege('meepzo_be_app', p.oid, 'EXECUTE') AS app_can_execute
+               has_function_privilege('magnozy_be_app', p.oid, 'EXECUTE') AS app_can_execute
           FROM pg_proc p
           JOIN pg_namespace n ON n.oid = p.pronamespace
          WHERE n.nspname = 'app'
@@ -328,7 +330,7 @@ describe('Security: Instagram account resolvers and token isolation (IA5, IA6) a
     expect(counts[0]).toEqual({ accounts: 3, tokens: 0 });
 
     // The owning organization still reads its own token, and only its own.
-    const tokensForB = await executeAsMeepzoBeAppTenant(
+    const tokensForB = await executeAsMagnozyBeAppTenant(
       organizationB.public_id,
       async (transaction) =>
         rowsOf<{ organization_id: number }>(

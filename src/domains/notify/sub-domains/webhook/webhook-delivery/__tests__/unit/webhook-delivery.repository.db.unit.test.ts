@@ -25,7 +25,7 @@ import {
 
 describe('webhook-delivery.repository (database)', () => {
   const webhookRepository = new WebhookRepository();
-  const originalRuntime = process.env.MEEPZO_BE_RUNTIME;
+  const originalRuntime = process.env.MAGNOZY_BE_RUNTIME;
 
   beforeEach(async () => {
     await cleanupDatabase();
@@ -33,9 +33,9 @@ describe('webhook-delivery.repository (database)', () => {
 
   afterEach(() => {
     if (originalRuntime === undefined) {
-      delete process.env.MEEPZO_BE_RUNTIME;
+      delete process.env.MAGNOZY_BE_RUNTIME;
     } else {
-      process.env.MEEPZO_BE_RUNTIME = originalRuntime;
+      process.env.MAGNOZY_BE_RUNTIME = originalRuntime;
     }
   });
 
@@ -193,7 +193,7 @@ describe('webhook-delivery.repository (database)', () => {
   });
 
   it('findStalePendingDeliveryAttempts refuses an organization-scoped worker context, where RLS would hide every other tenant', async () => {
-    process.env.MEEPZO_BE_RUNTIME = 'worker';
+    process.env.MAGNOZY_BE_RUNTIME = 'worker';
     await runWithWorkerDatabaseContext({
       context: { kind: 'organization' },
       callback: async () => {

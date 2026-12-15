@@ -1,7 +1,7 @@
 # Brief — Harden the Instagram DM engine: fenced sends, resumable jobs, sweeps that keep up, fair tenants, billing-period quota, verified Meta callbacks
 
 <!-- Source: the design review of feat-instagram-dm-sending-2026-11-23-oxak (v1–v3, 2026-11-27), checked
-against 132 lecture checks. Backend only (meepzo-fe follows from the frontend route map). -->
+against 132 lecture checks. Backend only (magnozy-fe follows from the frontend route map). -->
 
 ## What changes
 
@@ -58,7 +58,7 @@ The plan itself was attacked; v3 holds the corrected version.
 
 ## Affected screens, entities and routes
 
-- Screens: none (backend only; meepzo-fe sees a changed `resets_on` on the month meter)
+- Screens: none (backend only; magnozy-fe sees a changed `resets_on` on the month meter)
 - Entities: `instagram_messages` and their send attempts, `message_month_counts`, `instagram_send_lanes`,
   `sending_states`, `broadcasts`, `broadcast_recipients`, contact bulk actions, `contact_tag_counts`,
   `automation_runs`, the open-run keys, `channel_connections`, `channel_connection_usages`, `channel_accounts`
@@ -163,7 +163,7 @@ The plan itself was attacked; v3 holds the corrected version.
 
 ## Out of scope
 
-- meepzo-fe screens (its own iteration later).
+- magnozy-fe screens (its own iteration later).
 - Preventing every duplicate: Meta has no idempotency key for DMs (unverified).
 - Global (cross-process) fair queueing in Redis.
 - The deferred items of the frozen iteration (`plans/pending-and-deferred.md` § 1) unless a finding requires them.

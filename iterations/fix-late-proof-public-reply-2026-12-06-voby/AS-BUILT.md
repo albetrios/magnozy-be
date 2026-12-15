@@ -2,7 +2,7 @@
 
 Baseline: none · KICKOFF.md go (lite) 2026-12-06 — the active goal ("fix bugs following bug-fix-process.md, work
 independently, only commit") gave every approval in advance ([P-D3](plans/decisions.md), [P-D4](plans/decisions.md))
-· built in the detached worktree `meepzo-be-wt-b8` from `22b1e2b1`
+· built in the detached worktree `magnozy-be-wt-b8` from `22b1e2b1`
 
 ## Rows
 
@@ -14,11 +14,11 @@ independently, only commit") gave every approval in advance ([P-D3](plans/decisi
 
 ## Verification
 
-All test runs in the worktree's own test lane (`tooling/vitest/run-in-lane.ts`: lane `meepzo_be_wt_b8`, its own test
-databases `meepzo_be_test_meepzo_be_wt_b8*` and Redis database 1 — never `meepzo` / `meepzo_ti`). The worktree has no
+All test runs in the worktree's own test lane (`tooling/vitest/run-in-lane.ts`: lane `magnozy_be_wt_b8`, its own test
+databases `magnozy_be_test_magnozy_be_wt_b8*` and Redis database 1 — never `magnozy` / `magnozy_ti`). The worktree has no
 `.env.local`, so the global setup's migration child got throw-away test values (a fresh RSA key pair, the harness's
 own fallbacks from `src/tests/setup.ts`, `DATABASE_SSL_ENABLED=false`) from the shell. The proof rows were read only
-(`meepzo_ti`, 5–6 Dec 23:00–01:00Z).
+(`magnozy_ti`, 5–6 Dec 23:00–01:00Z).
 
 | # | Test | Command | Result |
 | --- | --- | --- | --- |
@@ -47,4 +47,4 @@ needs the run to wait for `any` with `direct_message_sent_at` equal to `waiting_
 proof makes nothing. No migration, no route change.
 
 Follow-ups (not built): D17's re-ask of an `unknown` first DM still makes no reply / hide (P-D5); the TB-42 rows left
-in `meepzo_ti` stay as they are (no data repair).
+in `magnozy_ti` stay as they are (no data repair).

@@ -38,7 +38,7 @@ Pinned by `src/tests/unit/ci/dependabot-auto-merge.policy.unit.test.ts`.
   consistency check. Until then, or until releases move to a GitHub App, the main-only branch
   policy is what keeps the PAT from a PR.
 
-**API docs uploads** (Postman workspace, Scalar Registry) use the same GitHub Environment on push: `dev` → `development`, `main` → `production`. Set `POSTMAN_API_KEY`, `POSTMAN_WORKSPACE_ID`, `SCALAR_API_KEY`, `SCALAR_NAMESPACE`, and optional `SCALAR_SLUG` per environment (e.g. `meepzo-be-dev` vs `meepzo-be`) so hosted docs do not overwrite each other.
+**API docs uploads** (Postman workspace, Scalar Registry) use the same GitHub Environment on push: `dev` → `development`, `main` → `production`. Set `POSTMAN_API_KEY`, `POSTMAN_WORKSPACE_ID`, `SCALAR_API_KEY`, `SCALAR_NAMESPACE`, and optional `SCALAR_SLUG` per environment (e.g. `magnozy-be-dev` vs `magnozy-be`) so hosted docs do not overwrite each other.
 
 **Source of truth for env values.** Each environment's secrets and variables live in a gitignored `.env.<environment>` file at the repo root, derived from the committed `.env.example`. `pnpm github:sync <environment>` pushes them to the matching GitHub Environment.
 

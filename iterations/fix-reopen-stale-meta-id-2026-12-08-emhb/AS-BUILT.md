@@ -53,7 +53,7 @@ Baseline: none · KICKOFF.md go 2026-12-08 (lite)
 
 - First Close run on option A (picked: static gates, sending tests, `test:global`): static 33 / 34 (`deps:audit:prod`
   failed — pre-existing dompurify `<3.5.0` advisory via `isomorphic-dompurify`, no package change here); sending unit
-  18 files / 126, unit-db 20 / 232, integration 5 / 43, e2e 4 / 47, the same 9 as `meepzo_be_app` / 90,
+  18 files / 126, unit-db 20 / 232, integration 5 / 43, e2e 4 / 47, the same 9 as `magnozy_be_app` / 90,
   `test:global` 40 / 177 — all passed. Skipped: the full selection (~360 more files), `test:rls-role:changed` in full,
   `sonar:scan`, the contract step (risks in [test report › 7](plans/test-report.md)).
 - `/be-pre-merge-review` (2 reviewers, the diff touched a repository): `be-rls-reviewer` — no finding;

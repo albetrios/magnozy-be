@@ -1,6 +1,6 @@
 # Deploy artifact & secret decisions
 
-Two standing decisions about how meepzo-be ships. Recorded here so the *why* is not
+Two standing decisions about how magnozy-be ships. Recorded here so the *why* is not
 implicit in the workflow YAML. See [cicd-and-deployment.md](cicd-and-deployment.md)
 for the full pipeline and [branch-protection.md](branch-protection.md) for the merge gate.
 
@@ -76,5 +76,5 @@ The container image is built **once**, tagged by commit SHA, scanned once (Trivy
 **Contrast (why this is a backend property):** a Vite frontend bakes `VITE_*` values into the
 bundle at build time, so its **development** and **production** bundles genuinely differ — there
 is no single artifact to promote. A backend reads config from the environment at runtime, so one
-image serves both. Build-once-promote is therefore available to meepzo-be and not to a static
+image serves both. Build-once-promote is therefore available to magnozy-be and not to a static
 frontend build.

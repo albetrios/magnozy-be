@@ -80,11 +80,11 @@ CREATE INDEX IF NOT EXISTS idx_instagram_media_organization_account_published ON
 -- The missed-comment watch's due posts, read across organizations (the maintenance arm, § 2.C.3).
 CREATE INDEX IF NOT EXISTS idx_instagram_media_comments_next_check ON app.instagram_media USING btree (comments_next_check_at) WHERE comments_next_check_at IS NOT NULL;
 --> statement-breakpoint
-ALTER TABLE app.instagram_media OWNER TO meepzo_be_owner;
+ALTER TABLE app.instagram_media OWNER TO magnozy_be_owner;
 --> statement-breakpoint
-GRANT SELECT, INSERT, UPDATE, DELETE ON app.instagram_media TO meepzo_be_app, meepzo_be_maintenance;
+GRANT SELECT, INSERT, UPDATE, DELETE ON app.instagram_media TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
-GRANT USAGE, SELECT ON SEQUENCE app.instagram_media_id_seq TO meepzo_be_app, meepzo_be_maintenance;
+GRANT USAGE, SELECT ON SEQUENCE app.instagram_media_id_seq TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
 ALTER TABLE app.instagram_media ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint
@@ -103,7 +103,7 @@ CREATE POLICY instagram_media_tenant_isolation ON app.instagram_media
     )
     OR (
       (SELECT current_setting('app.global_retention_cleanup', true)) = 'true'
-      AND (SELECT current_user) = 'meepzo_be_maintenance'
+      AND (SELECT current_user) = 'magnozy_be_maintenance'
     )
   )
   WITH CHECK (

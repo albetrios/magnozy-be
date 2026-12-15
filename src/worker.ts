@@ -88,7 +88,7 @@ process.on(
 );
 
 async function main() {
-  process.env.MEEPZO_BE_RUNTIME = 'worker';
+  process.env.MAGNOZY_BE_RUNTIME = 'worker';
 
   /** Fail fast on insecure DB/Redis transport before opening connections. No-op outside hosted. */
   assertDatabaseTlsVerification();

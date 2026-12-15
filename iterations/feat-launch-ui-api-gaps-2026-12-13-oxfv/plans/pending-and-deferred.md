@@ -25,7 +25,7 @@ live provider.
 | DS-1 | Drop the trigger `trg_users_goal_values` (and its function) in a later release, once no running release writes the old goal values. | R1's expand phase: it maps an old value written by a release still running during the deploy. |
 | DS-2 | Contract migration for `app.contact_tags`, once no running release names the old index: the clash check (stop when one account holds two names equal ignoring case, in its rows or its contacts' held names), then the unique `(organization_id, channel_account_id, lower(name))` index, then drop `idx_contact_tags_account_name`; add the new index's name to `TAG_NAME_UNIQUE_INDEXES`. Start from `git show b335bae:migrations/20261213100900_app_contact_tags_name_unique_ignoring_case.sql` and its test (both in `_to_delete/`); print counts, not tag names, in the `RAISE`. | [D45](decisions.md): the index was restaged out of this release, because the previous release's on-demand insert names the old index as its `ON CONFLICT` target and a `lower(name)` index would make it answer 500 during the deploy. |
 
-## 4. Sibling-repository work (meepzo-fe)
+## 4. Sibling-repository work (magnozy-fe)
 
 | # | What | Source |
 | --- | --- | --- |

@@ -50,7 +50,7 @@ Scaffold into `.mcp.json` with `pnpm mcp:setup <name>` (see
 | Server | When to add | Prerequisite |
 | ------ | ----------- | ------------ |
 | **dashboards** | Stack monitoring (`be-stack-monitor` subagent), load-test observability | `pnpm mcp:setup dashboards` then `pnpm dashboards:up` or `pnpm dashboards:proxy` |
-| **meepzo-be:api** | Call live API tools from the agent | API running with `ENABLE_MCP_SERVER=true` — `pnpm mcp:setup meepzo-be:api` |
+| **magnozy-be:api** | Call live API tools from the agent | API running with `ENABLE_MCP_SERVER=true` — `pnpm mcp:setup magnozy-be:api` |
 | **be-context7** | Up-to-date Fastify/Drizzle/BullMQ docs (if not platform-provided) | `CONTEXT7_API_KEY` — `pnpm mcp:setup be-context7` |
 | **serena** | Semantic code navigation on a large repo — go-to-def / find-refs / symbol bodies; returns **symbols, not files** (token-efficient) | `uvx` — `pnpm mcp:setup serena` |
 | **ast-grep** | Structural (AST) code search — returns **matches, not** text hits or whole files | `uvx` + `ast-grep` CLI — `pnpm mcp:setup ast-grep` |

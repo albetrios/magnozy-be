@@ -1,11 +1,11 @@
 # Audit logs
 
-Meepzo-be records security-relevant mutations in `audit.logs` via `recordScopedAuditEvent` (controllers) and `recordAuditEvent` (infrastructure). Writes are **best-effort**: failures are logged and must not fail the HTTP request.
+Magnozy-be records security-relevant mutations in `audit.logs` via `recordScopedAuditEvent` (controllers) and `recordAuditEvent` (infrastructure). Writes are **best-effort**: failures are logged and must not fail the HTTP request.
 
 ## Query API
 
 - `GET /api/v1/tenancy/organization/audit-logs` — requires `audit-log:read`, scoped to the active organization carried by the access token's `org` claim (`withAppDatabaseContext`, organization scope).
-- `GET /api/v1/audit/logs` — global `SUPER_ADMIN` only; cross-tenant listing runs under `withMaintenanceDatabaseContext(MAINTENANCE_SCOPE.GLOBAL_ADMIN)` (`app.global_admin = true`) so FORCE RLS / `meepzo_be_app` see all tenants explicitly.
+- `GET /api/v1/audit/logs` — global `SUPER_ADMIN` only; cross-tenant listing runs under `withMaintenanceDatabaseContext(MAINTENANCE_SCOPE.GLOBAL_ADMIN)` (`app.global_admin = true`) so FORCE RLS / `magnozy_be_app` see all tenants explicitly.
 
 ## Action catalog
 

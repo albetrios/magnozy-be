@@ -124,7 +124,7 @@ export async function registerDomainWorkers(
   // flag would silently disable that entire guard net, so fail the boot instead.
   if (!isWorkerRuntime()) {
     throw new Error(
-      'registerDomainWorkers requires MEEPZO_BE_RUNTIME=worker — the worker-runtime RLS guard net is disabled without it. ' +
+      'registerDomainWorkers requires MAGNOZY_BE_RUNTIME=worker — the worker-runtime RLS guard net is disabled without it. ' +
         'Start workers via src/worker.ts (which sets it) or set the variable explicitly.',
     );
   }

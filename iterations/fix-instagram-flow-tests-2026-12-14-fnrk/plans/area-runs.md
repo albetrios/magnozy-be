@@ -1,8 +1,8 @@
 # Area `runs` — fix notes
 
-Branch `fix/instagram-flow-tests-runs` (worktree `meepzo-be-fix-runs`), from `fix/instagram-flow-tests`.
-Every rule here comes from the test list `test-instagram/SINGLE-TEST-CASES.md`. Where meepzo-be did
-something else, meepzo-be changed (user decision 1). Each change is a design decision.
+Branch `fix/instagram-flow-tests-runs` (worktree `magnozy-be-fix-runs`), from `fix/instagram-flow-tests`.
+Every rule here comes from the test list `test-instagram/SINGLE-TEST-CASES.md`. Where magnozy-be did
+something else, magnozy-be changed (user decision 1). Each change is a design decision.
 
 ---
 
@@ -212,7 +212,7 @@ cancels its run with that reason instead of failing it. A hide on the comment lo
   keep ends none"; unit (engine) "a pause with cancel ends its open runs `cancelled_by_owner`, the
   waiting reply with it"; DB "S-OFF-16: the pause with cancel ends the run …"; fast lane DB "cancels a
   message made before its automation's pause with cancel".
-- Note: the test copy (`meepzo_ti`) needs the 2 new migrations before S-OFF-16 is run again.
+- Note: the test copy (`magnozy_ti`) needs the 2 new migrations before S-OFF-16 is run again.
 
 ---
 
@@ -257,7 +257,7 @@ A. `recordReceivedEvents({ repeatWindow: 'meta_retry' })` from the receiver only
 
 ---
 
-## 7. S-PERSON-22, S-TRIG-64 — the 24-hour opening gap (LIST-24H-PERSON-GAP) — no meepzo-be change
+## 7. S-PERSON-22, S-TRIG-64 — the 24-hour opening gap (LIST-24H-PERSON-GAP) — no magnozy-be change
 
 ### 7.1 Problem and proof
 

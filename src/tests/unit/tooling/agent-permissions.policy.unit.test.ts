@@ -12,7 +12,7 @@ const permissions = (
  * Locks in the agent permission rules: the chain commands run without a prompt (`pnpm exec` only
  * for a named dev binary), GitHub stays read-only without one, the destructive commands are denied
  * outright, and the two that publish — `git push` and a merge — ask (H-6). No hook asks; every
- * other call is the permission mode's to decide. meepzo-fe pins its own in
+ * other call is the permission mode's to decide. magnozy-fe pins its own in
  * tests/ci/agent-permissions.policy.test.ts.
  */
 describe('Claude Code permission rules', () => {
@@ -63,7 +63,7 @@ describe('Claude Code permission rules', () => {
     expect(covered('pnpm exec biome check src')).toBe(true);
   });
 
-  it('asks before a push or a merge, the same as meepzo-fe (H-6)', () => {
+  it('asks before a push or a merge, the same as magnozy-fe (H-6)', () => {
     // One policy for both repositories: a session that holds both merges their rules, and an ask
     // outranks every allow (`Bash(gh pr*)` reads PRs without a prompt; a merge asks).
     expect(permissions.ask).toEqual([

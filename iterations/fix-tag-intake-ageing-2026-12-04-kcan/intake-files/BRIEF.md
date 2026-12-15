@@ -15,11 +15,11 @@ No screen changes. One backend fix in the Instagram webhook intake queue:
 
 Problem (bug fix process step 1).
 
-**Proven — fake test TB-18** (fake-Instagram copy, meepzo-be on 3100, database `meepzo_ti`): a
+**Proven — fake test TB-18** (fake-Instagram copy, magnozy-be on 3100, database `magnozy_ti`): a
 team bulk action added a tag to 1,000 contacts (answered 200, `is_queued` true). Postgres: 1,000
 `app.contact_tag_events` rows created 23:30:38Z, `queued_at` set (23:30:38Z), `done_at` NULL for
 all of them — still none done at 00:03Z (33 min later); no `app.automation_runs` row for the live
-`tag_added` automation (id 106). Redis `meepzo:fake-ig:bull:instagram-webhook:prioritized`: two
+`tag_added` automation (id 106). Redis `magnozy:fake-ig:bull:instagram-webhook:prioritized`: two
 jobs `intake-tag-events-con_…` at priority 10 (scores 42949673530 / 42949673531), added
 23:30:42Z (`timestamp` 1796340642143 / …288), never started (no `processedOn`, no attempt), while
 priority 1 / 5 webhook intake jobs keep flowing (about 12k webhook events waiting under load).

@@ -144,11 +144,11 @@ CREATE INDEX IF NOT EXISTS idx_contacts_first_automation ON app.contacts USING b
 -- The user key's index (a user delete empties the pointer).
 CREATE INDEX IF NOT EXISTS idx_contacts_automations_off_by_user_id ON app.contacts USING btree (automations_off_by_user_id) WHERE automations_off_by_user_id IS NOT NULL;
 --> statement-breakpoint
-ALTER TABLE app.contacts OWNER TO meepzo_be_owner;
+ALTER TABLE app.contacts OWNER TO magnozy_be_owner;
 --> statement-breakpoint
-GRANT SELECT, INSERT, UPDATE, DELETE ON app.contacts TO meepzo_be_app, meepzo_be_maintenance;
+GRANT SELECT, INSERT, UPDATE, DELETE ON app.contacts TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
-GRANT USAGE, SELECT ON SEQUENCE app.contacts_id_seq TO meepzo_be_app, meepzo_be_maintenance;
+GRANT USAGE, SELECT ON SEQUENCE app.contacts_id_seq TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
 ALTER TABLE app.contacts ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint
@@ -167,7 +167,7 @@ CREATE POLICY contacts_tenant_isolation ON app.contacts
     )
     OR (
       (SELECT current_setting('app.global_retention_cleanup', true)) = 'true'
-      AND (SELECT current_user) = 'meepzo_be_maintenance'
+      AND (SELECT current_user) = 'magnozy_be_maintenance'
     )
   )
   WITH CHECK (
@@ -215,11 +215,11 @@ CREATE INDEX IF NOT EXISTS idx_contact_activities_chat_open ON app.contact_activ
 -- A segment's "commented in the last N days" (D68, sub-domain 7).
 CREATE INDEX IF NOT EXISTS idx_contact_activities_last_comment ON app.contact_activities USING btree (organization_id, channel_account_id, last_comment_at) WHERE last_comment_at IS NOT NULL;
 --> statement-breakpoint
-ALTER TABLE app.contact_activities OWNER TO meepzo_be_owner;
+ALTER TABLE app.contact_activities OWNER TO magnozy_be_owner;
 --> statement-breakpoint
-GRANT SELECT, INSERT, UPDATE, DELETE ON app.contact_activities TO meepzo_be_app, meepzo_be_maintenance;
+GRANT SELECT, INSERT, UPDATE, DELETE ON app.contact_activities TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
-GRANT USAGE, SELECT ON SEQUENCE app.contact_activities_id_seq TO meepzo_be_app, meepzo_be_maintenance;
+GRANT USAGE, SELECT ON SEQUENCE app.contact_activities_id_seq TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
 ALTER TABLE app.contact_activities ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint
@@ -265,11 +265,11 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_contact_tag_counts_account_tag ON app.cont
 -- Route 22's order: most contacts first, then the tag A→Z.
 CREATE INDEX IF NOT EXISTS idx_contact_tag_counts_account_count ON app.contact_tag_counts USING btree (organization_id, channel_account_id, contact_count DESC, tag);
 --> statement-breakpoint
-ALTER TABLE app.contact_tag_counts OWNER TO meepzo_be_owner;
+ALTER TABLE app.contact_tag_counts OWNER TO magnozy_be_owner;
 --> statement-breakpoint
-GRANT SELECT, INSERT, UPDATE, DELETE ON app.contact_tag_counts TO meepzo_be_app, meepzo_be_maintenance;
+GRANT SELECT, INSERT, UPDATE, DELETE ON app.contact_tag_counts TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
-GRANT USAGE, SELECT ON SEQUENCE app.contact_tag_counts_id_seq TO meepzo_be_app, meepzo_be_maintenance;
+GRANT USAGE, SELECT ON SEQUENCE app.contact_tag_counts_id_seq TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
 ALTER TABLE app.contact_tag_counts ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint
@@ -341,11 +341,11 @@ CREATE INDEX IF NOT EXISTS idx_contact_tag_events_created ON app.contact_tag_eve
 -- The automation key's index (the key itself comes with the automations migration).
 CREATE INDEX IF NOT EXISTS idx_contact_tag_events_source_automation ON app.contact_tag_events USING btree (organization_id, source_automation_id) WHERE source_automation_id IS NOT NULL;
 --> statement-breakpoint
-ALTER TABLE app.contact_tag_events OWNER TO meepzo_be_owner;
+ALTER TABLE app.contact_tag_events OWNER TO magnozy_be_owner;
 --> statement-breakpoint
-GRANT SELECT, INSERT, UPDATE, DELETE ON app.contact_tag_events TO meepzo_be_app, meepzo_be_maintenance;
+GRANT SELECT, INSERT, UPDATE, DELETE ON app.contact_tag_events TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
-GRANT USAGE, SELECT ON SEQUENCE app.contact_tag_events_id_seq TO meepzo_be_app, meepzo_be_maintenance;
+GRANT USAGE, SELECT ON SEQUENCE app.contact_tag_events_id_seq TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
 ALTER TABLE app.contact_tag_events ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint
@@ -364,7 +364,7 @@ CREATE POLICY contact_tag_events_tenant_isolation ON app.contact_tag_events
     )
     OR (
       (SELECT current_setting('app.global_retention_cleanup', true)) = 'true'
-      AND (SELECT current_user) = 'meepzo_be_maintenance'
+      AND (SELECT current_user) = 'magnozy_be_maintenance'
     )
   )
   WITH CHECK (

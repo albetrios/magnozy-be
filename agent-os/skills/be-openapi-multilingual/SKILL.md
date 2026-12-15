@@ -6,7 +6,7 @@ triggerNote: Multilingual OpenAPI copy
 indexNote: generate/maintain multilingual OpenAPI from locale openapi.json
 ---
 
-# OpenAPI multilingual (meepzo-be)
+# OpenAPI multilingual (magnozy-be)
 
 ## Purpose
 

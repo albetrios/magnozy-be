@@ -1,6 +1,6 @@
 # Iteration guide — step by step
 
-Every step of a design iteration in meepzo-be, in order: the questions to answer first, then what
+Every step of a design iteration in magnozy-be, in order: the questions to answer first, then what
 to run. Do one step, check its result, then move to the next. `/be-iteration` walks these steps with
 you and asks the questions; the rules behind them are in
 [iterations/README.md](../../../iterations/README.md), the flow on one page in
@@ -15,7 +15,7 @@ Answer these before running anything. `/be-iteration` asks them for you.
 | 1 | **What changes, in one line?** | It becomes the iteration's Summary | `README.md` › Summary |
 | 2 | **Is this the launch, or a change after it?** `launch` only while no iteration exists; otherwise `feat` (new capability), `change` (alters existing behaviour) or `fix` (corrects a merged iteration) | The type names the folder; the Baseline sets the mode | the folder name, `README.md` › Type |
 | 3 | **What is the topic?** Lowercase kebab-case words, no digits (`webhook-retries`) | It names the folder in both repositories | the folder name, `README.md` › Topic |
-| 4 | **Which repositories does it touch?** backend only, or backend and frontend | `--both` opens the same folder in meepzo-fe and copies `PRD.md` + `schema-routes.md` there | `iteration:new … --both`, `iteration:intake … --both` |
+| 4 | **Which repositories does it touch?** backend only, or backend and frontend | `--both` opens the same folder in magnozy-fe and copies `PRD.md` + `schema-routes.md` there | `iteration:new … --both`, `iteration:intake … --both` |
 | 5 | **Are you on the branch it will be built on?** `<type>/<topic>`, per the branch-naming rule | The README records the current branch | `README.md` › Branch |
 | 6 | **What arrived, and where?** The whole drop (`full`), only the changed files (`overlay`), or only a written change, `BRIEF.md` (`brief`) — a folder or a single file | It picks the Intake mode; every mode still leaves a full snapshot | `intake-files/`, `README.md` › Intake mode, Drop source |
 | 7 | **What does it build on?** The Baseline — for a later iteration, normally the latest `done` / `frozen` one, and it must have its own `intake-files/` | The incremental delta is a diff of the two `intake-files/` folders | `README.md` › Baseline (confirmed at planning Step 0) |

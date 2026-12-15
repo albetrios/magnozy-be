@@ -84,7 +84,7 @@ describe('restore smoke checks', () => {
 
     it('records a refused read with its SQLSTATE and moves on', async () => {
       // The migrations create the application role NOLOGIN; it holds no grant on these tables.
-      await client.query('SET ROLE meepzo_be_app');
+      await client.query('SET ROLE magnozy_be_app');
       try {
         const unreadableTables = await findUnreadableTables({
           client,

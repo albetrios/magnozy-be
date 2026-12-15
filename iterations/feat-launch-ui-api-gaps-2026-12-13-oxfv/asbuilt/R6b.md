@@ -46,7 +46,7 @@ shared files are kept.
 - `src/FLOWS.md` (shared) — `is_ads_login_offered` and the "Ads access" bullet removed; return-page text kept
 - `docs/reference/env-catalog.md` (shared) — regenerated with `pnpm env:catalog` (now 32 / 269; only `META_REDIRECT_URI` row gone vs HEAD)
 
-## Moved to `/home/user/meepzo-be/_to_delete/` (not deleted)
+## Moved to `/home/user/magnozy-be/_to_delete/` (not deleted)
 
 - `_to_delete/channel-connection-ad-access.integration.test.ts` (was `src/domains/app/sub-domains/channel-connection/__tests__/integration/`)
 - `_to_delete/permission-revoke.success.response.json` (was `src/tests/contract/fixtures/meta-graph/`)

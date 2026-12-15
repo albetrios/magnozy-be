@@ -11,7 +11,7 @@ A green-run stamp records when its own lane started, so the test report's per-la
 
 - In scope: F-1–F-3 (`intake-files/BRIEF.md`): the lane's start in `run-parallel.ts` and `select-tests.ts`, no second
   stamp over `pnpm test`'s, the TSDoc.
-- Out of scope: the other gate-test-reuse follow-ups; meepzo-fe; CI workflows.
+- Out of scope: the other gate-test-reuse follow-ups; magnozy-fe; CI workflows.
 
 ## 3. Locked decisions
 

@@ -75,5 +75,5 @@ for weeks. Operators and the team carry the risk; end users carry none of the ch
   "Dependency review" fails with "not supported on this repository") and the GitHub App's
   permission to read code-scanning / Dependabot alerts.
 - The non-dependency CI issues (#4, #9, #14, #15, #22 — restore drills, release guard, RLS parity),
-  and the meepzo-fe mirror check in #8 (the sibling repository is not reachable from here).
-- meepzo-fe.
+  and the magnozy-fe mirror check in #8 (the sibling repository is not reachable from here).
+- magnozy-fe.

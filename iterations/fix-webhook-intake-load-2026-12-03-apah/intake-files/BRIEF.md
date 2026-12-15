@@ -21,9 +21,9 @@ No screen changes. Two backend fixes in the Instagram webhook area:
 
 Problem (bug fix process step 1).
 
-**Problem 1 — proven.** Fake test TB-28 (fake-Instagram copy, meepzo-be on 3100, database
-`meepzo_ti`): one signed Meta delivery with 1,000 entries (`many_entries`, one account: 500
-comments + 500 DMs). meepzo-be stored all 1,000 but answered only after about 60 s — api log
+**Problem 1 — proven.** Fake test TB-28 (fake-Instagram copy, magnozy-be on 3100, database
+`magnozy_ti`): one signed Meta delivery with 1,000 entries (`many_entries`, one account: 500
+comments + 500 DMs). magnozy-be stored all 1,000 but answered only after about 60 s — api log
 requestId `e6cb5622`: first `instagram.webhook.entry_stored` 16:10:13.746, then
 `instagram.webhook.delivery_received` 16:11:13.748. Meta waits about 20 s, then delivers again (and
 Meta batches up to 1,000 updates in one delivery), so under load every big delivery is sent twice
@@ -47,10 +47,10 @@ Cause (step 2, read at `4a8b66be`):
   new SQL and no migration.
 
 **Problem 2 — verified now (read-only, 3 Dec 22:09 IST / 16:39 UTC).** Redis
-`meepzo:fake-ig:bull:instagram-webhook:prioritized`: 26 waiting jobs — 16 `intake-comments` jobs
+`magnozy:fake-ig:bull:instagram-webhook:prioritized`: 26 waiting jobs — 16 `intake-comments` jobs
 at priority 10 for fifth.shop, sixth.shop, ninth.shop and tenth.shop, added 1,024 – 1,549 s
 (17 – 26 min) before, never started (no attempt); 9 jobs at priority 5 about 2 min old; 1 DM job at
-priority 1. Postgres `meepzo_ti`: those four accounts hold 1,975 / 1,869 / 977 / 975 `received`
+priority 1. Postgres `magnozy_ti`: those four accounts hold 1,975 / 1,869 / 977 / 975 `received`
 comments, oldest saved 16:10 – 16:19 UTC; in the same 5 minutes intake processed 1,708 message
 events and 174 comments (of the other accounts), while second / seventh / eighth.shop hold 2,000 –
 4,500 waiting DMs. So under steady DM load priority-10 comment jobs wait without end.

@@ -1,4 +1,4 @@
-# Connecting the frontend to meepzo-be MCP
+# Connecting the frontend to magnozy-be MCP
 
 When the backend runs with **`ENABLE_MCP_SERVER=true`**, it exposes a Model Context Protocol (MCP) endpoint. The frontend can connect to it to discover and call APIs without separate API documentation.
 
@@ -15,7 +15,7 @@ sequenceDiagram
   participant Cursor
 
   You->>Backend: Start with ENABLE_MCP_SERVER=true
-  You->>Cursor: Add meepzo-be MCP URL in .cursor/mcp.json
+  You->>Cursor: Add magnozy-be MCP URL in .cursor/mcp.json
   You->>Cursor: Reload Cursor
   Cursor->>Backend: Talks to backend MCP
 ```
@@ -24,9 +24,9 @@ You start backend with MCP → add config in Cursor → reload → Cursor talks 
 
 ---
 
-## Cursor MCP (use meepzo-be APIs from the FE project in Cursor)
+## Cursor MCP (use magnozy-be APIs from the FE project in Cursor)
 
-If you work in the **frontend** repo in Cursor and want the AI to see and call meepzo-be APIs (OpenAPI, routes, `call_api`), add the meepzo-be MCP server to the frontend project's Cursor config.
+If you work in the **frontend** repo in Cursor and want the AI to see and call magnozy-be APIs (OpenAPI, routes, `call_api`), add the magnozy-be MCP server to the frontend project's Cursor config.
 
 1. **Start the backend** with MCP enabled:
 
@@ -43,18 +43,18 @@ If you work in the **frontend** repo in Cursor and want the AI to see and call m
    ```json
    {
      "mcpServers": {
-       "meepzo-be-api": {
+       "magnozy-be-api": {
          "url": "http://localhost:3000/api/v1/mcp"
        }
      }
    }
    ```
 
-   If you already have other MCP servers, add the `"meepzo-be-api"` entry inside `mcpServers`. Use a different port if your backend runs elsewhere (e.g. `http://localhost:4000/api/v1/mcp`).
+   If you already have other MCP servers, add the `"magnozy-be-api"` entry inside `mcpServers`. Use a different port if your backend runs elsewhere (e.g. `http://localhost:4000/api/v1/mcp`).
 
 3. **Reload Cursor** (or restart) so it picks up the new MCP server.
 
-4. In the frontend project, Cursor can now use the **meepzo-be-api** server: list resources (`meepzo-be://openapi`, `meepzo-be://routes`) and the **call_api** tool to call your API. No separate API doc is required in the frontend.
+4. In the frontend project, Cursor can now use the **magnozy-be-api** server: list resources (`magnozy-be://openapi`, `magnozy-be://routes`) and the **call_api** tool to call your API. No separate API doc is required in the frontend.
 
 ---
 
@@ -110,7 +110,7 @@ await client.connect(transport);
 ### 2. List resources and tools
 
 ```ts
-// List resources (e.g. meepzo-be://openapi, meepzo-be://routes)
+// List resources (e.g. magnozy-be://openapi, magnozy-be://routes)
 const { resources } = await client.listResources();
 // resources: { uri, name, mimeType?, description? }[]
 
@@ -122,7 +122,7 @@ const { tools } = await client.listTools();
 ### 3. Read a resource (e.g. OpenAPI spec)
 
 ```ts
-const result = await client.readResource({ uri: 'meepzo-be://openapi' });
+const result = await client.readResource({ uri: 'magnozy-be://openapi' });
 // result.contents: { uri, mimeType, text? }[]
 const openApiSpec = result.contents[0]?.text; // JSON string
 ```
@@ -170,7 +170,7 @@ await client.callTool({
 | Backend (Docker prod) | `ENABLE_MCP_SERVER=true` **and** image built with `INSTALL_MCP_OPTIONAL=true`              |
 | Frontend | `pnpm add @modelcontextprotocol/sdk` (client SDK; separate from backend optional dep)               |
 | Connect  | `StreamableHTTPClientTransport(url)` → `Client` → `client.connect(transport)`                       |
-| Discover | `client.listResources()`, `client.listTools()`, `client.readResource({ uri: 'meepzo-be://openapi' })` |
+| Discover | `client.listResources()`, `client.listTools()`, `client.readResource({ uri: 'magnozy-be://openapi' })` |
 | Call API | `client.callTool({ name: 'call_api', arguments: { method, path, body?, headers? } })`               |
 
 The **`call_api`** tool forwards the request through the same backend (auth, tenant, validation). Pass `Authorization` in `headers` for protected endpoints; the active organization rides the token's signed `org` claim (no header).

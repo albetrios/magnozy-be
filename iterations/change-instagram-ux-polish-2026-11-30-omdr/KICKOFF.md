@@ -30,7 +30,7 @@ no longer slowed by browsing. Backend only; every API change is additive. Route 
   from Meta shown unconfirmed, settled by up to 3 reads, a second reply refused meanwhile (routes 175, 176); U9 routes
   13, 14 and 181 record Meta usage and wait on the pace.
 - **Out of scope:** U7 real-time inbox push, U8 conversation backfill at connect, the hardening items, the three
-  product choices, publishing and AI ([U-D2](plans/decisions.md)); the meepzo-fe screens — the frontend takes the API
+  product choices, publishing and AI ([U-D2](plans/decisions.md)); the magnozy-fe screens — the frontend takes the API
   changes from this iteration's route map ([U-D4](plans/decisions.md)); a post's missed insights day, which stays "no
   data" because Meta gives a post's numbers as lifetime totals only ([U-D8](plans/decisions.md)).
 
@@ -41,7 +41,7 @@ no longer slowed by browsing. Backend only; every API change is additive. Route 
 | [U-D1](plans/decisions.md) | Commit locally after every green row; push once after the freeze |
 | [U-D2](plans/decisions.md) | Scope U1–U6 and U9; U7, U8 and the hardening items out |
 | [U-D3](plans/decisions.md) | A `change` iteration — `change-instagram-ux-polish` |
-| [U-D4](plans/decisions.md) | Backend only; meepzo-fe takes the route map |
+| [U-D4](plans/decisions.md) | Backend only; magnozy-fe takes the route map |
 | [U-D5](plans/decisions.md) | Stay on `feat/instagram-automation` |
 | [U-D6](plans/decisions.md) | Baseline `none`, Intake mode `brief` |
 | [U-D7](plans/decisions.md) | The insights refusal kept on the account's own permission list; a reconnect rewrites it |
@@ -78,7 +78,7 @@ no separate background row. R1, R2 and R5 are independent and may run in paralle
 | R3 | 3 Instagram mention — the author's id read and her one contact at intake (WC-6), the run under today's rules, the text re-read (WC-4) with its forward migration and back-fill, the contact erase — spec [`routes-final.md` § 3](plans/routes-final.md); checklist MNC1–MNC5 | sub-domain | — | `/be-build-requirement` | BRIEF-4, BRIEF-5; AC-4.1–AC-4.3, AC-5.1–AC-5.3 | Claude | done |
 | R4 | 4 Instagram comment — the unconfirmed reply kept and shown (routes 175, 176), a second reply refused, the settle (WC-5) with its forward migration, the contact erase — spec [`routes-final.md` § 4](plans/routes-final.md); checklist CMC1–CMC5 | sub-domain | R3 (the repair pattern it reuses) | `/be-build-requirement` | BRIEF-6; AC-6.1–AC-6.4 | Claude | done |
 | R5 | 5 Instagram media — routes 13, 14 and 181 record Meta usage and wait on the pace — spec [`routes-final.md` § 5](plans/routes-final.md); checklist MDC1–MDC2 | sub-domain | — | `/be-build-requirement` | BRIEF-7; AC-7.1–AC-7.3 | Claude | done |
-| R6 | Acceptance and close — every BRIEF criterion end to end; the rules (additive API and the eight routes' descriptions, i18n `en` then `es`, forward migrations, row-level security as built); the existing end-to-end tests of everything touched; `plans/frontend-route-map.md` for meepzo-fe | flow | R1–R5 | `/be-build-requirement` | BRIEF-1–BRIEF-7; AC-Q.1–AC-Q.3 | Claude | done |
+| R6 | Acceptance and close — every BRIEF criterion end to end; the rules (additive API and the eight routes' descriptions, i18n `en` then `es`, forward migrations, row-level security as built); the existing end-to-end tests of everything touched; `plans/frontend-route-map.md` for magnozy-fe | flow | R1–R5 | `/be-build-requirement` | BRIEF-1–BRIEF-7; AC-Q.1–AC-Q.3 | Claude | done |
 
 ## 6. Requirements index
 
@@ -124,7 +124,7 @@ no separate background row. R1, R2 and R5 are independent and may run in paralle
 
 Every ROUTE row `done` (or `deferred` with the user's OK); `plans/acceptance.md` filled with evidence for every item;
 the `AS-BUILT.md` summary and Standing deviations written (the rows of § 8 this iteration changes or resolves);
-`plans/frontend-route-map.md` written for meepzo-fe; the three change files and `plans/routes-final.md` synced to what
+`plans/frontend-route-map.md` written for magnozy-fe; the three change files and `plans/routes-final.md` synced to what
 was built; the repository's gates green; one push after the freeze ([U-D1](plans/decisions.md)).
 
 ## 10. Verification

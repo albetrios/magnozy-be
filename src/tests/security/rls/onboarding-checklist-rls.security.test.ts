@@ -5,8 +5,8 @@ import { createTestOrganization } from '@/tests/factories/organization.factory.j
 import { createTestUser } from '@/tests/factories/user.factory.js';
 import { cleanupDatabase } from '@/tests/helpers/test-database.js';
 import {
-  executeAsMeepzoBeAppTenant,
-  grantMeepzoBeAppRoleForTests,
+  executeAsMagnozyBeAppTenant,
+  grantMagnozyBeAppRoleForTests,
 } from '@/tests/helpers/rls-matrix.helper.js';
 import {
   insertContact,
@@ -20,17 +20,17 @@ import {
 
 /**
  * The onboarding checklist's read model (feat-launch-ui-api-remainder § 6, R8, A-7) under FORCE RLS
- * as the RLS-subject `meepzo_be_app` role: the statement reads four other sub-domains' tables, and
+ * as the RLS-subject `magnozy_be_app` role: the statement reads four other sub-domains' tables, and
  * even when it names another organization's id, that organization's connected account, live
  * automation and team reply stay invisible — only the active organization's rows ever count. The
  * local and CI superuser is RLS-exempt, so only this role proves it.
  */
-describe('Security: the onboarding checklist reads only the active organization (meepzo_be_app)', () => {
+describe('Security: the onboarding checklist reads only the active organization (magnozy_be_app)', () => {
   let organizationA: { id: number; public_id: string };
   let organizationB: { id: number; public_id: string };
 
   beforeAll(async () => {
-    await grantMeepzoBeAppRoleForTests();
+    await grantMagnozyBeAppRoleForTests();
   });
 
   beforeEach(async () => {
@@ -61,7 +61,7 @@ describe('Security: the onboarding checklist reads only the active organization 
   });
 
   function readAs(activeOrganizationPublicId: string | null, organizationId: number) {
-    return executeAsMeepzoBeAppTenant(activeOrganizationPublicId, async (transaction) =>
+    return executeAsMagnozyBeAppTenant(activeOrganizationPublicId, async (transaction) =>
       new OnboardingChecklistRepository(
         transaction as unknown as RequestScopedPostgresDatabase,
       ).readChecklist(organizationId),

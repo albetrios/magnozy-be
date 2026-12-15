@@ -13,13 +13,13 @@
 # It is docker-compose.yml's project too, so each file would call the other's containers orphans:
 # the commands that run them set COMPOSE_IGNORE_ORPHANS=true. Never answer that warning here with
 # --remove-orphans, which deletes the other file's containers (Postgres and Redis, or SonarQube).
-name: meepzo-be
+name: magnozy-be
 
 services:
   sonarqube:
     # Pinned by digest (H-12): a tag can be re-pointed at other bytes; the digest cannot.
     image: sonarqube:25.5.0.107428-community@sha256:26b5a4f25bc6cb27bffa3f6c6b737254b0ffea7168c379921070b7b769315f2c
-    container_name: meepzo-be-sonarqube
+    container_name: magnozy-be-sonarqube
     # Loopback only (H-8): published on every interface, the server — its admin password on first
     # boot is admin/admin — answered anyone on the same network.
     ports:
@@ -45,7 +45,7 @@ services:
 
   scanner:
     image: sonarsource/sonar-scanner-cli:11@sha256:46341f2c2dc560381414e90347885f5cddc716db080adcbafc1cac13e1473094
-    container_name: meepzo-be-sonar-scanner
+    container_name: magnozy-be-sonar-scanner
     profiles: ['scan']
     depends_on:
       sonarqube:
@@ -67,8 +67,8 @@ services:
     command: >
       sonar-scanner
         -Dsonar.scm.disabled=true
-        -Dsonar.projectKey=meepzo-be
-        -Dsonar.projectName="meepzo-be"
+        -Dsonar.projectKey=magnozy-be
+        -Dsonar.projectName="magnozy-be"
         -Dsonar.projectVersion=3.5.1-dev.0
         -Dsonar.host.url=http://sonarqube:9000
 

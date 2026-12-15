@@ -1,4 +1,4 @@
-# Cursor agent system (meepzo-be)
+# Cursor agent system (magnozy-be)
 
 Map of skills, rules, subagents, and MCP tooling for coding agents and contributors using Cursor (or Claude Code with the same `.cursor/` layout).
 
@@ -88,7 +88,7 @@ Configure once — all platforms read the same file.
 | --- | --- |
 | **be-codegraph** | Local semantic index — see [codegraph.md](codegraph.md) |
 | **be-context7** | Version-specific backend library docs |
-| **meepzo-be:api** | Local Fastify MCP at `/api/v1/mcp` |
+| **magnozy-be:api** | Local Fastify MCP at `/api/v1/mcp` |
 | **be-headroom** | Context compression — compress large tool output / logs / files before loading into context |
 | **neon**, **sentry**, **railway**, **aws**, **stripe**, **be-semgrep**, **be-sonarqube**, **redis**, **postman**, **resend** | On-demand hosted integrations — scaffold with `pnpm mcp:setup` |
 

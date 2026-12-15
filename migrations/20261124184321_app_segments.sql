@@ -59,11 +59,11 @@ CREATE INDEX IF NOT EXISTS idx_segments_created_by_user_id ON app.segments USING
 --> statement-breakpoint
 CREATE INDEX IF NOT EXISTS idx_segments_updated_by_user_id ON app.segments USING btree (updated_by_user_id) WHERE updated_by_user_id IS NOT NULL;
 --> statement-breakpoint
-ALTER TABLE app.segments OWNER TO meepzo_be_owner;
+ALTER TABLE app.segments OWNER TO magnozy_be_owner;
 --> statement-breakpoint
-GRANT SELECT, INSERT, UPDATE, DELETE ON app.segments TO meepzo_be_app, meepzo_be_maintenance;
+GRANT SELECT, INSERT, UPDATE, DELETE ON app.segments TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
-GRANT USAGE, SELECT ON SEQUENCE app.segments_id_seq TO meepzo_be_app, meepzo_be_maintenance;
+GRANT USAGE, SELECT ON SEQUENCE app.segments_id_seq TO magnozy_be_app, magnozy_be_maintenance;
 --> statement-breakpoint
 ALTER TABLE app.segments ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint
@@ -82,7 +82,7 @@ CREATE POLICY segments_tenant_isolation ON app.segments
     )
     OR (
       (SELECT current_setting('app.global_retention_cleanup', true)) = 'true'
-      AND (SELECT current_user) = 'meepzo_be_maintenance'
+      AND (SELECT current_user) = 'magnozy_be_maintenance'
     )
   )
   WITH CHECK (

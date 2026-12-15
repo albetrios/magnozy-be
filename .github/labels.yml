@@ -11,7 +11,7 @@
 # Colors are 6-digit hex without `#` (GitHub label format). The sections up to PR
 # size use Material's 100 tones; tracked issues and GitHub's defaults use the 200
 # tone of their hue, so they stay pastel but read as their own group. The colors
-# match meepzo-fe's labels.yml for every label the two repositories share.
+# match magnozy-fe's labels.yml for every label the two repositories share.
 
 # ---------- Domains (pastel rainbow — one hue per domain) ----------
 

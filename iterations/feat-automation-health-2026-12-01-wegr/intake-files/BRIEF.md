@@ -38,7 +38,7 @@ ad-started conversations to up to 7 days (changelog, 28 Sep 2026), and our autom
 
 ## Affected screens, entities and routes
 
-- Screens: none in this repository — backend only; meepzo-fe adds the screens from the frontend route map
+- Screens: none in this repository — backend only; magnozy-fe adds the screens from the frontend route map
 - Entities: automations, automation runs, contacts, Instagram accounts, channel connections, notifications — plus new
   durable per-automation delivery counts and a stored health state
 - Routes: new read routes for automation health, account health and the contact lookup; existing routes kept and
@@ -73,5 +73,5 @@ ad-started conversations to up to 7 days (changelog, 28 Sep 2026), and our autom
 
 ## Out of scope
 
-The frontend screens (meepzo-fe); outbound customer webhooks and a Zapier / Make app (the next iteration); an agency
+The frontend screens (magnozy-fe); outbound customer webhooks and a Zapier / Make app (the next iteration); an agency
 view across organizations; a public status page; AI; changing how DMs are sent or retried beyond the window rule.
