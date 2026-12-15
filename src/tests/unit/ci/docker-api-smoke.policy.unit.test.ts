@@ -54,6 +54,9 @@ describe('post-merge API smoke against the built image', () => {
     // send-code probe), which the 60-second cooldown refuses.
     const boot = dockerSteps.get('Boot API container and verify /readyz') ?? '';
     expect(boot).toContain('-e RATE_LIMIT_RELAXED_CAPS=true');
+    // The relaxed caps leave the global per-IP cap (RATE_LIMIT_MAX, 100 a minute) alone; the sweep
+    // passes 150 requests, so the boot lifts it to PR CI's 1000.
+    expect(boot).toContain('-e RATE_LIMIT_MAX=1000');
     expect(boot).toContain('-e AUTH_EMAIL_CODE_RESEND_COOLDOWN_ENABLED=false');
   });
 

@@ -458,7 +458,8 @@ jobs:
           # is one API process and nothing else, so it says so: 1 × 80 = 80 fits.
           # The API smoke sends every request from one IP and asks for two email codes a few seconds
           # apart, so it relaxes the per-IP caps and the send-code cooldown as local dev and the k6
-          # run do (refines forbid both on a hosted deploy); otherwise the sweep ends in 429s.
+          # run do (refines forbid both on a hosted deploy), and lifts the global cap to PR CI's 1000
+          # a minute (the sweep passes 150 requests); otherwise the sweep ends in 429s.
           docker run -d --name ${{ env.DOCKER_LOCAL_API_TAG }}-health --network host \
             -e NODE_ENV=development \
             -e HOST=0.0.0.0 \
@@ -484,6 +485,7 @@ jobs:
             -e EMAIL_FROM_ADDRESS=noreply@example.com \
             -e TEST_MODE=true \
             -e RATE_LIMIT_RELAXED_CAPS=true \
+            -e RATE_LIMIT_MAX=1000 \
             -e AUTH_EMAIL_CODE_RESEND_COOLDOWN_ENABLED=false \
             ${{ env.DOCKER_LOCAL_API_TAG }}:ci
           if ! bash tooling/ci/wait-for-ready.sh --url http://localhost:3000/readyz --timeout 90; then
