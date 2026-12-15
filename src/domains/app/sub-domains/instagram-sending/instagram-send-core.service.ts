@@ -55,8 +55,10 @@ import {
   type InstagramSendErrorReading,
   type InstagramSendOutcome,
   type InstagramSendStopAction,
+  groupOfCode,
   INSTAGRAM_SEND_STOP_GROUPS,
   ladderStep,
+  readKeptAttachmentRefusal,
   stopDurationOf,
 } from './instagram-send-error.util.js';
 import {
@@ -1734,7 +1736,7 @@ export class InstagramSendCoreService implements InstagramLaneTurnWork, Instagra
     message: InstagramOutgoingMessageRow;
     attempt: InstagramSendAttemptKey;
     composition: Extract<InstagramSendComposition, { kind: 'send' }>;
-    file: { kind: 'ready'; attachmentId: string | null };
+    file: { kind: 'ready'; attachmentId: string | null; isKept: boolean };
     settle: (input: {
       reading: InstagramSendErrorReading;
       outcome?: InstagramSendOutcome | undefined;
@@ -1747,14 +1749,16 @@ export class InstagramSendCoreService implements InstagramLaneTurnWork, Instagra
   }): Promise<InstagramSendResult> {
     const { scope } = target;
     const channel = message.channel as InstagramOutgoingMessageChannel | null;
-    const { reading, instagramMessageId, answerReason, sentText, callError, durationMilliseconds } =
-      await this.callMeta({
-        scope,
-        access,
-        call: composition.call,
-        attachmentId: file.attachmentId,
-        channel,
-      });
+    const called = await this.callMeta({
+      scope,
+      access,
+      call: composition.call,
+      attachmentId: file.attachmentId,
+      channel,
+    });
+    const { instagramMessageId, answerReason, sentText, callError, durationMilliseconds } = called;
+    // A kept id Meta no longer takes is an attachment error: forgotten below (S-FILE-12).
+    const reading = file.isKept ? readKeptAttachmentRefusal(called.reading) : called.reading;
     if (instagramMessageId !== null) {
       // An id, never text (SN4): an echo or a tap can still prove the message `sent`.
       logger.info(
@@ -2094,7 +2098,12 @@ export class InstagramSendCoreService implements InstagramLaneTurnWork, Instagra
     uploadPublicId: string | null;
     channel: InstagramOutgoingMessageChannel | null;
   }): Promise<
-    | { kind: 'ready'; attachmentId: string | null }
+    | {
+        kind: 'ready';
+        attachmentId: string | null;
+        /** Meta's id was kept from an earlier upload, not uploaded for this send (S-FILE-12). */
+        isKept: boolean;
+      }
     | {
         kind: 'not_ready';
         reading: InstagramSendErrorReading;
@@ -2107,7 +2116,7 @@ export class InstagramSendCoreService implements InstagramLaneTurnWork, Instagra
       uploadPublicId === null ||
       isInstagramCanaryOrganization(target.scope.organizationPublicId)
     ) {
-      return { kind: 'ready', attachmentId: null };
+      return { kind: 'ready', attachmentId: null, isKept: false };
     }
     const found = await this.dependencies.attachmentService.findOrUploadAttachment({
       scope: target.scope,
@@ -2116,7 +2125,11 @@ export class InstagramSendCoreService implements InstagramLaneTurnWork, Instagra
     });
     switch (found.status) {
       case 'ready':
-        return { kind: 'ready', attachmentId: found.attachmentId };
+        return {
+          kind: 'ready',
+          attachmentId: found.attachmentId,
+          isKept: !found.wasUploaded,
+        };
       case 'unusable':
         return {
           kind: 'not_ready',
@@ -2768,7 +2781,10 @@ export class InstagramSendCoreService implements InstagramLaneTurnWork, Instagra
    * The organization-scoped app-limit stop (fix-dm-engine-hardening SN9, K7, F6): Meta's code 4 met
    * by one of its accounts stops every lane of every account of that organization as "too fast" for
    * the app-limit ladder's step (15 · 30 · 60 minutes by this account's count) — each account tests
-   * itself after it. Other organizations go on.
+   * itself after it. Other organizations go on. A live app-limit stop wins, as the all-accounts
+   * stop's does: a code 4 answering a call already on its way when the stop began (another account
+   * met the limit first) neither starts it again nor takes the ladder's next step
+   * (fix-instagram-flow-tests S-SEND-40).
    */
   private async startOrganizationAppLimitStop({
     target,
@@ -2784,6 +2800,20 @@ export class InstagramSendCoreService implements InstagramLaneTurnWork, Instagra
       what: 'organization app limit',
       callback: async () => {
         const lanes = await this.dependencies.laneService.listLanes(target);
+        // A stopped lane starts no call and its test waits for the stop's time, so a code 4 while
+        // the stop holds answers a call started before it: the stop stays. The test after it, or a
+        // code 4 after the stop ended, takes the next step as before.
+        const now = Date.now();
+        const isAppLimitStopLive = lanes.some(
+          (row) =>
+            row.stop_reason === 'too_fast' &&
+            row.stop_error_code !== null &&
+            groupOfCode({ code: row.stop_error_code, subcode: row.stop_error_subcode }) ===
+              'app_limit' &&
+            row.stop_until !== null &&
+            row.stop_until.getTime() > now,
+        );
+        if (isAppLimitStopLive) return 0;
         const first = lanes.find((row) => row.stop_reason === 'too_fast');
         const minutes = ladderStep({
           ladder: SETTINGS.appStopMinutes,

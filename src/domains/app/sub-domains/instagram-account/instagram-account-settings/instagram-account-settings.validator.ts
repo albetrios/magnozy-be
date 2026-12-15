@@ -1,6 +1,7 @@
 import { fieldValidationError } from '@/shared/errors/index.js';
 import { parseWithSchema } from '@/shared/utils/validation/parse-with-schema.util.js';
 import {
+  DAY_LIMIT_ENABLED,
   DAY_LIMIT_MAX_FACTOR,
   OPENING_HOUR_LIMIT_DEFAULT,
 } from '@/domains/app/sub-domains/instagram-sending/instagram-sending.constants.js';
@@ -57,8 +58,10 @@ function mergedValue<Key extends keyof InstagramAccountSettingsMergeable>({
  *      `extra_delay_seconds_max` (`errors:validation.extraDelayMaxBelowMin`).
  *   2. The opening day limit, when set: from the hour limit (the owner's, else
  *      `OPENING_HOUR_LIMIT_DEFAULT`) to 24 times it → else `400` on `opening_day_limit`
- *      (`errors:validation.openingDayLimitOutOfRange`). Checked whether or not the day limit is
- *      read — a stored value must be usable once it is.
+ *      (`errors:validation.openingDayLimitOutOfRange`). While the day limit is not read
+ *      (`DAY_LIMIT_ENABLED` off) it is checked only when the body sends `opening_day_limit`: a
+ *      stored value is never judged again by a save of other fields (fix-instagram-flow-tests
+ *      S-SEND-17 — a stored day limit under the hour limit refused every settings save).
  * - **Failure modes:** `ValidationError` naming `body.<field>`, like every merged body check.
  * - **Notes:** the table's `chk_instagram_account_settings_extra_delay` holds rule 1 too; this runs
  *   first so the caller gets a 400 naming the field, never a constraint error.
@@ -87,6 +90,8 @@ export function assertMergedSettingsValid({
       messageKey: 'errors:validation.extraDelayMaxBelowMin',
     });
   }
+  // The day limit is not read while it is off: only the owner's own new value is checked.
+  if (!DAY_LIMIT_ENABLED && changes.opening_day_limit === undefined) return;
   const dayLimit = mergedValue({ saved, changes, key: 'opening_day_limit' });
   if (dayLimit === null) return;
   const hourLimit =

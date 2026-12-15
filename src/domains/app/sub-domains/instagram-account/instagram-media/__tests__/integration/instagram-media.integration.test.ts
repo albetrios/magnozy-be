@@ -263,6 +263,26 @@ describe('Instagram media routes (post and story pickers)', () => {
     return Number(rows[0]?.count);
   }
 
+  /** The stored stories, with their account's public id (S-TRIG-42). */
+  async function storedStories(): Promise<Array<Record<string, unknown>>> {
+    const rows = await operatorQuery<
+      Array<{
+        instagram_media_id: string;
+        media_product_type: string | null;
+        media_type: string | null;
+        published_at: Date;
+        channel_account_public_id: string;
+      }>
+    >`
+      SELECT media.instagram_media_id, media.media_product_type, media.media_type,
+             media.published_at, account.public_id AS channel_account_public_id
+        FROM app.instagram_media media
+        JOIN app.channel_accounts account ON account.id = media.channel_account_id
+       WHERE media.media_product_type = 'story'
+       ORDER BY media.instagram_media_id`;
+    return rows.map((row) => ({ ...row, published_at: new Date(row.published_at).toISOString() }));
+  }
+
   async function accountStatus(channelAccountPublicId: string): Promise<string | undefined> {
     const rows = await operatorQuery<Array<{ connection_status: string }>>`
       SELECT connection_status FROM app.channel_accounts WHERE public_id = ${channelAccountPublicId}`;
@@ -571,7 +591,7 @@ describe('Instagram media routes (post and story pickers)', () => {
   });
 
   describe('GET /app/social/instagram/accounts/{channel_account_id}/stories (route 14)', () => {
-    it('lists the live stories, each ending 24 hours after it was published — storing nothing', async () => {
+    it('lists the live stories, each ending 24 hours after it was published — and stores each one (S-TRIG-42)', async () => {
       const { profile, accountId } = await connectAccount();
       graph()
         .get(edgePath({ profile, edge: 'stories' }))
@@ -597,7 +617,33 @@ describe('Instagram media routes (post and story pickers)', () => {
         },
       ]);
       expect(body.meta.pagination).toEqual({ per_page: 10, next: null, has_more: false });
-      expect(await storedMediaCount()).toBe(0);
+      // A story reply's `between` reads the stored story's publish time (fix-instagram-flow-tests
+      // S-TRIG-42): the listed story is kept as a `story` row of this account.
+      expect(await storedStories()).toEqual([
+        {
+          instagram_media_id: '17900000000000001',
+          media_product_type: 'story',
+          media_type: 'image',
+          published_at: '2026-11-21T07:15:00.000Z',
+          channel_account_public_id: accountId,
+        },
+      ]);
+    });
+
+    it('lists the stories from the 60 s cache on a repeat without a second Meta read, the stored row kept', async () => {
+      const { profile, accountId } = await connectAccount();
+      graph()
+        .get(edgePath({ profile, edge: 'stories' }))
+        .query(true)
+        .once()
+        .reply(200, STORIES_PAGE);
+
+      const first = await get({ url: storiesPath(accountId) });
+      const second = await get({ url: storiesPath(accountId) });
+
+      expect(first.statusCode).toBe(200);
+      expect(second.statusCode).toBe(200);
+      expect(await storedMediaCount()).toBe(1);
     });
 
     it('lets a Viewer browse stories (AC-4.6)', async () => {

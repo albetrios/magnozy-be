@@ -203,8 +203,10 @@ export class InstagramAccountSettingsService {
    *    record_changed`; the merged checks (`400`); the settings written with `updated_by_user_id` and
    *    `updated_at`; the switch written on the channel account (P42).
    * 4. After commit: a changed limit or quiet-hours switch gives the account's lanes a new turn
-   *    (IA14, sub-domain 6; feat-launch-ui-api-gaps 7-D8). The hand-over switch wakes nothing — it
-   *    acts at the next team reply (7.10).
+   *    with its ticket, and its due fast messages their tickets (IA14, sub-domain 6;
+   *    feat-launch-ui-api-gaps 7-D8; fix-instagram-flow-tests S-SEND-15 — a turn with no ticket
+   *    waited for the repair, 60–120 s). The hand-over switch wakes nothing — it acts at the next
+   *    team reply (7.10).
    *
    * Failure modes: as above. Side effects: the settings row and the channel account's switch; the
    * lane wake. Works on an `error` account. Never calls Meta.
@@ -306,7 +308,12 @@ export class InstagramAccountSettingsService {
       },
     });
     if (LANE_WAKE_FIELDS.some((field) => field in result.changes)) {
-      await this.lanePort?.wakeLanes({ scope, organizationId, channelAccountId });
+      await this.lanePort?.wakeContactHeldMessages({
+        scope,
+        organizationId,
+        channelAccountId,
+        channelAccountPublicId: result.channelAccountPublicId,
+      });
     }
     return result;
   }

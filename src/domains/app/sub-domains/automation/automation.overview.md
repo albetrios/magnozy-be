@@ -146,6 +146,10 @@ the read job at R41); the automation object shows the open one as `open_backfill
   the first post published after it; a save may not change a linked one's target.
 - **The delete (AU16, P11):** an optional reason; the open runs are cancelled in the same commit; the
   contacts it collected stay; the purge sets the two contact keys null.
+- **The pause (route 33):** `keep` holds its waiting messages in every lane (the fast lane too) until
+  go-live; `cancel` stamps `cancelled_before_at` and, in the same commit, ends its open runs through the
+  delete's open-run cancel steps with the reason `cancelled_by_owner` (fix-instagram-flow-tests S-OFF-16),
+  so a start after go-live is not blocked by an old open key. A pause that changes nothing runs no step.
 - **The restore (change-automation-lifecycle AL3):** a deleted automation comes back until the purge — a
   draft stays a draft, anything else comes back `paused` (never `live`; go-live reruns every check); a
   link name taken meanwhile gets a free one and the warning `ref_code_changed`; the runs the delete
@@ -156,7 +160,8 @@ the read job at R41); the automation object shows the open one as `open_backfill
 - **Reply like a person (AL7, AL10):** with at least 3 public reply lines at go-live, it skips 20 % of
   public replies at random (`AUTOMATION_PUBLIC_REPLY_CHANCE_PERCENT` = 80) and paces the rest — one box
   of 3600 ÷ `public_reply_hour_limit` (10, 20, 30, 60, 100; empty = 60) per automation, `0` = "no cap"
-  (no box, only the account's 20-second gap).
+  (no box, only the account's 20-second gap, and no random skip: every comment gets its reply —
+  fix-instagram-flow-tests S-SEND-19, S-SEND-31).
 - **Tags (AL8):** every save cleans `steps.tags.list` — trimmed, inner spaces collapsed, a case-only
   repeat dropped (the first spelling kept) — and writes `steps.tags.when` (`sent`, the only value); an
   automation saved before is answered `sent` (`automation-tags.util.ts`).
@@ -213,7 +218,7 @@ once ROUTE row R40 wires it.
   account's link-name unique index and answers `409 automation_ref_code_exists` with
   `errors:automationRefCodeTaken` (no holder name — its transaction is aborted), never a 500 —
   create, edit and duplicate (fix-automation-ref-code-race).
-- A cancel step that throws rolls the delete back.
+- A cancel step that throws rolls the delete back — and a pause with `cancel`.
 
 ## Policy constants
 

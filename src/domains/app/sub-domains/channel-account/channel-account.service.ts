@@ -557,12 +557,13 @@ export class ChannelAccountService
 
   /**
    * Route 10 (CA7): clears only the owner's pause — error stops, a team suspend and a plan stop stay;
-   * after commit each lane with waiting messages gets one turn again (sub-domain 6).
+   * after commit each lane with waiting messages gets one turn again with its ticket, and the due fast
+   * messages the pause dropped get theirs (sub-domain 6; fix-instagram-flow-tests S-SEND-03).
    *
    * @remarks
    * Algorithm: one unit — the team check (`422`), the account (`404` when revoked), the resume, its
-   * object; then the lanes woken. Failure modes: as above. Side effects: one row update (none on a
-   * repeat); the lane wake.
+   * object; then the lanes and the due fast messages woken with their tickets. Failure modes: as
+   * above. Side effects: one row update (none on a repeat); the lane wake and the tickets.
    */
   async resumeAccount({
     scope,
@@ -593,10 +594,11 @@ export class ChannelAccountService
         };
       },
     });
-    await this.lanePort?.wakeLanes({
+    await this.lanePort?.wakeContactHeldMessages({
       scope,
       organizationId: result.organizationId,
       channelAccountId: result.channelAccountId,
+      channelAccountPublicId: result.change.channelAccountPublicId,
     });
     return { data: result.data, change: result.change };
   }

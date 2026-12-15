@@ -318,6 +318,30 @@ describe('InstagramMediaService pickers', () => {
     ]);
   });
 
+  it('a story list whose store fails still answers the page, the failure logged (S-TRIG-42, fail-open)', async () => {
+    const warn = vi.spyOn(logger, 'warn');
+    mediaRepository.upsertForAccount.mockRejectedValue(new Error('database down'));
+    graph()
+      .get(STORIES_PATH)
+      .query(true)
+      .reply(200, {
+        data: [
+          { id: '17900000000000001', media_type: 'IMAGE', timestamp: '2026-11-21T07:15:00+0000' },
+        ],
+      });
+
+    const page = await service.listStories(listInput);
+
+    expect(page.items).toEqual([
+      expect.objectContaining({ instagram_story_id: '17900000000000001' }),
+    ]);
+    expect(warn).toHaveBeenCalledWith(
+      expect.objectContaining({ channelAccountPublicId: CHANNEL_ACCOUNT_PUBLIC_ID, storyCount: 1 }),
+      'app.instagram_media.stories_store_failed',
+    );
+    warn.mockRestore();
+  });
+
   it('maps kind from the product type, and falls back to the thumbnail, then the permalink, for the picture', async () => {
     graph()
       .get(MEDIA_PATH)

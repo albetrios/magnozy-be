@@ -271,22 +271,32 @@ export interface AutomationDeleteReason {
 }
 
 /**
- * What a registered open-run cancel step gets (AU16): the automation being deleted, inside the
- * delete's transaction.
+ * Why a registered open-run cancel step ends the automation's open runs: its delete
+ * (`automation_deleted`), or its pause with mode `cancel` (`cancelled_by_owner`,
+ * fix-instagram-flow-tests S-OFF-16).
+ */
+export type AutomationOpenRunCancelReason = 'automation_deleted' | 'cancelled_by_owner';
+
+/**
+ * What a registered open-run cancel step gets (AU16): the automation being deleted — or paused with
+ * mode `cancel` (S-OFF-16) — inside that route's transaction.
  */
 export interface AutomationOpenRunCancelInput {
-  /** The delete route's own request scope — the run end's hook passes it on (B-08). */
+  /** The route's own request scope — the run end's hook passes it on (B-08). */
   scope: OrganizationPrincipalDatabaseScope;
   organizationId: number;
   automationId: number;
-  /** The delete's own handle — the run end's hook writes on it (fix-dm-engine-hardening AU1). */
+  /** The route's own handle — the run end's hook writes on it (fix-dm-engine-hardening AU1). */
   databaseHandle?: WorkerDatabaseHandle | undefined;
+  /** The runs' cancel reason; absent — `automation_deleted` (the delete). */
+  reason?: AutomationOpenRunCancelReason | undefined;
 }
 
 /**
- * One step the automation delete runs in its transaction after the soft delete (AU16): it cancels
- * the automation's open runs and answers how many it cancelled. The run engine registers its
- * `cancelAutomationOpenRuns` (4.B) through the app container.
+ * One step the automation delete (and the pause with mode `cancel`, S-OFF-16) runs in its
+ * transaction after the row change (AU16): it cancels the automation's open runs and answers how
+ * many it cancelled. The run engine registers its `cancelAutomationOpenRuns` (4.B) through the app
+ * container.
  */
 export type AutomationOpenRunCancelStep = (input: AutomationOpenRunCancelInput) => Promise<number>;
 

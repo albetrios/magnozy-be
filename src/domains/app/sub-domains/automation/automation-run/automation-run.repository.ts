@@ -477,17 +477,22 @@ export class AutomationRunRepository {
       });
   }
 
-  /** Cancels the automation's open runs (`automation_deleted`); returns them. */
+  /**
+   * Cancels the automation's open runs (`automation_deleted`, or the pause with cancel's
+   * `cancelled_by_owner`); returns them.
+   */
   async cancelOpenRunsOfAutomation({
     organizationId,
     automationId,
+    reason = 'automation_deleted',
   }: {
     organizationId: number;
     automationId: number;
+    reason?: Extract<AutomationRunCancelReason, 'automation_deleted' | 'cancelled_by_owner'>;
   }): Promise<AutomationEndedRun[]> {
     return this.cancelOpenRuns({
       organizationId,
-      reason: 'automation_deleted',
+      reason,
       narrowing: eq(automation_runs.automation_id, automationId),
     });
   }

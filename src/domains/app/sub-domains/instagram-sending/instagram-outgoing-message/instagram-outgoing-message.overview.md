@@ -61,7 +61,9 @@ No routes of its own: contacts (routes 24–26) and automations (routes 36–37)
   `cancelled` · `expired`. Only `saveSendResult` changes a claimed row; every other writer touches
   `waiting` rows with a guarded update.
 - **`unknown` is never sent again by itself** (D17): only the engine's save of the same step on her
-  next message or tap reopens the same row; a `sent` question asked again reopens it too. Every reopen
+  next message or tap reopens the same row; a `sent` question asked again reopens it too. An
+  `unknown` saved after Meta was called (no answer in time, a 5xx) counts that call as its one used
+  try — `tries` 1 (fix-instagram-flow-tests, S-META-09, S-META-11). Every reopen
   — and every owner's retry — adds 1 to `asks`, whatever the flags (the fast ticket's job id carries
   it, SNM9; fix-instagram-automation-test-run SN2, SN3); with `SEND_FENCE_ENABLED` a reopen also clears
   Meta's old id.
@@ -73,9 +75,14 @@ No routes of its own: contacts (routes 24–26) and automations (routes 36–37)
   the only open call becomes `sent`; one in flight is held for the id write to claim; every such call
   already holding another id is a second delivery. **resend** — before a reopened message goes again
   (`settleProvenResend`), a held echo with its earlier call's fingerprint proves it `sent`.
+- **An echo matched by time alone is no proof** (fix-instagram-flow-tests, S-META-11): with the
+  fence off, an echo whose one match is an `unknown` row takes the echo's Meta id and **stays
+  `unknown`** — nothing is reported, and her next message or tap may send it once more (D17). The id
+  makes the echo ours: never stored as a message the owner typed, never her quiet time, a repeat of
+  it dropped at the receiver. (Before, the time match settled it `sent`.)
 - **A message proved sent late** (fix-instagram-automation-test-run SN4): an `unknown` moved to
-  `sent` by Meta's id written late, by an echo (fence on or off), by her tap, or a stuck send the
-  repair settles by Meta's id, reports as a send's result does, in the proof's unit — its run hears
+  `sent` by Meta's id written late, by an echo matched by its fingerprint (fence on), by her tap, or
+  a stuck send the repair settles by Meta's id, reports as a send's result does, in the proof's unit — its run hears
   `sent` (not on her tap: the tap is the engine's own input), a broadcast message's `unknown`
   recipient settles `sent` (message 1 adds to the broadcast's `sent`; the next message is saved),
   and a DM is written to her inbox thread with its `dms_sent` (no text: none is stored). Only the unit
@@ -94,7 +101,13 @@ No routes of its own: contacts (routes 24–26) and automations (routes 36–37)
 - **The lane rule:** a comment's first DM is a slow private reply while her chat is closed, a fast DM
   once it is open, a fast private reply for a Live comment; public replies and hides wait in the reply
   lane; a follow check is a channel-less read in the fast lane; any other DM whose chat is closed is
-  answered `skipped` · `window_closed` and writes no row.
+  answered `skipped` · `window_closed` and, on a free run place, saved as one `skipped` · `window_closed`
+  row in the fast `direct` place it would have had — no ticket, no count (fix-instagram-flow-tests
+  S-SEND-08, S-SEND-09; it wrote no row before). A run's slow private reply saved while the slow lane
+  holds it — its error stop, quiet hours that end before its 7-day limit, or another person's slow
+  message already due — answers `isHeldByLane`, and the engine makes the comment's public reply at
+  once (fix-instagram-flow-tests S-SEND-19, S-SEND-38, S-SEND-45); a lane free now answers nothing,
+  so the reply still follows the DM's `sent` (S-STEP-17).
 - **Versions and "no reply"** (feat-automation-messages ASC3–ASC5): a list or broadcast message sends
   the body of its row's `version_number` (a version removed by a live edit skips `cancelled_by_owner`);
   a text version with a picture saves the picture as its own `image` row before the text, both with the

@@ -27,6 +27,7 @@ import type {
   ChannelFailedMessagesRetry,
   ChannelFailedMessagesSummary,
   ChannelFailedMessagesTarget,
+  ChannelMessageStep,
   ChannelSendingPort,
   ChannelWaitingMessageSelection,
   SaveWaitingMessageInput,
@@ -40,6 +41,7 @@ import type {
 import {
   FAST_LANE_SETTINGS,
   INSTAGRAM_SEND_LANES,
+  SLOW_LANE_SETTINGS,
   type InstagramSendLane,
 } from '@/domains/app/sub-domains/instagram-sending/instagram-sending.constants.js';
 import {
@@ -50,6 +52,7 @@ import {
   INSTAGRAM_MESSAGE_NOT_RETRYABLE_REASONS,
   INSTAGRAM_MESSAGE_REASONS,
   INSTAGRAM_MESSAGE_RETRY_PIECE_SIZE,
+  INSTAGRAM_PRIVATE_REPLY_EXPIRY_MILLISECONDS,
   type InstagramOutgoingMessageReason,
   type InstagramOutgoingMessageType,
 } from './instagram-outgoing-message.constants.js';
@@ -252,15 +255,17 @@ export class InstagramOutgoingMessageService implements ChannelSendingPort {
 
   /**
    * Writes one waiting message in the caller's transaction (AU35, SN22) — or answers `skipped` ·
-   * `window_closed` when it is a DM whose window is already closed.
+   * `window_closed` when it is a DM whose window is already closed, its row saved `skipped` with
+   * that reason (fix-instagram-flow-tests S-SEND-08, S-SEND-09).
    *
    * @remarks
    * Algorithm: the run's way to start and her window read on the caller's handle, the place chosen,
    * the run place locked and reused, else a new `igm_…` row; a plain-DM list or broadcast text whose
    * drawn version carries a picture (`content.uploadPublicIds`) first saves that picture as its own
    * `image` row the same way — same message number, version and `not_before` (AS8, M-D20) — unless
-   * the text's place is already waiting or ended. Failure modes: an unknown kind throws. Side
-   * effects: one row written or reopened (two with a text's picture).
+   * the text's place is already waiting or ended. A closed window: one `skipped` row on a free run
+   * place, no ticket. Failure modes: an unknown kind throws. Side effects: one row written or
+   * reopened (two with a text's picture).
    */
   async saveWaitingMessage(input: SaveWaitingMessageInput): Promise<SaveWaitingMessageResult> {
     if (!(INSTAGRAM_MESSAGE_KINDS as readonly string[]).includes(input.messageKind)) {
@@ -288,6 +293,7 @@ export class InstagramOutgoingMessageService implements ChannelSendingPort {
       isWindowOpen: isInstagramChatWindowOpen({ ...windowFacts, now }),
     });
     if (place.kind === 'skip') {
+      await this.saveSkippedPlace({ repository, input, place, now });
       return { messagePublicId: null, status: 'skipped', reason: place.reason };
     }
     // The hello's own wait (feat-automation-messages AM6) goes on top of the answer delay.
@@ -319,9 +325,61 @@ export class InstagramOutgoingMessageService implements ChannelSendingPort {
         place,
         notBefore,
         isRun,
+        now,
       });
     }
-    return this.saveMessagePlace({ repository, input, place, notBefore, isRun });
+    return this.saveMessagePlace({ repository, input, place, notBefore, isRun, now });
+  }
+
+  /**
+   * A run's DM that can never go — her window closed before its save — kept as one `skipped` ·
+   * `window_closed` row in the fast lane's `direct` place it would have had, in the caller's
+   * transaction (fix-instagram-flow-tests S-SEND-08, S-SEND-09: the result had no row), unless its
+   * run place already holds a row. No ticket, no count: the engine ends the step as before.
+   */
+  private async saveSkippedPlace({
+    repository,
+    input,
+    place,
+    now,
+  }: {
+    repository: InstagramOutgoingMessageRepository;
+    input: SaveWaitingMessageInput;
+    place: Extract<ReturnType<typeof chooseInstagramOutgoingMessagePlace>, { kind: 'skip' }>;
+    now: Date;
+  }): Promise<void> {
+    if (!('automationRunId' in input.source)) return;
+    const existing = await repository.lockRunPlace({
+      organizationId: input.organizationId,
+      automationRunId: input.source.automationRunId,
+      automationRunStartedAt: input.source.automationRunStartedAt,
+      messageType: place.messageType,
+      messageNumber: input.messageNumber,
+      messageKind: input.messageKind,
+    });
+    if (existing !== null) return;
+    await repository.insertSkipped({
+      values: {
+        organizationId: input.organizationId,
+        channelAccountId: input.channelAccountId,
+        automationId: 'automationId' in input.source ? input.source.automationId : null,
+        automationRunId: input.source.automationRunId,
+        broadcastId: null,
+        automationRunStartedAt: input.source.automationRunStartedAt,
+        contactId: input.contactId,
+        messageType: place.messageType,
+        messageNumber: input.messageNumber,
+        messageKind: input.messageKind,
+        versionNumber: input.versionNumber,
+        wordingNumber: input.wordingNumber,
+        lane: 'fast',
+        channel: 'direct',
+        isCountedAsDirectMessage: place.isCountedAsDirectMessage,
+        notBefore: now,
+        triggerOccurredAt: input.triggerOccurredAt,
+      },
+      reason: place.reason,
+    });
   }
 
   /**
@@ -356,12 +414,14 @@ export class InstagramOutgoingMessageService implements ChannelSendingPort {
     place,
     notBefore,
     isRun,
+    now,
   }: {
     repository: InstagramOutgoingMessageRepository;
     input: SaveWaitingMessageInput;
     place: Extract<ReturnType<typeof chooseInstagramOutgoingMessagePlace>, { kind: 'place' }>;
     notBefore: Date;
     isRun: boolean;
+    now: Date;
   }): Promise<SaveWaitingMessageResult> {
     if ('automationRunId' in input.source) {
       const reused = await this.reuseLockedRunPlace({
@@ -406,7 +466,73 @@ export class InstagramOutgoingMessageService implements ChannelSendingPort {
       },
       notBefore,
     });
-    return { messagePublicId: row.public_id, status: 'waiting' };
+    const isHeldByLane =
+      isRun &&
+      place.lane === 'slow' &&
+      (await this.isSlowLaneHolding({ repository, input, notBefore, now }));
+    return {
+      messagePublicId: row.public_id,
+      status: 'waiting',
+      ...(isHeldByLane ? { isHeldByLane } : {}),
+    };
+  }
+
+  /**
+   * Whether the slow lane holds a run's new private reply behind more than its own time
+   * (fix-instagram-flow-tests S-SEND-19, S-SEND-38, S-SEND-45): the lane's error stop, its next
+   * turn later than this DM's own time (asleep on its box after the last send), quiet hours that end
+   * before the reply's 7-day limit, or another slow message already due ahead of it. The engine then
+   * makes the comment's public reply at once instead of after this DM is `sent`. Her own rows (a
+   * picture saved just before the text) never count as ahead.
+   *
+   * @remarks
+   * Read in the caller's transaction, at the save: a lane free now (the DM goes at its turn) answers
+   * `false`, so the public reply still follows the DM's result (S-STEP-17: no reply before a DM that
+   * is refused). A next turn at most {@link SLOW_LANE_SETTINGS} `minimumGapMilliseconds` after the
+   * DM's `not_before` is free; a later one (the lane asleep up to one box, 36 s at 100 an hour) holds
+   * it — the first of a burst of comments waited a box for its public reply while the rest went at
+   * once (S-SEND-19, 15 Dec).
+   */
+  private async isSlowLaneHolding({
+    repository,
+    input,
+    notBefore,
+    now,
+  }: {
+    repository: InstagramOutgoingMessageRepository;
+    input: SaveWaitingMessageInput;
+    notBefore: Date;
+    now: Date;
+  }): Promise<boolean> {
+    const key = { organizationId: input.organizationId, channelAccountId: input.channelAccountId };
+    const laneRepository = new InstagramSendLaneRepository(input.databaseHandle);
+    const lanes = await laneRepository.listByAccount(key);
+    if (lanes.some((lane) => lane.lane === 'slow' && lane.stop_reason !== null)) return true;
+    const ownTime = Math.max(notBefore.getTime(), now.getTime());
+    if (
+      lanes.some(
+        (lane) =>
+          lane.lane === 'slow' &&
+          lane.next_run_at !== null &&
+          lane.next_run_at.getTime() > ownTime + SLOW_LANE_SETTINGS.minimumGapMilliseconds,
+      )
+    ) {
+      return true;
+    }
+    const quiet = await laneRepository.readQuietHours({ ...key, now });
+    if (
+      quiet.endsAt !== null &&
+      input.triggerOccurredAt.getTime() + INSTAGRAM_PRIVATE_REPLY_EXPIRY_MILLISECONDS >
+        quiet.endsAt.getTime()
+    ) {
+      return true;
+    }
+    return repository.hasDueWaitingMessage({
+      ...key,
+      lane: 'slow',
+      now,
+      exceptContactId: input.contactId,
+    });
   }
 
   /**
@@ -567,6 +693,32 @@ export class InstagramOutgoingMessageService implements ChannelSendingPort {
     return true;
   }
 
+  /**
+   * The step of the message whose button she tapped — the payload's third part (`igm_…`): the run
+   * engine takes a tap only on the button of the step its run waits at (fix-instagram-flow-tests
+   * S-PERSON-26 — a late hello tap never answers the follow ask). `null` when no row has the id.
+   *
+   * @remarks
+   * Algorithm: one read of the row's type on the caller's handle, mapped to its step. Failure
+   * modes: database errors roll the caller's unit back. Side effects: none.
+   */
+  async findTappedMessageStep({
+    databaseHandle,
+    organizationId,
+    messagePublicId,
+  }: {
+    databaseHandle: SaveWaitingMessageInput['databaseHandle'];
+    organizationId: number;
+    messagePublicId: string;
+  }): Promise<ChannelMessageStep | null> {
+    const messageType = await new InstagramOutgoingMessageRepository(
+      databaseHandle,
+    ).findTypeByPublicId({ organizationId, publicId: messagePublicId });
+    return messageType === null
+      ? null
+      : instagramOutgoingMessageStepOf(messageType as InstagramOutgoingMessageType);
+  }
+
   /** A run place saved again (SN16, D17): reopen a `sent` question or an `unknown` step once more. */
   /**
    * Locks the run's place for this message and, when a row already holds it, reuses that row
@@ -659,8 +811,8 @@ export class InstagramOutgoingMessageService implements ChannelSendingPort {
   }
 
   /**
-   * Cancels the selected waiting messages (`cancelled` with the reason — a delete, an erase, a pause
-   * with Cancel, a live edit, the 7-day wait, her answer before a nudge). Answers how many.
+   * Cancels the selected waiting messages (`cancelled` with the reason — a delete, a pause with
+   * Cancel, a live edit, the 7-day wait, her answer before a nudge). Answers how many.
    *
    * @remarks
    * Algorithm: one guarded update of `waiting` rows on the caller's handle (or the request's unit).
@@ -675,8 +827,8 @@ export class InstagramOutgoingMessageService implements ChannelSendingPort {
   }
 
   /**
-   * Skips the selected waiting messages (`skipped` with the reason — her pause or opt-out, P35's
-   * `replaced`). Answers how many.
+   * Skips the selected waiting messages (`skipped` with the reason — her pause or opt-out, her erase
+   * `contact_deleted` (fix-instagram-flow-tests S-SEND-07), P35's `replaced`). Answers how many.
    *
    * @remarks
    * Algorithm: as {@link cancelWaitingMessages}. Failure modes: an unknown reason throws. Side
@@ -922,9 +1074,10 @@ export class InstagramOutgoingMessageService implements ChannelSendingPort {
    * An echo of the owner's chat to her that may be one of our own messages whose send was not saved
    * with Meta's id yet (WH10, WHQ1 / P62): her direct messages `sending` or `unknown` without an id,
    * changed in the `withinMinutes` before the echo's own time (`echoOccurredAt` — a webhook backlog
-   * never pushes our own echo out of its window, fix-late-send-proof B3). Exactly one `unknown` → it becomes `sent` with the echo's
-   * id and is reported proved sent — its run, or its broadcast recipient, and her conversation
-   * (fix-instagram-automation-test-run SN4) — (`confirmed`); exactly one `sent` without an id (her
+   * never pushes our own echo out of its window, fix-late-send-proof B3). Exactly one `unknown` → it
+   * takes the echo's id and stays `unknown` — a match by time alone is no proof, so nothing is
+   * reported and her next message or tap may send it once more (D17; fix-instagram-flow-tests,
+   * S-META-11) — (`confirmed`: the echo is ours); exactly one `sent` without an id (her
    * tap proved it first and reported it) → the echo's id written, nothing reported again
    * (`confirmed`); exactly one `waiting` again after a send without an id (her next action
    * re-opened it, D17) → `sent` with the echo's id, reported proved sent, the re-ask never sent
@@ -934,9 +1087,9 @@ export class InstagramOutgoingMessageService implements ChannelSendingPort {
    *
    * @remarks
    * Algorithm: joins intake's open unit (the event's one transaction): one read of at most 2 rows,
-   * then the guarded `unknown` → `sent` update and the proved-sent report in the same commit, as
-   * the result save does. Failure modes: a database error rolls the event back. Side effects: the
-   * message row, the run's next step or the broadcast recipient (its numbers and next message), the
+   * then the guarded write (the `unknown`'s id; a re-opened row's `sent` and its proved-sent report
+   * in the same commit, as the result save does). Failure modes: a database error rolls the event
+   * back. Side effects: the message row, the run's next step or the broadcast recipient (its numbers and next message), the
    * conversation message and its `dms_sent`. Notes: no message text is stored, so the
    * match is by person and time, not by text. With `SEND_FENCE_ENABLED` (fix-dm-engine-hardening
    * WH8, SNM4) the match is by the payload fingerprint instead — a single time-window match is never
@@ -1026,13 +1179,11 @@ export class InstagramOutgoingMessageService implements ChannelSendingPort {
           });
           return written === null ? 'none' : 'confirmed';
         }
-        const message = await repository.confirmUnknownAsSent({
-          key,
-          instagramMessageId,
-        });
-        if (message === null) return 'none';
-        await this.reportProvedSent({ scope, databaseHandle, message });
-        return 'confirmed';
+        // Matched by person and time alone — no proof (fix-instagram-flow-tests, S-META-11): the
+        // `unknown` stays `unknown`, never sent again by itself (D17); it takes the echo's id, so the
+        // echo is ours — never a hand-typed message, never her quiet time.
+        const message = await repository.writeEchoIdOnUnknown({ key, instagramMessageId });
+        return message === null ? 'none' : 'confirmed';
       },
     });
   }
@@ -1570,6 +1721,7 @@ export class InstagramOutgoingMessageService implements ChannelSendingPort {
                 errorCode: input.errorCode,
                 errorSubcode: input.errorSubcode,
                 fence,
+                isTryUsed: input.isTryUsed ?? false,
               });
         if (message === null) return null;
         if (message.lane === 'fast') {

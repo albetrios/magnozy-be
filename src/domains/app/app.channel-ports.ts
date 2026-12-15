@@ -94,9 +94,15 @@ export interface SaveWaitingMessageInput {
 /** How long a message with no `notBefore` waits after its save (see {@link SaveWaitingMessageInput}). */
 export type ChannelAnswerDelay = 'answer' | 'next' | 'none';
 
-/** What `saveWaitingMessage` answers: the row it wrote, or why the message can never go. */
+/**
+ * What `saveWaitingMessage` answers: the row it wrote, or why the message can never go. A waiting
+ * row's `isHeldByLane` is `true` when its lane holds it behind more than its own time — a lane stop,
+ * quiet hours or due messages ahead (Instagram's slow lane, a run's private reply): a comment's
+ * public reply then goes at once instead of after that DM (fix-instagram-flow-tests S-SEND-19,
+ * S-SEND-38, S-SEND-45). Absent → not held.
+ */
 export type SaveWaitingMessageResult =
-  | { messagePublicId: string; status: 'waiting' }
+  | { messagePublicId: string; status: 'waiting'; isHeldByLane?: boolean | undefined }
   | { messagePublicId: null; status: 'skipped'; reason: string };
 
 /** Which waiting messages a cancel or skip names (AU35). */

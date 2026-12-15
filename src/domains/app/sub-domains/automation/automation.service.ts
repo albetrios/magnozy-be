@@ -962,14 +962,17 @@ export class AutomationService {
   }
 
   /**
-   * Pauses a live automation (route 33, AU14) — `keep` its waiting messages, or `cancel` them
-   * (`cancelled_before_at` = now; sub-domain 6's helper marks them, WC-19). A paused one with the
-   * same mode again is a no-op; `keep` then `cancel` sets the cut-off; a draft → `409
-   * transition_not_allowed`.
+   * Pauses a live automation (route 33, AU14) — `keep` its waiting messages and open runs, or
+   * `cancel` them (`cancelled_before_at` = now; sub-domain 6's helper marks the messages, WC-19; its
+   * open runs end `cancelled_by_owner` in the pause's commit, so a later start is not blocked —
+   * fix-instagram-flow-tests S-OFF-16). A paused one with the same mode again is a no-op; `keep` then
+   * `cancel` sets the cut-off; a draft → `409 transition_not_allowed`.
    *
    * @remarks
-   * Algorithm: one unit — the team check, the row locked, the guarded write; a starter-question one
-   * enqueues the sync after commit. Failure modes: `404`, `409`. Side effects: the row; the sync.
+   * Algorithm: one unit — the team check, the row locked, the guarded write, with `cancel` the
+   * registered open-run cancel steps (the delete's); a starter-question one enqueues the sync after
+   * commit. Failure modes: `404`, `409`. Side effects: the row; with `cancel` the open runs, their
+   * keys, events and logs; the sync.
    */
   async pauseAutomation({
     scope,
@@ -979,7 +982,7 @@ export class AutomationService {
   }: AutomationPauseInput): Promise<AutomationWithWarningsOutput> {
     return withAppDatabaseContext({
       scope,
-      callback: async () => {
+      callback: async (databaseHandle) => {
         const organization = await this.organizationService.requireOrganizationByPublicId(
           scope.organizationPublicId,
         );
@@ -1022,6 +1025,17 @@ export class AutomationService {
           updatedByUserId,
         });
         if (row === null) throw automationNotFoundError();
+        if (mode === 'cancel') {
+          for (const cancelOpenRuns of this.openRunCancelSteps) {
+            await cancelOpenRuns({
+              scope,
+              organizationId: organization.id,
+              automationId: stored.id,
+              databaseHandle,
+              reason: 'cancelled_by_owner',
+            });
+          }
+        }
         if (stored.trigger_type === 'starter_question' && stored.status === 'live') {
           await this.enqueueStarterQuestionSync({
             scope,

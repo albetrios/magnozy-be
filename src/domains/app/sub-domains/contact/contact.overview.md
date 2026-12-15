@@ -23,8 +23,9 @@ feat-launch-ui-api-gaps § 10), shows "what happened" — our messages of about 
 her runs' history, merged newest first (24, `GET /contacts/{contact_id}/activity`) — and counts and
 retries her failed messages (25–26, `…/failed-messages/summary` · `/retry`), over her channel's
 sending port (`ChannelSendingPorts`, 6.B) and the run engine's reader (`ContactRunEventReader`),
-ROUTE row R19. Her erase cancels her waiting messages (`contact_deleted`) and a pause or opt-out
-skips them (`contact_excluded` · `opted_out`) in the same commit. Every tag change is an event in the nested
+ROUTE row R19. Her erase skips her waiting messages (`skipped` · `contact_deleted`,
+fix-instagram-flow-tests S-SEND-07 — was `cancelled`) and a pause or opt-out skips them
+(`contact_excluded` · `opted_out`) in the same commit. Every tag change is an event in the nested
 [contact tag events](contact-tag-event/contact-tag-event.overview.md) (3.B, ROUTE row R11). The list (18),
 the detail (19) and the update's answer (20) carry `counts.link_clicks` — how many of her tracked
 links she opened (feat-notifications-links-tags-and-inbox R10, BTC2) — read once per page through

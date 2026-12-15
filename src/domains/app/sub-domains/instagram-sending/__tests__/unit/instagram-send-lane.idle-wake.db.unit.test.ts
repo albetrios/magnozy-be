@@ -273,6 +273,43 @@ describe('InstagramSendLaneService idle-lane wake (database)', () => {
         expect(byLane.broadcast!.turnNumber).toBe(0);
         expect(byLane.broadcast!.delayMilliseconds).toBeGreaterThan(20 * SECOND);
       });
+
+      it('an owner wake (resume, limit change) tickets the woken lane — a bare lane wake left it due with no ticket (fix-instagram-flow-tests S-SEND-15)', async () => {
+        // The slow lane asleep on the hour limit (S-SEND-15 step 4) — or stopped by the pause.
+        const sleepOnHourLimit = () => operatorQuery`
+          UPDATE app.instagram_send_lanes SET state = 'sleeping', wait_reason = 'hour_limit',
+            next_run_at = now() + interval '1 minute', turn_number = 6
+          WHERE channel_account_id = ${account.channel_account_id} AND lane = 'slow'`;
+        const tickets: LaneTicket[] = [];
+        const record = async (ticket: LaneTicket) => {
+          tickets.push(ticket);
+        };
+
+        // Before: the bare wake makes the lane due now with a new turn and no ticket, and a private
+        // reply saved right after cannot mark it (it is not idle) — the lane waited for the repair.
+        await sleepOnHourLimit();
+        await service.wakeLanes(target());
+        await service.markIdleLaneDue({
+          ...target(),
+          lane: 'slow',
+          dueAt: new Date(),
+          enqueueLaneTurn: record,
+        });
+        expect(await laneOf('slow')).toMatchObject({ state: 'ready', turn_number: '7' });
+        expect(tickets).toEqual([]);
+
+        // After: the owner's wake adds the woken turn's ticket at once.
+        await sleepOnHourLimit();
+        await service.wakeContactHeldMessages({
+          ...target(),
+          addFastMessages: async () => ({ added: 0, present: 0 }),
+          enqueueLaneTurn: record,
+        });
+        expect(await laneOf('slow')).toMatchObject({ state: 'ready', turn_number: '7' });
+        expect(tickets.filter((ticket) => ticket.lane === 'slow')).toEqual([
+          expect.objectContaining({ lane: 'slow', turnNumber: 7, delayMilliseconds: 0 }),
+        ]);
+      });
     },
   });
 });

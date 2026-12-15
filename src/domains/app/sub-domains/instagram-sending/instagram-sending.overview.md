@@ -68,7 +68,10 @@ instagram_not_connected` for another organization's, a revoked or a non-Instagra
   a release only by its own turn. A wake or an ended stop marks the slow, reply and broadcast lanes due now but leaves
   the fast lane with no `next_run_at` — it never takes a turn, so a `now()` there would read as a late lane for ever
   (fix-fast-lane-next-run F4). `InstagramSendLaneService` is the lane port of the connection (create, end login
-  stops, stop), the channel account (stop, wake, active stop, the break's stop) and route 12 (wake).
+  stops, stop), the channel account (stop, wake, active stop, the break's stop) and route 12 (wake). The
+  resume (route 10) and route 12's limit or quiet-hours change wake through `wakeContactHeldMessages` with no
+  contact, so each woken lane gets its turn ticket and the due fast messages theirs (fix-instagram-flow-tests
+  S-SEND-15, S-SEND-03 — a bare `wakeLanes` left the turn with no ticket, 60–120 s until the repair).
   `wakeContactHeldMessages` (fix-instagram-automation-test-run SN7) wakes one contact's held messages after her
   conversation is released — or, with no contact (fix-instagram-access-wake F3), the account's due waiting fast
   messages (`not_before` null or ≤ now, oldest first, at most 20) after route 154's `on` ends a stop: the waiting fast
@@ -79,7 +82,8 @@ instagram_not_connected` for another organization's, a revoked or a non-Instagra
   (`wakeLaneTurns`); it logs and never throws. A caller's `runInDatabaseSlot` wraps each database unit, never a
   queue call. Its callers (R14): route 161 and route 159's unassign / close (an after-commit task, run after the
   response) and the inbox upkeep's 24-hour idle release (outside its slot, with the release unit's scope). Route
-  154's `on` answer that ended a stop calls it with no contact (IA3, F3).
+  154's `on` answer that ended a stop, route 10's resume and route 12's limit or quiet-hours change call it with
+  no contact (IA3, F3; fix-instagram-flow-tests S-SEND-15).
   `markIdleLaneDue` (fix-instagram-automation-test-run SN1, D19) is the one "mark an idle lane due" write
   (`markIdleLanesDue`: only `ready` / `sleeping` with no stop and either no next run or asleep on a later message's
   time — `wait_reason` `not_before`, the 24-hour opening rule's held DM, fix-slow-lane-held-wake P-D1, or
@@ -147,9 +151,10 @@ instagram_not_connected` for another organization's, a revoked or a non-Instagra
   optional delay for a retry or a spread), all family `instagram` — run in the existing `worker` service, no service of
   their own (P140). Ids only, one attempt per ticket, no rate limiter, never paused by the
   Instagram circuit.
-- `workers/` — one plain worker per queue (`isEnabled: env.SENDING_ENABLED`) and `instagram-send-ticket.processor.ts`:
-  every ticket asks `mayTakeTickets` first (a task only when it calls Meta) and goes back a minute later, no try used,
-  when the server may not send; every unit of work runs in a slot of the process's **Instagram database limiter**
+- `workers/` — one plain worker per queue (the two send queues `isEnabled: env.SENDING_ENABLED`; the task queue runs
+  with sending off too, fix-instagram-flow-tests S-CONT-22, so a Meta-calling task is refused and waits) and
+  `instagram-send-ticket.processor.ts`: every ticket asks `mayTakeTickets` first (a task only when it calls Meta) and
+  goes back a minute later, no try used (`app.instagram_send.ticket_refused`), when the server may not send; every unit of work runs in a slot of the process's **Instagram database limiter**
   (`WORKER_INSTAGRAM_DATABASE_SLOTS`, the budget counts it once per process); a ticket with no slot within 2 s goes
   back, no try used (AC-17.20). The work is `appDomain.instagramSendWork` (`InstagramLaneTurnWork`,
   `InstagramFastMessageWork`, `InstagramTaskHandler`s): the send core for the two send queues (R42), the task
@@ -199,7 +204,9 @@ instagram_not_connected` for another organization's, a revoked or a non-Instagra
   Either way, an upload Meta refuses with a stop answer (613 `too_fast`, 190 `login_expired`, …) starts the same stop
   a refused DM starts: the outcome is decided once and its stop applied, the message back to `waiting` with no try used;
   an upload that never reached Meta (`never_connected`) waits as a sure "not sent", no try; any other refusal is
-  `attachment`, a used try of 3 (fix-attachment-upload-stop).
+  `attachment`, a used try of 3 (fix-attachment-upload-stop). A DM call that carried a kept attachment id and is
+  refused with Meta's plain code 100 is `attachment` too: the id is forgotten and the next try uploads the file
+  again (`readKeptAttachmentRefusal`, fix-instagram-flow-tests S-FILE-12).
 - **Sending fairness** (fix-dm-engine-hardening R17 § 6 SN6–SN10, SN13, R18 K5, K8; all behind
   `FAIR_SENDING_ENABLED`, read at call time; numbers in `FAIR_SENDING_SETTINGS`): **admission before enqueue** — a fast
   ticket refused for want of a place (`fast_busy`) finishes and leaves its message `waiting` (parked, no 500 ms loop);
@@ -212,7 +219,9 @@ instagram_not_connected` for another organization's, a revoked or a non-Instagra
   applies at once. With the flag off it waits 5 · 15 · 60 s by the same `connection_failures` (counted either
   way; `tries` never moves for it — fix-never-connected-retry-and-attachment-claim). **The app limit is the
   organization's** (K7): Meta's code 4 stops every lane of that organization's
-  accounts as `too_fast` for the 15 · 30 · 60-minute ladder (`startOrganizationLaneStop`); a second, different
+  accounts as `too_fast` for the 15 · 30 · 60-minute ladder (`startOrganizationLaneStop`); a code 4 met while that
+  stop still holds answers a call already on its way, so the stop stays — no new stop, no next step; the account's
+  test after it takes the next step (fix-instagram-flow-tests S-SEND-40). A second, different
   organization within 5 minutes starts the all-accounts stop. **One owned account test** (D18, D19): only the lane
   holding `testing_lane` ends it; an idle lane taking it hands it on at once, never pushing the stop back — this one
   rule holds whatever the flag (fix-idle-lane-test-loop: the old flag-off 60 s push back let an empty broadcast lane
@@ -250,14 +259,21 @@ instagram_not_connected` for another organization's, a revoked or a non-Instagra
 - `instagram-fast-lane.service.ts` — `InstagramFastLaneRules` (R44, WC-7): every message after the opening, one
   ticket `fast-<igm_…>-<tries>` per message at its `not_before` (the message service adds it after the save's commit:
   a random 500–2,000 ms, the PRO extra delay on her event's first answer cut at 25 s, at once after a follow check).
-  Before the claim: gone / opted out / excluded → `skipped`; a Live private reply over 240 min → `expired` ·
-  `live_ended`; a nudge she answered → `cancelled` · `answered`; her window closed (24 h − 15 min) → a comment's DM
-  back to the slow lane, a Live comment's DM to a private reply, anything else `skipped` · `window_closed`. The
+  Before the claim: made before its automation's pause with cancel (`cancelled_before_at`) → `cancelled` ·
+  `cancelled_by_owner`; its automation paused with keep → held `waiting` (the ticket ends; the repair's late-fast
+  look skips a paused or cut-off automation's message and adds its ticket once the automation is live again —
+  fix-instagram-flow-tests S-OFF-14 – S-OFF-16); gone / opted out / excluded → `skipped`; a Live private reply over
+  240 min → `expired` · `live_ended`; a nudge she answered → `cancelled` · `answered`; her window closed (24 h − 15
+  min) → a comment's answer (its run's first DM — the hello or, with none, its first list message,
+  fix-instagram-flow-tests S-SEND-03) back to the slow lane under 7 days − 30 minutes with the slow lane marked due and
+  ticketed, a Live comment's answer to a private reply, anything else `skipped` · `window_closed`; the WC-17 repair
+  leaves that answer to this move. The
   claim takes her contact `NO KEY UPDATE SKIP LOCKED` and one of hers `sending` at a time (else back in 1 s), the
   account's 20 `sending` (`sending_count`, − 1 in the result save), 5 audio and the organization's 25 (S21; else back
   in 500 ms). The follow check reads `is_user_follow_business` (2 tries, the second after 2–5 s, then "following").
   Buttons carry `<aut_…>::<run_…>::<igm_…>`; `InstagramOutgoingMessageService.markTappedMessageSent` proves an `unknown`
-  message `sent` (the intake calls it, R38) — and, like every late proof, reports it to its run, the broadcast
+  message `sent` (the intake calls it, R38), and `findTappedMessageStep` tells the run engine which step's button she
+  tapped (S-PERSON-26) — and, like every late proof, reports it to its run, the broadcast
   recipient, her thread and `dms_sent` once (fix-instagram-automation-test-run SN4). A run waiting for `any` at that
   step moves on, so her tap is never taken as a reason to send it again (fix-late-send-proof B1, B2). An echo is
   matched within its window counted back from the echo's own time, not when the intake takes it (B3). A late echo of a step her next action re-opened to `waiting` settles that row `sent` — the re-ask is not sent and the echo is never an owner message (fix-unknown-question-reask B5). "Seen" after a reply is not sent (P36 keeps `mark_seen` off, P412).

@@ -14,6 +14,10 @@ vi.mock('@/infrastructure/queue/dlq/poison-job.util.js', () => ({
 }));
 
 import type { InstagramTaskHandler } from '@/domains/app/sub-domains/instagram-sending/instagram-sending.types.js';
+import { SENDING_REFUSED_TICKET_DELAY_MILLISECONDS } from '@/domains/app/sub-domains/instagram-sending/instagram-sending.constants.js';
+import { SendingStateService } from '@/domains/app/sub-domains/instagram-sending/sending-state.service.js';
+import { env } from '@/shared/config/env.config.js';
+import { logger } from '@/shared/utils/infrastructure/logger.util.js';
 import {
   INSTAGRAM_DATABASE_TASK_QUEUE,
   INSTAGRAM_META_TASK_QUEUE,
@@ -92,6 +96,40 @@ describe('Instagram tasks on instagram-tasks and instagram-database-tasks (SN2, 
         taskInput: jobData.taskInput,
         context: expect.objectContaining({ jobId: 'ticket-1' }),
       });
+    });
+
+    it('with SENDING_ENABLED off the real gate refuses a Meta-calling task: back in 60 s, no try used, logged ticket_refused, never run (S-CONT-22)', async () => {
+      const profileRead = handler(true);
+      const isSendingEnabled = env.SENDING_ENABLED;
+      env.SENDING_ENABLED = false;
+      try {
+        // A clock in line (WC-23) — only the switch refuses.
+        const sendingGate = new SendingStateService({ readClockSkewMilliseconds: () => 0 });
+        const job = fakeJob({ name: 'contact-profile', data: jobData });
+        const before = Date.now();
+        await expect(
+          processInstagramTaskTicket({
+            job,
+            token: 'lock',
+            jobData,
+            services: { sendingGate, taskHandlers: { 'contact-profile': profileRead } },
+          }),
+        ).rejects.toBeInstanceOf(DelayedError);
+
+        expect(profileRead.run).not.toHaveBeenCalled();
+        expect(job.moveToDelayed).toHaveBeenCalledTimes(1);
+        const [delayedUntil, token] = job.moveToDelayed.mock.calls[0] as [number, string];
+        expect(token).toBe('lock');
+        expect(delayedUntil).toBeGreaterThanOrEqual(
+          before + SENDING_REFUSED_TICKET_DELAY_MILLISECONDS,
+        );
+        expect(logger.info).toHaveBeenCalledWith(
+          expect.objectContaining({ jobId: 'ticket-1' }),
+          'app.instagram_send.ticket_refused',
+        );
+      } finally {
+        env.SENDING_ENABLED = isSendingEnabled;
+      }
     });
 
     it("validates the task's input with its handler's schema", async () => {

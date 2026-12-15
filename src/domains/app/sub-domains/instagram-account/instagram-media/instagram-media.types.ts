@@ -100,7 +100,7 @@ export interface InstagramCollaborativeMediaItemOutput {
 
 /**
  * The Instagram story (routes-final § 2.C.6) — one live story of route 14, read live from
- * Instagram; `expires_at` is `published_at` + 24 h (IA16).
+ * Instagram (and stored, S-TRIG-42); `expires_at` is `published_at` + 24 h (IA16).
  */
 export interface InstagramStoryOutput {
   instagram_story_id: string;

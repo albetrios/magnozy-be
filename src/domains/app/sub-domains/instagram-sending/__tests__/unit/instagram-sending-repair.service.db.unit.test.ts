@@ -291,6 +291,33 @@ describe('InstagramSendingRepairService (database)', () => {
     expect(await laneOf('reply')).toMatchObject({ turn_number: 1 });
   });
 
+  it('adds no ticket for a late fast message of a paused (keep) automation, nor one cut off by a pause with cancel — once live again it does (S-OFF-14, S-OFF-15)', async () => {
+    const late = await insertInstagramOutgoingMessage({
+      run,
+      channelAccountId: account.channel_account_id,
+      status: 'waiting',
+      reason: null,
+      not_before: new Date(Date.now() - 5 * MINUTE),
+    });
+
+    await operatorQuery`UPDATE app.automations SET status = 'paused' WHERE id = ${automation.id}`;
+    await service.repairLostTurns(context());
+    expect(fastTickets).toEqual([]);
+
+    await operatorQuery`
+      UPDATE app.automations SET status = 'live', cancelled_before_at = now() + interval '1 second'
+      WHERE id = ${automation.id}`;
+    await service.repairLostTurns(context());
+    expect(fastTickets).toEqual([]);
+
+    await operatorQuery`
+      UPDATE app.automations SET cancelled_before_at = NULL WHERE id = ${automation.id}`;
+    await service.repairLostTurns(context());
+    expect(fastTickets).toEqual([
+      expect.objectContaining({ instagramMessagePublicId: late.public_id }),
+    ]);
+  });
+
   /** fix-slow-lane-held-wake P-D1, P-D7 (WC-2): the one idle rule, wider, in the repair. */
   it('wakes a lane asleep on a held message time when another message is due, never a lane asleep on its gap (fix-slow-lane-held-wake AC-3, AC-4)', async () => {
     // Person A's opening DM is held 22 hours (one opening DM per person per 24 hours); the slow
@@ -636,6 +663,64 @@ describe('InstagramSendingRepairService (database)', () => {
     });
     expect(await messageOf(open.public_id)).toMatchObject({ status: 'waiting' });
     expect((await service.skipClosedWindows(context())).done).toBe(0);
+  });
+
+  it("leaves a comment's answer under 7 days for the fast check's move to a private reply; skips a later DM and a too-old comment's (fix-instagram-flow-tests S-SEND-03)", async () => {
+    const closedContact = await insertContact({
+      organizationId: organization.id,
+      instagramAccountId: account.id,
+      last_direct_message_received_at: new Date(Date.now() - 2 * DAY),
+    });
+    let commentNumber = 0;
+    async function commentAnswer({
+      commentAt,
+      isFirstDirectMessageSent,
+    }: {
+      commentAt: Date;
+      isFirstDirectMessageSent: boolean;
+    }) {
+      commentNumber += 1;
+      const commentRun = await insertAutomationRun({
+        organizationId: organization.id,
+        automationId: automation.id,
+        contactId: closedContact.id,
+        isOpenKeyLeftOut: true,
+        trigger_type: 'comment',
+        trigger_occurred_at: commentAt,
+        trigger_instagram_comment_id: `1790000000000000${commentNumber}`,
+        trigger_instagram_media_id: '17800000000000001',
+        direct_message_sent_at: isFirstDirectMessageSent ? new Date() : null,
+      });
+      return insertInstagramOutgoingMessage({
+        run: commentRun,
+        channelAccountId: account.channel_account_id,
+        status: 'waiting',
+        reason: null,
+        trigger_occurred_at: commentAt,
+      });
+    }
+    const answer = await commentAnswer({
+      commentAt: new Date(Date.now() - 2 * DAY),
+      isFirstDirectMessageSent: false,
+    });
+    const later = await commentAnswer({
+      commentAt: new Date(Date.now() - 2 * DAY - 1_000),
+      isFirstDirectMessageSent: true,
+    });
+    const tooOld = await commentAnswer({
+      commentAt: new Date(Date.now() - 7 * DAY),
+      isFirstDirectMessageSent: false,
+    });
+    expect((await service.skipClosedWindows(context())).done).toBe(2);
+    expect(await messageOf(answer.public_id)).toMatchObject({ status: 'waiting', lane: 'fast' });
+    expect(await messageOf(later.public_id)).toMatchObject({
+      status: 'skipped',
+      reason: 'window_closed',
+    });
+    expect(await messageOf(tooOld.public_id)).toMatchObject({
+      status: 'skipped',
+      reason: 'window_closed',
+    });
   });
 
   it('trims a "Reply like a person" automation to its limit of waiting replies, oldest first, hides kept (WC-18)', async () => {

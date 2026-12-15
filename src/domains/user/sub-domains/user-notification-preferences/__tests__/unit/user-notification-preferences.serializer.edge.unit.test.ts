@@ -33,7 +33,7 @@ describe('serializeNotificationPreferences (route 135, UN9, UN10)', () => {
     }
   });
 
-  it('with no rows answers the defaults: email on for all eight kinds (NT4), billing email locked, in-app and push off and not offered (NT1, NT3)', () => {
+  it('with no rows answers the defaults: email on for all eight kinds (NT4), billing email locked, push off and not offered, in-app off and not offered but for automation_problem (NT1, NT3, S-INTAKE-26)', () => {
     const output = serializeNotificationPreferences([]);
     expect(channelOf(output, 'contact_details_left', 'EMAIL')).toEqual({
       channel: 'EMAIL',
@@ -44,7 +44,9 @@ describe('serializeNotificationPreferences (route 135, UN9, UN10)', () => {
     });
     for (const entry of output.kinds) {
       expect(channelOf(output, entry.kind, 'EMAIL')?.is_enabled).toBe(true);
-      for (const channel of ['IN_APP', 'WEB_PUSH']) {
+      const notOffered =
+        entry.kind === 'automation_problem' ? ['WEB_PUSH'] : ['IN_APP', 'WEB_PUSH'];
+      for (const channel of notOffered) {
         expect(channelOf(output, entry.kind, channel)).toEqual({
           channel,
           is_enabled: false,
@@ -59,6 +61,26 @@ describe('serializeNotificationPreferences (route 135, UN9, UN10)', () => {
       is_enabled: true,
       is_default: true,
       is_locked: true,
+      is_offered: true,
+    });
+  });
+
+  it('automation_problem offers IN_APP, on by default; a stored row off wins (S-INTAKE-26)', () => {
+    expect(channelOf(serializeNotificationPreferences([]), 'automation_problem', 'IN_APP')).toEqual(
+      {
+        channel: 'IN_APP',
+        is_enabled: true,
+        is_default: true,
+        is_locked: false,
+        is_offered: true,
+      },
+    );
+    const output = serializeNotificationPreferences([
+      { notification_type: 'automation.stopped', channel: 'IN_APP', is_enabled: false },
+    ]);
+    expect(channelOf(output, 'automation_problem', 'IN_APP')).toMatchObject({
+      is_enabled: false,
+      is_default: false,
       is_offered: true,
     });
   });

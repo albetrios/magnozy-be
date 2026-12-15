@@ -279,7 +279,8 @@ export class InstagramSendingRepairRepository {
 
   /**
    * Waiting fast messages over a minute late (WC-13), of a free account whose fast lane holds no
-   * running stop and whose plan stop does not hold it; `stop_until` is the fast lane's ended stop
+   * running stop and whose plan stop does not hold it, and of a live automation (or none) not cut off
+   * by a pause with cancel (S-OFF-14, S-OFF-15); `stop_until` is the fast lane's ended stop
    * (the spread over 5 minutes) — a timed stop past its end, or a stop a reconnect or a passed test
    * cleared within the last 5 minutes (`stop_cleared_at`, AC-25.5: the waiting DMs go spread).
    */
@@ -311,6 +312,15 @@ export class InstagramSendingRepairRepository {
         AND coalesce(m.not_before, m.created_at) <= ${lateBefore.toISOString()}::timestamptz
         AND ${accountFree()} AND a.plan_stop_reason IS NULL
         AND (l.stop_reason IS NULL OR l.stop_until <= ${now.toISOString()}::timestamptz)
+        -- Only a DM the fast lane sends (fix-instagram-flow-tests S-OFF-14, S-OFF-15): a broadcast's,
+        -- or a live automation's not cut off by a cancel. A paused (keep) automation's fast DMs get
+        -- no ticket until it goes live again; a cut-off one is the paused-cancel duty's.
+        AND (m.automation_id IS NULL OR EXISTS (
+          SELECT 1 FROM app.automations automation
+          WHERE automation.organization_id = m.organization_id AND automation.id = m.automation_id
+            AND automation.status = 'live' AND automation.deleted_at IS NULL
+            AND (automation.cancelled_before_at IS NULL
+              OR m.created_at > automation.cancelled_before_at)))
       ORDER BY m.id
       LIMIT ${limit}`);
   }
@@ -450,14 +460,20 @@ export class InstagramSendingRepairRepository {
 
   /**
    * Waiting DMs into her chat (the fast lane's `direct` messages: answers, list messages, nudges)
-   * whose 24-hour window closed before `windowOpenSince` (WC-17).
+   * whose 24-hour window closed before `windowOpenSince` (WC-17) — except a comment's answer (its
+   * run's first DM, or its hello) on a comment newer than `privateReplySince`: the fast lane's check
+   * moves that one back to the slow lane as a private reply (§27.12; fix-instagram-flow-tests
+   * S-SEND-03 — the repair skipped it first), and the late-fast repair re-tickets it.
    */
   async listClosedWindowMessages({
     windowOpenSince,
+    privateReplySince,
     afterId,
     limit,
   }: {
     windowOpenSince: Date;
+    /** A comment at or before this is past the private reply's 7 days − 30 minutes. */
+    privateReplySince: Date;
     afterId: number;
     limit: number;
   }): Promise<InstagramRepairMessageRow[]> {
@@ -468,6 +484,9 @@ export class InstagramSendingRepairRepository {
       JOIN tenancy.organizations o ON o.id = m.organization_id
       LEFT JOIN app.contact_activities c
         ON c.organization_id = m.organization_id AND c.contact_id = m.contact_id
+      LEFT JOIN app.automation_runs r
+        ON r.organization_id = m.organization_id AND r.id = m.automation_run_id
+        AND r.started_at = m.automation_run_started_at
       WHERE m.status = 'waiting' AND m.lane = 'fast' AND m.channel = 'direct'
         -- Her window closed (feat-automation-health AW3 — the one rule, 24 h or an ad's 7 days).
         AND NOT coalesce(${contactChatWindowOpenSql({
@@ -475,6 +494,12 @@ export class InstagramSendingRepairRepository {
           adConversationStartedAt: sql`c.ad_conversation_started_at`,
           at: sql`${windowOpenSince.toISOString()}::timestamptz + make_interval(secs => ${CONTACT_CHAT_WINDOW_MS / 1000})`,
         })}, false)
+        -- A comment's answer still under the private reply's limit moves back to the slow lane.
+        AND NOT coalesce(
+          r.trigger_type IN ('comment', 'ad_comment')
+          AND (m.message_type = 'opening_message' OR r.direct_message_sent_at IS NULL)
+          AND m.trigger_occurred_at > ${privateReplySince.toISOString()}::timestamptz,
+          false)
         AND m.id > ${afterId}
       ORDER BY m.id
       LIMIT ${limit}`);

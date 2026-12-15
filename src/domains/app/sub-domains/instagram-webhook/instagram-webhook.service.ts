@@ -935,6 +935,8 @@ export class InstagramWebhookService {
           scope,
           channelAccount,
           requestId,
+          // Meta's own webhooks: a retry only moves the day later (S-PERSON-15).
+          repeatWindow: 'meta_retry',
           events: events.map((event) => ({
             instagramUserId,
             contactInstagramUserId: event.contactInstagramUserId,

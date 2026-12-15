@@ -115,6 +115,13 @@ describe('InstagramFastLaneRules (database)', () => {
     });
   }
 
+  /** Her run's first DM marked sent (a later DM of the run is no longer her comment's answer). */
+  async function markRunFirstDirectMessageSent(message: MessageRow): Promise<void> {
+    await operatorQuery`
+      UPDATE app.automation_runs SET direct_message_sent_at = now()
+      WHERE organization_id = ${organization.id} AND id = ${message.automation_run_id}`;
+  }
+
   function metaSends(answers: Array<{ status: number; body: object }>, bodies: unknown[] = []) {
     let scope = nock(META_GRAPH_BASE_URL);
     for (const answer of answers) {
@@ -326,6 +333,57 @@ describe('InstagramFastLaneRules (database)', () => {
       status: 'waiting',
       lane: 'slow',
       channel: 'private_reply',
+    });
+  });
+
+  it("moves a comment run's first DM with no hello back to the slow lane as a private reply, its lane due with a ticket — it was skipped (fix-instagram-flow-tests S-SEND-03)", async () => {
+    const marked: unknown[] = [];
+    const laneHarness = buildLaneHarness({
+      organization,
+      account,
+      laneRules: (messageService) => ({
+        fast: new InstagramFastLaneRules({
+          messageService,
+          composeService: new InstagramSendComposeService({ translate: (key) => `t:${key}` }),
+          markIdleLaneDue: async (input) => {
+            marked.push(input);
+          },
+        }),
+      }),
+    });
+    const contact = await contactWith({
+      last_direct_message_received_at: new Date(Date.now() - 24 * HOUR),
+    });
+    // The run has sent no DM yet: its first list message answers her comment.
+    const message = await waitingFast({ contactId: contact.id, triggerType: 'comment' });
+    const meta = metaSends([{ status: 200, body: { message_id: 'mid.never' } }]);
+    await laneHarness.fast(message);
+    expect(meta.isDone()).toBe(false);
+    expect(await messageOf(message.public_id)).toMatchObject({
+      status: 'waiting',
+      lane: 'slow',
+      channel: 'private_reply',
+    });
+    expect(marked).toEqual([
+      expect.objectContaining({
+        channelAccountId: account.channel_account_id,
+        channelAccountPublicId: account.public_id,
+        lane: 'slow',
+      }),
+    ]);
+  });
+
+  it("still skips a comment run's later DM `window_closed` once its first DM was sent (fix-instagram-flow-tests S-SEND-03)", async () => {
+    const contact = await contactWith({
+      last_direct_message_received_at: new Date(Date.now() - 24 * HOUR),
+    });
+    const message = await waitingFast({ contactId: contact.id, triggerType: 'comment' });
+    await markRunFirstDirectMessageSent(message);
+    await harness.fast(message);
+    expect(await messageOf(message.public_id)).toMatchObject({
+      status: 'skipped',
+      reason: 'window_closed',
+      lane: 'fast',
     });
   });
 
@@ -575,6 +633,39 @@ describe('InstagramFastLaneRules (database)', () => {
     expect(await messageOf(old.public_id)).toMatchObject({
       status: 'expired',
       reason: 'live_ended',
+    });
+  });
+
+  it('holds a paused (keep) automation’s message `waiting` without a call, then sends it once live again (S-OFF-14, S-OFF-15)', async () => {
+    const contact = await contactWith();
+    const message = await waitingFast({ contactId: contact.id });
+    await operatorQuery`UPDATE app.automations SET status = 'paused' WHERE id = ${automationId}`;
+    const meta = metaSends([{ status: 200, body: { message_id: 'mid.held' } }]);
+
+    await harness.fast(message);
+    expect(meta.isDone()).toBe(false);
+    expect(await messageOf(message.public_id)).toMatchObject({ status: 'waiting', reason: null });
+    expect(harness.recorded).toEqual([]);
+
+    await operatorQuery`UPDATE app.automations SET status = 'live' WHERE id = ${automationId}`;
+    await harness.fast(message);
+    expect(meta.isDone()).toBe(true);
+    expect(await messageOf(message.public_id)).toMatchObject({ status: 'sent' });
+  });
+
+  it('cancels a message made before its automation’s pause with cancel `cancelled_by_owner` without a call (S-OFF-16)', async () => {
+    const contact = await contactWith();
+    const message = await waitingFast({ contactId: contact.id });
+    await operatorQuery`
+      UPDATE app.automations SET status = 'paused', cancelled_before_at = now() + interval '1 second'
+      WHERE id = ${automationId}`;
+    const meta = metaSends([{ status: 200, body: { message_id: 'mid.never' } }]);
+
+    await harness.fast(message);
+    expect(meta.isDone()).toBe(false);
+    expect(await messageOf(message.public_id)).toMatchObject({
+      status: 'cancelled',
+      reason: 'cancelled_by_owner',
     });
   });
 

@@ -88,7 +88,7 @@ describe('User Notification Preferences Sub-Domain — Integration', () => {
     });
 
     it.each(['IN_APP', 'WEB_PUSH'] as const)(
-      'returns 422 notification_channel_not_offered for %s on (the eight kinds are email only — NT2)',
+      'returns 422 notification_channel_not_offered for %s on (an email-only kind — NT2)',
       async (channel) => {
         const user = await createTestUser();
         const token = await generateTestToken({ userId: user.public_id });
@@ -162,7 +162,7 @@ describe('User Notification Preferences Sub-Domain — Integration', () => {
       expect(response.statusCode).toBe(401);
     });
 
-    it('answers the eight kinds with their defaults before any choice: email on, in-app and push off and not offered (NT1, NT3, NT4)', async () => {
+    it('answers the eight kinds with their defaults before any choice: email on, push off and not offered, in-app on only for automation_problem (NT1, NT3, NT4, S-INTAKE-26)', async () => {
       const user = await createTestUser();
       const token = await generateTestToken({ userId: user.public_id });
 
@@ -187,6 +187,11 @@ describe('User Notification Preferences Sub-Domain — Integration', () => {
         is_enabled: true,
       });
       expect(channelOf(body, 'automation_problem', 'IN_APP')).toMatchObject({
+        is_enabled: true,
+        is_default: true,
+        is_offered: true,
+      });
+      expect(channelOf(body, 'team_change', 'IN_APP')).toMatchObject({
         is_enabled: false,
         is_offered: false,
       });

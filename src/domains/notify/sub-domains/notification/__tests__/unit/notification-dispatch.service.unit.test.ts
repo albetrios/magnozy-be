@@ -25,7 +25,10 @@ vi.mock('@/infrastructure/mail/mail.service.js', () => ({
   isMailConfigured: isMailConfiguredMock,
 }));
 
-import { NOTIFICATION_KINDS } from '@/shared/constants/notification.constants.js';
+import {
+  findNotificationKindForType,
+  NOTIFICATION_KINDS,
+} from '@/shared/constants/notification.constants.js';
 import {
   buildNotificationEmailDedupeKey,
   createNotificationDispatch,
@@ -132,34 +135,57 @@ describe('NotificationDispatch — the check before send (UN11, AC-14.7)', () =>
     expect(result.inAppUserPublicIds).toEqual(['usr_one', 'usr_two']);
   });
 
-  it.each(NOTIFICATION_KINDS.flatMap((definition) => [...definition.types]))(
-    'the app kinds are email only: %s writes no inbox row, only the email (NT1)',
+  it.each(
+    NOTIFICATION_KINDS.filter((definition) => definition.kind !== 'automation_problem').flatMap(
+      (definition) => [...definition.types],
+    ),
+  )('the email-only kinds: %s writes no inbox row, only the email (NT1)', async (type) => {
+    const { dispatch, repository } = setup();
+    const result = await dispatch.createAndDispatchNotification({ input: input({ type }) });
+
+    expect(repository.create).not.toHaveBeenCalled();
+    expect(recordOutboxEmailMock).toHaveBeenCalledTimes(2);
+    expect(result).toMatchObject({ inAppUserIds: [], emailOnlyUserIds: [1, 2] });
+  });
+
+  it.each(findNotificationKindForType('automation.stopped')!.types)(
+    'automation_problem is in-app and email by default: %s writes the inbox row carrying the email channel (S-INTAKE-26)',
     async (type) => {
       const { dispatch, repository } = setup();
-      const result = await dispatch.createAndDispatchNotification({ input: input({ type }) });
+      const result = await dispatch.createAndDispatchNotification({
+        input: input({ type, data: { problem: 'missed_comments_found', count: 2 } }),
+      });
 
-      expect(repository.create).not.toHaveBeenCalled();
-      expect(recordOutboxEmailMock).toHaveBeenCalledTimes(2);
-      expect(result).toMatchObject({ inAppUserIds: [], emailOnlyUserIds: [1, 2] });
+      expect(repository.create).toHaveBeenCalledTimes(2);
+      expect(repository.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          user_id: 1,
+          type,
+          data: {
+            problem: 'missed_comments_found',
+            count: 2,
+            channels: ['in_app', 'email'],
+            locale: 'en',
+            dedupe_key: 'aut_once:stop-1',
+          },
+        }),
+      );
+      // The email leaves through the notification worker, keyed by the same outbox key.
+      expect(recordOutboxEmailMock).not.toHaveBeenCalled();
+      expect(result).toMatchObject({ inAppUserIds: [1, 2], emailOnlyUserIds: [] });
     },
   );
 
-  it('a stored in-app row on still writes no inbox row: one email with the caller’s dedupe key (NT1)', async () => {
+  it('a stored in-app row off keeps automation_problem email only: one email with the caller’s dedupe key', async () => {
     const { dispatch, repository } = setup({
-      choices: [
-        {
+      choices: findNotificationKindForType('automation.stopped')!.types.map(
+        (notification_type) => ({
           user_id: 1,
-          notification_type: 'automation.stopped',
+          notification_type,
           channel: 'IN_APP',
-          is_enabled: true,
-        },
-        {
-          user_id: 1,
-          notification_type: 'instagram.reconnect_required',
-          channel: 'IN_APP',
-          is_enabled: true,
-        },
-      ],
+          is_enabled: false,
+        }),
+      ),
       recipients: [{ id: 1, publicId: 'usr_one', email: 'one@example.com' }],
     });
 
@@ -241,7 +267,9 @@ describe('NotificationDispatch — the check before send (UN11, AC-14.7)', () =>
 
   it('a muted email sends nothing for an email-only kind', async () => {
     const { dispatch, repository } = setup({ mutedChannels: ['EMAIL'] });
-    const result = await dispatch.createAndDispatchNotification({ input: input() });
+    const result = await dispatch.createAndDispatchNotification({
+      input: input({ type: 'contact.details_left' }),
+    });
     expect(repository.create).not.toHaveBeenCalled();
     expect(recordOutboxEmailMock).not.toHaveBeenCalled();
     expect(result.skippedCount).toBe(2);

@@ -91,3 +91,11 @@ export interface InstagramWebhookEventListResult {
   has_more: boolean;
   next_cursor: string | null;
 }
+
+/**
+ * Which saved event key makes a stored event a repeat (WH20): `nearby` — a key within ±
+ * `INSTAGRAM_WEBHOOK_EVENT_KEY_NEARBY_DAYS` of the event's day (the missed-comment look, the
+ * past-comments read); `meta_retry` — a key on the same day or up to that many days earlier (Meta's
+ * webhooks: a retry only moves the day later — fix-instagram-flow-tests S-PERSON-15).
+ */
+export type InstagramWebhookEventRepeatWindow = 'nearby' | 'meta_retry';

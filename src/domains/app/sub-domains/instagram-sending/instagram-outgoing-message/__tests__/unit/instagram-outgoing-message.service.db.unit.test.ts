@@ -172,6 +172,139 @@ describe('InstagramOutgoingMessageService (database)', () => {
     };
   }
 
+  /**
+   * A comment's first DM held by the slow lane (fix-instagram-flow-tests S-SEND-19, S-SEND-38,
+   * S-SEND-45): the save answers `isHeldByLane`, so the engine saves the public reply at once in the
+   * reply lane; a lane that takes the DM now keeps the reply until the DM is `sent` (S-STEP-17).
+   */
+  describe('a private reply the slow lane holds (fix-instagram-flow-tests S-SEND-19, S-SEND-38, S-SEND-45)', () => {
+    async function commentAutomationWithPublicReply() {
+      await insertAutomation({
+        organizationId: organization.id,
+        channelAccountId: account.channel_account_id,
+        status: 'live',
+        keywords: ['guide'],
+        is_public_reply_enabled: true,
+        public_reply_texts: ['Sent you a DM!'],
+        steps: {
+          hello: {
+            on: true,
+            versions: [{ text: 'Hi!', buttons: [{ title: 'Go', action: 'next' }] }],
+          },
+          messages: [{ kind: 'text', wait_minutes: 0, text: 'Here it is' }],
+        },
+      });
+    }
+
+    async function rowsOf(contactId: number) {
+      return (await readInstagramOutgoingMessages(organization.id))
+        .filter((row) => row.contact_id === contactId)
+        .map((row) => [row.message_type, row.lane, row.status]);
+    }
+
+    it('a free lane: only the private reply waits — no public reply before it is `sent`', async () => {
+      await commentAutomationWithPublicReply();
+      await insertLanes({
+        organizationId: organization.id,
+        channelAccountId: account.channel_account_id,
+      });
+      await commentOn(contact);
+      expect(await rowsOf(contact.id)).toEqual([['opening_message', 'slow', 'waiting']]);
+    });
+
+    it('a stopped slow lane (`too_fast`): the public reply waits in the reply lane at once', async () => {
+      await commentAutomationWithPublicReply();
+      await insertLanes({
+        organizationId: organization.id,
+        channelAccountId: account.channel_account_id,
+      });
+      await operatorQuery`
+        UPDATE app.instagram_send_lanes SET state = 'stopped', stop_reason = 'too_fast',
+          stop_until = now() + interval '15 minutes', stop_count = 1
+        WHERE organization_id = ${organization.id} AND lane = 'slow'`;
+      await commentOn(contact);
+      expect(await rowsOf(contact.id)).toEqual([
+        ['opening_message', 'slow', 'waiting'],
+        ['public_reply', 'reply', 'waiting'],
+      ]);
+    });
+
+    it('the slow lane asleep on its box (next turn in 30 s): the public reply waits at once', async () => {
+      await commentAutomationWithPublicReply();
+      await insertLanes({
+        organizationId: organization.id,
+        channelAccountId: account.channel_account_id,
+      });
+      await operatorQuery`
+        UPDATE app.instagram_send_lanes SET state = 'sleeping',
+          next_run_at = now() + interval '30 seconds', last_sent_at = now() - interval '5 seconds'
+        WHERE organization_id = ${organization.id} AND lane = 'slow'`;
+      await commentOn(contact);
+      expect(await rowsOf(contact.id)).toEqual([
+        ['opening_message', 'slow', 'waiting'],
+        ['public_reply', 'reply', 'waiting'],
+      ]);
+    });
+
+    it('the slow lane due within its 1.5 s gap: the DM goes at its turn — no public reply before it', async () => {
+      await commentAutomationWithPublicReply();
+      await insertLanes({
+        organizationId: organization.id,
+        channelAccountId: account.channel_account_id,
+      });
+      await operatorQuery`
+        UPDATE app.instagram_send_lanes SET state = 'sleeping',
+          next_run_at = now() + interval '1 second'
+        WHERE organization_id = ${organization.id} AND lane = 'slow'`;
+      await commentOn(contact);
+      expect(await rowsOf(contact.id)).toEqual([['opening_message', 'slow', 'waiting']]);
+    });
+
+    it("another person's private reply already due ahead: the second comment's public reply waits at once", async () => {
+      await commentAutomationWithPublicReply();
+      await insertLanes({
+        organizationId: organization.id,
+        channelAccountId: account.channel_account_id,
+      });
+      const second = await insertContact({
+        organizationId: organization.id,
+        instagramAccountId: account.id,
+        username: 'second.one',
+      });
+      await commentOn(contact);
+      await commentOn(second);
+      expect(await rowsOf(contact.id)).toEqual([['opening_message', 'slow', 'waiting']]);
+      expect(await rowsOf(second.id)).toEqual([
+        ['opening_message', 'slow', 'waiting'],
+        ['public_reply', 'reply', 'waiting'],
+      ]);
+    });
+
+    it('quiet hours (23:00 in the organization): the public reply waits at once', async () => {
+      await commentAutomationWithPublicReply();
+      const offsetHours = ((((23 - new Date().getUTCHours() + 24) % 24) + 12) % 24) - 12;
+      const timezone =
+        offsetHours === 0
+          ? 'Etc/GMT'
+          : offsetHours > 0
+            ? `Etc/GMT-${offsetHours}`
+            : `Etc/GMT+${-offsetHours}`;
+      await operatorQuery`
+        UPDATE tenancy.organizations SET timezone = ${timezone} WHERE id = ${organization.id}`;
+      await operatorQuery`
+        INSERT INTO app.instagram_account_settings (organization_id, channel_account_id,
+          is_quiet_hours_enabled)
+        VALUES (${organization.id}, ${account.channel_account_id}, true)
+        ON CONFLICT (organization_id, channel_account_id)
+        DO UPDATE SET is_quiet_hours_enabled = EXCLUDED.is_quiet_hours_enabled`;
+      await commentOn(contact);
+      expect(await rowsOf(contact.id)).toEqual([
+        ['opening_message', 'slow', 'waiting'],
+        ['public_reply', 'reply', 'waiting'],
+      ]);
+    });
+  });
+
   describe('the lane rule (SN22, P133)', () => {
     it("saves a comment's opening DM with her chat closed as a waiting private reply in the slow lane", async () => {
       await liveCommentAutomation();
@@ -202,7 +335,7 @@ describe('InstagramOutgoingMessageService (database)', () => {
       expect(row).toMatchObject({ lane: 'fast', channel: 'direct', status: 'waiting' });
     });
 
-    it('answers skipped window_closed for a DM step whose chat is closed, writing nothing', async () => {
+    it('answers skipped window_closed for a DM step whose chat is closed, its row saved `skipped` · `window_closed` with no ticket (fix-instagram-flow-tests S-SEND-08, S-SEND-09)', async () => {
       const automation = await liveCommentAutomation();
       const run = await insertAutomationRun({
         organizationId: organization.id,
@@ -234,7 +367,17 @@ describe('InstagramOutgoingMessageService (database)', () => {
           }),
       });
       expect(result).toEqual({ messagePublicId: null, status: 'skipped', reason: 'window_closed' });
-      expect(await readInstagramOutgoingMessages(organization.id)).toEqual([]);
+      const rows = await readInstagramOutgoingMessages(organization.id);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({
+        automation_run_id: run.id,
+        message_type: 'message',
+        message_number: 1,
+        lane: 'fast',
+        channel: 'direct',
+        status: 'skipped',
+        reason: 'window_closed',
+      });
     });
   });
 

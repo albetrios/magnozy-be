@@ -223,7 +223,8 @@ export class InstagramMediaRepository {
 
   /**
    * The account's newest stored post's Instagram media id, or `null` — a `post` message of
-   * `newest` sends it (plan §18.5 "the newest post at send time", sub-domain 6's lanes).
+   * `newest` sends it (plan §18.5 "the newest post at send time", sub-domain 6's lanes). A stored
+   * story (the story picker's, fix-instagram-flow-tests S-TRIG-42) is never a post.
    */
   async findNewestInstagramMediaId({
     organizationId,
@@ -236,6 +237,7 @@ export class InstagramMediaRepository {
         and(
           eq(instagram_media.organization_id, organizationId),
           eq(instagram_media.channel_account_id, channelAccountId),
+          sql`${instagram_media.media_product_type} IS DISTINCT FROM 'story'`,
         ),
       )
       .orderBy(desc(instagram_media.published_at))

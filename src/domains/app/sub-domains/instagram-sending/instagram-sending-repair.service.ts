@@ -713,18 +713,24 @@ export class InstagramSendingRepairService {
    * engine's rules, AU35).
    *
    * @remarks
-   * Algorithm: keyset pieces of the fast lane's `direct` messages whose 24-hour window (D8) closed;
-   * per organization one settle commit. Failure modes: as the class says. Side effects: the
-   * messages, their runs, the day line.
+   * Algorithm: keyset pieces of the fast lane's `direct` messages whose 24-hour window (D8) closed —
+   * a comment's answer under the private reply's 7 days − 30 minutes left out: the fast lane's check
+   * moves it back to the slow lane as a private reply (fix-instagram-flow-tests S-SEND-03); per
+   * organization one settle commit. Failure modes: as the class says. Side effects: the messages,
+   * their runs, the day line.
    */
   async skipClosedWindows(context: RepairDutyContext): Promise<RepairDutyOutcome> {
     const windowOpenSince = new Date(context.now.getTime() - CONTACT_CHAT_WINDOW_MS);
+    const privateReplySince = new Date(
+      context.now.getTime() - INSTAGRAM_PRIVATE_REPLY_EXPIRY_MILLISECONDS,
+    );
     return runRepairDutyPieces<number>({
       context,
       runPiece: async (cursor) => {
         const messages = await this.read((databaseHandle) =>
           createRetentionInstagramSendingRepairRepository(databaseHandle).listClosedWindowMessages({
             windowOpenSince,
+            privateReplySince,
             afterId: cursor ?? 0,
             limit: REPAIR_DUTY_PIECE_SIZE,
           }),

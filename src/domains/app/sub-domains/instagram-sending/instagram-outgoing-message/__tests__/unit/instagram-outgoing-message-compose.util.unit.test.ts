@@ -346,6 +346,57 @@ describe('composeInstagramMessage', () => {
       });
     });
   });
+
+  it('gives a card button with an empty or blank title the default link title — Meta refuses an empty one (S-STEP-33)', () => {
+    const blankTitleSteps: AutomationSteps = {
+      messages: [
+        {
+          kind: 'cards',
+          wait_minutes: 0,
+          cards: [
+            { title: 'Lamp', url: 'https://shop.example.com/lamp', button_title: '' },
+            { title: 'Rug', url: 'https://shop.example.com/rug', button_title: '   ' },
+            { title: 'Bowl', url: 'https://shop.example.com/bowl', button_title: 'Buy' },
+          ],
+        },
+      ],
+    };
+    const composed = composeInstagramMessage({
+      message: {
+        message_type: 'message',
+        message_number: 1,
+        message_kind: 'cards',
+        version_number: null,
+        wording_number: null,
+      },
+      steps: blankTitleSteps,
+      contactName: 'Riya',
+      accountUsername: 'shop.account',
+      buttonPayload: 'aut_x::run_y',
+      newestMediaId: null,
+      translate: (key) => `t:${key}`,
+    });
+    const defaultTitle = 't:common:automationMessages.linkButtonTitle';
+    expect(built(composed)).toMatchObject({
+      attachment: {
+        payload: {
+          elements: [
+            { title: 'Lamp', buttons: [{ type: 'web_url', title: defaultTitle }] },
+            { title: 'Rug', buttons: [{ type: 'web_url', title: defaultTitle }] },
+            { title: 'Bowl', buttons: [{ type: 'web_url', title: 'Buy' }] },
+          ],
+        },
+      },
+    });
+    // What the inbox keeps is what she got.
+    expect(composed.kind === 'send' && composed.content).toMatchObject({
+      cards: [
+        { buttons: [{ title: defaultTitle }] },
+        { buttons: [{ title: defaultTitle }] },
+        { buttons: [{ title: 'Buy' }] },
+      ],
+    });
+  });
 });
 
 /** The "no reply" skip (feat-automation-messages AS6, M-D9; acceptance A-4). */

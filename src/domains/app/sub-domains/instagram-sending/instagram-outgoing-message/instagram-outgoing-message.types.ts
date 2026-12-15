@@ -127,7 +127,10 @@ export interface InstagramSendResultInput {
   resultGroup: string;
   httpStatus: number | null;
   durationMilliseconds: number | null;
-  /** Back to `waiting` only: a try is used up (`tries` + 1). */
+  /**
+   * A try is used up (`tries` + 1): back to `waiting`, or an `unknown` after Meta was called
+   * (S-META-09, S-META-11).
+   */
   isTryUsed?: boolean | undefined;
   /** Back to `waiting` only: when it may go again (default now). */
   notBefore?: Date | undefined;

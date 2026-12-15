@@ -439,6 +439,23 @@ function composeQuestionMessage({
 }
 
 /**
+ * A link button's title: the owner's own, or the default link title when it is missing, empty or
+ * only spaces — Meta refuses a button with an empty title (S-STEP-33), and the automation
+ * validator already reads a blank title as missing.
+ */
+function linkButtonTitleOf({
+  title,
+  input,
+}: {
+  title: string | undefined;
+  input: InstagramComposeInput;
+}): string {
+  return title !== undefined && title.trim().length > 0
+    ? title
+    : input.translate(AUTOMATION_MESSAGE_KEYS.linkButtonTitle);
+}
+
+/**
  * A cards message (Meta's generic template — each picture by its passed link, AS5; a card's link as
  * its one button), and what it sent (IX2): the titles and lines as filled, the owner's own links.
  */
@@ -451,8 +468,7 @@ function composeCardsMessage({
   cards: Extract<AutomationMessageVersion, { kind: 'cards' }>['cards'];
   fill: FillText;
 }): InstagramComposedMessage {
-  const buttonTitle = (title: string | undefined) =>
-    title ?? input.translate(AUTOMATION_MESSAGE_KEYS.linkButtonTitle);
+  const buttonTitle = (title: string | undefined) => linkButtonTitleOf({ title, input });
   const sentCards: InstagramConversationMessageSentCard[] = cards.map((card) => ({
     title: fill({ text: card.title, limit: CARD_TEXT_LIMIT }),
     ...(card.subtitle === undefined
@@ -536,10 +552,7 @@ function composeListMessage({
           content: null,
         } as const);
   const versionNumber = input.message.version_number;
-  const linkButtonTitle = (title: string | undefined) =>
-    title !== undefined && title.length > 0
-      ? title
-      : input.translate(AUTOMATION_MESSAGE_KEYS.linkButtonTitle);
+  const linkButtonTitle = (title: string | undefined) => linkButtonTitleOf({ title, input });
   switch (listMessage.kind) {
     case 'text': {
       if (kind === 'image')

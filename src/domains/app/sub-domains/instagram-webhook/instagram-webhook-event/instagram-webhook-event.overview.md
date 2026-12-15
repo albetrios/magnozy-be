@@ -67,7 +67,11 @@ daily 30-day clean-up is retired (WHC15).
   day, inserted `ON CONFLICT DO NOTHING` before the events; only the keys it returned get an event row.
   A redelivery carries the same Meta time, so it lands on the same day. An event whose Meta time is
   over 8 days old is never saved (its key's part may be gone — the replay guard). An item without a
-  Meta time is filed under its received day.
+  Meta time is filed under its received day. Before the insert, a key already saved on a nearby day
+  (± `INSTAGRAM_WEBHOOK_EVENT_KEY_NEARBY_DAYS`) drops the event as a repeat; for Meta's own webhooks
+  only a key on the same day or an earlier nearby day does (a retry only moves the day later), so a
+  copy dated before a saved key is saved as its own event and the run engine answers it
+  `already_handled` (fix-instagram-flow-tests S-PERSON-15).
 - **The raw body lives only while the event waits or failed** (WH22): `chk_instagram_webhook_events_body`
   — a waiting or failed event holds its body; a done one (`processed` · `skipped`) holds none, or —
   with `SCALED_SWEEPS_ENABLED` (fix-dm-engine-hardening R15, WH4, D7) — its **masked** copy with

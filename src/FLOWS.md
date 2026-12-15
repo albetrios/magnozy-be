@@ -880,9 +880,10 @@ sequenceDiagram
   Engine->>DB: the gates — own comment, a reply under a comment with the switch off (thread_reply_off), paused (contact_excluded), the once key (once_per_post), her open run (same key → once_per_post; else replaced, P35)
   Engine->>DB: the run, its open key, runs_started (+ hello version), her first run, the comment log
   Engine->>Port: saveWaitingMessage — hello (answers the comment), content by reference
+  Engine->>Port: the public reply at once when the port answers the hello held by its lane (a stop, quiet hours, replies ahead — fix-instagram-flow-tests S-SEND-19, S-SEND-38, S-SEND-45)
   Engine->>DB: COMMIT — run, key, log, counts and the waiting message together
   Sending->>Engine: recordMessageResult (hello sent) in its commit
-  Engine->>Port: public reply (unless a duplicate, or the 80 % draw of "Reply like a person"), then the hide
+  Engine->>Port: public reply (unless made at the save, a duplicate, or the 80 % draw of "Reply like a person" with an hour limit — none with `0`, no cap), then the hide
   Engine->>DB: the run waits for her tap
   Worker->>Engine: handleButtonClick (her tap) or handleDirectMessage (her text — a typed answer)
   Engine->>DB: hello_tapped event, taps / typed_answers (+ hello version)

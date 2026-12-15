@@ -152,7 +152,10 @@ describe('missing messaging webhooks: detect, tell once, reconnect with the Page
     });
   }
 
-  /** The reconnect notice is email only (feat-notifications-links-tags-and-inbox NT1). */
+  /**
+   * The reconnect notice's emails, sent or due (an inbox row carrying the email since
+   * fix-instagram-flow-tests S-INTAKE-26).
+   */
   async function readNotices() {
     return readNotificationEmails({ type: 'instagram.reconnect_required' });
   }

@@ -8,17 +8,36 @@ import {
 } from '@/shared/constants/notification.constants.js';
 
 /**
- * The kinds' channels (feat-notifications-links-tags-and-inbox NT1, NT4, NT5): the eight kinds are
- * email only and email on by default, a not-offered channel reads off whatever is stored, and the
- * inbox notice's 15-minute slot.
+ * The kinds' channels (feat-notifications-links-tags-and-inbox NT1, NT4, NT5;
+ * fix-instagram-flow-tests S-INTAKE-26): `automation_problem` offers email and in-app, both on by
+ * default; the other seven kinds are email only and email on by default; a not-offered channel reads
+ * off whatever is stored; and the inbox notice's 15-minute slot.
  */
 describe('notification kinds — offered channels and defaults (NT1, NT4)', () => {
-  it('the eight kinds offer email only, with email on by default', () => {
+  it('the seven kinds other than automation_problem offer email only, with email on by default', () => {
     expect(NOTIFICATION_KINDS).toHaveLength(8);
     for (const definition of NOTIFICATION_KINDS) {
+      if (definition.kind === 'automation_problem') continue;
       expect(definition.offeredChannels).toEqual(['EMAIL']);
       expect(definition.defaults.EMAIL).toBe(true);
+      expect(definition.defaults.IN_APP).toBe(false);
     }
+  });
+
+  it('automation_problem offers email and in-app, both on by default (S-INTAKE-26: the missed-comments notice is listed in the inbox)', () => {
+    const definition = findNotificationKindForType('automation.stopped')!;
+    expect(definition.kind).toBe('automation_problem');
+    expect(definition.offeredChannels).toEqual(['EMAIL', 'IN_APP']);
+    expect(definition.defaults).toEqual({ EMAIL: true, IN_APP: true, WEB_PUSH: false });
+    expect(
+      resolveNotificationKindChannel({ definition, channel: 'IN_APP', storedValues: [] }),
+    ).toEqual({ isEnabled: true, isDefault: true, isLocked: false, isOffered: true });
+    expect(
+      resolveNotificationKindChannel({ definition, channel: 'IN_APP', storedValues: [false] }),
+    ).toEqual({ isEnabled: false, isDefault: false, isLocked: false, isOffered: true });
+    expect(
+      resolveNotificationKindChannel({ definition, channel: 'WEB_PUSH', storedValues: [] }),
+    ).toEqual({ isEnabled: false, isDefault: true, isLocked: false, isOffered: false });
   });
 
   it('a type in no kind (security.alert, system.*, webhook.delivery_failed) stays outside the grid', () => {

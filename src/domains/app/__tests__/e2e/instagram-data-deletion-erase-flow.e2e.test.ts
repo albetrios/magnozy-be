@@ -212,7 +212,8 @@ describe('Meta data deletion and contact erase flow (e2e, AC-26)', () => {
         tags: [],
       });
       expect(contactRow?.deleted_at).not.toBeNull();
-      // Her open runs cancelled, her waiting message cancelled; Morgan's stays waiting.
+      // Her open runs cancelled, her waiting message skipped (fix-instagram-flow-tests S-SEND-07);
+      // Morgan's stays waiting.
       for (const run of [jordan.waitingRun, jordan.runningRun]) {
         expect(await readRunRow(run.id)).toMatchObject({
           status: 'cancelled',
@@ -223,7 +224,7 @@ describe('Meta data deletion and contact erase flow (e2e, AC-26)', () => {
         SELECT id::text, status, reason FROM app.instagram_outgoing_messages
         WHERE id IN (${waitingMessage.id}, ${morganMessage.id}) ORDER BY id`;
       expect(messages.map((row) => [row.status, row.reason])).toEqual([
-        ['cancelled', 'contact_deleted'],
+        ['skipped', 'contact_deleted'],
         ['waiting', null],
       ]);
       // Her tag events are gone; Morgan's stay.

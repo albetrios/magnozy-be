@@ -97,9 +97,10 @@ export function createInstagramTaskQueueWorker({
  *   `INSTAGRAM_TASKS_PER_ORGANIZATION_MAX` of one organization at once per process.
  * - **Failure modes:** as the builder; a database-heavy handler here is dead-lettered.
  * - **Side effects:** see {@link processInstagramTaskTicket}.
- * - **Notes:** registered in `worker-registration.registry.ts` (family `instagram`, throughput,
- *   `isEnabled: env.SENDING_ENABLED`); the services come from the worker composition root
- *   (`appDomain`).
+ * - **Notes:** registered in `worker-registration.registry.ts` (family `instagram`, throughput) —
+ *   with `SENDING_ENABLED` off too (fix-instagram-flow-tests S-CONT-22): the gate then refuses each
+ *   ticket, which goes back in 60 s, no try used; the services come from the worker composition
+ *   root (`appDomain`).
  */
 export function createInstagramTasksWorker(services: InstagramTasksServices): WorkerHandle {
   return createInstagramTaskQueueWorker({

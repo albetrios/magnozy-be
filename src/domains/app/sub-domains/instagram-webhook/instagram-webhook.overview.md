@@ -288,7 +288,9 @@ service.
   not ours, WH10 — read inside a flood too), a commented post not stored yet (fail-open Meta read — its publish time for `between` and
   "next post", its row for the missed-comment watch; kept at R41, P315 — stored with its collab partners when the
   connection holds `pages_read_engagement`, read again without them if Meta refuses the expansion; it never marks a
-  post gone, feat-instagram-collabs-and-media WK3), a late comment's time (R39's reader, failing open). A new contact's profile is a
+  post gone, feat-instagram-collabs-and-media WK3), a late comment's time (R39's reader, failing open). A story reply's
+  `between` reads the replied-to story's stored row only — stored when the story picker (route 14) listed it,
+  fix-instagram-flow-tests S-TRIG-42 — never Meta (T-D33); a story never listed matches no dates. A new contact's profile is a
   `contact-profile` task after the commit (S11).
 - **A skipped event of hers still counts for her broadcast** (fix-instagram-automation-test-run WH3,
   D6): skipped `automation_disabled` or `flood` (and `account_disconnected`, should one reach the

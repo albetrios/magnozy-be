@@ -162,9 +162,11 @@ export class InstagramSendLaneService
   }
 
   /**
-   * Each lane with no error stop gets a new turn now (route 10's resume, a plan stop that ends,
-   * route 12's limit change — AC-2.2, AC-3.8); a plan stop the account no longer holds is
-   * ended in the history (`owner`).
+   * Each lane with no error stop gets a new turn now (a plan stop that ends, a reconnect — AC-2.2,
+   * AC-3.8); a plan stop the account no longer holds is ended in the history (`owner`). It adds no
+   * ticket: a caller after its commit uses {@link wakeLaneTurns} or, for route 10's resume and route
+   * 12's limit change, {@link wakeContactHeldMessages} with no contact — a woken turn with no ticket
+   * waited 60–120 s for the repair (fix-instagram-flow-tests S-SEND-15).
    *
    * @remarks
    * Algorithm: one unit — the plan-stop history end, then the wake of `stopped` / `sleeping` lanes
@@ -342,8 +344,9 @@ export class InstagramSendLaneService
    * SN7 — once her conversation is released, her waiting fast messages' held tickets run now instead
    * of the 5-minute `conversation_taken` delay or the repair) or, with no contact, the account's due
    * ones (fix-instagram-access-wake F3 — once route 154's `on` ends an `access_off` stop, the fast
-   * tickets that met the stop and were dropped are re-ticketed instead of waiting for the repair).
-   * Never throws.
+   * tickets that met the stop and were dropped are re-ticketed instead of waiting for the repair; the
+   * same after route 10's resume — the pause dropped them — and route 12's limit or quiet-hours change,
+   * fix-instagram-flow-tests S-SEND-03, S-SEND-15). Never throws.
    *
    * @remarks
    * - **Algorithm:** one read of the waiting fast messages on the account (oldest first, at most

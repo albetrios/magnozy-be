@@ -191,6 +191,35 @@ describe('InstagramMediaRepository (database)', () => {
     expect(otherAccountsPost).toBeNull();
   });
 
+  it('the newest stored post skips a newer stored story — a `newest` post message never sends a story (S-TRIG-42)', async () => {
+    await inOrganization(organization, () =>
+      repository.upsertForAccount(mediaValues(channelAccount)),
+    );
+    await inOrganization(organization, () =>
+      repository.upsertForAccount(
+        mediaValues(channelAccount, {
+          instagramMediaId: '17900000000000001',
+          mediaProductType: 'story',
+          publishedAt: new Date('2026-11-21T07:15:00.000Z'),
+        }),
+      ),
+    );
+
+    const newest = await inOrganization(organization, () =>
+      repository.findNewestInstagramMediaId(channelAccount),
+    );
+    const story = await inOrganization(organization, () =>
+      repository.findByInstagramMediaId({
+        ...channelAccount,
+        instagramMediaId: '17900000000000001',
+      }),
+    );
+
+    expect(newest).toBe('18030000000000001');
+    // A story reply's `between` reads the stored story's publish time (intake, AT5).
+    expect(story?.published_at.toISOString()).toBe('2026-11-21T07:15:00.000Z');
+  });
+
   it("never mixes accounts: a media id stored under the organization's other account is left untouched (IA17, AC-3.8)", async () => {
     await inOrganization(organization, () =>
       repository.upsertForAccount(mediaValues(channelAccount)),

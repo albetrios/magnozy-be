@@ -19,6 +19,7 @@ import {
   createAndDispatchNotification,
   type DispatchNotificationInput,
 } from '@/domains/notify/sub-domains/notification/notification-dispatch.service.js';
+import { findNotificationKindForType } from '@/shared/constants/notification.constants.js';
 
 /**
  * The check before each send (feat-instagram-dm-sending UN11, AC-14.7) against Postgres: the
@@ -103,20 +104,20 @@ describe('Notification dispatch — the check before send (UN11)', () => {
       .where(like(mail_outbox.dedupe_key, `${dedupeKeyPrefix}%`));
   }
 
-  it('an app kind is email only: no inbox row for anyone, one email each keyed by the caller’s dedupe key; a replay sends nothing twice (NT1)', async () => {
+  it('an email-only app kind: no inbox row for anyone, one email each keyed by the caller’s dedupe key; a replay sends nothing twice (NT1)', async () => {
     const { owner, member, organization } = await setup();
-    // A stored in-app choice is no longer honoured for the eight kinds.
+    // A stored in-app choice is not honoured for an email-only kind.
     await choose({
       userId: member.id,
-      types: ['automation.stopped', 'instagram.reconnect_required'],
+      types: ['broadcast.done', 'automation.backfill_done'],
       channel: 'IN_APP',
       isEnabled: true,
     });
     const input = {
       recipientUserIds: [owner.id, member.id],
       organization_id: organization.id,
-      type: 'automation.stopped' as const,
-      dedupe_key: 'aut_check:stop-1',
+      type: 'broadcast.done' as const,
+      dedupe_key: 'brd_check:done-1',
     };
 
     const first = await dispatchIn(organization.public_id, input);
@@ -125,13 +126,45 @@ describe('Notification dispatch — the check before send (UN11)', () => {
     expect(await rowsOf(organization.id, member.id)).toHaveLength(0);
     expect(await rowsOf(organization.id, owner.id)).toHaveLength(0);
 
-    const memberKey = `notification:automation.stopped:aut_check:stop-1:${member.public_id}`;
+    const memberKey = `notification:broadcast.done:brd_check:done-1:${member.public_id}`;
     expect(await outboxRows(memberKey)).toEqual([{ to: [member.email], dedupeKey: memberKey }]);
 
     // The emitter's job runs again: the member's email converges on the same outbox row.
     await dispatchIn(organization.public_id, input);
     expect(await outboxRows(memberKey)).toHaveLength(1);
     expect(await rowsOf(organization.id, member.id)).toHaveLength(0);
+  });
+
+  it('automation_problem is in-app and email by default: an inbox row for each, carrying the email; in-app off keeps that person email only (S-INTAKE-26)', async () => {
+    const { owner, member, organization } = await setup();
+    await choose({
+      userId: member.id,
+      types: [...findNotificationKindForType('automation.stopped')!.types],
+      channel: 'IN_APP',
+      isEnabled: false,
+    });
+
+    const result = await dispatchIn(organization.public_id, {
+      recipientUserIds: [owner.id, member.id],
+      organization_id: organization.id,
+      type: 'automation.stopped',
+      dedupe_key: 'owner-problem:cha_check:missed_comments_found:1',
+      data: { problem: 'missed_comments_found', count: 2 },
+    });
+
+    expect(result.inAppUserIds).toEqual([owner.id]);
+    expect(result.emailOnlyUserIds).toEqual([member.id]);
+    const ownerRows = await rowsOf(organization.id, owner.id);
+    expect(ownerRows).toHaveLength(1);
+    expect(ownerRows[0]!.data).toMatchObject({
+      problem: 'missed_comments_found',
+      count: 2,
+      channels: ['in_app', 'email'],
+      dedupe_key: 'owner-problem:cha_check:missed_comments_found:1',
+    });
+    expect(await rowsOf(organization.id, member.id)).toHaveLength(0);
+    const memberKey = `notification:automation.stopped:owner-problem:cha_check:missed_comments_found:1:${member.public_id}`;
+    expect(await outboxRows(memberKey)).toEqual([{ to: [member.email], dedupeKey: memberKey }]);
   });
 
   it('a type in no kind (security.alert) still writes the inbox row', async () => {
@@ -185,6 +218,29 @@ describe('Notification dispatch — the check before send (UN11)', () => {
       .values({
         public_id: generatePublicId('organizationNotificationPolicy'),
         organization_id: organization.id,
+        notification_type: 'broadcast.done',
+        channel: 'EMAIL',
+        muted_until: new Date(Date.now() + 60 * 60 * 1000),
+      });
+    const result = await dispatchIn(organization.public_id, {
+      recipientUserIds: [owner.id],
+      organization_id: organization.id,
+      type: 'broadcast.done',
+      dedupe_key: 'brd_muted',
+    });
+    expect(result.inAppUserIds).toEqual([]);
+    expect(result.emailOnlyUserIds).toEqual([]);
+    expect(result.skippedCount).toBe(1);
+    expect(await rowsOf(organization.id, owner.id)).toHaveLength(0);
+  });
+
+  it('an organization email mute on automation.stopped leaves the inbox row, without the email (S-INTAKE-26)', async () => {
+    const { owner, organization } = await setup();
+    await getOperatorDatabase()
+      .insert(organization_notification_policies)
+      .values({
+        public_id: generatePublicId('organizationNotificationPolicy'),
+        organization_id: organization.id,
         notification_type: 'automation.stopped',
         channel: 'EMAIL',
         muted_until: new Date(Date.now() + 60 * 60 * 1000),
@@ -195,9 +251,10 @@ describe('Notification dispatch — the check before send (UN11)', () => {
       type: 'automation.stopped',
       dedupe_key: 'aut_muted',
     });
-    expect(result.inAppUserIds).toEqual([]);
+    expect(result.inAppUserIds).toEqual([owner.id]);
     expect(result.emailOnlyUserIds).toEqual([]);
-    expect(result.skippedCount).toBe(1);
-    expect(await rowsOf(organization.id, owner.id)).toHaveLength(0);
+    const ownerRows = await rowsOf(organization.id, owner.id);
+    expect(ownerRows).toHaveLength(1);
+    expect(ownerRows[0]!.data).toMatchObject({ channels: ['in_app'], dedupe_key: 'aut_muted' });
   });
 });

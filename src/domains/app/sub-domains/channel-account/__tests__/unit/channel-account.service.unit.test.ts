@@ -196,7 +196,7 @@ function setup({
   const lanePort = {
     readActiveStop: vi.fn(async () => null),
     stopLanes: vi.fn(async () => undefined),
-    wakeLanes: vi.fn(async () => {
+    wakeContactHeldMessages: vi.fn(async () => {
       unitOfWork.openCountAtOutsideCalls.push(unitOfWork.openCount);
     }),
   };
@@ -366,7 +366,7 @@ describe('ChannelAccountService pause and resume (routes 9–10)', () => {
     });
   });
 
-  it('resumes and wakes the lanes only after the unit of work closed', async () => {
+  it('resumes, then wakes the lanes and the due fast messages with their tickets only after the unit of work closed', async () => {
     const { service, lanePort } = setup({ account: accountRow({ paused_at: NOW }) });
 
     const result = await service.resumeAccount({
@@ -378,10 +378,13 @@ describe('ChannelAccountService pause and resume (routes 9–10)', () => {
       oldValue: { is_paused: true },
       newValue: { is_paused: false },
     });
-    expect(lanePort.wakeLanes).toHaveBeenCalledWith({
+    // fix-instagram-flow-tests (S-SEND-15, S-SEND-03): the wake adds the lanes' turn tickets and the
+    // due fast messages' tickets — a bare lane wake left the lanes due with no ticket for 60–120 s.
+    expect(lanePort.wakeContactHeldMessages).toHaveBeenCalledWith({
       scope,
       organizationId: ORGANIZATION_ID,
       channelAccountId: 5,
+      channelAccountPublicId: ACCOUNT_PUBLIC_ID,
     });
     expect(unitOfWork.openCountAtOutsideCalls).toEqual([0]);
   });
@@ -392,7 +395,7 @@ describe('ChannelAccountService pause and resume (routes 9–10)', () => {
     await expect(
       service.resumeAccount({ scope, channelAccountPublicId: ACCOUNT_PUBLIC_ID }),
     ).rejects.toMatchObject({ reason: 'channel_account_not_found' });
-    expect(lanePort.wakeLanes).not.toHaveBeenCalled();
+    expect(lanePort.wakeContactHeldMessages).not.toHaveBeenCalled();
   });
 });
 

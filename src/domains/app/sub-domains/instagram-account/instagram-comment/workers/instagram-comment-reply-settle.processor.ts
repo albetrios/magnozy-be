@@ -167,7 +167,7 @@ function claimDueReplyChecks({
  *
  * @remarks
  * - **Algorithm:** off (`{ done: 0, backlog: 0 }`) unless `env.SENDING_ENABLED` (the task worker
- *   runs only then). {@link runDueDateQueue} over the due comments (retention read across
+ *   refuses Meta-calling tasks until then). {@link runDueDateQueue} over the due comments (retention read across
  *   organizations, the database's clock, `idx_instagram_comments_reply_check_due`); per organization
  *   one commit claims the listed comments still due `FOR UPDATE SKIP LOCKED` — a reply sent an hour
  *   or more ago is cleared there (settled as not found, CM3's cap), every other one moved

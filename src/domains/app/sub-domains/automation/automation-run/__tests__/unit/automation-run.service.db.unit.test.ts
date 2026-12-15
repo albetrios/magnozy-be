@@ -232,7 +232,11 @@ describe('AutomationRunService (database, recording sending port)', () => {
     });
   }
 
-  async function tap(runPublicId: string, automationPublicId: string) {
+  async function tap(
+    runPublicId: string,
+    automationPublicId: string,
+    tappedStep?: 'hello' | 'follow' | null,
+  ) {
     return service.handleButtonClick({
       scope: scope(),
       channelAccountPublicId: account.public_id,
@@ -241,6 +245,7 @@ describe('AutomationRunService (database, recording sending port)', () => {
       kind: 'postback',
       automationPublicId,
       runPublicId,
+      ...(tappedStep === undefined ? {} : { tappedStep }),
     });
   }
 
@@ -506,6 +511,35 @@ describe('AutomationRunService (database, recording sending port)', () => {
       expect(moved?.waiting_for).not.toBe('any');
       expect(moved?.waiting_for).toBeNull();
       expect(port.steps().some((step) => step.startsWith('messages'))).toBe(true);
+    });
+
+    it('a late hello tap never answers the follow ask — waiting or with the ask’s result pending; the follow button does (S-PERSON-26)', async () => {
+      const { automation, run } = await runAtFollowCheck();
+      await report('follow_check', 'sent', 'not_following');
+      // The ask's result is pending: a late hello tap keeps nothing.
+      expect(await tap(run.public_id, automation.public_id, 'hello')).toMatchObject({
+        outcome: 'ignored',
+        ignoredReason: 'tap_not_awaited',
+      });
+      await report('follow', 'sent');
+      expect(await readRunRow(run.id)).toMatchObject({ status: 'waiting', waiting_for: 'follow' });
+      const checksBefore = port.steps().filter((step) => step === 'follow_check').length;
+
+      // Waiting for her follow tap: the late hello tap is ignored — no follow tap, no new check.
+      expect(await tap(run.public_id, automation.public_id, 'hello')).toMatchObject({
+        outcome: 'ignored',
+        ignoredReason: 'tap_not_awaited',
+      });
+      expect(await readRunRow(run.id)).toMatchObject({ status: 'waiting', waiting_for: 'follow' });
+      expect(port.steps().filter((step) => step === 'follow_check')).toHaveLength(checksBefore);
+      expect(await readRunEventTrail(run.id)).not.toContain('follow_tapped:-');
+
+      // The follow ask's button counts as "I'm following".
+      expect(await tap(run.public_id, automation.public_id, 'follow')).toMatchObject({
+        outcome: 'run_continued',
+      });
+      expect(port.steps().at(-1)).toBe('follow_check');
+      expect(await readRunEventTrail(run.id)).toContain('follow_tapped:-');
     });
 
     it('without a kept tap an `unknown` result still waits for `any` (D17)', async () => {
@@ -934,6 +968,30 @@ describe('AutomationRunService (database, recording sending port)', () => {
           public_reply_skip_reason: 'automation_deleted',
           hide_status: 'skipped',
           hide_skip_reason: 'automation_deleted',
+        });
+      });
+
+      it('S-OFF-16: the pause with cancel ends the run `cancelled_by_owner`, its key gone; the reply skipped with it, the hide left as it is', async () => {
+        const { automation, run } = await replyingRun();
+        await cancelBulk((databaseHandle) =>
+          service.cancelAutomationOpenRuns({
+            scope: scope(),
+            organizationId: organization.id,
+            automationId: automation.id,
+            databaseHandle,
+            reason: 'cancelled_by_owner',
+          }),
+        );
+        expect(await readRunRow(run.id)).toMatchObject({
+          status: 'cancelled',
+          cancel_reason: 'cancelled_by_owner',
+        });
+        expect(await readOpenRunKeys(organization.id)).toEqual([]);
+        expect(await onlyLog()).toMatchObject({
+          overall_status: 'cancelled',
+          public_reply_status: 'skipped',
+          public_reply_skip_reason: 'cancelled_by_owner',
+          hide_status: 'waiting',
         });
       });
 
@@ -1428,6 +1486,20 @@ describe('AutomationRunService (database, recording sending port)', () => {
     ]);
   });
 
+  it('an opted-out person’s message no automation takes is ignored `opted_out`; she stays opted out (S-PDM-15)', async () => {
+    await liveAutomation({ trigger_type: 'dm_keyword', keywords: ['price'] });
+    await getOperatorDatabase().execute(
+      sql`UPDATE app.contacts SET opted_out_at = now() WHERE id = ${contact.id}`,
+    );
+
+    expect(await directMessage('hi')).toMatchObject({
+      outcome: 'ignored',
+      ignoredReason: 'opted_out',
+    });
+    expect(await readRunRows(organization.id)).toEqual([]);
+    expect((await freshContact()).opted_out_at).toEqual(expect.any(Date));
+  });
+
   it('any other start while her run is open is ignored run_in_progress (AU23)', async () => {
     await liveAutomation({ trigger_type: 'story_reply', keywords: [] });
     expect((await directMessage('love it', 'story_reply', '17910000000000001')).outcome).toBe(
@@ -1749,6 +1821,84 @@ describe('AutomationRunService (database, recording sending port)', () => {
 
       expect(await readRunRow(run.id)).toMatchObject({ status: 'completed' });
       expect(replyAndHideCount()).toEqual({ publicReplies: 1, hides: 1 });
+    });
+  });
+
+  describe('"Reply like a person" with no hour cap makes every public reply (fix-instagram-flow-tests S-SEND-19, S-SEND-31)', () => {
+    /** A comment run of a "Reply like a person" automation; its hello `sent` with a draw of 99. */
+    async function likePersonReplyLog(publicReplyHourLimit: number | null) {
+      await liveAutomation({
+        keywords: ['guide'],
+        is_public_reply_enabled: true,
+        public_reply_texts: ['Sent you a DM!', 'Check your inbox', 'Look in your DMs'],
+        is_reply_like_person_enabled: true,
+        public_reply_hour_limit: publicReplyHourLimit,
+      });
+      await comment();
+      // The skip draw: 99 of 100 — over the 80 % chance, so a capped automation skips its reply.
+      draws.push(99, 99, 99);
+      await report('hello', 'sent');
+      const [log] = await readCommentLogRows(organization.id);
+      return log;
+    }
+
+    it('limit `0` (no cap): the reply is made whatever the draw', async () => {
+      const log = await likePersonReplyLog(0);
+      expect(port.steps()).toEqual(['hello', 'public_reply']);
+      expect(log).toMatchObject({ public_reply_status: 'waiting', public_reply_skip_reason: null });
+    });
+
+    it.each([[60], [null]])(
+      'limit %s (a cap): the draw over 80 still skips the reply `random` (S-STEP-14)',
+      async (publicReplyHourLimit) => {
+        const log = await likePersonReplyLog(publicReplyHourLimit);
+        expect(port.steps()).toEqual(['hello']);
+        expect(log).toMatchObject({
+          public_reply_status: 'skipped',
+          public_reply_skip_reason: 'random',
+        });
+      },
+    );
+  });
+
+  describe('a first DM the lane holds makes the public reply at once (fix-instagram-flow-tests S-SEND-19, S-SEND-38, S-SEND-45)', () => {
+    async function commentRunWithReplyAndHide() {
+      await liveAutomation({
+        keywords: ['guide'],
+        is_public_reply_enabled: true,
+        public_reply_texts: ['Sent you a DM!'],
+        is_hide_comment_after_direct_message_enabled: true,
+      });
+    }
+
+    it('held (a lane stop, quiet hours, replies ahead): the public reply at the save; the hide and no second reply after the DM `sent`', async () => {
+      await commentRunWithReplyAndHide();
+      port.nextHeldCount = 1;
+      await comment();
+      expect(port.steps()).toEqual(['hello', 'public_reply']);
+      const [held] = await readCommentLogRows(organization.id);
+      expect(held).toMatchObject({
+        opening_dm_status: 'waiting',
+        public_reply_status: 'waiting',
+        hide_status: 'off',
+      });
+
+      await report('hello', 'sent');
+      expect(port.steps()).toEqual(['hello', 'public_reply', 'hide_comment']);
+      const [sent] = await readCommentLogRows(organization.id);
+      expect(sent).toMatchObject({
+        opening_dm_status: 'sent',
+        public_reply_status: 'waiting',
+        hide_status: 'waiting',
+      });
+    });
+
+    it('not held (the lane takes it now): no public reply before the DM `sent` (S-STEP-17)', async () => {
+      await commentRunWithReplyAndHide();
+      await comment();
+      expect(port.steps()).toEqual(['hello']);
+      await report('hello', 'sent');
+      expect(port.steps()).toEqual(['hello', 'public_reply', 'hide_comment']);
     });
   });
 

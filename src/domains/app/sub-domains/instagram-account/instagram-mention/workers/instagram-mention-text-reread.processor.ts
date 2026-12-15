@@ -158,8 +158,8 @@ function claimDueTextRereads({
  * duty's budget — claimed per organization and moved on, then handed its read on `instagram-tasks`.
  *
  * @remarks
- * - **Algorithm:** off (`{ done: 0, backlog: 0 }`) unless `env.SENDING_ENABLED` (the task worker runs
- *   only then), as the insight snapshot sweep. {@link runDueDateQueue} over the due mentions
+ * - **Algorithm:** off (`{ done: 0, backlog: 0 }`) unless `env.SENDING_ENABLED` (the task worker
+ *   refuses Meta-calling tasks until then), as the insight snapshot sweep. {@link runDueDateQueue} over the due mentions
  *   (retention read across organizations, the database's clock,
  *   `idx_instagram_mentions_text_reread_due`); per organization one commit claims the listed
  *   mentions still due `FOR UPDATE SKIP LOCKED` and moves each

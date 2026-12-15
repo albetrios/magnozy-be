@@ -170,6 +170,7 @@ describe('Instagram webhook hygiene (database, the real run engine — fix-dm-en
         findOwnSentMessageIds: async () => new Set<string>(),
         matchEchoedMessage: async () => 'none',
         markTappedMessageSent: async () => false,
+        findTappedMessageStep: async () => null,
       },
     };
   });

@@ -1,5 +1,6 @@
 import type { OrganizationPrincipalDatabaseScope } from '@/infrastructure/database/contexts/database-context.js';
 import type { WorkerDatabaseHandle } from '@/infrastructure/queue/worker-runtime/worker-processor.util.js';
+import type { ChannelMessageStep } from '@/domains/app/app.channel-ports.js';
 import type { ContactRow } from '@/domains/app/sub-domains/contact/contact.repository.js';
 import type { AutomationRunIgnoredReason } from './automation-run.constants.js';
 
@@ -148,6 +149,18 @@ export interface AutomationButtonClickInput extends AutomationRunTriggerInput {
   automationPublicId?: string | null;
   /** `run_…` from a postback payload. */
   runPublicId?: string | null;
+  /**
+   * `igm_…` from a postback payload — the message whose button she tapped (its third part); absent
+   * on a two-part payload.
+   */
+  messagePublicId?: string | null | undefined;
+  /**
+   * The step of that message, read by the channel (`postback`): a run waiting for her follow tap
+   * takes only the follow ask's button — a late hello tap is `tap_not_awaited`
+   * (fix-instagram-flow-tests S-PERSON-26). `null` / absent — not known (no message part, or no row
+   * with it): the tap is taken as before.
+   */
+  tappedStep?: ChannelMessageStep | null;
   /** The starter question's text (`starter_question`). */
   starterQuestion?: string | null;
   /** The link's `ref` (`ref_link`). */
