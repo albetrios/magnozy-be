@@ -299,6 +299,16 @@ export interface ContactFilter {
    */
   followersMax: number | undefined;
   /**
+   * Her Instagram handle contains this, any case — already trimmed and without a leading `@`
+   * (feat-launch-ui-api-remainder 4-D1); a contact without a username never matches.
+   */
+  username: string | undefined;
+  /**
+   * She had a run of any automation of the account (`true`, every stored run) or none (`false`)
+   * (feat-launch-ui-api-remainder 4-D2, D12) — not `isInAutomation` (an open run now).
+   */
+  inAnyAutomation: boolean | undefined;
+  /**
    * The `conditions` query text as sent (feat-audience CT1): URL-decoded JSON, 2–4,000 characters,
    * parsed in the service; `undefined` = no tree. The cursor fingerprint folds it raw (CT14).
    */

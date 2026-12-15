@@ -19,6 +19,7 @@ function connectionRow(overrides: Partial<ChannelConnectionRow> = {}): ChannelCo
     provider: 'meta',
     client_business_id: '5550001234567890',
     provider_user_id: '10001',
+    business_name: 'Acme Shop Portfolio',
     config_id: '1234567890',
     login_type: 'unified',
     status: 'connected',
@@ -60,6 +61,7 @@ describe('serializeChannelConnection', () => {
       id: 'chc_abcdefghij0123456789k',
       provider: 'meta',
       client_business_id: '5550001234567890',
+      business_name: 'Acme Shop Portfolio',
       login_type: 'unified',
       status: 'connected',
       status_changed_at: '2026-11-24T09:00:00.000Z',
@@ -86,6 +88,15 @@ describe('serializeChannelConnection', () => {
     expect(responseBodyContainsSecretFields(JSON.stringify({ data: output }))).toBe(false);
   });
 
+  it('serves a business name not read yet as null (feat-launch-ui-api-remainder 1-D1)', () => {
+    const output = serializeChannelConnection({
+      connection: connectionRow({ business_name: null }),
+      connected_by_user_public_id: null,
+      accounts: [],
+    });
+    expect(output.business_name).toBeNull();
+  });
+
   it('reads ads access from the granted ads_read permission (MC13)', () => {
     const output = serializeChannelConnection({
       connection: connectionRow({ scopes: ['instagram_basic', 'ads_read'] }),
@@ -108,10 +119,16 @@ describe('serializeChannelConnection', () => {
 
 describe('serializeMetaAdAccount and serializeMetaAd', () => {
   it("shapes the ad picker's ad account and ad (1.6) key for key", () => {
-    expect(serializeMetaAdAccount({ adAccountId: '42', name: 'Shop', accountStatus: 1 })).toEqual({
+    expect(
+      serializeMetaAdAccount({
+        ad_account: { adAccountId: '42', name: 'Shop', accountStatus: 1 },
+        automations_count: 3,
+      }),
+    ).toEqual({
       ad_account_id: '42',
       name: 'Shop',
       account_status: 1,
+      automations_count: 3,
     });
     expect(
       serializeMetaAd({

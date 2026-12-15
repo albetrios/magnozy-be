@@ -1,6 +1,6 @@
 ================================================================================
   ROUTE CATALOG — Meepzo Backend
-  Total routes: 283
+  Total routes: 286
 ================================================================================
 
 Legend:
@@ -13,10 +13,12 @@ Legend:
 
 ================================================================================
   DOMAIN: APP (/api/v1/app)
-  Routes: 126
+  Routes: 129
 ================================================================================
 
   — Sub Domains —
+  POST   /api/v1/app/ai/broadcast-message                         200  -    team  PERM: automation:update
+  POST   /api/v1/app/ai/suggestions                               200  -    team  PERM: automation:update
   GET    /api/v1/app/analytics/automations/:automation_id         200  -    team  PERM: instagram-account:read
   GET    /api/v1/app/analytics/broadcasts/:broadcast_id           200  -    team  PERM: instagram-account:read
   GET    /api/v1/app/analytics/channel-accounts/:channel_account_id  200  -    team  PERM: instagram-account:read
@@ -71,6 +73,7 @@ Legend:
   POST   /api/v1/app/contacts/bulk-deletions                      200  req  team  PERM: contact:delete
   POST   /api/v1/app/contacts/bulk-deletions/:contact_bulk_deletion_id/restore  200  req  team  PERM: contact:delete
   GET    /api/v1/app/health/problems                              200  -    team  PERM: automation:read
+  GET    /api/v1/app/onboarding/checklist                         200  -    team  PERM: automation:read
   GET    /api/v1/app/saved-replies                                200  -    team  PERM: contact:read
   POST   /api/v1/app/saved-replies                                200  req  team  PERM: contact:update
   GET    /api/v1/app/saved-replies/:saved_reply_id                200  -    team  PERM: contact:read
@@ -381,13 +384,13 @@ Legend:
   SUMMARY
 ================================================================================
 
-  Total routes    : 283
+  Total routes    : 286
   Public          : 21
   Authenticated   : 64
   Role-guarded    : 12
-  Perm-guarded    : 180
+  Perm-guarded    : 183
   Token-guarded   : 6
-  Team-only (O)   : 136
+  Team-only (O)   : 139
 
 ================================================================================
   IDEMPOTENCY-REQUIRED WRITES (46) — X-Idempotency-Key required

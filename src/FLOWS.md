@@ -1137,7 +1137,7 @@ sequenceDiagram
   Sweep->>DB: connected accounts granted instagram_manage_insights (the account's scopes, else its connection's)
   Sweep->>Task: one task per account, spread over the hour
   Task->>DB: the ended day already stored? → no Meta call
-  Task->>Meta: each post's numbers, then the account's and its audience (follower_demographics, timeframe last_30_days)
+  Task->>Meta: each post's numbers, then the account's and its audience (follower_demographics, one call per breakdown, timeframe last_30_days)
   alt Meta refuses the permission (not code 190)
     Task->>Accounts: recordFeaturePermissionRefused — instagram_manage_insights removed from the account's scopes
     Note over Task,Accounts: route 153 says reconnect; the sweep skips the account until a reconnect clears the list

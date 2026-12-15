@@ -24,7 +24,9 @@ import {
   readInstagramAccountProfile,
   readMetaAppSettings,
   readMetaPageConfigId,
+  readMetaAdAccountIdsOfAds,
   readMetaBusinessIdentity,
+  readMetaBusinessName,
   readMetaGrantedPermissions,
 } from '@/domains/app/sub-domains/channel-connection/channel-connection-meta/meta-graph.client.js';
 import { describeMetaGraphError } from '@/domains/app/sub-domains/channel-connection/channel-connection-meta/meta-graph-error.util.js';
@@ -46,6 +48,7 @@ import { CHANNEL_ACCOUNT_UNIQUE_INDEXES } from '@/domains/app/sub-domains/channe
 import { instagramReconnectRequiredError } from '@/domains/app/sub-domains/instagram-account/instagram-account-error.util.js';
 import {
   CHANNEL_CONNECTION_AD_ACCESS,
+  CHANNEL_CONNECTION_BUSINESS_NAME_MAX_LENGTH,
   CHANNEL_CONNECTION_STATUS,
   META_ADS_PERMISSION,
   META_PERMISSION_NAMES_MAX,
@@ -98,6 +101,7 @@ import type {
   ChannelAccountPickItemOutput,
   ChannelAccountPickResultOutput,
   ChannelConnectAccountOutput,
+  ChannelSharedAssetOutput,
   ChannelConnectCancelledOutput,
   ChannelConnectOptionsOutput,
   ChannelConnectionAdAccountList,
@@ -180,6 +184,8 @@ interface ChannelConnectionLogin {
   clientBusinessId: string;
   /** The token's Meta system user (`/me` `id`, F3), or `null`. */
   providerUserId: string | null;
+  /** The business portfolio's name (1-D2), or `null` when Meta refused or answered none. */
+  businessName: string | null;
   assignedAccounts: MetaAssignedInstagramAccount[];
   /** Whether Meta's assigned list was read whole (P353) — only then are missing accounts marked. */
   isAssignedListComplete: boolean;
@@ -435,9 +441,12 @@ export class ChannelConnectionService {
         outcome,
         is_reconnect: committed.isReconnect,
         channel_connection: committed.output,
-        accounts: login.assignedAccounts.map((assigned) =>
-          this.toConnectAccount({ assigned, here: committed.here, elsewhere }),
-        ),
+        // 1-D3 (D11): the callback's accounts also carry Meta's name and follower count.
+        accounts: login.assignedAccounts.map((assigned) => ({
+          ...this.toConnectAccount({ assigned, here: committed.here, elsewhere }),
+          name: assigned.name,
+          followers_count: assigned.followersCount,
+        })),
         reconnected_account_ids: committed.reconnected.map(({ account }) => account.publicId),
         marked_not_shared_account_ids: committed.markedNotShared,
       },
@@ -519,6 +528,7 @@ export class ChannelConnectionService {
       provider,
       clientBusinessId: login.clientBusinessId,
       providerUserId: login.providerUserId,
+      businessName: login.businessName,
       // P356: the configuration the login address carried, kept in its one-use state.
       configId: payload.config_id,
       scopes: [...new Set(login.grantedPermissions)].slice(0, META_PERMISSION_NAMES_MAX),
@@ -985,10 +995,70 @@ export class ChannelConnectionService {
       read: (options) => listMetaAdAccounts(options),
     });
     if (adAccounts === null) return { adAccess: CHANNEL_CONNECTION_AD_ACCESS.MISSING, items: [] };
+    const countByAdAccountId = await this.countAutomationsByAdAccount({
+      scope,
+      requestId,
+      access,
+      hasAdAccounts: adAccounts.length > 0,
+    });
     return {
       adAccess: CHANNEL_CONNECTION_AD_ACCESS.GRANTED,
-      items: adAccounts.map(serializeMetaAdAccount),
+      items: adAccounts.map((adAccount) =>
+        serializeMetaAdAccount({
+          ad_account: adAccount,
+          automations_count: countByAdAccountId.get(adAccount.adAccountId) ?? 0,
+        }),
+      ),
     };
+  }
+
+  /**
+   * Route 41's automation counts (feat-launch-ui-api-remainder 1-D4, D9): per page, never per row —
+   * one grouped read of the organization's `ad_comment` automations by ad id in one unit, then,
+   * outside it, one batched Meta read of those ads' ad accounts
+   * ({@link readMetaAdAccountIdsOfAds}). An ad Meta no longer answers counts nowhere; a failed Meta
+   * read leaves the counts it read (logged). Never cached: route 41's answer is read live, so a
+   * created or deleted automation counts on the next read.
+   */
+  private async countAutomationsByAdAccount({
+    scope,
+    requestId,
+    access,
+    hasAdAccounts,
+  }: {
+    scope: OrganizationPrincipalDatabaseScope;
+    requestId: string;
+    access: AdPickerAccess;
+    hasAdAccounts: boolean;
+  }): Promise<Map<string, number>> {
+    const countByAdAccountId = new Map<string, number>();
+    if (!hasAdAccounts) return countByAdAccountId;
+    const countByAdId = await withAppDatabaseContext({
+      scope,
+      callback: () =>
+        this.connectionRepository.countAdCommentAutomationsByAd({
+          organizationId: access.organizationId,
+        }),
+    });
+    if (countByAdId.size === 0) return countByAdAccountId;
+    const { adAccountIdByAdId } = await readMetaAdAccountIdsOfAds({
+      encryptedAccessToken: access.encryptedAccessToken,
+      adIds: [...countByAdId.keys()],
+      requestId,
+      recordUsage: this.usageService.buildUsageRecorder({
+        scope,
+        channelConnectionPublicId: access.connection.public_id,
+      }),
+    });
+    for (const [adId, automationCount] of countByAdId) {
+      const adAccountId = adAccountIdByAdId.get(adId);
+      if (adAccountId === undefined) continue;
+      countByAdAccountId.set(
+        adAccountId,
+        (countByAdAccountId.get(adAccountId) ?? 0) + automationCount,
+      );
+    }
+    return countByAdAccountId;
   }
 
   /**
@@ -1380,6 +1450,11 @@ export class ChannelConnectionService {
         encryptedAccessToken,
         requestId,
       });
+      const businessName = await this.readBusinessNameBestEffort({
+        encryptedAccessToken,
+        clientBusinessId,
+        requestId,
+      });
       const { accounts: assignedAccounts, isComplete: isAssignedListComplete } =
         await listMetaAssignedInstagramAccounts({ encryptedAccessToken, requestId });
       const grantedPermissions = await readMetaGrantedPermissions({
@@ -1391,6 +1466,7 @@ export class ChannelConnectionService {
         tokenExpiresAt,
         clientBusinessId,
         providerUserId,
+        businessName,
         assignedAccounts,
         isAssignedListComplete,
         grantedPermissions,
@@ -1398,6 +1474,36 @@ export class ChannelConnectionService {
     } catch (error) {
       this.logFailedConnect({ requestId, step: 'read', error });
       throw toChannelConnectRouteError({ error, isCodeSpent: true });
+    }
+  }
+
+  /**
+   * The business portfolio's name at connect (feat-launch-ui-api-remainder 1-D2, D10): one Meta read
+   * after the identity read; a refusal, an outage or an empty name answers `null` — logged, never a
+   * failed connect (the upsert then keeps a stored name).
+   */
+  private async readBusinessNameBestEffort({
+    encryptedAccessToken,
+    clientBusinessId,
+    requestId,
+  }: {
+    encryptedAccessToken: string;
+    clientBusinessId: string;
+    requestId: string;
+  }): Promise<string | null> {
+    try {
+      return await readMetaBusinessName({
+        encryptedAccessToken,
+        clientBusinessId,
+        maxLength: CHANNEL_CONNECTION_BUSINESS_NAME_MAX_LENGTH,
+        requestId,
+      });
+    } catch (error) {
+      logger.warn(
+        { requestId, failure: describeMetaGraphError(error) },
+        'app.channel_connection.business_name_unread',
+      );
+      return null;
     }
   }
 
@@ -1583,7 +1689,10 @@ export class ChannelConnectionService {
     }
   }
 
-  /** One assigned account of the callback's answer. */
+  /**
+   * One assigned account with its pick state — route 151's shape; the callback adds Meta's name and
+   * follower count (1-D3).
+   */
   private toConnectAccount({
     assigned,
     here,
@@ -1592,7 +1701,7 @@ export class ChannelConnectionService {
     assigned: MetaAssignedInstagramAccount;
     here: readonly ChannelConnectionAccount[];
     elsewhere: ReadonlySet<string>;
-  }): ChannelConnectAccountOutput {
+  }): ChannelSharedAssetOutput & { state: ChannelConnectAccountOutput['state'] } {
     const live = here.find(
       (account) =>
         account.providerAccountId === assigned.instagramUserId &&

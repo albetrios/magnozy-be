@@ -68,6 +68,22 @@ describe('serializeChannelAccountSummary (1B.6)', () => {
     });
     expect(output.instagram).toEqual({
       message_access: { status: 'on', checked_at: CONNECTED_AT.toISOString() },
+      followers_count: null,
+    });
+  });
+
+  it('carries the Instagram follower count when given (launch-ui-api-remainder 2-D1)', () => {
+    const output = serializeChannelAccountSummary({
+      account: row(),
+      channel_connection_public_id: 'chc_x',
+      profile_picture_url: null,
+      has_lane_stop: false,
+      instagram_message_access: { status: 'unknown', checked_at: null },
+      instagram_followers_count: 1204,
+    });
+    expect(output.instagram).toEqual({
+      message_access: { status: 'unknown', checked_at: null },
+      followers_count: 1204,
     });
   });
 

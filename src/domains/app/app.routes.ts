@@ -6,6 +6,7 @@ import { instagramMediaRoutes } from './sub-domains/instagram-account/instagram-
 import { instagramCommentRoutes } from './sub-domains/instagram-account/instagram-comment/instagram-comment.routes.js';
 import { instagramMentionRoutes } from './sub-domains/instagram-account/instagram-mention/instagram-mention.routes.js';
 import { instagramAnalyticsRoutes } from './sub-domains/instagram-analytics/instagram-analytics.routes.js';
+import { onboardingChecklistRoutes } from './sub-domains/onboarding-checklist/onboarding-checklist.routes.js';
 import { healthProblemRoutes } from './sub-domains/health-problem/health-problem.routes.js';
 import { instagramAccountHealthRoutes } from './sub-domains/instagram-account/instagram-account-health/instagram-account-health.routes.js';
 import { instagramInsightRoutes } from './sub-domains/instagram-account/instagram-insight/instagram-insight.routes.js';
@@ -23,6 +24,7 @@ import { instagramConversationRoutes } from './sub-domains/instagram-conversatio
 import { instagramConversationMessageRoutes } from './sub-domains/instagram-conversation/instagram-conversation-message/instagram-conversation-message.routes.js';
 import { instagramConversationNoteRoutes } from './sub-domains/instagram-conversation/instagram-conversation-note/instagram-conversation-note.routes.js';
 import { savedReplyRoutes } from './sub-domains/saved-reply/saved-reply.routes.js';
+import { aiWriterRoutes } from './sub-domains/ai-writer/ai-writer.routes.js';
 import { trackedLinkRoutes } from './sub-domains/tracked-link/tracked-link.routes.js';
 import { automationBackfillRoutes } from './sub-domains/automation/automation-backfill/automation-backfill.routes.js';
 import { instagramSendingRoutes } from './sub-domains/instagram-sending/instagram-sending.routes.js';
@@ -63,6 +65,7 @@ export const appRoutesPlugin: FastifyPluginAsync = async (app) => {
   await app.register(instagramCommentRoutes(appDomain.instagramCommentService));
   await app.register(instagramMentionRoutes(appDomain.instagramMentionService));
   await app.register(instagramAnalyticsRoutes(appDomain.instagramAnalyticsService));
+  await app.register(onboardingChecklistRoutes(appDomain.onboardingChecklistService));
   await app.register(healthProblemRoutes(appDomain.healthProblemService));
   await app.register(
     instagramAccountHealthRoutes({
@@ -96,6 +99,7 @@ export const appRoutesPlugin: FastifyPluginAsync = async (app) => {
   );
   await app.register(instagramConversationNoteRoutes(appDomain.instagramConversationNoteService));
   await app.register(savedReplyRoutes(appDomain.savedReplyService));
+  await app.register(aiWriterRoutes(appDomain.aiWriterService));
   await app.register(automationBackfillRoutes(appDomain.automationBackfillService));
   await app.register(
     instagramWebhookRoutes({

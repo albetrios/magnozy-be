@@ -317,6 +317,25 @@ const BILLING_POLICY_VARS = {
 } satisfies Record<string, EnvVarSpec>;
 
 /**
+ * The AI writer's provider (feat-launch-ui-api-remainder 8-D1, D4): which writer answers
+ * `POST /app/ai/suggestions` and `POST /app/ai/broadcast-message`. Category-A — a product switch, not a
+ * security guard: the routes keep their sign-in and permission gates either way and the `local` writer
+ * makes no outside call, so no production refine pins it (lane D D51). The static default `off` is the
+ * production-safe value (both routes answer `404 ai_writer_disabled`); `.env.example` and the test
+ * harness set `local`. Runtime code reads this one value (CLAUDE.md env rule 2).
+ */
+const AI_WRITER_VARS = {
+  AI_WRITER_PROVIDER: envVar({
+    schema: z.enum(['off', 'local']).default('off'),
+    meta: {
+      allowed: 'off | local',
+      description:
+        'The AI writer behind POST /app/ai/suggestions and POST /app/ai/broadcast-message. off: both routes answer 404 ai_writer_disabled and the frontend hides the AI buttons. local: a deterministic template writer (same input, same text) that makes no outside call — for local, development and test. A real model provider is a later value.',
+    },
+  }),
+} satisfies Record<string, EnvVarSpec>;
+
+/**
  * The DM engine hardening steps (fix-dm-engine-hardening D9, D22): one switch per build step, each
  * turning on exactly one step's behaviour. Category-A: the static default `false` keeps today's
  * behaviour, the production-safe value; the development value ships active in `.env.example` and the
@@ -1021,6 +1040,8 @@ const envSchemaBase = z.object({
   BILLING_DUNNING_GRACE_DAYS: z.coerce.number().int().min(0).max(120).default(14),
   // Read-only mode for unpaid organizations — the BILLING_POLICY_VARS registry.
   ...toSchemaShape(BILLING_POLICY_VARS),
+  // The AI writer's provider — the AI_WRITER_VARS registry (feat-launch-ui-api-remainder 8-D1).
+  ...toSchemaShape(AI_WRITER_VARS),
 
   // Sentry
   SENTRY_DSN: z.url().optional(),
@@ -2481,6 +2502,7 @@ export const envSchema = envSchemaBase
 export const ENV_VAR_REGISTRY: Readonly<Record<string, EnvVarSpec>> = {
   ...SERVER_VARS,
   ...BILLING_POLICY_VARS,
+  ...AI_WRITER_VARS,
   ...META_VARS,
   ...SENDING_VARS,
   ...DIRECT_MESSAGE_ENGINE_STEP_VARS,

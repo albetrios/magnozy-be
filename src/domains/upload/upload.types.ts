@@ -65,6 +65,17 @@ export interface UploadDetailOutput {
 }
 
 /**
+ * Response body for `GET /api/v1/uploads/{upload_id}`: the upload detail plus `download_url` — a
+ * short-lived presigned GET (`PRESIGNED_URL_EXPIRY_SECONDS`) served under the upload's file name,
+ * set only for a confirmed (`UPLOADED`) upload of the caller's active organization; `null` for a
+ * pending or failed upload, a personal upload, or when signing failed (iteration
+ * feat-launch-ui-api-remainder, 7-D1 / 7-D2).
+ */
+export interface UploadReadOutput extends UploadDetailOutput {
+  download_url: string | null;
+}
+
+/**
  * A confirmed message file the sending engine may use — returned by
  * `UploadService.findUsableMessageFile`. `download_url` is a short-lived presigned GET for the
  * Instagram attachment task to hand to Meta.

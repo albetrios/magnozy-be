@@ -81,6 +81,13 @@ const EVERY_FIELD = [
   { field: 'clicked_link', state: 'not_clicked', within_days: 7 },
   { field: 'tags', match: 'all', values: ['vip', 'giveaway'] },
   { field: 'tags', match: 'none', values: ['vip'] },
+  // feat-launch-ui-api-remainder 3-D1: no automation_id = any automation of the account.
+  { field: 'automation', state: 'ran' },
+  { field: 'automation', state: 'never' },
+  { field: 'automation', state: 'got_message', message_number: 1 },
+  // feat-launch-ui-api-remainder 3-D2: the handle, contains or is.
+  { field: 'username', match: 'contains', value: 'ana' },
+  { field: 'username', match: 'is', value: 'ana.lopez_' },
 ] as const;
 
 /** A one-level `and` tree of these conditions. */
@@ -134,8 +141,8 @@ function treeWithJsonLength(length: number): unknown {
  * its fit to the property's type is the condition service's check).
  */
 describe('broadcast-segment condition schema', () => {
-  it('names the twenty-two fields R1, R2, R3, R5, R8, R7 and clicked_link build', () => {
-    expect(SEGMENT_CONDITION_FIELDS).toHaveLength(22);
+  it('names the twenty-three fields R1, R2, R3, R5, R8, R7, clicked_link and username build', () => {
+    expect(SEGMENT_CONDITION_FIELDS).toHaveLength(23);
     expect(new Set(EVERY_FIELD.map((condition) => condition.field))).toEqual(
       new Set(SEGMENT_CONDITION_FIELDS),
     );
@@ -302,6 +309,25 @@ describe('broadcast-segment condition schema', () => {
       { field: 'property', property_id: PROPERTY_ID, operator: 'within_last_days', days: 0 },
       'items.0.days',
     ],
+    // feat-launch-ui-api-remainder 3-D2: the username condition's shape.
+    ['an unknown username match', { field: 'username', match: 'starts', value: 'a' }, 'items.0'],
+    ['a username without its value', { field: 'username', match: 'is' }, 'items.0'],
+    ['an empty username', { field: 'username', match: 'is', value: '  ' }, 'items.0.value'],
+    [
+      'a lone @ as the username',
+      { field: 'username', match: 'contains', value: '@' },
+      'items.0.value',
+    ],
+    [
+      'a username past 30 characters',
+      { field: 'username', match: 'contains', value: 'a'.repeat(31) },
+      'items.0.value',
+    ],
+    [
+      'an unknown key on username',
+      { field: 'username', match: 'is', value: 'ana', automation_id: AUTOMATION_ID },
+      'items.0',
+    ],
   ])('refuses %s', (_label, condition, path) => {
     expect(refusal(tree([condition])).map((issue) => issue.path)).toContain(path);
   });
@@ -380,5 +406,16 @@ describe('broadcast-segment condition schema', () => {
     expect(
       segmentConditionsSchema.safeParse(tree([{ field: 'followers', min: 100, max: 100 }])).success,
     ).toBe(true);
+  });
+
+  it('reads a username without its spaces and leading @, 30 characters after them (3-D2, D14)', () => {
+    const parsed = segmentConditionsSchema.parse(
+      tree([{ field: 'username', match: 'is', value: `  @${'a'.repeat(30)} ` }]),
+    );
+    expect(parsed.items[0]).toEqual({ field: 'username', match: 'is', value: 'a'.repeat(30) });
+    expect(
+      segmentConditionsSchema.parse(tree([{ field: 'username', match: 'contains', value: '@@x' }]))
+        .items[0],
+    ).toEqual({ field: 'username', match: 'contains', value: '@x' });
   });
 });

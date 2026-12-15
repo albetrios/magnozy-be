@@ -36,6 +36,7 @@ import {
   insertInstagramAccount,
 } from '@/domains/app/sub-domains/contact/__tests__/factories/contact.factory.js';
 import { insertAutomation } from '@/domains/app/sub-domains/automation/__tests__/factories/automation.factory.js';
+import { insertAutomationRun } from '@/domains/app/sub-domains/automation/automation-run/__tests__/factories/automation-run.factory.js';
 
 const SEGMENTS_PATH = testApiPath('/app/segments');
 const AUDIENCE_COUNT_PATH = testApiPath('/app/segments/audience-count');
@@ -393,6 +394,80 @@ describe('Segment routes (list, save, open, change, delete, count)', () => {
         },
       });
       expect(both.statusCode).toBe(400);
+    });
+
+    it('saves, changes and counts an any-automation and a username condition (feat-launch-ui-api-remainder 3-D1, 3-D2, A-5)', async () => {
+      const contact = (username: string) =>
+        insertContact({
+          organizationId: team.organization.id,
+          instagramAccountId: account.id,
+          username,
+        });
+      const ana = await contact('ana.lopez');
+      await contact('bob');
+      await contact('ANAIS');
+      const automation = await insertAutomation({
+        organizationId: team.organization.id,
+        instagramAccountId: account.id,
+      });
+      await insertAutomationRun({
+        organizationId: team.organization.id,
+        automationId: automation.id,
+        contactId: ana.id,
+      });
+      const count = async (conditions: unknown): Promise<number> => {
+        const response = await post({
+          url: AUDIENCE_COUNT_PATH,
+          payload: { channel_account_id: account.public_id, conditions },
+        });
+        expect(response.statusCode, response.body).toBe(200);
+        return (response.json() as { data: { matched: number } }).data.matched;
+      };
+      expect(await count({ op: 'and', items: [{ field: 'automation', state: 'ran' }] })).toBe(1);
+      expect(await count({ op: 'and', items: [{ field: 'automation', state: 'never' }] })).toBe(2);
+      expect(
+        await count({
+          op: 'and',
+          items: [{ field: 'username', match: 'contains', value: '@ana' }],
+        }),
+      ).toBe(2);
+      expect(
+        await count({ op: 'and', items: [{ field: 'username', match: 'is', value: 'BOB' }] }),
+      ).toBe(1);
+
+      const saved = await create({
+        conditions: {
+          op: 'and',
+          items: [{ field: 'username', match: 'contains', value: ' @an ' }],
+        },
+      });
+      expect(saved.statusCode, saved.body).toBe(200);
+      const segment = (saved.json() as { data: SegmentAnswer }).data;
+      expect(segment.conditions).toEqual({
+        op: 'and',
+        items: [{ field: 'username', match: 'contains', value: 'an' }],
+      });
+      const changed = await injectAuthenticated(app, {
+        method: 'PATCH',
+        url: segmentPath(segment.id),
+        token: team.ownerToken,
+        payload: { conditions: { op: 'and', items: [{ field: 'automation', state: 'ran' }] } },
+      });
+      expect(changed.statusCode, changed.body).toBe(200);
+      const counted = await post({
+        url: AUDIENCE_COUNT_PATH,
+        payload: { channel_account_id: account.public_id, segment_id: segment.id },
+      });
+      expect((counted.json() as { data: { matched: number } }).data.matched).toBe(1);
+
+      const tooLong = await create({
+        conditions: {
+          op: 'and',
+          items: [{ field: 'username', match: 'is', value: 'a'.repeat(31) }],
+        },
+      });
+      expect(tooLong.statusCode).toBe(400);
+      expect(errorOf(tooLong).errors?.[0]?.field).toMatch(/^body\.conditions/);
     });
 
     it('needs X-Idempotency-Key on the save and the count (P89)', async () => {

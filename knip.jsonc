@@ -22,7 +22,9 @@
     // <resource>.dto.ts for every routes file — src/tests/unit/api/route-dto-presence.policy.unit.test.ts),
     // but the permission list route takes no query params, so its empty query DTO is
     // intentionally unwired. knip would otherwise flag the file as unused.
-    "src/domains/tenancy/sub-domains/permission/permission.dto.ts"
+    "src/domains/tenancy/sub-domains/permission/permission.dto.ts",
+    // The same for the onboarding checklist (feat-launch-ui-api-remainder R8): no query, no body.
+    "src/domains/app/sub-domains/onboarding-checklist/onboarding-checklist.dto.ts"
   ],
   // Rule severities. This gate ships BLOCKING on the categories knip is reliable
   // for in this codebase — unused files, dependencies, binaries, duplicates — and

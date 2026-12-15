@@ -218,6 +218,53 @@ describe('Channel connection token check (MC10)', () => {
     });
   });
 
+  it("a passing check stores the business portfolio's name; a refused or empty read keeps it (feat-launch-ui-api-remainder WC-1, A-3)", async () => {
+    const account = nextAccount();
+    const { channelConnectionPublicId, clientBusinessId } =
+      await connectInstagramAccountsThroughRoutes({
+        app,
+        token: team.ownerToken,
+        accounts: [account],
+      });
+    const mockName = (answer: { status: number; body: unknown }) =>
+      nock(META_GRAPH_BASE_URL)
+        .get(`${GRAPH_PATH}/${clientBusinessId}`)
+        .query((query) => query.fields === 'name')
+        .reply(answer.status, answer.body as nock.Body);
+
+    await makeDue();
+    mockAssigned([account]);
+    mockProfile(account);
+    const named = mockName({
+      status: 200,
+      body: { id: clientBusinessId, name: 'Renamed Portfolio' },
+    });
+    await expect(runCheck(channelConnectionPublicId)).resolves.toMatchObject({
+      outcome: 'checked',
+    });
+    expect(named.isDone()).toBe(true);
+    expect((await readChannelConnectionRows(team.organization.id))[0]?.business_name).toBe(
+      'Renamed Portfolio',
+    );
+
+    for (const answer of [
+      { status: 400, body: { error: { message: 'Unsupported get request.', code: 100 } } },
+      { status: 200, body: { id: clientBusinessId } },
+    ]) {
+      await makeDue({ lastCheckError: 'refused (code 100, HTTP 400)' });
+      mockAssigned([account]);
+      mockProfile(account);
+      mockName(answer);
+      await expect(runCheck(channelConnectionPublicId)).resolves.toMatchObject({
+        outcome: 'checked',
+      });
+      const [connection] = await readChannelConnectionRows(team.organization.id);
+      // The check itself passed (the error cleared) and the stored name stayed.
+      expect(connection?.last_check_error).toBeNull();
+      expect(connection?.business_name).toBe('Renamed Portfolio');
+    }
+  });
+
   it('a passing check clears the error and refreshes each profile and display name (P17)', async () => {
     const { channelConnectionPublicId, accounts } = await connectTwoAccounts();
     await makeDue({ lastCheckError: 'refused (code 100, HTTP 400)' });

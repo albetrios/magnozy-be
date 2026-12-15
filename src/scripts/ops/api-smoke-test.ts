@@ -518,6 +518,19 @@ const SWEEP_EXPECTED_OVERRIDES: Record<string, number[]> = {
   // the smoke user is a super_admin (GLOBAL_ADMIN_EMAILS): past the role check, the streamable-HTTP
   // transport refuses a GET that does not accept `text/event-stream`, which this sweep never sends.
   'GET /api/v1/mcp': [403, 404, 406],
+  // Lists that need a query field the sweep never sends (channel_account_id on the account-scoped
+  // ones), so a 400 is the documented answer; with it they answer 200 (403 without the permission).
+  'GET /api/v1/app/automations': [200, 400, 403],
+  'GET /api/v1/app/automations/suggestions': [200, 400, 403],
+  'GET /api/v1/app/broadcasts': [200, 400, 403],
+  'GET /api/v1/app/contact-properties': [200, 400, 403],
+  'GET /api/v1/app/contact-tags': [200, 400, 403],
+  'GET /api/v1/app/contacts': [200, 400, 403],
+  'GET /api/v1/app/segments': [200, 400, 403],
+  'GET /api/v1/app/social/instagram/conversations/changes': [200, 400, 403],
+  'GET /api/v1/billing/entitlement-overrides': [200, 400, 403],
+  // Meta's subscription handshake: without hub.mode, hub.verify_token and hub.challenge it is 400.
+  'GET /api/v1/app/social/channel-connections/meta/webhooks/instagram': [200, 400],
 };
 
 import {

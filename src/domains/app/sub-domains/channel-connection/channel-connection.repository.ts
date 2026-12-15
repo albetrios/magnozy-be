@@ -18,6 +18,7 @@ import { generatePublicId } from '@/shared/utils/identity/public-id.util.js';
 import { runInsertWithPublicIdentifierRetry } from '@/shared/utils/infrastructure/postgres-error.util.js';
 import { organizations } from '@/domains/tenancy/sub-domains/organization/organization.schema.js';
 import { channel_accounts } from '@/domains/app/sub-domains/channel-account/channel-account.schema.js';
+import { automations } from '@/domains/app/sub-domains/automation/automation.schema.js';
 import { channel_connections } from './channel-connection.schema.js';
 import type { ChannelConnectionProvider } from './channel-connection-state.js';
 
@@ -76,6 +77,11 @@ export interface ChannelConnectionConnectValues {
   clientBusinessId: string;
   /** The `/me` `id` of the token — its Meta system user (F3); `null` when Meta named none. */
   providerUserId: string | null;
+  /**
+   * The business portfolio's name as Meta answered it (feat-launch-ui-api-remainder 1-D2); `null`
+   * when the read was refused or empty — a reconnect then keeps the stored name.
+   */
+  businessName: string | null;
   configId: string;
   scopes: readonly string[];
   /** `auth.users.id` of the connecting user; `null` when the caller has none. */
@@ -178,7 +184,8 @@ export class ChannelConnectionRepository {
 
   /**
    * Inserts the connection, or — when this organization had this provider's business before, any
-   * status — updates that row (MC5 step 5): `connected`, `config_id`, `scopes`,
+   * status — updates that row (MC5 step 5): `connected`, `config_id`, `scopes`, `business_name`
+   * (kept when the new one is `null`, 1-D2),
    * `connected_by_user_id`, `connected_at`, `last_checked_at` = now, `last_check_error` and
    * `disconnected_at` cleared; `status_changed_at` moves only when the status changes.
    */
@@ -188,6 +195,7 @@ export class ChannelConnectionRepository {
     const connectedColumns = {
       config_id: values.configId,
       provider_user_id: values.providerUserId,
+      business_name: values.businessName,
       status: 'connected',
       scopes: [...values.scopes],
       connected_by_user_id: values.connectedByUserId,
@@ -217,6 +225,8 @@ export class ChannelConnectionRepository {
               ...connectedColumns,
               // A reconnect whose `/me` named no system user keeps the one already known (F3).
               provider_user_id: sql`COALESCE(EXCLUDED.provider_user_id, ${channel_connections.provider_user_id})`,
+              // A reconnect whose name read was refused or empty keeps the name already known (1-D2).
+              business_name: sql`COALESCE(EXCLUDED.business_name, ${channel_connections.business_name})`,
               ...(values.isNothingShared === true
                 ? {
                     connected_at: sql`CASE WHEN ${channel_connections.status} = 'connected' THEN ${channel_connections.connected_at} ELSE now() END`,
@@ -613,16 +623,20 @@ export class ChannelConnectionRepository {
    * of the connection that holds its own list (`channel_accounts.scopes` not `NULL`) to the
    * intersection with the new list, in its order (change-instagram-ux-polish U-D27 — an account's
    * copy never keeps a permission its connection lost; a `NULL` list already follows the
-   * connection). Returns whether the connection row was written.
+   * connection). `businessName`, when given, replaces the portfolio name (feat-launch-ui-api-remainder
+   * 1-D2). Returns whether the connection row was written.
    */
   async recordTokenCheck({
     organizationId,
     channelConnectionId,
     lastCheckError,
     scopes,
+    businessName,
   }: ChannelConnectionKey & {
     lastCheckError: string | null;
     scopes?: readonly string[] | undefined;
+    /** The portfolio name the check read (1-D2); absent or `null` keeps the stored one. */
+    businessName?: string | null | undefined;
   }): Promise<boolean> {
     const rows = await this.db()
       .update(channel_connections)
@@ -630,6 +644,9 @@ export class ChannelConnectionRepository {
         last_checked_at: databaseNowTimestamp,
         last_check_error: lastCheckError,
         ...(scopes === undefined ? {} : { scopes: [...scopes] }),
+        ...(businessName === undefined || businessName === null
+          ? {}
+          : { business_name: businessName }),
         updated_at: connectionUpdatedAtTimestamp,
       })
       .where(
@@ -706,6 +723,34 @@ export class ChannelConnectionRepository {
       )
       .orderBy(asc(channel_connections.id))
       .limit(limit);
+  }
+
+  /**
+   * The organization's not-deleted `ad_comment` automations counted by ad id, any status
+   * (feat-launch-ui-api-remainder 1-D4, D9) — the ad-accounts read's automation counts. One grouped
+   * read of `app.automations` (same bounded context, read only); the automation stores only its
+   * `ad_id`, so the ad account comes from Meta.
+   */
+  async countAdCommentAutomationsByAd({
+    organizationId,
+  }: {
+    organizationId: number;
+  }): Promise<Map<string, number>> {
+    const rows = await this.db()
+      .select({ adId: automations.ad_id, automationCount: sql<number>`count(*)::int` })
+      .from(automations)
+      .where(
+        and(
+          eq(automations.organization_id, organizationId),
+          eq(automations.trigger_type, 'ad_comment'),
+          isNull(automations.deleted_at),
+          sql`${automations.ad_id} IS NOT NULL`,
+        ),
+      )
+      .groupBy(automations.ad_id);
+    return new Map(
+      rows.flatMap((row) => (row.adId === null ? [] : [[row.adId, row.automationCount] as const])),
+    );
   }
 
   /**

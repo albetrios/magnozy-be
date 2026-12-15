@@ -220,7 +220,15 @@ jobs:
         run: |
           echo "::error title=Trivy found a fixable HIGH/CRITICAL vulnerability::The apk layer was built for patch epoch ${EPOCH}. If the fix was published since, rebuild with a fresh epoch: dispatch post-merge-ci.yml with fresh_security_patches=true. Otherwise update the base image or the dependency."
 
+      # The SARIF only feeds the Security tab, which needs GitHub Code Security on a private
+      # repository. CODE_SCANNING=disabled skips it (as codeql.yml does); the table scans above
+      # still block.
+      - name: Code scanning disabled
+        if: vars.CODE_SCANNING == 'disabled'
+        run: echo "::warning title=Code scanning upload skipped::CODE_SCANNING=disabled — the image Trivy SARIF is not uploaded; the blocking table scans above still ran."
+
       - name: Scan API image with Trivy (SARIF)
+        if: vars.CODE_SCANNING != 'disabled'
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: ${{ env.DOCKER_LOCAL_API_TAG }}:ci
@@ -234,6 +242,7 @@ jobs:
           skip-files: /app/package.json,/app/pnpm-lock.yaml
 
       - name: Scan worker image with Trivy (SARIF)
+        if: vars.CODE_SCANNING != 'disabled'
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: ${{ env.WORKER_IMAGE }}:ci
@@ -247,12 +256,14 @@ jobs:
           skip-files: /app/package.json,/app/pnpm-lock.yaml
 
       - name: Upload API Trivy SARIF
+        if: vars.CODE_SCANNING != 'disabled'
         uses: github/codeql-action/upload-sarif@9b3254085494b55a0f7c4c2b3d2d52cc712ce370 # v3
         with:
           sarif_file: trivy-api.sarif
           category: trivy-api
 
       - name: Upload worker Trivy SARIF
+        if: vars.CODE_SCANNING != 'disabled'
         uses: github/codeql-action/upload-sarif@9b3254085494b55a0f7c4c2b3d2d52cc712ce370 # v3
         with:
           sarif_file: trivy-worker.sarif
@@ -445,6 +456,10 @@ jobs:
           # The connection budget is still checked with the flag off: it then assumes one API
           # plus one worker, 2 × (70 + 10) = 160 against the service's 100 − 10 = 90. This boot
           # is one API process and nothing else, so it says so: 1 × 80 = 80 fits.
+          # The API smoke sends every request from one IP and asks for two email codes a few seconds
+          # apart, so it relaxes the per-IP caps and the send-code cooldown as local dev and the k6
+          # run do (refines forbid both on a hosted deploy), and lifts the global cap to PR CI's 1000
+          # a minute (the sweep passes 150 requests); otherwise the sweep ends in 429s.
           docker run -d --name ${{ env.DOCKER_LOCAL_API_TAG }}-health --network host \
             -e NODE_ENV=development \
             -e HOST=0.0.0.0 \
@@ -469,6 +484,9 @@ jobs:
             -e RESEND_API_KEY=re_test_contract_fixture_key \
             -e EMAIL_FROM_ADDRESS=noreply@example.com \
             -e TEST_MODE=true \
+            -e RATE_LIMIT_RELAXED_CAPS=true \
+            -e RATE_LIMIT_MAX=1000 \
+            -e AUTH_EMAIL_CODE_RESEND_COOLDOWN_ENABLED=false \
             ${{ env.DOCKER_LOCAL_API_TAG }}:ci
           if ! bash tooling/ci/wait-for-ready.sh --url http://localhost:3000/readyz --timeout 90; then
             docker logs ${{ env.DOCKER_LOCAL_API_TAG }}-health --tail 200 || true

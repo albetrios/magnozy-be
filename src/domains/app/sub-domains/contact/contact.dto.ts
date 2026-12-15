@@ -25,6 +25,7 @@ import {
 import {
   CONDITIONS_MAX_CHARACTERS,
   SEGMENT_TAG_MATCHES,
+  SEGMENT_USERNAME_MAX_LENGTH,
 } from '@/domains/app/sub-domains/broadcast/broadcast-segment/broadcast-segment-condition.constants.js';
 import { CONTACT_PROPERTY_VALUES_MAX_PER_UPDATE } from './contact-property/contact-property.constants.js';
 
@@ -138,6 +139,32 @@ const isInAutomationFilterSchema = queryFlagSchema.meta({
 });
 
 /**
+ * The `username` filter (feat-launch-ui-api-remainder 4-D1, D14): her Instagram handle contains it,
+ * any case — trimmed and a leading `@` dropped, then 1–30 characters; the twin of the `username`
+ * condition `contains`.
+ */
+const usernameFilterSchema = z
+  .string()
+  .trim()
+  .overwrite((handle) => handle.replace(/^@/, ''))
+  .min(1)
+  .max(SEGMENT_USERNAME_MAX_LENGTH)
+  .meta({
+    description: `Contacts whose Instagram handle contains this, any case; a leading @ is dropped — 1–${SEGMENT_USERNAME_MAX_LENGTH} characters after it. A contact without a username never matches.`,
+    example: 'ana',
+  });
+
+/**
+ * The `in_any_automation` flag (feat-launch-ui-api-remainder 4-D2, D12): `true` = she had a run of
+ * any automation of the account (any status, every stored run), `false` = none — unlike
+ * `is_in_automation` (an open run now).
+ */
+const inAnyAutomationFilterSchema = queryFlagSchema.meta({
+  description:
+    'true: contacts who had a run of any automation of the account (any status, every stored run — the "any automation" form of automation_id); false: contacts who never had one. is_in_automation is different: a run still open now.',
+});
+
+/**
  * The `is_unread` flag (feat-audience CT4, CT9): `true` = her conversation has unread messages,
  * `false` = none unread or no conversation.
  */
@@ -199,6 +226,8 @@ const contactFilterShape = {
   assignee: assigneeFilterSchema.optional(),
   is_window_open: isWindowOpenFilterSchema.optional(),
   is_followed_by_account: isFollowedByAccountFilterSchema.optional(),
+  username: usernameFilterSchema.optional(),
+  in_any_automation: inAnyAutomationFilterSchema.optional(),
   conditions: contactConditionsSchema.optional(),
 };
 
@@ -243,8 +272,9 @@ function tagsMatchHasTags(value: {
  * `is_following_account`, `is_opted_out`, `is_automations_paused`, `came_in_via`,
  * `first_automation_id`, `first_seen_from` / `first_seen_to`, `automation_id`, `is_in_automation`
  * (feat-audience CT7), `is_unread`, `assignee` (`me` | `none`), `is_window_open` (feat-audience
- * CT4, CT9), `is_followed_by_account` (feat-audience CT11) and `conditions` (feat-audience CT1 — the
- * condition tree as JSON text, AND-ed with the flat filters).
+ * CT4, CT9), `is_followed_by_account` (feat-audience CT11), `username` and `in_any_automation`
+ * (feat-launch-ui-api-remainder 4-D1, 4-D2) and `conditions` (feat-audience CT1 — the condition tree
+ * as JSON text, AND-ed with the flat filters).
  *
  * @remarks
  * - `sort` and `order` stay optional (a defaulted param serializes as `required` in OpenAPI); the

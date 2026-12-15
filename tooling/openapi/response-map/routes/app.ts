@@ -359,6 +359,12 @@ export const appRouteResponses: Record<string, ResponseDefinition> = {
     ]),
     example: null,
   },
+  // feat-launch-ui-api-remainder D16, 6-D1: the onboarding checklist's four booleans.
+  'GET /api/v1/app/onboarding/checklist': {
+    statusCode: 200,
+    schema: wrapSuccess(schemas.onboardingChecklistSchema, schemas.onboardingChecklistExample),
+    example: null,
+  },
   'POST /api/v1/app/automations': {
     statusCode: 200,
     schema: wrapSuccess(schemas.automationSchema, schemas.automationExample),
@@ -585,6 +591,18 @@ export const appRouteResponses: Record<string, ResponseDefinition> = {
   'DELETE /api/v1/app/saved-replies/{saved_reply_id}': {
     statusCode: 204,
     schema: null,
+    example: null,
+  },
+
+  // ── AI writer (feat-launch-ui-api-remainder routes-final § 8, R11) ──
+  'POST /api/v1/app/ai/suggestions': {
+    statusCode: 200,
+    schema: wrapSuccess(schemas.aiSuggestionsSchema, schemas.aiSuggestionsExample),
+    example: null,
+  },
+  'POST /api/v1/app/ai/broadcast-message': {
+    statusCode: 200,
+    schema: wrapSuccess(schemas.aiBroadcastMessageSchema, schemas.aiBroadcastMessageExample),
     example: null,
   },
 

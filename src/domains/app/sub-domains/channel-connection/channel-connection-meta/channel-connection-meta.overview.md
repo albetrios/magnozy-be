@@ -18,7 +18,7 @@ sibling folder (`channel-connection-<provider>/`).
   (`mentioned_media…{…,owner{id}}`, `mentioned_comment…{…,from{id,username}}` — MNC1; an answer without the object
   reads `null`, fix-instagram-automation-test-run IA5), a person's profile with the follow check, the account and post
   insights (a past day's account read by `since` / `until` for the missed-day catch-up, ISC4) — the audience read
-  (`follower_demographics`) sends the `timeframe` Meta documents as required for it (the caller's, the daily snapshot's
+  (`follower_demographics`) asks one breakdown per call (a comma-separated list drew a Meta 500, real-Instagram re-test 2026-12-15) and sends the `timeframe` Meta documents as required for it (the caller's, the daily snapshot's
   `last_30_days`; fix-instagram-automation-test-run R21, D26) with `period=lifetime` and `metric_type=total_value` —,
   and the Unified Login reads of a connection's token —
   `GET /me?fields=client_business_id`, `/me/assigned_instagram_accounts`, `/me/permissions` (falling back to

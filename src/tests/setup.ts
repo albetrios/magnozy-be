@@ -64,6 +64,10 @@ process.env.SCALED_SWEEPS_ENABLED = 'true';
 process.env.FAIR_SENDING_ENABLED = 'true';
 process.env.META_CALLBACK_VERIFY_ENABLED = 'true';
 process.env.SENDING_ENVIRONMENT_ID = 'test';
+// The AI writer (feat-launch-ui-api-remainder 8-D1) defaults `off`; the suites run the deterministic
+// `local` writer, which makes no outside call. Plain assignment, so a developer's env file never turns
+// it off under test; the suite covering `off` switches it per test.
+process.env.AI_WRITER_PROVIDER = 'local';
 // `API_DOCS_BASE_URL` is optional: a developer's env files set it, CI does not, and every error body's
 // `documentation_url` follows it — so the suites asserting that field passed locally and failed in CI
 // (fix-dependency-security R3). Pin one value so every run sees the same error body. The unset case

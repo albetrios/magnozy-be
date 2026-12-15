@@ -69,12 +69,22 @@ interface AutomationSerializableRow {
   updated_at: Date;
 }
 
+/**
+ * The columns the list row reads (route 27): every serializable column but `steps`, and the
+ * summary columns the list's query computes from it (feat-launch-ui-api-remainder 5-D2).
+ */
+type AutomationListSerializableRow = Omit<AutomationSerializableRow, 'steps'> & {
+  summary_first_message: string | null;
+  summary_first_button_title: string | null;
+  summary_message_count: number;
+};
+
 /** The match mode and active window as routes 27–35 show them (feat-automation-triggers § 1.A.6). */
 function triggerFieldsOf({
   automation,
   now,
 }: {
-  automation: AutomationSerializableRow;
+  automation: Omit<AutomationSerializableRow, 'steps'>;
   now: Date;
 }) {
   return {
@@ -94,7 +104,9 @@ function triggerFieldsOf({
 }
 
 /** An automation's health as routes 27–28 show it (feat-automation-health § 2.6): `null`s unless live. */
-function healthOf(automation: AutomationSerializableRow): AutomationHealthSummaryOutput {
+function healthOf(
+  automation: Omit<AutomationSerializableRow, 'steps'>,
+): AutomationHealthSummaryOutput {
   if (automation.status !== 'live') return { status: null, reason: null, since: null };
   return {
     status: automation.health_status,
@@ -224,8 +236,9 @@ export function serializeAutomation({
 /**
  * Shapes one automation as the Automation list row of route 27 (routes-final § 4.A.6): its all-time
  * `runs_started` and `tapped_percent` (D61) from the summed slot rows, and its `followers_count` and
- * `messages_count` (feat-launch-ui-api-gaps 12-D4 — 0 before any); a draft's `updated_at` ("edited
- * 1h ago").
+ * `messages_count` (feat-launch-ui-api-gaps 12-D4 — 0 before any); its `summary` — keywords, first
+ * message, first button title and message count, from the columns the list's query computed
+ * (feat-launch-ui-api-remainder 5-D1, 5-D2); a draft's `updated_at` ("edited 1h ago").
  *
  * @remarks
  * Pure.
@@ -237,7 +250,7 @@ export function serializeAutomationListRow({
   totals,
   now = new Date(),
 }: {
-  automation: AutomationSerializableRow;
+  automation: AutomationListSerializableRow;
   channel_account_public_id: string;
   counts: AutomationCountsOutput | undefined;
   /** The two list-only totals (12-D4); absent → 0 and 0. */
@@ -258,6 +271,12 @@ export function serializeAutomationListRow({
     tapped_percent: counts?.tapped_percent ?? null,
     followers_count: totals?.followersGained ?? 0,
     messages_count: totals?.messagesSent ?? 0,
+    summary: {
+      keywords: automation.keywords,
+      first_message: automation.summary_first_message,
+      first_button_title: automation.summary_first_button_title,
+      message_count: automation.summary_message_count,
+    },
     last_triggered_at: toIso(automation.last_triggered_at),
     updated_at: automation.updated_at.toISOString(),
     created_at: automation.created_at.toISOString(),
