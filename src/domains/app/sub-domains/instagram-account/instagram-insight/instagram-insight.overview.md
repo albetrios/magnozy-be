@@ -56,7 +56,8 @@ numbers are the nested [`instagram-story-insight/`](instagram-story-insight/inst
   account no more (IS4) until a reconnect clears the list (IS3).
 - **Only Meta's code 190 breaks the account**; a post Meta refuses is left out; the audience fails open. The audience
   is Meta's over the last 30 days (`follower_demographics`' required `timeframe`, `last_30_days` — the snapshot's own
-  post window; fix-instagram-automation-test-run R21, D26).
+  post window; fix-instagram-automation-test-run R21, D26), read one breakdown per call — age, gender, country, city —
+  because Meta answered the four in one call with a 500 (real-Instagram re-test, 2026-12-15).
 - **A post is Meta's media id** (`app.instagram_media` has no public id — as route 175, E-D13).
 - **Retention:** monthly parts dropped by the shared partition upkeep after 13 months (K3).
 - **RLS:** the organization policy, plus the retention sweep arm in `USING` only.

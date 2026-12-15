@@ -1118,13 +1118,15 @@ export type InstagramFollowerDemographicsTimeframe =
  * feat-instagram-insights IN3) — on the account snapshot only.
  *
  * @remarks
- * - **Algorithm:** one call per breakdown would cost four; one call asks every breakdown, over the
- *   caller's `timeframe`, and the answer's `total_value.breakdowns` is kept as Meta sent it, by metric
- *   name.
- * - **Failure modes:** `MetaGraphApiError`; Meta holds the audience back below its follower
- *   threshold — an answer without data reads as `null`.
- * - **Side effects:** one Instagram call.
- * - **Notes:** ⚠️ unverified against Meta (owner test NO1); the caller fails open (no demographics).
+ * - **Algorithm:** one call per breakdown, over the caller's `timeframe` — Meta answered a
+ *   comma-separated `breakdown` list with a 500 (real-Instagram re-test, 2026-12-15); each answer's
+ *   `total_value.breakdowns` is kept as Meta sent it and joined by metric name, in breakdown order.
+ * - **Failure modes:** `MetaGraphApiError` from any of the calls; Meta holds the audience back below
+ *   its follower threshold — answers without data read as `null`.
+ * - **Side effects:** one Instagram call per breakdown.
+ * - **Notes:** checked against Meta on 2026-12-15 (real-Instagram re-test, Test 16): each breakdown
+ *   answered `total_value.breakdowns` of `{ dimension_keys, results: [{ dimension_values, value }] }`;
+ *   the caller fails open (no demographics).
  *   Meta's page (`instagram-user/insights`, read 2026-11-29, IA6) documents `follower_demographics`
  *   with `period=lifetime`, a **required `timeframe`** (sent since fix-instagram-automation-test-run
  *   R21, D26 — the snapshot asks `last_30_days`), nothing under 100 followers and the top 45 only, and
@@ -1145,25 +1147,28 @@ export async function readInstagramAccountDemographics({
   /** The window Meta counts the audience over — required for `follower_demographics`. */
   timeframe: InstagramFollowerDemographicsTimeframe;
 } & MetaGraphCallTracing): Promise<Record<string, unknown> | null> {
-  const answer = await callMetaGraphWithToken<InstagramGraphListAnswer>({
-    encryptedAccessToken,
-    path: `${encodeURIComponent(instagramUserId)}/insights`,
-    query: {
-      metric: 'follower_demographics',
-      period: 'lifetime',
-      timeframe,
-      metric_type: 'total_value',
-      breakdown: breakdowns.join(','),
-    },
-    requestId,
-    recordUsage,
-  });
-  const demographics: Record<string, unknown> = {};
-  for (const entry of Array.isArray(answer.data) ? answer.data : []) {
-    const item = readAnswerObject(entry);
-    const name = readAnswerText(item.name);
-    const breakdownList = readAnswerObject(item.total_value).breakdowns;
-    if (name !== null && Array.isArray(breakdownList)) demographics[name] = breakdownList;
+  const demographics: Record<string, unknown[]> = {};
+  for (const breakdown of breakdowns) {
+    const answer = await callMetaGraphWithToken<InstagramGraphListAnswer>({
+      encryptedAccessToken,
+      path: `${encodeURIComponent(instagramUserId)}/insights`,
+      query: {
+        metric: 'follower_demographics',
+        period: 'lifetime',
+        timeframe,
+        metric_type: 'total_value',
+        breakdown,
+      },
+      requestId,
+      recordUsage,
+    });
+    for (const entry of Array.isArray(answer.data) ? answer.data : []) {
+      const item = readAnswerObject(entry);
+      const name = readAnswerText(item.name);
+      const breakdownList = readAnswerObject(item.total_value).breakdowns;
+      if (name === null || !Array.isArray(breakdownList)) continue;
+      demographics[name] = [...(demographics[name] ?? []), ...breakdownList];
+    }
   }
   return Object.keys(demographics).length === 0 ? null : demographics;
 }

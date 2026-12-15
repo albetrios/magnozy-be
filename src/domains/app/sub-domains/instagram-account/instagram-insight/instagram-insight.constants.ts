@@ -29,8 +29,9 @@ export const INSTAGRAM_ACCOUNT_INSIGHT_METRICS = [
 
 /**
  * The account's audience breakdowns (IN3) — `follower_demographics`, lifetime, on the account
- * snapshot only, when Meta answers them (it holds them back below its follower threshold).
- * ⚠️ Unverified (owner test NO1).
+ * snapshot only, when Meta answers them (it holds them back below its follower threshold). Each is
+ * read in its own call: Meta answered the four in one call with a 500, and each alone with its list
+ * (real-Instagram re-test, 2026-12-15).
  */
 export const INSTAGRAM_ACCOUNT_DEMOGRAPHIC_BREAKDOWNS = [
   'age',
@@ -42,7 +43,8 @@ export const INSTAGRAM_ACCOUNT_DEMOGRAPHIC_BREAKDOWNS = [
 /**
  * The window Meta counts the account's audience over (`follower_demographics`' required `timeframe`,
  * fix-instagram-automation-test-run R21, D26): the last 30 days — the snapshot's own window for posts
- * and reels ({@link INSTAGRAM_INSIGHT_RECENT_MEDIA_DAYS}). ⚠️ Unverified (NO1).
+ * and reels ({@link INSTAGRAM_INSIGHT_RECENT_MEDIA_DAYS}). Meta answered it for each of the four breakdowns
+ * (real-Instagram re-test, 2026-12-15).
  */
 export const INSTAGRAM_ACCOUNT_DEMOGRAPHIC_TIMEFRAME =
   'last_30_days' as const satisfies InstagramFollowerDemographicsTimeframe;
