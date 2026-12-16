@@ -67,15 +67,17 @@ function diffChanges({
   saved: InstagramAccountSettingsRow;
   changes: InstagramAccountSettingsChanges;
 }): Record<string, InstagramAccountSettingsFieldChange> {
-  const diff: Record<string, InstagramAccountSettingsFieldChange> = {};
+  const diff: [string, InstagramAccountSettingsFieldChange][] = [];
   for (const [field, newValue] of Object.entries(changes)) {
     if (newValue === undefined) continue;
     const oldValue = saved[field as keyof InstagramAccountSettingsChanges];
     if (!isSameValue({ left: oldValue, right: newValue })) {
-      diff[field] = { old_value: oldValue, new_value: newValue };
+      diff.push([field, { old_value: oldValue, new_value: newValue }]);
     }
   }
-  return diff;
+  // Built with Object.fromEntries so a request-supplied field name can never write to the
+  // prototype (CodeQL js/remote-property-injection).
+  return Object.fromEntries(diff);
 }
 
 /**

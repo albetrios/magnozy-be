@@ -405,20 +405,26 @@ export class UploadService {
     input: CreateUploadInput;
     principal: UploadPrincipal;
   }): Promise<number | null> {
-    if (input.for === UPLOAD_TARGETS.ORGANIZATION && input.organization_id) {
-      await principal.authorizeOrganization(input.organization_id);
-      /**
-       * `requireOrganizationByPublicId` reads `tenancy.organizations` which is FORCE RLS. The
-       * caller was just authorized in this organization (its active one), so its own context reads it.
-       */
-      const organization = await withAppDatabaseContext({
-        scope: PRINCIPAL_SCOPE.VERIFIED({ organizationPublicId: input.organization_id }),
-        callback: () =>
-          this.organizationService.requireOrganizationByPublicId(input.organization_id!),
-      });
-      return organization.id;
+    if (input.for !== UPLOAD_TARGETS.ORGANIZATION) return null;
+    const organizationPublicId = input.organization_id;
+    // The validator already rejects this; checked here too so an organization upload can never
+    // fall through to a user-scoped one without its organization check (CodeQL
+    // js/user-controlled-bypass).
+    if (!organizationPublicId) {
+      throw new ValidationError('errors:uploadOrganizationIdRequired', undefined, undefined, [
+        { field: 'organization_id', messageKey: 'errors:uploadOrganizationIdRequired' },
+      ]);
     }
-    return null;
+    await principal.authorizeOrganization(organizationPublicId);
+    /**
+     * `requireOrganizationByPublicId` reads `tenancy.organizations` which is FORCE RLS. The
+     * caller was just authorized in this organization (its active one), so its own context reads it.
+     */
+    const organization = await withAppDatabaseContext({
+      scope: PRINCIPAL_SCOPE.VERIFIED({ organizationPublicId }),
+      callback: () => this.organizationService.requireOrganizationByPublicId(organizationPublicId),
+    });
+    return organization.id;
   }
 
   /**

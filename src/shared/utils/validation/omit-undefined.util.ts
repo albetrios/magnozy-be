@@ -11,13 +11,9 @@ export type OmitUndefinedKeys<T extends Record<string, unknown>> = {
  * spreading optional fields into typed object literals.
  */
 export function omitUndefined<T extends Record<string, unknown>>(record: T): OmitUndefinedKeys<T> {
-  const result: Record<string, unknown> = {};
-  for (const key of Object.keys(record) as (keyof T)[]) {
-    // eslint-disable-next-line security/detect-object-injection -- key from Object.keys iteration of caller-owned record.
-    const value = record[key];
-    if (value !== undefined) {
-      result[key as string] = value;
-    }
-  }
-  return result as OmitUndefinedKeys<T>;
+  // Object.fromEntries defines own properties, so a request-supplied key such as `__proto__`
+  // becomes a plain data key instead of reaching the prototype (CodeQL js/remote-property-injection).
+  return Object.fromEntries(
+    Object.entries(record).filter(([, value]) => value !== undefined),
+  ) as OmitUndefinedKeys<T>;
 }
