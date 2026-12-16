@@ -19,6 +19,28 @@ const domainTokens = [
   'rest',
 ];
 
+/** The `app` slice tokens (`APP_SLICES` keys plus `app-rest`), read from tooling/vitest/projects.ts. */
+const appSliceTokens = [
+  ...[
+    ...(projects.match(/const APP_SLICES = \{([\s\S]*?)\} as const;/)?.[1] ?? '').matchAll(
+      /^ {2}'([\w-]+)':/gm,
+    ),
+  ].map((match) => match[1] as string),
+  projects.match(/const APP_REST_SLICE = '([\w-]+)';/)?.[1] ?? '',
+];
+
+/**
+ * A grouping covers the suite exactly once when its tokens are every domain plus `rest`, with
+ * `app` either whole or as all of its slices — never both, never a slice twice.
+ */
+function expectCoversEveryDomainOnce(covered: string[]): void {
+  const whole = covered.includes('app');
+  const expected = whole
+    ? domainTokens
+    : [...domainTokens.filter((token) => token !== 'app'), ...appSliceTokens];
+  expect([...covered].sort()).toEqual([...expected].sort());
+}
+
 interface DatabaseShard {
   id: string;
   projects: string;
@@ -41,11 +63,17 @@ describe('DB test shards', () => {
     expect(domainTokens).toEqual(expect.arrayContaining(['auth', 'tenancy', 'billing', 'rest']));
   });
 
-  it('the e2e + integration shards cover every domain and rest exactly once', () => {
+  it('the app slice list was read, ending with app-rest', () => {
+    expect(appSliceTokens.length).toBeGreaterThan(1);
+    expect(appSliceTokens.at(-1)).toBe('app-rest');
+    expect(appSliceTokens.every((token) => token.startsWith('app-'))).toBe(true);
+  });
+
+  it('the e2e + integration shards cover every domain (or app slice) and rest exactly once', () => {
     const covered = databaseShards
       .filter((shard) => shard.projects.includes('--project e2e'))
       .flatMap((shard) => tokens(shard.domain_filter));
-    expect([...covered].sort()).toEqual([...domainTokens].sort());
+    expectCoversEveryDomainOnce(covered);
   });
 
   it('the security project runs once as the matrix slice and once as the rest', () => {
@@ -69,10 +97,10 @@ describe('DB test shards', () => {
       prCi.indexOf('\n  rls-application-role:'),
       prCi.indexOf('\n  build-verify:'),
     );
-    const covered = [...job.matchAll(/^ {12}domains: ([\w,]+)$/gm)].flatMap((match) =>
+    const covered = [...job.matchAll(/^ {12}domains: ([\w,-]+)$/gm)].flatMap((match) =>
       tokens(match[1] as string),
     );
-    expect([...covered].sort()).toEqual([...domainTokens].sort());
+    expectCoversEveryDomainOnce(covered);
     expect(job).toContain(`VITEST_DOMAIN_FILTER: \${{ matrix.domains }}`);
     expect(job).not.toContain('--shard=');
   });
@@ -87,7 +115,7 @@ describe('DB test shards', () => {
     const covered = groups
       .filter((group) => field(group, 'suite') === 'e2e-integration')
       .flatMap((group) => tokens(field(group, 'domains')));
-    expect([...covered].sort()).toEqual([...domainTokens].sort());
+    expectCoversEveryDomainOnce(covered);
     const slices = groups
       .filter((group) => field(group, 'suite') === 'security')
       .map((group) => field(group, 'security_slice'))

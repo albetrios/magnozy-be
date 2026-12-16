@@ -1,7 +1,10 @@
 name: Reusable — integration tests with Postgres and Redis
 
-# Integration gate: six parallel DB shards (no unit/global — those run in their own lanes),
-# balanced by recorded test time (CI run 39035942120, 17 Oct: 39 min of test time). The
+# Integration gate: eight parallel DB shards (no unit/global — those run in their own lanes),
+# balanced by recorded test time (CI run 39035942120, 17 Oct: 39 min of test time; re-split on
+# 16 Dec when the `app` product domain — about twice as slow per file — pushed the
+# auth+user+notify+app and unit-db+audit+rest shards past the 30-minute job budget: `app` now
+# runs as two pairs of slices, and unit-db gets a shard of its own). The
 # permission route matrix is one file of about 9 minutes, so it gets a shard of its own
 # (`VITEST_SECURITY_SLICE=matrix`; the other security files are `rest`); the domain
 # e2e/integration files are grouped by `VITEST_DOMAIN_FILTER`; unit-db, performance and the
@@ -57,7 +60,7 @@ jobs:
         id: config
         run: |
           set -euo pipefail
-          shards_compact='[{"name":"permission route matrix","id":"db-permission-matrix","projects":"--project security","domain_filter":"","security_slice":"matrix"},{"name":"security + performance","id":"db-security","projects":"--project security --project performance","domain_filter":"","security_slice":"rest"},{"name":"tenancy + billing + upload","id":"db-tenancy-billing-upload","projects":"--project e2e --project integration","domain_filter":"tenancy,billing,upload","security_slice":""},{"name":"auth + user + notify + app","id":"db-auth-user-notify-app","projects":"--project e2e --project integration","domain_filter":"auth,user,notify,app","security_slice":""},{"name":"unit-db + audit + cross-cutting","id":"db-unit-db-audit-rest","projects":"--project unit-db --project e2e --project integration","domain_filter":"audit,rest","security_slice":""}]'
+          shards_compact='[{"name":"permission route matrix","id":"db-permission-matrix","projects":"--project security","domain_filter":"","security_slice":"matrix"},{"name":"security + performance","id":"db-security","projects":"--project security --project performance","domain_filter":"","security_slice":"rest"},{"name":"tenancy + billing + upload","id":"db-tenancy-billing-upload","projects":"--project e2e --project integration","domain_filter":"tenancy,billing,upload","security_slice":""},{"name":"auth + user + notify","id":"db-auth-user-notify","projects":"--project e2e --project integration","domain_filter":"auth,user,notify","security_slice":""},{"name":"app messaging + accounts","id":"db-app-messaging-accounts","projects":"--project e2e --project integration","domain_filter":"app-messaging,app-accounts","security_slice":""},{"name":"app audience + rest","id":"db-app-audience-rest","projects":"--project e2e --project integration","domain_filter":"app-audience,app-rest","security_slice":""},{"name":"audit + cross-cutting","id":"db-audit-rest","projects":"--project e2e --project integration","domain_filter":"audit,rest","security_slice":""},{"name":"unit-db","id":"db-unit-db","projects":"--project unit-db","domain_filter":"","security_slice":""}]'
           echo "shards=${shards_compact}" >> "$GITHUB_OUTPUT"
           echo "Selected shards:"
           jq . <<<"${shards_compact}"
