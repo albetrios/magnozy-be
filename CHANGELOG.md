@@ -2,6 +2,74 @@
 
 All notable changes to this project will be documented in this file.
 
+## [9.6.0](https://github.com/albetrios/magnozy-be/compare/v9.5.1...v9.6.0) (2026-12-16)
+
+
+### Added
+
+* **app:** add follower count to channel-account list rows ([c0109d2](https://github.com/albetrios/magnozy-be/commit/c0109d2e8cfeb4484b0b9b28ba48230d5bb40f07))
+* **app:** add the AI writer routes (R11) ([e2e256e](https://github.com/albetrios/magnozy-be/commit/e2e256e46120bfe32a406bbe752491a9bf97a3a2))
+* **app:** audience — contact properties, exports, segments [skip ci] ([aadf147](https://github.com/albetrios/magnozy-be/commit/aadf147a6b0e2479bc35344af7dff08dd67313fd))
+* **app:** automation lifecycle, triggers and messages [skip ci] ([f7456ca](https://github.com/albetrios/magnozy-be/commit/f7456ca8cc718f6615d1148872f4f3547a9854e4))
+* **app:** automation list rows carry a summary built in the list query (R7) ([8816643](https://github.com/albetrios/magnozy-be/commit/8816643f7c10bce94bb90c5f1862dca3284f6673))
+* **app:** close the launch UI API gaps ([#40](https://github.com/albetrios/magnozy-be/issues/40)) ([a82e9ec](https://github.com/albetrios/magnozy-be/commit/a82e9ec41ab5a727515cc614a55cb39865725ee4))
+* **app:** collabs and media — collab partners, picker filters, caches, gone posts, voice notes [skip ci] ([72f4263](https://github.com/albetrios/magnozy-be/commit/72f426315c08321ca8e65e91810560921020a7fd))
+* **app:** contacts list filters by username and any automation (R6) ([224cbcc](https://github.com/albetrios/magnozy-be/commit/224cbcc8e39836c5933622437cb35473ce8f5f75))
+* **app:** count ad-comment automations per Meta ad account ([f250251](https://github.com/albetrios/magnozy-be/commit/f25025180e988abfebe372354d27a81c813f5c4e))
+* **app:** Instagram automation [skip ci] ([5a3cd47](https://github.com/albetrios/magnozy-be/commit/5a3cd472262ad1ea3a7d7004089c7c9c7d13701b))
+* **app:** name and followers on the connect callback's accounts ([216681d](https://github.com/albetrios/magnozy-be/commit/216681d34cc63527b21a0085d9a32f284c82233f))
+* **app:** notifications, links, tags and inbox [skip ci] ([b17c38c](https://github.com/albetrios/magnozy-be/commit/b17c38c661540e115f91e8644e3a25e229f2a124))
+* **app:** onboarding checklist read model and GET /app/onboarding/checklist (R8) ([e9d5ef1](https://github.com/albetrios/magnozy-be/commit/e9d5ef1b25c09151ecce7b8c774e1d7f222b2ff9))
+* **app:** segment conditions take any automation and a username (R5) ([54c4400](https://github.com/albetrios/magnozy-be/commit/54c44006de87039657e1fcbf47b3dbe74c05f620))
+* **app:** store and serve the Meta business portfolio name ([f1aced3](https://github.com/albetrios/magnozy-be/commit/f1aced37c7075815677f9281adaa198b34c5f625))
+* **auth:** sign-in changes [skip ci] ([edea70c](https://github.com/albetrios/magnozy-be/commit/edea70c9d8b0953e1b693709349cce831e1721a4))
+* **billing,app:** remove FlowDM limits [skip ci] ([372d7b3](https://github.com/albetrios/magnozy-be/commit/372d7b3d11462aa887b52bbce0cd2ccd7546ab59))
+* **billing:** billing and team — plan prices, currency, plan-change preview [skip ci] ([ce15bd0](https://github.com/albetrios/magnozy-be/commit/ce15bd0b3467b418933514cf9050b929b8143cd6))
+* **config:** add the AI_WRITER_PROVIDER flag (R10) ([dd63d2d](https://github.com/albetrios/magnozy-be/commit/dd63d2d2442b470dd1d204409e52f94b9a0d42a8))
+* **iteration:** build the launch UI API gaps (rows R1-R14) ([b335bae](https://github.com/albetrios/magnozy-be/commit/b335baec0edb85ca2a1d1b819b7127c3f5643ec8))
+* **upload:** add download_url to the upload detail read (R9) ([3298025](https://github.com/albetrios/magnozy-be/commit/3298025b3bd39834435f1adda85b643fd42fa5bd))
+
+
+### Fixed
+
+* **app:** close the merge gaps the lane suites could not see ([8a48487](https://github.com/albetrios/magnozy-be/commit/8a48487de38cd95832459abe42d94181e9a50da2))
+* **app:** make the Instagram flow tests pass (fix-instagram-flow-tests) ([381b509](https://github.com/albetrios/magnozy-be/commit/381b5090bfee9d3cfa209a1b23c6ea19a49be859))
+* **app:** make the Instagram flow tests pass (fix-instagram-flow-tests) ([a8256b8](https://github.com/albetrios/magnozy-be/commit/a8256b89dd3e4b6f2aa461720e65d2cfe85e73c9))
+* **ci:** let the post-merge API smoke pass its own sweep ([ea489b2](https://github.com/albetrios/magnozy-be/commit/ea489b2251573f23b55dbe2eea15f015c1b840f3))
+* **ci:** lift the API smoke boot's global rate cap to PR CI's 1000 ([be5474e](https://github.com/albetrios/magnozy-be/commit/be5474e2e5e95efee61c299e496abb1baa1f321e))
+* **ci:** skip code scanning uploads when CODE_SCANNING=disabled, keeping the scans as gates ([864307e](https://github.com/albetrios/magnozy-be/commit/864307e09182af3d57ccad883559ccdda4fcdcb6))
+* **ci:** split the app domain across DB shards and lift semver past GHSA-rfgr-cjwv-66j6 ([#47](https://github.com/albetrios/magnozy-be/issues/47)) ([b72ba30](https://github.com/albetrios/magnozy-be/commit/b72ba30096df99493637a8b52fb5ab962e0215cf))
+* **deps:** dependency security — package updates, Node 24.23.0, zero audit advisories [skip ci] ([357ead0](https://github.com/albetrios/magnozy-be/commit/357ead0b3ef923ebf0907cafe8d56ef97f4bc1ae))
+* **instagram-insight:** ask Meta one follower breakdown per call ([e87dec5](https://github.com/albetrios/magnozy-be/commit/e87dec58693337975ae35650d66a50da15fb51c3))
+* **iteration:** close the launch UI API gaps — review, test and Sonar fixes ([bfc696c](https://github.com/albetrios/magnozy-be/commit/bfc696c5e88fed5cc72b752bc4ffbe9f212baabc))
+* **tests:** connect Redis before the smoke sign-in's first command ([ded1377](https://github.com/albetrios/magnozy-be/commit/ded1377bde6294e724149372b2201893deacfcb4))
+
+
+### Changed
+
+* **app:** clear the three SonarQube findings of the Close scan ([754f530](https://github.com/albetrios/magnozy-be/commit/754f530e4d8e665522a7cc45dc211a6b97eb178f))
+* **app:** read a kept attachment's refusal without a flag parameter ([49d6665](https://github.com/albetrios/magnozy-be/commit/49d6665f03153e140ec9a6115981e78d717d8296))
+* remove clinic-specific features from the remaining domains ([b9b6878](https://github.com/albetrios/magnozy-be/commit/b9b6878d9d1c197d0f8fd9777348b6dc9e35b025))
+* **tenancy:** drop the clinic-setup team summary from membership ([96fbf6f](https://github.com/albetrios/magnozy-be/commit/96fbf6fd4384ab563623bc0a2f7a4786cdc4e3a8))
+* **tenancy:** remove the clinic specialties from organizations ([dfe8f0b](https://github.com/albetrios/magnozy-be/commit/dfe8f0b61b4f815f8f862dffa3aea94dbcee8e4a))
+
+
+### Documentation
+
+* **app:** list the onboarding-checklist and ai-writer sub-domains (R12) ([8096c3b](https://github.com/albetrios/magnozy-be/commit/8096c3ba0529d216115d3e5865a10c257263f95e))
+* **config:** regenerate the env catalog's registry count after the remainder merge ([128ef4b](https://github.com/albetrios/magnozy-be/commit/128ef4b7283c76ac2a8d0ecca1bf71f40d72243d))
+* **iterations:** close feat-launch-ui-api-remainder (acceptance, route map, test report) ([1c2e09e](https://github.com/albetrios/magnozy-be/commit/1c2e09e7b4020060a81ebb9acec7b34036295218))
+* **iterations:** close fix-instagram-flow-tests (test report, done) ([03228e6](https://github.com/albetrios/magnozy-be/commit/03228e67fe3a87f7a764d27b08c478d4da25d2c1))
+* **iterations:** correct why A-11's 15 E2E tests were skipped ([7b70af9](https://github.com/albetrios/magnozy-be/commit/7b70af9695654feca3a43fd9bba1b0b7fd7899c5))
+* **iterations:** feat-launch-ui-api-remainder is done ([6750d19](https://github.com/albetrios/magnozy-be/commit/6750d196b5368cb1ab8125a8cc3d1659120719cf))
+* **iterations:** merge the lane records into AS-BUILT, decisions and the merge log ([d0b574d](https://github.com/albetrios/magnozy-be/commit/d0b574d8b103fbf893bcdb2b40d89a72addcf87b))
+* **iterations:** open feat-launch-ui-api-gaps-2026-12-13-oxfv ([8bc6b0a](https://github.com/albetrios/magnozy-be/commit/8bc6b0a45713b5fd2f24e1323703a2acf8247b78))
+* **iterations:** place the brief and draft the plan for feat-launch-ui-api-gaps ([5d65d9b](https://github.com/albetrios/magnozy-be/commit/5d65d9b0407cb41943a73234fc2948eea75d7f2d))
+* **iterations:** plan feat-launch-ui-api-remainder (brief, KICKOFF, plans) ([aa21bbc](https://github.com/albetrios/magnozy-be/commit/aa21bbc8a03159a1e9ba092e6f9b8737c066307b))
+* **iterations:** record A-11 met — meepzo-fe's clean full E2E run against this branch ([c24559b](https://github.com/albetrios/magnozy-be/commit/c24559b50e7d2d6860f98d288aa93f6430a56aa4))
+* **iterations:** route review, change files and KICKOFF draft for feat-launch-ui-api-gaps ([851be42](https://github.com/albetrios/magnozy-be/commit/851be420879ede7dfcdb1a43605690f33480f7ee))
+* **iterations:** start feat-launch-ui-api-remainder (approved, implementing) ([7cd4198](https://github.com/albetrios/magnozy-be/commit/7cd4198ab1b9c8f3f460a8687f3a13744fe0ab28))
+
 ## [9.5.1](https://github.com/albetrios/magnozy-be/compare/v9.5.0...v9.5.1) (2026-11-07)
 
 
