@@ -142,7 +142,11 @@ describe('DB test shards', () => {
       .map((group) => field(group, 'security_slice'))
       .sort();
     expect(slices).toEqual(['matrix', 'rest']);
-    expect(groups.filter((group) => field(group, 'suite') === 'unit-db')).toHaveLength(1);
+    // unit-db is split by domain like PR CI's db-unit-db-* shards: as one job it ran past the
+    // job's timeout and the canary was cancelled every night.
+    const unitDb = groups.filter((group) => field(group, 'suite') === 'unit-db');
+    expect(unitDb.length).toBeGreaterThan(1);
+    expectCoversEveryDomainOnce(unitDb.flatMap((group) => tokens(field(group, 'domains'))));
     expect(rlsParity).toContain(`VITEST_DOMAIN_FILTER: \${{ matrix.domains }}`);
     expect(rlsParity).toContain(`VITEST_SECURITY_SLICE: \${{ matrix.security_slice }}`);
     expect(rlsParity).toMatch(/^ {6}fail-fast: false$/m);

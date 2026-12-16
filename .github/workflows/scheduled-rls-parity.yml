@@ -47,8 +47,24 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - group: unit-db
+          - group: unit-db-auth-tenancy-billing
             suite: unit-db
+            domains: auth,tenancy,billing
+          - group: unit-db-user-notify-upload-audit-app-conversations
+            suite: unit-db
+            domains: user,notify,upload,audit,app-conversations
+          - group: unit-db-rest-app-accounts
+            suite: unit-db
+            domains: rest,app-accounts
+          - group: unit-db-app-sending
+            suite: unit-db
+            domains: app-sending
+          - group: unit-db-app-audience
+            suite: unit-db
+            domains: app-audience
+          - group: unit-db-app-rest
+            suite: unit-db
+            domains: app-rest
           - group: security-permission-matrix
             suite: security
             security_slice: matrix
@@ -161,6 +177,8 @@ jobs:
 
       - name: unit-db (RLS-subject maintenance pool + operator fixtures)
         if: matrix.suite == 'unit-db'
+        env:
+          VITEST_DOMAIN_FILTER: ${{ matrix.domains }}
         run: pnpm vitest run --project unit-db
 
       - name: e2e
