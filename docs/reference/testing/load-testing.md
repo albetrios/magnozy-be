@@ -386,9 +386,8 @@ The same signals are observable live via `GET /readyz` (verbose), `GET /metrics`
 ### 3. Auth onboarding
 
 - **File**: `src/tests/load/k6/scenarios/auth-onboarding.js`
-- **Auth**: Sign in by email code (send-code, then the echoed code — the API needs `TEST_MODE=true`), then profile and list organizations
-- **Env**: `DEMO_EMAIL` (default `demo@example.com`, the `pnpm db:seed:full` demo user)
-- **Run**: `pnpm load:auth` (uses demo credentials by default) or `k6 run src/tests/load/k6/scenarios/auth-onboarding.js`
+- **Auth**: Each VU signs in its own address (`loadtest+onboarding-vu<N>@loadtest.example.com`; the first send-code signs it up) by email code (send-code, then the echoed code — the API needs `TEST_MODE=true`), then profile and list organizations. Never one shared account: concurrent send-codes replace each other's code, and the wrong codes lock the address for the day (`429 code_day_limit`)
+- **Run**: `pnpm load:auth` or `k6 run src/tests/load/k6/scenarios/auth-onboarding.js`
 
 ### 4. Daily ops
 

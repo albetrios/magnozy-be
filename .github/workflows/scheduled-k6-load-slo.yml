@@ -183,8 +183,6 @@ jobs:
         continue-on-error: true
         run: >
           k6 run --summary-export=k6-auth-onboarding.json src/tests/load/k6/scenarios/auth-onboarding.js
-        env:
-          DEMO_EMAIL: demo@example.com
 
       - name: k6 passwordless-signup (informational)
         if: ${{ !cancelled() }}
