@@ -93,6 +93,14 @@ describe('DB test shards', () => {
     // whole tier again.
     expect(unitDbShards.every((shard) => shard.projects.trim() === '--project unit-db')).toBe(true);
     expect(unitDbShards.every((shard) => tokens(shard.domain_filter).length > 0)).toBe(true);
+    // The route-coverage completeness guard exempts exactly the `db-unit-db-*` ids (no routes).
+    expect(unitDbShards.every((shard) => shard.id.startsWith('db-unit-db-'))).toBe(true);
+    expect(
+      databaseShards
+        .filter((shard) => !shard.projects.includes('--project unit-db'))
+        .every((shard) => !shard.id.startsWith('db-unit-db-')),
+    ).toBe(true);
+    expect(integrationWorkflow).toContain('db-unit-db-*) continue');
     expectCoversEveryDomainOnce(unitDbShards.flatMap((shard) => tokens(shard.domain_filter)));
   });
 

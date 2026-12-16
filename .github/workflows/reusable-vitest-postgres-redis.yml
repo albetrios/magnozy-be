@@ -7,8 +7,9 @@ name: Reusable — integration tests with Postgres and Redis
 # security files are `rest`). Re-split on 16 Dec: the `app` product domain (about twice as slow
 # per file) had pushed the e2e shards and the single unit-db shard (about two hours of files) past
 # the job budget, so `app` runs as slices (tooling/vitest/projects.ts) and unit-db, which the
-# filter now narrows too, runs over six shards. Every shard exercises routes or the database, so
-# each emits its route-status observation and the shard-completeness guard holds. The groups must
+# filter now narrows too, runs over six shards. Every shard but the unit-db ones exercises routes,
+# so each emits its route-status observation and the shard-completeness guard (by shard id) holds;
+# unit-db shards (`db-unit-db-*`) call no routes and are exempt from it. The groups must
 # cover every file exactly once — pinned by src/tests/unit/ci/db-shard-balance.policy.unit.test.ts.
 # Always migrates against ephemeral Postgres + Redis and enforces merged coverage thresholds.
 
@@ -351,17 +352,22 @@ jobs:
       - name: Route success-status coverage gate (merged shards)
         run: |
           set -euo pipefail
-          # Shard-completeness guard: every DB shard that produced coverage must also
-          # have produced its route-status observation. A missing observation silently
-          # undercounts coverage — fail loud and re-run instead of trusting an
-          # undercounted gate. Scoped to the `db-*` shards (they exercise routes via
-          # e2e/integration); the unit+global lane produces coverage without a matching
-          # route observation, so it is intentionally excluded.
+          # Shard-completeness guard: every DB shard that exercises routes (e2e,
+          # integration, security, performance) and produced coverage must also have
+          # produced its route-status observation, checked by shard id. A missing
+          # observation silently undercounts coverage — fail loud and re-run instead of
+          # trusting an undercounted gate. The unit-db shards (`db-unit-db-*`) call
+          # repositories and services, never routes, so they may record none; the
+          # unit+global lane is outside the `db-*` set altogether.
           shopt -s nullglob
-          db_coverage_shards=(coverage-shards/coverage-db-*)
-          db_observed_shards=(route-observed-shards/route-observed-db-*)
-          if [ "${#db_observed_shards[@]}" -lt "${#db_coverage_shards[@]}" ]; then
-            echo "::error title=Route-coverage shard artifact missing::Got ${#db_observed_shards[@]} db route-observed shard(s) but ${#db_coverage_shards[@]} db coverage shard(s). A DB shard's route-status observation was lost — re-run the matrix rather than trusting an undercounted coverage gate."
+          missing=()
+          for coverage_dir in coverage-shards/coverage-db-*; do
+            shard_id="${coverage_dir#coverage-shards/coverage-}"
+            case "$shard_id" in db-unit-db-*) continue ;; esac
+            [ -d "route-observed-shards/route-observed-${shard_id}" ] || missing+=("$shard_id")
+          done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error title=Route-coverage shard artifact missing::No route-status observation from DB shard(s): ${missing[*]}. A shard's observation was lost — re-run the matrix rather than trusting an undercounted coverage gate."
             exit 1
           fi
           # Route success-status coverage is an ADVISORY metric — it is capture-based
