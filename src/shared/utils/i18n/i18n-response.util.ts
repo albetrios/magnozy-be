@@ -15,10 +15,8 @@ export function translateMessageKeyPayload({
   request: FastifyRequest;
   payload: MessageKeyPayload;
 }): { message: string } {
-  const translate = (
-    request as { t?: (key: string, params?: Record<string, string | number>) => string }
-  ).t;
-  const language = (request as { language?: string }).language ?? 'en';
+  const translate = request.t;
+  const language = request.language ?? 'en';
   return {
     message: translate
       ? translate(payload.messageKey, payload.messageParams ?? {})
