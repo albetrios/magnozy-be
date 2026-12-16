@@ -8,6 +8,12 @@ import { checkOk, checkStatus, checkResponseTime } from '../helpers/checks.js';
  *
  * Simulates user login, profile fetch, and organization creation.
  * Tests the complete onboarding user journey.
+ *
+ * Each VU signs in its own address (`loadtest+onboarding-vu<N>@loadtest.example.com`; the first
+ * send-code signs it up), never one shared account: a send-code replaces the address's live code, so
+ * concurrent VUs on one address present each other's stale codes, and enough wrong codes lock the
+ * address for the day (`429 code_day_limit`) — which locked the demo user every later nightly step
+ * signs in as.
  */
 export const options = {
   scenarios: {
@@ -23,7 +29,7 @@ export const options = {
 
 export function authOnboarding() {
   // Step 1: Sign in by email code (passwords are off, P84 — the target echoes the code, TEST_MODE)
-  const email = __ENV.DEMO_EMAIL || 'demo@example.com';
+  const email = `loadtest+onboarding-vu${__VU}@loadtest.example.com`;
   const sent = http.post(`${API_PREFIX}/auth/email/send-code`, JSON.stringify({ email }), {
     headers: PUBLIC_AUTH_FORM_HEADERS,
     tags: { name: 'auth-send-code' },

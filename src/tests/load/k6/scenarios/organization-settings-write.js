@@ -3,6 +3,11 @@ import { Counter } from 'k6/metrics';
 import { API_PREFIX, THRESHOLDS } from '../helpers/config.js';
 import { assertCondition, requireData, requireScopedCredentials } from '../helpers/checks.js';
 import { authHeaders } from '../helpers/auth.js';
+import {
+  firstSwitchablePreference,
+  preferenceGrid,
+  preferenceValue,
+} from '../helpers/notification-preferences.js';
 
 /** Settings toggles are serialized per owner; readback and restoration are mandatory. */
 const iterations = Number(__ENV.ITERATIONS || '20');
@@ -91,66 +96,54 @@ function toggleAndRestoreEachResource(headers) {
   }
 }
 
-/** Replace the whole preference set, read it back, then restore and confirm the original. */
-function replaceAndRestorePreferences(headers) {
-  const preferences = requireData(
-    http.get(`${API_PREFIX}/users/me/notification-preferences`, {
-      headers,
-      tags: { name: 'get-preferences' },
-    }),
-    'get-preferences',
-  );
-  assertCondition(Array.isArray(preferences), 'preference fixture is an array');
-  const updatedPreferences = preferences.length
-    ? preferences.map((preference, index) =>
-        index === 0 ? { ...preference, is_enabled: !preference.is_enabled } : preference,
-      )
-    : [{ notification_type: 'system.welcome', channel: 'IN_APP', is_enabled: false }];
-  // Compare semantic tuples, independent of JSON object property order.
-  const normalized = (items) =>
-    JSON.stringify(
-      items
-        .map((item) => [item.notification_type, item.channel, item.is_enabled])
-        .sort((left, right) => `${left[0]}:${left[1]}`.localeCompare(`${right[0]}:${right[1]}`)),
+/**
+ * Flip one notification switch, read it back, then set it back and confirm the original grid.
+ *
+ * @remarks
+ * The preferences speak kinds × channels and a save changes only the items sent (UN10, P87), so
+ * this flips the first channel a person may switch both ways and checks that exactly that cell
+ * changed. A restored cell may read `is_default: false` (the row stays), so the effective grid —
+ * every kind × channel `is_enabled` — is what must come back.
+ */
+function flipAndRestorePreference(headers) {
+  const readPreferences = (tag) =>
+    requireData(
+      http.get(`${API_PREFIX}/users/me/notification-preferences`, { headers, tags: { name: tag } }),
+      tag,
     );
-  try {
+  const putPreference = (item, tag) =>
     requireData(
       http.put(
         `${API_PREFIX}/users/me/notification-preferences`,
-        JSON.stringify({ preferences: updatedPreferences }),
-        { headers, tags: { name: 'put-preferences' } },
+        JSON.stringify({ kinds: [item] }),
+        { headers, tags: { name: tag } },
       ),
-      'put-preferences',
+      tag,
     );
-    const readback = requireData(
-      http.get(`${API_PREFIX}/users/me/notification-preferences`, {
-        headers,
-        tags: { name: 'readback-preferences' },
-      }),
-      'readback-preferences',
+  const preferences = readPreferences('get-preferences');
+  assertCondition(
+    Array.isArray(preferences.kinds) && preferences.kinds.length > 0,
+    'preference fixture lists kinds',
+  );
+  const original = firstSwitchablePreference(preferences);
+  assertCondition(original !== null, 'preference fixture has a switchable channel');
+  const flipped = { ...original, is_enabled: !original.is_enabled };
+  const expectedGrid = preferenceGrid(preferences, flipped);
+  try {
+    const saved = putPreference(flipped, 'put-preferences');
+    assertCondition(
+      preferenceValue(saved, flipped) === flipped.is_enabled,
+      'preference save answers the new value',
     );
     assertCondition(
-      normalized(readback) === normalized(updatedPreferences),
-      'complete preference replacement persisted',
+      preferenceGrid(readPreferences('readback-preferences')) === expectedGrid,
+      'only the flipped preference changed',
     );
   } finally {
-    requireData(
-      http.put(`${API_PREFIX}/users/me/notification-preferences`, JSON.stringify({ preferences }), {
-        headers,
-        tags: { name: 'restore-preferences' },
-      }),
-      'restore-preferences',
-    );
-    const restored = requireData(
-      http.get(`${API_PREFIX}/users/me/notification-preferences`, {
-        headers,
-        tags: { name: 'restored-preferences' },
-      }),
-      'restored-preferences',
-    );
+    putPreference(original, 'restore-preferences');
     assertCondition(
-      normalized(restored) === normalized(preferences),
-      'original preference set restored',
+      preferenceGrid(readPreferences('restored-preferences')) === preferenceGrid(preferences),
+      'original preference grid restored',
     );
   }
 }
@@ -158,6 +151,6 @@ function replaceAndRestorePreferences(headers) {
 export default function organizationSettingsWriteOps() {
   const { headers } = authHeaders(__ENV.TEST_TOKEN);
   toggleAndRestoreEachResource(headers);
-  replaceAndRestorePreferences(headers);
+  flipAndRestorePreference(headers);
   completed.add(1);
 }

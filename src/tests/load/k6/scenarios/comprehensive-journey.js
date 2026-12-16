@@ -331,10 +331,9 @@ function phaseSelfService(_uniq) {
     is_dark_mode_enabled: true,
     language: 'en',
   });
+  // A save speaks kinds × channels and changes only the items sent (UN10, P87).
   req('put-notif-prefs', 'PUT', '/users/me/notification-preferences', {
-    preferences: [
-      { notification_type: 'billing.usage_threshold', channel: 'EMAIL', is_enabled: true },
-    ],
+    kinds: [{ kind: 'automation_problem', channel: 'EMAIL', is_enabled: true }],
   });
   think();
 }

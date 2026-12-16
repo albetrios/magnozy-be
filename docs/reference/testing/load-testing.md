@@ -125,7 +125,7 @@ margin and a follow-up to give the subscription check its own queue and slots (D
 
 Workflow: [.github/workflows/scheduled-k6-load-slo.yml](../../../.github/workflows/scheduled-k6-load-slo.yml) (`Scheduled k6 API load & SLO`)
 
-Runs **daily at 02:00 UTC** (`cron`) and **on demand** (`workflow_dispatch`, which tests the ref it is started on). The job starts Postgres and Redis service containers, migrates, runs `pnpm db:seed:full` (the demo user, signed in by email code — the API runs with `TEST_MODE`, which echoes the code; there are no passwords, P84) and `pnpm db:seed:demo-admin` for `ops@example.com` (the super_admin on `GLOBAL_ADMIN_EMAILS` that the admin scenarios sign in as), boots the API with `RATE_LIMIT_MAX=10000`, then runs k6.
+Runs **daily at 02:00 UTC** (`cron`) and **on demand** (`workflow_dispatch`, which tests the ref it is started on). The job starts Postgres and Redis service containers, migrates, runs `pnpm db:seed:full` (the demo user, signed in by email code — the API runs with `TEST_MODE`, which echoes the code; there are no passwords, P84) and `pnpm db:seed:demo-admin` for `ops@example.com` (the super_admin on `GLOBAL_ADMIN_EMAILS` that the admin scenarios sign in as), boots the API with `RATE_LIMIT_MAX=10000` and `AUTH_EMAIL_CODE_RESEND_COOLDOWN_ENABLED=false` (the k6 logins sign the same addresses in many times a minute; with the 60 s send spacing on, every send-code after the first in a minute issues no code), then runs k6.
 
 The service containers are plaintext and the connection is the superuser, while the schema defaults are production-safe (TLS on, boot-time safety checks enforced). So the shared `test-env` action exports `DATABASE_SSL_ENABLED=false`, and `start-api-server` relaxes the boot-time checks for its ephemeral boot, as the Docker smoke boot does. Without them the run dies before k6 — the seed fails in the TLS handshake — which kept this nightly red on every run from its first one.
 
@@ -386,9 +386,8 @@ The same signals are observable live via `GET /readyz` (verbose), `GET /metrics`
 ### 3. Auth onboarding
 
 - **File**: `src/tests/load/k6/scenarios/auth-onboarding.js`
-- **Auth**: Sign in by email code (send-code, then the echoed code — the API needs `TEST_MODE=true`), then profile and list organizations
-- **Env**: `DEMO_EMAIL` (default `demo@example.com`, the `pnpm db:seed:full` demo user)
-- **Run**: `pnpm load:auth` (uses demo credentials by default) or `k6 run src/tests/load/k6/scenarios/auth-onboarding.js`
+- **Auth**: Each VU signs in its own address (`loadtest+onboarding-vu<N>@loadtest.example.com`; the first send-code signs it up) by email code (send-code, then the echoed code — the API needs `TEST_MODE=true`), then profile and list organizations. Never one shared account: concurrent send-codes replace each other's code, and the wrong codes lock the address for the day (`429 code_day_limit`)
+- **Run**: `pnpm load:auth` or `k6 run src/tests/load/k6/scenarios/auth-onboarding.js`
 
 ### 4. Daily ops
 
@@ -510,7 +509,13 @@ CI runs a subset in the **organization-scoped routes** job step (see `scheduled-
 journey sends concurrent duplicate creates, requires one persisted role and the
 same replay id, reads back updates and exact permissions, then deletes (with the
 `reason` every role and membership delete states — `DELETE_REASON_QUERY` in
-`helpers/config.js`; without it the API answers 400) and checks absence.
+`helpers/config.js`; without it the API answers 400) and checks absence. That lifecycle runs only
+with `CUSTOM_ROLES_ENABLED=true`: this product keeps custom roles off (the API's
+`TENANCY_CUSTOM_ROLES_ENABLED`, feat-instagram-dm-sending TN3), so by default each journey proves
+the switch instead — the concurrent duplicate creates answer `403 custom_roles_off` (or the
+in-flight 409) and list nothing, the edit, code replace and delete of a live role answer the same,
+and the role and its codes read back unchanged. `permission-write.js` and `fe-full-surface.js`
+expect the same refusal.
 `organization-api-key-lifecycle.js` checks persisted renaming, secret omission
 from detail responses, fresh rotation secrets, new-key authentication,
 old/deleted-key rejection, read-only scope enforcement, and deletion. Creating and

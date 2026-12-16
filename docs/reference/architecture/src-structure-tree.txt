@@ -3570,6 +3570,7 @@ src/
     │   │   │   ├── config.js
     │   │   │   ├── data.js
     │   │   │   ├── idempotency.js
+    │   │   │   ├── notification-preferences.js
     │   │   │   ├── pool.js
     │   │   │   └── totp.js
     │   │   ├── scenarios/
