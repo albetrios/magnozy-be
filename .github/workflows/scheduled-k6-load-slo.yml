@@ -69,6 +69,13 @@ jobs:
       # passwordless-signup scenario and fe-full-surface's logins present. A refine forbids
       # TEST_MODE=true in production.
       TEST_MODE: 'true'
+      # Every sign-in is an email code since passwords went (P84), and login-smoke, auth-onboarding,
+      # auth-security-lifecycle and fe-full-surface sign the same addresses in again and again. With
+      # the 60 s send spacing on, only the first send-code per address in a minute issues a code: the
+      # logins after it failed (login-smoke 1 of 30) and each lifecycle journey waited out the
+      # spacing at every step, finishing 8 of its 20 journeys in 15 minutes. Off, every send issues a
+      # code; a refine allows false only on the local and development targets (this runner is local).
+      AUTH_EMAIL_CODE_RESEND_COOLDOWN_ENABLED: 'false'
       # Every k6 request comes from one source IP, so the tight per-route caps (login, webhook)
       # would answer 429 instead of measuring the route; the Vitest harness relaxes them the same
       # way. A refine forbids RATE_LIMIT_RELAXED_CAPS=true in production.

@@ -24,6 +24,28 @@ export const PUBLIC_AUTH_FORM_HEADERS = {
  */
 export const DELETE_REASON_QUERY = 'reason=not_needed';
 
+/**
+ * Whether the target lets an organization make its own roles — the API's
+ * `TENANCY_CUSTOM_ROLES_ENABLED` (feat-instagram-dm-sending TN3), a code constant that is `false` in
+ * this product. Off, every role write (create, edit, delete, restore, replace its codes) answers
+ * `403` with reason {@link CUSTOM_ROLES_OFF_REASON}, and the role scenarios prove that instead of
+ * the custom-role lifecycle. Set `CUSTOM_ROLES_ENABLED=true` against a build that turns them on.
+ */
+export const CUSTOM_ROLES_ENABLED = __ENV.CUSTOM_ROLES_ENABLED === 'true';
+
+/** The `error.reason` of a role write while custom roles are off. */
+export const CUSTOM_ROLES_OFF_REASON = 'custom_roles_off';
+
+/** Whether a response is the `403 custom_roles_off` refusal of a role write. */
+export function isCustomRolesOffRefusal(response) {
+  if (response.status !== 403) return false;
+  try {
+    return response.json('error.reason') === CUSTOM_ROLES_OFF_REASON;
+  } catch {
+    return false;
+  }
+}
+
 export const THRESHOLDS = {
   http_req_duration: ['p(95)<500', 'p(99)<1000'],
   http_req_failed: ['rate<0.01'], // Less than 1% failure rate

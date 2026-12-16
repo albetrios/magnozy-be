@@ -1,6 +1,13 @@
 import http from 'k6/http';
-import { sleep } from 'k6';
-import { API_PREFIX, DELETE_REASON_QUERY, THRESHOLDS, SCENARIOS } from '../helpers/config.js';
+import { check, sleep } from 'k6';
+import {
+  API_PREFIX,
+  CUSTOM_ROLES_ENABLED,
+  DELETE_REASON_QUERY,
+  THRESHOLDS,
+  SCENARIOS,
+  isCustomRolesOffRefusal,
+} from '../helpers/config.js';
 import { checkOk, checkResponseTime } from '../helpers/checks.js';
 import { authHeaders } from '../helpers/auth.js';
 import { idempotencyKey } from '../helpers/idempotency.js';
@@ -11,6 +18,10 @@ import { idempotencyKey } from '../helpers/idempotency.js';
  * The owner's role cannot be edited — 403 by design, transfer ownership first — and the first role
  * an organization lists IS the owner's, so this used to fail every write. setup() now creates a
  * role, every VU reads and replaces its permission set, and teardown() deletes it.
+ *
+ * While custom roles are off (`CUSTOM_ROLES_ENABLED`, the API's `TENANCY_CUSTOM_ROLES_ENABLED` —
+ * off in this product) no role can be made and every replace answers `403 custom_roles_off`, so
+ * setup() takes the organization's last listed role and each replace must be that refusal.
  */
 export const options = {
   scenarios: {
@@ -29,6 +40,14 @@ export function setup() {
   if (!token) {
     return { roleId: null };
   }
+  if (!CUSTOM_ROLES_ENABLED) {
+    const listed = http.get(`${API_PREFIX}/tenancy/organization/roles`, {
+      ...authHeaders(token),
+      tags: { name: 'list-target-roles' },
+    });
+    const roles = listed.status === 200 ? (JSON.parse(listed.body).data ?? []) : [];
+    return { roleId: roles.length > 0 ? roles[roles.length - 1].id : null, created: false };
+  }
   const response = http.post(
     `${API_PREFIX}/tenancy/organization/roles`,
     JSON.stringify({ name: `k6 permission-write ${Date.now()}`, description: 'k6 target role' }),
@@ -40,7 +59,10 @@ export function setup() {
       tags: { name: 'create-target-role' },
     },
   );
-  return { roleId: response.status === 200 ? (JSON.parse(response.body).data?.id ?? null) : null };
+  return {
+    roleId: response.status === 200 ? (JSON.parse(response.body).data?.id ?? null) : null,
+    created: true,
+  };
 }
 
 export function permissionWriteOps(data) {
@@ -75,9 +97,19 @@ export function permissionWriteOps(data) {
   const putResponse = http.put(
     `${API_PREFIX}/tenancy/organization/roles/${roleId}/permissions`,
     JSON.stringify({ permission_codes: ['organization:read', 'membership:read'] }),
-    { headers, tags: { name: 'put-role-permissions' } },
+    {
+      headers,
+      tags: { name: 'put-role-permissions' },
+      ...(CUSTOM_ROLES_ENABLED ? {} : { responseCallback: http.expectedStatuses(403) }),
+    },
   );
-  checkOk(putResponse, 'put-role-permissions');
+  if (CUSTOM_ROLES_ENABLED) {
+    checkOk(putResponse, 'put-role-permissions');
+  } else {
+    check(putResponse, {
+      'put-role-permissions refused, custom roles off': (r) => isCustomRolesOffRefusal(r),
+    });
+  }
   checkResponseTime(putResponse, 700, 'put-role-permissions');
 
   sleep(1);
@@ -85,7 +117,7 @@ export function permissionWriteOps(data) {
 
 export function teardown(data) {
   const token = __ENV.TEST_TOKEN;
-  if (!(token && data?.roleId)) {
+  if (!(token && data?.roleId && data.created)) {
     return;
   }
   http.del(`${API_PREFIX}/tenancy/organization/roles/${data.roleId}?${DELETE_REASON_QUERY}`, null, {

@@ -1,5 +1,15 @@
 import http from 'k6/http';
-import { DELETE_REASON_QUERY, PUBLIC_AUTH_FORM_HEADERS } from '../helpers/config.js';
+import {
+  CUSTOM_ROLES_ENABLED,
+  DELETE_REASON_QUERY,
+  PUBLIC_AUTH_FORM_HEADERS,
+  isCustomRolesOffRefusal,
+} from '../helpers/config.js';
+import {
+  firstSwitchablePreference,
+  preferenceGrid,
+  preferenceValue,
+} from '../helpers/notification-preferences.js';
 import { idempotencyKey } from '../helpers/idempotency.js';
 import { sendCodeAndReadEcho } from '../helpers/auth.js';
 import { check, sleep } from 'k6';
@@ -345,46 +355,37 @@ function accountBlock(auth) {
     [200],
   );
 
-  // PUT here is a FULL REPLACE: the repository deletes every row for the user and re-inserts the
-  // payload, so `{ preferences: [] }` silently wipes whatever they had.
-  //
-  // A pool user starts with none, which means a naive echo-back would write an empty list and read
-  // an empty list — exercising the endpoint without ever seeing the row shape it returns. So write
-  // ONE real preference, prove it comes back populated, then restore exactly what was found. The
-  // write path (delete-then-insert under an advisory lock) is exercised twice and the account ends
-  // in the state it started in.
-  const original = rows(body(prefs)).map((p) => ({
-    notification_type: p.notification_type,
-    channel: p.channel,
-    is_enabled: p.is_enabled,
-  }));
-  const seeded =
-    original.length > 0
-      ? original
-      : [{ notification_type: 'system.welcome', channel: 'EMAIL', is_enabled: true }];
+  // A save changes only the kind × channel items it sends (UN10, P87). Flip the first switch the
+  // person may change both ways, prove the answer carries it, then set it back — the account ends
+  // with the grid it started with.
+  const original = firstSwitchablePreference(body(prefs));
+  const flipped = original ? { ...original, is_enabled: !original.is_enabled } : null;
 
   const written = step(
     '10-put-notif-prefs',
-    http.put(`${API}/users/me/notification-preferences`, JSON.stringify({ preferences: seeded }), {
-      headers: auth,
-      tags: { name: '10-put-notif-prefs' },
-    }),
-    [200],
-  );
-  // The response must carry the row we just wrote — an empty body here means the write silently
-  // did nothing, which a bare 200 would have hidden.
-  check(written, { '10 preferences come back populated': () => rows(body(written)).length > 0 });
-
-  if (original.length !== seeded.length) {
-    // Put the account back exactly as it was found. Not a measured step — it is housekeeping.
     http.put(
       `${API}/users/me/notification-preferences`,
-      JSON.stringify({ preferences: original }),
-      {
-        headers: auth,
-        tags: { name: 'prefs-restore' },
-      },
+      JSON.stringify({ kinds: flipped ? [flipped] : [] }),
+      { headers: auth, tags: { name: '10-put-notif-prefs' } },
+    ),
+    [200],
+  );
+  // The answer must carry the value just saved — a bare 200 would hide a save that did nothing.
+  check(written, {
+    '10 preferences come back populated': () =>
+      flipped !== null && preferenceValue(body(written), flipped) === flipped.is_enabled,
+  });
+
+  if (original) {
+    // Put the account back exactly as it was found. Not a measured step — it is housekeeping.
+    const restored = http.put(
+      `${API}/users/me/notification-preferences`,
+      JSON.stringify({ kinds: [original] }),
+      { headers: auth, tags: { name: 'prefs-restore' } },
     );
+    check(restored, {
+      'prefs restored': () => preferenceGrid(body(restored)) === preferenceGrid(body(prefs)),
+    });
   }
 
   step(
@@ -671,9 +672,13 @@ function roleBlock(auth, unique) {
       tags: { name: '37-create-role' },
     },
   );
-  const roleOk = record('37-create-role', created, [200, 201]);
+  // While custom roles are off (the API's TENANCY_CUSTOM_ROLES_ENABLED, off in this product) the
+  // create is the `403 custom_roles_off` refusal and there is no role of the journey's own to edit.
+  const roleOk = CUSTOM_ROLES_ENABLED
+    ? record('37-create-role', created, [200, 201])
+    : record('37-create-role', created, [403]) && isCustomRolesOffRefusal(created);
   if (!roleOk) state.ok = false;
-  const roleId = roleOk ? (body(created).id ?? null) : null;
+  const roleId = roleOk && CUSTOM_ROLES_ENABLED ? (body(created).id ?? null) : null;
 
   if (roleId) {
     step(
@@ -785,13 +790,15 @@ function membershipBlock(auth, inviteeEmail) {
   );
 
   // The invite takes the member's roles (`role_ids`, the main role first — launch D5), from the roles
-  // a new organization is provisioned with. Owner and Admin are `is_locked`; any other one this Owner may
-  // grant. Step 45 then moves the member to a second role.
+  // a new organization is provisioned with. `is_locked` no longer marks what may be granted: Editor
+  // and Viewer are locked system roles too (feat-instagram-dm-sending TN1, D55), and while custom
+  // roles are off a membership names exactly one system role (TN3). So the invite grants any role
+  // but Owner and Admin — Editor — and step 45 moves the member to the next one, Viewer.
   const roleList = http.get(`${API}/tenancy/organization/roles`, {
     headers: auth,
     tags: { name: 'roles-lookup' },
   });
-  const grantable = rows(body(roleList)).filter((role) => !role.is_locked);
+  const grantable = rows(body(roleList)).filter((role) => !['Owner', 'Admin'].includes(role.name));
   const member = grantable[0];
   const nextRole = grantable[1] ?? member;
 
