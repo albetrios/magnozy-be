@@ -1,13 +1,16 @@
 name: Reusable — integration tests with Postgres and Redis
 
-# Integration gate: six parallel DB shards (no unit/global — those run in their own lanes),
-# balanced by recorded test time (CI run 39035942120, 17 Oct: 39 min of test time). The
-# permission route matrix is one file of about 9 minutes, so it gets a shard of its own
-# (`VITEST_SECURITY_SLICE=matrix`; the other security files are `rest`); the domain
-# e2e/integration files are grouped by `VITEST_DOMAIN_FILTER`; unit-db, performance and the
-# non-domain `rest` files sit where the time fits. Every shard exercises routes, so each emits its
-# route-status observation and the shard-completeness guard holds. The groups must cover every
-# file exactly once — pinned by src/tests/unit/ci/db-shard-balance.policy.unit.test.ts.
+# Integration gate: parallel DB shards (no unit/global — those run in their own lanes), grouped by
+# `VITEST_DOMAIN_FILTER` and balanced by recorded test time. Coverage runs every DB file one at a
+# time, so a shard's time is the sum of its files'. The permission route matrix is one file of
+# about 9 minutes, so it gets a shard of its own (`VITEST_SECURITY_SLICE=matrix`; the other
+# security files are `rest`). Re-split on 16 Dec: the `app` product domain (about twice as slow
+# per file) had pushed the e2e shards and the single unit-db shard (about two hours of files) past
+# the job budget, so `app` runs as slices (tooling/vitest/projects.ts) and unit-db, which the
+# filter now narrows too, runs over six shards. Every shard but the unit-db ones exercises routes,
+# so each emits its route-status observation and the shard-completeness guard (by shard id) holds;
+# unit-db shards (`db-unit-db-*`) call no routes and are exempt from it. The groups must
+# cover every file exactly once — pinned by src/tests/unit/ci/db-shard-balance.policy.unit.test.ts.
 # Always migrates against ephemeral Postgres + Redis and enforces merged coverage thresholds.
 
 on:
@@ -57,7 +60,7 @@ jobs:
         id: config
         run: |
           set -euo pipefail
-          shards_compact='[{"name":"permission route matrix","id":"db-permission-matrix","projects":"--project security","domain_filter":"","security_slice":"matrix"},{"name":"security + performance","id":"db-security","projects":"--project security --project performance","domain_filter":"","security_slice":"rest"},{"name":"tenancy + billing + upload","id":"db-tenancy-billing-upload","projects":"--project e2e --project integration","domain_filter":"tenancy,billing,upload","security_slice":""},{"name":"auth + user + notify + app","id":"db-auth-user-notify-app","projects":"--project e2e --project integration","domain_filter":"auth,user,notify,app","security_slice":""},{"name":"unit-db + audit + cross-cutting","id":"db-unit-db-audit-rest","projects":"--project unit-db --project e2e --project integration","domain_filter":"audit,rest","security_slice":""}]'
+          shards_compact='[{"name":"permission route matrix","id":"db-permission-matrix","projects":"--project security","domain_filter":"","security_slice":"matrix"},{"name":"security + performance","id":"db-security","projects":"--project security --project performance","domain_filter":"","security_slice":"rest"},{"name":"tenancy + billing + upload","id":"db-tenancy-billing-upload","projects":"--project e2e --project integration","domain_filter":"tenancy,billing,upload","security_slice":""},{"name":"auth + user + notify","id":"db-auth-user-notify","projects":"--project e2e --project integration","domain_filter":"auth,user,notify","security_slice":""},{"name":"app sending + conversations + accounts","id":"db-app-sending-conversations-accounts","projects":"--project e2e --project integration","domain_filter":"app-sending,app-conversations,app-accounts","security_slice":""},{"name":"app audience","id":"db-app-audience","projects":"--project e2e --project integration","domain_filter":"app-audience","security_slice":""},{"name":"app rest","id":"db-app-rest","projects":"--project e2e --project integration","domain_filter":"app-rest","security_slice":""},{"name":"audit + cross-cutting","id":"db-audit-rest","projects":"--project e2e --project integration","domain_filter":"audit,rest","security_slice":""},{"name":"unit-db auth + tenancy + billing","id":"db-unit-db-auth-tenancy-billing","projects":"--project unit-db","domain_filter":"auth,tenancy,billing","security_slice":""},{"name":"unit-db user + notify + upload + audit + app conversations","id":"db-unit-db-user-notify-upload-audit-app-conversations","projects":"--project unit-db","domain_filter":"user,notify,upload,audit,app-conversations","security_slice":""},{"name":"unit-db cross-cutting + app accounts","id":"db-unit-db-rest-app-accounts","projects":"--project unit-db","domain_filter":"rest,app-accounts","security_slice":""},{"name":"unit-db app sending","id":"db-unit-db-app-sending","projects":"--project unit-db","domain_filter":"app-sending","security_slice":""},{"name":"unit-db app audience","id":"db-unit-db-app-audience","projects":"--project unit-db","domain_filter":"app-audience","security_slice":""},{"name":"unit-db app rest","id":"db-unit-db-app-rest","projects":"--project unit-db","domain_filter":"app-rest","security_slice":""}]'
           echo "shards=${shards_compact}" >> "$GITHUB_OUTPUT"
           echo "Selected shards:"
           jq . <<<"${shards_compact}"
@@ -349,17 +352,22 @@ jobs:
       - name: Route success-status coverage gate (merged shards)
         run: |
           set -euo pipefail
-          # Shard-completeness guard: every DB shard that produced coverage must also
-          # have produced its route-status observation. A missing observation silently
-          # undercounts coverage — fail loud and re-run instead of trusting an
-          # undercounted gate. Scoped to the `db-*` shards (they exercise routes via
-          # e2e/integration); the unit+global lane produces coverage without a matching
-          # route observation, so it is intentionally excluded.
+          # Shard-completeness guard: every DB shard that exercises routes (e2e,
+          # integration, security, performance) and produced coverage must also have
+          # produced its route-status observation, checked by shard id. A missing
+          # observation silently undercounts coverage — fail loud and re-run instead of
+          # trusting an undercounted gate. The unit-db shards (`db-unit-db-*`) call
+          # repositories and services, never routes, so they may record none; the
+          # unit+global lane is outside the `db-*` set altogether.
           shopt -s nullglob
-          db_coverage_shards=(coverage-shards/coverage-db-*)
-          db_observed_shards=(route-observed-shards/route-observed-db-*)
-          if [ "${#db_observed_shards[@]}" -lt "${#db_coverage_shards[@]}" ]; then
-            echo "::error title=Route-coverage shard artifact missing::Got ${#db_observed_shards[@]} db route-observed shard(s) but ${#db_coverage_shards[@]} db coverage shard(s). A DB shard's route-status observation was lost — re-run the matrix rather than trusting an undercounted coverage gate."
+          missing=()
+          for coverage_dir in coverage-shards/coverage-db-*; do
+            shard_id="${coverage_dir#coverage-shards/coverage-}"
+            case "$shard_id" in db-unit-db-*) continue ;; esac
+            [ -d "route-observed-shards/route-observed-${shard_id}" ] || missing+=("$shard_id")
+          done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error title=Route-coverage shard artifact missing::No route-status observation from DB shard(s): ${missing[*]}. A shard's observation was lost — re-run the matrix rather than trusting an undercounted coverage gate."
             exit 1
           fi
           # Route success-status coverage is an ADVISORY metric — it is capture-based

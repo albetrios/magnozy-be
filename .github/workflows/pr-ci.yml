@@ -503,16 +503,18 @@ jobs:
           pnpm exec vitest run --project security src/tests/security/rls
 
   rls-application-role:
-    name: RLS application role (whole connection) ${{ matrix.shard }}/3 (${{ matrix.domains }})
+    name: RLS application role (whole connection) ${{ matrix.shard }}/5 (${{ matrix.domains }})
     needs: [changes]
     if: |
       needs.changes.outputs.docs-only-md != 'true' &&
       (needs.changes.outputs.src-code == 'true' || needs.changes.outputs.ci-config == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    # The whole e2e + integration suite no longer fits one runner's budget, so it runs in three
+    # The whole e2e + integration suite no longer fits one runner's budget, so it runs in five
     # shards of domain groups (`VITEST_DOMAIN_FILTER`), balanced by recorded test time (CI run
-    # 39035942120, 17 Oct: 17.8 min; the even by-file-count `--shard` split ran 2.8-5.7 min).
+    # 39035942120, 17 Oct: 17.8 min; the even by-file-count `--shard` split ran 2.8-5.7 min). The
+    # `app` product domain outgrew a shard (16 Dec: tenancy,upload,audit,app passed 25 min), so it
+    # runs as two groups of its slices (`app-sending` … `app-rest`, tooling/vitest/projects.ts).
     # The groups must cover every domain plus `rest` exactly once — pinned by
     # src/tests/unit/ci/db-shard-balance.policy.unit.test.ts. Every shard migrates its own
     # database and runs as the application role; the aggregate result is red if any shard is.
@@ -521,11 +523,15 @@ jobs:
       matrix:
         include:
           - shard: 1
-            domains: tenancy,upload,audit,app
+            domains: tenancy,upload,audit
           - shard: 2
             domains: auth,billing
           - shard: 3
             domains: rest,user,notify
+          - shard: 4
+            domains: app-sending,app-conversations,app-accounts
+          - shard: 5
+            domains: app-audience,app-rest
     # The job above proves the POLICIES are right. This one proves the APPLICATION obeys them.
     # The pool under test is opened as `magnozy_be_app` via libpq's `options=-c role=...`, so the
     # role applies to every statement — including ones inside the app's own transactions —

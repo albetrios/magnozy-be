@@ -1,3 +1,4 @@
+import { existsSync, readdirSync } from 'node:fs';
 import type { TestProjectConfiguration } from 'vitest/config';
 import { databaseProjectParallelism } from './worker-databases.js';
 
@@ -22,6 +23,14 @@ import { databaseProjectParallelism } from './worker-databases.js';
  *   Set `VITEST_DOMAIN_FILTER=tenancy,billing` to narrow the `e2e` and
  *   `integration` projects to a subset of domains. Token `rest` additionally
  *   includes non-domain integration tests (`src/tests/integration/**`).
+ *   The `app` domain (the product, about 370 db-bound files and twice as slow per file as the
+ *   others) is too big for one runner, so it also has slice tokens ({@link APP_SLICES}): each
+ *   names a set of `app` sub-domains, and `app-rest` is the rest of `app` — its top-level tests
+ *   and every sub-domain no slice names, so a new sub-domain is never left out. The slices
+ *   together are exactly `app`; a filter uses either `app` or slices, never both.
+ *   The filter narrows `unit-db` the same way (its `*.db.unit.test.ts` files): under coverage
+ *   every DB file runs one at a time, and the whole unit-db tier (about two hours) has to be
+ *   spread over several shards.
  *   Used by `.github/workflows/reusable-vitest-postgres-redis.yml` to split the db-bound suite
  *   across multiple runners (tenancy+billing, auth+user, notify+audit+upload+rest).
  *   Empty/unset → run everything (default).
@@ -45,8 +54,26 @@ const ALL_DOMAIN_NAMES = [
 
 type DomainName = (typeof ALL_DOMAIN_NAMES)[number];
 
+/**
+ * Slices of the `app` domain for the CI db-bound shards, each a set of `app` sub-domains
+ * (`src/domains/app/sub-domains/<name>`). `app-rest` (not listed) is everything else in `app`.
+ */
+const APP_SLICES = {
+  'app-sending': ['instagram-sending'],
+  'app-conversations': ['instagram-conversation', 'instagram-webhook'],
+  'app-accounts': ['instagram-account', 'instagram-analytics'],
+  'app-audience': ['broadcast', 'contact'],
+} as const;
+
+const APP_REST_SLICE = 'app-rest';
+
+type AppSliceName = keyof typeof APP_SLICES | typeof APP_REST_SLICE;
+
+const ALL_APP_SLICE_NAMES = [...Object.keys(APP_SLICES), APP_REST_SLICE] as AppSliceName[];
+
 interface DomainFilter {
   domains: DomainName[];
+  appSlices: AppSliceName[];
   includeRest: boolean;
 }
 
@@ -61,11 +88,68 @@ function parseDomainFilter(): DomainFilter | null {
   const domains = tokens.filter((token): token is DomainName =>
     (ALL_DOMAIN_NAMES as readonly string[]).includes(token),
   );
+  const appSlices = tokens.filter((token): token is AppSliceName =>
+    (ALL_APP_SLICE_NAMES as readonly string[]).includes(token),
+  );
   const includeRest = tokens.includes('rest');
-  if (domains.length === 0 && !includeRest) {
+  if (domains.length === 0 && appSlices.length === 0 && !includeRest) {
     return null;
   }
-  return { domains, includeRest };
+  return { domains, appSlices, includeRest };
+}
+
+const APP_DOMAIN_DIR = 'src/domains/app';
+const APP_SUB_DOMAINS_DIR = `${APP_DOMAIN_DIR}/sub-domains`;
+
+/** Child directories of `dir`, read from disk (empty when it does not exist). */
+function childDirectories(dir: string): string[] {
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name);
+}
+
+/**
+ * The directories an `app` slice covers, each searched like a domain root. `app-rest` is listed
+ * from disk — every `app` directory but `sub-domains` and `__tests__` (see
+ * {@link appRestTopLevelE2e}), and every sub-domain no slice names — rather than by an extglob
+ * negation, which would also drop a sub-domain whose name starts with a named one.
+ */
+function appSliceRoots(slice: AppSliceName): string[] {
+  if (slice !== APP_REST_SLICE) {
+    return APP_SLICES[slice].map((subDomain) => `${APP_SUB_DOMAINS_DIR}/${subDomain}`);
+  }
+  const named = new Set<string>(Object.values(APP_SLICES).flat());
+  return [
+    ...childDirectories(APP_DOMAIN_DIR)
+      .filter((name) => name !== 'sub-domains' && name !== '__tests__')
+      .map((name) => `${APP_DOMAIN_DIR}/${name}`),
+    ...childDirectories(APP_SUB_DOMAINS_DIR)
+      .filter((name) => !named.has(name))
+      .map((name) => `${APP_SUB_DOMAINS_DIR}/${name}`),
+  ];
+}
+
+/** Domain roots the filter selects: `src/domains/<domain>` plus each `app` slice's roots. */
+function filteredRoots(filter: DomainFilter): string[] {
+  return [
+    ...filter.domains.map((domain) => `src/domains/${domain}`),
+    ...filter.appSlices.flatMap((slice) => appSliceRoots(slice)),
+  ];
+}
+
+/**
+ * `app-rest`'s tests directly in `src/domains/app/__tests__/`: no directory root in
+ * {@link appSliceRoots} reaches them, so they are listed here.
+ */
+function appRestTopLevelE2e(filter: DomainFilter): string[] {
+  if (!filter.appSlices.includes(APP_REST_SLICE)) return [];
+  return ['src/domains/app/__tests__/*.test.ts', 'src/domains/app/__tests__/e2e/**/*.test.ts'];
+}
+
+function appRestTopLevelIntegration(filter: DomainFilter): string[] {
+  if (!filter.appSlices.includes(APP_REST_SLICE)) return [];
+  return ['src/domains/app/__tests__/integration/**/*.test.ts'];
 }
 
 const PERMISSION_ROUTE_MATRIX =
@@ -89,12 +173,13 @@ function buildE2eIncludes(): string[] {
     ];
   }
   const patterns: string[] = [];
-  for (const domain of filter.domains) {
-    patterns.push(`src/domains/${domain}/**/__tests__/*.test.ts`);
-    patterns.push(`src/domains/${domain}/**/__tests__/e2e/**/*.test.ts`);
-    patterns.push(`src/domains/${domain}/**/*.e2e.test.ts`);
-    patterns.push(`src/domains/${domain}/**/__tests__/*.worker.test.ts`);
+  for (const root of filteredRoots(filter)) {
+    patterns.push(`${root}/**/__tests__/*.test.ts`);
+    patterns.push(`${root}/**/__tests__/e2e/**/*.test.ts`);
+    patterns.push(`${root}/**/*.e2e.test.ts`);
+    patterns.push(`${root}/**/__tests__/*.worker.test.ts`);
   }
+  patterns.push(...appRestTopLevelE2e(filter));
   if (filter.includeRest) {
     patterns.push('src/!(domains)/**/*.e2e.test.ts');
     patterns.push('src/!(domains)/**/__tests__/*.worker.test.ts');
@@ -108,12 +193,30 @@ function buildIntegrationIncludes(): string[] {
     return ['src/tests/integration/**/*.test.ts', 'src/**/__tests__/integration/**/*.test.ts'];
   }
   const patterns: string[] = [];
-  for (const domain of filter.domains) {
-    patterns.push(`src/domains/${domain}/**/__tests__/integration/**/*.test.ts`);
+  for (const root of filteredRoots(filter)) {
+    patterns.push(`${root}/**/__tests__/integration/**/*.test.ts`);
   }
+  patterns.push(...appRestTopLevelIntegration(filter));
   if (filter.includeRest) {
     patterns.push('src/tests/integration/**/*.test.ts');
+    // Non-domain `__tests__/integration/` suites (e.g. src/infrastructure/cache) — without this no
+    // filter selected them, so a domain-filtered run skipped them.
+    patterns.push('src/!(domains)/**/__tests__/integration/**/*.test.ts');
   }
+  return patterns;
+}
+
+const UNIT_DB_SUFFIX = '*.db.unit.test.ts';
+
+function buildUnitDbIncludes(): string[] {
+  const filter = parseDomainFilter();
+  if (!filter) return [`src/**/${UNIT_DB_SUFFIX}`];
+  const patterns = filteredRoots(filter).map((root) => `${root}/**/${UNIT_DB_SUFFIX}`);
+  if (filter.appSlices.includes(APP_REST_SLICE)) {
+    patterns.push(`${APP_DOMAIN_DIR}/${UNIT_DB_SUFFIX}`);
+    patterns.push(`${APP_DOMAIN_DIR}/__tests__/**/${UNIT_DB_SUFFIX}`);
+  }
+  if (filter.includeRest) patterns.push(`src/!(domains)/**/${UNIT_DB_SUFFIX}`);
   return patterns;
 }
 
@@ -190,7 +293,8 @@ export const vitestProjects = [
     extends: true,
     test: {
       name: 'unit-db',
-      include: ['src/**/*.db.unit.test.ts'],
+      // Honors `VITEST_DOMAIN_FILTER` (see top of file).
+      include: buildUnitDbIncludes(),
       pool: 'forks',
       fileParallelism: false,
       maxWorkers: 1,
