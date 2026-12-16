@@ -84,12 +84,25 @@ describe('DB test shards', () => {
     expect(slices).toEqual(['matrix', 'rest']);
   });
 
-  it('unit-db and performance run in exactly one shard each, and no shard splits by file count', () => {
-    for (const project of ['--project unit-db', '--project performance']) {
-      expect(databaseShards.filter((shard) => shard.projects.includes(project))).toHaveLength(1);
-    }
+  it('the unit-db shards cover every domain (or app slice) and rest exactly once', () => {
+    const unitDbShards = databaseShards.filter((shard) =>
+      shard.projects.includes('--project unit-db'),
+    );
+    expect(unitDbShards.length).toBeGreaterThan(0);
+    // A unit-db shard runs unit-db alone, and always under a filter: an empty one would run the
+    // whole tier again.
+    expect(unitDbShards.every((shard) => shard.projects.trim() === '--project unit-db')).toBe(true);
+    expect(unitDbShards.every((shard) => tokens(shard.domain_filter).length > 0)).toBe(true);
+    expectCoversEveryDomainOnce(unitDbShards.flatMap((shard) => tokens(shard.domain_filter)));
+  });
+
+  it('performance runs in exactly one shard, and no shard splits by file count', () => {
+    expect(
+      databaseShards.filter((shard) => shard.projects.includes('--project performance')),
+    ).toHaveLength(1);
     expect(databaseShards.every((shard) => !shard.projects.includes('--shard'))).toBe(true);
     expect(databaseShards.every((shard) => shard.id.startsWith('db-'))).toBe(true);
+    expect(new Set(databaseShards.map((shard) => shard.id)).size).toBe(databaseShards.length);
   });
 
   it('the application-role lane covers every domain and rest exactly once', () => {

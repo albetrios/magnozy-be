@@ -58,9 +58,9 @@ jobs:
           - group: tenancy-upload-audit
             suite: e2e-integration
             domains: tenancy,upload,audit
-          - group: app-messaging-accounts
+          - group: app-sending-conversations-accounts
             suite: e2e-integration
-            domains: app-messaging,app-accounts
+            domains: app-sending,app-conversations,app-accounts
           - group: app-audience-rest
             suite: e2e-integration
             domains: app-audience,app-rest

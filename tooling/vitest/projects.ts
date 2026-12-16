@@ -26,8 +26,11 @@ import { databaseProjectParallelism } from './worker-databases.js';
  *   The `app` domain (the product, about 370 db-bound files and twice as slow per file as the
  *   others) is too big for one runner, so it also has slice tokens ({@link APP_SLICES}): each
  *   names a set of `app` sub-domains, and `app-rest` is the rest of `app` — its top-level tests
- *   and every sub-domain no slice names, so a new sub-domain is never left out. The four slices
+ *   and every sub-domain no slice names, so a new sub-domain is never left out. The slices
  *   together are exactly `app`; a filter uses either `app` or slices, never both.
+ *   The filter narrows `unit-db` the same way (its `*.db.unit.test.ts` files): under coverage
+ *   every DB file runs one at a time, and the whole unit-db tier (about two hours) has to be
+ *   spread over several shards.
  *   Used by `.github/workflows/reusable-vitest-postgres-redis.yml` to split the db-bound suite
  *   across multiple runners (tenancy+billing, auth+user, notify+audit+upload+rest).
  *   Empty/unset → run everything (default).
@@ -56,9 +59,10 @@ type DomainName = (typeof ALL_DOMAIN_NAMES)[number];
  * (`src/domains/app/sub-domains/<name>`). `app-rest` (not listed) is everything else in `app`.
  */
 const APP_SLICES = {
-  'app-messaging': ['instagram-sending', 'instagram-conversation'],
-  'app-accounts': ['instagram-account', 'instagram-webhook', 'instagram-analytics'],
-  'app-audience': ['broadcast', 'contact', 'automation'],
+  'app-sending': ['instagram-sending'],
+  'app-conversations': ['instagram-conversation', 'instagram-webhook'],
+  'app-accounts': ['instagram-account', 'instagram-analytics'],
+  'app-audience': ['broadcast', 'contact'],
 } as const;
 
 const APP_REST_SLICE = 'app-rest';
@@ -202,6 +206,20 @@ function buildIntegrationIncludes(): string[] {
   return patterns;
 }
 
+const UNIT_DB_SUFFIX = '*.db.unit.test.ts';
+
+function buildUnitDbIncludes(): string[] {
+  const filter = parseDomainFilter();
+  if (!filter) return [`src/**/${UNIT_DB_SUFFIX}`];
+  const patterns = filteredRoots(filter).map((root) => `${root}/**/${UNIT_DB_SUFFIX}`);
+  if (filter.appSlices.includes(APP_REST_SLICE)) {
+    patterns.push(`${APP_DOMAIN_DIR}/${UNIT_DB_SUFFIX}`);
+    patterns.push(`${APP_DOMAIN_DIR}/__tests__/**/${UNIT_DB_SUFFIX}`);
+  }
+  if (filter.includeRest) patterns.push(`src/!(domains)/**/${UNIT_DB_SUFFIX}`);
+  return patterns;
+}
+
 export const vitestProjects = [
   /* ─────────────────────────────  Parallel tiers  ───────────────────────────── */
 
@@ -275,7 +293,8 @@ export const vitestProjects = [
     extends: true,
     test: {
       name: 'unit-db',
-      include: ['src/**/*.db.unit.test.ts'],
+      // Honors `VITEST_DOMAIN_FILTER` (see top of file).
+      include: buildUnitDbIncludes(),
       pool: 'forks',
       fileParallelism: false,
       maxWorkers: 1,
