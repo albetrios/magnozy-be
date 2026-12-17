@@ -45,14 +45,14 @@ No screen features (backend only). Flow features, independent of each other:
 
 | # | Work item | Kind | Depends on | Skill/driver | Acceptance | Assignee | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| R0 | New message keys `errors:webhookUrlInUse`, `errors:emailCodeAlreadyAdded`, `errors:validation.mfaRequiredNotBoolean` (en, then es) ([D6](plans/decisions.md)) | flow | none | `be-i18n-message-guard` | AC2, AC3, AC8 | lane A | open |
-| R1 | Ownership transfer: guarded owner write ([routes-final § 1](plans/routes-final.md), OWC1–OWC2) | sub-domain | R0 | `/be-build-requirement` (CHANGE) | AC1 | lane `ownership` | open |
-| R2 | Organization settings: boolean `mfa_required` ([routes-final § 2](plans/routes-final.md), OSC1–OSC2) | sub-domain | R0 | `/be-build-requirement` (CHANGE) | AC2 | lane `settings` | open |
+| R0 | New message keys `errors:webhookUrlInUse`, `errors:emailCodeAlreadyAdded`, `errors:validation.mfaRequiredNotBoolean` (en, then es) ([D6](plans/decisions.md)) | flow | none | `be-i18n-message-guard` | AC2, AC3, AC8 | lane A | done |
+| R1 | Ownership transfer: guarded owner write ([routes-final § 1](plans/routes-final.md), OWC1–OWC2) | sub-domain | R0 | `/be-build-requirement` (CHANGE) | AC1 | lane `ownership` | done |
+| R2 | Organization settings: boolean `mfa_required` ([routes-final § 2](plans/routes-final.md), OSC1–OSC2) | sub-domain | R0 | `/be-build-requirement` (CHANGE) | AC2 | lane `settings` | done |
 | R3 | Webhook: a live address answers 409 ([routes-final § 3](plans/routes-final.md), WHC1–WHC2) | sub-domain | R0 | `/be-build-requirement` (CHANGE) | AC3 | lane `webhook` | open |
-| R4 | Notification dispatch follows the team rule ([routes-final § 4](plans/routes-final.md), NTC1–NTC2) | background | R0 | `/be-build-requirement` (CHANGE) | AC4 | lane `notify-rules` | open |
+| R4 | Notification dispatch follows the team rule ([routes-final § 4](plans/routes-final.md), NTC1–NTC2) | background | R0 | `/be-build-requirement` (CHANGE) | AC4 | lane `notify-rules` | done |
 | R5 | Instagram comment: a gone comment wins over a reply ([routes-final § 5](plans/routes-final.md), ICC1–ICC2) | sub-domain | R0 | `/be-build-requirement` (CHANGE) | AC5 | lane `comment-reply` | open |
 | R6 | Name fill-in: replacer and saved-reply order ([routes-final § 6](plans/routes-final.md), NMC1–NMC2) | flow | R0 | `/be-build-requirement` (CHANGE) | AC6 | lane `names` | open |
-| R7 | Automation: specific post must be stored ([routes-final § 7](plans/routes-final.md), ATC1–ATC2) | sub-domain | R0 | `/be-build-requirement` (CHANGE) | AC7 | lane `specific-post` | open |
+| R7 | Automation: specific post must be stored ([routes-final § 7](plans/routes-final.md), ATC1–ATC2) | sub-domain | R0 | `/be-build-requirement` (CHANGE) | AC7 | lane `specific-post` | done |
 | R8 | Auth method: one email-code row, duplicates removable ([routes-final § 8](plans/routes-final.md), AMC1–AMC2) | sub-domain | R0 | `/be-build-requirement` (CHANGE) | AC8 | lane `email-code` | open |
 | R9 | Acceptance: `plans/acceptance.md`, the relevant tests across R1–R8 | flow | R1–R8 | be-kickoff-iteration › Close | AC1–AC8 | lane A | open |
 
