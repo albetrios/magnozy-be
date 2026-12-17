@@ -473,21 +473,8 @@ export interface AutomationAttachmentUploadPort {
 
 /**
  * A stored post's publish time (feat-automation-triggers AT7, T-D18): `from_post` stores the picked
- * post's time on save — the channel's own stored posts, never a provider call.
- */
-export interface AutomationStoredPostPort {
-  readStoredPostPublishedAt(input: {
-    scope: OrganizationPrincipalDatabaseScope;
-    organizationId: number;
-    channelAccountId: number;
-    /** The provider's post id the automation targets. */
-    mediaId: string;
-  }): Promise<Date | null>;
-}
-
-/**
- * A stored post's publish time (feat-automation-triggers AT7, T-D18): `from_post` stores the picked
- * post's time on save — the channel's own stored posts, never a provider call.
+ * post's time on save, and go-live and a live save that changes a `specific` post check that it is
+ * stored (fix-lane-two D16) — the channel's own stored posts, never a provider call.
  */
 export interface AutomationStoredPostPort {
   readStoredPostPublishedAt(input: {
