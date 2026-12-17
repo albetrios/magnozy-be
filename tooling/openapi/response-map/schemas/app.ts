@@ -1773,6 +1773,8 @@ export const automationListRowSchema = {
         message_count: { type: 'integer', minimum: 0 },
       },
     },
+    // fix-design-ditto BR1: the post or reel it listens to, for the list's picture.
+    target_instagram_media_id: { type: 'string', nullable: true },
     last_triggered_at: { type: 'string', format: 'date-time', nullable: true },
     updated_at: { type: 'string', format: 'date-time' },
     created_at: { type: 'string', format: 'date-time' },
@@ -1801,6 +1803,7 @@ export const automationListRowExample = {
     first_button_title: 'Send it',
     message_count: 2,
   },
+  target_instagram_media_id: null,
   last_triggered_at: '2026-11-21T09:00:00.000Z',
   updated_at: '2026-11-21T08:30:00.000Z',
   created_at: '2026-11-21T08:00:00.000Z',

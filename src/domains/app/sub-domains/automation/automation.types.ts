@@ -221,6 +221,11 @@ export interface AutomationListRowOutput {
   messages_count: number;
   /** Keywords, first message, first button title and message count (feat-launch-ui-api-remainder 5-D1). */
   summary: AutomationListSummaryOutput;
+  /**
+   * The post or reel it listens to — set for "one post", a linked "next post" and "from this post";
+   * `null` otherwise — so the list can show that post's picture.
+   */
+  target_instagram_media_id: string | null;
   last_triggered_at: string | null;
   updated_at: string;
   created_at: string;

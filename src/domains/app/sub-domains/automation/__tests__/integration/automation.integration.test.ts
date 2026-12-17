@@ -424,6 +424,18 @@ describe('Automation routes 27–35 (shared automations, § 4.A)', () => {
     });
   });
 
+  describe('route 27 — the post a row listens to (fix-design-ditto BR1)', () => {
+    it('gives each list row its target_instagram_media_id, null for a row on any post', async () => {
+      await createDraft({ name: 'Any post' });
+
+      const response = await list(`channel_account_id=${account.public_id}`);
+
+      expect(response.statusCode).toBe(200);
+      const [row] = dataOf<Array<Record<string, unknown>>>(response);
+      expect(row).toHaveProperty('target_instagram_media_id', null);
+    });
+  });
+
   describe('route 27 — the list summary (feat-launch-ui-api-remainder 5-D1, 5-D2, D15, A-6)', () => {
     it('summarises the hello on or off, versions, cards, quick replies and an empty draft', async () => {
       const own = (name: string, columns: Record<string, unknown>) =>

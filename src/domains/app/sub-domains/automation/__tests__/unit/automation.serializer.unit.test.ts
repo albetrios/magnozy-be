@@ -221,6 +221,28 @@ describe('the list row summary (feat-launch-ui-api-remainder 5-D1, D15)', () => 
   });
 });
 
+describe('the list row post (fix-design-ditto BR1)', () => {
+  it('carries the post or reel a one-post automation listens to, for its picture', () => {
+    expect(
+      serializeAutomationListRow({
+        automation: listRow({ target_scope: 'specific', target_instagram_media_id: '17890001' }),
+        channel_account_public_id: 'cha_x',
+        counts: undefined,
+      }).target_instagram_media_id,
+    ).toBe('17890001');
+  });
+
+  it('answers null when it listens to any post', () => {
+    expect(
+      serializeAutomationListRow({
+        automation: listRow({ target_scope: 'any', target_instagram_media_id: null }),
+        channel_account_public_id: 'cha_x',
+        counts: undefined,
+      }).target_instagram_media_id,
+    ).toBeNull();
+  });
+});
+
 describe('the list row counts and the suggestions (feat-launch-ui-api-gaps § 12)', () => {
   it('A-9: sums followers_gained and messages_sent over the slots, per automation (12-D4)', () => {
     const totals = sumAutomationListTotals([
