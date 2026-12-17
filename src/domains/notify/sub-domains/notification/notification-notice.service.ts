@@ -4,7 +4,7 @@ import {
   withMaintenanceDatabaseContext,
   type OrganizationPrincipalDatabaseScope,
 } from '@/infrastructure/database/contexts/database-context.js';
-import { isMailConfigured } from '@/infrastructure/mail/mail.service.js';
+import { buildMailCategoryTag, isMailConfigured } from '@/infrastructure/mail/mail.service.js';
 import { dispatchOutboxEmail, recordOutboxEmail } from '@/infrastructure/mail/queues/mail.queue.js';
 import { env } from '@/shared/config/env.config.js';
 import { DEFAULT_FRONTEND_URL } from '@/shared/constants/index.js';
@@ -251,7 +251,7 @@ export async function sendTeamAlertEmail(input: TeamAlertEmailInput): Promise<nu
           to: address,
           subject,
           html,
-          tags: [{ name: 'category', value: `team-alert-${input.key}` }],
+          tags: [buildMailCategoryTag(`team-alert-${input.key}`)],
           dedupeKey: `team-alert:${input.dedupeKey}:${address}`,
         }),
     });

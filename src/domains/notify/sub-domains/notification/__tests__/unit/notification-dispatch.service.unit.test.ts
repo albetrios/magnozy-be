@@ -21,7 +21,8 @@ vi.mock('@/infrastructure/database/transaction.js', () => ({
 vi.mock('@/infrastructure/mail/queues/mail.queue.js', () => ({
   recordOutboxEmail: recordOutboxEmailMock,
 }));
-vi.mock('@/infrastructure/mail/mail.service.js', () => ({
+vi.mock('@/infrastructure/mail/mail.service.js', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   isMailConfigured: isMailConfiguredMock,
 }));
 
