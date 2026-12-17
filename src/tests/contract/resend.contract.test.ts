@@ -77,6 +77,27 @@ describe('Resend outbound email contract (`mail.service.sendEmail`)', () => {
     expect(outboundResendMessageIdentifier).toBe(outboundResendEmailsSuccessEnvelope.id);
   });
 
+  test('sendEmail sends only Resend-safe tags, so a tag stored before the fix cannot fail the email', async () => {
+    let outboundTags: unknown;
+    nock(resendApiHostnameOutbound)
+      .post('/emails', (rawOutboundUtf8PayloadUnknown) => {
+        outboundTags = JSON.parse(
+          coerceOutboundResendRequestBodyUtf8Outbound(rawOutboundUtf8PayloadUnknown),
+        ).tags;
+        return true;
+      })
+      .reply(200, outboundResendEmailsSuccessEnvelope);
+
+    await sendEmail({
+      to: outboundResendEmailsRequestExpectedEnvelope.to[0] ?? '',
+      subject: outboundResendEmailsRequestExpectedEnvelope.subject,
+      html: outboundResendEmailsRequestExpectedEnvelope.html,
+      tags: [{ name: 'category', value: 'notification-automation.stopped' }],
+    });
+
+    expect(outboundTags).toEqual([{ name: 'category', value: 'notification-automation_stopped' }]);
+  });
+
   test('sendEmail forwards the outbox idempotency key as the Idempotency-Key header', async () => {
     const outboxIdempotencyKey = 'mail-outbox-3f0c7a52-8a1e-4f6b-9a7d-2c5e8b1d4f60';
     nock(resendApiHostnameOutbound)

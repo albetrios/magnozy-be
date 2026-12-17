@@ -6,7 +6,7 @@ import type {
 } from '@/domains/notify/sub-domains/notification/notification.repository.js';
 import { buildNotificationEmailHtml } from '@/domains/notify/sub-domains/notification/workers/notification-email-content.js';
 import { withSavepoint } from '@/infrastructure/database/transaction.js';
-import { isMailConfigured } from '@/infrastructure/mail/mail.service.js';
+import { buildMailCategoryTag, isMailConfigured } from '@/infrastructure/mail/mail.service.js';
 import { recordOutboxEmail } from '@/infrastructure/mail/queues/mail.queue.js';
 import type { SupportedLanguage } from '@/shared/constants/i18n.constants.js';
 import {
@@ -267,7 +267,7 @@ async function writeEmailOnly(options: {
     to: recipient.email,
     subject,
     html,
-    tags: [{ name: 'category', value: `notification-${input.type}` }],
+    tags: [buildMailCategoryTag(`notification-${input.type}`)],
     dedupeKey: buildNotificationEmailDedupeKey({
       type: input.type,
       dedupeKey: input.dedupe_key,

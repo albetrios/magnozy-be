@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { UnrecoverableError } from 'bullmq';
-import { sendEmail } from '@/infrastructure/mail/mail.service.js';
+import { type MailTag, sendEmail } from '@/infrastructure/mail/mail.service.js';
 import { ResendApiError } from '@/infrastructure/mail/resend-api.error.js';
 import { MAIL_QUEUE_MAX_ATTEMPTS } from '@/infrastructure/mail/queues/mail.queue.js';
 import {
@@ -248,7 +248,7 @@ async function processMailOutboxJobInner({
         html: outboxRow.html,
         text: outboxRow.text_body ?? undefined,
         replyTo: outboxRow.reply_to ?? undefined,
-        tags: (outboxRow.tags as { name: string; value: string }[] | null) ?? undefined,
+        tags: (outboxRow.tags as MailTag[] | null) ?? undefined,
         idempotencyKey: buildMailOutboxIdempotencyKey(outboxRow.resend_idempotency_token),
         requestId,
       }),

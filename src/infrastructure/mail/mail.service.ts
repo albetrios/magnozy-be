@@ -12,6 +12,56 @@ import { PROJECT_BRAND_NAME } from '@/shared/constants/project-identity.constant
 /** Base delay (ms) for the Resend send retry backoff. */
 const MAIL_SEND_RETRY_BASE_DELAY_MS = 500;
 
+/** Longest tag name or value Resend accepts. */
+const RESEND_TAG_MAX_LENGTH = 256;
+
+/** Every character Resend refuses in a tag name or value (it allows ASCII letters, digits, `_`, `-`). */
+const RESEND_TAG_FORBIDDEN_CHARACTERS = /[^A-Za-z0-9_-]/g;
+
+/**
+ * A Resend email tag — a `name`/`value` pair Resend groups analytics and webhooks by.
+ *
+ * @remarks
+ * - **Algorithm:** stored on the outbox row (`auth.mail_outbox.tags`) and forwarded by {@link sendEmail}.
+ * - **Failure modes:** none — a value shape; {@link sendEmail} makes both fields Resend-safe.
+ * - **Side effects:** none.
+ * - **Notes:** build a `category` tag with {@link buildMailCategoryTag}.
+ */
+export interface MailTag {
+  name: string;
+  value: string;
+}
+
+/**
+ * Makes a string safe as a Resend tag name or value: every character outside `[A-Za-z0-9_-]`
+ * becomes `_`, and the result is cut to 256 characters.
+ *
+ * @remarks
+ * - **Algorithm:** replace each forbidden character with `_`, then keep the first 256 characters
+ *   (`notification-automation.stopped` → `notification-automation_stopped`).
+ * - **Failure modes:** none — total; two different inputs can map to the same tag text.
+ * - **Side effects:** none.
+ * - **Notes:** Resend answers 422 `validation_error` for the whole email when one tag holds
+ *   anything else — the dots of the notification types failed every notification email that way.
+ */
+export function toResendTagText(text: string): string {
+  return text.replace(RESEND_TAG_FORBIDDEN_CHARACTERS, '_').slice(0, RESEND_TAG_MAX_LENGTH);
+}
+
+/**
+ * The `category` tag of an outbox email, its value made Resend-safe by {@link toResendTagText}.
+ *
+ * @remarks
+ * - **Algorithm:** `{ name: 'category', value: toResendTagText(category) }` —
+ *   `notification-automation.stopped` → `notification-automation_stopped`.
+ * - **Failure modes:** none.
+ * - **Side effects:** none.
+ * - **Notes:** every producer that tags an outbox email by category builds the tag here.
+ */
+export function buildMailCategoryTag(category: string): MailTag {
+  return { name: 'category', value: toResendTagText(category) };
+}
+
 let resendClient: Resend | null = null;
 
 /** Resend typings omit `signal`, but options are spread into `fetch` (see resend-node post()). */
@@ -38,7 +88,8 @@ function getClient(): Resend {
  *
  * @remarks
  * - **Algorithm:** consumed by `sendEmailViaResend`, which fans `to` into an array
- *   and forwards `tags`/`replyTo` to the Resend SDK after stripping `undefined`.
+ *   and forwards `tags`/`replyTo` to the Resend SDK after stripping `undefined`; every tag name and
+ *   value passes {@link toResendTagText} first.
  * - **Failure modes:** unset `to`/`subject`/`html` is a schema contract violation;
  *   Resend rejects invalid recipients with a `ResendApiError` per-email rejection (not
  *   retried, and not counted against the `resend` circuit).
@@ -56,7 +107,7 @@ export interface SendEmailOptions {
   html: string;
   text?: string;
   replyTo?: string;
-  tags?: { name: string; value: string }[];
+  tags?: MailTag[];
   requestId?: string;
   idempotencyKey?: string;
 }
@@ -91,7 +142,12 @@ async function sendEmailViaResend({
       html: options.html,
       text: options.text,
       replyTo: options.replyTo,
-      tags: options.tags,
+      // Made safe here too, so no tag — nor one stored on an outbox row before a fix — can make
+      // Resend refuse the email.
+      tags: options.tags?.map((tag) => ({
+        name: toResendTagText(tag.name),
+        value: toResendTagText(tag.value),
+      })),
     }),
     requestOptions,
   );
