@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { listSearchSortSchema } from '@/shared/utils/http/list-query.util.js';
 import { expectedUpdatedAtSchema } from '@/shared/utils/validation/record-fields.util.js';
-import { trimmedStringMinMax } from '@/shared/utils/validation/validation.util.js';
+import { isBlankText } from '@/shared/utils/text/blank-text.util.js';
+import { storableString, trimmedStringMinMax } from '@/shared/utils/validation/validation.util.js';
 import {
   SAVED_REPLY_SORT_FIELDS,
   SAVED_REPLY_TEXT_MAX_BYTES,
@@ -14,10 +15,12 @@ const savedReplyTitleSchema = trimmedStringMinMax({
   max: SAVED_REPLY_TITLE_MAX_CHARACTERS,
 });
 
-/** A text: not blank, 1–1,000 UTF-8 bytes (3.3); may hold `{first_name}` and `{username}` (SR6). */
-const savedReplyTextSchema = z
-  .string()
-  .refine((text) => text.trim().length > 0, { message: 'errors:validation.savedReplyText' })
+/**
+ * A text: not blank (whitespace and invisible characters only — {@link isBlankText}), 1–1,000 UTF-8
+ * bytes (3.3), no NUL (U+0000); may hold `{first_name}` and `{username}` (SR6). Kept as typed.
+ */
+const savedReplyTextSchema = storableString()
+  .refine((text) => !isBlankText(text), { message: 'errors:validation.savedReplyText' })
   .refine((text) => Buffer.byteLength(text, 'utf8') <= SAVED_REPLY_TEXT_MAX_BYTES, {
     message: 'errors:validation.savedReplyText',
   })

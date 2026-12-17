@@ -111,6 +111,40 @@ describe('upload-tombstone-retention.processor', () => {
     expect(result.keptCount).toBe(1);
   });
 
+  // Edge-case run #29: a delete that raced a confirm tombstoned the row on its pending key while
+  // the confirm published the final copy. Retention removes both keys before the row goes.
+  it('deletes the final key of a row tombstoned on its pending key too, before the row', async () => {
+    findTombstonedUploadsBeforeMock.mockResolvedValueOnce([
+      { id: 1, public_id: 'upl_1', file_key: 'pending/avatars/user_1/a.png' },
+      { id: 2, public_id: 'upl_2', file_key: 'avatars/user_2/b.png' },
+    ]);
+    const objectStorage = createObjectStoragePortMock();
+
+    await runUploadTombstoneRetentionJob(objectStorage);
+
+    expect(objectStorage.deleteObject.mock.calls).toEqual([
+      ['pending/avatars/user_1/a.png'],
+      ['avatars/user_1/a.png'],
+      ['avatars/user_2/b.png'],
+    ]);
+    expect(hardDeleteUploadsByInternalIdsMock).toHaveBeenCalledWith(DATABASE_HANDLE, [1, 2]);
+  });
+
+  it('keeps a pending-keyed row whose final copy S3 refused to delete', async () => {
+    findTombstonedUploadsBeforeMock.mockResolvedValueOnce([
+      { id: 1, public_id: 'upl_1', file_key: 'pending/avatars/user_1/a.png' },
+    ]);
+    const objectStorage = createObjectStoragePortMock();
+    objectStorage.deleteObject
+      .mockResolvedValueOnce({ kind: 'deleted' })
+      .mockResolvedValueOnce({ kind: 'failed', circuitOpen: false });
+
+    const result = await runUploadTombstoneRetentionJob(objectStorage);
+
+    expect(hardDeleteUploadsByInternalIdsMock).not.toHaveBeenCalled();
+    expect(result).toEqual({ deletedCount: 0, keptCount: 1, stoppedOnOpenCircuit: false });
+  });
+
   it('logs the purge counts on completion', async () => {
     findTombstonedUploadsBeforeMock.mockResolvedValueOnce([
       { id: 11, public_id: 'upl_11', file_key: 'uploads/k.png' },

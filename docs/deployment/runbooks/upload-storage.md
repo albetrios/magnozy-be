@@ -83,7 +83,9 @@ curl -s -o /dev/null -w '%{http_code}\n' -X OPTIONS "https://<bucket>.s3.<region
 1. Refuse a row whose `file_key` lacks the `pending/` prefix (`FAILED`) — every upload is created on a pending key.
 2. Ask the storage port for a **verdict**: the object exists, its `Content-Length` equals the declared size, and its `Content-Type` (when S3 reports one) equals the declared type.
 3. Publish: magic-byte types (PNG, JPEG, WebP, PDF) have their first 32 bytes read back with a ranged GET and checked, then are server-side copied to the final key **pinned to the ETag just read** (`CopySourceIfMatch`), so a replayed presigned PUT between check and copy fails the copy; SVG is downloaded, sanitized and written to the final key; other types are copied as-is.
-4. Mark the row `UPLOADED`, repointing `file_key` at the final key in the same update; then delete the pending object (best-effort).
+4. Lock the row (`SELECT … FOR UPDATE`) and settle it: still `PENDING` on the same pending key → mark it `UPLOADED`, repointing `file_key` at the final key in the same update; then delete the pending object (best-effort).
+
+Confirm is **idempotent**. A confirm of an `UPLOADED` row answers 200 with the same body, and so does a confirm whose storage step lost a race to another confirm (a double click, a retry 30–55 ms later): the row lock is taken only for step 4, after the last storage call, so the second confirm reads the first one's result instead of marking a good file `FAILED`. Delete takes the **same row lock** before it tombstones the row, then deletes the object at every key the row may hold — the pending key and its final key while the row is pending-keyed, the final key once confirmed. A confirm that finds its row deleted under the lock deletes the final copy it may have published and answers 404, so whichever of the two runs last leaves no object behind. Storage calls never run while the lock is held.
 
 Only a **verdict** marks the row `FAILED`: missing object, size or type mismatch, wrong magic bytes, an SVG that sanitizes to nothing. A storage failure — timeout, throttling, a 403, an **open S3 circuit** — is an error response and leaves the row `PENDING`, so the client can retry confirm and the sweeper reconciles it if it never does.
 
@@ -116,7 +118,7 @@ Database context: every database step runs in its own short `MAINTENANCE_SCOPE.G
 
 ## Tombstone retention
 
-`upload-tombstone-retention` hard-deletes uploads soft-deleted more than `TOMBSTONE_RETENTION_DAYS` ago, and **deletes a row only once its object is gone**: a failed S3 delete keeps the row for the next run (`upload-tombstone-retention.objectDeleteFailed`), because a row deleted first would leave an object nothing references — user content kept past its deletion date. An open S3 circuit ends the run early. The GDPR export retention (`user-data-export-retention`) follows the same rule for expired export bundles. Both page by id, each page read and deleted in its own short context with the S3 deletes outside.
+`upload-tombstone-retention` hard-deletes uploads soft-deleted more than `TOMBSTONE_RETENTION_DAYS` ago, and **deletes a row only once its objects are gone** — every key it may hold: the pending key and its final key for a row deleted while pending (a confirm may have published the final copy), the final key for a confirmed one. A failed S3 delete keeps the row for the next run (`upload-tombstone-retention.objectDeleteFailed`), because a row deleted first would leave an object nothing references — user content kept past its deletion date. An open S3 circuit ends the run early. The GDPR export retention (`user-data-export-retention`) follows the same rule for expired export bundles. Both page by id, each page read and deleted in its own short context with the S3 deletes outside.
 
 ## S3 bucket lifecycle policy (defense in depth)
 
