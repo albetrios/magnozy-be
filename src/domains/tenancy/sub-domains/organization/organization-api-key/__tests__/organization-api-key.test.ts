@@ -272,6 +272,32 @@ describe('Tenancy Organization API Key Sub-Domain — Integration', () => {
       expect(response.statusCode).toBe(400);
     });
 
+    it('should return 400 on `scopes` when a scope is listed twice, and create nothing (#21)', async () => {
+      const { token } = await createAuthorizedOrganizationContext(API_KEY_MANAGER_WITH_READ_GRANT);
+
+      const response = await injectAuthenticated(app, {
+        method: 'POST',
+        url: API_KEYS_COLLECTION_PATH,
+        token,
+        payload: {
+          name: 'Repeated scopes',
+          // The second one only differs by its spaces: compared after trimming, it is a repeat.
+          scopes: ['api-key:read', ' api-key:read', 'api-key:manage'],
+        },
+      });
+      expect(response.statusCode).toBe(400);
+      const body = response.json() as {
+        error: { errors?: { field: string; message: string }[] };
+      };
+      // The route schema refuses it first and names the field under `body.` (as for webhook events).
+      expect(body.error.errors?.[0]?.field).toBe('body.scopes');
+      expect(body.error.errors?.[0]?.message).toBe(enErrors.validation.eachCodeOnce);
+
+      const list = await injectAuthenticated(app, { url: API_KEYS_COLLECTION_PATH, token });
+      expect(list.statusCode).toBe(200);
+      expect((list.json() as { data: unknown[] }).data).toEqual([]);
+    });
+
     it('should create api key when manage permission is granted', async () => {
       const { token } = await createAuthorizedOrganizationContext([
         TENANCY_PERMISSIONS.API_KEY_MANAGE,
