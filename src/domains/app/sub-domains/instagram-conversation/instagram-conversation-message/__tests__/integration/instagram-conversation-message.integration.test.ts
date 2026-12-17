@@ -624,7 +624,10 @@ describe('Instagram conversation message routes (thread, reply, reaction, typing
     const long = await send('a'.repeat(1001));
     for (const answer of [...blankAnswers, long]) {
       expect(answer.statusCode).toBe(400);
-      expect(errorOf(answer).errors?.map((item) => item.field)).toEqual(['text']);
+      // `""` is refused by the route schema (`body.text`), the rest by the validator (`text`).
+      expect(errorOf(answer).errors?.map((item) => item.field.replace(/^body\./, ''))).toEqual([
+        'text',
+      ]);
     }
     const blankMessages = new Set(
       blankAnswers.map((answer) => errorOf(answer).errors?.[0]?.message),
