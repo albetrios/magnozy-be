@@ -41,7 +41,9 @@ vi.mock('@/infrastructure/database/contexts/database-context.js', async (importO
  * `src/domains/auth/__tests__/unit/auth.service.unit.test.ts`.
  */
 
-vi.mock('@/shared/utils/infrastructure/postgres-error.util.js', () => ({
+vi.mock('@/shared/utils/infrastructure/postgres-error.util.js', async (importOriginal) => ({
+  // The real unique-violation readers (the invite create race, #10); only the retry is stubbed.
+  ...(await importOriginal<Record<string, unknown>>()),
   runInsertWithPublicIdentifierRetry: async ({
     insert: operation,
   }: {
@@ -185,6 +187,68 @@ describe('UserService', () => {
       await service.findOrCreateInvitedByEmail({ email: 'brand-new@example.com' });
 
       expect(repository.insertOAuthUser).toHaveBeenCalled();
+    });
+
+    /** The error node-postgres raises (Drizzle-wrapped as `cause`) when the email index refuses the row. */
+    function emailUniqueViolation(): Error {
+      return Object.assign(new Error('Failed query: insert into "auth"."users"'), {
+        cause: Object.assign(new Error('duplicate key value violates unique constraint'), {
+          code: '23505',
+          constraint: 'idx_users_email_unique',
+        }),
+      });
+    }
+
+    it('returns the user a concurrent invite created when the create loses the email race (#10)', async () => {
+      const winner = { ...userRow, email: 'brand-new@example.com', is_email_verified: false };
+      vi.mocked(repository.findByEmail)
+        .mockResolvedValueOnce(null as never)
+        .mockResolvedValueOnce(winner as never);
+      vi.mocked(repository.insertOAuthUser).mockRejectedValueOnce(emailUniqueViolation());
+
+      const result = await service.findOrCreateInvitedByEmail({ email: 'brand-new@example.com' });
+
+      expect(result).toBe(winner);
+      expect(repository.insertOAuthUser).toHaveBeenCalledTimes(1);
+      expect(repository.findByEmail).toHaveBeenCalledTimes(2);
+      expect(repository.findByEmail).toHaveBeenLastCalledWith('brand-new@example.com');
+    });
+
+    it('rethrows a create error that is not the email race, without a second read (#10)', async () => {
+      const failure = new Error('connection terminated');
+      vi.mocked(repository.findByEmail).mockResolvedValueOnce(null as never);
+      vi.mocked(repository.insertOAuthUser).mockRejectedValueOnce(failure);
+
+      await expect(
+        service.findOrCreateInvitedByEmail({ email: 'brand-new@example.com' }),
+      ).rejects.toBe(failure);
+      expect(repository.findByEmail).toHaveBeenCalledTimes(1);
+    });
+
+    it('rethrows a unique violation on another index (#10)', async () => {
+      const otherIndex = Object.assign(new Error('duplicate key'), {
+        code: '23505',
+        constraint: 'idx_users_some_other_unique',
+      });
+      vi.mocked(repository.findByEmail).mockResolvedValueOnce(null as never);
+      vi.mocked(repository.insertOAuthUser).mockRejectedValueOnce(otherIndex);
+
+      await expect(
+        service.findOrCreateInvitedByEmail({ email: 'brand-new@example.com' }),
+      ).rejects.toBe(otherIndex);
+      expect(repository.findByEmail).toHaveBeenCalledTimes(1);
+    });
+
+    it('rethrows the email race when the re-read finds no live user (#10)', async () => {
+      const raced = emailUniqueViolation();
+      vi.mocked(repository.findByEmail)
+        .mockResolvedValueOnce(null as never)
+        .mockResolvedValueOnce(null as never);
+      vi.mocked(repository.insertOAuthUser).mockRejectedValueOnce(raced);
+
+      await expect(
+        service.findOrCreateInvitedByEmail({ email: 'brand-new@example.com' }),
+      ).rejects.toBe(raced);
     });
   });
 

@@ -38,7 +38,14 @@ import type { UploadService } from '@/domains/upload/upload.service.js';
 import type { UserDataExportService } from '@/domains/user/sub-domains/user-data-export/user-data-export.service.js';
 import { omitUndefined } from '@/shared/utils/validation/omit-undefined.util.js';
 import { generatePublicId } from '@/shared/utils/identity/public-id.util.js';
-import { runInsertWithPublicIdentifierRetry } from '@/shared/utils/infrastructure/postgres-error.util.js';
+import {
+  getPostgresConstraintName,
+  isPostgresUniqueViolation,
+  runInsertWithPublicIdentifierRetry,
+} from '@/shared/utils/infrastructure/postgres-error.util.js';
+
+/** The partial unique index on a live user's email (`user.schema.ts`) — the invite create race's loser hits it. */
+const USER_EMAIL_UNIQUE_INDEX = 'idx_users_email_unique';
 
 const ALLOWED_AVATAR_CONTENT_TYPES = ['image/png', 'image/jpeg', 'image/webp'] as const;
 
@@ -412,8 +419,11 @@ export class UserService {
    * - **Algorithm:** resolve by email via the SECURITY DEFINER resolver ({@link UserService.findByEmail});
    *   return an existing live (non-deleted) user; otherwise mint a bare ACTIVE user with
    *   `is_email_verified=false` and no password/auth method by reusing {@link UserService.createFromOAuth}.
-   * - **Failure modes:** propagates a Postgres email-unique violation on a rare create race; never throws
-   *   `NotFoundError` (find-or-create always resolves to a user).
+   * - **Failure modes:** a create race — two invites of the same new email at once, into one team or
+   *   two — is no error: the loser's insert hits `idx_users_email_unique` (its own transaction rolls
+   *   back), and it re-reads by email and returns the live user the winner created, so both invites
+   *   land (#10). Any other create error, or a re-read that finds no live user, propagates. Never
+   *   throws `NotFoundError` (find-or-create always resolves to a user).
    * - **Side effects:** may INSERT one `auth.users` row (its own transaction via `createFromOAuth`).
    * - **Notes:** the invitee *claims* the account on first OAuth/email-code login — both already
    *   find-or-create by email, so they reuse this row and attach the auth method, then accept the
@@ -423,10 +433,24 @@ export class UserService {
   async findOrCreateInvitedByEmail(data: { email: string }): Promise<UserAuthRecord> {
     const existing = await this.findByEmail(data.email);
     if (existing && !existing.deleted_at) return existing;
-    return this.createFromOAuth({
-      email: data.email,
-      is_email_verified: false,
-    });
+    try {
+      return await this.createFromOAuth({
+        email: data.email,
+        is_email_verified: false,
+      });
+    } catch (error) {
+      // A concurrent invite of the same new email won the create race; the unique-email index aborted
+      // (and rolled back) this insert. Re-fetch on a fresh connection and converge on the existing
+      // user — the winner created it, so both invites land on the one login.
+      if (
+        isPostgresUniqueViolation(error) &&
+        getPostgresConstraintName(error) === USER_EMAIL_UNIQUE_INDEX
+      ) {
+        const winner = await this.findByEmail(data.email);
+        if (winner && !winner.deleted_at) return winner;
+      }
+      throw error;
+    }
   }
 
   /**
