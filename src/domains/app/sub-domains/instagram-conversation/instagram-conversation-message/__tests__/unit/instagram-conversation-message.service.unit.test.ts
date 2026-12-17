@@ -554,6 +554,28 @@ describe('InstagramConversationMessageService', () => {
         expectNothingChanged();
       });
 
+      it('still answers the 409 when marking the connection broken fails (best effort, logged)', async () => {
+        dependencies.metaClient.sendMessage.mockRejectedValue(
+          new MetaGraphApiError({
+            errorClass: 'auth',
+            category: 'http_4xx',
+            httpStatus: 401,
+            details: { code: 190, subcode: null, type: 'OAuthException', fbtraceId: null },
+            fallbackMessage: 'Error validating access token',
+          }),
+        );
+        dependencies.breakPort.markConnectionBroken.mockRejectedValue(
+          new Error('connection reset'),
+        );
+
+        await expect(sendReply()).rejects.toMatchObject({
+          statusCode: 409,
+          reason: 'instagram_account_sending_stopped',
+        });
+        expect(dependencies.breakPort.markConnectionBroken).toHaveBeenCalledTimes(1);
+        expect(mocks.messages.deleteUnsentTeamReply).toHaveBeenCalledTimes(1);
+      });
+
       it('answers Meta’s refusal of the reply (her window closed) as a 200 failed reply and changes nothing else', async () => {
         dependencies.metaClient.sendMessage.mockRejectedValue(
           new MetaGraphApiError({

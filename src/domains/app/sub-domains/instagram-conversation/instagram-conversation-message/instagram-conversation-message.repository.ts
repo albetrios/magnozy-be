@@ -517,7 +517,9 @@ export class InstagramConversationMessageRepository {
    * Removes a first-try team reply that never reached Instagram (bug #34): still `sending`, its
    * request answered with an error (`503`, or the stop's `409`), which frees its idempotency key — so
    * no failed copy is left for a Retry beside the resend that key allows. `true` when it removed one;
-   * a reply already settled (its echo came) is never removed.
+   * a reply no longer `sending` is never removed — it can only be settled here when
+   * {@link matchTeamReplyEcho} gave it another member's concurrent echo (it matches the oldest
+   * `sending` reply), which sends nothing twice.
    */
   async deleteUnsentTeamReply({
     organizationId,

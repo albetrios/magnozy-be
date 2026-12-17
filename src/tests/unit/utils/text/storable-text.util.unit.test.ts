@@ -108,4 +108,14 @@ describe('hasNulCharacter', () => {
   ])('finds none in %j', (value) => {
     expect(hasNulCharacter(value)).toBe(false);
   });
+
+  it('walks a value nested far deeper than the call stack without throwing (no 500)', () => {
+    const nested = (leaf: unknown): unknown => {
+      let value: unknown = leaf;
+      for (let level = 0; level < 100_000; level += 1) value = [value];
+      return value;
+    };
+    expect(hasNulCharacter({ properties: { plan: nested('gold') } })).toBe(false);
+    expect(hasNulCharacter({ properties: { plan: nested(`gold${NUL}`) } })).toBe(true);
+  });
 });

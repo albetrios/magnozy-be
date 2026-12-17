@@ -2217,21 +2217,25 @@ export class InstagramConversationMessageService implements InstagramConversatio
   }): Promise<{ group: string; error: Error | null }> {
     const reading = classifyInstagramSendError({ error, channel: 'direct' });
     if (reading.group === 'login_expired') {
-      await this.dependencies.breakPort.markConnectionBroken({
-        scope,
-        channelConnection: access.channelConnection,
-        lastCheckError: describeMetaGraphError(error),
-        requestId: INBOX_REQUEST_ID,
-      });
+      await this.markBrokenBestEffort(() =>
+        this.dependencies.breakPort.markConnectionBroken({
+          scope,
+          channelConnection: access.channelConnection,
+          lastCheckError: describeMetaGraphError(error),
+          requestId: INBOX_REQUEST_ID,
+        }),
+      );
       return { group: reading.group, error: sendingStoppedError('login_expired') };
     }
     if (reading.group === 'account_not_shared') {
-      await this.dependencies.breakPort.markAccountBroken({
-        scope,
-        ...access.channelAccount,
-        requestId: INBOX_REQUEST_ID,
-        stopReason: 'account_not_shared',
-      });
+      await this.markBrokenBestEffort(() =>
+        this.dependencies.breakPort.markAccountBroken({
+          scope,
+          ...access.channelAccount,
+          requestId: INBOX_REQUEST_ID,
+          stopReason: 'account_not_shared',
+        }),
+      );
       return { group: reading.group, error: sendingStoppedError('account_not_shared') };
     }
     if (reading.group === 'access_off') {
@@ -2249,6 +2253,23 @@ export class InstagramConversationMessageService implements InstagramConversatio
       return { group: reading.group, error: instagramUnavailableError(retryAfterSeconds) };
     }
     return { group: reading.group, error: null };
+  }
+
+  /**
+   * Marks the connection or the account broken after Meta's `190` / `account_not_shared`: best
+   * effort — a failure is logged and the reply's answer stays as it was. Once a file of the reply
+   * reached Meta, that answer is a `200` the idempotency key replays; a `500` here would free the key
+   * and let a resend send the file twice. The next send or check marks it again.
+   */
+  private async markBrokenBestEffort(mark: () => Promise<unknown>): Promise<void> {
+    try {
+      await mark();
+    } catch (error) {
+      logger.warn(
+        { error, requestId: INBOX_REQUEST_ID },
+        'app.instagram_conversation.team_reply.mark_broken_failed',
+      );
+    }
   }
 
   /**
