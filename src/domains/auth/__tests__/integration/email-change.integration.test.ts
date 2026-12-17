@@ -15,6 +15,7 @@ import { captureNextVerificationCode } from '@/tests/helpers/verification-code.h
 import { getOperatorDatabase } from '@/tests/helpers/operator-database.js';
 import { createTestUser } from '@/tests/factories/user.factory.js';
 import { env } from '@/shared/config/env.config.js';
+import { PROJECT_BRAND_NAME } from '@/shared/constants/project-identity.constants.js';
 import { users } from '@/domains/user/user.schema.js';
 import { sessions } from '@/domains/auth/sub-domains/auth-session/auth-session.schema.js';
 import { trusted_devices } from '@/domains/auth/sub-domains/auth-trusted-device/auth-trusted-device.schema.js';
@@ -219,7 +220,7 @@ describe('Email change — POST/DELETE /auth/me/email-change, POST /auth/me/emai
     expect(stored?.email).toBe(newEmail);
     expect(stored?.token_hash).not.toBe(code);
     const [mail] = await mailsTo(newEmail);
-    expect(mail?.subject).toBe('Confirm your new email address');
+    expect(mail?.subject).toBe(`Your ${PROJECT_BRAND_NAME} code to confirm this address`);
     expect(mail?.html).toContain(code);
     // The old address gets nothing yet, and the address is unchanged.
     expect(await mailsTo(user.email)).toHaveLength(0);
@@ -274,7 +275,7 @@ describe('Email change — POST/DELETE /auth/me/email-change, POST /auth/me/emai
     expect(openTokens).toHaveLength(0);
     // The OLD address is told, without naming the new one.
     const [notice] = await mailsTo(user.email);
-    expect(notice?.subject).toBe('The email address of your account was changed');
+    expect(notice?.subject).toBe('Your sign-in email was changed');
     expect(notice?.html).not.toContain(newEmail);
     // Every other session ended; this one still works and shows the new address.
     const [otherSession] = await getOperatorDatabase()
@@ -400,7 +401,7 @@ describe('Email change — POST/DELETE /auth/me/email-change, POST /auth/me/emai
     // The taken and the placeholder mailboxes are told the address already has an account.
     for (const address of [taken.email, placeholder.email]) {
       const [mail] = await mailsTo(address);
-      expect(mail?.subject).toBe('This email address already has an account');
+      expect(mail?.subject).toBe('This address already has an account');
     }
     // The admin address with no account gets nothing.
     expect(await mailsTo(adminAddress())).toHaveLength(0);

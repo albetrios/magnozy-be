@@ -1,4 +1,3 @@
-import i18next from 'i18next';
 import { eventBus, scheduleCommitDispatch, type DomainEvent } from '@/core/events/event-bus.js';
 import { ServiceUnavailableError } from '@/shared/errors/index.js';
 import {
@@ -11,6 +10,8 @@ import {
   verificationCodeTemplate,
 } from '@/infrastructure/mail/templates/verification-code.template.js';
 import { emailConfirmLinkTemplate } from '@/infrastructure/mail/templates/email-confirm-link.template.js';
+import { accountNoticeTemplate } from '@/infrastructure/mail/templates/account-notice.template.js';
+import { translateMailText } from '@/infrastructure/mail/templates/base.template.js';
 import { env } from '@/shared/config/env.config.js';
 import { DEFAULT_FRONTEND_URL } from '@/shared/constants/index.js';
 import { isMailConfigured } from '@/infrastructure/mail/mail.service.js';
@@ -66,8 +67,9 @@ async function handleVerificationCodeEmail({
   await recordAndScheduleOutboxEmail({
     data: {
       to: payload.email,
-      subject: i18next.t(`mail:${VERIFICATION_CODE_MAIL_KEYS[purpose].subject}`, {
-        lng: payload.locale,
+      subject: translateMailText({
+        key: VERIFICATION_CODE_MAIL_KEYS[purpose].subject,
+        locale: payload.locale,
       }),
       html,
       tags: [{ name: 'category', value: 'verification-code' }],
@@ -94,8 +96,15 @@ async function handleEmailChangeAddressTakenEmail({
   await recordAndScheduleOutboxEmail({
     data: {
       to: payload.email,
-      subject: i18next.t('mail:emailChangeAddressTakenSubject', { lng: payload.locale }),
-      html: i18next.t('mail:emailChangeAddressTakenHtml', { lng: payload.locale }),
+      subject: translateMailText({ key: 'emailChangeAddressTakenSubject', locale: payload.locale }),
+      html: accountNoticeTemplate({
+        eyebrowKey: 'emailChangeEyebrow',
+        headingKey: 'emailChangeAddressTakenHeading',
+        bodyKey: 'emailChangeAddressTakenHtml',
+        preheaderKey: 'emailChangeAddressTakenPreheader',
+        pastel: 'sky',
+        locale: payload.locale,
+      }),
       tags: [{ name: 'category', value: 'email-change-address-taken' }],
     },
     options: requestId !== undefined ? { requestId } : undefined,
@@ -147,7 +156,7 @@ async function handleEmailConfirmLinkEmail({
   await recordAndScheduleOutboxEmail({
     data: {
       to: payload.email,
-      subject: i18next.t('mail:emailConfirmSubject', { lng: payload.locale }),
+      subject: translateMailText({ key: 'emailConfirmSubject', locale: payload.locale }),
       html,
       tags: [{ name: 'category', value: 'email-confirm' }],
     },
@@ -165,31 +174,35 @@ async function onEmailConfirmLinkEvent(event: DomainEvent): Promise<void> {
   }
 }
 
-/** The `mail:` keys of each account security notice's subject and opening paragraph. */
+/** The `mail:` keys of each account security notice's subject, heading and opening paragraph. */
 const ACCOUNT_SECURITY_NOTICE_MAIL_KEYS: Record<
   AccountSecurityNotice,
-  { subject: string; html: string }
+  { subject: string; heading: string; html: string }
 > = {
   [ACCOUNT_SECURITY_NOTICE.FACTOR_ENROLLED]: {
-    subject: 'mail:securityNoticeFactorEnrolledSubject',
-    html: 'mail:securityNoticeFactorEnrolledHtml',
+    subject: 'securityNoticeFactorEnrolledSubject',
+    heading: 'securityNoticeFactorEnrolledHeading',
+    html: 'securityNoticeFactorEnrolledHtml',
   },
   [ACCOUNT_SECURITY_NOTICE.RECOVERY_CODES_CHANGED]: {
-    subject: 'mail:securityNoticeRecoveryCodesChangedSubject',
-    html: 'mail:securityNoticeRecoveryCodesChangedHtml',
+    subject: 'securityNoticeRecoveryCodesChangedSubject',
+    heading: 'securityNoticeRecoveryCodesChangedHeading',
+    html: 'securityNoticeRecoveryCodesChangedHtml',
   },
   [ACCOUNT_SECURITY_NOTICE.EMAIL_CHANGED]: {
-    subject: 'mail:securityNoticeEmailChangedSubject',
-    html: 'mail:securityNoticeEmailChangedHtml',
+    subject: 'securityNoticeEmailChangedSubject',
+    heading: 'securityNoticeEmailChangedHeading',
+    html: 'securityNoticeEmailChangedHtml',
   },
   [ACCOUNT_SECURITY_NOTICE.SESSIONS_REVOKED]: {
-    subject: 'mail:securityNoticeSessionsRevokedSubject',
-    html: 'mail:securityNoticeSessionsRevokedHtml',
+    subject: 'securityNoticeSessionsRevokedSubject',
+    heading: 'securityNoticeSessionsRevokedHeading',
+    html: 'securityNoticeSessionsRevokedHtml',
   },
 };
 
 /**
- * Records the account security notice email (A-1): what changed, then the "this wasn't me" line.
+ * Records the account security notice email (A-1): what changed, then the "This wasn't you?" callout.
  * Best-effort — with mail not configured it logs and sends nothing, since the change it reports
  * has already happened and must not fail on the notice.
  */
@@ -205,14 +218,18 @@ async function handleAccountSecurityNoticeEmail({
     return;
   }
   const keys = ACCOUNT_SECURITY_NOTICE_MAIL_KEYS[payload.notice];
-  const html = `${i18next.t(keys.html, { lng: payload.locale })}${i18next.t(
-    'mail:securityNoticeNotYouHtml',
-    { lng: payload.locale },
-  )}`;
+  const html = accountNoticeTemplate({
+    eyebrowKey: 'securityEyebrow',
+    headingKey: keys.heading,
+    bodyKey: keys.html,
+    withNotYouCallout: true,
+    pastel: 'blush',
+    locale: payload.locale,
+  });
   await recordAndScheduleOutboxEmail({
     data: {
       to: payload.email,
-      subject: i18next.t(keys.subject, { lng: payload.locale }),
+      subject: translateMailText({ key: keys.subject, locale: payload.locale }),
       html,
       tags: [{ name: 'category', value: 'account-security-notice' }],
     },

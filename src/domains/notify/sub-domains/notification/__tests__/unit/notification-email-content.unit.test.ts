@@ -1,3 +1,4 @@
+import { PROJECT_BRAND_NAME } from '@/shared/constants/project-identity.constants.js';
 import { describe, expect, it, beforeAll } from 'vitest';
 import { initializeI18nextForBackgroundWork } from '@/shared/middlewares/core/i18n.middleware.js';
 import { buildNotificationEmailHtml } from '@/domains/notify/sub-domains/notification/workers/notification-email-content.js';
@@ -29,7 +30,7 @@ describe('buildNotificationEmailHtml', () => {
       message: 'Body',
     });
 
-    expect(html).not.toContain('class="button"');
+    expect(html).not.toContain('class="mz-button"');
   });
 
   it.each([
@@ -46,7 +47,7 @@ describe('buildNotificationEmailHtml', () => {
       actionUrl,
     });
 
-    expect(html).not.toContain('class="button"');
+    expect(html).not.toContain('class="mz-button"');
     expect(html).not.toContain('href="javascript:');
     expect(html).not.toContain('href="data:');
   });
@@ -58,7 +59,7 @@ describe('buildNotificationEmailHtml', () => {
       actionUrl: 'http://example.com/path',
     });
 
-    expect(html).toContain('class="button"');
+    expect(html).toContain('class="mz-button"');
     expect(html).toContain('href="http://example.com/path"');
   });
 
@@ -71,7 +72,7 @@ describe('buildNotificationEmailHtml', () => {
     });
 
     expect(html).toContain('<html lang="es">');
-    expect(html).toContain('Ver detalles');
-    expect(html).not.toContain('View Details');
+    expect(html).toContain(`Abrir en ${PROJECT_BRAND_NAME}`);
+    expect(html).not.toContain(`Open in ${PROJECT_BRAND_NAME}`);
   });
 });

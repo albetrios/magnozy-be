@@ -46,7 +46,7 @@ describe('baseTemplate HTML escaping', () => {
       body: '<p>Hello</p>',
     });
 
-    expect(html).toContain('This is an automated message. Please do not reply.');
+    expect(html).toContain('Sent automatically — replies to this address aren&#39;t read.');
   });
 
   it('treats the body parameter as trusted HTML and does not escape it', () => {

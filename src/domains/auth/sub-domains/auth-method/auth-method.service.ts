@@ -277,7 +277,7 @@ export class AuthMethodService {
   /**
    * Emails the account owner that their account changed — a new second factor or passkey, the
    * 2FA recovery codes replaced, the sign-in address changed, every other session signed out — with
-   * a "this wasn't me" line.
+   * a "This wasn't you?" callout.
    *
    * @remarks
    * - **Algorithm:** resolves the owner's current address — or takes `recipientEmail` when given —

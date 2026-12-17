@@ -1,5 +1,10 @@
 import { DEFAULT_LANGUAGE, type SupportedLanguage } from '@/shared/constants/i18n.constants.js';
 import { baseTemplate, translateMailText } from '@/infrastructure/mail/templates/base.template.js';
+import {
+  emailButton,
+  emailHeading,
+  emailParagraph,
+} from '@/infrastructure/mail/templates/email-parts.util.js';
 import { escapeHtml } from '@/shared/utils/text/html-escape.util.js';
 
 /**
@@ -23,7 +28,8 @@ function sanitizeActionUrl(actionUrl: string | null | undefined): string | undef
 }
 
 /**
- * Render a notification row into the shared transactional email template, HTML-escaping every
+ * Render a notification row into the shared v4 transactional email layout (eyebrow, heading,
+ * message, one "Open in <brand>" button), HTML-escaping every
  * untrusted field (title, message) and dropping any action URL that is not a safe `http(s)` link,
  * so the worker can safely hand the resulting `subject` + `html` pair to the mail outbox.
  *
@@ -45,13 +51,16 @@ export function buildNotificationEmailHtml(notification: {
 
   const html = baseTemplate({
     locale,
+    pastel: 'butter',
+    eyebrow: translateMailText({ key: 'notificationEyebrow', locale }),
+    reason: translateMailText({ key: 'notificationReason', locale }),
     title: notification.title,
     preheader: notification.message,
     body: `
-                <h1>${safeTitle}</h1>
-                <p>${safeMessage}</p>
-                ${safeActionUrl ? `<p style="text-align: center; margin: 32px 0;"><a href="${safeActionUrl}" class="button">${translateMailText({ key: 'notificationViewDetails', locale })}</a></p>` : ''}
-              `,
+      ${emailHeading(safeTitle)}
+      ${emailParagraph({ html: safeMessage })}
+      ${safeActionUrl ? emailButton({ href: safeActionUrl, label: translateMailText({ key: 'notificationViewDetails', locale }) }) : ''}
+    `,
   });
 
   return { subject: notification.title, html };
