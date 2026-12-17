@@ -533,6 +533,21 @@ function targetScopeProblem(fields: AutomationWritableFields): AutomationProblem
 }
 
 /**
+ * Whether a date pair is out of order: both ends set and the end not after the start — the rule of
+ * `chk_automations_active_dates` and `chk_automations_target_dates` (an end equal to its start is
+ * out of order too).
+ */
+function isDatePairOutOfOrder({
+  startsAt,
+  endsAt,
+}: {
+  startsAt: Date | null | undefined;
+  endsAt: Date | null | undefined;
+}): boolean {
+  return startsAt != null && endsAt != null && endsAt.getTime() <= startsAt.getTime();
+}
+
+/**
  * The first window problem of one date pair (feat-automation-triggers AT6): `window_order` — the end
  * not after the start; `window_too_short` — under 1 hour; `window_ended` — the end at or before now.
  * `null` when the pair is fine or holds a single date that has not passed.
@@ -549,12 +564,14 @@ function windowProblem({
   now: Date;
 }): AutomationProblem | null {
   if (endsAt == null) return null;
-  if (startsAt != null) {
-    const length = endsAt.getTime() - startsAt.getTime();
-    if (length <= 0) return problem({ field: endField, reason: 'window_order' });
-    if (length < AUTOMATION_WINDOW_MIN_MILLISECONDS) {
-      return problem({ field: endField, reason: 'window_too_short' });
-    }
+  if (isDatePairOutOfOrder({ startsAt, endsAt })) {
+    return problem({ field: endField, reason: 'window_order' });
+  }
+  if (
+    startsAt != null &&
+    endsAt.getTime() - startsAt.getTime() < AUTOMATION_WINDOW_MIN_MILLISECONDS
+  ) {
+    return problem({ field: endField, reason: 'window_too_short' });
   }
   return endsAt.getTime() <= now.getTime()
     ? problem({ field: endField, reason: 'window_ended' })
@@ -562,9 +579,67 @@ function windowProblem({
 }
 
 /**
+ * The date pairs of a save whose end is not after its start (AUTO-11, #53): the active window
+ * (`active_ends_at`) and the target dates (`target_ends_at`), whatever the `target_scope` — the two
+ * database rules, `chk_automations_active_dates` and `chk_automations_target_dates`, checked
+ * before the write so a draft and a create name the field instead of a bare `422`. Each is
+ * `window_order` on the end field; a pair with a missing end or start is fine.
+ *
+ * @remarks
+ * Pure. Run on the merged fields of every create and save, draft or live.
+ */
+export function listAutomationDateOrderProblems(
+  fields: Pick<
+    AutomationWritableFields,
+    'active_starts_at' | 'active_ends_at' | 'target_starts_at' | 'target_ends_at'
+  >,
+): AutomationProblem[] {
+  const pairs = [
+    {
+      startsAt: fields.active_starts_at,
+      endsAt: fields.active_ends_at,
+      endField: 'active_ends_at',
+    },
+    {
+      startsAt: fields.target_starts_at,
+      endsAt: fields.target_ends_at,
+      endField: 'target_ends_at',
+    },
+  ];
+  return pairs
+    .filter((pair) => isDatePairOutOfOrder(pair))
+    .map((pair) => problem({ field: pair.endField, reason: 'window_order' }));
+}
+
+/**
+ * Refuses a create or save whose end date is not after its start (AUTO-11, #53): `400` naming every
+ * bad end field ({@link listAutomationDateOrderProblems}) with `errors:automationProblems.window_order`.
+ *
+ * @remarks
+ * Failure modes: `ValidationError` (`errors:automationProblems.window_order`) when any. Side effects:
+ * none.
+ */
+export function assertAutomationDatesInOrder(
+  fields: Pick<
+    AutomationWritableFields,
+    'active_starts_at' | 'active_ends_at' | 'target_starts_at' | 'target_ends_at'
+  >,
+): void {
+  const problems = listAutomationDateOrderProblems(fields);
+  if (problems.length === 0) return;
+  const items: ValidationErrorItem[] = problems.map((item) => ({
+    field: item.field,
+    reason: item.reason,
+    messageKey: item.messageKey,
+  }));
+  throw new ValidationError('errors:automationProblems.window_order', undefined, undefined, items);
+}
+
+/**
  * The window checks of go-live and every live save (feat-automation-triggers AT6, T-D17): the
  * `between` dates and the active window, each `window_order`, `window_too_short` or `window_ended`.
- * A draft may hold any dates (the database still refuses an end not after its start).
+ * A draft may hold any dates in the future or the past, but never an end not after its start
+ * ({@link assertAutomationDatesInOrder}, every save).
  *
  * @remarks
  * Pure — `now` is the save's time.

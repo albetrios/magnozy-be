@@ -1005,6 +1005,55 @@ describe('Automation routes 27–35 (shared automations, § 4.A)', () => {
       });
     });
 
+    it('answers 400 on the end field when an end date comes before its start — create and draft save alike (AUTO-11, #53)', async () => {
+      const countOfAutomations = async () => {
+        const [row] = await operatorQuery<Array<{ total: number }>>`
+          SELECT count(*)::int AS total FROM app.automations
+          WHERE organization_id = ${team.organization.id}`;
+        return row?.total ?? 0;
+      };
+      const reversedActive = await create({
+        body: commentAutomationBody({
+          channelAccountPublicId: account.public_id,
+          overrides: {
+            active_starts_at: '2030-01-01T00:00:00.000Z',
+            active_ends_at: '2029-01-01T00:00:00.000Z',
+          },
+        }),
+      });
+      expect(reversedActive.statusCode).toBe(400);
+      expect(errorOf(reversedActive).errors?.[0]).toMatchObject({
+        field: 'active_ends_at',
+        reason: 'window_order',
+        message: 'The end must come after the start.',
+      });
+      expect(await countOfAutomations()).toBe(0);
+
+      const reversedBetween = await create({
+        body: commentAutomationBody({
+          channelAccountPublicId: account.public_id,
+          overrides: {
+            target_scope: 'between',
+            target_starts_at: '2030-01-01T00:00:00.000Z',
+            target_ends_at: '2029-01-01T00:00:00.000Z',
+          },
+        }),
+      });
+      expect(reversedBetween.statusCode).toBe(400);
+      expect(problemsOf(reversedBetween)).toEqual(['target_ends_at: window_order']);
+      expect(await countOfAutomations()).toBe(0);
+
+      // A draft's save sends only the end: the stored start is what it is checked against.
+      const automationId = await createDraft({ active_starts_at: '2030-01-01T00:00:00.000Z' });
+      const reversedSave = await edit({
+        automationPublicId: automationId,
+        body: { active_ends_at: '2029-01-01T00:00:00.000Z' },
+      });
+      expect(reversedSave.statusCode).toBe(400);
+      expect(problemsOf(reversedSave)).toEqual(['active_ends_at: window_order']);
+      expect((await readAutomationRow(automationId))?.active_ends_at).toBeNull();
+    });
+
     function draftTest(body: Record<string, unknown>, token = team.ownerToken) {
       return injectAuthenticated(app, {
         method: 'POST',

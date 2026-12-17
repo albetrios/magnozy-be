@@ -137,6 +137,9 @@ the read job at R41); the automation object shows the open one as `open_backfill
   (start inclusive, end exclusive), compared with the event's time in `listRunCandidates`; it never
   changes the status — the read shows `window_state` (`upcoming` · `active` · `ended`). Go-live and every
   live save check `window_order`, `window_too_short` (< 1 hour) and `window_ended`, for `between` too.
+  Every create and save, draft included, first refuses an end not after its start — `400` naming
+  `active_ends_at` and/or `target_ends_at` (`window_order`, AUTO-11, #53,
+  `assertAutomationDatesInOrder`) — the two database date rules, checked before the write.
 - **"From this post on" (AT7, T-D18, T-D19):** a save stores the picked stored post's `published_at` in
   `target_starts_at`; a post not stored cannot go live (`target_post_not_found`).
 - **Any ad, boosted posts, story reposts (AT8, AT10, T-D10, T-D20):** `ad_id: null` = any ad (a specific

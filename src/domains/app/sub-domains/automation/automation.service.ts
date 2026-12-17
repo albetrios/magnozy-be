@@ -106,6 +106,7 @@ import type {
   AutomationWritableFields,
 } from './automation.types.js';
 import {
+  assertAutomationDatesInOrder,
   assertNoContentProblems,
   assertTriggerTypeGroupUnchanged,
   generateAutomationRefCode,
@@ -525,7 +526,8 @@ export class AutomationService {
    * @remarks
    * Algorithm — one unit: the team check (`422`); the account by its public id (not the
    * organization's → `400 channel_account_id`; revoked → `409 instagram_not_connected`; an `error`
-   * one is fine); "Reply like a person" defaults to the plan's switch (D59); a `ref_link` without a
+   * one is fine); "Reply like a person" defaults to the plan's switch (D59); an end date not after
+   * its start (`400 active_ends_at` / `target_ends_at`, #53); a `ref_link` without a
    * `ref_code` gets a free one, a given one must be free on the account (`409
    * automation_ref_code_exists`); the insert as `draft`. Nothing is sent; a read-only plan may
    * create (P10). Failure modes: as above. Side effects: one row.
@@ -568,6 +570,8 @@ export class AutomationService {
             isReplyLikePersonDefault: can({ snapshot: entitlement, key: 'reply_like_person' }),
           }),
         });
+        // An end not after its start answers 400 on the end field, not the database's 422 (#53).
+        assertAutomationDatesInOrder(fields);
         fields.ref_code = await this.resolveRefCode({
           organizationId: organization.id,
           channelAccountId: account.id,
@@ -604,7 +608,8 @@ export class AutomationService {
    * (linking's, so a save and a link take turns — launch D26); the channel account, then the row,
    * locked `FOR UPDATE` (go-live's order, fix B-01); `expected_updated_at`
    * (`409 record_changed`); a way to start only inside its group (`400 trigger_type`); a linked "next
-   * post"'s target is fixed (`409 next_post_already_linked`); the merge; for a `live` or `paused` one
+   * post"'s target is fixed (`409 next_post_already_linked`); the merge; an end date not after its
+   * start, draft or live (`400 active_ends_at` / `target_ends_at`, #53); for a `live` or `paused` one
    * the content checks (`400`) and no PRO part turned on that the plan lacks (`403`); for a `live`
    * one go-live's account checks for what the save changes — one catch-all, the starter questions'
    * total and repeats when the save changes Instagram's starter questions and lands on
@@ -663,6 +668,8 @@ export class AutomationService {
             merged: mergeAutomationForUpdate({ stored: storedFields, changes }),
           }),
         });
+        // Draft or live: an end not after its start answers 400 on the end field (#53).
+        assertAutomationDatesInOrder(merged);
         const isActive = stored.status !== 'draft';
         // One plan read for the save (change-plan-gates P24): the PRO-part check and the answer.
         const entitlement = await this.readEntitlement({ scope });
