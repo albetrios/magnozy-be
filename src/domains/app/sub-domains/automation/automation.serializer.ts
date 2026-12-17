@@ -277,6 +277,7 @@ export function serializeAutomationListRow({
       first_button_title: automation.summary_first_button_title,
       message_count: automation.summary_message_count,
     },
+    target_instagram_media_id: automation.target_instagram_media_id,
     last_triggered_at: toIso(automation.last_triggered_at),
     updated_at: automation.updated_at.toISOString(),
     created_at: automation.created_at.toISOString(),
