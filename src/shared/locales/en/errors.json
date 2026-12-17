@@ -116,6 +116,7 @@
     "instagramConversationUpload": "Choose a usable message file of this organization: png or jpeg, a voice note or a pdf",
     "instagramConversationReplyEmpty": "Send a text, a file, or both",
     "instagramConversationReplyText": "Write a text of at most {{bytes}} bytes",
+    "instagramConversationReplyTextBlank": "Write a message first",
     "instagramConversationReaction": "Send either a reaction or action unreact",
     "instagramCommentText": "Write a reply of 1 to {{characters}} characters",
     "instagramConversationNoteText": "Write a note of 1 to {{characters}} characters",

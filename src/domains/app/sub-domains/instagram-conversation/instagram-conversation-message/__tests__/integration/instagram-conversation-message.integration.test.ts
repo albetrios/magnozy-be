@@ -142,7 +142,7 @@ describe('Instagram conversation message routes (thread, reply, reaction, typing
   function errorOf(response: InjectHttpResult): {
     reason?: string;
     window_ends_at?: string | null;
-    errors?: { field: string }[];
+    errors?: { field: string; message?: string }[];
   } {
     return (response.json() as { error: Record<string, never> }).error;
   }
@@ -613,6 +613,24 @@ describe('Instagram conversation message routes (thread, reply, reaction, typing
       idempotencyKey: randomUUID(),
     });
     expect(viewer.statusCode).toBe(403);
+    expect(await countMessages()).toBe(0);
+  });
+
+  it('answers an empty or invisible text its own 400 on text, apart from the too-long one, and sends nothing (165, bug #40)', async () => {
+    const url = conversationPath(conversation.public_id, 'messages');
+    const send = (text: string) =>
+      request({ method: 'POST', url, payload: { text }, idempotencyKey: randomUUID() });
+    const blankAnswers = [await send(''), await send('   '), await send('\u200B\u200B')];
+    const long = await send('a'.repeat(1001));
+    for (const answer of [...blankAnswers, long]) {
+      expect(answer.statusCode).toBe(400);
+      expect(errorOf(answer).errors?.map((item) => item.field)).toEqual(['text']);
+    }
+    const blankMessages = new Set(
+      blankAnswers.map((answer) => errorOf(answer).errors?.[0]?.message),
+    );
+    expect(blankMessages.size).toBe(1);
+    expect(blankMessages.has(errorOf(long).errors?.[0]?.message)).toBe(false);
     expect(await countMessages()).toBe(0);
   });
 

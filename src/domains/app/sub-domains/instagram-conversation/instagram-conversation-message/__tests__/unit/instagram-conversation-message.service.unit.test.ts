@@ -775,6 +775,22 @@ describe('InstagramConversationMessageService', () => {
       );
     });
 
+    it('answers 400 "write a message first" on text for a saved reply whose text shows nothing, and sends nothing (bug #40)', async () => {
+      mocks.savedReplies.findByPublicId.mockResolvedValue({ id: 4, text: '\u200B\u200B' });
+
+      await expect(
+        sendReply(replyInput({ text: undefined, savedReplyPublicId: 'svr_a1b2c3d4e5f6g7h8i9j0k' })),
+      ).rejects.toMatchObject({
+        statusCode: 400,
+        errors: [
+          { field: 'text', messageKey: 'errors:validation.instagramConversationReplyTextBlank' },
+        ],
+      });
+      expect(dependencies.metaClient.sendMessage).not.toHaveBeenCalled();
+      expect(mocks.messages.insert).not.toHaveBeenCalled();
+      expect(mocks.savedReplies.recordUse).not.toHaveBeenCalled();
+    });
+
     it('answers 404 saved_reply_not_found for another organization’s saved reply and sends nothing', async () => {
       mocks.savedReplies.findByPublicId.mockResolvedValue(null);
 
