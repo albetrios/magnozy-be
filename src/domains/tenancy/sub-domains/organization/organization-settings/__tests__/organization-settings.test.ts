@@ -16,6 +16,7 @@ import {
   createMembership,
 } from '@/domains/tenancy/__tests__/factories/permission.factory.js';
 import { TENANCY_PERMISSIONS } from '@/domains/tenancy/tenancy.permissions.js';
+import enErrors from '@/shared/locales/en/errors.json' with { type: 'json' };
 import type { FastifyInstance } from 'fastify';
 
 const TENANCY_PERMISSION_CODES = Object.values(TENANCY_PERMISSIONS);
@@ -234,6 +235,54 @@ describe('Tenancy Organization Settings Sub-Domain — Integration', () => {
       };
       // Both keys survive — the second PATCH did NOT clobber the first admin's mfa_required toggle.
       expect(body.data.security_policy).toMatchObject({ mfa_required: true, sso_enforced: true });
+    });
+
+    // #23 (D11): sign-in enforces only `mfa_required === true`, so a look-alike value ("true", 1,
+    // "yes") used to be saved and shown as on while nothing was enforced. It is now a 400 naming
+    // `security_policy` (route validation prefixes the body location), and nothing is saved.
+    it('refuses a non-boolean security_policy.mfa_required with 400 and saves nothing; true saves (#23)', async () => {
+      const { token } = await createAuthorizedOrganizationContext(
+        [TENANCY_PERMISSIONS.ORGANIZATION_READ, TENANCY_PERMISSIONS.ORGANIZATION_UPDATE],
+        { authenticationMethods: [MFA_AUTHENTICATION_METHOD] },
+      );
+
+      const refused = await injectAuthenticated(app, {
+        method: 'PATCH',
+        url: ORGANIZATION_SETTINGS_PATH,
+        token,
+        payload: { security_policy: { mfa_required: 'true' } },
+      });
+      expect(refused.statusCode, refused.body).toBe(400);
+      const refusedErrors =
+        (refused.json() as { error: { errors?: Array<{ field: string; message: string }> } }).error
+          .errors ?? [];
+      expect(refusedErrors).toEqual([expect.objectContaining({ field: 'body.security_policy' })]);
+      // The test app may or may not have initialized i18next resources in this worker: accept the
+      // English copy or the raw key — either way it is this rule's message.
+      expect([
+        'errors:validation.mfaRequiredNotBoolean',
+        enErrors.validation.mfaRequiredNotBoolean,
+      ]).toContain(refusedErrors[0]?.message);
+
+      const afterRefusal = await injectAuthenticated(app, {
+        url: ORGANIZATION_SETTINGS_PATH,
+        token,
+      });
+      expect(afterRefusal.statusCode).toBe(200);
+      const afterRefusalBody = afterRefusal.json() as {
+        data: { security_policy: Record<string, unknown> };
+      };
+      expect(afterRefusalBody.data.security_policy).not.toHaveProperty('mfa_required');
+
+      const saved = await injectAuthenticated(app, {
+        method: 'PATCH',
+        url: ORGANIZATION_SETTINGS_PATH,
+        token,
+        payload: { security_policy: { mfa_required: true } },
+      });
+      expect(saved.statusCode, saved.body).toBe(200);
+      const savedBody = saved.json() as { data: { security_policy: Record<string, unknown> } };
+      expect(savedBody.data.security_policy).toMatchObject({ mfa_required: true });
     });
   });
 });

@@ -21,7 +21,9 @@ export const PROTO_POLLUTION_KEYS = new Set(['__proto__', 'constructor', 'protot
  * locales the API actually translates (`en`, `es`); `security_policy` is a
  * bounded free-form record persisted as JSONB — max 50 keys, keys ≤ 100 chars
  * (and never `__proto__`/`constructor`/`prototype`), scalar values only
- * (string ≤ 500, number, boolean, null).
+ * (string ≤ 500, number, boolean, null). `mfa_required`, when sent, must be a
+ * boolean: sign-in enforces only `mfa_required === true`, so a `"true"`, `1` or
+ * `"yes"` would read as on in the settings yet enforce nothing.
  */
 export const updateOrganizationSettingsDto = z
   .object({
@@ -38,6 +40,11 @@ export const updateOrganizationSettingsDto = z
       .refine((record) => !Object.keys(record).some((key) => PROTO_POLLUTION_KEYS.has(key)), {
         message: 'errors:validation.reservedSecurityPolicyKey',
       })
+      .refine(
+        (record) =>
+          !Object.hasOwn(record, 'mfa_required') || typeof record.mfa_required === 'boolean',
+        { message: 'errors:validation.mfaRequiredNotBoolean' },
+      )
       .optional(),
   })
   .strict();
