@@ -1452,6 +1452,28 @@ describe('AutomationRunService (database, recording sending port)', () => {
     expect((await readAutomationRow(nextLive.public_id))?.target_instagram_media_id).toBe(liveX);
   });
 
+  it('a comment only ever logged nothing_matched is matched again once an automation for it is live (the past-comments re-check); then it is already_handled', async () => {
+    await liveAutomation({ keywords: ['price'] });
+    const { result: missed, commentId } = await comment({ text: 'guide please' });
+    expect(missed.outcome).toBe('nothing_matched');
+    await liveAutomation({ keywords: ['guide'] });
+    const recheck = () =>
+      service.startCommentRun({
+        scope: scope(),
+        channelAccountPublicId: account.public_id,
+        contact: contact,
+        event: event(`comment:${commentId}:recheck:7`, commentId),
+        kind: 'comment',
+        commentId,
+        mediaId: POST,
+        parentCommentId: null,
+        text: 'guide please',
+        commenterUsername: 'jordan.lee',
+      });
+    expect((await recheck()).outcome).toBe('run_started');
+    expect((await recheck()).outcome).toBe('already_handled');
+  });
+
   it('the once key: a second comment on the same post is ignored once_per_post, open or done (AU22)', async () => {
     await liveAutomation({ keywords: ['guide'] });
     await comment();
