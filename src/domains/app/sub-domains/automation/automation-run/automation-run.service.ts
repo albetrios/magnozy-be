@@ -3401,7 +3401,10 @@ export class AutomationRunService {
    * time, in this unit (fix-instagram-automation-test-run AR5); a check that could not read the
    * follow saves nothing. A `following` after the run asked (`follow_asks` > 0) is the flip — the
    * automation's `followers_gained` +1 in this unit (feat-launch-ui-api-gaps D11, 12-D2); a first
-   * check that finds her following already gained nothing.
+   * check that finds her following already gained nothing. A "not following" asks again only while
+   * `follow_asks` (the first ask included) is at most {@link AUTOMATION_RUN_ASK_MAX_COUNT} — 4 asks
+   * in all, as for a wrong email or phone (#47); past it the run sends nothing more and waits for her
+   * follow tap again, so a later tap still runs a check and a late follow still goes on.
    */
   private async applyFollowCheckResult({
     unit,
@@ -3426,7 +3429,18 @@ export class AutomationRunService {
       });
     }
     if (result === 'sent' && reason === 'not_following') {
-      await this.saveFollowAsk({ unit, run, automation });
+      // `follow_asks` counts the first ask too: it plus at most 3 asks again, as for email and phone.
+      if ((run.version_numbers.follow_asks ?? 0) <= AUTOMATION_RUN_ASK_MAX_COUNT) {
+        await this.saveFollowAsk({ unit, run, automation });
+        return;
+      }
+      // Asked enough: no new ask — the run waits for her tap on an ask she already has.
+      await this.waitFor({
+        unit,
+        run,
+        waitingFor: 'follow',
+        logChanges: { follow_status: 'waiting' },
+      });
       return;
     }
     if (result === 'sent' && reason === 'following' && (run.version_numbers.follow_asks ?? 0) > 0) {

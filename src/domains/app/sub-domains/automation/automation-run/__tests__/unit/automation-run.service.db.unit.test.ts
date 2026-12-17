@@ -548,6 +548,72 @@ describe('AutomationRunService (database, recording sending port)', () => {
       await report('follow', 'unknown');
       expect(await readRunRow(run.id)).toMatchObject({ status: 'waiting', waiting_for: 'any' });
     });
+
+    const followAsks = () => port.steps().filter((step) => step === 'follow').length;
+    const followChecks = () => port.steps().filter((step) => step === 'follow_check').length;
+
+    it('asks again while `follow_asks` is at most 3, then waits for her tap with no new ask — a later tap still checks and a late follow goes on (#47)', async () => {
+      const { automation, run } = await runAtFollowCheck();
+      await report('follow_check', 'sent', 'not_following');
+      await report('follow', 'sent');
+      // `follow_asks` 1, 2, 3 + "not following" → one more ask each: 4 asks in all.
+      for (let tapNumber = 1; tapNumber <= 3; tapNumber += 1) {
+        await tap(run.public_id, automation.public_id, 'follow');
+        await report('follow_check', 'sent', 'not_following');
+        expect(followAsks()).toBe(tapNumber + 1);
+        await report('follow', 'sent');
+      }
+      expect((await readRunRow(run.id))?.version_numbers).toMatchObject({ follow_asks: 4 });
+
+      // `follow_asks` 4 + "not following": no new message — the run waits for her follow tap.
+      expect(await tap(run.public_id, automation.public_id, 'follow')).toMatchObject({
+        outcome: 'run_continued',
+      });
+      expect(followChecks()).toBe(5);
+      await report('follow_check', 'sent', 'not_following');
+      expect(followAsks()).toBe(4);
+      expect(port.steps().at(-1)).toBe('follow_check');
+      expect(await readRunRow(run.id)).toMatchObject({
+        status: 'waiting',
+        waiting_for: 'follow',
+        version_numbers: expect.objectContaining({ follow_asks: 4 }),
+      });
+      const [waitingLog] = await readCommentLogRows(organization.id);
+      expect(waitingLog).toMatchObject({ follow_status: 'waiting', waiting_for: 'follow' });
+
+      // A later tap is still taken: a check is saved again.
+      expect(await tap(run.public_id, automation.public_id, 'follow')).toMatchObject({
+        outcome: 'run_continued',
+      });
+      expect(followChecks()).toBe(6);
+      expect(port.steps().at(-1)).toBe('follow_check');
+
+      // She followed late: the run goes on, the follower counted.
+      await report('follow_check', 'sent', 'following');
+      expect(followAsks()).toBe(4);
+      expect(port.steps().at(-1)).toBe('messages#1');
+      expect((await countsOf(automation.id)).followersGained).toBe(1);
+    });
+
+    it('six "I\'m following" taps while not following send exactly 4 follow asks, not 7 (#47)', async () => {
+      const { automation, run } = await runAtFollowCheck();
+      await report('follow_check', 'sent', 'not_following');
+      await report('follow', 'sent');
+      for (let tapNumber = 1; tapNumber <= 6; tapNumber += 1) {
+        const asksBefore = followAsks();
+        expect(await tap(run.public_id, automation.public_id, 'follow')).toMatchObject({
+          outcome: 'run_continued',
+        });
+        await report('follow_check', 'sent', 'not_following');
+        if (followAsks() > asksBefore) await report('follow', 'sent');
+      }
+      expect(followAsks()).toBe(4);
+      expect(followChecks()).toBe(7);
+      expect(await readRunRow(run.id)).toMatchObject({ status: 'waiting', waiting_for: 'follow' });
+      expect(
+        (await readRunEventTrail(run.id)).filter((entry) => entry === 'follow_tapped:-'),
+      ).toHaveLength(6);
+    });
   });
 
   describeWithHardeningFlags({
