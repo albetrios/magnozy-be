@@ -202,7 +202,7 @@ const ACCOUNT_SECURITY_NOTICE_MAIL_KEYS: Record<
 };
 
 /**
- * Records the account security notice email (A-1): what changed, then the "this wasn't me" line.
+ * Records the account security notice email (A-1): what changed, then the "This wasn't you?" callout.
  * Best-effort — with mail not configured it logs and sends nothing, since the change it reports
  * has already happened and must not fail on the notice.
  */

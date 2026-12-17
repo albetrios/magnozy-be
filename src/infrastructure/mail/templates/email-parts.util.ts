@@ -122,7 +122,7 @@ export function emailCodeBlock({
   <tr>
     <td align="center" bgcolor="${tone.soft}" class="mz-code-cell" style="padding:28px 16px 22px;border-radius:20px;background:${tone.soft};border:1.5px dashed ${tone.fill};">
       <div class="mz-code" style="font-family:${EMAIL_FONT.mono};font-size:40px;line-height:44px;font-weight:500;letter-spacing:12px;padding-left:12px;color:${EMAIL_COLOR.ink};">${escapeHtml(code)}</div>
-      <div style="margin-top:12px;font-family:${EMAIL_FONT.mono};font-size:11px;line-height:16px;letter-spacing:1px;text-transform:uppercase;color:${tone.ink};">${caption}</div>
+      <div class="mz-code-caption" style="margin-top:12px;font-family:${EMAIL_FONT.mono};font-size:11px;line-height:16px;letter-spacing:1px;text-transform:uppercase;color:${tone.ink};">${caption}</div>
     </td>
   </tr>
 </table>`;
@@ -137,7 +137,7 @@ export function emailCallout({ title, html }: { title: string; html: string }): 
   return `<table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="margin:24px 0 4px;">
   <tr>
     <td bgcolor="${EMAIL_COLOR.dangerTint}" class="mz-callout" style="padding:18px 20px;border-radius:16px;background:${EMAIL_COLOR.dangerTint};border:1px solid ${EMAIL_COLOR.dangerLine};">
-      <div style="margin:0 0 6px;font-family:${EMAIL_FONT.body};font-size:15px;line-height:1.4;font-weight:700;color:${EMAIL_COLOR.danger};">&#9888;&nbsp;${title}</div>
+      <div class="mz-callout-title" style="margin:0 0 6px;font-family:${EMAIL_FONT.body};font-size:15px;line-height:1.4;font-weight:700;color:${EMAIL_COLOR.danger};">&#9888;&nbsp;${title}</div>
       <div class="mz-text" style="font-family:${EMAIL_FONT.body};font-size:14px;line-height:1.55;color:${EMAIL_COLOR.ink};">${html}</div>
     </td>
   </tr>

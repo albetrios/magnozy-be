@@ -38,6 +38,7 @@ exports[`mail templates (snapshots) > E1 sign-in code matches snapshot 1`] = `
       .mz-panel { background: #15111F !important; border-color: #3A3349 !important; }
       .mz-code-cell { background: #2B2443 !important; border-color: #5A4C8C !important; }
       .mz-code { color: #F3EEFF !important; }
+      .mz-code-caption { color: #CDBDFF !important; }
       .mz-button-cell { background: #CDBDFF !important; }
       .mz-button { color: #1E1730 !important; }
       .mz-callout { background: #3A1E28 !important; border-color: #6B2C3A !important; }
@@ -79,7 +80,7 @@ exports[`mail templates (snapshots) > E1 sign-in code matches snapshot 1`] = `
   <tr>
     <td align="center" bgcolor="#EEE8FF" class="mz-code-cell" style="padding:28px 16px 22px;border-radius:20px;background:#EEE8FF;border:1.5px dashed #CDBDFF;">
       <div class="mz-code" style="font-family:'DM Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,'Courier New',monospace;font-size:40px;line-height:44px;font-weight:500;letter-spacing:12px;padding-left:12px;color:#1E1730;">AB2CD3</div>
-      <div style="margin-top:12px;font-family:'DM Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,'Courier New',monospace;font-size:11px;line-height:16px;letter-spacing:1px;text-transform:uppercase;color:#2E1F73;">Expires in 15 minutes · single use</div>
+      <div class="mz-code-caption" style="margin-top:12px;font-family:'DM Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,'Courier New',monospace;font-size:11px;line-height:16px;letter-spacing:1px;text-transform:uppercase;color:#2E1F73;">Expires in 15 minutes · single use</div>
     </td>
   </tr>
 </table>
@@ -164,6 +165,7 @@ exports[`mail templates (snapshots) > E2 email-change code matches snapshot 1`] 
       .mz-panel { background: #15111F !important; border-color: #3A3349 !important; }
       .mz-code-cell { background: #2B2443 !important; border-color: #5A4C8C !important; }
       .mz-code { color: #F3EEFF !important; }
+      .mz-code-caption { color: #CDBDFF !important; }
       .mz-button-cell { background: #CDBDFF !important; }
       .mz-button { color: #1E1730 !important; }
       .mz-callout { background: #3A1E28 !important; border-color: #6B2C3A !important; }
@@ -205,7 +207,7 @@ exports[`mail templates (snapshots) > E2 email-change code matches snapshot 1`] 
   <tr>
     <td align="center" bgcolor="#E3EEFF" class="mz-code-cell" style="padding:28px 16px 22px;border-radius:20px;background:#E3EEFF;border:1.5px dashed #BFD9FF;">
       <div class="mz-code" style="font-family:'DM Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,'Courier New',monospace;font-size:40px;line-height:44px;font-weight:500;letter-spacing:12px;padding-left:12px;color:#1E1730;">AB2CD3</div>
-      <div style="margin-top:12px;font-family:'DM Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,'Courier New',monospace;font-size:11px;line-height:16px;letter-spacing:1px;text-transform:uppercase;color:#1B3F8C;">Expires in 15 minutes · single use</div>
+      <div class="mz-code-caption" style="margin-top:12px;font-family:'DM Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,'Courier New',monospace;font-size:11px;line-height:16px;letter-spacing:1px;text-transform:uppercase;color:#1B3F8C;">Expires in 15 minutes · single use</div>
     </td>
   </tr>
 </table>
@@ -290,6 +292,7 @@ exports[`mail templates (snapshots) > E3 address already has an account matches 
       .mz-panel { background: #15111F !important; border-color: #3A3349 !important; }
       .mz-code-cell { background: #2B2443 !important; border-color: #5A4C8C !important; }
       .mz-code { color: #F3EEFF !important; }
+      .mz-code-caption { color: #CDBDFF !important; }
       .mz-button-cell { background: #CDBDFF !important; }
       .mz-button { color: #1E1730 !important; }
       .mz-callout { background: #3A1E28 !important; border-color: #6B2C3A !important; }
@@ -407,6 +410,7 @@ exports[`mail templates (snapshots) > E4 confirm email matches snapshot 1`] = `
       .mz-panel { background: #15111F !important; border-color: #3A3349 !important; }
       .mz-code-cell { background: #2B2443 !important; border-color: #5A4C8C !important; }
       .mz-code { color: #F3EEFF !important; }
+      .mz-code-caption { color: #CDBDFF !important; }
       .mz-button-cell { background: #CDBDFF !important; }
       .mz-button { color: #1E1730 !important; }
       .mz-callout { background: #3A1E28 !important; border-color: #6B2C3A !important; }
@@ -531,6 +535,7 @@ exports[`mail templates (snapshots) > E5 team invitation matches snapshot 1`] = 
       .mz-panel { background: #15111F !important; border-color: #3A3349 !important; }
       .mz-code-cell { background: #2B2443 !important; border-color: #5A4C8C !important; }
       .mz-code { color: #F3EEFF !important; }
+      .mz-code-caption { color: #CDBDFF !important; }
       .mz-button-cell { background: #CDBDFF !important; }
       .mz-button { color: #1E1730 !important; }
       .mz-callout { background: #3A1E28 !important; border-color: #6B2C3A !important; }
@@ -673,6 +678,7 @@ exports[`mail templates (snapshots) > E6–E9 security notice EmailChanged match
       .mz-panel { background: #15111F !important; border-color: #3A3349 !important; }
       .mz-code-cell { background: #2B2443 !important; border-color: #5A4C8C !important; }
       .mz-code { color: #F3EEFF !important; }
+      .mz-code-caption { color: #CDBDFF !important; }
       .mz-button-cell { background: #CDBDFF !important; }
       .mz-button { color: #1E1730 !important; }
       .mz-callout { background: #3A1E28 !important; border-color: #6B2C3A !important; }
@@ -713,7 +719,7 @@ exports[`mail templates (snapshots) > E6–E9 security notice EmailChanged match
       <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="margin:24px 0 4px;">
   <tr>
     <td bgcolor="#F9EAEC" class="mz-callout" style="padding:18px 20px;border-radius:16px;background:#F9EAEC;border:1px solid #EFC4CA;">
-      <div style="margin:0 0 6px;font-family:'Hanken Grotesk',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.4;font-weight:700;color:#C0283C;">&#9888;&nbsp;This wasn't you?</div>
+      <div class="mz-callout-title" style="margin:0 0 6px;font-family:'Hanken Grotesk',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.4;font-weight:700;color:#C0283C;">&#9888;&nbsp;This wasn't you?</div>
       <div class="mz-text" style="font-family:'Hanken Grotesk',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:1.55;color:#1E1730;">Someone else may have access to your account or your email inbox. Contact support right away and review your account's sign-in methods and sessions.</div>
     </td>
   </tr>
@@ -797,6 +803,7 @@ exports[`mail templates (snapshots) > E6–E9 security notice FactorEnrolled mat
       .mz-panel { background: #15111F !important; border-color: #3A3349 !important; }
       .mz-code-cell { background: #2B2443 !important; border-color: #5A4C8C !important; }
       .mz-code { color: #F3EEFF !important; }
+      .mz-code-caption { color: #CDBDFF !important; }
       .mz-button-cell { background: #CDBDFF !important; }
       .mz-button { color: #1E1730 !important; }
       .mz-callout { background: #3A1E28 !important; border-color: #6B2C3A !important; }
@@ -837,7 +844,7 @@ exports[`mail templates (snapshots) > E6–E9 security notice FactorEnrolled mat
       <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="margin:24px 0 4px;">
   <tr>
     <td bgcolor="#F9EAEC" class="mz-callout" style="padding:18px 20px;border-radius:16px;background:#F9EAEC;border:1px solid #EFC4CA;">
-      <div style="margin:0 0 6px;font-family:'Hanken Grotesk',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.4;font-weight:700;color:#C0283C;">&#9888;&nbsp;This wasn't you?</div>
+      <div class="mz-callout-title" style="margin:0 0 6px;font-family:'Hanken Grotesk',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.4;font-weight:700;color:#C0283C;">&#9888;&nbsp;This wasn't you?</div>
       <div class="mz-text" style="font-family:'Hanken Grotesk',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:1.55;color:#1E1730;">Someone else may have access to your account or your email inbox. Contact support right away and review your account's sign-in methods and sessions.</div>
     </td>
   </tr>
@@ -921,6 +928,7 @@ exports[`mail templates (snapshots) > E6–E9 security notice RecoveryCodesChang
       .mz-panel { background: #15111F !important; border-color: #3A3349 !important; }
       .mz-code-cell { background: #2B2443 !important; border-color: #5A4C8C !important; }
       .mz-code { color: #F3EEFF !important; }
+      .mz-code-caption { color: #CDBDFF !important; }
       .mz-button-cell { background: #CDBDFF !important; }
       .mz-button { color: #1E1730 !important; }
       .mz-callout { background: #3A1E28 !important; border-color: #6B2C3A !important; }
@@ -961,7 +969,7 @@ exports[`mail templates (snapshots) > E6–E9 security notice RecoveryCodesChang
       <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="margin:24px 0 4px;">
   <tr>
     <td bgcolor="#F9EAEC" class="mz-callout" style="padding:18px 20px;border-radius:16px;background:#F9EAEC;border:1px solid #EFC4CA;">
-      <div style="margin:0 0 6px;font-family:'Hanken Grotesk',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.4;font-weight:700;color:#C0283C;">&#9888;&nbsp;This wasn't you?</div>
+      <div class="mz-callout-title" style="margin:0 0 6px;font-family:'Hanken Grotesk',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.4;font-weight:700;color:#C0283C;">&#9888;&nbsp;This wasn't you?</div>
       <div class="mz-text" style="font-family:'Hanken Grotesk',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:1.55;color:#1E1730;">Someone else may have access to your account or your email inbox. Contact support right away and review your account's sign-in methods and sessions.</div>
     </td>
   </tr>
@@ -1045,6 +1053,7 @@ exports[`mail templates (snapshots) > E6–E9 security notice SessionsRevoked ma
       .mz-panel { background: #15111F !important; border-color: #3A3349 !important; }
       .mz-code-cell { background: #2B2443 !important; border-color: #5A4C8C !important; }
       .mz-code { color: #F3EEFF !important; }
+      .mz-code-caption { color: #CDBDFF !important; }
       .mz-button-cell { background: #CDBDFF !important; }
       .mz-button { color: #1E1730 !important; }
       .mz-callout { background: #3A1E28 !important; border-color: #6B2C3A !important; }
@@ -1085,7 +1094,7 @@ exports[`mail templates (snapshots) > E6–E9 security notice SessionsRevoked ma
       <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="margin:24px 0 4px;">
   <tr>
     <td bgcolor="#F9EAEC" class="mz-callout" style="padding:18px 20px;border-radius:16px;background:#F9EAEC;border:1px solid #EFC4CA;">
-      <div style="margin:0 0 6px;font-family:'Hanken Grotesk',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.4;font-weight:700;color:#C0283C;">&#9888;&nbsp;This wasn't you?</div>
+      <div class="mz-callout-title" style="margin:0 0 6px;font-family:'Hanken Grotesk',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.4;font-weight:700;color:#C0283C;">&#9888;&nbsp;This wasn't you?</div>
       <div class="mz-text" style="font-family:'Hanken Grotesk',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:1.55;color:#1E1730;">Someone else may have access to your account or your email inbox. Contact support right away and review your account's sign-in methods and sessions.</div>
     </td>
   </tr>
@@ -1170,6 +1179,7 @@ exports[`mail templates (snapshots) > E10 notification email matches snapshot 1`
       .mz-panel { background: #15111F !important; border-color: #3A3349 !important; }
       .mz-code-cell { background: #2B2443 !important; border-color: #5A4C8C !important; }
       .mz-code { color: #F3EEFF !important; }
+      .mz-code-caption { color: #CDBDFF !important; }
       .mz-button-cell { background: #CDBDFF !important; }
       .mz-button { color: #1E1730 !important; }
       .mz-callout { background: #3A1E28 !important; border-color: #6B2C3A !important; }

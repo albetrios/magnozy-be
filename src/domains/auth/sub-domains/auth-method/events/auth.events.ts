@@ -35,7 +35,7 @@ export interface EmailChangeAddressTakenPayload {
 }
 
 /**
- * The account changes the owner is emailed about, each with a "this wasn't me" line (A-1): a new
+ * The account changes the owner is emailed about, each with a "This wasn't you?" callout (A-1): a new
  * second factor or passkey, the 2FA recovery codes replaced (change-sign-in MF5), the sign-in
  * address changed (sent to the OLD address, change-sign-in EM8), and every other session signed out.
  */

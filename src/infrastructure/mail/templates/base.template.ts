@@ -58,6 +58,7 @@ const LAYOUT_STYLES = `
       .mz-panel { background: #15111F !important; border-color: #3A3349 !important; }
       .mz-code-cell { background: #2B2443 !important; border-color: #5A4C8C !important; }
       .mz-code { color: #F3EEFF !important; }
+      .mz-code-caption { color: #CDBDFF !important; }
       .mz-button-cell { background: #CDBDFF !important; }
       .mz-button { color: #1E1730 !important; }
       .mz-callout { background: #3A1E28 !important; border-color: #6B2C3A !important; }
