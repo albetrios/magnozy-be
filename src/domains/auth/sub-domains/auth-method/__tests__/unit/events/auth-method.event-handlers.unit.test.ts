@@ -1,3 +1,4 @@
+import { PROJECT_BRAND_NAME } from '@/shared/constants/project-identity.constants.js';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { enterOnCommitScope, eventBus } from '@/core/events/event-bus.js';
 import {
@@ -58,7 +59,7 @@ describe('auth event handlers', () => {
     expect(recordOutboxEmailMock).toHaveBeenCalledWith(
       expect.objectContaining({
         to: 'user@example.com',
-        subject: 'Sign in to your account',
+        subject: `Your ${PROJECT_BRAND_NAME} sign-in code`,
         tags: [{ name: 'category', value: 'verification-code' }],
       }),
     );
@@ -70,20 +71,20 @@ describe('auth event handlers', () => {
     [
       AUTH_EVENT.EMAIL_VERIFICATION_CODE_REQUESTED,
       { verification_code: '482913', expires_in_minutes: 15 },
-      'Inicia sesión en tu cuenta',
-      'caduca en 15 minutos',
+      `Tu código de inicio de sesión de ${PROJECT_BRAND_NAME}`,
+      'Caduca en 15 minutos',
     ],
     // change-sign-in EM10: the email-change code rides the sign-in code's event with a purpose.
     [
       AUTH_EVENT.EMAIL_VERIFICATION_CODE_REQUESTED,
       { verification_code: '482913', expires_in_minutes: 15, purpose: 'email_change' },
-      'Confirma tu nueva dirección de correo',
-      'caduca en 15 minutos',
+      `Tu código de ${PROJECT_BRAND_NAME} para confirmar esta dirección`,
+      'Caduca en 15 minutos',
     ],
     [
       AUTH_EVENT.EMAIL_CHANGE_ADDRESS_TAKEN,
       {},
-      'Esta dirección de correo ya tiene una cuenta',
+      'Esta dirección ya tiene una cuenta',
       'ya tiene una cuenta',
     ],
   ])(
@@ -200,7 +201,7 @@ describe('auth event handlers', () => {
     expect(recordOutboxEmailMock).toHaveBeenCalledWith(
       expect.objectContaining({
         to: 'owner@example.com',
-        subject: 'Se añadió un nuevo factor de inicio de sesión a tu cuenta',
+        subject: 'Nuevo método de acceso en tu cuenta',
         html: expect.stringContaining('¿No fuiste tú?'),
         tags: [{ name: 'category', value: 'account-security-notice' }],
       }),
@@ -208,13 +209,8 @@ describe('auth event handlers', () => {
   });
 
   it.each([
-    ['en', 'Your two-factor recovery codes were replaced', 'no longer work', "This wasn't me?"],
-    [
-      'es',
-      'Se reemplazaron tus códigos de recuperación del acceso en dos pasos',
-      'ya no funcionan',
-      '¿No fuiste tú?',
-    ],
+    ['en', 'Your recovery codes were replaced', 'no longer work', "This wasn't you?"],
+    ['es', 'Se reemplazaron tus códigos de recuperación', 'ya no funcionan', '¿No fuiste tú?'],
   ] as const)(
     'change-sign-in MF5: the recovery-codes-changed notice is written in %s with the not-me line and no code',
     async (locale, expectedSubject, expectedBodyText, expectedNotMeText) => {
@@ -259,19 +255,14 @@ describe('auth event handlers', () => {
 
     expect(recordOutboxEmailMock).toHaveBeenCalledOnce();
     const mail = recordOutboxEmailMock.mock.calls[0]?.[0] as { subject: string; html: string };
-    expect(mail.subject).toBe('Confirm your new email address');
+    expect(mail.subject).toBe(`Your ${PROJECT_BRAND_NAME} code to confirm this address`);
     expect(mail.html).toContain('482913');
-    expect(mail.html).not.toContain('Sign in to your account');
+    expect(mail.html).not.toContain('sign-in code');
   });
 
   it.each([
-    [
-      'en',
-      'The email address of your account was changed',
-      'no longer signs in',
-      "This wasn't me?",
-    ],
-    ['es', 'Se cambió la dirección de correo de tu cuenta', 'ya no sirve', '¿No fuiste tú?'],
+    ['en', 'Your sign-in email was changed', 'no longer signs in', "This wasn't you?"],
+    ['es', 'Se cambió tu correo de acceso', 'ya no sirve', '¿No fuiste tú?'],
   ] as const)(
     'change-sign-in EM8: the email-changed notice is written in %s with the not-me line',
     async (locale, expectedSubject, expectedBodyText, expectedNotMeText) => {

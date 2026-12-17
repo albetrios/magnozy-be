@@ -479,7 +479,7 @@ describe('MFA Sub-Domain — Integration', () => {
       const notices = await getOperatorDatabase()
         .select({ to: mail_outbox.to_addresses, subject: mail_outbox.subject })
         .from(mail_outbox)
-        .where(eq(mail_outbox.subject, 'A new sign-in factor was added to your account'));
+        .where(eq(mail_outbox.subject, 'New sign-in method added to your account'));
       expect(notices.map((notice) => notice.to)).toContainEqual([user.email]);
     });
 
@@ -697,7 +697,7 @@ describe('MFA Sub-Domain — Integration', () => {
       const notices = await getOperatorDatabase()
         .select({ to: mail_outbox.to_addresses, html: mail_outbox.html })
         .from(mail_outbox)
-        .where(eq(mail_outbox.subject, 'Your two-factor recovery codes were replaced'));
+        .where(eq(mail_outbox.subject, 'Your recovery codes were replaced'));
       expect(notices).toHaveLength(1);
       expect(notices[0]?.to).toEqual([user.email]);
       // The email never carries a code.

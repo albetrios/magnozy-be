@@ -26,8 +26,8 @@ describe('verificationCodeTemplate', () => {
     const html = verificationCodeTemplate({ code: 'AB2CD3', expiresInMinutes: 15, locale: 'es' });
 
     expect(html).toContain('<html lang="es">');
-    expect(html).toContain('Inicia sesión en tu cuenta');
-    expect(html).toContain('caduca en 15 minutos');
+    expect(html).toContain('Aquí tienes tu código');
+    expect(html).toContain('Caduca en 15 minutos');
     expect(html).not.toContain('15 minutes');
   });
 });

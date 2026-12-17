@@ -1,82 +1,1248 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`mail templates (snapshots) > invitationTemplate matches snapshot 1`] = `
+exports[`mail templates (snapshots) > E1 sign-in code matches snapshot 1`] = `
 "<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>You&#39;re invited to join Acme Corp</title>
+  <meta http-equiv="X-UA-Compatible" content="IE=edge">
+  <meta name="x-apple-disable-message-reformatting">
+  <meta name="format-detection" content="telephone=no, date=no, address=no, email=no, url=no">
+  <meta name="color-scheme" content="light dark">
+  <meta name="supported-color-schemes" content="light dark">
+  <title>Here&#39;s your sign-in code</title>
   <style>
-    body { margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif; background-color: #f4f4f7; }
-    .container { max-width: 570px; margin: 0 auto; padding: 40px 20px; }
-    .card { background: #ffffff; border-radius: 8px; padding: 40px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08); }
-    .button { display: inline-block; padding: 12px 24px; background-color: #2563eb; color: #ffffff; text-decoration: none; border-radius: 6px; font-weight: 600; font-size: 14px; }
-    .footer { text-align: center; padding: 20px; color: #9ca3af; font-size: 12px; }
-    h1 { margin: 0 0 16px; font-size: 22px; color: #111827; }
-    p { margin: 0 0 16px; color: #374151; font-size: 15px; line-height: 1.6; }
-    .preheader { display: none !important; visibility: hidden; mso-hide: all; font-size: 1px; line-height: 1px; max-height: 0; max-width: 0; opacity: 0; overflow: hidden; }
+    :root { color-scheme: light dark; supported-color-schemes: light dark; }
+    body { margin: 0 !important; padding: 0 !important; width: 100% !important; -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%; }
+    table, td { border-collapse: separate; mso-table-lspace: 0pt; mso-table-rspace: 0pt; }
+    a { text-decoration: none; }
+    .mz-button:hover { opacity: 0.92; }
+    @media only screen and (max-width: 620px) {
+      .mz-container { width: 100% !important; }
+      .mz-page-pad { padding: 20px 12px 32px !important; }
+      .mz-card-pad { padding: 32px 24px 28px !important; }
+      .mz-footer-pad { padding: 24px 12px 0 !important; }
+      .mz-heading { font-size: 26px !important; letter-spacing: -0.8px !important; }
+      .mz-code { font-size: 32px !important; letter-spacing: 8px !important; padding-left: 8px !important; }
+    }
+    @media (prefers-color-scheme: dark) {
+      .mz-body, .mz-page { background: #15111F !important; background-image: none !important; }
+      .mz-card { background: #1F1930 !important; border-color: #3A3349 !important; }
+      .mz-heading, .mz-text, .mz-wordmark { color: #F3EEFF !important; }
+      .mz-muted { color: #B9B0CE !important; }
+      .mz-faint { color: #8F86A8 !important; }
+      .mz-rule { border-color: #3A3349 !important; }
+      .mz-panel { background: #15111F !important; border-color: #3A3349 !important; }
+      .mz-code-cell { background: #2B2443 !important; border-color: #5A4C8C !important; }
+      .mz-code { color: #F3EEFF !important; }
+      .mz-code-caption { color: #CDBDFF !important; }
+      .mz-button-cell { background: #CDBDFF !important; }
+      .mz-button { color: #1E1730 !important; }
+      .mz-callout { background: #3A1E28 !important; border-color: #6B2C3A !important; }
+      .mz-callout-title { color: #FF8A8A !important; }
+    }
   </style>
 </head>
-<body>
-  <span class="preheader">Jane Doe invited you to join Acme Corp.</span>
-  <div class="container">
-    <div class="card">
-      
-      <h1>You've been invited</h1>
-      <p><strong>Jane Doe</strong> has invited you to join <strong>Acme Corp</strong>.</p>
-      <p>Click the button below to accept the invitation. This link expires in 7 days.</p>
-      <p style="text-align: center; margin: 32px 0;">
-        <a href="https://app.example.com/invite/abc" class="button">Accept Invitation</a>
-      </p>
-      <p style="font-size: 13px; color: #6b7280;">If you weren't expecting this invitation, you can safely ignore this email.</p>
-      <p style="font-size: 13px; color: #6b7280;">Or copy and paste this URL into your browser:</p>
-      <p style="font-size: 12px; color: #9ca3af; word-break: break-all;">https://app.example.com/invite/abc</p>
+<body class="mz-body" style="margin:0;padding:0;background:#F6F3FA;">
+  <div class="preheader" style="display:none;font-size:1px;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;mso-hide:all;">It works for 15 minutes. Never share it with anyone.&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;</div>
+  <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" bgcolor="#F6F3FA" class="mz-page" style="background:#F6F3FA;background-image:radial-gradient(700px 420px at 96% -8%, #DDF3E6, #F6F3FA 62%),radial-gradient(640px 420px at -6% 104%, #FBE1E9, #F6F3FA 60%);">
+    <tr>
+      <td align="center" class="mz-page-pad" style="padding:40px 16px 48px;">
+        <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="600" class="mz-container" style="width:600px;max-width:600px;">
+          <tr>
+            <td style="padding:0 8px 22px;"><table role="presentation" border="0" cellpadding="0" cellspacing="0">
+  <tr>
+    <td width="34" height="34" align="center" valign="middle" bgcolor="#CDBDFF" style="width:34px;height:34px;border-radius:11px;background:#CDBDFF;background-image:linear-gradient(135deg,#CDBDFF,#FFC2D4);transform:rotate(-5deg);font-family:'Bricolage Grotesque','Trebuchet MS',-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;font-size:20px;line-height:34px;font-weight:800;color:#1E1730;">m</td>
+    <td style="padding-left:10px;font-family:'Bricolage Grotesque','Trebuchet MS',-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;font-size:22px;line-height:34px;font-weight:800;letter-spacing:-0.6px;color:#1E1730;" class="mz-wordmark">magnozy</td>
+  </tr>
+</table></td>
+          </tr>
+          <tr>
+            <td bgcolor="#FFFFFF" class="mz-card" style="background:#FFFFFF;border:1px solid #E2E1E4;border-radius:24px;overflow:hidden;box-shadow:0 1px 2px rgba(20,12,40,0.06),0 24px 48px -24px rgba(20,12,40,0.22);">
+              <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
+                <tr>
+                  <td height="6" bgcolor="#CDBDFF" style="height:6px;line-height:6px;font-size:0;border-radius:24px 24px 0 0;background:#CDBDFF;background-image:linear-gradient(90deg,#CDBDFF,#FFC2D4 55%,#FFE58A);">&nbsp;</td>
+                </tr>
+                <tr>
+                  <td class="mz-card-pad" style="padding:40px 48px 36px;">
+                  <table role="presentation" border="0" cellpadding="0" cellspacing="0" style="margin:0 0 20px;">
+                    <tr>
+                      <td bgcolor="#EEE8FF" style="padding:6px 12px 6px 10px;border-radius:999px;background:#EEE8FF;border:1px solid #CDBDFF;font-family:'DM Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,'Courier New',monospace;font-size:11px;line-height:14px;font-weight:500;letter-spacing:1px;text-transform:uppercase;color:#2E1F73;"><span style="color:#2E1F73;">&#9679;</span>&nbsp;&nbsp;Sign-in code</td>
+                    </tr>
+                  </table>
+                  
+      <h1 class="mz-heading" style="margin:0 0 14px;font-family:'Bricolage Grotesque','Trebuchet MS',-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;font-size:30px;line-height:1.1;font-weight:800;letter-spacing:-1.1px;color:#1E1730;">Here's your sign-in code</h1>
+      <p class="mz-text" style="margin:0 0 16px;font-family:'Hanken Grotesk',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:16px;line-height:1.6;color:#1E1730;">Enter this code on the sign-in screen to continue.</p>
+      <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="margin:28px 0 24px;">
+  <tr>
+    <td align="center" bgcolor="#EEE8FF" class="mz-code-cell" style="padding:28px 16px 22px;border-radius:20px;background:#EEE8FF;border:1.5px dashed #CDBDFF;">
+      <div class="mz-code" style="font-family:'DM Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,'Courier New',monospace;font-size:40px;line-height:44px;font-weight:500;letter-spacing:12px;padding-left:12px;color:#1E1730;">AB2CD3</div>
+      <div class="mz-code-caption" style="margin-top:12px;font-family:'DM Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,'Courier New',monospace;font-size:11px;line-height:16px;letter-spacing:1px;text-transform:uppercase;color:#2E1F73;">Expires in 15 minutes · single use</div>
+    </td>
+  </tr>
+</table>
+      <p class="mz-muted" style="margin:0 0 16px;font-family:'Hanken Grotesk',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13px;line-height:1.5;color:#5A5270;">We'll never ask you for this code. Don't share it with anyone, even if they say they work at Magnozy.</p>
+      <p class="mz-muted" style="margin:0 0 16px;font-family:'Hanken Grotesk',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13px;line-height:1.5;color:#5A5270;">Didn't ask for this? You can safely ignore this email.</p>
     
-    </div>
-    <div class="footer">
-      This is an automated message. Please do not reply.
-    </div>
-  </div>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td class="mz-footer-pad" style="padding:28px 8px 0;">
+              <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
+                <tr>
+                  <td style="padding:0 0 16px;border-bottom:1px solid #E2E1E4;" class="mz-rule">
+                    <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
+                      <tr>
+                        <td valign="middle"><table role="presentation" border="0" cellpadding="0" cellspacing="0">
+  <tr>
+    <td width="22" height="22" align="center" valign="middle" bgcolor="#CDBDFF" style="width:22px;height:22px;border-radius:7px;background:#CDBDFF;background-image:linear-gradient(135deg,#CDBDFF,#FFC2D4);transform:rotate(-5deg);font-family:'Bricolage Grotesque','Trebuchet MS',-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;font-size:13px;line-height:22px;font-weight:800;color:#1E1730;">m</td>
+    <td style="padding-left:10px;font-family:'Bricolage Grotesque','Trebuchet MS',-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;font-size:15px;line-height:22px;font-weight:800;letter-spacing:-0.6px;color:#1E1730;" class="mz-wordmark">magnozy</td>
+  </tr>
+</table></td>
+                        <td valign="middle" align="right" class="mz-muted" style="font-family:'Hanken Grotesk',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13px;line-height:22px;color:#5A5270;">Your magnet for fans and sales.</td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+                <tr>
+                  <td class="mz-muted" style="padding:16px 0 6px;font-family:'Hanken Grotesk',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12.5px;line-height:1.6;color:#5A5270;">You&#39;re getting this because of activity on your Magnozy account.</td>
+                </tr>
+                <tr>
+                  <td class="mz-faint" style="font-family:'DM Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,'Courier New',monospace;font-size:11px;line-height:1.6;letter-spacing:0.3px;color:#7A7290;">Sent automatically — replies to this address aren&#39;t read.</td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
 </body>
 </html>"
 `;
 
-exports[`mail templates (snapshots) > verificationCodeTemplate matches snapshot 1`] = `
+exports[`mail templates (snapshots) > E2 email-change code matches snapshot 1`] = `
 "<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Sign in to your account</title>
+  <meta http-equiv="X-UA-Compatible" content="IE=edge">
+  <meta name="x-apple-disable-message-reformatting">
+  <meta name="format-detection" content="telephone=no, date=no, address=no, email=no, url=no">
+  <meta name="color-scheme" content="light dark">
+  <meta name="supported-color-schemes" content="light dark">
+  <title>Confirm your new email</title>
   <style>
-    body { margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif; background-color: #f4f4f7; }
-    .container { max-width: 570px; margin: 0 auto; padding: 40px 20px; }
-    .card { background: #ffffff; border-radius: 8px; padding: 40px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08); }
-    .button { display: inline-block; padding: 12px 24px; background-color: #2563eb; color: #ffffff; text-decoration: none; border-radius: 6px; font-weight: 600; font-size: 14px; }
-    .footer { text-align: center; padding: 20px; color: #9ca3af; font-size: 12px; }
-    h1 { margin: 0 0 16px; font-size: 22px; color: #111827; }
-    p { margin: 0 0 16px; color: #374151; font-size: 15px; line-height: 1.6; }
-    .preheader { display: none !important; visibility: hidden; mso-hide: all; font-size: 1px; line-height: 1px; max-height: 0; max-width: 0; opacity: 0; overflow: hidden; }
+    :root { color-scheme: light dark; supported-color-schemes: light dark; }
+    body { margin: 0 !important; padding: 0 !important; width: 100% !important; -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%; }
+    table, td { border-collapse: separate; mso-table-lspace: 0pt; mso-table-rspace: 0pt; }
+    a { text-decoration: none; }
+    .mz-button:hover { opacity: 0.92; }
+    @media only screen and (max-width: 620px) {
+      .mz-container { width: 100% !important; }
+      .mz-page-pad { padding: 20px 12px 32px !important; }
+      .mz-card-pad { padding: 32px 24px 28px !important; }
+      .mz-footer-pad { padding: 24px 12px 0 !important; }
+      .mz-heading { font-size: 26px !important; letter-spacing: -0.8px !important; }
+      .mz-code { font-size: 32px !important; letter-spacing: 8px !important; padding-left: 8px !important; }
+    }
+    @media (prefers-color-scheme: dark) {
+      .mz-body, .mz-page { background: #15111F !important; background-image: none !important; }
+      .mz-card { background: #1F1930 !important; border-color: #3A3349 !important; }
+      .mz-heading, .mz-text, .mz-wordmark { color: #F3EEFF !important; }
+      .mz-muted { color: #B9B0CE !important; }
+      .mz-faint { color: #8F86A8 !important; }
+      .mz-rule { border-color: #3A3349 !important; }
+      .mz-panel { background: #15111F !important; border-color: #3A3349 !important; }
+      .mz-code-cell { background: #2B2443 !important; border-color: #5A4C8C !important; }
+      .mz-code { color: #F3EEFF !important; }
+      .mz-code-caption { color: #CDBDFF !important; }
+      .mz-button-cell { background: #CDBDFF !important; }
+      .mz-button { color: #1E1730 !important; }
+      .mz-callout { background: #3A1E28 !important; border-color: #6B2C3A !important; }
+      .mz-callout-title { color: #FF8A8A !important; }
+    }
   </style>
 </head>
-<body>
-  <span class="preheader">Your sign-in code is AB2CD3 — expires in 15 minutes.</span>
-  <div class="container">
-    <div class="card">
-      
-      <h1>Sign in to your account</h1>
-      <p>Enter the code below to securely sign in. This code expires in 15 minutes.</p>
-      <p style="text-align: center; margin: 32px 0;">
-        <span style="display: inline-block; font-size: 32px; font-weight: 700; letter-spacing: 8px; color: #111827;">AB2CD3</span>
-      </p>
-      <p style="font-size: 13px; color: #6b7280;">If you didn't request this, you can safely ignore this email.</p>
+<body class="mz-body" style="margin:0;padding:0;background:#F6F3FA;">
+  <div class="preheader" style="display:none;font-size:1px;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;mso-hide:all;">Use it within 15 minutes to finish changing your sign-in email.&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;</div>
+  <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" bgcolor="#F6F3FA" class="mz-page" style="background:#F6F3FA;background-image:radial-gradient(700px 420px at 96% -8%, #DDF3E6, #F6F3FA 62%),radial-gradient(640px 420px at -6% 104%, #FBE1E9, #F6F3FA 60%);">
+    <tr>
+      <td align="center" class="mz-page-pad" style="padding:40px 16px 48px;">
+        <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="600" class="mz-container" style="width:600px;max-width:600px;">
+          <tr>
+            <td style="padding:0 8px 22px;"><table role="presentation" border="0" cellpadding="0" cellspacing="0">
+  <tr>
+    <td width="34" height="34" align="center" valign="middle" bgcolor="#CDBDFF" style="width:34px;height:34px;border-radius:11px;background:#CDBDFF;background-image:linear-gradient(135deg,#CDBDFF,#FFC2D4);transform:rotate(-5deg);font-family:'Bricolage Grotesque','Trebuchet MS',-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;font-size:20px;line-height:34px;font-weight:800;color:#1E1730;">m</td>
+    <td style="padding-left:10px;font-family:'Bricolage Grotesque','Trebuchet MS',-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;font-size:22px;line-height:34px;font-weight:800;letter-spacing:-0.6px;color:#1E1730;" class="mz-wordmark">magnozy</td>
+  </tr>
+</table></td>
+          </tr>
+          <tr>
+            <td bgcolor="#FFFFFF" class="mz-card" style="background:#FFFFFF;border:1px solid #E2E1E4;border-radius:24px;overflow:hidden;box-shadow:0 1px 2px rgba(20,12,40,0.06),0 24px 48px -24px rgba(20,12,40,0.22);">
+              <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
+                <tr>
+                  <td height="6" bgcolor="#CDBDFF" style="height:6px;line-height:6px;font-size:0;border-radius:24px 24px 0 0;background:#CDBDFF;background-image:linear-gradient(90deg,#CDBDFF,#FFC2D4 55%,#FFE58A);">&nbsp;</td>
+                </tr>
+                <tr>
+                  <td class="mz-card-pad" style="padding:40px 48px 36px;">
+                  <table role="presentation" border="0" cellpadding="0" cellspacing="0" style="margin:0 0 20px;">
+                    <tr>
+                      <td bgcolor="#E3EEFF" style="padding:6px 12px 6px 10px;border-radius:999px;background:#E3EEFF;border:1px solid #BFD9FF;font-family:'DM Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,'Courier New',monospace;font-size:11px;line-height:14px;font-weight:500;letter-spacing:1px;text-transform:uppercase;color:#1B3F8C;"><span style="color:#1B3F8C;">&#9679;</span>&nbsp;&nbsp;Email change</td>
+                    </tr>
+                  </table>
+                  
+      <h1 class="mz-heading" style="margin:0 0 14px;font-family:'Bricolage Grotesque','Trebuchet MS',-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;font-size:30px;line-height:1.1;font-weight:800;letter-spacing:-1.1px;color:#1E1730;">Confirm your new email</h1>
+      <p class="mz-text" style="margin:0 0 16px;font-family:'Hanken Grotesk',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:16px;line-height:1.6;color:#1E1730;">Someone asked to use this address to sign in to their account. If it was you, enter this code to confirm it.</p>
+      <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="margin:28px 0 24px;">
+  <tr>
+    <td align="center" bgcolor="#E3EEFF" class="mz-code-cell" style="padding:28px 16px 22px;border-radius:20px;background:#E3EEFF;border:1.5px dashed #BFD9FF;">
+      <div class="mz-code" style="font-family:'DM Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,'Courier New',monospace;font-size:40px;line-height:44px;font-weight:500;letter-spacing:12px;padding-left:12px;color:#1E1730;">AB2CD3</div>
+      <div class="mz-code-caption" style="margin-top:12px;font-family:'DM Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,'Courier New',monospace;font-size:11px;line-height:16px;letter-spacing:1px;text-transform:uppercase;color:#1B3F8C;">Expires in 15 minutes · single use</div>
+    </td>
+  </tr>
+</table>
+      <p class="mz-muted" style="margin:0 0 16px;font-family:'Hanken Grotesk',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13px;line-height:1.5;color:#5A5270;">We'll never ask you for this code. Don't share it with anyone, even if they say they work at Magnozy.</p>
+      <p class="mz-muted" style="margin:0 0 16px;font-family:'Hanken Grotesk',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13px;line-height:1.5;color:#5A5270;">Didn't ask for this? You can safely ignore this email.</p>
     
-    </div>
-    <div class="footer">
-      This is an automated message. Please do not reply.
-    </div>
-  </div>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td class="mz-footer-pad" style="padding:28px 8px 0;">
+              <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
+                <tr>
+                  <td style="padding:0 0 16px;border-bottom:1px solid #E2E1E4;" class="mz-rule">
+                    <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
+                      <tr>
+                        <td valign="middle"><table role="presentation" border="0" cellpadding="0" cellspacing="0">
+  <tr>
+    <td width="22" height="22" align="center" valign="middle" bgcolor="#CDBDFF" style="width:22px;height:22px;border-radius:7px;background:#CDBDFF;background-image:linear-gradient(135deg,#CDBDFF,#FFC2D4);transform:rotate(-5deg);font-family:'Bricolage Grotesque','Trebuchet MS',-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;font-size:13px;line-height:22px;font-weight:800;color:#1E1730;">m</td>
+    <td style="padding-left:10px;font-family:'Bricolage Grotesque','Trebuchet MS',-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;font-size:15px;line-height:22px;font-weight:800;letter-spacing:-0.6px;color:#1E1730;" class="mz-wordmark">magnozy</td>
+  </tr>
+</table></td>
+                        <td valign="middle" align="right" class="mz-muted" style="font-family:'Hanken Grotesk',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13px;line-height:22px;color:#5A5270;">Your magnet for fans and sales.</td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+                <tr>
+                  <td class="mz-muted" style="padding:16px 0 6px;font-family:'Hanken Grotesk',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12.5px;line-height:1.6;color:#5A5270;">You&#39;re getting this because of activity on your Magnozy account.</td>
+                </tr>
+                <tr>
+                  <td class="mz-faint" style="font-family:'DM Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,'Courier New',monospace;font-size:11px;line-height:1.6;letter-spacing:0.3px;color:#7A7290;">Sent automatically — replies to this address aren&#39;t read.</td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
 </body>
 </html>"
+`;
+
+exports[`mail templates (snapshots) > E3 address already has an account matches snapshot 1`] = `
+"<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge">
+  <meta name="x-apple-disable-message-reformatting">
+  <meta name="format-detection" content="telephone=no, date=no, address=no, email=no, url=no">
+  <meta name="color-scheme" content="light dark">
+  <meta name="supported-color-schemes" content="light dark">
+  <title>This address already has an account</title>
+  <style>
+    :root { color-scheme: light dark; supported-color-schemes: light dark; }
+    body { margin: 0 !important; padding: 0 !important; width: 100% !important; -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%; }
+    table, td { border-collapse: separate; mso-table-lspace: 0pt; mso-table-rspace: 0pt; }
+    a { text-decoration: none; }
+    .mz-button:hover { opacity: 0.92; }
+    @media only screen and (max-width: 620px) {
+      .mz-container { width: 100% !important; }
+      .mz-page-pad { padding: 20px 12px 32px !important; }
+      .mz-card-pad { padding: 32px 24px 28px !important; }
+      .mz-footer-pad { padding: 24px 12px 0 !important; }
+      .mz-heading { font-size: 26px !important; letter-spacing: -0.8px !important; }
+      .mz-code { font-size: 32px !important; letter-spacing: 8px !important; padding-left: 8px !important; }
+    }
+    @media (prefers-color-scheme: dark) {
+      .mz-body, .mz-page { background: #15111F !important; background-image: none !important; }
+      .mz-card { background: #1F1930 !important; border-color: #3A3349 !important; }
+      .mz-heading, .mz-text, .mz-wordmark { color: #F3EEFF !important; }
+      .mz-muted { color: #B9B0CE !important; }
+      .mz-faint { color: #8F86A8 !important; }
+      .mz-rule { border-color: #3A3349 !important; }
+      .mz-panel { background: #15111F !important; border-color: #3A3349 !important; }
+      .mz-code-cell { background: #2B2443 !important; border-color: #5A4C8C !important; }
+      .mz-code { color: #F3EEFF !important; }
+      .mz-code-caption { color: #CDBDFF !important; }
+      .mz-button-cell { background: #CDBDFF !important; }
+      .mz-button { color: #1E1730 !important; }
+      .mz-callout { background: #3A1E28 !important; border-color: #6B2C3A !important; }
+      .mz-callout-title { color: #FF8A8A !important; }
+    }
+  </style>
+</head>
+<body class="mz-body" style="margin:0;padding:0;background:#F6F3FA;">
+  <div class="preheader" style="display:none;font-size:1px;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;mso-hide:all;">Someone tried to move another account to this address. Nothing was changed.&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;</div>
+  <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" bgcolor="#F6F3FA" class="mz-page" style="background:#F6F3FA;background-image:radial-gradient(700px 420px at 96% -8%, #DDF3E6, #F6F3FA 62%),radial-gradient(640px 420px at -6% 104%, #FBE1E9, #F6F3FA 60%);">
+    <tr>
+      <td align="center" class="mz-page-pad" style="padding:40px 16px 48px;">
+        <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="600" class="mz-container" style="width:600px;max-width:600px;">
+          <tr>
+            <td style="padding:0 8px 22px;"><table role="presentation" border="0" cellpadding="0" cellspacing="0">
+  <tr>
+    <td width="34" height="34" align="center" valign="middle" bgcolor="#CDBDFF" style="width:34px;height:34px;border-radius:11px;background:#CDBDFF;background-image:linear-gradient(135deg,#CDBDFF,#FFC2D4);transform:rotate(-5deg);font-family:'Bricolage Grotesque','Trebuchet MS',-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;font-size:20px;line-height:34px;font-weight:800;color:#1E1730;">m</td>
+    <td style="padding-left:10px;font-family:'Bricolage Grotesque','Trebuchet MS',-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;font-size:22px;line-height:34px;font-weight:800;letter-spacing:-0.6px;color:#1E1730;" class="mz-wordmark">magnozy</td>
+  </tr>
+</table></td>
+          </tr>
+          <tr>
+            <td bgcolor="#FFFFFF" class="mz-card" style="background:#FFFFFF;border:1px solid #E2E1E4;border-radius:24px;overflow:hidden;box-shadow:0 1px 2px rgba(20,12,40,0.06),0 24px 48px -24px rgba(20,12,40,0.22);">
+              <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
+                <tr>
+                  <td height="6" bgcolor="#CDBDFF" style="height:6px;line-height:6px;font-size:0;border-radius:24px 24px 0 0;background:#CDBDFF;background-image:linear-gradient(90deg,#CDBDFF,#FFC2D4 55%,#FFE58A);">&nbsp;</td>
+                </tr>
+                <tr>
+                  <td class="mz-card-pad" style="padding:40px 48px 36px;">
+                  <table role="presentation" border="0" cellpadding="0" cellspacing="0" style="margin:0 0 20px;">
+                    <tr>
+                      <td bgcolor="#E3EEFF" style="padding:6px 12px 6px 10px;border-radius:999px;background:#E3EEFF;border:1px solid #BFD9FF;font-family:'DM Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,'Courier New',monospace;font-size:11px;line-height:14px;font-weight:500;letter-spacing:1px;text-transform:uppercase;color:#1B3F8C;"><span style="color:#1B3F8C;">&#9679;</span>&nbsp;&nbsp;Email change</td>
+                    </tr>
+                  </table>
+                  
+      <h1 class="mz-heading" style="margin:0 0 14px;font-family:'Bricolage Grotesque','Trebuchet MS',-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;font-size:30px;line-height:1.1;font-weight:800;letter-spacing:-1.1px;color:#1E1730;">This address already has an account</h1>
+      <p class="mz-text" style="margin:0 0 16px;font-family:'Hanken Grotesk',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:16px;line-height:1.6;color:#1E1730;">Someone asked to move another account to this email address, but this address already has an account. Nothing was changed.</p><p class="mz-text" style="margin:0 0 16px;font-family:'Hanken Grotesk',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:16px;line-height:1.6;color:#1E1730;">If it was you, sign in with this address instead, or choose another address for the other account. If it wasn't you, you can safely ignore this email.</p>
+      
+    
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td class="mz-footer-pad" style="padding:28px 8px 0;">
+              <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
+                <tr>
+                  <td style="padding:0 0 16px;border-bottom:1px solid #E2E1E4;" class="mz-rule">
+                    <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
+                      <tr>
+                        <td valign="middle"><table role="presentation" border="0" cellpadding="0" cellspacing="0">
+  <tr>
+    <td width="22" height="22" align="center" valign="middle" bgcolor="#CDBDFF" style="width:22px;height:22px;border-radius:7px;background:#CDBDFF;background-image:linear-gradient(135deg,#CDBDFF,#FFC2D4);transform:rotate(-5deg);font-family:'Bricolage Grotesque','Trebuchet MS',-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;font-size:13px;line-height:22px;font-weight:800;color:#1E1730;">m</td>
+    <td style="padding-left:10px;font-family:'Bricolage Grotesque','Trebuchet MS',-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;font-size:15px;line-height:22px;font-weight:800;letter-spacing:-0.6px;color:#1E1730;" class="mz-wordmark">magnozy</td>
+  </tr>
+</table></td>
+                        <td valign="middle" align="right" class="mz-muted" style="font-family:'Hanken Grotesk',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13px;line-height:22px;color:#5A5270;">Your magnet for fans and sales.</td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+                <tr>
+                  <td class="mz-muted" style="padding:16px 0 6px;font-family:'Hanken Grotesk',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12.5px;line-height:1.6;color:#5A5270;">You&#39;re getting this because of activity on your Magnozy account.</td>
+                </tr>
+                <tr>
+                  <td class="mz-faint" style="font-family:'DM Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,'Courier New',monospace;font-size:11px;line-height:1.6;letter-spacing:0.3px;color:#7A7290;">Sent automatically — replies to this address aren&#39;t read.</td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>"
+`;
+
+exports[`mail templates (snapshots) > E4 confirm email matches snapshot 1`] = `
+"<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge">
+  <meta name="x-apple-disable-message-reformatting">
+  <meta name="format-detection" content="telephone=no, date=no, address=no, email=no, url=no">
+  <meta name="color-scheme" content="light dark">
+  <meta name="supported-color-schemes" content="light dark">
+  <title>Confirm your email</title>
+  <style>
+    :root { color-scheme: light dark; supported-color-schemes: light dark; }
+    body { margin: 0 !important; padding: 0 !important; width: 100% !important; -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%; }
+    table, td { border-collapse: separate; mso-table-lspace: 0pt; mso-table-rspace: 0pt; }
+    a { text-decoration: none; }
+    .mz-button:hover { opacity: 0.92; }
+    @media only screen and (max-width: 620px) {
+      .mz-container { width: 100% !important; }
+      .mz-page-pad { padding: 20px 12px 32px !important; }
+      .mz-card-pad { padding: 32px 24px 28px !important; }
+      .mz-footer-pad { padding: 24px 12px 0 !important; }
+      .mz-heading { font-size: 26px !important; letter-spacing: -0.8px !important; }
+      .mz-code { font-size: 32px !important; letter-spacing: 8px !important; padding-left: 8px !important; }
+    }
+    @media (prefers-color-scheme: dark) {
+      .mz-body, .mz-page { background: #15111F !important; background-image: none !important; }
+      .mz-card { background: #1F1930 !important; border-color: #3A3349 !important; }
+      .mz-heading, .mz-text, .mz-wordmark { color: #F3EEFF !important; }
+      .mz-muted { color: #B9B0CE !important; }
+      .mz-faint { color: #8F86A8 !important; }
+      .mz-rule { border-color: #3A3349 !important; }
+      .mz-panel { background: #15111F !important; border-color: #3A3349 !important; }
+      .mz-code-cell { background: #2B2443 !important; border-color: #5A4C8C !important; }
+      .mz-code { color: #F3EEFF !important; }
+      .mz-code-caption { color: #CDBDFF !important; }
+      .mz-button-cell { background: #CDBDFF !important; }
+      .mz-button { color: #1E1730 !important; }
+      .mz-callout { background: #3A1E28 !important; border-color: #6B2C3A !important; }
+      .mz-callout-title { color: #FF8A8A !important; }
+    }
+  </style>
+</head>
+<body class="mz-body" style="margin:0;padding:0;background:#F6F3FA;">
+  <div class="preheader" style="display:none;font-size:1px;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;mso-hide:all;">One tap so we can reach you when an automation needs you. The link works for 24 hours.&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;</div>
+  <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" bgcolor="#F6F3FA" class="mz-page" style="background:#F6F3FA;background-image:radial-gradient(700px 420px at 96% -8%, #DDF3E6, #F6F3FA 62%),radial-gradient(640px 420px at -6% 104%, #FBE1E9, #F6F3FA 60%);">
+    <tr>
+      <td align="center" class="mz-page-pad" style="padding:40px 16px 48px;">
+        <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="600" class="mz-container" style="width:600px;max-width:600px;">
+          <tr>
+            <td style="padding:0 8px 22px;"><table role="presentation" border="0" cellpadding="0" cellspacing="0">
+  <tr>
+    <td width="34" height="34" align="center" valign="middle" bgcolor="#CDBDFF" style="width:34px;height:34px;border-radius:11px;background:#CDBDFF;background-image:linear-gradient(135deg,#CDBDFF,#FFC2D4);transform:rotate(-5deg);font-family:'Bricolage Grotesque','Trebuchet MS',-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;font-size:20px;line-height:34px;font-weight:800;color:#1E1730;">m</td>
+    <td style="padding-left:10px;font-family:'Bricolage Grotesque','Trebuchet MS',-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;font-size:22px;line-height:34px;font-weight:800;letter-spacing:-0.6px;color:#1E1730;" class="mz-wordmark">magnozy</td>
+  </tr>
+</table></td>
+          </tr>
+          <tr>
+            <td bgcolor="#FFFFFF" class="mz-card" style="background:#FFFFFF;border:1px solid #E2E1E4;border-radius:24px;overflow:hidden;box-shadow:0 1px 2px rgba(20,12,40,0.06),0 24px 48px -24px rgba(20,12,40,0.22);">
+              <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
+                <tr>
+                  <td height="6" bgcolor="#CDBDFF" style="height:6px;line-height:6px;font-size:0;border-radius:24px 24px 0 0;background:#CDBDFF;background-image:linear-gradient(90deg,#CDBDFF,#FFC2D4 55%,#FFE58A);">&nbsp;</td>
+                </tr>
+                <tr>
+                  <td class="mz-card-pad" style="padding:40px 48px 36px;">
+                  <table role="presentation" border="0" cellpadding="0" cellspacing="0" style="margin:0 0 20px;">
+                    <tr>
+                      <td bgcolor="#DDF6E8" style="padding:6px 12px 6px 10px;border-radius:999px;background:#DDF6E8;border:1px solid #B4EBCB;font-family:'DM Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,'Courier New',monospace;font-size:11px;line-height:14px;font-weight:500;letter-spacing:1px;text-transform:uppercase;color:#0B4A2E;"><span style="color:#0B4A2E;">&#9679;</span>&nbsp;&nbsp;Confirm email</td>
+                    </tr>
+                  </table>
+                  
+      <h1 class="mz-heading" style="margin:0 0 14px;font-family:'Bricolage Grotesque','Trebuchet MS',-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;font-size:30px;line-height:1.1;font-weight:800;letter-spacing:-1.1px;color:#1E1730;">Confirm your email</h1>
+      <p class="mz-text" style="margin:0 0 16px;font-family:'Hanken Grotesk',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:16px;line-height:1.6;color:#1E1730;">Confirm this address so we can tell you when an automation needs you. The button works for 24 hours.</p>
+      <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="margin:28px 0 8px;">
+  <tr>
+    <td align="center" bgcolor="#2A1F4D" class="mz-button-cell" style="border-radius:16px;background:#2A1F4D;">
+      <a href="https://app.example.com/confirm-email?token=abc" target="_blank" class="mz-button" style="display:block;padding:16px 24px;font-family:'Hanken Grotesk',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:16px;line-height:20px;font-weight:700;color:#FFFFFF;text-decoration:none;border-radius:16px;">Confirm email&nbsp;&rarr;</a>
+    </td>
+  </tr>
+</table>
+      <p class="mz-muted" style="margin:0 0 16px;font-family:'Hanken Grotesk',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13px;line-height:1.5;color:#5A5270;">Didn't ask for this? You can safely ignore this email.</p>
+    
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td class="mz-footer-pad" style="padding:28px 8px 0;">
+              <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
+                <tr>
+                  <td style="padding:0 0 16px;border-bottom:1px solid #E2E1E4;" class="mz-rule">
+                    <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
+                      <tr>
+                        <td valign="middle"><table role="presentation" border="0" cellpadding="0" cellspacing="0">
+  <tr>
+    <td width="22" height="22" align="center" valign="middle" bgcolor="#CDBDFF" style="width:22px;height:22px;border-radius:7px;background:#CDBDFF;background-image:linear-gradient(135deg,#CDBDFF,#FFC2D4);transform:rotate(-5deg);font-family:'Bricolage Grotesque','Trebuchet MS',-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;font-size:13px;line-height:22px;font-weight:800;color:#1E1730;">m</td>
+    <td style="padding-left:10px;font-family:'Bricolage Grotesque','Trebuchet MS',-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;font-size:15px;line-height:22px;font-weight:800;letter-spacing:-0.6px;color:#1E1730;" class="mz-wordmark">magnozy</td>
+  </tr>
+</table></td>
+                        <td valign="middle" align="right" class="mz-muted" style="font-family:'Hanken Grotesk',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13px;line-height:22px;color:#5A5270;">Your magnet for fans and sales.</td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+                <tr>
+                  <td class="mz-muted" style="padding:16px 0 6px;font-family:'Hanken Grotesk',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12.5px;line-height:1.6;color:#5A5270;">You&#39;re getting this because of activity on your Magnozy account.</td>
+                </tr>
+                <tr>
+                  <td class="mz-faint" style="font-family:'DM Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,'Courier New',monospace;font-size:11px;line-height:1.6;letter-spacing:0.3px;color:#7A7290;">Sent automatically — replies to this address aren&#39;t read.</td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>"
+`;
+
+exports[`mail templates (snapshots) > E5 team invitation matches snapshot 1`] = `
+"<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge">
+  <meta name="x-apple-disable-message-reformatting">
+  <meta name="format-detection" content="telephone=no, date=no, address=no, email=no, url=no">
+  <meta name="color-scheme" content="light dark">
+  <meta name="supported-color-schemes" content="light dark">
+  <title>Join Acme Corp on Magnozy</title>
+  <style>
+    :root { color-scheme: light dark; supported-color-schemes: light dark; }
+    body { margin: 0 !important; padding: 0 !important; width: 100% !important; -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%; }
+    table, td { border-collapse: separate; mso-table-lspace: 0pt; mso-table-rspace: 0pt; }
+    a { text-decoration: none; }
+    .mz-button:hover { opacity: 0.92; }
+    @media only screen and (max-width: 620px) {
+      .mz-container { width: 100% !important; }
+      .mz-page-pad { padding: 20px 12px 32px !important; }
+      .mz-card-pad { padding: 32px 24px 28px !important; }
+      .mz-footer-pad { padding: 24px 12px 0 !important; }
+      .mz-heading { font-size: 26px !important; letter-spacing: -0.8px !important; }
+      .mz-code { font-size: 32px !important; letter-spacing: 8px !important; padding-left: 8px !important; }
+    }
+    @media (prefers-color-scheme: dark) {
+      .mz-body, .mz-page { background: #15111F !important; background-image: none !important; }
+      .mz-card { background: #1F1930 !important; border-color: #3A3349 !important; }
+      .mz-heading, .mz-text, .mz-wordmark { color: #F3EEFF !important; }
+      .mz-muted { color: #B9B0CE !important; }
+      .mz-faint { color: #8F86A8 !important; }
+      .mz-rule { border-color: #3A3349 !important; }
+      .mz-panel { background: #15111F !important; border-color: #3A3349 !important; }
+      .mz-code-cell { background: #2B2443 !important; border-color: #5A4C8C !important; }
+      .mz-code { color: #F3EEFF !important; }
+      .mz-code-caption { color: #CDBDFF !important; }
+      .mz-button-cell { background: #CDBDFF !important; }
+      .mz-button { color: #1E1730 !important; }
+      .mz-callout { background: #3A1E28 !important; border-color: #6B2C3A !important; }
+      .mz-callout-title { color: #FF8A8A !important; }
+    }
+  </style>
+</head>
+<body class="mz-body" style="margin:0;padding:0;background:#F6F3FA;">
+  <div class="preheader" style="display:none;font-size:1px;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;mso-hide:all;">Jane Doe invited you to join Acme Corp. The invite works for 7 days.&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;</div>
+  <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" bgcolor="#F6F3FA" class="mz-page" style="background:#F6F3FA;background-image:radial-gradient(700px 420px at 96% -8%, #DDF3E6, #F6F3FA 62%),radial-gradient(640px 420px at -6% 104%, #FBE1E9, #F6F3FA 60%);">
+    <tr>
+      <td align="center" class="mz-page-pad" style="padding:40px 16px 48px;">
+        <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="600" class="mz-container" style="width:600px;max-width:600px;">
+          <tr>
+            <td style="padding:0 8px 22px;"><table role="presentation" border="0" cellpadding="0" cellspacing="0">
+  <tr>
+    <td width="34" height="34" align="center" valign="middle" bgcolor="#CDBDFF" style="width:34px;height:34px;border-radius:11px;background:#CDBDFF;background-image:linear-gradient(135deg,#CDBDFF,#FFC2D4);transform:rotate(-5deg);font-family:'Bricolage Grotesque','Trebuchet MS',-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;font-size:20px;line-height:34px;font-weight:800;color:#1E1730;">m</td>
+    <td style="padding-left:10px;font-family:'Bricolage Grotesque','Trebuchet MS',-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;font-size:22px;line-height:34px;font-weight:800;letter-spacing:-0.6px;color:#1E1730;" class="mz-wordmark">magnozy</td>
+  </tr>
+</table></td>
+          </tr>
+          <tr>
+            <td bgcolor="#FFFFFF" class="mz-card" style="background:#FFFFFF;border:1px solid #E2E1E4;border-radius:24px;overflow:hidden;box-shadow:0 1px 2px rgba(20,12,40,0.06),0 24px 48px -24px rgba(20,12,40,0.22);">
+              <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
+                <tr>
+                  <td height="6" bgcolor="#CDBDFF" style="height:6px;line-height:6px;font-size:0;border-radius:24px 24px 0 0;background:#CDBDFF;background-image:linear-gradient(90deg,#CDBDFF,#FFC2D4 55%,#FFE58A);">&nbsp;</td>
+                </tr>
+                <tr>
+                  <td class="mz-card-pad" style="padding:40px 48px 36px;">
+                  <table role="presentation" border="0" cellpadding="0" cellspacing="0" style="margin:0 0 20px;">
+                    <tr>
+                      <td bgcolor="#DDF6E8" style="padding:6px 12px 6px 10px;border-radius:999px;background:#DDF6E8;border:1px solid #B4EBCB;font-family:'DM Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,'Courier New',monospace;font-size:11px;line-height:14px;font-weight:500;letter-spacing:1px;text-transform:uppercase;color:#0B4A2E;"><span style="color:#0B4A2E;">&#9679;</span>&nbsp;&nbsp;Team invite</td>
+                    </tr>
+                  </table>
+                  
+      <h1 class="mz-heading" style="margin:0 0 14px;font-family:'Bricolage Grotesque','Trebuchet MS',-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;font-size:30px;line-height:1.1;font-weight:800;letter-spacing:-1.1px;color:#1E1730;">You're invited</h1>
+      <p class="mz-text" style="margin:0 0 16px;font-family:'Hanken Grotesk',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:16px;line-height:1.6;color:#1E1730;"><strong>Jane Doe</strong> wants you on the team at <strong>Acme Corp</strong> — answering comments, stories and DMs together.</p>
+      <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="margin:24px 0 8px;">
+  <tr>
+    <td bgcolor="#F6F3FA" class="mz-panel" style="padding:16px 18px;border-radius:18px;background:#F6F3FA;border:1px solid #E2E1E4;">
+      <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
+        <tr>
+          <td width="52" valign="middle" style="width:52px;">
+            <div style="width:44px;height:44px;line-height:44px;text-align:center;border-radius:14px;background:#B4EBCB;border:1.5px solid #1E1730;font-family:'Bricolage Grotesque','Trebuchet MS',-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;font-size:20px;font-weight:800;color:#1E1730;transform:rotate(-4deg);">A</div>
+          </td>
+          <td valign="middle" style="padding-left:8px;">
+            <div class="mz-text" style="font-family:'Bricolage Grotesque','Trebuchet MS',-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;font-size:18px;line-height:1.25;font-weight:800;letter-spacing:-0.4px;color:#1E1730;">Acme Corp</div>
+            <div class="mz-muted" style="margin-top:2px;font-family:'Hanken Grotesk',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13px;line-height:1.4;color:#5A5270;">Invited by Jane Doe</div>
+          </td>
+        </tr>
+      </table>
+    </td>
+  </tr>
+</table>
+      <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="margin:28px 0 8px;">
+  <tr>
+    <td align="center" bgcolor="#2A1F4D" class="mz-button-cell" style="border-radius:16px;background:#2A1F4D;">
+      <a href="https://app.example.com/invite/abc" target="_blank" class="mz-button" style="display:block;padding:16px 24px;font-family:'Hanken Grotesk',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:16px;line-height:20px;font-weight:700;color:#FFFFFF;text-decoration:none;border-radius:16px;">Accept invite&nbsp;&rarr;</a>
+    </td>
+  </tr>
+</table>
+      <p class="mz-muted" style="margin:0 0 16px;font-family:'Hanken Grotesk',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13px;line-height:1.5;color:#5A5270;">The invite works for 7 days.</p>
+      <p class="mz-muted" style="margin:0 0 16px;font-family:'Hanken Grotesk',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13px;line-height:1.5;color:#5A5270;">Not expecting this? You can safely ignore it — nothing happens until you accept.</p>
+    
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td class="mz-footer-pad" style="padding:28px 8px 0;">
+              <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
+                <tr>
+                  <td style="padding:0 0 16px;border-bottom:1px solid #E2E1E4;" class="mz-rule">
+                    <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
+                      <tr>
+                        <td valign="middle"><table role="presentation" border="0" cellpadding="0" cellspacing="0">
+  <tr>
+    <td width="22" height="22" align="center" valign="middle" bgcolor="#CDBDFF" style="width:22px;height:22px;border-radius:7px;background:#CDBDFF;background-image:linear-gradient(135deg,#CDBDFF,#FFC2D4);transform:rotate(-5deg);font-family:'Bricolage Grotesque','Trebuchet MS',-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;font-size:13px;line-height:22px;font-weight:800;color:#1E1730;">m</td>
+    <td style="padding-left:10px;font-family:'Bricolage Grotesque','Trebuchet MS',-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;font-size:15px;line-height:22px;font-weight:800;letter-spacing:-0.6px;color:#1E1730;" class="mz-wordmark">magnozy</td>
+  </tr>
+</table></td>
+                        <td valign="middle" align="right" class="mz-muted" style="font-family:'Hanken Grotesk',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13px;line-height:22px;color:#5A5270;">Your magnet for fans and sales.</td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+                <tr>
+                  <td class="mz-muted" style="padding:16px 0 6px;font-family:'Hanken Grotesk',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12.5px;line-height:1.6;color:#5A5270;">You&#39;re getting this because someone invited this address to a team on Magnozy.</td>
+                </tr>
+                <tr>
+                  <td class="mz-faint" style="font-family:'DM Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,'Courier New',monospace;font-size:11px;line-height:1.6;letter-spacing:0.3px;color:#7A7290;">Sent automatically — replies to this address aren&#39;t read.</td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>"
+`;
+
+exports[`mail templates (snapshots) > E6–E9 security notice EmailChanged matches snapshot 1`] = `
+"<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge">
+  <meta name="x-apple-disable-message-reformatting">
+  <meta name="format-detection" content="telephone=no, date=no, address=no, email=no, url=no">
+  <meta name="color-scheme" content="light dark">
+  <meta name="supported-color-schemes" content="light dark">
+  <title>Your sign-in email changed</title>
+  <style>
+    :root { color-scheme: light dark; supported-color-schemes: light dark; }
+    body { margin: 0 !important; padding: 0 !important; width: 100% !important; -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%; }
+    table, td { border-collapse: separate; mso-table-lspace: 0pt; mso-table-rspace: 0pt; }
+    a { text-decoration: none; }
+    .mz-button:hover { opacity: 0.92; }
+    @media only screen and (max-width: 620px) {
+      .mz-container { width: 100% !important; }
+      .mz-page-pad { padding: 20px 12px 32px !important; }
+      .mz-card-pad { padding: 32px 24px 28px !important; }
+      .mz-footer-pad { padding: 24px 12px 0 !important; }
+      .mz-heading { font-size: 26px !important; letter-spacing: -0.8px !important; }
+      .mz-code { font-size: 32px !important; letter-spacing: 8px !important; padding-left: 8px !important; }
+    }
+    @media (prefers-color-scheme: dark) {
+      .mz-body, .mz-page { background: #15111F !important; background-image: none !important; }
+      .mz-card { background: #1F1930 !important; border-color: #3A3349 !important; }
+      .mz-heading, .mz-text, .mz-wordmark { color: #F3EEFF !important; }
+      .mz-muted { color: #B9B0CE !important; }
+      .mz-faint { color: #8F86A8 !important; }
+      .mz-rule { border-color: #3A3349 !important; }
+      .mz-panel { background: #15111F !important; border-color: #3A3349 !important; }
+      .mz-code-cell { background: #2B2443 !important; border-color: #5A4C8C !important; }
+      .mz-code { color: #F3EEFF !important; }
+      .mz-code-caption { color: #CDBDFF !important; }
+      .mz-button-cell { background: #CDBDFF !important; }
+      .mz-button { color: #1E1730 !important; }
+      .mz-callout { background: #3A1E28 !important; border-color: #6B2C3A !important; }
+      .mz-callout-title { color: #FF8A8A !important; }
+    }
+  </style>
+</head>
+<body class="mz-body" style="margin:0;padding:0;background:#F6F3FA;">
+  <div class="preheader" style="display:none;font-size:1px;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;mso-hide:all;">The email address you sign in with was just changed. This address no longer signs in to the account, and every other session was signed out.&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;</div>
+  <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" bgcolor="#F6F3FA" class="mz-page" style="background:#F6F3FA;background-image:radial-gradient(700px 420px at 96% -8%, #DDF3E6, #F6F3FA 62%),radial-gradient(640px 420px at -6% 104%, #FBE1E9, #F6F3FA 60%);">
+    <tr>
+      <td align="center" class="mz-page-pad" style="padding:40px 16px 48px;">
+        <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="600" class="mz-container" style="width:600px;max-width:600px;">
+          <tr>
+            <td style="padding:0 8px 22px;"><table role="presentation" border="0" cellpadding="0" cellspacing="0">
+  <tr>
+    <td width="34" height="34" align="center" valign="middle" bgcolor="#CDBDFF" style="width:34px;height:34px;border-radius:11px;background:#CDBDFF;background-image:linear-gradient(135deg,#CDBDFF,#FFC2D4);transform:rotate(-5deg);font-family:'Bricolage Grotesque','Trebuchet MS',-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;font-size:20px;line-height:34px;font-weight:800;color:#1E1730;">m</td>
+    <td style="padding-left:10px;font-family:'Bricolage Grotesque','Trebuchet MS',-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;font-size:22px;line-height:34px;font-weight:800;letter-spacing:-0.6px;color:#1E1730;" class="mz-wordmark">magnozy</td>
+  </tr>
+</table></td>
+          </tr>
+          <tr>
+            <td bgcolor="#FFFFFF" class="mz-card" style="background:#FFFFFF;border:1px solid #E2E1E4;border-radius:24px;overflow:hidden;box-shadow:0 1px 2px rgba(20,12,40,0.06),0 24px 48px -24px rgba(20,12,40,0.22);">
+              <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
+                <tr>
+                  <td height="6" bgcolor="#CDBDFF" style="height:6px;line-height:6px;font-size:0;border-radius:24px 24px 0 0;background:#CDBDFF;background-image:linear-gradient(90deg,#CDBDFF,#FFC2D4 55%,#FFE58A);">&nbsp;</td>
+                </tr>
+                <tr>
+                  <td class="mz-card-pad" style="padding:40px 48px 36px;">
+                  <table role="presentation" border="0" cellpadding="0" cellspacing="0" style="margin:0 0 20px;">
+                    <tr>
+                      <td bgcolor="#FFE4EC" style="padding:6px 12px 6px 10px;border-radius:999px;background:#FFE4EC;border:1px solid #FFC2D4;font-family:'DM Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,'Courier New',monospace;font-size:11px;line-height:14px;font-weight:500;letter-spacing:1px;text-transform:uppercase;color:#7A1639;"><span style="color:#7A1639;">&#9679;</span>&nbsp;&nbsp;Security</td>
+                    </tr>
+                  </table>
+                  
+      <h1 class="mz-heading" style="margin:0 0 14px;font-family:'Bricolage Grotesque','Trebuchet MS',-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;font-size:30px;line-height:1.1;font-weight:800;letter-spacing:-1.1px;color:#1E1730;">Your sign-in email changed</h1>
+      <p class="mz-text" style="margin:0 0 16px;font-family:'Hanken Grotesk',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:16px;line-height:1.6;color:#1E1730;">The email address you sign in with was just changed. This address no longer signs in to the account, and every other session was signed out.</p>
+      <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="margin:24px 0 4px;">
+  <tr>
+    <td bgcolor="#F9EAEC" class="mz-callout" style="padding:18px 20px;border-radius:16px;background:#F9EAEC;border:1px solid #EFC4CA;">
+      <div class="mz-callout-title" style="margin:0 0 6px;font-family:'Hanken Grotesk',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.4;font-weight:700;color:#C0283C;">&#9888;&nbsp;This wasn't you?</div>
+      <div class="mz-text" style="font-family:'Hanken Grotesk',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:1.55;color:#1E1730;">Someone else may have access to your account or your email inbox. Contact support right away and review your account's sign-in methods and sessions.</div>
+    </td>
+  </tr>
+</table>
+    
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td class="mz-footer-pad" style="padding:28px 8px 0;">
+              <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
+                <tr>
+                  <td style="padding:0 0 16px;border-bottom:1px solid #E2E1E4;" class="mz-rule">
+                    <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
+                      <tr>
+                        <td valign="middle"><table role="presentation" border="0" cellpadding="0" cellspacing="0">
+  <tr>
+    <td width="22" height="22" align="center" valign="middle" bgcolor="#CDBDFF" style="width:22px;height:22px;border-radius:7px;background:#CDBDFF;background-image:linear-gradient(135deg,#CDBDFF,#FFC2D4);transform:rotate(-5deg);font-family:'Bricolage Grotesque','Trebuchet MS',-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;font-size:13px;line-height:22px;font-weight:800;color:#1E1730;">m</td>
+    <td style="padding-left:10px;font-family:'Bricolage Grotesque','Trebuchet MS',-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;font-size:15px;line-height:22px;font-weight:800;letter-spacing:-0.6px;color:#1E1730;" class="mz-wordmark">magnozy</td>
+  </tr>
+</table></td>
+                        <td valign="middle" align="right" class="mz-muted" style="font-family:'Hanken Grotesk',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13px;line-height:22px;color:#5A5270;">Your magnet for fans and sales.</td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+                <tr>
+                  <td class="mz-muted" style="padding:16px 0 6px;font-family:'Hanken Grotesk',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12.5px;line-height:1.6;color:#5A5270;">You&#39;re getting this because of activity on your Magnozy account.</td>
+                </tr>
+                <tr>
+                  <td class="mz-faint" style="font-family:'DM Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,'Courier New',monospace;font-size:11px;line-height:1.6;letter-spacing:0.3px;color:#7A7290;">Sent automatically — replies to this address aren&#39;t read.</td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>"
+`;
+
+exports[`mail templates (snapshots) > E6–E9 security notice FactorEnrolled matches snapshot 1`] = `
+"<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge">
+  <meta name="x-apple-disable-message-reformatting">
+  <meta name="format-detection" content="telephone=no, date=no, address=no, email=no, url=no">
+  <meta name="color-scheme" content="light dark">
+  <meta name="supported-color-schemes" content="light dark">
+  <title>New sign-in method added</title>
+  <style>
+    :root { color-scheme: light dark; supported-color-schemes: light dark; }
+    body { margin: 0 !important; padding: 0 !important; width: 100% !important; -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%; }
+    table, td { border-collapse: separate; mso-table-lspace: 0pt; mso-table-rspace: 0pt; }
+    a { text-decoration: none; }
+    .mz-button:hover { opacity: 0.92; }
+    @media only screen and (max-width: 620px) {
+      .mz-container { width: 100% !important; }
+      .mz-page-pad { padding: 20px 12px 32px !important; }
+      .mz-card-pad { padding: 32px 24px 28px !important; }
+      .mz-footer-pad { padding: 24px 12px 0 !important; }
+      .mz-heading { font-size: 26px !important; letter-spacing: -0.8px !important; }
+      .mz-code { font-size: 32px !important; letter-spacing: 8px !important; padding-left: 8px !important; }
+    }
+    @media (prefers-color-scheme: dark) {
+      .mz-body, .mz-page { background: #15111F !important; background-image: none !important; }
+      .mz-card { background: #1F1930 !important; border-color: #3A3349 !important; }
+      .mz-heading, .mz-text, .mz-wordmark { color: #F3EEFF !important; }
+      .mz-muted { color: #B9B0CE !important; }
+      .mz-faint { color: #8F86A8 !important; }
+      .mz-rule { border-color: #3A3349 !important; }
+      .mz-panel { background: #15111F !important; border-color: #3A3349 !important; }
+      .mz-code-cell { background: #2B2443 !important; border-color: #5A4C8C !important; }
+      .mz-code { color: #F3EEFF !important; }
+      .mz-code-caption { color: #CDBDFF !important; }
+      .mz-button-cell { background: #CDBDFF !important; }
+      .mz-button { color: #1E1730 !important; }
+      .mz-callout { background: #3A1E28 !important; border-color: #6B2C3A !important; }
+      .mz-callout-title { color: #FF8A8A !important; }
+    }
+  </style>
+</head>
+<body class="mz-body" style="margin:0;padding:0;background:#F6F3FA;">
+  <div class="preheader" style="display:none;font-size:1px;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;mso-hide:all;">A new authenticator app or passkey was just added to your account.&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;</div>
+  <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" bgcolor="#F6F3FA" class="mz-page" style="background:#F6F3FA;background-image:radial-gradient(700px 420px at 96% -8%, #DDF3E6, #F6F3FA 62%),radial-gradient(640px 420px at -6% 104%, #FBE1E9, #F6F3FA 60%);">
+    <tr>
+      <td align="center" class="mz-page-pad" style="padding:40px 16px 48px;">
+        <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="600" class="mz-container" style="width:600px;max-width:600px;">
+          <tr>
+            <td style="padding:0 8px 22px;"><table role="presentation" border="0" cellpadding="0" cellspacing="0">
+  <tr>
+    <td width="34" height="34" align="center" valign="middle" bgcolor="#CDBDFF" style="width:34px;height:34px;border-radius:11px;background:#CDBDFF;background-image:linear-gradient(135deg,#CDBDFF,#FFC2D4);transform:rotate(-5deg);font-family:'Bricolage Grotesque','Trebuchet MS',-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;font-size:20px;line-height:34px;font-weight:800;color:#1E1730;">m</td>
+    <td style="padding-left:10px;font-family:'Bricolage Grotesque','Trebuchet MS',-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;font-size:22px;line-height:34px;font-weight:800;letter-spacing:-0.6px;color:#1E1730;" class="mz-wordmark">magnozy</td>
+  </tr>
+</table></td>
+          </tr>
+          <tr>
+            <td bgcolor="#FFFFFF" class="mz-card" style="background:#FFFFFF;border:1px solid #E2E1E4;border-radius:24px;overflow:hidden;box-shadow:0 1px 2px rgba(20,12,40,0.06),0 24px 48px -24px rgba(20,12,40,0.22);">
+              <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
+                <tr>
+                  <td height="6" bgcolor="#CDBDFF" style="height:6px;line-height:6px;font-size:0;border-radius:24px 24px 0 0;background:#CDBDFF;background-image:linear-gradient(90deg,#CDBDFF,#FFC2D4 55%,#FFE58A);">&nbsp;</td>
+                </tr>
+                <tr>
+                  <td class="mz-card-pad" style="padding:40px 48px 36px;">
+                  <table role="presentation" border="0" cellpadding="0" cellspacing="0" style="margin:0 0 20px;">
+                    <tr>
+                      <td bgcolor="#FFE4EC" style="padding:6px 12px 6px 10px;border-radius:999px;background:#FFE4EC;border:1px solid #FFC2D4;font-family:'DM Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,'Courier New',monospace;font-size:11px;line-height:14px;font-weight:500;letter-spacing:1px;text-transform:uppercase;color:#7A1639;"><span style="color:#7A1639;">&#9679;</span>&nbsp;&nbsp;Security</td>
+                    </tr>
+                  </table>
+                  
+      <h1 class="mz-heading" style="margin:0 0 14px;font-family:'Bricolage Grotesque','Trebuchet MS',-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;font-size:30px;line-height:1.1;font-weight:800;letter-spacing:-1.1px;color:#1E1730;">New sign-in method added</h1>
+      <p class="mz-text" style="margin:0 0 16px;font-family:'Hanken Grotesk',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:16px;line-height:1.6;color:#1E1730;">A new authenticator app or passkey was just added to your account.</p>
+      <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="margin:24px 0 4px;">
+  <tr>
+    <td bgcolor="#F9EAEC" class="mz-callout" style="padding:18px 20px;border-radius:16px;background:#F9EAEC;border:1px solid #EFC4CA;">
+      <div class="mz-callout-title" style="margin:0 0 6px;font-family:'Hanken Grotesk',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.4;font-weight:700;color:#C0283C;">&#9888;&nbsp;This wasn't you?</div>
+      <div class="mz-text" style="font-family:'Hanken Grotesk',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:1.55;color:#1E1730;">Someone else may have access to your account or your email inbox. Contact support right away and review your account's sign-in methods and sessions.</div>
+    </td>
+  </tr>
+</table>
+    
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td class="mz-footer-pad" style="padding:28px 8px 0;">
+              <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
+                <tr>
+                  <td style="padding:0 0 16px;border-bottom:1px solid #E2E1E4;" class="mz-rule">
+                    <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
+                      <tr>
+                        <td valign="middle"><table role="presentation" border="0" cellpadding="0" cellspacing="0">
+  <tr>
+    <td width="22" height="22" align="center" valign="middle" bgcolor="#CDBDFF" style="width:22px;height:22px;border-radius:7px;background:#CDBDFF;background-image:linear-gradient(135deg,#CDBDFF,#FFC2D4);transform:rotate(-5deg);font-family:'Bricolage Grotesque','Trebuchet MS',-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;font-size:13px;line-height:22px;font-weight:800;color:#1E1730;">m</td>
+    <td style="padding-left:10px;font-family:'Bricolage Grotesque','Trebuchet MS',-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;font-size:15px;line-height:22px;font-weight:800;letter-spacing:-0.6px;color:#1E1730;" class="mz-wordmark">magnozy</td>
+  </tr>
+</table></td>
+                        <td valign="middle" align="right" class="mz-muted" style="font-family:'Hanken Grotesk',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13px;line-height:22px;color:#5A5270;">Your magnet for fans and sales.</td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+                <tr>
+                  <td class="mz-muted" style="padding:16px 0 6px;font-family:'Hanken Grotesk',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12.5px;line-height:1.6;color:#5A5270;">You&#39;re getting this because of activity on your Magnozy account.</td>
+                </tr>
+                <tr>
+                  <td class="mz-faint" style="font-family:'DM Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,'Courier New',monospace;font-size:11px;line-height:1.6;letter-spacing:0.3px;color:#7A7290;">Sent automatically — replies to this address aren&#39;t read.</td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>"
+`;
+
+exports[`mail templates (snapshots) > E6–E9 security notice RecoveryCodesChanged matches snapshot 1`] = `
+"<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge">
+  <meta name="x-apple-disable-message-reformatting">
+  <meta name="format-detection" content="telephone=no, date=no, address=no, email=no, url=no">
+  <meta name="color-scheme" content="light dark">
+  <meta name="supported-color-schemes" content="light dark">
+  <title>Recovery codes replaced</title>
+  <style>
+    :root { color-scheme: light dark; supported-color-schemes: light dark; }
+    body { margin: 0 !important; padding: 0 !important; width: 100% !important; -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%; }
+    table, td { border-collapse: separate; mso-table-lspace: 0pt; mso-table-rspace: 0pt; }
+    a { text-decoration: none; }
+    .mz-button:hover { opacity: 0.92; }
+    @media only screen and (max-width: 620px) {
+      .mz-container { width: 100% !important; }
+      .mz-page-pad { padding: 20px 12px 32px !important; }
+      .mz-card-pad { padding: 32px 24px 28px !important; }
+      .mz-footer-pad { padding: 24px 12px 0 !important; }
+      .mz-heading { font-size: 26px !important; letter-spacing: -0.8px !important; }
+      .mz-code { font-size: 32px !important; letter-spacing: 8px !important; padding-left: 8px !important; }
+    }
+    @media (prefers-color-scheme: dark) {
+      .mz-body, .mz-page { background: #15111F !important; background-image: none !important; }
+      .mz-card { background: #1F1930 !important; border-color: #3A3349 !important; }
+      .mz-heading, .mz-text, .mz-wordmark { color: #F3EEFF !important; }
+      .mz-muted { color: #B9B0CE !important; }
+      .mz-faint { color: #8F86A8 !important; }
+      .mz-rule { border-color: #3A3349 !important; }
+      .mz-panel { background: #15111F !important; border-color: #3A3349 !important; }
+      .mz-code-cell { background: #2B2443 !important; border-color: #5A4C8C !important; }
+      .mz-code { color: #F3EEFF !important; }
+      .mz-code-caption { color: #CDBDFF !important; }
+      .mz-button-cell { background: #CDBDFF !important; }
+      .mz-button { color: #1E1730 !important; }
+      .mz-callout { background: #3A1E28 !important; border-color: #6B2C3A !important; }
+      .mz-callout-title { color: #FF8A8A !important; }
+    }
+  </style>
+</head>
+<body class="mz-body" style="margin:0;padding:0;background:#F6F3FA;">
+  <div class="preheader" style="display:none;font-size:1px;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;mso-hide:all;">New recovery codes for two-factor sign-in were just created for your account. Your earlier recovery codes no longer work.&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;</div>
+  <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" bgcolor="#F6F3FA" class="mz-page" style="background:#F6F3FA;background-image:radial-gradient(700px 420px at 96% -8%, #DDF3E6, #F6F3FA 62%),radial-gradient(640px 420px at -6% 104%, #FBE1E9, #F6F3FA 60%);">
+    <tr>
+      <td align="center" class="mz-page-pad" style="padding:40px 16px 48px;">
+        <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="600" class="mz-container" style="width:600px;max-width:600px;">
+          <tr>
+            <td style="padding:0 8px 22px;"><table role="presentation" border="0" cellpadding="0" cellspacing="0">
+  <tr>
+    <td width="34" height="34" align="center" valign="middle" bgcolor="#CDBDFF" style="width:34px;height:34px;border-radius:11px;background:#CDBDFF;background-image:linear-gradient(135deg,#CDBDFF,#FFC2D4);transform:rotate(-5deg);font-family:'Bricolage Grotesque','Trebuchet MS',-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;font-size:20px;line-height:34px;font-weight:800;color:#1E1730;">m</td>
+    <td style="padding-left:10px;font-family:'Bricolage Grotesque','Trebuchet MS',-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;font-size:22px;line-height:34px;font-weight:800;letter-spacing:-0.6px;color:#1E1730;" class="mz-wordmark">magnozy</td>
+  </tr>
+</table></td>
+          </tr>
+          <tr>
+            <td bgcolor="#FFFFFF" class="mz-card" style="background:#FFFFFF;border:1px solid #E2E1E4;border-radius:24px;overflow:hidden;box-shadow:0 1px 2px rgba(20,12,40,0.06),0 24px 48px -24px rgba(20,12,40,0.22);">
+              <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
+                <tr>
+                  <td height="6" bgcolor="#CDBDFF" style="height:6px;line-height:6px;font-size:0;border-radius:24px 24px 0 0;background:#CDBDFF;background-image:linear-gradient(90deg,#CDBDFF,#FFC2D4 55%,#FFE58A);">&nbsp;</td>
+                </tr>
+                <tr>
+                  <td class="mz-card-pad" style="padding:40px 48px 36px;">
+                  <table role="presentation" border="0" cellpadding="0" cellspacing="0" style="margin:0 0 20px;">
+                    <tr>
+                      <td bgcolor="#FFE4EC" style="padding:6px 12px 6px 10px;border-radius:999px;background:#FFE4EC;border:1px solid #FFC2D4;font-family:'DM Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,'Courier New',monospace;font-size:11px;line-height:14px;font-weight:500;letter-spacing:1px;text-transform:uppercase;color:#7A1639;"><span style="color:#7A1639;">&#9679;</span>&nbsp;&nbsp;Security</td>
+                    </tr>
+                  </table>
+                  
+      <h1 class="mz-heading" style="margin:0 0 14px;font-family:'Bricolage Grotesque','Trebuchet MS',-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;font-size:30px;line-height:1.1;font-weight:800;letter-spacing:-1.1px;color:#1E1730;">Recovery codes replaced</h1>
+      <p class="mz-text" style="margin:0 0 16px;font-family:'Hanken Grotesk',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:16px;line-height:1.6;color:#1E1730;">New recovery codes for two-factor sign-in were just created for your account. Your earlier recovery codes no longer work.</p>
+      <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="margin:24px 0 4px;">
+  <tr>
+    <td bgcolor="#F9EAEC" class="mz-callout" style="padding:18px 20px;border-radius:16px;background:#F9EAEC;border:1px solid #EFC4CA;">
+      <div class="mz-callout-title" style="margin:0 0 6px;font-family:'Hanken Grotesk',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.4;font-weight:700;color:#C0283C;">&#9888;&nbsp;This wasn't you?</div>
+      <div class="mz-text" style="font-family:'Hanken Grotesk',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:1.55;color:#1E1730;">Someone else may have access to your account or your email inbox. Contact support right away and review your account's sign-in methods and sessions.</div>
+    </td>
+  </tr>
+</table>
+    
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td class="mz-footer-pad" style="padding:28px 8px 0;">
+              <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
+                <tr>
+                  <td style="padding:0 0 16px;border-bottom:1px solid #E2E1E4;" class="mz-rule">
+                    <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
+                      <tr>
+                        <td valign="middle"><table role="presentation" border="0" cellpadding="0" cellspacing="0">
+  <tr>
+    <td width="22" height="22" align="center" valign="middle" bgcolor="#CDBDFF" style="width:22px;height:22px;border-radius:7px;background:#CDBDFF;background-image:linear-gradient(135deg,#CDBDFF,#FFC2D4);transform:rotate(-5deg);font-family:'Bricolage Grotesque','Trebuchet MS',-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;font-size:13px;line-height:22px;font-weight:800;color:#1E1730;">m</td>
+    <td style="padding-left:10px;font-family:'Bricolage Grotesque','Trebuchet MS',-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;font-size:15px;line-height:22px;font-weight:800;letter-spacing:-0.6px;color:#1E1730;" class="mz-wordmark">magnozy</td>
+  </tr>
+</table></td>
+                        <td valign="middle" align="right" class="mz-muted" style="font-family:'Hanken Grotesk',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13px;line-height:22px;color:#5A5270;">Your magnet for fans and sales.</td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+                <tr>
+                  <td class="mz-muted" style="padding:16px 0 6px;font-family:'Hanken Grotesk',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12.5px;line-height:1.6;color:#5A5270;">You&#39;re getting this because of activity on your Magnozy account.</td>
+                </tr>
+                <tr>
+                  <td class="mz-faint" style="font-family:'DM Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,'Courier New',monospace;font-size:11px;line-height:1.6;letter-spacing:0.3px;color:#7A7290;">Sent automatically — replies to this address aren&#39;t read.</td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>"
+`;
+
+exports[`mail templates (snapshots) > E6–E9 security notice SessionsRevoked matches snapshot 1`] = `
+"<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge">
+  <meta name="x-apple-disable-message-reformatting">
+  <meta name="format-detection" content="telephone=no, date=no, address=no, email=no, url=no">
+  <meta name="color-scheme" content="light dark">
+  <meta name="supported-color-schemes" content="light dark">
+  <title>Other sessions signed out</title>
+  <style>
+    :root { color-scheme: light dark; supported-color-schemes: light dark; }
+    body { margin: 0 !important; padding: 0 !important; width: 100% !important; -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%; }
+    table, td { border-collapse: separate; mso-table-lspace: 0pt; mso-table-rspace: 0pt; }
+    a { text-decoration: none; }
+    .mz-button:hover { opacity: 0.92; }
+    @media only screen and (max-width: 620px) {
+      .mz-container { width: 100% !important; }
+      .mz-page-pad { padding: 20px 12px 32px !important; }
+      .mz-card-pad { padding: 32px 24px 28px !important; }
+      .mz-footer-pad { padding: 24px 12px 0 !important; }
+      .mz-heading { font-size: 26px !important; letter-spacing: -0.8px !important; }
+      .mz-code { font-size: 32px !important; letter-spacing: 8px !important; padding-left: 8px !important; }
+    }
+    @media (prefers-color-scheme: dark) {
+      .mz-body, .mz-page { background: #15111F !important; background-image: none !important; }
+      .mz-card { background: #1F1930 !important; border-color: #3A3349 !important; }
+      .mz-heading, .mz-text, .mz-wordmark { color: #F3EEFF !important; }
+      .mz-muted { color: #B9B0CE !important; }
+      .mz-faint { color: #8F86A8 !important; }
+      .mz-rule { border-color: #3A3349 !important; }
+      .mz-panel { background: #15111F !important; border-color: #3A3349 !important; }
+      .mz-code-cell { background: #2B2443 !important; border-color: #5A4C8C !important; }
+      .mz-code { color: #F3EEFF !important; }
+      .mz-code-caption { color: #CDBDFF !important; }
+      .mz-button-cell { background: #CDBDFF !important; }
+      .mz-button { color: #1E1730 !important; }
+      .mz-callout { background: #3A1E28 !important; border-color: #6B2C3A !important; }
+      .mz-callout-title { color: #FF8A8A !important; }
+    }
+  </style>
+</head>
+<body class="mz-body" style="margin:0;padding:0;background:#F6F3FA;">
+  <div class="preheader" style="display:none;font-size:1px;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;mso-hide:all;">Every other session on your account was just signed out.&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;</div>
+  <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" bgcolor="#F6F3FA" class="mz-page" style="background:#F6F3FA;background-image:radial-gradient(700px 420px at 96% -8%, #DDF3E6, #F6F3FA 62%),radial-gradient(640px 420px at -6% 104%, #FBE1E9, #F6F3FA 60%);">
+    <tr>
+      <td align="center" class="mz-page-pad" style="padding:40px 16px 48px;">
+        <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="600" class="mz-container" style="width:600px;max-width:600px;">
+          <tr>
+            <td style="padding:0 8px 22px;"><table role="presentation" border="0" cellpadding="0" cellspacing="0">
+  <tr>
+    <td width="34" height="34" align="center" valign="middle" bgcolor="#CDBDFF" style="width:34px;height:34px;border-radius:11px;background:#CDBDFF;background-image:linear-gradient(135deg,#CDBDFF,#FFC2D4);transform:rotate(-5deg);font-family:'Bricolage Grotesque','Trebuchet MS',-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;font-size:20px;line-height:34px;font-weight:800;color:#1E1730;">m</td>
+    <td style="padding-left:10px;font-family:'Bricolage Grotesque','Trebuchet MS',-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;font-size:22px;line-height:34px;font-weight:800;letter-spacing:-0.6px;color:#1E1730;" class="mz-wordmark">magnozy</td>
+  </tr>
+</table></td>
+          </tr>
+          <tr>
+            <td bgcolor="#FFFFFF" class="mz-card" style="background:#FFFFFF;border:1px solid #E2E1E4;border-radius:24px;overflow:hidden;box-shadow:0 1px 2px rgba(20,12,40,0.06),0 24px 48px -24px rgba(20,12,40,0.22);">
+              <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
+                <tr>
+                  <td height="6" bgcolor="#CDBDFF" style="height:6px;line-height:6px;font-size:0;border-radius:24px 24px 0 0;background:#CDBDFF;background-image:linear-gradient(90deg,#CDBDFF,#FFC2D4 55%,#FFE58A);">&nbsp;</td>
+                </tr>
+                <tr>
+                  <td class="mz-card-pad" style="padding:40px 48px 36px;">
+                  <table role="presentation" border="0" cellpadding="0" cellspacing="0" style="margin:0 0 20px;">
+                    <tr>
+                      <td bgcolor="#FFE4EC" style="padding:6px 12px 6px 10px;border-radius:999px;background:#FFE4EC;border:1px solid #FFC2D4;font-family:'DM Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,'Courier New',monospace;font-size:11px;line-height:14px;font-weight:500;letter-spacing:1px;text-transform:uppercase;color:#7A1639;"><span style="color:#7A1639;">&#9679;</span>&nbsp;&nbsp;Security</td>
+                    </tr>
+                  </table>
+                  
+      <h1 class="mz-heading" style="margin:0 0 14px;font-family:'Bricolage Grotesque','Trebuchet MS',-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;font-size:30px;line-height:1.1;font-weight:800;letter-spacing:-1.1px;color:#1E1730;">Other sessions signed out</h1>
+      <p class="mz-text" style="margin:0 0 16px;font-family:'Hanken Grotesk',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:16px;line-height:1.6;color:#1E1730;">Every other session on your account was just signed out.</p>
+      <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="margin:24px 0 4px;">
+  <tr>
+    <td bgcolor="#F9EAEC" class="mz-callout" style="padding:18px 20px;border-radius:16px;background:#F9EAEC;border:1px solid #EFC4CA;">
+      <div class="mz-callout-title" style="margin:0 0 6px;font-family:'Hanken Grotesk',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.4;font-weight:700;color:#C0283C;">&#9888;&nbsp;This wasn't you?</div>
+      <div class="mz-text" style="font-family:'Hanken Grotesk',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:1.55;color:#1E1730;">Someone else may have access to your account or your email inbox. Contact support right away and review your account's sign-in methods and sessions.</div>
+    </td>
+  </tr>
+</table>
+    
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td class="mz-footer-pad" style="padding:28px 8px 0;">
+              <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
+                <tr>
+                  <td style="padding:0 0 16px;border-bottom:1px solid #E2E1E4;" class="mz-rule">
+                    <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
+                      <tr>
+                        <td valign="middle"><table role="presentation" border="0" cellpadding="0" cellspacing="0">
+  <tr>
+    <td width="22" height="22" align="center" valign="middle" bgcolor="#CDBDFF" style="width:22px;height:22px;border-radius:7px;background:#CDBDFF;background-image:linear-gradient(135deg,#CDBDFF,#FFC2D4);transform:rotate(-5deg);font-family:'Bricolage Grotesque','Trebuchet MS',-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;font-size:13px;line-height:22px;font-weight:800;color:#1E1730;">m</td>
+    <td style="padding-left:10px;font-family:'Bricolage Grotesque','Trebuchet MS',-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;font-size:15px;line-height:22px;font-weight:800;letter-spacing:-0.6px;color:#1E1730;" class="mz-wordmark">magnozy</td>
+  </tr>
+</table></td>
+                        <td valign="middle" align="right" class="mz-muted" style="font-family:'Hanken Grotesk',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13px;line-height:22px;color:#5A5270;">Your magnet for fans and sales.</td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+                <tr>
+                  <td class="mz-muted" style="padding:16px 0 6px;font-family:'Hanken Grotesk',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12.5px;line-height:1.6;color:#5A5270;">You&#39;re getting this because of activity on your Magnozy account.</td>
+                </tr>
+                <tr>
+                  <td class="mz-faint" style="font-family:'DM Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,'Courier New',monospace;font-size:11px;line-height:1.6;letter-spacing:0.3px;color:#7A7290;">Sent automatically — replies to this address aren&#39;t read.</td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>"
+`;
+
+exports[`mail templates (snapshots) > E10 notification email matches snapshot 1`] = `
+{
+  "html": "<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge">
+  <meta name="x-apple-disable-message-reformatting">
+  <meta name="format-detection" content="telephone=no, date=no, address=no, email=no, url=no">
+  <meta name="color-scheme" content="light dark">
+  <meta name="supported-color-schemes" content="light dark">
+  <title>Automation stopped</title>
+  <style>
+    :root { color-scheme: light dark; supported-color-schemes: light dark; }
+    body { margin: 0 !important; padding: 0 !important; width: 100% !important; -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%; }
+    table, td { border-collapse: separate; mso-table-lspace: 0pt; mso-table-rspace: 0pt; }
+    a { text-decoration: none; }
+    .mz-button:hover { opacity: 0.92; }
+    @media only screen and (max-width: 620px) {
+      .mz-container { width: 100% !important; }
+      .mz-page-pad { padding: 20px 12px 32px !important; }
+      .mz-card-pad { padding: 32px 24px 28px !important; }
+      .mz-footer-pad { padding: 24px 12px 0 !important; }
+      .mz-heading { font-size: 26px !important; letter-spacing: -0.8px !important; }
+      .mz-code { font-size: 32px !important; letter-spacing: 8px !important; padding-left: 8px !important; }
+    }
+    @media (prefers-color-scheme: dark) {
+      .mz-body, .mz-page { background: #15111F !important; background-image: none !important; }
+      .mz-card { background: #1F1930 !important; border-color: #3A3349 !important; }
+      .mz-heading, .mz-text, .mz-wordmark { color: #F3EEFF !important; }
+      .mz-muted { color: #B9B0CE !important; }
+      .mz-faint { color: #8F86A8 !important; }
+      .mz-rule { border-color: #3A3349 !important; }
+      .mz-panel { background: #15111F !important; border-color: #3A3349 !important; }
+      .mz-code-cell { background: #2B2443 !important; border-color: #5A4C8C !important; }
+      .mz-code { color: #F3EEFF !important; }
+      .mz-code-caption { color: #CDBDFF !important; }
+      .mz-button-cell { background: #CDBDFF !important; }
+      .mz-button { color: #1E1730 !important; }
+      .mz-callout { background: #3A1E28 !important; border-color: #6B2C3A !important; }
+      .mz-callout-title { color: #FF8A8A !important; }
+    }
+  </style>
+</head>
+<body class="mz-body" style="margin:0;padding:0;background:#F6F3FA;">
+  <div class="preheader" style="display:none;font-size:1px;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;mso-hide:all;">Its post was deleted.&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;&#8199;&#847;&zwnj;&nbsp;</div>
+  <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" bgcolor="#F6F3FA" class="mz-page" style="background:#F6F3FA;background-image:radial-gradient(700px 420px at 96% -8%, #DDF3E6, #F6F3FA 62%),radial-gradient(640px 420px at -6% 104%, #FBE1E9, #F6F3FA 60%);">
+    <tr>
+      <td align="center" class="mz-page-pad" style="padding:40px 16px 48px;">
+        <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="600" class="mz-container" style="width:600px;max-width:600px;">
+          <tr>
+            <td style="padding:0 8px 22px;"><table role="presentation" border="0" cellpadding="0" cellspacing="0">
+  <tr>
+    <td width="34" height="34" align="center" valign="middle" bgcolor="#CDBDFF" style="width:34px;height:34px;border-radius:11px;background:#CDBDFF;background-image:linear-gradient(135deg,#CDBDFF,#FFC2D4);transform:rotate(-5deg);font-family:'Bricolage Grotesque','Trebuchet MS',-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;font-size:20px;line-height:34px;font-weight:800;color:#1E1730;">m</td>
+    <td style="padding-left:10px;font-family:'Bricolage Grotesque','Trebuchet MS',-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;font-size:22px;line-height:34px;font-weight:800;letter-spacing:-0.6px;color:#1E1730;" class="mz-wordmark">magnozy</td>
+  </tr>
+</table></td>
+          </tr>
+          <tr>
+            <td bgcolor="#FFFFFF" class="mz-card" style="background:#FFFFFF;border:1px solid #E2E1E4;border-radius:24px;overflow:hidden;box-shadow:0 1px 2px rgba(20,12,40,0.06),0 24px 48px -24px rgba(20,12,40,0.22);">
+              <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
+                <tr>
+                  <td height="6" bgcolor="#CDBDFF" style="height:6px;line-height:6px;font-size:0;border-radius:24px 24px 0 0;background:#CDBDFF;background-image:linear-gradient(90deg,#CDBDFF,#FFC2D4 55%,#FFE58A);">&nbsp;</td>
+                </tr>
+                <tr>
+                  <td class="mz-card-pad" style="padding:40px 48px 36px;">
+                  <table role="presentation" border="0" cellpadding="0" cellspacing="0" style="margin:0 0 20px;">
+                    <tr>
+                      <td bgcolor="#FFF5C9" style="padding:6px 12px 6px 10px;border-radius:999px;background:#FFF5C9;border:1px solid #FFE58A;font-family:'DM Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,'Courier New',monospace;font-size:11px;line-height:14px;font-weight:500;letter-spacing:1px;text-transform:uppercase;color:#5C4300;"><span style="color:#5C4300;">&#9679;</span>&nbsp;&nbsp;Notification</td>
+                    </tr>
+                  </table>
+                  
+      <h1 class="mz-heading" style="margin:0 0 14px;font-family:'Bricolage Grotesque','Trebuchet MS',-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;font-size:30px;line-height:1.1;font-weight:800;letter-spacing:-1.1px;color:#1E1730;">Automation stopped</h1>
+      <p class="mz-text" style="margin:0 0 16px;font-family:'Hanken Grotesk',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:16px;line-height:1.6;color:#1E1730;">Its post was deleted.</p>
+      <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="margin:28px 0 8px;">
+  <tr>
+    <td align="center" bgcolor="#2A1F4D" class="mz-button-cell" style="border-radius:16px;background:#2A1F4D;">
+      <a href="https://app.example.com/automations/aut_x" target="_blank" class="mz-button" style="display:block;padding:16px 24px;font-family:'Hanken Grotesk',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:16px;line-height:20px;font-weight:700;color:#FFFFFF;text-decoration:none;border-radius:16px;">Open in Magnozy&nbsp;&rarr;</a>
+    </td>
+  </tr>
+</table>
+    
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td class="mz-footer-pad" style="padding:28px 8px 0;">
+              <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
+                <tr>
+                  <td style="padding:0 0 16px;border-bottom:1px solid #E2E1E4;" class="mz-rule">
+                    <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
+                      <tr>
+                        <td valign="middle"><table role="presentation" border="0" cellpadding="0" cellspacing="0">
+  <tr>
+    <td width="22" height="22" align="center" valign="middle" bgcolor="#CDBDFF" style="width:22px;height:22px;border-radius:7px;background:#CDBDFF;background-image:linear-gradient(135deg,#CDBDFF,#FFC2D4);transform:rotate(-5deg);font-family:'Bricolage Grotesque','Trebuchet MS',-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;font-size:13px;line-height:22px;font-weight:800;color:#1E1730;">m</td>
+    <td style="padding-left:10px;font-family:'Bricolage Grotesque','Trebuchet MS',-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;font-size:15px;line-height:22px;font-weight:800;letter-spacing:-0.6px;color:#1E1730;" class="mz-wordmark">magnozy</td>
+  </tr>
+</table></td>
+                        <td valign="middle" align="right" class="mz-muted" style="font-family:'Hanken Grotesk',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13px;line-height:22px;color:#5A5270;">Your magnet for fans and sales.</td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+                <tr>
+                  <td class="mz-muted" style="padding:16px 0 6px;font-family:'Hanken Grotesk',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12.5px;line-height:1.6;color:#5A5270;">You&#39;re getting this because email alerts are on for this kind of update. You can change them in Settings › Notifications.</td>
+                </tr>
+                <tr>
+                  <td class="mz-faint" style="font-family:'DM Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,'Courier New',monospace;font-size:11px;line-height:1.6;letter-spacing:0.3px;color:#7A7290;">Sent automatically — replies to this address aren&#39;t read.</td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>",
+  "subject": "Automation stopped",
+}
 `;

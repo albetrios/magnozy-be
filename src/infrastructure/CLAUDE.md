@@ -39,7 +39,7 @@ src/infrastructure/
     resend-api.error.ts       # Structured Resend API error (counts as a circuit-breaker failure)
     mail-outbox.schema.ts     # Transactional outbox table (shared infrastructure pattern)
     mail-outbox.repository.ts # Outbox persistence (not domain-owned)
-    templates/                # HTML email templates (base, verification-code, invitation)
+    templates/                # HTML email templates — the Magnozy v4 layout (base + email-parts) and every email on it (verification-code, email-confirm-link, invitation, account-notice)
     queues/
       mail.queue.ts           # BullMQ queue + recordOutboxEmail / dispatchOutboxEmail
     workers/

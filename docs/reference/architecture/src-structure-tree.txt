@@ -2712,13 +2712,17 @@ src/
     │   ├── templates/
     │   │   ├── __tests__/
     │   │   │   └── unit/
+    │   │   │   │   ├── account-notice.template.unit.test.ts
     │   │   │   │   ├── base.template.unit.test.ts
     │   │   │   │   ├── email-confirm-link.template.unit.test.ts
+    │   │   │   │   ├── email-parts.util.unit.test.ts
     │   │   │   │   ├── escape-html.util.unit.test.ts
     │   │   │   │   ├── invitation.template.unit.test.ts
     │   │   │   │   └── verification-code.template.unit.test.ts
+    │   │   ├── account-notice.template.ts
     │   │   ├── base.template.ts
     │   │   ├── email-confirm-link.template.ts
+    │   │   ├── email-parts.util.ts
     │   │   ├── escape-html.util.ts
     │   │   ├── invitation.template.ts
     │   │   └── verification-code.template.ts
