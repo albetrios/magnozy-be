@@ -149,14 +149,48 @@ function isCopyPending(attachment: InstagramConversationMessageAttachment): bool
 /** How often a team reply's settlement is tried once Meta answered (see `settleTeamReply`). */
 const TEAM_REPLY_SETTLE_ATTEMPTS = 2;
 
-/** What a team reply's Meta outcome saves on its row (CV5). */
 /** The kinds of file a team reply sends to Meta. */
 type TeamReplyFileKind = 'image' | 'audio' | 'file';
 
+/** What a team reply's Meta outcome saves on its row (CV5). */
 interface TeamReplySettlement {
   sendStatus: 'sent' | 'failed';
   metaMessageId: string | null;
   failureReason: string | null;
+}
+
+/**
+ * What a team reply Instagram accepted changes on its conversation (bug #42): read by
+ * {@link teamReplyChange} in the commit that moves the reply from `sending` to `sent`.
+ */
+interface AcceptedTeamReply {
+  /** The reply's member — the take's holder; `null` once the member's user was purged. */
+  membershipId: number | null;
+  text: string | null;
+  /** When the reply was sent (a retry's: the retry time) — the times and the response count read it. */
+  sentAt: Date;
+  /** The account's `is_hand_over_enabled` (no settings row → `true`). */
+  isHandOverEnabled: boolean;
+}
+
+/** One direct Meta call's reading (see `callMeta`). */
+type MetaCallOutcome =
+  | { kind: 'sent'; metaMessageId: string | null }
+  | { kind: 'failed'; group: string; error: Error | null };
+
+/**
+ * Whether a team reply's outcome answers with an error: Meta refused or never took it in a way that
+ * reached nothing (`503`, or a stop's `409`). A "maybe sent" (`no_answer`) or a refusal of the reply
+ * itself answers the reply as a `200` instead, which its idempotency key replays.
+ */
+function answersWithError(
+  outcome: MetaCallOutcome,
+): outcome is { kind: 'failed'; group: string; error: Error } {
+  return (
+    outcome.kind === 'failed' &&
+    outcome.error !== null &&
+    !MAYBE_DELIVERED_GROUPS.has(outcome.group)
+  );
 }
 
 /** How long an outbound `sending` team reply counts as ours when its echo comes first (CV5). */
@@ -315,12 +349,15 @@ function windowEndOf(conversation: InstagramConversationViewRow): Date | null {
  * - **Algorithm:** a direct call (163, 165, 166) reads the guards first — the team check, the
  *   conversation, her 24-hour window (I-D12), the account's hard stops (`login_expired`,
  *   `access_off`, `account_not_shared`), Meta's usage (I-D10) — then, for 165, saves the reply
- *   `sending` with the conversation's change in one unit, calls Meta after the commit and saves
- *   `sent` / `failed` in a second unit. Meta's id of the sent reply is what its echo is matched by.
+ *   `sending` in one unit, calls Meta after the commit and settles it in a second unit: `sent`
+ *   with the conversation's change once Instagram took it (bug #42), `failed` with nothing else
+ *   changed, or removed when nothing reached Meta (bug #34). Meta's id of the sent reply is what its
+ *   echo is matched by.
  * - **Failure modes:** `404 instagram_conversation_not_found` /
  *   `instagram_conversation_message_not_found`; `409 instagram_conversation_window_closed` (+
  *   `window_ends_at`); `409 instagram_account_sending_stopped` (+ `stop_reason`); `429
- *   meta_usage_wait` (+ `Retry-After`); `503 instagram_unavailable` (the reply saved `failed`);
+ *   meta_usage_wait` (+ `Retry-After`); `503 instagram_unavailable` (route 165: no reply kept, so
+ *   the resend the freed key allows is the one copy; a retry: its reply `failed` again);
  *   `403 membership_required` for an API key replying; `400 invalid_field` for an unusable upload or
  *   an unknown `reply_to_message_id`.
  * - **Side effects:** message and conversation rows; Meta calls; a `190` breaks the connection and
@@ -406,18 +443,26 @@ export class InstagramConversationMessageService implements InstagramConversatio
    * @remarks
    * Algorithm: the guards (see the class); the account's hand-over switch (`is_hand_over_enabled`,
    * no settings row → on — feat-launch-ui-api-gaps D9, 7-D2, 7-D3); the file's Meta id (kept or
-   * uploaded); one unit saving the reply `sending` with the conversation's change —
-   * `waiting_on_contact`, `last_team_message_at`, the response times and, with hand-over on, taken
-   * by the replier when nobody holds it (CV6) — and, with hand-over on, the contact's open automation
+   * uploaded); one unit saving the reply `sending` — with hand-over on, the contact's open automation
    * runs cancelled `hand_over` first (the hand-over port, before the conversation lock: contact →
    * automations → runs → conversation, the intake's and the result save's order); Meta's send after
-   * the commit (a file, then the text); a second unit saving `sent` with Meta's id or `failed`.
-   * Failure modes: as the class lists — a send that reached nothing answers `503` (Meta down or busy,
-   * the reply `failed`) or `409` (a stop it found). Once any part may have reached Meta the reply
-   * comes back as a `200` the idempotency key replays — `failed` `no_answer` (maybe delivered, never
-   * resent), `sent` `text_not_sent` (the file went, the text did not) — and a database failure after
-   * Meta answered is logged, never answered (see `settleTeamReply`). Side effects: one message row,
-   * the conversation row, the contact's cancelled runs (hand-over on), Meta calls.
+   * the commit (a file, then the text); a second unit settling the reply. Instagram took it → the
+   * conversation lock, then `sent` with Meta's id and, in the same commit, the conversation's change
+   * (bug #42) — `waiting_on_contact`, `last_team_message_at`, the response times, one response on the
+   * account's day and, with hand-over on, taken by the replier when nobody holds it (CV6); its echo,
+   * when it comes first, makes that change instead (see `recordInstagramAppMessage`). Meta refused
+   * the reply itself or may have taken it → `failed` with the group, the conversation unchanged.
+   * Nothing reached Meta → the reply removed (bug #34), the error answered. A saved reply's use is
+   * counted with a reply that is kept, once.
+   * Failure modes: as the class lists — a send that reached nothing answers `503` (Meta down or busy)
+   * or `409` (a stop it found), and leaves no message: the error frees the idempotency key, so the
+   * resend it allows is the one copy and no failed copy is left for a Retry to send twice. Once any
+   * part may have reached Meta the reply comes back as a `200` the idempotency key replays — `failed`
+   * `no_answer` (maybe delivered, never resent), `sent` `text_not_sent` (the file went, the text did
+   * not) — and a database failure after Meta answered is logged, never answered (see
+   * `settleTeamReply`). Side effects: one message row (removed again when nothing reached Meta), the
+   * conversation row and the day's response count once Instagram took it, the saved reply's use, the
+   * contact's cancelled runs (hand-over on), Meta calls.
    */
   async sendTeamReply({
     caller,
@@ -490,19 +535,6 @@ export class InstagramConversationMessageService implements InstagramConversatio
           sent_at: sentAt,
         });
         if (message === null) throw new Error('instagram_team_reply_not_saved');
-        await this.recordSavedReplyUse({ ...prepared, usedAt: sentAt });
-        await this.countTeamResponse({ databaseHandle, conversation: locked, sentAt });
-        await conversationRepository.update({
-          organizationId: prepared.organizationId,
-          conversationId: locked.id,
-          change: teamReplyChange({
-            conversation: locked,
-            membershipId: prepared.membershipId,
-            text: prepared.text,
-            sentAt,
-            isHandOverEnabled,
-          }),
-        });
         return message;
       },
     });
@@ -523,21 +555,29 @@ export class InstagramConversationMessageService implements InstagramConversatio
         return result.metaMessageId;
       },
     });
+    const key = { organizationId: prepared.organizationId, messageId: saved.id, sentAt };
+    // Nothing reached Meta: the error (503, or 409 for a stop it found) frees the idempotency key,
+    // so the reply is removed — the resend that key allows is its one copy (bug #34).
+    if (answersWithError(outcome)) {
+      await this.discardUnsentTeamReply({ scope, key });
+      throw outcome.error;
+    }
+    // Anything that may have reached Meta answers the reply as a cacheable 200 — the same key
+    // replays it, never resends.
     const settlement = await this.settlementOf({ scope, access, outcome, textFailure });
     const isSettled = await this.settleTeamReply({
       scope,
-      key: { organizationId: prepared.organizationId, messageId: saved.id, sentAt },
+      key,
+      conversationPublicId,
       settlement,
+      accepted: {
+        membershipId: prepared.membershipId,
+        text: prepared.text,
+        sentAt,
+        isHandOverEnabled,
+      },
+      savedReplyId: prepared.savedReplyId,
     });
-    // Nothing reached Meta: the error (503, or 409 for a stop it found). Anything that may have
-    // reached Meta answers the reply as a cacheable 200 — the same key replays it, never resends.
-    if (
-      outcome.kind === 'failed' &&
-      outcome.error !== null &&
-      !MAYBE_DELIVERED_GROUPS.has(outcome.group)
-    ) {
-      throw outcome.error;
-    }
     return this.readTeamReplyAnswer({
       scope,
       organizationId: prepared.organizationId,
@@ -621,36 +661,101 @@ export class InstagramConversationMessageService implements InstagramConversatio
    * Saves a team reply's settlement once Meta answered — retried once; a database failure here is
    * logged and never reaches the client (Meta may already hold the reply, so a `5xx` that frees the
    * idempotency key would let a retry send it twice). `false` when it could not be saved: the row
-   * stays `sending` until her echo settles it or the inbox upkeep does (WC-12).
+   * stays `sending` until her echo settles it (and makes the conversation's change) or the inbox
+   * upkeep does (WC-12).
+   *
+   * A reply Instagram took (`sent`) is settled behind the conversation lock — the conversation, then
+   * the message, the echo's order — and the one write that moves it from `sending` to `sent` makes
+   * its accepted-reply change in the same commit (bug #42), so the change happens exactly once,
+   * here or in its echo. A `failed` reply changes its row only. A first try's saved reply counts its
+   * use with the kept reply.
    */
   private async settleTeamReply({
     scope,
     key,
+    conversationPublicId,
     settlement,
+    accepted,
     restoreSentAt,
-    afterSettled,
+    savedReplyId = null,
   }: {
     scope: OrganizationPrincipalDatabaseScope;
     key: { organizationId: number; messageId: number; sentAt: Date };
+    conversationPublicId: string;
     settlement: TeamReplySettlement;
+    /** What the conversation's change reads once Instagram took the reply. */
+    accepted: AcceptedTeamReply;
     /** A failed retry's original `sent_at`, put back (A4 IX3). */
     restoreSentAt?: Date | undefined;
-    /** Run in the settlement's unit once it settled the row (a retry's newest message). */
-    afterSettled?: (() => Promise<void>) | undefined;
+    /** A first try's saved reply (SR4) — a retry counts none. */
+    savedReplyId?: number | null | undefined;
+  }): Promise<boolean> {
+    return this.runTeamReplySettlementUnit({
+      scope,
+      callback: async (databaseHandle) => {
+        const messages = new InstagramConversationMessageRepository();
+        if (settlement.sendStatus === 'failed') {
+          await messages.finishTeamReply({ ...key, ...settlement, restoreSentAt });
+        } else {
+          const conversations = new InstagramConversationRepository();
+          const locked = await conversations.findViewByPublicId({
+            organizationId: key.organizationId,
+            conversationPublicId,
+            lock: true,
+          });
+          const isFinished = await messages.finishTeamReply({ ...key, ...settlement });
+          if (isFinished && locked !== null) {
+            await this.applyAcceptedTeamReply({
+              databaseHandle,
+              conversations,
+              conversation: locked,
+              reply: accepted,
+            });
+          }
+        }
+        await this.recordSavedReplyUse({
+          organizationId: key.organizationId,
+          savedReplyId,
+          usedAt: key.sentAt,
+        });
+      },
+    });
+  }
+
+  /**
+   * Removes a first-try team reply nothing of which reached Meta (bug #34), before its error is
+   * answered — retried once, then logged (never thrown over the error): a reply left `sending` is
+   * settled `worker_lost` by the inbox upkeep (WC-12), whose retry asks `confirm_resend`.
+   */
+  private async discardUnsentTeamReply({
+    scope,
+    key,
+  }: {
+    scope: OrganizationPrincipalDatabaseScope;
+    key: { organizationId: number; messageId: number; sentAt: Date };
+  }): Promise<void> {
+    await this.runTeamReplySettlementUnit({
+      scope,
+      callback: async () => {
+        await new InstagramConversationMessageRepository().deleteUnsentTeamReply(key);
+      },
+    });
+  }
+
+  /**
+   * One settlement unit after Meta answered, tried {@link TEAM_REPLY_SETTLE_ATTEMPTS} times; a
+   * failure is logged, never thrown. `true` once a unit committed.
+   */
+  private async runTeamReplySettlementUnit({
+    scope,
+    callback,
+  }: {
+    scope: OrganizationPrincipalDatabaseScope;
+    callback: (databaseHandle: AnalyticsDayCountAdd['databaseHandle']) => Promise<void>;
   }): Promise<boolean> {
     for (let attempt = 1; attempt <= TEAM_REPLY_SETTLE_ATTEMPTS; attempt += 1) {
       try {
-        await withAppDatabaseContext({
-          scope,
-          callback: async () => {
-            const isFinished = await new InstagramConversationMessageRepository().finishTeamReply({
-              ...key,
-              ...settlement,
-              restoreSentAt,
-            });
-            if (isFinished) await afterSettled?.();
-          },
-        });
+        await withAppDatabaseContext({ scope, callback });
         return true;
       } catch (error) {
         logger.error(
@@ -664,6 +769,36 @@ export class InstagramConversationMessageService implements InstagramConversatio
       }
     }
     return false;
+  }
+
+  /**
+   * A team reply Instagram accepted, on its conversation (bug #42) — in the commit that moved the
+   * reply from `sending` to `sent`, behind the conversation lock that commit holds: one response on
+   * the account's day when it answers her, then {@link teamReplyChange}.
+   */
+  private async applyAcceptedTeamReply({
+    databaseHandle,
+    conversations,
+    conversation,
+    reply,
+  }: {
+    databaseHandle: AnalyticsDayCountAdd['databaseHandle'];
+    conversations: InstagramConversationRepository;
+    conversation: InstagramConversationRow;
+    reply: AcceptedTeamReply;
+  }): Promise<void> {
+    await this.countTeamResponse({ databaseHandle, conversation, sentAt: reply.sentAt });
+    await conversations.update({
+      organizationId: conversation.organization_id,
+      conversationId: conversation.id,
+      change: teamReplyChange({
+        conversation,
+        membershipId: reply.membershipId,
+        text: reply.text,
+        sentAt: reply.sentAt,
+        isHandOverEnabled: reply.isHandOverEnabled,
+      }),
+    });
   }
 
   /**
@@ -743,17 +878,21 @@ export class InstagramConversationMessageService implements InstagramConversatio
    *   and the message (`404`), a failed team reply (`409 instagram_message_not_retryable`), a
    *   `no_answer` or `worker_lost` failure only with `confirm_resend`
    *   (`409 instagram_message_maybe_delivered`), her
-   *   24-hour window (`409 instagram_conversation_window_closed`); the account guards and the file's
-   *   Meta id as for a reply; one guarded update takes the row (`sending`, `sent_at` = the retry
-   *   time — of two retries at once only one takes it, the other `409`); Meta's send after the
-   *   commit; the settlement as a reply's — `sent` keeps the retry time and moves the conversation's
-   *   newest message, `failed` puts `sent_at` back.
+   *   24-hour window (`409 instagram_conversation_window_closed`); the account guards, the hand-over
+   *   switch and the file's Meta id as for a reply; one guarded update takes the row (`sending`,
+   *   `sent_at` = the retry time — of two retries at once only one takes it, the other `409`);
+   *   Meta's send after the commit; the settlement as a reply's — `sent` keeps the retry time and,
+   *   since a failed try changed nothing on the conversation (bug #42), makes the accepted reply's
+   *   change then (the newest message, `waiting_on_contact`, the times, the response count, the take
+   *   by the reply's member); `failed` puts `sent_at` back and changes nothing else.
    * - **Failure modes:** as a reply: nothing reached Meta → `503 instagram_unavailable` or the stop's
-   *   `409` (the row `failed` again, with its reason); maybe reached Meta → the `200` the key
+   *   `409` (the row `failed` again, with its reason — kept: it is the message the Retry button
+   *   shows, and the retry's key resends that one row); maybe reached Meta → the `200` the key
    *   replays (`failed` `no_answer`).
-   * - **Side effects:** the message row and the conversation's newest message; Meta calls. No second
-   *   message, no response count, no saved-reply use, no assignment — the first try did those.
-   * - **Notes:** an API key may retry (the reply keeps its member).
+   * - **Side effects:** the message row; once Instagram took it, the conversation row and the day's
+   *   response count; Meta calls. No second message, no saved-reply use (its first try counted it),
+   *   no run stopped.
+   * - **Notes:** an API key may retry (the reply keeps its member, who takes a free conversation).
    */
   async retryTeamReply({
     caller,
@@ -793,6 +932,7 @@ export class InstagramConversationMessageService implements InstagramConversatio
       },
     });
     const { organizationId, conversation, message } = prepared;
+    const isHandOverEnabled = await this.readHandOverSwitch({ scope, conversation });
     const access = await this.readGuardedAccess({ scope, conversation });
     const file = await this.resolveRetryFile({ scope, access, message });
     const retryAt = new Date();
@@ -831,27 +971,17 @@ export class InstagramConversationMessageService implements InstagramConversatio
     const isSettled = await this.settleTeamReply({
       scope,
       key: { organizationId, messageId: claimed.id, sentAt: retryAt },
+      conversationPublicId,
       settlement,
+      accepted: {
+        membershipId: message.sent_by_membership_id,
+        text: message.text,
+        sentAt: retryAt,
+        isHandOverEnabled,
+      },
       ...(isSent ? {} : { restoreSentAt: message.sent_at }),
-      ...(isSent
-        ? {
-            afterSettled: () =>
-              this.moveNewestMessageToRetry({
-                organizationId,
-                conversationPublicId,
-                text: message.text,
-                sentAt: retryAt,
-              }),
-          }
-        : {}),
     });
-    if (
-      outcome.kind === 'failed' &&
-      outcome.error !== null &&
-      !MAYBE_DELIVERED_GROUPS.has(outcome.group)
-    ) {
-      throw outcome.error;
-    }
+    if (answersWithError(outcome)) throw outcome.error;
     return this.readTeamReplyAnswer({
       scope,
       organizationId,
@@ -884,40 +1014,6 @@ export class InstagramConversationMessageService implements InstagramConversatio
       access,
       uploadPublicId,
       unusableError: messageNotRetryableError,
-    });
-  }
-
-  /**
-   * A retry that went through is the conversation's newest message at its retry time (A4 IX3 —
-   * the thread order she saw): the newest-message columns only, in the settlement's unit.
-   */
-  private async moveNewestMessageToRetry({
-    organizationId,
-    conversationPublicId,
-    text,
-    sentAt,
-  }: {
-    organizationId: number;
-    conversationPublicId: string;
-    text: string | null;
-    sentAt: Date;
-  }): Promise<void> {
-    const conversations = new InstagramConversationRepository();
-    const locked = await conversations.findViewByPublicId({
-      organizationId,
-      conversationPublicId,
-      lock: true,
-    });
-    if (locked === null) return;
-    await conversations.update({
-      organizationId,
-      conversationId: locked.id,
-      change: newestMessageChange({
-        conversation: locked,
-        sentAt,
-        senderType: 'team_member',
-        text,
-      }),
     });
   }
 
@@ -1188,9 +1284,11 @@ export class InstagramConversationMessageService implements InstagramConversatio
    *
    * @remarks
    * Algorithm: the Meta-id look-up, her live contact (none → nothing stored), the lock-or-create,
-   * the in-flight team reply check, the insert, the hand-over switch, the newest message. Failure
-   * modes: a database error rolls the event back. Side effects: one message row and the
-   * conversation row.
+   * the in-flight team reply check — an echo that moves our reply from `sending` to `sent` makes
+   * that reply's accepted-reply change here, in the same commit (bug #42: it came before the reply's
+   * own settlement) — the insert, the hand-over switch, the newest message. Failure modes: a
+   * database error rolls the event back. Side effects: one message row and the conversation row;
+   * for our reply's echo, the reply row, the conversation row and the day's response count.
    */
   async recordInstagramAppMessage(
     input: RecordInstagramAppConversationMessageInput,
@@ -1217,13 +1315,29 @@ export class InstagramConversationMessageService implements InstagramConversatio
       firstMessageAt: input.sentAt,
       firstSenderType: 'instagram_app',
     });
-    const isOurTeamReply = await messages.matchTeamReplyEcho({
+    const echo = await messages.matchTeamReplyEcho({
       organizationId: input.organizationId,
       conversationId: conversation.id,
       since: new Date(input.sentAt.getTime() - TEAM_REPLY_ECHO_GRACE_MILLISECONDS),
       metaMessageId: input.metaMessageId,
     });
-    if (isOurTeamReply) return;
+    if (echo.settled !== null) {
+      // Its echo came before the reply's own settlement: Instagram took it, so the accepted reply's
+      // change is made here, in the commit that moved it to `sent` (bug #42) — the settlement then
+      // finds it settled and changes nothing.
+      await this.applyAcceptedTeamReply({
+        databaseHandle: input.databaseHandle,
+        conversations,
+        conversation,
+        reply: {
+          membershipId: echo.settled.sent_by_membership_id,
+          text: echo.settled.text,
+          sentAt: echo.settled.sent_at,
+          isHandOverEnabled: await this.readIntakeHandOverSwitch(input),
+        },
+      });
+    }
+    if (echo.isOurs) return;
     const inserted = await messages.insert({
       public_id: generatePublicId('instagramConversationMessage'),
       organization_id: input.organizationId,
@@ -1241,13 +1355,7 @@ export class InstagramConversationMessageService implements InstagramConversatio
     // automation DM to her waits; a member's hold stays theirs, and each new app message refreshes
     // the Instagram app's hold (the 24-hour idle release reads `taken_at`). With the account's
     // hand-over off nothing is taken (7-D4).
-    const settings = await createWorkerInstagramAccountSettingsRepository(
-      input.databaseHandle,
-    ).findByChannelAccount({
-      organizationId: input.organizationId,
-      channelAccountId: input.channelAccountId,
-    });
-    const isHandOverEnabled = settings?.is_hand_over_enabled !== false;
+    const isHandOverEnabled = await this.readIntakeHandOverSwitch(input);
     const takeover: InstagramConversationChange =
       !isHandOverEnabled || conversation.taken_by === 'team_member'
         ? {}
@@ -1265,6 +1373,25 @@ export class InstagramConversationMessageService implements InstagramConversatio
         }),
       },
     });
+  }
+
+  /**
+   * The account's hand-over switch read in the intake's unit (feat-launch-ui-api-gaps 7-D4):
+   * `is_hand_over_enabled`, a missing settings row read as on (its column default).
+   */
+  private async readIntakeHandOverSwitch({
+    databaseHandle,
+    organizationId,
+    channelAccountId,
+  }: {
+    databaseHandle: RecordInstagramAppConversationMessageInput['databaseHandle'];
+    organizationId: number;
+    channelAccountId: number;
+  }): Promise<boolean> {
+    const settings = await createWorkerInstagramAccountSettingsRepository(
+      databaseHandle,
+    ).findByChannelAccount({ organizationId, channelAccountId });
+    return settings?.is_hand_over_enabled !== false;
   }
 
   /**
@@ -1976,8 +2103,10 @@ export class InstagramConversationMessageService implements InstagramConversatio
   }
 
   /**
-   * A team reply answering her (she wrote last) is one response on the account's day, timed from
-   * her newest message (feat-instagram-insights AN1, WC-4) — in the reply's commit.
+   * A team reply answering her (she wrote last, and the reply is the conversation's newest message)
+   * is one response on the account's day, timed from her newest message (feat-instagram-insights AN1,
+   * WC-4) — in the commit that settled it `sent` (bug #42). A reply settled after a newer message of
+   * hers answers nothing: that message still waits on the team.
    */
   private async countTeamResponse({
     databaseHandle,
@@ -1985,10 +2114,11 @@ export class InstagramConversationMessageService implements InstagramConversatio
     sentAt,
   }: {
     databaseHandle: AnalyticsDayCountAdd['databaseHandle'];
-    conversation: InstagramConversationViewRow;
+    conversation: InstagramConversationRow;
     sentAt: Date;
   }): Promise<void> {
     if (conversation.last_message_sender_type !== 'contact') return;
+    if (!isNewestMessage({ conversation, sentAt })) return;
     const waitedMilliseconds = sentAt.getTime() - conversation.last_message_at.getTime();
     await this.dependencies.dayCounts?.({
       databaseHandle,
@@ -2059,10 +2189,7 @@ export class InstagramConversationMessageService implements InstagramConversatio
     call: (
       recordUsage: ReturnType<InstagramSendAccessService['buildUsageRecorder']>,
     ) => Promise<string | null>;
-  }): Promise<
-    | { kind: 'sent'; metaMessageId: string | null }
-    | { kind: 'failed'; group: string; error: Error | null }
-  > {
+  }): Promise<MetaCallOutcome> {
     try {
       const metaMessageId = await call(
         this.dependencies.sendAccessService.buildUsageRecorder({ scope, access }),
@@ -2254,13 +2381,18 @@ function newestMessageChange({
 }
 
 /**
- * A team reply's change of its conversation (CV5, CV6): waiting on her, the times, and — with the
- * account's hand-over on (feat-launch-ui-api-gaps D9, 7-D2, 7-D3) — taken by the replier when nobody
- * holds it; with it off nothing is taken (a hold already there stays).
+ * A team reply's change of its conversation once Instagram accepted it (CV5, CV6, bug #42): waiting
+ * on her, the times, and — with the account's hand-over on (feat-launch-ui-api-gaps D9, 7-D2, 7-D3) —
+ * taken by the replier when nobody holds it; with it off nothing is taken (a hold already there
+ * stays).
  *
  * @remarks
- * Algorithm: the newest-message fields, `waiting_on_contact`, the response times, the take when on
- * and free. Failure modes: none (pure). Side effects: none — the caller writes the change.
+ * Algorithm: the newest-message fields; `waiting_on_contact` (and the snooze cleared) only while
+ * the reply is the conversation's newest message — a reply settled after a newer message of hers
+ * leaves her `waiting_on_us`, the inbound rule's mirror (fix-late-inbound-reopen); the response
+ * times; the take when on, free and the reply has a member (`null` once the member's user was
+ * purged). Failure modes: none (pure). Side effects: none — the caller writes the change, in the
+ * commit that settles the reply `sent`.
  */
 export function teamReplyChange({
   conversation,
@@ -2269,18 +2401,21 @@ export function teamReplyChange({
   sentAt,
   isHandOverEnabled,
 }: {
-  conversation: InstagramConversationViewRow;
-  membershipId: number;
+  conversation: InstagramConversationRow;
+  /** The reply's member, or `null` once the member's user was purged (no take then). */
+  membershipId: number | null;
   text: string | null;
   sentAt: Date;
   /** The account's `is_hand_over_enabled` (no settings row → `true`). */
   isHandOverEnabled: boolean;
 }): InstagramConversationChange {
-  const isNobodyHolding = isHandOverEnabled && conversation.taken_by === null;
+  const isNobodyHolding =
+    isHandOverEnabled && conversation.taken_by === null && membershipId !== null;
   return {
     ...newestMessageChange({ conversation, sentAt, senderType: 'team_member', text }),
-    state: 'waiting_on_contact',
-    snoozed_until: null,
+    ...(isNewestMessage({ conversation, sentAt })
+      ? { state: 'waiting_on_contact', snoozed_until: null }
+      : {}),
     last_team_message_at: sentAt,
     last_response_at: sentAt,
     ...(conversation.first_response_at === null ? { first_response_at: sentAt } : {}),
