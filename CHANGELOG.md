@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [9.6.1](https://github.com/albetrios/magnozy-be/compare/v9.6.0...v9.6.1) (2026-12-17)
+
+
+### Fixed
+
+* **ci:** split the RLS parity canary's unit-db job by domain ([#53](https://github.com/albetrios/magnozy-be/issues/53)) ([0def0db](https://github.com/albetrios/magnozy-be/commit/0def0db65051d45709bb3a0dd8fe058888248f0c))
+* **deploy:** find boot markers by log search, not only in the last 500 lines ([#57](https://github.com/albetrios/magnozy-be/issues/57)) ([8928df0](https://github.com/albetrios/magnozy-be/commit/8928df0dfaa01bd8ffbba7150720a7636ce9246b))
+* **k6:** bring the nightly load scenarios to the email-code, kinds and custom-roles-off contracts ([#50](https://github.com/albetrios/magnozy-be/issues/50)) ([e772317](https://github.com/albetrios/magnozy-be/commit/e7723177db96f313a38021159fa5f9922178beef))
+* **security:** close the three open CodeQL alerts ([#52](https://github.com/albetrios/magnozy-be/issues/52)) ([fb0d5b6](https://github.com/albetrios/magnozy-be/commit/fb0d5b66d96661033e106ca6ac3c973da5a20bc2))
+
 ## [9.6.0](https://github.com/albetrios/magnozy-be/compare/v9.5.1...v9.6.0) (2026-12-16)
 
 
