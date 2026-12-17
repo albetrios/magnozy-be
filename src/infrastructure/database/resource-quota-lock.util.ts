@@ -74,7 +74,9 @@ export const RESOURCE_QUOTA_LOCK_NAMESPACE = {
    * Per-channel-account contact tag cap (`CONTACT_TAG_LIST_MAX_COUNT`, 1,000), keyed by
    * `<organization id>:<channel account id>`. ASCII `CTAG`. The create counts the account's tags,
    * checks the name in any case and inserts under it, so two concurrent creates never both pass
-   * the cap (feat-launch-ui-api-gaps routes-final § 9, 9-D7, ROUTE row R9).
+   * the cap (feat-launch-ui-api-gaps routes-final § 9, 9-D7, ROUTE row R9). The contact tag adds
+   * read the account's spelling under it too, so two saves at once of one new name in two cases
+   * store one spelling (fix-lane-three-and-five-edge-cases CT1, D11).
    */
   CONTACT_TAG: 0x43_54_41_47,
 } as const;

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ValidationError } from '@/shared/errors/index.js';
 import {
+  contactTagKey,
   mergeContactTags,
   normalizeContactEmail,
   normalizeContactPhone,
@@ -590,6 +591,25 @@ describe('mergeContactTags (addContactTags, CT9)', () => {
       droppedTags: ['new'],
     });
   });
+
+  it('skips a tag held in another case and keeps the first of two new spellings (fix-lane-three-and-five-edge-cases CT1)', () => {
+    expect(
+      mergeContactTags({ heldTags: ['VIP'], newTags: ['vip', 'Sale', 'SALE', 'sale'] }),
+    ).toEqual({
+      tags: ['VIP', 'Sale'],
+      addedTags: ['Sale'],
+      droppedTags: [],
+    });
+  });
+});
+
+describe('contactTagKey (fix-lane-three-and-five-edge-cases CT1, CT2)', () => {
+  it('gives every spelling of one tag the same form, and two tags different ones', () => {
+    expect(contactTagKey('Sale')).toBe(contactTagKey('SALE'));
+    expect(contactTagKey('Sale')).toBe(contactTagKey('sale'));
+    expect(contactTagKey('VIP')).toBe('vip');
+    expect(contactTagKey('Sale')).not.toBe(contactTagKey('Sales'));
+  });
 });
 
 describe('spellContactTags (the tag adds, feat-launch-ui-api-gaps 9-D5)', () => {
@@ -615,6 +635,31 @@ describe('spellContactTags (the tag adds, feat-launch-ui-api-gaps 9-D5)', () => 
         ]),
       }),
     ).toEqual(['VIP', 'lead']);
+  });
+
+  it("keeps two new spellings of one name once, the first spelling: 'Sale' and 'SALE' → 'Sale' (fix-lane-three-and-five-edge-cases CT1, D11, #36)", () => {
+    expect(
+      spellContactTags({ names: ['Sale', 'lead', 'SALE', 'sale', 'Lead'], spellings: new Map() }),
+    ).toEqual(['Sale', 'lead']);
+  });
+
+  it("the account's spelling wins over the first one typed, and its other cases are repeats (CT1)", () => {
+    expect(
+      spellContactTags({
+        names: ['sale', 'SALE', 'Sale'],
+        spellings: new Map([
+          ['sale', 'Sale'],
+          ['SALE', 'Sale'],
+          ['Sale', 'Sale'],
+        ]),
+      }),
+    ).toEqual(['Sale']);
+  });
+
+  it("runs a remove's names through the same step: normalised, one per name ignoring case (CT2, D12)", () => {
+    expect(spellContactTags({ names: ['vip', ' VIP ', 'Vip'], spellings: new Map() })).toEqual([
+      'vip',
+    ]);
   });
 
   it('drops an empty name and answers [] for none', () => {

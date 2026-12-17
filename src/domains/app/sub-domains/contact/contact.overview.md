@@ -90,7 +90,8 @@ in pages through `ContactService.readExportPage` (`ContactRepository.listExportP
   (`POST /contact-tags`, feat-launch-ui-api-gaps § 9); its jobs are this folder's bulk action (`rename_tag`,
   `remove_tag`). Through `ContactServicePorts.tagCatalog` it also gives this folder's three tag adds (route 20's
   `add_tags`, route 21's `add_tag`, the run's `addContactTags`) the account's spelling of a name in any case
-  ("vip" → "VIP", 9-D5)
+  ("vip" → "VIP", 9-D5), read under the account's tag add lock — the create's — so two saves at once of "Sale"
+  and "SALE" store one spelling (fix-lane-three-and-five-edge-cases CT1, D11)
 - `contact-property/` — nested: `app.contact_properties` and `app.contact_property_values`, routes RC-1 … RC-5
   (feat-audience § 1.B, R7); the contact service reads and writes her values through
   `ContactServicePorts.propertyValues` (`ContactPropertyValuesPort`, the property service — CT15, CT16), and the
@@ -107,7 +108,10 @@ in pages through `ContactService.readExportPage` (`ContactRepository.listExportP
   the organization resolved first (K12); `workers/contact-tag-count-fold.processor.ts` — R5's fold
 - `contact.dto.ts`, `contact.validator.ts` — the list and tag-list queries, route 20's and 21's
   bodies and the bulk erase's; the email, phone and tag rules (CT9) and `spellContactTags` (a tag add's
-  names as the account spells them, 9-D5)
+  names as the account spells them, 9-D5, two spellings of one name in one save kept once — the first; a tag
+  remove's names too) with `contactTagKey`, the one form a tag's spellings share — an add skips a tag she holds
+  in any case and a remove (route 20, route 21's `remove_tag`) takes it off in whatever capitals she holds it
+  (fix-lane-three-and-five-edge-cases CT1, CT2, D11, D12)
 - `contact-chat-window.util.ts` / `contact-chat-window.repository.ts` — the one messaging-window rule
   (feat-automation-health AW3): 24 hours after her last DM or 7 days after her ad-started message, whichever
   ends later, each less 15 minutes — the end, open and start-of-the-later-window forms in TypeScript, and the

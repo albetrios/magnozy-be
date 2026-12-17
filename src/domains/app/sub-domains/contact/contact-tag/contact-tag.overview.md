@@ -27,10 +27,12 @@ contact holds, and gave the contact sub-domain's tag adds the account's spelling
   /{contact_tag_id}` (`204`), all `contact:update`; the audit entries (`app.contact_tag.*`, public ids only — never a
   name)
 - `contact-tag.service.ts` — the list's on-demand rows (`describeTagCounts`), create, rename / recolour, merge,
-  delete, the account's spelling of a name (`resolveTagSpellings`, the contact service's tag adds); the job port
+  delete, the account's spelling of a name under the add lock (`resolveTagSpellings`, the contact service's tag
+  adds); the job port
   `ContactTagJobPort` the contact service implements
-- `contact-tag.repository.ts` — the rows, locks, the create's add lock (`CONTACT_TAG` quota lock) and count, the
-  running-job check, the counts, the spellings and the in-use reads over automations and segments
+- `contact-tag.repository.ts` — the rows, locks, the add lock (`CONTACT_TAG` quota lock — the create's, and the
+  contact tag adds' spelling read) and count, the running-job check, the counts, the spellings and the in-use reads
+  over automations and segments
 - `contact-tag.dto.ts` / `.validator.ts` / `.serializer.ts` / `.types.ts` — the bodies and the `contact_tag` object
 - `__tests__/unit/` — the validator and the repository against the database;
   `__tests__/integration/` — the create and routes 2–5 with their jobs run
@@ -40,7 +42,9 @@ contact holds, and gave the contact sub-domain's tag adds the account's spelling
 - **One tag per name in any case, case kept** (9-D2, L-D42): "VIP" and "vip" are one tag, spelled as it was first
   given. The create refuses another case (`409 contact_tag_name_taken` on `name`); a rename into another tag's name in
   any case merges into it, a new case of its own name stays a rename (9-D6); the contact sub-domain's tag adds store
-  the account's spelling ("vip" → "VIP", 9-D5). The code holds the rule in this release; the contract migration that
+  the account's spelling ("vip" → "VIP", 9-D5), read under the create's add lock, so two saves at once of a new name
+  in two cases store one spelling (fix-lane-three-and-five-edge-cases CT1, D11); a remove matches ignoring case
+  (CT2, D12). The code holds the rule in this release; the contract migration that
   adds a `lower(name)` index stops first on any account holding clashing names (feat-launch-ui-api-gaps D45, DS-2).
 - **Every tag is listed** (9-D4): the list reads the account's rows left-joined to the counts, so a tag no contact
   holds shows with 0 (last), and a created tag shows at once.

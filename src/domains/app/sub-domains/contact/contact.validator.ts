@@ -279,10 +279,28 @@ export function normalizeContactTag(value: string): string | null {
 }
 
 /**
- * The tags to add as the contact's account spells them (feat-launch-ui-api-gaps 9-D5, 9-C4): each
- * name through {@link normalizeContactTag}, then replaced by the account's own spelling of it
- * (`spellings`, keyed by the normalized name — "vip" → "VIP" when the account has "VIP"); an empty
- * name is dropped and a repeat — also one the spelling made a repeat — is kept once, the first.
+ * The form every spelling of one tag shares (fix-lane-three-and-five-edge-cases CT1, CT2, D11,
+ * D12): the name in lower case, so "Sale", "SALE" and "sale" are one tag on a contact. The tag
+ * steps compare a contact's tags by it — the add keeps one spelling per tag, the remove takes the
+ * tag off whatever capitals she holds it in.
+ *
+ * @remarks
+ * JavaScript's `toLowerCase()`: the catalog's reads fold with Postgres `lower()` instead, which
+ * differs only on a few letters (such as "İ"), so a contact's own tags are compared in memory and
+ * the account's spelling is read from the catalog. Never throws; no side effects.
+ */
+export function contactTagKey(name: string): string {
+  return name.toLowerCase();
+}
+
+/**
+ * The tags to add as the contact's account spells them (feat-launch-ui-api-gaps 9-D5, 9-C4;
+ * fix-lane-three-and-five-edge-cases CT1, D11): each name through {@link normalizeContactTag},
+ * then replaced by the account's own spelling of it (`spellings`, keyed by the normalized name —
+ * "vip" → "VIP" when the account has "VIP"); an empty name is dropped and a repeat ignoring case
+ * ({@link contactTagKey}) — also one the spelling made a repeat — is kept once, the first spelling
+ * ("Sale" and "SALE" in one save → "Sale"). The remove's names go through it too, with no
+ * spellings (CT2, D12).
  *
  * @remarks
  * - **Algorithm:** one pass in order; a name with no spelling keeps its own.
@@ -302,8 +320,9 @@ export function spellContactTags({
     const normalized = normalizeContactTag(name);
     if (normalized === null) continue;
     const tag = spellings.get(normalized) ?? normalized;
-    if (seen.has(tag)) continue;
-    seen.add(tag);
+    const key = contactTagKey(tag);
+    if (seen.has(key)) continue;
+    seen.add(key);
     spelled.push(tag);
   }
   return spelled;
@@ -311,11 +330,13 @@ export function spellContactTags({
 
 /**
  * The tags a contact holds after a run adds `newTags` (CT10, `addContactTags`): the tags it held,
- * then each new one it does not hold yet, in order, up to 50; past 50 a new tag is dropped.
+ * then each new one it does not hold yet in any case ({@link contactTagKey},
+ * fix-lane-three-and-five-edge-cases CT1), in order, up to 50; past 50 a new tag is dropped.
  *
  * @remarks
- * - **Algorithm:** each new tag through {@link normalizeContactTag}; an empty one and a repeat are
- *   skipped; the rest are appended while fewer than {@link CONTACT_TAGS_MAX_COUNT} are held.
+ * - **Algorithm:** each new tag through {@link normalizeContactTag}; an empty one and a repeat
+ *   ignoring case are skipped; the rest are appended while fewer than {@link CONTACT_TAGS_MAX_COUNT}
+ *   are held.
  * - **Failure modes:** none — never throws, so a run never fails on its tags.
  * - **Side effects:** none; the caller logs `droppedTags`.
  */
@@ -327,13 +348,13 @@ export function mergeContactTags({
   newTags: readonly string[];
 }): { tags: string[]; addedTags: string[]; droppedTags: string[] } {
   const tags = [...heldTags];
-  const held = new Set(heldTags);
+  const held = new Set(heldTags.map(contactTagKey));
   const addedTags: string[] = [];
   const droppedTags: string[] = [];
   for (const newTag of newTags) {
     const tag = normalizeContactTag(newTag);
-    if (tag === null || held.has(tag)) continue;
-    held.add(tag);
+    if (tag === null || held.has(contactTagKey(tag))) continue;
+    held.add(contactTagKey(tag));
     if (tags.length >= CONTACT_TAGS_MAX_COUNT) {
       droppedTags.push(tag);
       continue;

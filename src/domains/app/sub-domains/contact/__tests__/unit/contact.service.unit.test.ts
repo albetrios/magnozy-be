@@ -519,6 +519,87 @@ describe('ContactService', () => {
       expect(result.changedFields).toEqual([]);
     });
 
+    it("keeps one spelling of a new tag added twice in one save, the first: 'Sale' and 'SALE' → 'Sale' (fix-lane-three-and-five-edge-cases CT1, #36)", async () => {
+      repository.lockLiveByPublicId.mockResolvedValue(contactRow({ tags: [] }));
+
+      await service.updateContact({
+        caller,
+        contactPublicId: 'con_p3k8w2m9x4r7n1v5a1b2c',
+        input: { ...noChange, addTags: ['Sale', 'SALE', 'sale'] },
+      });
+
+      expect(repository.updateOwnerFields).toHaveBeenCalledWith({
+        organizationId: 7,
+        contactId: 41,
+        values: { tags: ['Sale'] },
+      });
+      expect(repository.applyTagCountDeltas).toHaveBeenCalledWith({
+        organizationId: 7,
+        channelAccountId: 3,
+        deltas: [{ tag: 'Sale', delta: 1 }],
+      });
+    });
+
+    it('does not add a tag she holds in another case (CT1)', async () => {
+      repository.lockLiveByPublicId.mockResolvedValue(contactRow({ tags: ['SALE'] }));
+
+      const result = await service.updateContact({
+        caller,
+        contactPublicId: 'con_p3k8w2m9x4r7n1v5a1b2c',
+        input: { ...noChange, addTags: ['Sale'] },
+      });
+
+      expect(repository.updateOwnerFields).not.toHaveBeenCalled();
+      expect(repository.applyTagCountDeltas).not.toHaveBeenCalled();
+      expect(result.changedFields).toEqual([]);
+    });
+
+    it("removes a tag whatever capitals she holds it in: 'vip' takes off 'VIP' and 'Vip', each counted down as held (CT2, #37)", async () => {
+      repository.lockLiveByPublicId.mockResolvedValue(contactRow({ tags: ['VIP', 'lead', 'Vip'] }));
+
+      const result = await service.updateContact({
+        caller,
+        contactPublicId: 'con_p3k8w2m9x4r7n1v5a1b2c',
+        input: { ...noChange, removeTags: ['vip'] },
+      });
+
+      expect(repository.updateOwnerFields).toHaveBeenCalledWith({
+        organizationId: 7,
+        contactId: 41,
+        values: { tags: ['lead'] },
+      });
+      expect(repository.applyTagCountDeltas).toHaveBeenCalledWith({
+        organizationId: 7,
+        channelAccountId: 3,
+        deltas: [
+          { tag: 'VIP', delta: -1 },
+          { tag: 'Vip', delta: -1 },
+        ],
+      });
+      const [[{ events }]] = tagEventRecorder.recordContactTagEvents.mock.calls as [
+        [{ events: { tag: string; kind: string }[] }],
+      ];
+      expect(events.map((event) => [event.tag, event.kind])).toEqual([
+        ['VIP', 'removed'],
+        ['Vip', 'removed'],
+      ]);
+      expect(result.changedFields).toEqual(['tags']);
+    });
+
+    it('a tag in both lists in two spellings stays held and writes nothing — no removed-and-added pair (CT1, CT2)', async () => {
+      repository.lockLiveByPublicId.mockResolvedValue(contactRow({ tags: ['Sale'] }));
+
+      const result = await service.updateContact({
+        caller,
+        contactPublicId: 'con_p3k8w2m9x4r7n1v5a1b2c',
+        input: { ...noChange, addTags: ['SALE'], removeTags: ['sale'] },
+      });
+
+      expect(repository.updateOwnerFields).not.toHaveBeenCalled();
+      expect(tagEventRecorder.recordContactTagEvents).not.toHaveBeenCalled();
+      expect(result.changedFields).toEqual([]);
+    });
+
     it('answers 404 contact_not_found for no live contact', async () => {
       repository.lockLiveByPublicId.mockResolvedValue(null);
 

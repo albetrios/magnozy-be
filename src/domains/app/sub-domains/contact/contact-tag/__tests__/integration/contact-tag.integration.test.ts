@@ -33,6 +33,7 @@ import {
 import {
   CONTACT_BULK_ACTIONS_PATH,
   CONTACT_TAGS_PATH,
+  CONTACTS_PATH,
   contactPath,
   foldPendingTagCountDeltas,
   insertContact,
@@ -68,8 +69,11 @@ type TagEntry = {
  * their background jobs run as the worker runs them, the running-job 409, the stale 409, the
  * account mismatch 422, the gates and another organization's tags; and feat-launch-ui-api-gaps
  * § 9 (ROUTE row R9): the create route, one tag per name in any case (9-D1, 9-D5, 9-D6 — this
- * replaced L-D42's "case kept") and every tag listed, empty ones last (9-D4). The database, auth,
- * permissions, queue and audit are real.
+ * replaced L-D42's "case kept") and every tag listed, empty ones last (9-D4); and
+ * fix-lane-three-and-five-edge-cases routes-final § 4 (ROUTE row R4, CT1–CT2): two spellings of a
+ * new tag — in one save or two saves at once — end as one tag, and a remove takes the tag off
+ * whatever capitals a contact holds it in, single and bulk. The database, auth, permissions, queue
+ * and audit are real.
  */
 describe('Contact tag routes (list rows, rename, merge, delete)', () => {
   let app: FastifyInstance;
@@ -691,6 +695,172 @@ describe('Contact tag routes (list rows, rename, merge, delete)', () => {
 
       expect((await deleteTag(vip.id, team.viewerToken)).statusCode).toBe(403);
       expect(await tagRowNames()).toEqual(['vip']);
+    });
+  });
+
+  describe('Tag spellings (fix-lane-three-and-five-edge-cases routes-final § 4, CT1–CT2, ROUTE row R4)', () => {
+    function patchContact({
+      contactPublicId,
+      payload,
+    }: {
+      contactPublicId: string;
+      payload: Record<string, unknown>;
+    }): Promise<InjectHttpResult> {
+      return injectAuthenticated(app, {
+        method: 'PATCH',
+        url: contactPath(contactPublicId),
+        token: team.ownerToken,
+        payload,
+      });
+    }
+
+    function startBulkAction(payload: Record<string, unknown>): Promise<InjectHttpResult> {
+      return injectAuthenticated(app, {
+        method: 'POST',
+        url: CONTACT_BULK_ACTIONS_PATH,
+        token: team.ownerToken,
+        payload: { channel_account_id: account.public_id, ...payload },
+        headers: { 'x-idempotency-key': `bulk-${randomUUID()}` },
+      });
+    }
+
+    /** The contacts route 18's `tags` filter finds for one tag, sorted. */
+    async function contactIdsTagged(tag: string): Promise<string[]> {
+      const response = await injectAuthenticated(app, {
+        method: 'GET',
+        url: `${CONTACTS_PATH}?channel_account_id=${account.public_id}&tags=${encodeURIComponent(tag)}&limit=100`,
+        token: team.ownerToken,
+      });
+      expect(response.statusCode, response.body).toBe(200);
+      return (response.json() as { data: Array<{ id: string }> }).data
+        .map((each) => each.id)
+        .sort();
+    }
+
+    /** The tag list as `[name, contact_count]` pairs. */
+    async function tagCounts(): Promise<Array<[string, number]>> {
+      return (await tagList()).map((each) => [each.name, each.contact_count]);
+    }
+
+    it("one save adding 'Sale' and 'SALE' leaves one tag on the contact and one in the catalog, counted once (CT1, #36, AC6)", async () => {
+      const contact = await contactOfTeam([]);
+
+      const response = await patchContact({
+        contactPublicId: contact.public_id,
+        payload: { add_tags: ['Sale', 'SALE'] },
+      });
+
+      expect(response.statusCode, response.body).toBe(200);
+      expect((await readContactRow(contact.id))?.tags).toEqual(['Sale']);
+      expect(await tagEventsOf(contact.id)).toEqual([{ tag: 'Sale', kind: 'added' }]);
+      expect(await tagCounts()).toEqual([['Sale', 1]]);
+      expect(await tagRowNames()).toEqual(['Sale']);
+      expect(await contactIdsTagged('Sale')).toEqual([contact.public_id]);
+    });
+
+    it("two saves at once of 'Sale' and 'SALE' on two contacts store one spelling: one catalog row counting both, and the filter finds both (CT1, D11, #36, AC6)", async () => {
+      const first = await contactOfTeam([]);
+      const second = await contactOfTeam([]);
+
+      const [firstResponse, secondResponse] = await Promise.all([
+        patchContact({ contactPublicId: first.public_id, payload: { add_tags: ['Sale'] } }),
+        patchContact({ contactPublicId: second.public_id, payload: { add_tags: ['SALE'] } }),
+      ]);
+
+      expect(firstResponse.statusCode, firstResponse.body).toBe(200);
+      expect(secondResponse.statusCode, secondResponse.body).toBe(200);
+      const firstTags = (await readContactRow(first.id))?.tags ?? [];
+      const spelling = firstTags[0] ?? '';
+      // Whichever save took the account's tag lock first chose the spelling; the other read it.
+      expect(firstTags).toHaveLength(1);
+      expect(['Sale', 'SALE']).toContain(spelling);
+      expect((await readContactRow(second.id))?.tags).toEqual([spelling]);
+      expect(await tagCounts()).toEqual([[spelling, 2]]);
+      expect(await tagRowNames()).toEqual([spelling]);
+      expect(await contactIdsTagged(spelling)).toEqual([first.public_id, second.public_id].sort());
+    });
+
+    it("a name the catalog already has keeps the account's spelling, whatever the save typed first (CT1, #36)", async () => {
+      const created = await injectAuthenticated(app, {
+        method: 'POST',
+        url: CONTACT_TAGS_PATH,
+        token: team.ownerToken,
+        payload: { channel_account_id: account.public_id, name: 'SALE', color: 'gray' },
+        headers: { 'x-idempotency-key': randomUUID() },
+      });
+      expect(created.statusCode, created.body).toBe(200);
+      const contact = await contactOfTeam([]);
+
+      const response = await patchContact({
+        contactPublicId: contact.public_id,
+        payload: { add_tags: ['sale', 'Sale'] },
+      });
+
+      expect(response.statusCode, response.body).toBe(200);
+      expect((await readContactRow(contact.id))?.tags).toEqual(['SALE']);
+      expect(await tagCounts()).toEqual([['SALE', 1]]);
+    });
+
+    it("a bulk add_tag spells its tag again at its piece: a save of 'Sale' made after the click is the spelling the job stores (CT1, #36)", async () => {
+      const bulkContact = await contactOfTeam([]);
+      const savedContact = await contactOfTeam([]);
+
+      const started = await startBulkAction({
+        action: 'add_tag',
+        tag: 'SALE',
+        contact_ids: [bulkContact.public_id],
+      });
+      expect(started.statusCode, started.body).toBe(200);
+      const saved = await patchContact({
+        contactPublicId: savedContact.public_id,
+        payload: { add_tags: ['Sale'] },
+      });
+      expect(saved.statusCode, saved.body).toBe(200);
+      await runQueuedPieces();
+
+      expect((await readContactRow(bulkContact.id))?.tags).toEqual(['Sale']);
+      expect(await tagEventsOf(bulkContact.id)).toEqual([{ tag: 'Sale', kind: 'added' }]);
+      expect(await tagCounts()).toEqual([['Sale', 2]]);
+      expect(await contactIdsTagged('Sale')).toEqual(
+        [bulkContact.public_id, savedContact.public_id].sort(),
+      );
+    });
+
+    it("removing 'vip' removes 'VIP': the tag goes, its count drops and a removed event is written (CT2, D12, #37, AC7)", async () => {
+      const contact = await contactOfTeam(['VIP', 'lead']);
+
+      const response = await patchContact({
+        contactPublicId: contact.public_id,
+        payload: { remove_tags: ['vip'] },
+      });
+
+      expect(response.statusCode, response.body).toBe(200);
+      expect((await readContactRow(contact.id))?.tags).toEqual(['lead']);
+      expect(await tagEventsOf(contact.id)).toEqual([{ tag: 'VIP', kind: 'removed' }]);
+      expect(await contactIdsTagged('VIP')).toEqual([]);
+      expect(await tagCounts()).toEqual([['lead', 1]]);
+    });
+
+    it("the bulk remove_tag of 'vip' removes 'VIP' and 'Vip' from the selected contacts, each counted down as held (CT2, D12, #37, AC7)", async () => {
+      const upper = await contactOfTeam(['VIP', 'lead']);
+      const mixed = await contactOfTeam(['Vip']);
+      const untagged = await contactOfTeam(['lead']);
+
+      const started = await startBulkAction({
+        action: 'remove_tag',
+        tag: 'vip',
+        contact_ids: [upper.public_id, mixed.public_id, untagged.public_id],
+      });
+      expect(started.statusCode, started.body).toBe(200);
+      await runQueuedPieces();
+
+      expect((await readContactRow(upper.id))?.tags).toEqual(['lead']);
+      expect((await readContactRow(mixed.id))?.tags).toEqual([]);
+      expect((await readContactRow(untagged.id))?.tags).toEqual(['lead']);
+      expect(await tagEventsOf(upper.id)).toEqual([{ tag: 'VIP', kind: 'removed' }]);
+      expect(await tagEventsOf(mixed.id)).toEqual([{ tag: 'Vip', kind: 'removed' }]);
+      expect(await tagEventsOf(untagged.id)).toEqual([]);
+      expect(await tagCounts()).toEqual([['lead', 2]]);
     });
   });
 });
