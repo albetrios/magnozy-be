@@ -10,7 +10,7 @@ Working branches: `<type>/<short-description>`, `<type>` one of `BRANCH_TYPES` i
 
 ## Deriving the name
 
-`<type>` is the change's conventional-commit type, one of `BRANCH_TYPES` (`tooling/validate/pre-push-steps.ts`). A name the pre-push hook rejects is renamed (`git branch -m`), never bypassed. `<short-description>` is kebab-case, 2–5 words, ≤ 40 chars, naming the change itself — never a ticket id, a date, or a session slug. Keep it aligned with the commit subject and the PR title.
+`<type>` is the change's conventional-commit type, one of `BRANCH_TYPES` (`tooling/validate/pre-push-steps.ts`). A name the pre-push hook rejects is renamed (`git branch -m`), never bypassed. `<short-description>` is kebab-case, 2–5 words, ≤ 40 chars, naming the change itself — never a ticket id, a date, or a session slug. Keep it aligned with the commit subject and the PR title. A design iteration's branch maps its type: `launch` / `feat` / `change` → `feat/<topic>`, `fix` → `fix/<topic>` (`ITERATION_BRANCH_TYPES`, `tooling/iterations/iteration.util.ts`).
 
 | Change | Branch |
 | ------ | ------ |
