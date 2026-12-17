@@ -18,6 +18,7 @@ import { INSTAGRAM_WEBHOOK_QUEUE_NAME } from '@/domains/app/sub-domains/instagra
 import { seedAllPermissions } from '@/domains/tenancy/__tests__/factories/permission.factory.js';
 import { createTestApp } from '@/tests/helpers/test-app.js';
 import { cleanupDatabase } from '@/tests/helpers/test-database.js';
+import { operatorQuery } from '@/tests/helpers/operator-database.js';
 import type { InjectHttpResult } from '@/tests/helpers/test-http-inject.helper.js';
 import {
   type FakeInstagram,
@@ -650,7 +651,12 @@ describe('Instagram "next post" linking flow (e2e)', () => {
     it('a save that sets another automation to the post first: the link waits for it and leaves the post (AC-10.3)', async () => {
       const nextPost = await flow.createNextPostAutomation({ name: 'Launch day' });
       const other = await comments.createFinalMessageAutomation({ name: 'Other', keywords: [] });
-      const postId = flow.publishPost(flow.hoursFromNow(-1));
+      const publishedAt = flow.hoursFromNow(-1);
+      const postId = flow.publishPost(publishedAt);
+      // A live save may set a "specific" post only to one of the account's stored posts (D16).
+      await operatorQuery`
+        INSERT INTO app.instagram_media (organization_id, channel_account_id, instagram_media_id, media_product_type, published_at)
+        VALUES (${comments.team.organization.id}, ${comments.account.channelAccountId}, ${postId}, 'feed', ${publishedAt})`;
       const commentId = await comments.comment({ person: jordan, postId, text: NEXT_POST_KEYWORD });
 
       await processWhileSaving({

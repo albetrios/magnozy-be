@@ -1398,7 +1398,8 @@ function createSettingsChannelAccountPort(
 
 /**
  * The automation's stored-post port (feat-automation-triggers AT7, T-D18): a `from_post` save stores
- * the picked post's publish time from the account's stored posts — `null` when it is not stored.
+ * the picked post's publish time from the account's stored posts, and a `specific` post's go-live
+ * check reads it (fix-lane-two D16) — `null` when it is not stored.
  */
 function createStoredPostPort(
   instagramMediaService: InstagramMediaService,
