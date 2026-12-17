@@ -22,3 +22,4 @@ CRUD over organization-scoped notification-delivery policies keyed by `(notifica
 - Upsert resurrects a soft-deleted `(notification_type, channel)` row on conflict instead of failing or duplicating — one live policy per pair.
 - Deletes are soft (`deleted_at`); hard deletion is exclusively the retention worker's job.
 - `muted_until` accepts an ISO string at the boundary and is converted to a `Date` in the service before persistence.
+- The notification dispatch (notify's `notification-dispatch.service.ts`) follows each live row per channel, in this order (D13): a live mute (`muted_until` in the future) silences the channel; else `is_mandatory` sends it, even to a person who switched it off; else the person's own stored choice; else `default_enabled`; else the notification kind's default. A locked channel stays on unless muted; a type outside the grid (`security.alert`, `system.*`) goes out on every offered channel not muted.
