@@ -258,6 +258,7 @@
   "webhookUrlInvalid": "Formato de URL de webhook no válido",
   "webhookUrlInvalidScheme": "La URL del webhook debe usar HTTP o HTTPS (obtuvo {{scheme}})",
   "webhookUrlNotAllowed": "La URL del webhook no está permitida. No debe apuntar a localhost ni redes privadas.",
+  "webhookUrlNotOnAllowlist": "Esta dirección no está en la lista de webhooks permitidos.",
   "webhookUrlAllowlistRequired": "La entrega de webhooks requiere WEBHOOK_URL_ALLOWLIST en producción",
   "webhookUrlDnsFailed": "No se pudo resolver el nombre de host de la URL del webhook",
   "stripeNotConfigured": "Stripe no está configurado",
