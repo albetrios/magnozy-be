@@ -83,16 +83,51 @@ describe('mail templates (snapshots)', () => {
     ).toMatchSnapshot();
   });
 
-  it('keeps every code out of the inbox preview and prints no raw URL (D-C1, D-C3)', () => {
-    const codeEmail = verificationCodeTemplate({ code: 'ZX9QW8', expiresInMinutes: 15 });
-    const preheader = codeEmail.match(/<div class="preheader"[^>]*>([^<]*)/)?.[1] ?? '';
-    expect(preheader).not.toContain('ZX9QW8');
-    expect(codeEmail).toContain('ZX9QW8');
+  it.each(['sign_in', 'email_change'] as const)(
+    'keeps the %s code out of the inbox preview (D-C3)',
+    (purpose) => {
+      const codeEmail = verificationCodeTemplate({ code: 'ZX9QW8', expiresInMinutes: 15, purpose });
+      const preheader = codeEmail.match(/<div class="preheader"[^>]*>([^<]*)/)?.[1] ?? '';
+      expect(preheader).not.toBe('');
+      expect(preheader).not.toContain('ZX9QW8');
+      expect(codeEmail).toContain('ZX9QW8');
+    },
+  );
 
-    const confirm = emailConfirmLinkTemplate({
-      confirmUrl: 'https://app.example.com/confirm-email?token=abc',
-      expiresInHours: 24,
-    });
-    expect(confirm).not.toContain('>https://app.example.com/confirm-email?token=abc<');
+  it.each([
+    {
+      email: 'E4',
+      url: 'https://app.example.com/confirm-email?token=abc',
+      html: () =>
+        emailConfirmLinkTemplate({
+          confirmUrl: 'https://app.example.com/confirm-email?token=abc',
+          expiresInHours: 24,
+        }),
+    },
+    {
+      email: 'E5',
+      url: 'https://app.example.com/invite/abc',
+      html: () =>
+        invitationTemplate({
+          organizationName: 'Acme Corp',
+          inviterName: 'Jane Doe',
+          acceptUrl: 'https://app.example.com/invite/abc',
+          expiresInDays: 7,
+        }),
+    },
+    {
+      email: 'E10',
+      url: 'https://app.example.com/automations/aut_x',
+      html: () =>
+        buildNotificationEmailHtml({
+          title: 'Automation stopped',
+          message: 'Its post was deleted.',
+          actionUrl: 'https://app.example.com/automations/aut_x',
+        }).html,
+    },
+  ])('$email prints its link only inside the button href (D-C1)', ({ url, html }) => {
+    const rendered = html();
+    expect(rendered.split(url).length - 1).toBe(1);
+    expect(rendered).toContain(`href="${url}"`);
   });
 });

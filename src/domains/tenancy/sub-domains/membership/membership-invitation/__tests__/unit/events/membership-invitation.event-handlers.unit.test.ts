@@ -98,6 +98,28 @@ describe('tenancy membership-invitation event handlers', () => {
     },
   );
 
+  it('keeps the subject on one line and inside the outbox column for long, multi-line names', async () => {
+    await emitAndFlushOnCommit({
+      type: MEMBERSHIP_INVITATION_EVENT.CREATED,
+      payload: {
+        email: 'invitee@example.com',
+        organization_name: `${'o'.repeat(255)}`,
+        inviter_name: `Mallory\r\nBcc: victim@example.com ${'m'.repeat(240)}`,
+        token: 'secret-token',
+        invitation_public_id: 'inv_01test',
+        expires_in_days: 7,
+      },
+      timestamp: new Date(),
+    });
+
+    const subject =
+      (recordOutboxEmailMock.mock.calls[0]?.[0] as { subject?: string } | undefined)?.subject ?? '';
+    expect(subject).not.toMatch(/[\r\n]/);
+    expect(subject).toContain('Mallory Bcc: victim@example.com');
+    expect(subject).toContain('…');
+    expect(subject.length).toBeLessThanOrEqual(500);
+  });
+
   it('records outbox and dispatches after commit on tenancy.membership_invitation.resent', async () => {
     enterOnCommitScope();
     await eventBus.emit({

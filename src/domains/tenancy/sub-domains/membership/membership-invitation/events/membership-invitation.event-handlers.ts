@@ -11,6 +11,31 @@ import {
   type MembershipInvitationEmailPayload,
 } from './membership-invitation.events.js';
 
+/** The most characters of one person-chosen name the invitation subject carries. */
+const SUBJECT_NAME_MAX_CHARACTERS = 80;
+
+/**
+ * A person-chosen name made safe for the subject line: control characters and line breaks become
+ * spaces, runs of spaces collapse, and a name over {@link SUBJECT_NAME_MAX_CHARACTERS} ends in "…".
+ * Keeps the subject inside `mail_outbox.subject` (`varchar(500)`) and on one line.
+ */
+function subjectName(name: string): string {
+  const printable = Array.from(name, (character) => {
+    const codePoint = character.codePointAt(0) ?? 0;
+    return codePoint < 32 || codePoint === 127 ? ' ' : character;
+  })
+    .join('')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const characters = Array.from(printable);
+  return characters.length > SUBJECT_NAME_MAX_CHARACTERS
+    ? `${characters
+        .slice(0, SUBJECT_NAME_MAX_CHARACTERS - 1)
+        .join('')
+        .trimEnd()}…`
+    : printable;
+}
+
 async function handleMembershipInvitationEmail({
   payload,
   requestId,
@@ -50,8 +75,8 @@ async function handleMembershipInvitationEmail({
       key: 'invitationSubject',
       locale: payload.locale,
       values: {
-        inviterName,
-        organizationName: payload.organization_name,
+        inviterName: subjectName(inviterName),
+        organizationName: subjectName(payload.organization_name),
       },
     }),
     html,
