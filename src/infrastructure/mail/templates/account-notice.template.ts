@@ -42,7 +42,9 @@ export function accountNoticeTemplate(data: AccountNoticeTemplateData): string {
     data.preheaderKey !== undefined
       ? translateMailText({ key: data.preheaderKey, locale })
       : bodyHtml
-          .replace(/<[^>]+>/g, ' ')
+          .split('<')
+          .map((part, index) => (index === 0 ? part : part.slice(part.indexOf('>') + 1)))
+          .join(' ')
           .replace(/\s+/g, ' ')
           .trim();
   const callout = data.withNotYouCallout
