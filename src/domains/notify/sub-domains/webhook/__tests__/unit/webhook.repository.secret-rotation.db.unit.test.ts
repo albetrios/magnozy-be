@@ -25,14 +25,14 @@ describe('WebhookRepository secret rotation eligibility (database — audit-#9)'
   it('lets exactly one of several concurrent rotations win and preserves the original previous secret', async () => {
     const user = await createTestUser();
     const organization = await createTestOrganization({ ownerUserId: user.id });
-    const created = await repository.create({
+    const created = (await repository.create({
       organization_id: organization.id,
       url: 'https://example.com/rotate',
       encrypted_secret: 'SECRET-V1',
       events: ['webhook.test'],
       is_enabled: true,
       created_by_user_id: user.id,
-    });
+    }))!;
 
     // Cutoff well in the past: a never-rotated row (secret_rotated_at IS NULL) is eligible; once
     // any rotation stamps secret_rotated_at=now, every other concurrent rotation is ineligible.
@@ -69,14 +69,14 @@ describe('WebhookRepository secret rotation eligibility (database — audit-#9)'
   it('rejects a re-rotation while still inside the overlap window (returns null → 409)', async () => {
     const user = await createTestUser();
     const organization = await createTestOrganization({ ownerUserId: user.id });
-    const created = await repository.create({
+    const created = (await repository.create({
       organization_id: organization.id,
       url: 'https://example.com/rotate2',
       encrypted_secret: 'SECRET-V1',
       events: ['webhook.test'],
       is_enabled: true,
       created_by_user_id: user.id,
-    });
+    }))!;
 
     const overlapCutoff = new Date(Date.now() - 60_000);
     const first = await repository.update(

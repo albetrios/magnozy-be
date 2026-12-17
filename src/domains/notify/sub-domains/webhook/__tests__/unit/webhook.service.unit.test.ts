@@ -550,6 +550,31 @@ describe('WebhookService', () => {
     ).rejects.toBeInstanceOf(NotFoundError);
   });
 
+  it('fix-lane-two-edge-cases D12: create answers 409 webhook_url_in_use when a live webhook already has the URL', async () => {
+    // The upsert revives only a soft-deleted row; a live row with the URL makes it return no row.
+    vi.mocked(webhookRepository.create).mockResolvedValueOnce(null);
+
+    await expect(
+      service.create({
+        scope,
+        body: {
+          url: 'https://example.com/hook',
+          events: ['subscription.updated'],
+          secret: 'replacement-signing-secret',
+        },
+        created_by_user_public_id: 'user_public',
+      }),
+    ).rejects.toMatchObject({
+      statusCode: 409,
+      code: 'CONFLICT',
+      messageKey: 'errors:webhookUrlInUse',
+      reason: 'webhook_url_in_use',
+    });
+    // The per-organization lock and cap still run first, unchanged.
+    expect(webhookRepository.acquireCreationQuotaLock).toHaveBeenCalledWith(organization.id);
+    expect(webhookRepository.countActiveByOrganization).toHaveBeenCalledWith(organization.id);
+  });
+
   it('create passes undefined created_by_user_id when user cannot be resolved', async () => {
     vi.mocked(organizationService.resolveUserInternalIdByPublicId).mockResolvedValue(null);
     await service.create({

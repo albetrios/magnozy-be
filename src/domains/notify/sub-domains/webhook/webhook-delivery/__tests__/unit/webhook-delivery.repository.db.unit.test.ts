@@ -42,13 +42,13 @@ describe('webhook-delivery.repository (database)', () => {
   async function createWebhookForNewOrganization(urlSuffix: string) {
     const owner = await createTestUser();
     const organization = await createTestOrganization({ ownerUserId: owner.id });
-    const webhook = await webhookRepository.create({
+    const webhook = (await webhookRepository.create({
       organization_id: organization.id,
       url: `https://example.com/${urlSuffix}`,
       events: ['subscription.updated'],
       encrypted_secret: `sample-webhook-secret-${urlSuffix}`,
       created_by_user_id: owner.id,
-    });
+    }))!;
     return { organization, webhook };
   }
 
@@ -76,13 +76,13 @@ describe('webhook-delivery.repository (database)', () => {
   it('resolves organization by webhook and delivery attempt ids', async () => {
     const owner = await createTestUser();
     const organization = await createTestOrganization({ ownerUserId: owner.id });
-    const webhook = await webhookRepository.create({
+    const webhook = (await webhookRepository.create({
       organization_id: organization.id,
       url: 'https://example.com/webhooks',
       events: ['subscription.updated'],
       encrypted_secret: 'sample-webhook-secret-primary',
       created_by_user_id: owner.id,
-    });
+    }))!;
 
     const organizationByWebhook = await findOrganizationPublicIdByWebhookId(webhook.id);
     expect(organizationByWebhook).toBe(organization.public_id);
@@ -115,13 +115,13 @@ describe('webhook-delivery.repository (database)', () => {
   it('findWebhookDeliveryAttemptWithWebhook returns null for wrong organization', async () => {
     const owner = await createTestUser();
     const organization = await createTestOrganization({ ownerUserId: owner.id });
-    const webhook = await webhookRepository.create({
+    const webhook = (await webhookRepository.create({
       organization_id: organization.id,
       url: 'https://example.com/other',
       events: ['subscription.updated'],
       encrypted_secret: 'sample-webhook-secret-secondary',
       created_by_user_id: owner.id,
-    });
+    }))!;
 
     const deliveryAttempt = await createPendingWebhookDeliveryAttempt({
       webhookId: webhook.id,
@@ -210,13 +210,13 @@ describe('webhook-delivery.repository (database)', () => {
   it('disableWebhookAfterEndpointGone turns the webhook off (410 Gone from its endpoint)', async () => {
     const owner = await createTestUser();
     const organization = await createTestOrganization({ ownerUserId: owner.id });
-    const webhook = await webhookRepository.create({
+    const webhook = (await webhookRepository.create({
       organization_id: organization.id,
       url: 'https://example.com/gone',
       events: ['subscription.updated'],
       encrypted_secret: 'sample-webhook-secret-gone',
       created_by_user_id: owner.id,
-    });
+    }))!;
 
     await disableWebhookAfterEndpointGone(webhook.id);
 

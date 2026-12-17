@@ -22,13 +22,13 @@ describe('WebhookDeliveryAttemptRepository (database)', () => {
   it('infers the partial event-key index and reuses only a PENDING attempt', async () => {
     const owner = await createTestUser();
     const organization = await createTestOrganization({ ownerUserId: owner.id });
-    const webhook = await webhookRepository.create({
+    const webhook = (await webhookRepository.create({
       organization_id: organization.id,
       url: 'https://example.com/event-key',
       events: ['subscription.updated'],
       encrypted_secret: 'sample-webhook-secret',
       created_by_user_id: owner.id,
-    });
+    }))!;
     const input = {
       webhookId: webhook.id,
       eventType: 'subscription.updated',
@@ -52,13 +52,13 @@ describe('WebhookDeliveryAttemptRepository (database)', () => {
   it('creates and lists delivery attempts for webhook', async () => {
     const owner = await createTestUser();
     const organization = await createTestOrganization({ ownerUserId: owner.id });
-    const webhook = await webhookRepository.create({
+    const webhook = (await webhookRepository.create({
       organization_id: organization.id,
       url: 'https://example.com/webhooks',
       events: ['subscription.updated'],
       encrypted_secret: 'sample-webhook-secret',
       created_by_user_id: owner.id,
-    });
+    }))!;
 
     const webhookId = await attemptRepository.getWebhookId(webhook.public_id, organization.id);
     expect(webhookId).toBe(webhook.id);
@@ -95,13 +95,13 @@ describe('WebhookDeliveryAttemptRepository (database)', () => {
     async function setupWebhookWithAttempts(attemptCount: number) {
       const owner = await createTestUser();
       const organization = await createTestOrganization({ ownerUserId: owner.id });
-      const webhook = await webhookRepository.create({
+      const webhook = (await webhookRepository.create({
         organization_id: organization.id,
         url: 'https://example.com/webhooks',
         events: ['subscription.updated'],
         encrypted_secret: 'secret',
         created_by_user_id: owner.id,
-      });
+      }))!;
       const baseCreatedAt = Date.now();
       for (let index = 0; index < attemptCount; index += 1) {
         const attempt = await attemptRepository.create({
@@ -177,13 +177,13 @@ describe('WebhookDeliveryAttemptRepository (database)', () => {
     it('returns empty result when the webhook has no delivery attempts', async () => {
       const owner = await createTestUser();
       const organization = await createTestOrganization({ ownerUserId: owner.id });
-      const webhook = await webhookRepository.create({
+      const webhook = (await webhookRepository.create({
         organization_id: organization.id,
         url: 'https://example.com/empty',
         events: ['subscription.updated'],
         encrypted_secret: 'secret',
         created_by_user_id: owner.id,
-      });
+      }))!;
 
       const result = await attemptRepository.listByWebhook(webhook.id, { limit: 10 });
 
