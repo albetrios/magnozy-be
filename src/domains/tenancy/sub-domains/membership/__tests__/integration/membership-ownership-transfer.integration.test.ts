@@ -170,6 +170,60 @@ describe('Ownership transfer moves the Owner role (B2-1)', () => {
     expect(removal.statusCode, removal.body).toBe(204);
   });
 
+  it('two transfers sent at once leave exactly one Owner: one 200, one 403 (D10, #8)', async () => {
+    const {
+      owner,
+      successor: firstSuccessor,
+      organization,
+      ownerRoleId,
+      adminRole,
+      ownerToken,
+    } = await clinicWithAdminMember();
+    const secondSuccessor = await createTestUser({ email: `second-${randomUUID()}@test.com` });
+    await createMembership({
+      userId: secondSuccessor.id,
+      organizationId: organization.id,
+      roleId: adminRole.id,
+    });
+
+    // Distinct idempotency keys (transfer() mints one per call), so both reach the service.
+    const responses = await Promise.all(
+      [firstSuccessor, secondSuccessor].map((successor) =>
+        transfer({ token: ownerToken, payload: { new_owner_user_id: successor.public_id } }),
+      ),
+    );
+    const statuses = responses.map((response) => response.statusCode);
+    expect(
+      [...statuses].sort((left, right) => left - right),
+      responses.map((response) => response.body).join('\n'),
+    ).toEqual([200, 403]);
+    const winner = statuses[0] === 200 ? firstSuccessor : secondSuccessor;
+    const loser = winner === firstSuccessor ? secondSuccessor : firstSuccessor;
+
+    const [after] = await getOperatorDatabase()
+      .select({ owner_user_id: organizations.owner_user_id })
+      .from(organizations)
+      .where(eq(organizations.id, organization.id));
+    expect(after!.owner_user_id).toBe(winner.id);
+
+    // Exactly one membership holds the Owner role as its main role — the winner's.
+    const ownerRoleHolders = await getOperatorDatabase()
+      .select({ user_id: memberships.user_id })
+      .from(memberships)
+      .where(
+        and(eq(memberships.organization_id, organization.id), eq(memberships.role_id, ownerRoleId)),
+      );
+    expect(ownerRoleHolders).toEqual([{ user_id: winner.id }]);
+    // The losing request wrote nothing: its target keeps Admin, with no Owner role as an extra.
+    const loserMembership = await membershipOf(loser.id, organization.id);
+    expect(loserMembership.role_id).toBe(adminRole.id);
+    expect(await extraRoleIdsOf(loserMembership.id)).not.toContain(ownerRoleId);
+    // The former owner moved to Admin once, as a single transfer leaves them.
+    const formerOwnerMembership = await membershipOf(owner.id, organization.id);
+    expect(formerOwnerMembership.role_id).toBe(adminRole.id);
+    expect(await extraRoleIdsOf(formerOwnerMembership.id)).not.toContain(ownerRoleId);
+  });
+
   it('moves the former owner to the role the request names — subscription:manage is then refused', async () => {
     const { owner, successor, organization, ownerToken } = await clinicWithAdminMember();
     const frontDeskRole = await createRoleWithPermissions({

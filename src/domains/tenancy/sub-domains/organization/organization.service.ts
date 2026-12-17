@@ -499,15 +499,41 @@ export class OrganizationService {
     return organization.timezone;
   }
 
+  /**
+   * Flips `owner_user_id` to `new_owner_user_id`, but only while `expected_owner_user_id` — the
+   * owner the caller checked — still owns the organization (D10).
+   *
+   * @remarks
+   * - **Algorithm:** one guarded `updateOwner` (owner unchanged + new owner still an active member);
+   *   on success, re-read the organization context. MUST be the transfer's first write in its unit
+   *   of work, so a losing request has written nothing.
+   * - **Failure modes:** when the write matches nothing, the organization is re-read:
+   *   `ForbiddenError('errors:onlyOwnerCanTransfer')` when its owner is no longer
+   *   `expected_owner_user_id` (a concurrent transfer won — the row lock makes the loser wait, then
+   *   its WHERE re-evaluates against the committed owner); otherwise
+   *   `ConflictError('errors:ownershipTransferTargetNotActive')` (the new owner stopped being active).
+   * - **Side effects:** writes `organizations.owner_user_id`.
+   */
   async transferOrganizationOwnership({
     organization_public_id,
     new_owner_user_id,
+    expected_owner_user_id,
   }: {
     organization_public_id: string;
     new_owner_user_id: number;
+    expected_owner_user_id: number;
   }): Promise<OrganizationMembershipContext> {
-    const updated = await this.repository.updateOwner(organization_public_id, new_owner_user_id);
+    const updated = await this.repository.updateOwner({
+      public_id: organization_public_id,
+      new_owner_user_id,
+      expected_owner_user_id,
+    });
     if (!updated) {
+      const current = await this.repository.findByPublicId(organization_public_id);
+      if (current && current.owner_user_id !== expected_owner_user_id) {
+        // Another transfer committed first: the caller is no longer the owner.
+        throw new ForbiddenError('errors:onlyOwnerCanTransfer');
+      }
       // updateOwner only writes when the target is still an active member (atomic EXISTS guard);
       // a null result means a concurrent suspend/removal won the race after the caller's check.
       throw new ConflictError('errors:ownershipTransferTargetNotActive');

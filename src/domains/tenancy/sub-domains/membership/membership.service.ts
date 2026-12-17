@@ -2222,6 +2222,7 @@ export class MembershipService {
         const transferred = await this.organizationService.transferOrganizationOwnership({
           organization_public_id,
           new_owner_user_id: newOwnerUserId,
+          expected_owner_user_id: currentUserId,
         });
         if (
           !(formerOwnerMembership && ownerRoleId !== undefined && formerOwnerRoleId !== undefined)

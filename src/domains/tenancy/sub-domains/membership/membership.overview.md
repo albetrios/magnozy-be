@@ -76,7 +76,9 @@ from the row; other rows have `invitation: null`. Status values are lowercase (T
   `owner_user_id`, makes the owner's main role (the locked Owner role) the new owner's main role —
   their previous main role stays as an extra — and moves the former owner to Admin (or the optional
   `former_owner_role_id`, never the Owner role), in one transaction; both permission caches are
-  purged after commit (B2-1).
+  purged after commit (B2-1). The flip is the transfer's first write and a compare-and-set on the
+  owner the request checked, so of two transfers sent at once one wins and the other answers 403
+  `onlyOwnerCanTransfer` having written nothing (fix-lane-two-edge-cases D10).
 - **A refused add provisions nothing**: the team, role and grant checks run before the invitee's
   login is found or created, and again inside the write (B2-7).
 - **Restore is a manager's undo only**: it runs role ordering and the grant guard over the roles it
