@@ -208,7 +208,7 @@ export function automationRoutes({
         schema: {
           summary: 'Pause an automation',
           description:
-            'Pauses a live automation: mode keep (its waiting messages go on and people in the middle finish) or cancel (its waiting messages made until now are cancelled). A paused one with keep then cancel sets the cancel cut-off; the same mode again changes nothing. 409 transition_not_allowed for a draft; 409 automation_recently_changed (with retry_after_seconds and a Retry-After header) when a live one went live under 10 seconds ago. Allowed while the plan is read-only. Team organizations only. Requires AUTOMATION_UPDATE permission.',
+            'Pauses a live automation: mode keep (its waiting messages wait while it is paused and go once it is live again; people in the middle continue then) or cancel (its waiting messages made until now are cancelled). A paused one with keep then cancel sets the cancel cut-off; the same mode again changes nothing. 409 transition_not_allowed for a draft; 409 automation_recently_changed (with retry_after_seconds and a Retry-After header) when a live one went live under 10 seconds ago. Allowed while the plan is read-only. Team organizations only. Requires AUTOMATION_UPDATE permission.',
           tags: ['Automation'],
           params: automationIdParamsDto,
           body: pauseAutomationDto,
