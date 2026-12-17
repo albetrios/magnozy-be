@@ -559,31 +559,58 @@ async function fetchDeployment({
 
 const DEPLOYMENT_LOG_FETCH_LIMIT = 500;
 
-/** Fetches the last {@link DEPLOYMENT_LOG_FETCH_LIMIT} container log lines of a deployment. */
+/**
+ * Fetches the last {@link DEPLOYMENT_LOG_FETCH_LIMIT} container log lines of a deployment, or with
+ * `filter` the last lines Railway's log search matches for that text.
+ */
 async function fetchDeploymentLogs({
   token,
   authMode,
   deploymentId,
+  filter,
 }: {
   token: string;
   authMode: RailwayAuthMode;
   deploymentId: string;
+  filter?: string;
 }): Promise<RailwayDeploymentLogLine[]> {
   const result = await railwayGraphQL<{ deploymentLogs: RailwayDeploymentLogLine[] | null }>({
     token,
     authMode,
     query: `
-      query($deploymentId: String!, $limit: Int!) {
-        deploymentLogs(deploymentId: $deploymentId, limit: $limit) {
+      query($deploymentId: String!, $limit: Int!, $filter: String) {
+        deploymentLogs(deploymentId: $deploymentId, limit: $limit, filter: $filter) {
           message
           severity
           timestamp
         }
       }
     `,
-    variables: { deploymentId, limit: DEPLOYMENT_LOG_FETCH_LIMIT },
+    variables: { deploymentId, limit: DEPLOYMENT_LOG_FETCH_LIMIT, filter: filter ?? null },
   });
   return result.deploymentLogs ?? [];
+}
+
+/**
+ * The log searches boot verification runs besides the tail: one per distinct marker.
+ *
+ * @remarks
+ * - **Why:** the tail is the last {@link DEPLOYMENT_LOG_FETCH_LIMIT} lines, and a busy process
+ *   (the worker with sending on writes hundreds of lines a second) pushes its one-off ready line
+ *   out of it within seconds, so a process that booted read as "never logged" and failed the
+ *   deploy. Railway's search finds a marker however far back it is; {@link evaluateBootLogs} still
+ *   matches the exact substring on what it returns, so a looser search match changes nothing.
+ */
+export function bootMarkerLogFilters({
+  readyMarker,
+  crashMarkers,
+}: {
+  readyMarker: string;
+  crashMarkers: readonly string[];
+}): string[] {
+  return [...new Set([readyMarker, ...crashMarkers].map((marker) => marker.trim()))].filter(
+    (marker) => marker.length > 0,
+  );
 }
 
 function printDeploymentLogs({
@@ -644,8 +671,8 @@ export function evaluateBootLogs({
  *   has booted; a boot-guard failure exits a few seconds later and restart-loops behind a green
  *   deploy. The worker has no public endpoint the runner could probe, so its own logs are the
  *   only observable signal; the API gets the same treatment so the two gates stay identical.
- * - **Algorithm:** every poll interval fetch `deployment(id).status` and the last container log
- *   lines; throw at once when a crash marker shows or the status leaves SUCCESS; keep watching
+ * - **Algorithm:** every poll interval fetch `deployment(id).status`, the last container log
+ *   lines and a log search per marker ({@link bootMarkerLogFilters}); throw at once when a crash marker shows or the status leaves SUCCESS; keep watching
  *   until the window ends (a process that boots and then dies is caught); then throw unless the
  *   ready marker was seen. Transient fetch errors are logged and retried; authorization errors
  *   throw, because a gate that cannot observe must not pass.
@@ -682,12 +709,19 @@ async function verifyDeploymentBoot({
 
   while (true) {
     try {
-      const [deployment, fetchedLines] = await Promise.all([
+      const [deployment, fetchedLines, ...markerLines] = await Promise.all([
         fetchDeployment({ token, authMode, deploymentId }),
         fetchDeploymentLogs({ token, authMode, deploymentId }),
+        ...bootMarkerLogFilters({ readyMarker, crashMarkers }).map((filter) =>
+          fetchDeploymentLogs({ token, authMode, deploymentId, filter }),
+        ),
       ]);
       lines = fetchedLines;
-      const verdict = evaluateBootLogs({ lines, readyMarker, crashMarkers });
+      const verdict = evaluateBootLogs({
+        lines: [...markerLines.flat(), ...lines],
+        readyMarker,
+        crashMarkers,
+      });
       if (verdict.crashLine !== null) {
         fail(`the container logged a crash marker — ${verdict.crashLine}`);
       }
