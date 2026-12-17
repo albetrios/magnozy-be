@@ -25,7 +25,9 @@ import { findNotificationKindForType } from '@/shared/constants/notification.con
  * The check before each send (feat-instagram-dm-sending UN11, AC-14.7) against Postgres: the
  * recipients' choices are read through the SECURITY DEFINER resolver from the organization's own
  * RLS context, an email without an inbox row lands in the mail outbox with the caller's dedupe
- * key, and a replay sends nothing twice. Runs as the RLS-subject role in `pnpm test:rls-role`.
+ * key, a replay sends nothing twice, and the organization's rules decide each channel in order — a
+ * live mute, then `is_mandatory`, then the person's choice, then `default_enabled` (D13). Runs as
+ * the RLS-subject role in `pnpm test:rls-role`.
  */
 describe('Notification dispatch — the check before send (UN11)', () => {
   let app: FastifyInstance;
@@ -86,6 +88,28 @@ describe('Notification dispatch — the check before send (UN11)', () => {
           is_enabled: options.isEnabled,
         })),
       );
+  }
+
+  /** One organization rule for a type and channel (`tenancy.organization_notification_policies`). */
+  async function addRule(options: {
+    organizationId: number;
+    type: string;
+    channel: string;
+    defaultEnabled?: boolean;
+    isMandatory?: boolean;
+    mutedUntil?: Date;
+  }) {
+    await getOperatorDatabase()
+      .insert(organization_notification_policies)
+      .values({
+        public_id: generatePublicId('organizationNotificationPolicy'),
+        organization_id: options.organizationId,
+        notification_type: options.type,
+        channel: options.channel,
+        default_enabled: options.defaultEnabled ?? true,
+        is_mandatory: options.isMandatory ?? false,
+        muted_until: options.mutedUntil ?? null,
+      });
   }
 
   async function rowsOf(organizationId: number, userId: number) {
@@ -256,5 +280,103 @@ describe('Notification dispatch — the check before send (UN11)', () => {
     const ownerRows = await rowsOf(organization.id, owner.id);
     expect(ownerRows).toHaveLength(1);
     expect(ownerRows[0]!.data).toMatchObject({ channels: ['in_app'], dedupe_key: 'aut_muted' });
+  });
+
+  it('an off-by-default rule stops the email for a person with no stored choice; one who chose it on still gets it (D13, #31)', async () => {
+    const { owner, member, organization } = await setup();
+    await addRule({
+      organizationId: organization.id,
+      type: 'broadcast.done',
+      channel: 'EMAIL',
+      defaultEnabled: false,
+    });
+    await choose({
+      userId: member.id,
+      types: ['broadcast.done', 'automation.backfill_done'],
+      channel: 'EMAIL',
+      isEnabled: true,
+    });
+
+    const result = await dispatchIn(organization.public_id, {
+      recipientUserIds: [owner.id, member.id],
+      organization_id: organization.id,
+      type: 'broadcast.done',
+      dedupe_key: 'brd_off_by_default',
+    });
+
+    expect(result.emailOnlyUserIds).toEqual([member.id]);
+    expect(result.skippedCount).toBe(1);
+    expect(
+      await outboxRows(`notification:broadcast.done:brd_off_by_default:${owner.public_id}`),
+    ).toHaveLength(0);
+    const memberKey = `notification:broadcast.done:brd_off_by_default:${member.public_id}`;
+    expect(await outboxRows(memberKey)).toEqual([{ to: [member.email], dedupeKey: memberKey }]);
+  });
+
+  it('a mandatory rule sends the email to a person who turned it off (D13, #31)', async () => {
+    const { owner, member, organization } = await setup();
+    await addRule({
+      organizationId: organization.id,
+      type: 'broadcast.done',
+      channel: 'EMAIL',
+      isMandatory: true,
+    });
+    await choose({
+      userId: member.id,
+      types: ['broadcast.done', 'automation.backfill_done'],
+      channel: 'EMAIL',
+      isEnabled: false,
+    });
+
+    const result = await dispatchIn(organization.public_id, {
+      recipientUserIds: [owner.id, member.id],
+      organization_id: organization.id,
+      type: 'broadcast.done',
+      dedupe_key: 'brd_mandatory',
+    });
+
+    expect(result.emailOnlyUserIds).toEqual([owner.id, member.id]);
+    expect(result.skippedCount).toBe(0);
+    const memberKey = `notification:broadcast.done:brd_mandatory:${member.public_id}`;
+    expect(await outboxRows(memberKey)).toEqual([{ to: [member.email], dedupeKey: memberKey }]);
+  });
+
+  it('a live mute wins over a mandatory rule; an expired mute silences nothing (D13)', async () => {
+    const { owner, organization } = await setup();
+    await addRule({
+      organizationId: organization.id,
+      type: 'broadcast.done',
+      channel: 'EMAIL',
+      isMandatory: true,
+      mutedUntil: new Date(Date.now() + 60 * 60 * 1000),
+    });
+    await addRule({
+      organizationId: organization.id,
+      type: 'contact.details_left',
+      channel: 'EMAIL',
+      mutedUntil: new Date(Date.now() - 60 * 60 * 1000),
+    });
+
+    const muted = await dispatchIn(organization.public_id, {
+      recipientUserIds: [owner.id],
+      organization_id: organization.id,
+      type: 'broadcast.done',
+      dedupe_key: 'brd_muted_mandatory',
+    });
+    expect(muted.skippedCount).toBe(1);
+    expect(
+      await outboxRows(`notification:broadcast.done:brd_muted_mandatory:${owner.public_id}`),
+    ).toHaveLength(0);
+
+    const expired = await dispatchIn(organization.public_id, {
+      recipientUserIds: [owner.id],
+      organization_id: organization.id,
+      type: 'contact.details_left',
+      dedupe_key: 'cdl_mute_expired',
+    });
+    expect(expired.emailOnlyUserIds).toEqual([owner.id]);
+    expect(
+      await outboxRows(`notification:contact.details_left:cdl_mute_expired:${owner.public_id}`),
+    ).toHaveLength(1);
   });
 });

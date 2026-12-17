@@ -1,15 +1,4 @@
-import {
-  getTableColumns,
-  and,
-  count,
-  desc,
-  eq,
-  gt,
-  inArray,
-  isNull,
-  sql,
-  type SQL,
-} from 'drizzle-orm';
+import { getTableColumns, and, count, desc, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm';
 import { finishKeysetPage } from '@/shared/utils/http/list-query.util.js';
 import { countWithCap } from '@/infrastructure/database/utils/capped-count.util.js';
 import { NOTIFICATION_MARK_ALL_READ_BATCH_SIZE } from '@/shared/constants/notification.constants.js';
@@ -70,6 +59,18 @@ export interface NotificationChoiceRow {
   notification_type: string;
   channel: string;
   is_enabled: boolean;
+}
+
+/**
+ * One organization rule for a notification type and channel
+ * (`tenancy.organization_notification_policies`), as the dispatch reads it: the rule's default,
+ * whether it is mandatory, and whether its mute is live now (`muted_until` in the future).
+ */
+export interface OrganizationNotificationRuleRow {
+  channel: string;
+  default_enabled: boolean;
+  is_mandatory: boolean;
+  is_muted: boolean;
 }
 
 /** The rows of a raw `execute` (postgres-js answers an array, node-postgres `{ rows }`). */
@@ -392,29 +393,34 @@ export class NotificationRepository {
   }
 
   /**
-   * The channels the organization muted for this type right now
-   * (`tenancy.organization_notification_policies.muted_until` in the future) — read in the
-   * organization's own RLS context. The mute wins over a person's choice (plan:L8182).
+   * The organization's live rules for this type, one row per channel
+   * (`tenancy.organization_notification_policies`, soft-deleted rows left out) — read in the
+   * organization's own RLS context, in ONE query per notification. `is_muted` is computed here
+   * (`muted_until > now()`), so an expired mute reads as no mute; the dispatch applies the rule
+   * order (D13): a live mute, then `is_mandatory`, then the person's choice, then `default_enabled`.
    */
-  async listMutedNotificationChannels({
+  async listOrganizationNotificationRules({
     organization_id,
     type,
   }: {
     organization_id: number;
     type: string;
-  }): Promise<string[]> {
-    const rows = await this.db()
-      .select({ channel: organization_notification_policies.channel })
+  }): Promise<OrganizationNotificationRuleRow[]> {
+    return this.db()
+      .select({
+        channel: organization_notification_policies.channel,
+        default_enabled: organization_notification_policies.default_enabled,
+        is_mandatory: organization_notification_policies.is_mandatory,
+        is_muted: sql<boolean>`coalesce(${organization_notification_policies.muted_until} > now(), false)`,
+      })
       .from(organization_notification_policies)
       .where(
         and(
           eq(organization_notification_policies.organization_id, organization_id),
           eq(organization_notification_policies.notification_type, type),
           isNull(organization_notification_policies.deleted_at),
-          gt(organization_notification_policies.muted_until, sql`now()`),
         ),
       );
-    return rows.map((row) => row.channel);
   }
 
   async countUnreadForUser(user_id: number): Promise<number> {
