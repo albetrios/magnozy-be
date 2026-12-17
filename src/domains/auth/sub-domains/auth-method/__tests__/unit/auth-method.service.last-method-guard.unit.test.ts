@@ -41,6 +41,7 @@ describe('AuthMethodService.delete — last-method guard (sec-A5 / route-audit C
   } as unknown as UserService;
 
   const authMethodRepository = {
+    acquireCredentialMutationLock: vi.fn().mockResolvedValue(undefined),
     findByPublicIdForUser: vi.fn(),
     revokeUnlessLastLoginCapable: vi.fn(),
   } as unknown as AuthMethodRepository;
