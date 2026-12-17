@@ -98,6 +98,38 @@ describe('purgeRowsAfterTheirObjects', () => {
     expect(deleteRows).not.toHaveBeenCalled();
   });
 
+  it("deletes every one of a row's keys, and keeps the row when any of them failed", async () => {
+    const objectStorage = createObjectStoragePortMock({
+      deleteObject: deleteResults({ 'copies/2': { kind: 'failed', circuitOpen: false } }),
+    });
+    const onObjectKept = vi.fn();
+    const deleteRows = vi.fn(async () => undefined);
+    const table = [
+      { id: 1, objectKey: 'objects/1', otherObjectKeys: ['copies/1'] },
+      { id: 2, objectKey: 'objects/2', otherObjectKeys: ['copies/2'] },
+    ];
+
+    const result = await purgeRowsAfterTheirObjects({
+      objectStorage,
+      batchSize: 10,
+      readBatch: vi.fn(async ({ afterId }: { afterId: number; limit: number }) =>
+        table.filter((row) => row.id > afterId),
+      ),
+      deleteRows,
+      onObjectKept,
+    });
+
+    expect(objectStorage.deleteObject.mock.calls).toEqual([
+      ['objects/1'],
+      ['copies/1'],
+      ['objects/2'],
+      ['copies/2'],
+    ]);
+    expect(result).toEqual({ deletedCount: 1, keptCount: 1, stoppedOnOpenCircuit: false });
+    expect(deleteRows.mock.calls).toEqual([[[1]]]);
+    expect(onObjectKept).toHaveBeenCalledWith(table[1]);
+  });
+
   it('does nothing on an empty table', async () => {
     const objectStorage = createObjectStoragePortMock();
     const deleteRows = vi.fn(async () => undefined);

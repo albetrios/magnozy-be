@@ -2379,11 +2379,13 @@ src/
     ├── upload/
     │   ├── __tests__/
     │   │   ├── integration/
+    │   │   │   ├── upload-confirm-race.integration.test.ts
     │   │   │   ├── upload-message-media.integration.test.ts
     │   │   │   ├── upload-route-smoke.integration.test.ts
     │   │   │   └── upload.integration.test.ts
     │   │   ├── unit/
     │   │   │   ├── upload-bound-records.unit.test.ts
+    │   │   │   ├── upload-confirm-settlement.util.unit.test.ts
     │   │   │   ├── upload-content-type.util.unit.test.ts
     │   │   │   ├── upload-key-builders.unit.test.ts
     │   │   │   ├── upload-key-rules.property.unit.test.ts
@@ -2415,6 +2417,7 @@ src/
     │   │   ├── upload.bulk.seed.ts
     │   │   └── upload.faker.ts
     │   ├── utils/
+    │   │   ├── upload-confirm-settlement.util.ts
     │   │   ├── upload-content-type.util.ts
     │   │   ├── upload-svg.util.ts
     │   │   └── upload-thumbnail.util.ts
