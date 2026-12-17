@@ -101,6 +101,9 @@ export function verifyLocalesAvailable(): void {
  * @remarks
  * `supportedLngs` + `nonExplicitSupportedLngs` + `load: 'languageOnly'` keep i18next itself on
  * {@link SUPPORTED_LANGUAGES}: a code outside the list is never loaded, whatever path asks for it.
+ * `interpolation.escapeValue: false` inserts values as written (#32): i18next's default HTML-escapes
+ * them, so a JSON error read `Allowed: image&#x2F;png`. Answers are JSON, not HTML; every HTML email
+ * escapes its own values (`escapeHtml` in the mail templates and `notification-email-content.ts`).
  */
 function buildI18nInitOptions(): InitOptions {
   return {
@@ -113,6 +116,9 @@ function buildI18nInitOptions(): InitOptions {
     fallbackLng: [DEFAULT_LANGUAGE],
     returnNull: false,
     returnEmptyString: false,
+    // Answers are JSON, not HTML: a value goes in as written. Every HTML path (the mail templates,
+    // `notification-email-content.ts`) escapes its own values with `escapeHtml`.
+    interpolation: { escapeValue: false },
     parseMissingKeyHandler: (key, language) => {
       if (env.I18N_REPORT_MISSING_KEYS && language !== DEFAULT_LANGUAGE) {
         captureMessage({
