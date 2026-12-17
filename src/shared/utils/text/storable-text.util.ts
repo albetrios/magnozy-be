@@ -19,6 +19,32 @@ export function cleanStorableText(text: string): string {
 }
 
 /**
+ * True when a NUL (U+0000) is in `value`: the string itself, or — for a JSON value — any string in
+ * it, object keys included, at any depth. The check behind every request text the API refuses
+ * instead of storing (`storableString()` in `validation.util.ts`).
+ *
+ * @remarks
+ * - **Algorithm:** a string is searched; an array or a plain object is walked; any other value
+ *   (number, boolean, `null`, `undefined`) holds no NUL.
+ * - **Failure modes:** none of its own; a value nested deeper than the call stack throws
+ *   `RangeError`, as {@link cleanStorableJson} does.
+ * - **Side effects:** none.
+ * - **Notes:** Postgres refuses NUL in `text` (SQLSTATE `22021`) and in `jsonb` (`22P05`), so a
+ *   request carrying one is a `400`, never a `500`. A lone surrogate is not counted: node-postgres
+ *   sends it to a `text` column as U+FFFD.
+ */
+export function hasNulCharacter(value: unknown): boolean {
+  if (typeof value === 'string') return value.includes(NUL_CHARACTER);
+  if (Array.isArray(value)) return value.some((item) => hasNulCharacter(item));
+  if (typeof value === 'object' && value !== null) {
+    return Object.entries(value).some(
+      ([key, item]) => key.includes(NUL_CHARACTER) || hasNulCharacter(item),
+    );
+  }
+  return false;
+}
+
+/**
  * A JSON value with every string in it — object keys included, at any depth — as Postgres can store
  * it ({@link cleanStorableText}): for a payload someone else wrote, before it goes into a `jsonb`
  * or `text` column.

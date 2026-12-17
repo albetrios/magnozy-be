@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { publicIdPatternFor } from '@/shared/utils/identity/public-id.util.js';
 import { instantSchema } from '@/shared/utils/validation/record-fields.util.js';
+import { storableString, trimmedString } from '@/shared/utils/validation/validation.util.js';
 import { INSTAGRAM_ID_REGEX } from '@/shared/constants/instagram.constants.js';
 import {
   CONTACT_FOLLOWERS_COUNT_MAX,
@@ -45,7 +46,7 @@ const tagsConditionSchema = z
     field: z.literal('tags'),
     match: z.enum(SEGMENT_TAG_MATCHES),
     values: z
-      .array(z.string().trim().min(1).max(CONTACT_TAG_MAX_LENGTH))
+      .array(trimmedString().min(1).max(CONTACT_TAG_MAX_LENGTH))
       .min(1)
       .max(SEGMENT_TAG_VALUES_MAX_COUNT),
   })
@@ -79,7 +80,7 @@ const cameInConditionSchema = z
   .object({
     field: z.literal('came_in'),
     via: z.enum(SEGMENT_CAME_IN_VIAS),
-    value: z.string().trim().min(1).max(SEGMENT_CAME_IN_REF_MAX_LENGTH).optional(),
+    value: trimmedString().min(1).max(SEGMENT_CAME_IN_REF_MAX_LENGTH).optional(),
   })
   .strict()
   .refine(
@@ -101,9 +102,7 @@ const usernameConditionSchema = z
   .object({
     field: z.literal('username'),
     match: z.enum(SEGMENT_USERNAME_MATCHES),
-    value: z
-      .string()
-      .trim()
+    value: trimmedString()
       .overwrite((handle) => handle.replace(/^@/, ''))
       .min(1)
       .max(SEGMENT_USERNAME_MAX_LENGTH),
@@ -119,7 +118,7 @@ const commentedConditionSchema = z
     field: z.literal('commented'),
     post: z.union([z.literal('any'), z.string().regex(INSTAGRAM_ID_REGEX)]),
     days: daysSchema.optional(),
-    keyword: z.string().trim().min(1).max(SEGMENT_COMMENT_KEYWORD_MAX_LENGTH).optional(),
+    keyword: trimmedString().min(1).max(SEGMENT_COMMENT_KEYWORD_MAX_LENGTH).optional(),
     at_least: z.number().int().min(1).max(SEGMENT_COMMENT_AT_LEAST_MAX).optional(),
   })
   .strict();
@@ -269,12 +268,12 @@ const propertyConditionSchema = z
       .string()
       .regex(publicIdPatternFor('contactProperty'), 'errors:validation.invalidPublicId'),
     operator: z.enum(SEGMENT_PROPERTY_OPERATORS),
-    value: z.union([z.string(), z.number(), z.boolean()]).optional(),
-    values: z.array(z.string()).min(1).max(SEGMENT_PROPERTY_VALUES_MAX_COUNT).optional(),
+    value: z.union([storableString(), z.number(), z.boolean()]).optional(),
+    values: z.array(storableString()).min(1).max(SEGMENT_PROPERTY_VALUES_MAX_COUNT).optional(),
     min: z.number().optional(),
     max: z.number().optional(),
-    from: z.string().optional(),
-    to: z.string().optional(),
+    from: storableString().optional(),
+    to: storableString().optional(),
     days: z.number().int().min(1).max(SEGMENT_PROPERTY_WITHIN_LAST_DAYS_MAX).optional(),
   })
   .strict();

@@ -3196,6 +3196,7 @@ src/
     │   │   ├── webhook-signature.util.ts
     │   │   └── webhook-url.util.ts
     │   ├── text/
+    │   │   ├── blank-text.util.ts
     │   │   ├── csv.util.ts
     │   │   ├── email.util.ts
     │   │   ├── html-escape.util.ts
@@ -3501,7 +3502,8 @@ src/
     │   │   ├── cursor-pagination.integration.test.ts
     │   │   ├── openapi-response-validation.integration.test.ts
     │   │   ├── pagination-caps.integration.test.ts
-    │   │   └── scalar-reference.integration.test.ts
+    │   │   ├── scalar-reference.integration.test.ts
+    │   │   └── text-input-checks.integration.test.ts
     │   ├── auth/
     │   │   ├── admin-token-mfa.integration.test.ts
     │   │   └── email-login.integration.test.ts
@@ -3859,6 +3861,7 @@ src/
     │   │   └── load-env-files.unit.test.ts
     │   ├── database/
     │   │   ├── organization-filter-audit.unit.test.ts
+    │   │   ├── postgres-unstorable-text.db.unit.test.ts
     │   │   └── role-least-privilege-migration.policy.unit.test.ts
     │   ├── domains/
     │   │   └── catalog-memo.unit.test.ts
@@ -4156,6 +4159,7 @@ src/
     │   │   │   ├── webhook-outbound-fetch.util.unit.test.ts
     │   │   │   └── webhook-url.util.unit.test.ts
     │   │   ├── text/
+    │   │   │   ├── blank-text.util.unit.test.ts
     │   │   │   ├── email.util.unit.test.ts
     │   │   │   ├── storable-text.util.unit.test.ts
     │   │   │   └── trailing-slash.util.unit.test.ts
@@ -4174,6 +4178,7 @@ src/
     │   │   ├── idempotency-key.property.unit.test.ts
     │   │   ├── locale-hardcoded-fallbacks.policy.unit.test.ts
     │   │   ├── pagination-schema.property.unit.test.ts
+    │   │   ├── request-text-checks.unit.test.ts
     │   │   ├── subdomain-integration.policy.unit.test.ts
     │   │   └── uuid-schema.property.unit.test.ts
     │   ├── workers/
