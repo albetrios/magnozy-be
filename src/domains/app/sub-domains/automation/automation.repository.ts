@@ -49,11 +49,13 @@ import { channel_accounts } from '@/domains/app/sub-domains/channel-account/chan
 import { CHANNEL_ACCOUNT_STATUS } from '@/domains/app/sub-domains/channel-account/channel-account.constants.js';
 import {
   AUTOMATION_LAST_TRIGGERED_UPDATE_SECONDS,
+  AUTOMATION_NEXT_TARGET_SCOPES,
   type AutomationStatus,
   type AutomationTriggerType,
 } from './automation.constants.js';
 import { automations } from './automation.schema.js';
 import type {
+  AutomationExactTarget,
   AutomationRepositoryListQuery,
   AutomationWritableFields,
 } from './automation.types.js';
@@ -212,13 +214,20 @@ export interface AutomationNamedRow {
   name: string;
 }
 
-/** A live automation a save or go-live clashes with (AL6): its keywords and its place in the newest-wins order. */
+/**
+ * A live automation a save or go-live clashes with (AL6): its keywords, its target and its place in
+ * the newest-wins order.
+ */
 export interface AutomationClashRow extends AutomationNamedRow {
   id: number;
   keywords: string[];
   /** How its keywords match (feat-automation-triggers AT4) — `any` loses to a keyword match (T-D9). */
   keyword_match: string;
   published_at: Date | null;
+  /** Its way to start and target — one set on a target answers before a broad one there (AUTO-3, #45). */
+  trigger_type: string;
+  target_scope: string;
+  ad_id: string | null;
 }
 
 /**
@@ -242,6 +251,45 @@ function keywordClashCondition({
   return isMatchWithoutKeywords
     ? or(shared, otherIsAny, sql`cardinality(${automations.keywords}) = 0`)
     : or(shared, otherIsAny);
+}
+
+/**
+ * The other automation's exact target is of the same kind as this one and another id (AUTO-3, #45)
+ * — the SQL twin of `automationExactTargetOf` (the query already holds one way to start).
+ */
+function exactTargetElsewhereCondition(exactTarget: AutomationExactTarget): SQL | undefined {
+  switch (exactTarget.kind) {
+    case 'media':
+      return and(
+        or(
+          eq(automations.target_scope, 'specific'),
+          and(
+            inArray(automations.target_scope, [...AUTOMATION_NEXT_TARGET_SCOPES]),
+            eq(automations.next_post_status, 'linked'),
+          ),
+        ),
+        isNotNull(automations.target_instagram_media_id),
+        ne(automations.target_instagram_media_id, exactTarget.id),
+      );
+    case 'story':
+      return and(
+        eq(automations.target_scope, 'specific'),
+        isNotNull(automations.target_instagram_story_id),
+        ne(automations.target_instagram_story_id, exactTarget.id),
+      );
+    case 'ad':
+      return and(isNotNull(automations.ad_id), ne(automations.ad_id, exactTarget.id));
+  }
+}
+
+/**
+ * Leaves out the automations that can never take the same event as one with this exact target
+ * (AUTO-3, #45): their own exact target is another post, story, ad or Live. No exact target, no
+ * condition; a NULL part (no lock status) keeps the row a clash.
+ */
+function exactTargetMayMeetCondition(exactTarget: AutomationExactTarget | null): SQL | undefined {
+  if (exactTarget === null) return undefined;
+  return sql`NOT COALESCE(${exactTargetElsewhereCondition(exactTarget)}, false)`;
 }
 
 /**
@@ -938,7 +986,11 @@ export class AutomationRepository {
     return rows[0] ?? null;
   }
 
-  /** The account's other live automations sharing a keyword (the go-live warning, D39). */
+  /**
+   * The account's other live automations sharing a keyword (the go-live warning, D39) — never one
+   * whose exact target is another post, story, ad or Live than the saved one's (AUTO-3, #45), so the
+   * limit counts real clashes only.
+   */
   async listOtherLiveSharingKeywords({
     organizationId,
     channelAccountId,
@@ -947,6 +999,7 @@ export class AutomationRepository {
     keywords,
     keywordMatch,
     isMatchWithoutKeywords,
+    exactTarget,
     limit,
   }: AutomationAccountKey & {
     triggerType: string;
@@ -954,6 +1007,8 @@ export class AutomationRepository {
     /** The saved automation's mode (feat-automation-triggers AT9). */
     keywordMatch: string;
     isMatchWithoutKeywords: boolean;
+    /** The saved automation's exact target (`automationExactTargetOf`); `null` when none. */
+    exactTarget: AutomationExactTarget | null;
     limit: number;
   }): Promise<AutomationClashRow[]> {
     if (keywordMatch !== 'any' && keywords.length === 0 && !isMatchWithoutKeywords) return [];
@@ -965,6 +1020,9 @@ export class AutomationRepository {
         keywords: automations.keywords,
         keyword_match: automations.keyword_match,
         published_at: automations.published_at,
+        trigger_type: automations.trigger_type,
+        target_scope: automations.target_scope,
+        ad_id: automations.ad_id,
       })
       .from(automations)
       .where(
@@ -976,6 +1034,7 @@ export class AutomationRepository {
           LIVE_AUTOMATION,
           ne(automations.id, excludedAutomationId),
           keywordClashCondition({ keywords, keywordMatch, isMatchWithoutKeywords }),
+          exactTargetMayMeetCondition(exactTarget),
         ),
       )
       .orderBy(...NEWEST_PUBLISHED_FIRST)

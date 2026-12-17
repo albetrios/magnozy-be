@@ -438,6 +438,7 @@
     "keywordShared": "\"{{keyword}}\" is also used by \"{{name}}\". \"{{winner}}\" answers it: the automation that went live last wins.",
     "keywordSharedWithoutKeyword": "\"{{name}}\" can answer the same messages, as one of the two has no keywords. \"{{winner}}\" answers: the automation that went live last wins.",
     "keywordSharedWithAny": "\"{{name}}\" answers every message (\"any\"). \"{{winner}}\" answers the ones its keywords match: an automation with keywords comes before one that answers any message.",
+    "keywordSharedOnTarget": "\"{{name}}\" can answer the same comments or messages. \"{{winner}}\" answers first where it is set to listen (its post, story, ad or Live); \"{{broad}}\" answers everywhere else.",
     "refCodeChanged": "\"{{previous}}\" now belongs to \"{{name}}\", so this automation's link name is \"{{ref_code}}\".",
     "accountPrivate": "@{{username}} is private. Comment automations can't work until it is public."
   },

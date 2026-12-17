@@ -88,6 +88,17 @@ export interface AutomationWarning {
   messageParams?: Record<string, string | number>;
 }
 
+/**
+ * The one post, story, ad or Live an automation answers on alone (AUTO-3, #45): what it is, and
+ * Meta's id of it — read by `automationExactTargetOf`; the `keyword_shared` warning leaves out an
+ * automation whose exact target is of the same kind and another id.
+ */
+export interface AutomationExactTarget {
+  /** A post or a Live (`media`), a story, or an ad — ids of two kinds are never compared. */
+  kind: 'media' | 'story' | 'ad';
+  id: string;
+}
+
 /** The counts of the automation object (4.A.6, AU19): totals, `% tapped` and per step version. */
 export interface AutomationCountsOutput {
   runs_started: number;

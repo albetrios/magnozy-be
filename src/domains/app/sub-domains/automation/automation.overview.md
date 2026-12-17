@@ -122,7 +122,11 @@ the read job at R41); the automation object shows the open one as `open_backfill
 - **The clash warning (AL6):** a live save or go-live warns `keyword_shared` about other live
   automations of the same way to start only — a shared keyword, or, for a comment kind, story reply or
   shared post, an empty keyword list on either side ("any"); each warning names the one that answers
-  (the newest go-live), at most 10.
+  (the newest go-live), at most 10. As the engine ranks the target first (AUTO-3, #45 —
+  `isTargetSpecificAutomation`), one set on a post, story, ad or Live and a broad one warn
+  `keywordSharedOnTarget` (the targeted one answers there first, the broad one everywhere else),
+  and two set on different exact targets (`automationExactTargetOf` — one post, story, ad or locked
+  Live each) never meet, so never warn.
 - **Match modes (feat-automation-triggers AT4, T-D28, T-D31):** `keyword_match` is `contains`
   (substring), `exact` (the whole text, case, outer spacing and punctuation ignored), `similar` (contains
   plus one wrong letter on words of 5+ letters — the pre-A2 rule; existing rows with keywords were

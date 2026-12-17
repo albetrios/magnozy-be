@@ -872,6 +872,68 @@ describe('Automation routes 27–35 (shared automations, § 4.A)', () => {
         '"Any DM" answers every message ("any"). "DM price" answers the ones its keywords match: an automation with keywords comes before one that answers any message.',
       ]);
     });
+
+    it('names the one set on a post as answering there first, and stays quiet for two different posts (AUTO-3, #45)', async () => {
+      const POST = '17900000000004501';
+      const OTHER_POST = '17900000000004502';
+      const warningsOf = (response: InjectHttpResult) =>
+        (response.json() as { meta: { warnings: Array<{ reason: string; detail: string }> } }).meta
+          .warnings;
+      // Older and set on one post: the engine answers its post first, whatever went live last.
+      await insertAutomation({
+        organizationId: team.organization.id,
+        channelAccountId: account.channel_account_id,
+        status: 'live',
+        name: 'On the post',
+        keywords: ['qaauto'],
+        target_scope: 'specific',
+        target_instagram_media_id: POST,
+      });
+
+      const anyPost = await createDraft({ name: 'Any post', keywords: ['qaauto'] });
+      const anyPostLive = await goLive(anyPost);
+      expect(anyPostLive.statusCode).toBe(200);
+      expect(warningsOf(anyPostLive)).toEqual([
+        {
+          reason: 'keyword_shared',
+          field: 'keywords',
+          detail:
+            '"On the post" can answer the same comments or messages. "On the post" answers first where it is set to listen (its post, story, ad or Live); "Any post" answers everywhere else.',
+        },
+      ]);
+
+      // On another post: it never meets "On the post" — only the "any post" one clashes.
+      const otherPost = await createDraft({
+        name: 'On the other post',
+        keywords: ['qaauto'],
+        target_scope: 'specific',
+        target_instagram_media_id: OTHER_POST,
+      });
+      const otherPostLive = await goLive(otherPost);
+      expect(otherPostLive.statusCode).toBe(200);
+      expect(warningsOf(otherPostLive).map((warning) => warning.detail)).toEqual([
+        '"Any post" can answer the same comments or messages. "On the other post" answers first where it is set to listen (its post, story, ad or Live); "Any post" answers everywhere else.',
+      ]);
+    });
+
+    it('two "any post" automations sharing a keyword keep the newest-go-live message (AUTO-3, #45)', async () => {
+      await insertAutomation({
+        organizationId: team.organization.id,
+        channelAccountId: account.channel_account_id,
+        status: 'live',
+        name: 'First any post',
+        keywords: ['qaauto'],
+      });
+      const automationId = await createDraft({ name: 'Second any post', keywords: ['qaauto'] });
+      const response = await goLive(automationId);
+      expect(response.statusCode).toBe(200);
+      const { warnings } = (
+        response.json() as { meta: { warnings: Array<{ reason: string; detail: string }> } }
+      ).meta;
+      expect(warnings.map((warning) => warning.detail)).toEqual([
+        '"qaauto" is also used by "First any post". "Second any post" answers it: the automation that went live last wins.',
+      ]);
+    });
   });
 
   describe('feat-automation-triggers — match modes, the active window, "from this post on"', () => {

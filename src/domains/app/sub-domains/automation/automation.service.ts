@@ -66,9 +66,11 @@ import type {
 } from './automation.repository.js';
 import type { AutomationCountService } from './automation-count.service.js';
 import {
+  automationExactTargetOf,
   byKeywordThenNewest,
   effectiveAutomationKeywordMatch,
   isKeywordSpecific,
+  isTargetSpecificAutomation,
 } from '@/domains/app/sub-domains/automation/automation-run/automation-run-matching.util.js';
 import type { AutomationOpenBackfillReader } from './automation-backfill/automation-backfill.types.js';
 import type { AutomationReplyStateService } from './automation-reply-state.service.js';
@@ -2041,7 +2043,10 @@ export class AutomationService {
    * The shared-keyword warnings of a live save or go-live (D39) — never a refusal. Only other live
    * automations of the same way to start count; `any` (or an empty list where the matcher takes it)
    * clashes with every one of them, both ways (feat-automation-triggers AT9); each warning names the
-   * one that answers — keyword-matched before `any` (T-D9), then the newest go-live (AL6, AL5).
+   * one that answers, as the engine picks it: one set on a target (a post, story, ad or Live) answers
+   * there first and the broad one everywhere else (`keywordSharedOnTarget`, AUTO-3, #45); else
+   * keyword-matched before `any` (T-D9), then the newest go-live (AL6, AL5). Two set on different
+   * exact targets never meet, so never warn.
    */
   private async listKeywordWarnings({
     automation,
@@ -2056,6 +2061,11 @@ export class AutomationService {
       | 'keywords'
       | 'keyword_match'
       | 'published_at'
+      | 'target_scope'
+      | 'next_post_status'
+      | 'target_instagram_media_id'
+      | 'target_instagram_story_id'
+      | 'ad_id'
     >;
   }): Promise<AutomationWarning[]> {
     const others = await this.automationRepository.listOtherLiveSharingKeywords({
@@ -2072,10 +2082,28 @@ export class AutomationService {
       isMatchWithoutKeywords: AUTOMATION_ANY_KEYWORD_TRIGGER_TYPES.includes(
         automation.trigger_type as AutomationTriggerType,
       ),
+      exactTarget: automationExactTargetOf(automation),
       limit: AUTOMATION_KEYWORD_SHARED_WARNINGS_MAX_COUNT,
     });
     const own = new Set(automation.keywords);
-    return others.map((other) => {
+    const isOwnTargetSpecific = isTargetSpecificAutomation(automation);
+    return others.map((other): AutomationWarning => {
+      const keyword = other.keywords.find((candidate) => own.has(candidate));
+      // One set on a target, the other broad: the targeted one answers there first (AUTO-3, #45).
+      if (isOwnTargetSpecific !== isTargetSpecificAutomation(other)) {
+        const [targeted, broad] = isOwnTargetSpecific ? [automation, other] : [other, automation];
+        return {
+          reason: 'keyword_shared',
+          field: 'keywords',
+          messageKey: 'errors:automationWarnings.keywordSharedOnTarget',
+          messageParams: {
+            keyword: keyword ?? '',
+            name: other.name,
+            winner: targeted.name,
+            broad: broad.name,
+          },
+        };
+      }
       const winner =
         byKeywordThenNewest<
           Pick<AutomationRow, 'id' | 'published_at' | 'keywords' | 'keyword_match'>
@@ -2085,7 +2113,6 @@ export class AutomationService {
         }) <= 0
           ? automation
           : other;
-      const keyword = other.keywords.find((candidate) => own.has(candidate));
       // One side keyword-matched, the other "any": the keyword one answers first (T-D9).
       const isKeywordBeforeAny = isKeywordSpecific(automation) !== isKeywordSpecific(other);
       const messageKey = keywordSharedMessageKey({ isKeywordBeforeAny, keyword });
