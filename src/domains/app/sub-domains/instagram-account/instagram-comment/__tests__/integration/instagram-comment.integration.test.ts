@@ -761,6 +761,72 @@ describe('Instagram comment routes (list, reply, hide, unhide, delete)', () => {
     expect(deleted.statusCode).toBe(204);
   });
 
+  it('marks a comment Meta no longer has deleted on a reply too: 404, never saved as the team’s reply, its key freed (176, fix-lane-two-edge-cases D14, #41)', async () => {
+    const gone = await insertComment();
+    const refused = meta()
+      .post(`/${META_GRAPH_VERSION}/${gone.instagramCommentId}/replies`)
+      .query(true)
+      .once()
+      .reply(400, graphError({ code: 100, subcode: 33 }));
+    const key = randomUUID();
+    const url = commentsPath(gone.publicId, 'replies');
+
+    const reply = await request({
+      method: 'POST',
+      url,
+      payload: { text: 'Sent you a DM!' },
+      idempotencyKey: key,
+    });
+
+    expect(reply.statusCode, reply.body).toBe(404);
+    expect(errorOf(reply).reason).toBe('instagram_comment_not_found');
+    expect(refused.isDone()).toBe(true);
+    const [stored] = await operatorQuery<
+      Array<{
+        reply_state: string;
+        replied_at: Date | null;
+        replied_by_user_id: string | null;
+        unconfirmed_reply_text: string | null;
+        unconfirmed_reply_at: Date | null;
+        reply_check_at: Date | null;
+        deleted_at: Date | null;
+      }>
+    >`
+      SELECT reply_state, replied_at, replied_by_user_id::text, unconfirmed_reply_text,
+             unconfirmed_reply_at, reply_check_at, deleted_at
+      FROM app.instagram_comments WHERE public_id = ${gone.publicId}`;
+    // Deleted, never answered by the team, no unconfirmed reply kept.
+    expect(stored).toMatchObject({
+      reply_state: 'none',
+      replied_at: null,
+      replied_by_user_id: null,
+      unconfirmed_reply_text: null,
+      unconfirmed_reply_at: null,
+      reply_check_at: null,
+    });
+    expect(stored?.deleted_at).not.toBeNull();
+    expect(
+      await readStagedAuditRows({
+        organizationPublicId: team.organization.public_id,
+        action: 'app.instagram_comment.reply',
+      }),
+    ).toHaveLength(0);
+    const list = await request({ method: 'GET', url: commentsPath() });
+    expect(dataOf<CommentAnswer[]>(list)).toEqual([]);
+
+    // The 404 freed the key: the same key runs again (no replay) and reads the comment deleted —
+    // 404 before any Meta call (nock would refuse one).
+    const again = await request({
+      method: 'POST',
+      url,
+      payload: { text: 'Sent you a DM!' },
+      idempotencyKey: key,
+    });
+    expect(again.statusCode, again.body).toBe(404);
+    expect(errorOf(again).reason).toBe('instagram_comment_not_found');
+    expect(again.headers['x-idempotency-replay']).toBeUndefined();
+  });
+
   it('answers 503 when Meta is down and 409 after its 190 — nothing changed', async () => {
     const comment = await insertComment();
     meta()
