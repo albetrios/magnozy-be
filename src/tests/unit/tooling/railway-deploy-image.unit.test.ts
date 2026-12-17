@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  bootMarkerLogFilters,
   buildAuthHeaders,
   evaluateBootLogs,
   isAuthorizationError,
@@ -145,6 +146,36 @@ describe('evaluateBootLogs', () => {
     expect(
       evaluateBootLogs({ lines: [line('Starting Container')], readyMarker, crashMarkers }),
     ).toEqual({ ready: false, crashLine: null });
+  });
+});
+
+describe('bootMarkerLogFilters', () => {
+  it('searches for the ready marker and each crash marker once, so a busy log cannot hide them', () => {
+    expect(
+      bootMarkerLogFilters({
+        readyMarker: 'Worker started',
+        crashMarkers: ['Worker failed to start', 'uncaughtException', 'Worker failed to start'],
+      }),
+    ).toEqual(['Worker started', 'Worker failed to start', 'uncaughtException']);
+  });
+
+  it('drops blank markers instead of searching for everything', () => {
+    expect(bootMarkerLogFilters({ readyMarker: 'Server listening', crashMarkers: ['  '] })).toEqual(
+      ['Server listening'],
+    );
+  });
+});
+
+describe('evaluateBootLogs over a searched marker line', () => {
+  it('reports ready when the ready line came from the search, not the tail', () => {
+    const tail = Array.from({ length: 500 }, (_, index) => ({ message: `job ${index} done` }));
+    expect(
+      evaluateBootLogs({
+        lines: [{ message: '{"msg":"Worker started"}' }, ...tail],
+        readyMarker: 'Worker started',
+        crashMarkers: ['Worker failed to start'],
+      }),
+    ).toEqual({ ready: true, crashLine: null });
   });
 });
 
