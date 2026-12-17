@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { ValidationError, type ValidationErrorItem } from '@/shared/errors/index.js';
 import { parseWithSchema } from '@/shared/utils/validation/parse-with-schema.util.js';
+import { isBlankText } from '@/shared/utils/text/blank-text.util.js';
 import type { ChannelFeature } from '@/domains/app/sub-domains/channel-account/channel-account-capabilities.constants.js';
 import {
   AUTOMATION_HELLO_WAIT_DEFAULT,
@@ -475,9 +476,12 @@ function problem({
   };
 }
 
-/** Whether a text is empty after trimming. */
+/**
+ * Whether a text shows nothing — absent, empty, or only spaces and invisible characters such as a
+ * zero-width space (Lane 1's `isBlankText`; fix-lane-three-and-five-edge-cases #39, #52).
+ */
 function isBlank(text: string | undefined | null): boolean {
-  return (text ?? '').trim().length === 0;
+  return isBlankText(text ?? '');
 }
 
 /** Whether a link is an `https://` address within the length limit. */
@@ -868,6 +872,12 @@ function listMessageBodyProblems({
         if ((card.button_title ?? '').length > AUTOMATION_BUTTON_TITLE_MAX_LENGTH) {
           problems.push(problem({ field: `${cardPath}.button_title`, reason: 'text_invalid' }));
         }
+        // A card shows its button only with a link, so a named button without one would never be
+        // sent — named on the card's link, as a link button without one is
+        // (fix-lane-three-and-five-edge-cases AU5, #52).
+        if (card.url === undefined && !isBlank(card.button_title)) {
+          problems.push(problem({ field: `${cardPath}.url`, reason: 'link_invalid' }));
+        }
         const hasOtherField =
           card.image_upload_id !== undefined ||
           !isBlank(card.subtitle) ||
@@ -952,7 +962,7 @@ function listLiveWaitProblems(fields: AutomationWritableFields): AutomationProbl
     : [];
 }
 
-/** Go-live checks 16 and 17 — public reply lines, hide, tags. */
+/** Go-live checks 16 and 17 — public reply lines (none blank), hide, tags. */
 function listReplyAndTagProblems(fields: AutomationWritableFields): AutomationProblem[] {
   const problems: AutomationProblem[] = [];
   const isCommentStart = fields.trigger_type === 'comment' || fields.trigger_type === 'ad_comment';
@@ -973,6 +983,15 @@ function listReplyAndTagProblems(fields: AutomationWritableFields): AutomationPr
           messageParams: { min: AUTOMATION_PUBLIC_REPLY_LINES_WITH_REPLY_LIKE_PERSON_MIN_COUNT },
         }),
       );
+    }
+    // A line of only spaces or invisible characters would post an empty public reply
+    // (fix-lane-three-and-five-edge-cases AU5, #52).
+    if (isCommentStart) {
+      fields.public_reply_texts.forEach((text, index) => {
+        if (isBlank(text)) {
+          problems.push(problem({ field: `public_reply_texts.${index}`, reason: 'text_invalid' }));
+        }
+      });
     }
   }
   if (fields.is_hide_comment_after_direct_message_enabled && !isCommentStart) {
@@ -1006,9 +1025,10 @@ function listReplyAndTagProblems(fields: AutomationWritableFields): AutomationPr
  * questions; the tag start's tag; the hello (P2 — a "sends your next step" button in every
  * version); the follow ask; the email / phone wordings; the message list (1–10, the first not `no_reply`, each complete for
  * its kind, waits ≤ 23 h, text ≤ 1,000 bytes or ≤ 640 characters with buttons, a button name — a
- * card's too — ≤ 20 characters); a comment start without a hello is one plain text; public reply
- * lines (≥ 3 with "Reply like a person"); hide; tags. Failure modes: none (it answers a list). Side
- * effects: none.
+ * card's too — ≤ 20 characters, a card's named button with its link); a comment start without a
+ * hello is one plain text; public reply lines (≥ 3 with "Reply like a person"); hide; tags. A text
+ * of only spaces or invisible characters is blank (`isBlankText`). Failure modes: none (it answers a
+ * list). Side effects: none.
  */
 export function listAutomationContentProblems(
   fields: AutomationWritableFields,

@@ -759,6 +759,86 @@ describe('Automation routes 27–35 (shared automations, § 4.A)', () => {
       expect((await readAutomationRow(fits))?.steps).toEqual(cardsWith('b'.repeat(20)));
     });
 
+    it('names a card button with a name and no link on the card link; with its link it goes live; a live save answers 400 (fix-lane-three-and-five-edge-cases AU5, AC14)', async () => {
+      const link = 'https://shop.example.com';
+      const cardsWith = (card: { button_title?: string; url?: string }) =>
+        completeAutomationSteps({
+          messages: [{ kind: 'cards', wait_minutes: 0, cards: [{ title: 'Shoe', ...card }] }],
+        });
+      const noLink = await createDraft({ steps: cardsWith({ button_title: 'Buy' }) });
+      const refused = await goLive(noLink);
+      expect(refused.statusCode).toBe(409);
+      expect(errorOf(refused).reason).toBe('automation_not_ready');
+      expect(problemsOf(refused)).toEqual(['steps.messages.0.cards.0.url: link_invalid']);
+      expect((await readAutomationRow(noLink))?.status).toBe('draft');
+
+      const linked = await createDraft({
+        name: 'Linked',
+        steps: cardsWith({ button_title: 'Buy', url: link }),
+      });
+      expect((await goLive(linked)).statusCode).toBe(200);
+      const refusedSave = await edit({
+        automationPublicId: linked,
+        body: { steps: cardsWith({ button_title: 'Buy' }) },
+      });
+      expect(refusedSave.statusCode).toBe(400);
+      expect(errorOf(refusedSave).errors?.map((item) => `${item.field}: ${item.reason}`)).toEqual([
+        'body.steps.messages.0.cards.0.url: link_invalid',
+      ]);
+      expect((await readAutomationRow(linked))?.steps).toEqual(
+        cardsWith({ button_title: 'Buy', url: link }),
+      );
+    });
+
+    it('names a public reply line and a tag of only invisible characters; visible ones go live; a live save answers 400 (fix-lane-three-and-five-edge-cases AU5, #39, AC14)', async () => {
+      const invisible = '\u200B\u200B\u200B';
+      const automationId = await createDraft({
+        is_public_reply_enabled: true,
+        is_reply_like_person_enabled: false,
+        public_reply_texts: ['Sent you a DM'],
+        steps: completeAutomationSteps({ tags: { on: true, list: ['vip', invisible] } }),
+      });
+      // Every save now refuses an invisible-only line (Lane 1's trimmedString): a line stored before.
+      await operatorQuery`
+        UPDATE app.automations SET public_reply_texts = ${[invisible]} WHERE public_id = ${automationId}`;
+      const refused = await goLive(automationId);
+      expect(refused.statusCode).toBe(409);
+      expect(errorOf(refused).reason).toBe('automation_not_ready');
+      expect(problemsOf(refused)).toEqual([
+        'public_reply_texts.0: text_invalid',
+        'steps.tags.list.1: text_invalid',
+      ]);
+      expect((await readAutomationRow(automationId))?.status).toBe('draft');
+
+      const visible = completeAutomationSteps({ tags: { on: true, list: ['vip'] } });
+      const fixed = await edit({
+        automationPublicId: automationId,
+        body: { public_reply_texts: ['Sent you a DM'], steps: visible },
+      });
+      expect(fixed.statusCode).toBe(200);
+      expect((await goLive(automationId)).statusCode).toBe(200);
+      const refusedSave = await edit({
+        automationPublicId: automationId,
+        body: { steps: completeAutomationSteps({ tags: { on: true, list: ['vip', invisible] } }) },
+      });
+      expect(refusedSave.statusCode).toBe(400);
+      expect(errorOf(refusedSave).errors?.map((item) => `${item.field}: ${item.reason}`)).toEqual([
+        'body.steps.tags.list.1: text_invalid',
+      ]);
+      const refusedLine = await edit({
+        automationPublicId: automationId,
+        body: { public_reply_texts: [invisible] },
+      });
+      // The route schema refuses it on every save (Lane 1), before the content checks run.
+      expect(refusedLine.statusCode).toBe(400);
+      expect(errorOf(refusedLine).errors?.map((item) => item.field)).toEqual([
+        expect.stringContaining('public_reply_texts'),
+      ]);
+      expect((await readAutomationRow(automationId))?.public_reply_texts).toEqual([
+        'Sent you a DM',
+      ]);
+    });
+
     it('a Live comment gets any_live by default; next_live waits from go-live; a wait before the first DM is refused (feat-automation-messages AM9, AM10, A-7)', async () => {
       const anyLive = await createDraft({ trigger_type: 'live_comment' });
       expect((await readAutomationRow(anyLive))?.target_scope).toBe('any_live');

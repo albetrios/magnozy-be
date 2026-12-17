@@ -186,6 +186,12 @@ the read job at R41); the automation object shows the open one as `open_backfill
   wait (`live_wait_not_allowed`, M-D12); `live_comment` is off `APP_UNTESTED_META_TRIGGER_TYPES`.
 - **Card pictures (M-D11):** a card with a picture adds the feature part `card_images`, which answers
   `feature_not_offered` until Meta's test passes.
+- **Text that shows nothing, card buttons (fix-lane-three-and-five-edge-cases AU5, #39, #52):** every
+  go-live empty check reads a text of only spaces or invisible characters (a zero-width space and the
+  like — Lane 1's `isBlankText`) as empty, so a public reply line (`public_reply_texts.<n>`) or a tag
+  (`steps.tags.list.<n>`) so written answers `text_invalid`. A card button with a name and no link
+  answers `link_invalid` on the card's `url`, as a link button without one does — Instagram shows a
+  card button only with its link.
 
 ## Lifecycle
 
