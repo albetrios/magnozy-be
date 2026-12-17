@@ -1,3 +1,4 @@
+import { PROJECT_BRAND_NAME } from '@/shared/constants/project-identity.constants.js';
 import { beforeEach, describe, expect, it, vi, beforeAll } from 'vitest';
 import { initializeI18nextForBackgroundWork } from '@/shared/middlewares/core/i18n.middleware.js';
 import { enterOnCommitScope, eventBus } from '@/core/events/event-bus.js';
@@ -60,7 +61,7 @@ describe('tenancy membership-invitation event handlers', () => {
     expect(recordOutboxEmailMock).toHaveBeenCalledWith(
       expect.objectContaining({
         to: 'invitee@example.com',
-        subject: "You've been invited to join Acme Corp",
+        subject: `usr_inviter invited you to Acme Corp on ${PROJECT_BRAND_NAME}`,
         tags: [{ name: 'category', value: 'invitation' }],
       }),
     );

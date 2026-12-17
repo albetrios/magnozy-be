@@ -32,10 +32,12 @@ async function handleMembershipInvitationEmail({
   // can never complete. One place for create and resend alike.
   const acceptUrl = `${frontendUrl}/invite/${payload.invitation_public_id}?token=${payload.token}`;
 
+  const inviterName =
+    payload.inviter_name ||
+    translateMailText({ key: 'invitationFallbackInviter', locale: payload.locale });
+
   const html = invitationTemplate({
-    inviterName:
-      payload.inviter_name ||
-      translateMailText({ key: 'invitationFallbackInviter', locale: payload.locale }),
+    inviterName,
     organizationName: payload.organization_name,
     acceptUrl,
     expiresInDays: payload.expires_in_days,
@@ -48,6 +50,7 @@ async function handleMembershipInvitationEmail({
       key: 'invitationSubject',
       locale: payload.locale,
       values: {
+        inviterName,
         organizationName: payload.organization_name,
       },
     }),

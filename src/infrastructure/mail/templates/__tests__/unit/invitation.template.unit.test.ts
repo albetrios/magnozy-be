@@ -46,7 +46,7 @@ describe('invitationTemplate HTML escaping', () => {
     expect(html).toContain('<strong>Acme Corporation</strong>');
   });
 
-  it('links the button and the plain-text copy to the invite page it is given (B2)', () => {
+  it('links the button to the invite page it is given (B2) and prints no raw URL (D-C1)', () => {
     const html = invitationTemplate({
       ...baseData,
       inviterName: 'Alice',
@@ -54,10 +54,13 @@ describe('invitationTemplate HTML escaping', () => {
     });
 
     expect(html).toContain('href="https://app.example.com/invite/abc?token=signed"');
-    expect(html).toContain('>https://app.example.com/invite/abc?token=signed</p>');
+    expect(html).not.toContain('>https://app.example.com/invite/abc?token=signed<');
+    expect(
+      html.match(/href="https:\/\/app\.example\.com\/invite\/abc\?token=signed"/g),
+    ).toHaveLength(1);
   });
 
-  it('encodes & in acceptUrl as &amp; in the href attribute and text node', () => {
+  it('encodes & in acceptUrl as &amp; in the href attribute', () => {
     const html = invitationTemplate({
       inviterName: 'Alice',
       organizationName: 'Acme',
@@ -78,12 +81,12 @@ describe('invitationTemplate HTML escaping', () => {
     });
 
     expect(html).toContain('<html lang="es">');
-    expect(html).toContain('Has recibido una invitación');
+    expect(html).toContain('Te han invitado');
     expect(html).toContain(
-      '<strong>Ada Lovelace</strong> te ha invitado a unirte a <strong>Acme</strong>.',
+      '<strong>Ada Lovelace</strong> quiere que formes parte del equipo de <strong>Acme</strong>',
     );
     expect(html).toContain('Aceptar invitación');
-    expect(html).toContain('caduca en 7 días');
-    expect(html).not.toContain('Accept Invitation');
+    expect(html).toContain('funciona durante 7 días');
+    expect(html).not.toContain('Accept invite');
   });
 });

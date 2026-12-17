@@ -9,7 +9,7 @@
 | Opened | 2026-12-17 |
 | Branch | change/email-design |
 | Baseline | none |
-| Status | approved |
+| Status | implementing |
 | Summary | Redesign every outgoing transactional email in the Magnozy v4 visual language (brand header, cards, code block, buttons, security notices) |
 | Drop placed | 2026-12-17 |
 | Drop source | /tmp/claude-0/s/518196767964/scratchpad/brief/BRIEF.md |
@@ -22,3 +22,4 @@
 
 - 2026-12-17 · planning → ready-for-approval · — · Claude
 - 2026-12-17 · ready-for-approval → approved · — · Claude
+- 2026-12-17 · approved → implementing · — · Claude

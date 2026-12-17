@@ -1,6 +1,7 @@
 import { DEFAULT_LANGUAGE, type SupportedLanguage } from '@/shared/constants/i18n.constants.js';
 import { baseTemplate, translateMailText } from './base.template.js';
 import { escapeHtml } from './escape-html.util.js';
+import { emailButton, emailEntityPanel, emailHeading, emailParagraph } from './email-parts.util.js';
 
 /** Template variables for {@link invitationTemplate} — inviter, target organization, accept URL, TTL and the recipient's language. */
 export interface InvitationTemplateData {
@@ -21,22 +22,25 @@ export interface InvitationTemplateData {
  * before interpolation. `inviterName` and `organizationName` carry display names;
  * `acceptUrl` is server-generated but escaping ensures `&` query-string delimiters
  * are correctly encoded as `&amp;` in HTML attributes and prevents injection if the
- * URL-construction code ever changes.
+ * URL-construction code ever changes. The organization panel escapes its own values; the
+ * button is the only link — no printed URL (D-C1).
  */
 export function invitationTemplate(data: InvitationTemplateData): string {
   const locale = data.locale ?? DEFAULT_LANGUAGE;
   const inviterName = escapeHtml(data.inviterName);
   const organizationName = escapeHtml(data.organizationName);
   const acceptUrl = escapeHtml(data.acceptUrl);
+  const expiresInDays = data.expiresInDays;
 
   return baseTemplate({
     locale,
+    pastel: 'mint',
+    eyebrow: translateMailText({ key: 'invitationEyebrow', locale }),
+    reason: translateMailText({ key: 'invitationReason', locale }),
     title: translateMailText({
       key: 'invitationTitle',
       locale,
-      values: {
-        organizationName: data.organizationName,
-      },
+      values: { organizationName: data.organizationName },
     }),
     preheader: translateMailText({
       key: 'invitationPreheader',
@@ -44,18 +48,24 @@ export function invitationTemplate(data: InvitationTemplateData): string {
       values: {
         inviterName: data.inviterName,
         organizationName: data.organizationName,
+        expiresInDays,
       },
     }),
     body: `
-      <h1>${translateMailText({ key: 'invitationHeading', locale })}</h1>
-      <p>${translateMailText({ key: 'invitationBody', locale, values: { inviterName, organizationName } })}</p>
-      <p>${translateMailText({ key: 'invitationExpiry', locale, values: { expiresInDays: data.expiresInDays } })}</p>
-      <p style="text-align: center; margin: 32px 0;">
-        <a href="${acceptUrl}" class="button">${translateMailText({ key: 'invitationAccept', locale })}</a>
-      </p>
-      <p style="font-size: 13px; color: #6b7280;">${translateMailText({ key: 'invitationIgnore', locale })}</p>
-      <p style="font-size: 13px; color: #6b7280;">${translateMailText({ key: 'copyUrlPrompt', locale })}</p>
-      <p style="font-size: 12px; color: #9ca3af; word-break: break-all;">${acceptUrl}</p>
+      ${emailHeading(translateMailText({ key: 'invitationHeading', locale }))}
+      ${emailParagraph({ html: translateMailText({ key: 'invitationBody', locale, values: { inviterName, organizationName } }) })}
+      ${emailEntityPanel({
+        title: data.organizationName,
+        subtitle: translateMailText({
+          key: 'invitationPanelSubtitle',
+          locale,
+          values: { inviterName: data.inviterName },
+        }),
+        pastel: 'mint',
+      })}
+      ${emailButton({ href: acceptUrl, label: translateMailText({ key: 'invitationAccept', locale }) })}
+      ${emailParagraph({ html: translateMailText({ key: 'invitationExpiry', locale, values: { expiresInDays } }), muted: true, small: true })}
+      ${emailParagraph({ html: translateMailText({ key: 'invitationIgnore', locale }), muted: true, small: true })}
     `,
   });
 }

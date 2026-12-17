@@ -292,7 +292,7 @@ describe('notification.worker', () => {
     expect(emailPayload.html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
     expect(emailPayload.html).not.toContain('<img src=x');
     expect(emailPayload.html).not.toContain('href="javascript:');
-    expect(emailPayload.html).not.toContain('class="button"');
+    expect(emailPayload.html).not.toContain('class="mz-button"');
   });
 
   it('skips email channel when mail is not configured', async () => {
