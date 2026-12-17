@@ -412,7 +412,9 @@ export class InstagramCommentService implements InstagramCommentRecorder, Channe
    * `409 instagram_comment_reply_unconfirmed` before Meta (CM4) — Meta's `POST
    * /{comment_id}/replies`, then `reply_state` `team`, `replied_at` and the replying user. Failure
    * modes: class remarks; a maybe-sent reply is kept unconfirmed and answers `200` with the comment
-   * `unconfirmed` (CM1). Side effects: Meta's reply, the row.
+   * `unconfirmed` (CM1); a comment gone on Instagram is marked deleted, never answered, and the
+   * route answers `404 instagram_comment_not_found` (fix-lane-two-edge-cases D14). Side effects:
+   * Meta's reply, the row.
    */
   async replyToComment({
     caller,
@@ -743,11 +745,14 @@ export class InstagramCommentService implements InstagramCommentRecorder, Channe
         changed: false,
       };
     }
-    if (write.reply !== undefined) {
+    if (write.reply !== undefined && outcome.kind === 'done') {
       // Meta holds the reply: never an error from here on — a `5xx` frees the idempotency key and a
       // retry would post the reply twice (as route 165's team reply).
       return this.settleReply({ caller, access, target, comment, change: change() });
     }
+    // A comment gone on Instagram — for a reply too, which Meta then never took
+    // (fix-lane-two-edge-cases D14): marked deleted, its unconfirmed reply cleared, then `404`
+    // (a delete's wanted state: done). A `404` frees a reply's idempotency key, as any error.
     const saved = await this.saveAndReadBack({
       scope,
       access,

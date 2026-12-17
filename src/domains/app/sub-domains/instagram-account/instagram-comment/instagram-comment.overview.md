@@ -56,7 +56,10 @@ reply Meta did not answer as **unconfirmed** and settles it by up to three reads
   made it). A comment not in the inbox (its month part dropped after 90 days, never stored), deleted or already
   hidden (the team's `hidden_at` kept) changes nothing. Route 178 then unhides it on Meta like any hidden comment.
 - **Meta first (K4):** nothing changes in the row unless Meta answered; Meta's `190` breaks the connection
-  (`409 instagram_not_connected`), Meta down or busy is `503 instagram_unavailable` with `Retry-After`.
+  (`409 instagram_not_connected`), Meta down or busy is `503 instagram_unavailable` with `Retry-After`. A comment
+  Meta no longer has is marked deleted (its unconfirmed reply cleared): `404 instagram_comment_not_found` on a
+  reply, hide or unhide — a reply is then never saved as the team's (fix-lane-two-edge-cases D14) — and done on a
+  delete.
 - **Never twice:** a reply Meta may have taken (`no_answer`) is kept unconfirmed and answers `200` with the comment
   `unconfirmed` — route 176's idempotency key replays it; a new key is `409 instagram_comment_reply_unconfirmed`
   before any Meta call until the settle task confirms (`team`, Meta's time, the sender) or clears it (after three "not

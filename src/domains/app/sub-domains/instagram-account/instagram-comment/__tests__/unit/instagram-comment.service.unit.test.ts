@@ -497,6 +497,37 @@ describe('InstagramCommentService — the writes (routes 176–179)', () => {
     await expect(service.deleteComment({ caller, target })).resolves.toBeUndefined();
   });
 
+  it('marks a comment Meta no longer has deleted on a reply too: 404, never saved as the team’s reply (fix-lane-two-edge-cases D14, #41)', async () => {
+    const { service, metaClient } = setup();
+    metaClient.reply.mockRejectedValueOnce(metaError({ code: 100, subcode: 33 }));
+
+    expect(
+      await refusalOf(service.replyToComment({ caller, target, input: { text: 'DM sent!' } })),
+    ).toEqual({ status: 404, reason: 'instagram_comment_not_found' });
+
+    expect(metaClient.reply).toHaveBeenCalledTimes(1);
+    // One save: deleted with its unconfirmed reply cleared — no reply_state, replied_at or replier.
+    expect(commentRepository.update).toHaveBeenCalledOnce();
+    expect(commentRepository.update).toHaveBeenCalledWith({
+      organizationId: 7,
+      comment: expect.objectContaining({ id: 1 }),
+      change: {
+        deleted_at: expect.any(Date),
+        unconfirmed_reply_text: null,
+        unconfirmed_reply_at: null,
+        unconfirmed_reply_by_user_id: null,
+        reply_check_count: 0,
+        reply_check_at: null,
+      },
+    });
+    expect(commentRepository.saveUnconfirmedReply).not.toHaveBeenCalled();
+    // The reply lock is released (compare-and-del) after the deleted save, the 404 included.
+    expect(lockRedis.eval).toHaveBeenCalledOnce();
+    expect(lockRedis.eval.mock.invocationCallOrder[0]).toBeGreaterThan(
+      commentRepository.update.mock.invocationCallOrder[0] ?? Number.POSITIVE_INFINITY,
+    );
+  });
+
   it('keeps a reply Meta may have taken as unconfirmed (never sent twice), and its refused text 400', async () => {
     const { service, metaClient } = setup();
     metaClient.reply.mockRejectedValueOnce(metaError({ code: null, category: 'timeout' }));
