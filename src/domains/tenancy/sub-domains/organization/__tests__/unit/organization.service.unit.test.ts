@@ -604,7 +604,7 @@ describe('OrganizationService', () => {
     expect(repository.findByPublicId).toHaveBeenCalledWith(organizationRow.public_id);
   });
 
-  it('transferOrganizationOwnership keeps the 409 when the organization is gone on re-read', async () => {
+  it('transferOrganizationOwnership answers 404 when the organization is gone on re-read', async () => {
     vi.mocked(repository.updateOwner).mockResolvedValueOnce(null);
     vi.mocked(repository.findByPublicId).mockResolvedValueOnce(null);
     await expect(
@@ -613,7 +613,7 @@ describe('OrganizationService', () => {
         new_owner_user_id: 99,
         expected_owner_user_id: organizationRow.owner_user_id,
       }),
-    ).rejects.toBeInstanceOf(ConflictError);
+    ).rejects.toBeInstanceOf(NotFoundError);
   });
 
   it('deleteLogo clears logo when organization has a stored logo key', async () => {

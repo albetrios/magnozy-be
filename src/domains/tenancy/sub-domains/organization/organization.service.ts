@@ -511,7 +511,8 @@ export class OrganizationService {
    *   `ForbiddenError('errors:onlyOwnerCanTransfer')` when its owner is no longer
    *   `expected_owner_user_id` (a concurrent transfer won — the row lock makes the loser wait, then
    *   its WHERE re-evaluates against the committed owner); otherwise
-   *   `ConflictError('errors:ownershipTransferTargetNotActive')` (the new owner stopped being active).
+   *   `ConflictError('errors:ownershipTransferTargetNotActive')` (the new owner stopped being active);
+   *   `NotFoundError('Organization')` when the organization itself is gone on the re-read.
    * - **Side effects:** writes `organizations.owner_user_id`.
    */
   async transferOrganizationOwnership({
@@ -530,7 +531,9 @@ export class OrganizationService {
     });
     if (!updated) {
       const current = await this.repository.findByPublicId(organization_public_id);
-      if (current && current.owner_user_id !== expected_owner_user_id) {
+      // The organization itself went away meanwhile (deleted at the same moment).
+      if (!current) throw new NotFoundError('Organization');
+      if (current.owner_user_id !== expected_owner_user_id) {
         // Another transfer committed first: the caller is no longer the owner.
         throw new ForbiddenError('errors:onlyOwnerCanTransfer');
       }
