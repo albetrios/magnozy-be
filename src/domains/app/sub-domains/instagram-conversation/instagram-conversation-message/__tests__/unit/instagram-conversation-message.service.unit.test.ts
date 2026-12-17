@@ -681,6 +681,23 @@ describe('InstagramConversationMessageService', () => {
       expect(dayCounts).toHaveBeenCalledTimes(1);
     });
 
+    it('counts no response for a reply settled after a newer message of hers: that message still waits (bug #42)', async () => {
+      const dayCounts = vi.fn(async () => undefined);
+      (dependencies as unknown as { dayCounts: typeof dayCounts }).dayCounts = dayCounts;
+      // Her next DM lands while the reply is on its way: the settlement's locked read sees it.
+      mocks.messages.insert.mockImplementationOnce(async () => {
+        mocks.conversations.findViewByPublicId.mockResolvedValue(
+          conversationRow({ minutesAgo: -1, last_message_preview: 'One more thing' }),
+        );
+        return { id: 51, public_id: MESSAGE_PUBLIC_ID };
+      });
+
+      const answer = await sendReply();
+
+      expect(answer).toMatchObject({ id: MESSAGE_PUBLIC_ID, send_status: 'sent' });
+      expect(dayCounts).not.toHaveBeenCalled();
+    });
+
     it('answers 403 membership_required for a caller without a membership (an API key)', async () => {
       await expect(
         service().sendTeamReply({

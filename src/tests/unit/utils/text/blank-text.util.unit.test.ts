@@ -26,6 +26,8 @@ describe('isBlankText', () => {
     ['a variation selector', '\ufe0f'],
     ['a Hangul filler', '\u3164'],
     ['a braille pattern blank', '\u2800'],
+    ['control characters that draw nothing', '\u0001\u0001\u0001'],
+    ['C1 control characters', '\u0081\u0081\u007f'],
     [
       'a mix with whitespace',
       ` ${ZERO_WIDTH_SPACE}\t${WORD_JOINER} ${BYTE_ORDER_MARK}${SOFT_HYPHEN} `,
@@ -42,6 +44,7 @@ describe('isBlankText', () => {
     ['a word with a soft hyphen in it', `co${SOFT_HYPHEN}operative`],
     ['a dot', '.'],
     ['a NUL — refused on its own, never read as empty', '\u0000'],
+    ['a NUL among zero-width spaces', `${ZERO_WIDTH_SPACE}\u0000${ZERO_WIDTH_SPACE}`],
   ])('reads %s as not blank', (_label, text) => {
     expect(isBlankText(text)).toBe(false);
   });

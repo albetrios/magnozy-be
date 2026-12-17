@@ -8,7 +8,11 @@ import { cleanupDatabase } from '@/tests/helpers/test-database.js';
 import { createTestUser } from '@/tests/factories/user.factory.js';
 import { generateTestToken } from '@/tests/helpers/test-auth.js';
 import { createObjectStoragePortMock } from '@/tests/helpers/object-storage-mock.helper.js';
-import { getOperatorDatabase } from '@/tests/helpers/operator-database.js';
+import {
+  getOperatorDatabase,
+  waitForLockWait,
+  withOperatorTransaction,
+} from '@/tests/helpers/operator-database.js';
 import { getDefaultS3ObjectStorageAdapter } from '@/infrastructure/storage/s3-adapter.js';
 import type { ObjectStoragePort } from '@/infrastructure/storage/object-storage.port.js';
 import { ExternalServiceError } from '@/infrastructure/outbound/index.js';
@@ -322,6 +326,52 @@ describe('Upload confirm and delete races — Integration', () => {
     });
 
     expect(remove.statusCode, remove.body).toBe(204);
+    expect([...objects.keys()]).toEqual([]);
+  });
+
+  // D10's row lock itself: a delete queues behind whoever holds the upload row (a confirm settling
+  // it), so it never tombstones a row mid-settle. Without `.for('update')` in
+  // `UploadRepository.findByIdForUpdate` the delete would not wait, and this test fails.
+  it('a delete waits on the upload row lock and settles only once the holder commits', async () => {
+    const { objects, putObject } = useInMemoryBucket();
+    const user = await createTestUser();
+    const token = await generateTestToken({ userId: user.public_id });
+    const { uploadPublicId } = await createUploadedAvatar({ token, putObject });
+
+    const holderLocked = deferred();
+    const holderMayCommit = deferred();
+    const holder = withOperatorTransaction(async (transaction) => {
+      await transaction`SELECT id FROM upload.uploads WHERE public_id = ${uploadPublicId} FOR UPDATE`;
+      holderLocked.resolve();
+      await holderMayCommit.promise;
+    });
+    await Promise.race([holderLocked.promise, holder]);
+
+    let removeSettled = false;
+    const remove = injectAuthenticated(app, {
+      method: 'DELETE',
+      url: testApiPath(`/uploads/${uploadPublicId}`),
+      token,
+    }).finally(() => {
+      removeSettled = true;
+    });
+    try {
+      await waitForLockWait({
+        tableName: 'uploads',
+        statementPatterns: ['%for update%'],
+        failureMessage: 'the delete never waited on the upload row lock',
+      });
+      expect(removeSettled).toBe(false);
+      expect((await readUploadRow(uploadPublicId))?.deleted_at).toBeNull();
+    } finally {
+      // Released on every path, so a failed wait never leaves the row locked for the clean-up.
+      holderMayCommit.resolve();
+    }
+    await holder;
+
+    const response = await remove;
+    expect(response.statusCode, response.body).toBe(204);
+    expect((await readUploadRow(uploadPublicId))?.deleted_at).not.toBeNull();
     expect([...objects.keys()]).toEqual([]);
   });
 });

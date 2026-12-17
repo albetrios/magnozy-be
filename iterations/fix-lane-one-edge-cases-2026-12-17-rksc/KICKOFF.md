@@ -39,10 +39,10 @@ No screen features (backend only). Flow features, independent of each other:
 
 | # | Work item | Kind | Depends on | Skill/driver | Acceptance | Assignee | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| R1 | Shared text checks: NUL refused, database byte errors mapped, invisible-only is empty ([routes-final § 1](plans/routes-final.md), TXC1–TXC4) | sub-domain | none | `/be-build-requirement` (CHANGE) | AC1–AC7 | lane `text-checks` | open |
-| R2 | Instagram conversation message: one copy per resend, count on acceptance ([routes-final § 2](plans/routes-final.md), CMC1) | sub-domain | none | `/be-build-requirement` (CHANGE) | AC8–AC9 | lane `inbox-reply` | open |
-| R3 | Upload: confirm/delete row lock, idempotent confirm, clean-up at the real key ([routes-final § 3](plans/routes-final.md), UPC1–UPC3) | sub-domain | none | `/be-build-requirement` (CHANGE) | AC10–AC11 | lane `upload-lock` | open |
-| R4 | Acceptance: `plans/acceptance.md`, the relevant tests across R1–R3 | flow | R1, R2, R3 | be-kickoff-iteration › Close | AC1–AC11 | lane A | open |
+| R1 | Shared text checks: NUL refused, database byte errors mapped, invisible-only is empty ([routes-final § 1](plans/routes-final.md), TXC1–TXC4) | sub-domain | none | `/be-build-requirement` (CHANGE) | AC1–AC7 | lane `text-checks` | done |
+| R2 | Instagram conversation message: one copy per resend, count on acceptance ([routes-final § 2](plans/routes-final.md), CMC1) | sub-domain | none | `/be-build-requirement` (CHANGE) | AC8–AC9 | lane `inbox-reply` | done |
+| R3 | Upload: confirm/delete row lock, idempotent confirm, clean-up at the real key ([routes-final § 3](plans/routes-final.md), UPC1–UPC3) | sub-domain | none | `/be-build-requirement` (CHANGE) | AC10–AC11 | lane `upload-lock` | done |
+| R4 | Acceptance: `plans/acceptance.md`, the relevant tests across R1–R3 | flow | R1, R2, R3 | be-kickoff-iteration › Close | AC1–AC11 | lane A | done |
 
 ## 6. Requirements index
 

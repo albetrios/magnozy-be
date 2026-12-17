@@ -25,7 +25,8 @@ export function cleanStorableText(text: string): string {
  *
  * @remarks
  * - **Algorithm:** a string is searched; an array or a plain object is walked with its own stack,
- *   not by recursion; any other value (number, boolean, `null`, `undefined`) holds no NUL.
+ *   not by recursion, its keys searched like its values; any other value (number, boolean, `null`,
+ *   `undefined`) holds no NUL.
  * - **Failure modes:** none: any nesting depth a request body can carry ends in `true` or `false`,
  *   never a `RangeError` that would answer `500`.
  * - **Side effects:** none.
@@ -39,13 +40,9 @@ export function hasNulCharacter(value: unknown): boolean {
     const item = pending.pop();
     if (typeof item === 'string') {
       if (item.includes(NUL_CHARACTER)) return true;
-    } else if (Array.isArray(item)) {
-      for (const element of item) pending.push(element);
     } else if (typeof item === 'object' && item !== null) {
-      for (const [key, element] of Object.entries(item)) {
-        if (key.includes(NUL_CHARACTER)) return true;
-        pending.push(element);
-      }
+      // Each key and each value: an array's keys are its index strings, never a NUL.
+      for (const entry of Object.entries(item)) pending.push(...entry);
     }
   }
   return false;
