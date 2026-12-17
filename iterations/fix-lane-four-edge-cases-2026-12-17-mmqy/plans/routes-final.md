@@ -153,7 +153,7 @@ No change to success bodies.
 
 ### 3.7 Routes
 
-`GET /api/v1/tenancy/organizations` — behaviour only (OG1).
+`GET /api/v1/users/me/organizations` — behaviour only (OG1).
 
 ### 3.8 Request details
 
