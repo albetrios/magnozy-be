@@ -19,6 +19,12 @@ import { AutomationReplyStateService } from '@/domains/app/sub-domains/automatio
 import type { AutomationSteps } from '@/domains/app/sub-domains/automation/automation-steps.dto.js';
 import { automation_runs } from '@/domains/app/sub-domains/automation/automation-run/automation-run.schema.js';
 import { AutomationRunService } from '@/domains/app/sub-domains/automation/automation-run/automation-run.service.js';
+import { AutomationRepository } from '@/domains/app/sub-domains/automation/automation.repository.js';
+import { AutomationBackfillRepository } from '@/domains/app/sub-domains/automation/automation-backfill/automation-backfill.repository.js';
+import {
+  type AutomationBackfillAutomationReader,
+  AutomationBackfillService,
+} from '@/domains/app/sub-domains/automation/automation-backfill/automation-backfill.service.js';
 import {
   AUTOMATION_HIDE_SKIP_REASONS,
   AUTOMATION_PUBLIC_REPLY_SKIP_REASONS,
@@ -1456,6 +1462,21 @@ describe('AutomationRunService (database, recording sending port)', () => {
     await liveAutomation({ keywords: ['price'] });
     const { result: missed, commentId } = await comment({ text: 'guide please' });
     expect(missed.outcome).toBe('nothing_matched');
+    const backfills = new AutomationBackfillService(
+      new AutomationBackfillRepository(),
+      new AutomationRepository() as AutomationBackfillAutomationReader,
+      { canChannelAccountUseFeature: async () => ({ isAllowed: true }) },
+      {} as OrganizationService,
+    );
+    const recheckable = (commentIds: readonly string[]) =>
+      backfills.listRecheckableCommentIds({
+        scope: scope(),
+        organizationId: organization.id,
+        commentIds,
+        now: new Date(),
+      });
+    expect(await recheckable([])).toEqual([]);
+    expect(await recheckable([commentId, 'never-seen'])).toEqual([commentId]);
     await liveAutomation({ keywords: ['guide'] });
     const recheck = () =>
       service.startCommentRun({
@@ -1472,6 +1493,7 @@ describe('AutomationRunService (database, recording sending port)', () => {
       });
     expect((await recheck()).outcome).toBe('run_started');
     expect((await recheck()).outcome).toBe('already_handled');
+    expect(await recheckable([commentId])).toEqual([]);
   });
 
   it('the once key: a second comment on the same post is ignored once_per_post, open or done (AU22)', async () => {
