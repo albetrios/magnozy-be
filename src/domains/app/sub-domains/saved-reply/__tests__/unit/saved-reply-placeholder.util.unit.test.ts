@@ -64,6 +64,64 @@ describe('fillSavedReplyPlaceholders', () => {
     ).toBe('We ship in 2 days.');
   });
 
+  it('puts her name in as written: `$` patterns stay plain text (fix-lane-two-edge-cases NM1, D15)', () => {
+    for (const fullName of ["$'$'$'", '$&', '$`', '$1', '$$']) {
+      expect(
+        fillSavedReplyPlaceholders({
+          text: 'hi {first_name}, thanks for writing!',
+          fullName,
+          username: 'jane.doe',
+          maxBytes: 1000,
+        }),
+      ).toBe(`hi ${fullName}, thanks for writing!`);
+    }
+    // Her username stands in for her name the same way.
+    expect(
+      fillSavedReplyPlaceholders({
+        text: 'hi {first_name} (@{username})',
+        fullName: null,
+        username: "$'",
+        maxBytes: 1000,
+      }),
+    ).toBe("hi $' (@$')");
+  });
+
+  it('keeps a placeholder inside her name as written — never filled again', () => {
+    for (const fullName of ['{username} Doe', '{name} Doe', '{first_name} Doe']) {
+      const firstName = fullName.split(' ')[0];
+      expect(
+        fillSavedReplyPlaceholders({
+          text: 'Hi {first_name}! (@{username})',
+          fullName,
+          username: 'jane.doe',
+          maxBytes: 1000,
+        }),
+      ).toBe(`Hi ${firstName}! (@jane.doe)`);
+    }
+  });
+
+  it("fills the composer's own {name} with her first name too", () => {
+    expect(
+      fillSavedReplyPlaceholders({
+        text: 'Hi {name} / {first_name} (@{username})',
+        fullName: 'Jane Doe',
+        username: 'jane.doe',
+        maxBytes: 1000,
+      }),
+    ).toBe('Hi Jane / Jane (@jane.doe)');
+  });
+
+  it('cuts both values so a text with both placeholders stays within the byte cap', () => {
+    const filled = fillSavedReplyPlaceholders({
+      text: `${'a'.repeat(980)} {first_name} @{username}`,
+      fullName: 'Bartholomew Longname',
+      username: 'bartholomew.longname',
+      maxBytes: 1000,
+    });
+    expect(Buffer.byteLength(filled, 'utf8')).toBeLessThanOrEqual(1000);
+    expect(filled.startsWith(`${'a'.repeat(980)} Bart`)).toBe(true);
+  });
+
   it('reads the first word of a full name', () => {
     expect(firstNameOf('  Jane   Doe ')).toBe('Jane');
     expect(firstNameOf('')).toBeNull();

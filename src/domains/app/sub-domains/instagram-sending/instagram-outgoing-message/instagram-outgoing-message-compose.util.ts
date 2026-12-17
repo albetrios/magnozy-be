@@ -222,27 +222,34 @@ function cutName({
 
 /**
  * Fills `{name}` (plan §5.6 table: her name, else her username; neither — the word is left out,
- * with the space or punctuation around it tidied), cut to fit `limit`.
+ * with the space or punctuation around it tidied), cut to fit `limit`. `placeholder` fills another
+ * placeholder the same way (the saved reply's `{username}`, `{first_name}`).
  *
  * @remarks
- * Pure. The go-live check counts `{name}` as its 6 written characters, so a saved text at the limit
- * plus a long name would be refused by Meta (`bad_text` — 5 in a row stop the automation): with a
- * `limit`, each `{name}` gets an equal share of the room left and her name is cut to it at a
- * grapheme boundary; a name with no whole grapheme in the room is left out as for no name.
+ * Pure. Her name goes in as written: it is inserted by a replacer function, so `$'`, `` $` ``, `$&`,
+ * `$1` or `$$` in it stay plain text, and text it brings is never read as a placeholder
+ * (fix-lane-two-edge-cases NM1, D15). `placeholder` must be global (`g`) — `replaceAll` throws on
+ * any other. The go-live check counts `{name}` as its 6 written characters, so a saved text at the
+ * limit plus a long name would be refused by Meta (`bad_text` — 5 in a row stop the automation):
+ * with a `limit`, each placeholder gets an equal share of the room left and her name is cut to it at
+ * a grapheme boundary; a name with no whole grapheme in the room is left out as for no name.
  */
 export function fillInstagramName({
   text,
   name,
   limit = {},
+  placeholder = NAME_PLACEHOLDER,
 }: {
   text: string;
   name: string | null;
   limit?: InstagramTextLimit;
+  /** The placeholder filled, a global pattern; `{name}` by default. */
+  placeholder?: RegExp;
 }): string {
-  const placeholderCount = text.match(NAME_PLACEHOLDER)?.length ?? 0;
+  const placeholderCount = text.match(placeholder)?.length ?? 0;
   let filledName = name ?? '';
   if (placeholderCount > 0 && filledName.length > 0) {
-    const withoutName = text.replace(NAME_PLACEHOLDER, '');
+    const withoutName = text.replaceAll(placeholder, '');
     const share = ({ max, used }: { max: number | undefined; used: number }) =>
       max === undefined ? Number.POSITIVE_INFINITY : Math.floor((max - used) / placeholderCount);
     filledName = cutName({
@@ -251,9 +258,10 @@ export function fillInstagramName({
       maxLength: share({ max: limit.maxLength, used: withoutName.length }),
     });
   }
-  if (filledName.length > 0) return text.replace(NAME_PLACEHOLDER, filledName);
+  // A replacer function: the name is never read for `$` patterns.
+  if (filledName.length > 0) return text.replaceAll(placeholder, () => filledName);
   return text
-    .replace(NAME_PLACEHOLDER, '')
+    .replaceAll(placeholder, '')
     .replace(/ {2,}/g, ' ')
     .replace(/ ([,!?.])/g, '$1')
     .trim();

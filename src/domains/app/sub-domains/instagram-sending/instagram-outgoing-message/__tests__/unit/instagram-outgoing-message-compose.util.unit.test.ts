@@ -79,6 +79,58 @@ describe('composeInstagramMessage', () => {
     expect(fillInstagramName({ text: 'Hey {name}!', name: null })).toBe('Hey!');
   });
 
+  it('puts her name in as written: `$` patterns and a placeholder in it stay plain text (fix-lane-two-edge-cases NM1, D15)', () => {
+    const template = 'hi {name}, thanks for writing!';
+    for (const name of ["$'$'$'", '$&', '$`', '$1', '$$', 'Cash $$ {name}']) {
+      expect(fillInstagramName({ text: template, name })).toBe(`hi ${name}, thanks for writing!`);
+      expect(fillInstagramName({ text: template, name, limit: { maxBytes: 1000 } })).toBe(
+        `hi ${name}, thanks for writing!`,
+      );
+    }
+    // Two placeholders: each gets her name as written, never the text around the other.
+    expect(fillInstagramName({ text: '{name} and {name}', name: "$'" })).toBe("$' and $'");
+    // The automation and broadcast send: a list message's text and a card title.
+    const result = composeInstagramMessage({
+      message: {
+        message_type: 'broadcast',
+        message_number: 1,
+        message_kind: 'text',
+        version_number: null,
+        wording_number: null,
+      },
+      steps: { messages: [{ kind: 'text', wait_minutes: 0, text: template }] },
+      contactName: "$'$'$'",
+      accountUsername: 'shop.account',
+      buttonPayload: 'brc_x::igm_y',
+      newestMediaId: null,
+      translate: (key) => `t:${key}`,
+    });
+    expect(built(result)).toEqual({ text: "hi $'$'$', thanks for writing!" });
+  });
+
+  it('fills another placeholder the same way when given one', () => {
+    const placeholder = /\{username\}/g;
+    expect(fillInstagramName({ text: 'Hi @{username}!', name: 'riya', placeholder })).toBe(
+      'Hi @riya!',
+    );
+    // The `{name}` of the text is not this placeholder: it stays as written.
+    expect(fillInstagramName({ text: '{name} @{username}', name: 'riya', placeholder })).toBe(
+      '{name} @riya',
+    );
+    expect(fillInstagramName({ text: 'Hi {username}, thanks!', name: null, placeholder })).toBe(
+      'Hi, thanks!',
+    );
+    // 990 bytes besides two placeholders: 5 bytes each.
+    expect(
+      fillInstagramName({
+        text: `${'a'.repeat(990)}{username}{username}`,
+        name: 'riyaaaa',
+        limit: { maxBytes: 1000 },
+        placeholder,
+      }),
+    ).toBe(`${'a'.repeat(990)}riyaariyaa`);
+  });
+
   it('cuts a long {name} at a grapheme boundary so a text near the 1,000-byte limit stays within it (plan §5.6, §18.5)', () => {
     // A saved text of 998 bytes: the go-live check counts `{name}` as its 6 written bytes.
     const saved = `${'😀'.repeat(248)}{name}`;
