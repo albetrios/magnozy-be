@@ -21,7 +21,7 @@ import {
   createWorkerNotificationRepository,
 } from '@/domains/notify/sub-domains/notification/notification.repository.js';
 import { dispatchOutboxEmail, recordOutboxEmail } from '@/infrastructure/mail/queues/mail.queue.js';
-import { isMailConfigured } from '@/infrastructure/mail/mail.service.js';
+import { buildMailCategoryTag, isMailConfigured } from '@/infrastructure/mail/mail.service.js';
 import { buildNotificationEmailHtml } from './notification-email-content.js';
 import { notificationContactDetailsJobDataSchema } from '@/domains/notify/sub-domains/notification/queues/notification-contact-details.job.schema.js';
 import { notificationWeeklySummaryJobDataSchema } from '@/domains/notify/sub-domains/notification/queues/notification-weekly-summary.job.schema.js';
@@ -138,7 +138,7 @@ async function dispatchNotificationEmail(options: {
         to: email,
         subject,
         html,
-        tags: [{ name: 'category', value: `notification-${type}` }],
+        tags: [buildMailCategoryTag(`notification-${type}`)],
         dedupeKey: outboxDedupeKey,
       }),
   });

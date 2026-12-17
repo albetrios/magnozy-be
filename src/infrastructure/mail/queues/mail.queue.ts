@@ -13,6 +13,7 @@ import { FIFTEEN_SECONDS_MS, SEVEN_DAYS_SECONDS } from '@/shared/constants/ttl.c
 import { parseBullMQJobData } from '@/shared/utils/validation/bullmq-job-validation.util.js';
 import { omitUndefined } from '@/shared/utils/validation/omit-undefined.util.js';
 import { logger } from '@/shared/utils/infrastructure/logger.util.js';
+import type { MailTag } from '@/infrastructure/mail/mail.service.js';
 import { mailJobDataSchema, type MailJobDataValidated } from './mail.job.schema.js';
 
 /** BullMQ queue name for outbox-driven mail send jobs (`mail/send-email`). */
@@ -47,7 +48,7 @@ export interface MailEnqueueInput {
   html: string;
   text?: string;
   replyTo?: string;
-  tags?: { name: string; value: string }[];
+  tags?: MailTag[];
   /**
    * reaudit-#4: optional idempotency key. When set, {@link recordOutboxEmail} dedupes the
    * insert at the DB level so concurrent producers cannot create two outbox rows for the same

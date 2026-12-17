@@ -78,7 +78,8 @@ vi.mock('@/domains/notify/sub-domains/notification/notification.repository.js', 
     createWorkerNotificationRepositoryMock(...parameters),
 }));
 
-vi.mock('@/infrastructure/mail/mail.service.js', () => ({
+vi.mock('@/infrastructure/mail/mail.service.js', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   isMailConfigured: () => isMailConfiguredMock(),
 }));
 
@@ -155,7 +156,7 @@ describe('notification.worker', () => {
       expect.objectContaining({
         to: 'user@example.com',
         subject: 'Invoice ready',
-        tags: [{ name: 'category', value: 'notification-billing.invoice_ready' }],
+        tags: [{ name: 'category', value: 'notification-billing_invoice_ready' }],
       }),
     );
     // Fan-out email rides the bulk lane, behind sign-in codes and invitations.

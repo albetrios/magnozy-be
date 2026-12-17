@@ -2700,6 +2700,7 @@ src/
     │   │   │   ├── mail-outbox.resend-idempotency-token.db.unit.test.ts
     │   │   │   ├── mail-outbox.retention.db.unit.test.ts
     │   │   │   ├── mail-outbox.scrub.db.unit.test.ts
+    │   │   │   ├── mail-tag.unit.test.ts
     │   │   │   ├── mail.processor.unit.test.ts
     │   │   │   └── resend-api.error.unit.test.ts
     │   ├── queues/
