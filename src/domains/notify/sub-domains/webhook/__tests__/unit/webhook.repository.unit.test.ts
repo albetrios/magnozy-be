@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import type { SQL } from 'drizzle-orm';
+import { PgDialect } from 'drizzle-orm/pg-core';
 import { WebhookRepository } from '@/domains/notify/sub-domains/webhook/webhook.repository.js';
 
 const mockReturning = vi.fn();
@@ -14,8 +16,11 @@ const mockFrom = vi.fn(() => ({ where: mockWhere }));
 const mockSelect = vi.fn(() => ({ from: mockFrom }));
 const mockSet = vi.fn(() => ({ where: mockWhere }));
 const mockUpdate = vi.fn(() => ({ set: mockSet }));
+const mockOnConflictDoUpdate = vi.fn((_config: { setWhere?: SQL }) => ({
+  returning: mockReturning,
+}));
 const mockValues = vi.fn(() => ({
-  onConflictDoUpdate: vi.fn(() => ({ returning: mockReturning })),
+  onConflictDoUpdate: mockOnConflictDoUpdate,
   returning: mockReturning,
 }));
 const mockInsert = vi.fn(() => ({ values: mockValues }));
@@ -101,6 +106,25 @@ describe('WebhookRepository', () => {
 
     expect(mockInsert).toHaveBeenCalled();
     expect(result).toEqual(row);
+  });
+
+  it('fix-lane-two-edge-cases D12: create revives only a soft-deleted row and returns null on a live one', async () => {
+    // A live row with the URL fails the upsert's WHERE, so Postgres returns no row and leaves it.
+    mockReturning.mockResolvedValue([]);
+
+    const result = await repository.create({
+      organization_id: 10,
+      url: 'https://example.com/hook',
+      encrypted_secret: 'secret',
+      events: ['subscription.updated'],
+    });
+
+    expect(result).toBeNull();
+    const setWhere = mockOnConflictDoUpdate.mock.calls[0]?.[0].setWhere;
+    expect(setWhere).toBeDefined();
+    expect(new PgDialect().sqlToQuery(setWhere!).sql).toBe(
+      '"notify"."webhooks"."deleted_at" is not null',
+    );
   });
 
   it('update and softDelete return null when webhook missing', async () => {

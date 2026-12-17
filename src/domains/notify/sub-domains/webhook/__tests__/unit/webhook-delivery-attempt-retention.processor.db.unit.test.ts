@@ -26,13 +26,13 @@ describe('runWebhookDeliveryAttemptRetentionJob (database, audit-#3)', () => {
   it('purges delivery attempts older than the retention window and keeps recent ones', async () => {
     const owner = await createTestUser();
     const organization = await createTestOrganization({ ownerUserId: owner.id });
-    const webhook = await webhookRepository.create({
+    const webhook = (await webhookRepository.create({
       organization_id: organization.id,
       url: 'https://example.com/webhooks',
       events: ['subscription.updated'],
       encrypted_secret: 'secret',
       created_by_user_id: owner.id,
-    });
+    }))!;
 
     const recent = await attemptRepository.create({
       webhook_id: webhook.id,

@@ -105,8 +105,10 @@ export interface WebhookDeliveryAttemptListOptions extends WebhookListOptions {
  *   phases — DB lookup, then network call, then audit-trail insert — pinning DNS to a single
  *   SSRF-validated address before sending and capping the persisted body to 2 KB.
  * - **Failure modes:** `NotFoundError` for missing webhook/organization; `ValidationError` from
- *   the URL/Zod validators; outbound HTTP errors are recorded on the attempt and surfaced to
- *   the caller for the test endpoint.
+ *   the URL/Zod validators; `create` throws `ConflictError` `webhook_url_in_use` when a live
+ *   webhook of the organization already has the URL (that webhook is left untouched; a deleted
+ *   one with the URL is revived instead); outbound HTTP errors are recorded on the attempt and
+ *   surfaced to the caller for the test endpoint.
  * - **Side effects:** Postgres reads/writes against `notify.webhooks` and
  *   `notify.webhook_delivery_attempts`; in-process event-bus emit; outbound HTTPS calls for
  *   the test endpoint.
@@ -212,6 +214,11 @@ export class WebhookService {
             created_by_user_id: userId ?? undefined,
           }),
         );
+        // D12: no row means a live webhook of the organization already has this URL — the upsert
+        // revives only a soft-deleted one, so the live webhook's secret, events and state stand.
+        if (!row) {
+          throw new ConflictError('errors:webhookUrlInUse').withReason('webhook_url_in_use');
+        }
         return WebhookSerializer.one(row);
       },
     });
