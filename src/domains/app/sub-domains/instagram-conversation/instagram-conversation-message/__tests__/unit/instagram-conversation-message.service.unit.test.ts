@@ -30,6 +30,8 @@ const mocks = vi.hoisted(() => ({
     recordUse: vi.fn(),
   },
   untested: { features: ['mark_seen'] as string[] },
+  /** A result group forced onto the real reading, for a group no Meta code maps to today. */
+  classifier: { group: null as string | null },
 }));
 
 vi.mock('@/infrastructure/database/contexts/database-context.js', async (importOriginal) => {
@@ -81,6 +83,29 @@ vi.mock(
       }
     },
   }),
+);
+
+vi.mock(
+  '@/domains/app/sub-domains/instagram-sending/instagram-send-error.util.js',
+  async (importOriginal) => {
+    const actual =
+      await importOriginal<
+        typeof import('@/domains/app/sub-domains/instagram-sending/instagram-send-error.util.js')
+      >();
+    return {
+      ...actual,
+      // The real table reads every error; one test forces `account_not_shared`, which the token
+      // check sets and no Meta send code maps to today.
+      classifyInstagramSendError: (
+        input: Parameters<typeof actual.classifyInstagramSendError>[0],
+      ) => {
+        const reading = actual.classifyInstagramSendError(input);
+        return mocks.classifier.group === null
+          ? reading
+          : { ...reading, group: mocks.classifier.group as typeof reading.group };
+      },
+    };
+  },
 );
 
 vi.mock(
@@ -249,6 +274,7 @@ describe('InstagramConversationMessageService', () => {
 
   beforeEach(() => {
     mocks.untested.features = ['mark_seen'];
+    mocks.classifier.group = null;
     for (const group of [mocks.conversations, mocks.messages, mocks.savedReplies]) {
       for (const fn of Object.values(group)) fn.mockReset();
     }
@@ -574,6 +600,29 @@ describe('InstagramConversationMessageService', () => {
         });
         expect(dependencies.breakPort.markConnectionBroken).toHaveBeenCalledTimes(1);
         expect(mocks.messages.deleteUnsentTeamReply).toHaveBeenCalledTimes(1);
+      });
+
+      it('removes the reply and breaks the account on a stop for the account (409 account_not_shared)', async () => {
+        mocks.classifier.group = 'account_not_shared';
+        dependencies.metaClient.sendMessage.mockRejectedValue(
+          new MetaGraphApiError({
+            errorClass: 'refused',
+            category: 'http_4xx',
+            httpStatus: 403,
+            details: { code: 10, subcode: null, type: 'OAuthException', fbtraceId: null },
+            fallbackMessage: 'The account is no longer shared with the app',
+          }),
+        );
+
+        await expect(sendReply()).rejects.toMatchObject({
+          statusCode: 409,
+          reason: 'instagram_account_sending_stopped',
+        });
+        expect(dependencies.breakPort.markAccountBroken).toHaveBeenCalledWith(
+          expect.objectContaining({ stopReason: 'account_not_shared' }),
+        );
+        expect(mocks.messages.deleteUnsentTeamReply).toHaveBeenCalledTimes(1);
+        expectNothingChanged();
       });
 
       it('answers Meta’s refusal of the reply (her window closed) as a 200 failed reply and changes nothing else', async () => {
