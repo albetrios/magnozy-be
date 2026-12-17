@@ -26,7 +26,8 @@ needs the user, then continue or change.
    - Type: `launch` only while no iteration exists; otherwise `feat`, `change` or `fix`.
    - Topic: lowercase kebab-case, no digits.
    - Repositories: backend only, or backend and frontend (`--both`).
-   - Branch: is the current branch `<type>/<topic>`? If not, offer to create it.
+   - Branch: is the current branch `<branch type>/<topic>` (`launch` / `feat` / `change` → `feat/<topic>`, `fix` → `fix/<topic>`)? If not, offer to
+     create it — never `change/…` or `launch/…`, which the pre-push check refuses.
    - The drop: which folder holds the **full** drop (`PRD.md`, `schema-routes.md`)?
 3. **Open it** — `pnpm iteration:new <type> [topic] [--both] --dry-run`, show the name and the
    Baseline (`none` — from scratch), and run it for real only after the user confirms. Write the Summary.
