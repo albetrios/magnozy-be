@@ -32,7 +32,7 @@ The green-run stamps that cover this working tree (rule T-4):
 
 | Check | Result | Scope | Command | Duration | Tree |
 | --- | --- | --- | --- | --- | --- |
-| tests:fast | **no green stamp** | — | — | — | no green tests:fast stamp covers this tree |
+| tests:fast | green | full | `pnpm test` | 9.5 min | `2f2fcf1e4b5c` — tests:fast green (full, pnpm test) on tree 2f2fcf1e4b5c — the same tree |
 | tests:db-bound | green | full | `pnpm test` | 108.6 min | `58a4436c56d0` — tests:db-bound green (full, pnpm test) on tree 58a4436c56d0 — the 2 file(s) changed since select no tests:db-bound test |
 | rls-role | **no green stamp** | — | — | — | no green rls-role stamp covers this tree |
 | sonar | green | full | `pnpm sonar:scan` | 3.6 min | `58a4436c56d0` — sonar green (full, pnpm sonar:scan) on tree 58a4436c56d0 — 2 non-code file(s) changed since |
@@ -40,5 +40,5 @@ The green-run stamps that cover this working tree (rule T-4):
 ## 6. Where the selection could be tuned
 
 - Everything ran: src/domains/auth/auth.overview.md is on the escalation list, so everything runs. If that file's change could not reach most tests, say so in this iteration's log row — a narrower rule needs that evidence.
-- No green stamp for tests:fast, rls-role on this tree — run them before the freeze, or say in the log why not.
+- No green stamp for rls-role on this tree — run them before the freeze, or say in the log why not.
 - Misses: CI's `pnpm test:selector-misses` lists any failing test the selection would have skipped; each becomes a fixture in `tooling/vitest/selector-fixtures.json` and a line in the log.
