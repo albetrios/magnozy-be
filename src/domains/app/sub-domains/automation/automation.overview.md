@@ -124,11 +124,15 @@ the read job at R41); the automation object shows the open one as `open_backfill
   shared post, an empty keyword list on either side ("any"); each warning names the one that answers
   (the newest go-live), at most 10.
 - **Match modes (feat-automation-triggers AT4, T-D28, T-D31):** `keyword_match` is `contains`
-  (substring), `exact` (the whole text, case, outer spacing and punctuation ignored), `similar` (contains
-  plus one wrong letter on words of 5+ letters — the pre-A2 rule; existing rows with keywords were
-  backfilled to it) or `any`. No keywords on a comment, story-reply or shared-post way reads as `any`
-  everywhere (save, read, matcher, go-live), whatever is stored. Keyword-matched beats `any` after the
-  target and own-way ranks (T-D9); the clash warning also names `keywordSharedWithAny`.
+  (substring), `exact` (the whole text, case, outer spacing, punctuation and emoji ignored — a
+  keyword of emoji alone such as 🔥 matches a text that is exactly it, and one of punctuation alone
+  such as `!!!` is compared as typed, fix-lane-three-and-five-edge-cases AU2, D28), `similar` (contains plus one wrong letter on words of 5+
+  letters — the pre-A2 rule; existing rows with keywords were backfilled to it) or `any`. Every mode
+  reads the keyword and the text lowercased and in Unicode NFC, so an accent typed as one character or
+  as a letter plus its mark matches either way (AU3). No keywords on a comment, story-reply or
+  shared-post way reads as `any` everywhere (save, read, matcher, go-live), whatever is stored.
+  Keyword-matched beats `any` after the target and own-way ranks (T-D9); the clash warning also names
+  `keywordSharedWithAny`.
 - **The active window (AT5, T-D16, T-D30):** `active_starts_at` / `active_ends_at`, half-open
   (start inclusive, end exclusive), compared with the event's time in `listRunCandidates`; it never
   changes the status — the read shows `window_state` (`upcoming` · `active` · `ended`). Go-live and every

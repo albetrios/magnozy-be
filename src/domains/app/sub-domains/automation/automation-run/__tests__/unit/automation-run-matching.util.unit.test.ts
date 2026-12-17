@@ -481,7 +481,12 @@ describe('keyword match modes (feat-automation-triggers AT4, T-D7, T-D12)', () =
     expect(
       matchAutomationKeyword({ keywords: ['price'], text: 'price please', mode: 'exact' }),
     ).toBeNull();
-    expect(matchAutomationKeyword({ keywords: ['!!'], text: '!!', mode: 'exact' })).toBeNull();
+    // A keyword of punctuation alone is compared as typed, never skipped
+    // (fix-lane-three-and-five-edge-cases D8).
+    expect(matchAutomationKeyword({ keywords: ['!!'], text: '!!', mode: 'exact' })).toEqual({
+      keyword: '!!',
+      kind: 'exact',
+    });
   });
 
   it("similar (the default — today's rule): contains, else one wrong letter on words of 5+ letters", () => {
@@ -549,6 +554,136 @@ describe('keyword match modes (feat-automation-triggers AT4, T-D7, T-D12)', () =
       chooseMessageAutomation({ candidates: [anyComment], input: message({ text: 'price?' }) })
         ?.triggerType,
     ).toBe('dm_keyword');
+  });
+});
+
+describe('emoji, symbols and accents typed two ways (fix-lane-three-and-five-edge-cases AU2, AU3, D8, D9)', () => {
+  const FIRE = '\u{1F525}'; // 🔥 — one symbol, no letter
+  const HEART = '\u2764\uFE0F'; // ❤️ — the heart and its emoji variation selector
+  const COMPOSED_CAFE = 'caf\u00E9'; // é as one character
+  const DECOMPOSED_CAFE = 'cafe\u0301'; // e + the combining acute accent
+  const exact = (keyword: string, text: string) =>
+    matchAutomationKeyword({ keywords: [keyword], text, mode: 'exact' });
+
+  it('an exact keyword of only emoji matches a comment that is exactly it (#49)', () => {
+    expect(exact(FIRE, FIRE)).toEqual({ keyword: FIRE, kind: 'exact' });
+    expect(exact(FIRE, `  ${FIRE} `)).toEqual({ keyword: FIRE, kind: 'exact' });
+    expect(exact(FIRE, `${FIRE}!`)).toEqual({ keyword: FIRE, kind: 'exact' });
+    expect(exact(HEART, HEART)).toEqual({ keyword: HEART, kind: 'exact' });
+    // The heart with and without its emoji variation selector is one keyword.
+    expect(exact(HEART, '\u2764')).toEqual({ keyword: HEART, kind: 'exact' });
+    expect(exact('\u2764', HEART)).toEqual({ keyword: '\u2764', kind: 'exact' });
+    // Exact is still exact: another emoji, a doubled one or words beside it do not match.
+    expect(exact(FIRE, HEART)).toBeNull();
+    expect(exact(FIRE, `${FIRE}${FIRE}`)).toBeNull();
+    expect(exact(FIRE, `${FIRE} sale`)).toBeNull();
+    // An emoji-only text never matches a word keyword, nor a punctuation-only one.
+    expect(exact('price', FIRE)).toBeNull();
+    expect(exact('!!!', FIRE)).toBeNull();
+  });
+
+  it('a keyword that cleaning leaves empty (!!!) is compared as typed, trimmed, never skipped (#49)', () => {
+    expect(exact('!!!', '!!!')).toEqual({ keyword: '!!!', kind: 'exact' });
+    expect(exact('!!!', '  !!!  ')).toEqual({ keyword: '!!!', kind: 'exact' });
+    expect(exact('!!!', '!!')).toBeNull();
+    expect(exact('!!!', '!!!?')).toBeNull();
+    expect(exact('!!!', '')).toBeNull();
+    expect(exact('!!!', 'price')).toBeNull();
+  });
+
+  it('a word keyword still ignores case, spacing and the punctuation around it', () => {
+    expect(exact('price', 'price?')).toEqual({ keyword: 'price', kind: 'exact' });
+    expect(exact('price', '  ¿Price?! ')).toEqual({ keyword: 'price', kind: 'exact' });
+    expect(exact('price list', 'Price   list...')).not.toBeNull();
+    expect(exact('price', 'prices')).toBeNull();
+  });
+
+  it('a word keyword still ignores an emoji or symbol around it (D28)', () => {
+    expect(exact('price', `price ${String.fromCodePoint(0x1f60a)}`)).toEqual({
+      keyword: 'price',
+      kind: 'exact',
+    });
+    expect(exact('price', `${FIRE} price ${HEART}`)).toEqual({ keyword: 'price', kind: 'exact' });
+    expect(exact('price', `price ${FIRE} now`)).toBeNull();
+  });
+
+  it('contains and similar already find an emoji keyword inside the text', () => {
+    for (const mode of ['contains', 'similar'] as const) {
+      expect(matchAutomationKeyword({ keywords: [FIRE], text: `so ${FIRE} today`, mode })).toEqual({
+        keyword: FIRE,
+        kind: 'exact',
+      });
+      expect(matchAutomationKeyword({ keywords: [HEART], text: `love it ${HEART}`, mode })).toEqual(
+        { keyword: HEART, kind: 'exact' },
+      );
+    }
+  });
+
+  it('é as one character matches e + accent, and the reverse, in contains, exact and similar (#50)', () => {
+    expect(COMPOSED_CAFE).not.toBe(DECOMPOSED_CAFE);
+    for (const mode of ['contains', 'similar'] as const) {
+      expect(
+        matchAutomationKeyword({
+          keywords: [COMPOSED_CAFE],
+          text: `${DECOMPOSED_CAFE} please`,
+          mode,
+        }),
+      ).toEqual({ keyword: COMPOSED_CAFE, kind: 'exact' });
+      expect(
+        matchAutomationKeyword({
+          keywords: [DECOMPOSED_CAFE],
+          text: `${COMPOSED_CAFE} please`,
+          mode,
+        }),
+      ).toEqual({ keyword: DECOMPOSED_CAFE, kind: 'exact' });
+    }
+    expect(exact(COMPOSED_CAFE, `${DECOMPOSED_CAFE}!`)).toEqual({
+      keyword: COMPOSED_CAFE,
+      kind: 'exact',
+    });
+    expect(exact(DECOMPOSED_CAFE, COMPOSED_CAFE.toUpperCase())).toEqual({
+      keyword: DECOMPOSED_CAFE,
+      kind: 'exact',
+    });
+  });
+
+  it('similar counts an accented letter as one letter, typed either way (#50)', () => {
+    // "résumé" (6 letters) one letter off as "resumé": the accent typed apart is no second difference.
+    const composed = 'r\u00E9sum\u00E9';
+    const decomposedTypo = 'resume\u0301';
+    expect(
+      matchAutomationKeyword({
+        keywords: [composed],
+        text: `my ${decomposedTypo}`,
+        mode: 'similar',
+      }),
+    ).toEqual({ keyword: composed, kind: 'close' });
+    expect(
+      matchAutomationKeyword({
+        keywords: [composed],
+        text: `my ${decomposedTypo}`,
+        mode: 'contains',
+      }),
+    ).toBeNull();
+  });
+
+  it('the boolean match agrees (the run worker and the past-comment read use it)', () => {
+    expect(
+      matchesAutomationKeywords({
+        keywords: [FIRE],
+        text: FIRE,
+        mode: 'exact',
+        isMatchWithoutKeywords: false,
+      }),
+    ).toBe(true);
+    expect(
+      matchesAutomationKeywords({
+        keywords: [DECOMPOSED_CAFE],
+        text: COMPOSED_CAFE,
+        mode: 'exact',
+        isMatchWithoutKeywords: false,
+      }),
+    ).toBe(true);
   });
 });
 

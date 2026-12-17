@@ -55,9 +55,18 @@ export interface AutomationKeywordMatch {
   kind: 'exact' | 'close';
 }
 
-/** The words of a text, lowercased: runs of letters, marks and digits (any script). */
-function wordsOf(text: string): string[] {
-  return text.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
+/**
+ * A text as every match mode reads it, the keyword's side and the text's
+ * (fix-lane-three-and-five-edge-cases AU3, D9): lowercased, then in Unicode NFC, so a letter typed
+ * as one character (é, U+00E9) and as a letter plus its accent (e + U+0301) read the same.
+ */
+function foldForMatch(text: string): string {
+  return text.toLowerCase().normalize('NFC');
+}
+
+/** The words of a folded text ({@link foldForMatch}): runs of letters, marks and digits (any script). */
+function wordsOf(foldedText: string): string[] {
+  return foldedText.match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
 }
 
 /** Whether two words differ by at most one letter — one changed, added or missing (edit distance ≤ 1). */
@@ -172,31 +181,83 @@ export function automationKeywordMatchModeOf(
   return value === 'contains' || value === 'exact' || value === 'any' ? value : 'similar';
 }
 
-/** One character `exact` trims from a text's ends: white space, punctuation or a symbol (T-D12). */
-const EXACT_MATCH_EDGE_CHARACTER = /^[\s\p{P}\p{S}]$/u;
+/**
+ * One character `exact` trims from a word keyword's and a text's ends (feat-automation-triggers
+ * T-D12): white space, punctuation, a symbol such as an emoji, or an invisible character such as
+ * the emoji variation selector U+FE0F — so "price 😊" still matches `price`.
+ */
+const EXACT_MATCH_EDGE_CHARACTER = /^[\s\p{P}\p{S}\p{Default_Ignorable_Code_Point}]$/u;
 
 /**
- * A text as `exact` compares it (feat-automation-triggers T-D12): lowercased, inner white space
- * collapsed to one space, white space, punctuation and symbols trimmed from both ends.
+ * One character `exact` trims from a symbol keyword's and a text's ends
+ * (fix-lane-three-and-five-edge-cases AU2, D8, D28): white space, punctuation or an invisible
+ * character such as the emoji variation selector U+FE0F (so ❤ and ❤️ are one keyword) — never the
+ * emoji or other symbol such a keyword is made of.
  */
-function normalizeForExactMatch(text: string): string {
-  const characters = Array.from(text.toLowerCase().replace(/\s+/gu, ' '));
+const EXACT_MATCH_PUNCTUATION_EDGE_CHARACTER = /^[\s\p{P}\p{Default_Ignorable_Code_Point}]$/u;
+
+/** A folded text as typed, for `exact`: inner white space collapsed to one space, ends trimmed. */
+function typedForExactMatch(foldedText: string): string {
+  return foldedText.replace(/\s+/gu, ' ').trim();
+}
+
+/**
+ * A text as `exact` compares it: as typed ({@link typedForExactMatch}), then every character
+ * `edgeCharacter` names trimmed from both ends.
+ */
+function cleanForExactMatch({
+  typedText,
+  edgeCharacter,
+}: {
+  typedText: string;
+  edgeCharacter: RegExp;
+}): string {
+  const characters = Array.from(typedText);
   let start = 0;
   let end = characters.length;
   // A linear trim, one character at a time — no backtracking on long runs of punctuation.
-  while (start < end && EXACT_MATCH_EDGE_CHARACTER.test(characters[start] as string)) start += 1;
-  while (end > start && EXACT_MATCH_EDGE_CHARACTER.test(characters[end - 1] as string)) end -= 1;
+  while (start < end && edgeCharacter.test(characters[start] as string)) start += 1;
+  while (end > start && edgeCharacter.test(characters[end - 1] as string)) end -= 1;
   return characters.slice(start, end).join('');
+}
+
+/**
+ * Whether a text is a keyword under `exact` (T-D12, AU2, D8, D28), in three steps so no keyword is
+ * ever silently skipped: a word keyword compares with white space, punctuation and symbols trimmed
+ * from both ends ("price 😊" matches `price`); a keyword of symbols alone (🔥, ❤️) compares with only
+ * white space and punctuation trimmed ("🔥!" matches 🔥, "🔥 sale" does not); a keyword of
+ * punctuation alone (`!!!`) compares as typed.
+ */
+function isExactKeywordMatch({
+  keyword,
+  typedText,
+}: {
+  keyword: string;
+  typedText: string;
+}): boolean {
+  const typedKeyword = typedForExactMatch(foldForMatch(keyword));
+  if (typedKeyword.length === 0) return false;
+  for (const edgeCharacter of [
+    EXACT_MATCH_EDGE_CHARACTER,
+    EXACT_MATCH_PUNCTUATION_EDGE_CHARACTER,
+  ]) {
+    const cleanedKeyword = cleanForExactMatch({ typedText: typedKeyword, edgeCharacter });
+    if (cleanedKeyword.length > 0) {
+      return cleanedKeyword === cleanForExactMatch({ typedText, edgeCharacter });
+    }
+  }
+  return typedKeyword === typedText;
 }
 
 /**
  * The first of an automation's keywords a text matches under a mode (schema-routes § 6.5, AU17,
  * feat-automation-triggers AT4 — the one function intake, the saved test and the draft test share):
- * `contains` — the lowercased text contains the keyword; `exact` — the normalised text equals the
- * normalised keyword ("  Price!! " matches `price`); `similar` (the default, today's rule) — contains,
- * else the keyword's words stand together and in order with at most one wrong letter in each word of
- * 5 or more letters ("guide" matches "guida", kind `close`). `null` when none matches; `any` matches
- * through {@link matchesAutomationKeywords}, never here.
+ * `contains` — the text contains the keyword; `exact` — the cleaned text equals the cleaned keyword
+ * ("  Price!! " matches `price`, "🔥" matches `🔥`; a keyword of punctuation alone, `!!!`, as typed);
+ * `similar` (the default, today's rule) — contains, else the keyword's words stand together and in
+ * order with at most one wrong letter in each word of 5 or more letters ("guide" matches "guida",
+ * kind `close`). Both sides are lowercased and in Unicode NFC first, in every mode (AU3, D9).
+ * `null` when none matches; `any` matches through {@link matchesAutomationKeywords}, never here.
  *
  * @remarks
  * Pure. The keywords are tried in their order; a match as written wins over a close one.
@@ -211,23 +272,20 @@ export function matchAutomationKeyword({
   mode?: AutomationKeywordMatchMode;
 }): AutomationKeywordMatch | null {
   if (mode === 'any') return null;
+  const foldedText = foldForMatch(text ?? '');
   if (mode === 'exact') {
-    const normalizedText = normalizeForExactMatch(text ?? '');
-    const equal = keywords.find((keyword) => {
-      const normalizedKeyword = normalizeForExactMatch(keyword);
-      return normalizedKeyword.length > 0 && normalizedKeyword === normalizedText;
-    });
+    const typedText = typedForExactMatch(foldedText);
+    const equal = keywords.find((keyword) => isExactKeywordMatch({ keyword, typedText }));
     return equal === undefined ? null : { keyword: equal, kind: 'exact' };
   }
-  const lowered = (text ?? '').toLowerCase();
   const contained = keywords.find(
-    (keyword) => keyword.length > 0 && lowered.includes(keyword.toLowerCase()),
+    (keyword) => keyword.length > 0 && foldedText.includes(foldForMatch(keyword)),
   );
   if (contained !== undefined) return { keyword: contained, kind: 'exact' };
   if (mode === 'contains') return null;
-  const textWords = wordsOf(lowered);
+  const textWords = wordsOf(foldedText);
   const close = keywords.find((keyword) =>
-    isCloseKeywordMatch({ keywordWords: wordsOf(keyword), textWords }),
+    isCloseKeywordMatch({ keywordWords: wordsOf(foldForMatch(keyword)), textWords }),
   );
   return close === undefined ? null : { keyword: close, kind: 'close' };
 }

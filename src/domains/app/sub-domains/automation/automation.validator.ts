@@ -863,6 +863,11 @@ function listMessageBodyProblems({
         if (card.url !== undefined && !isHttpsLink(card.url)) {
           problems.push(problem({ field: `${cardPath}.url`, reason: 'link_invalid' }));
         }
+        // A card's button name has a link button's limit — Instagram drops a card over it at
+        // send (fix-lane-three-and-five-edge-cases AU1).
+        if ((card.button_title ?? '').length > AUTOMATION_BUTTON_TITLE_MAX_LENGTH) {
+          problems.push(problem({ field: `${cardPath}.button_title`, reason: 'text_invalid' }));
+        }
         const hasOtherField =
           card.image_upload_id !== undefined ||
           !isBlank(card.subtitle) ||
@@ -1000,9 +1005,10 @@ function listReplyAndTagProblems(fields: AutomationWritableFields): AutomationPr
  * AT6) — name; the way to start's own field and where it listens; the windows; words; starter
  * questions; the tag start's tag; the hello (P2 — a "sends your next step" button in every
  * version); the follow ask; the email / phone wordings; the message list (1–10, the first not `no_reply`, each complete for
- * its kind, waits ≤ 23 h, text ≤ 1,000 bytes or ≤ 640 characters with buttons); a comment start
- * without a hello is one plain text; public reply lines (≥ 3 with "Reply like a person"); hide;
- * tags. Failure modes: none (it answers a list). Side effects: none.
+ * its kind, waits ≤ 23 h, text ≤ 1,000 bytes or ≤ 640 characters with buttons, a button name — a
+ * card's too — ≤ 20 characters); a comment start without a hello is one plain text; public reply
+ * lines (≥ 3 with "Reply like a person"); hide; tags. Failure modes: none (it answers a list). Side
+ * effects: none.
  */
 export function listAutomationContentProblems(
   fields: AutomationWritableFields,

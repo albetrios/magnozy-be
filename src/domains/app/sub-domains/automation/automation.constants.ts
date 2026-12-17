@@ -67,7 +67,9 @@ export const AUTOMATION_ANY_KEYWORD_TRIGGER_TYPES: readonly AutomationTriggerTyp
 /**
  * Every value of `app.automations.keyword_match` (feat-automation-triggers AT4, T-D7): `contains` —
  * a keyword appears in the text; `exact` — the whole text is a keyword (case, outer punctuation
- * and spacing ignored, T-D12); `similar` — `contains`, or one letter off on words of
+ * and spacing ignored, T-D12; around a word keyword emoji and other symbols are ignored too, while
+ * a keyword of emoji alone matches a text that is exactly it, fix-lane-three-and-five-edge-cases
+ * AU2, D28); `similar` — `contains`, or one letter off on words of
  * five or more letters (the rule before this iteration);
  * `any` — every text, keywords ignored. Mirrors `chk_automations_keyword_match`.
  */
