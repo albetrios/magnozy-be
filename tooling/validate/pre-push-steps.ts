@@ -95,6 +95,9 @@ export const BRANCH_TYPES = [
   'revert',
 ] as const;
 
+/** One of {@link BRANCH_TYPES}. */
+export type BranchType = (typeof BRANCH_TYPES)[number];
+
 /**
  * Why `branch` breaks the branch-naming policy, or `''`.
  *

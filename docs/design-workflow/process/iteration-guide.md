@@ -16,7 +16,7 @@ Answer these before running anything. `/be-iteration` asks them for you.
 | 2 | **Is this the launch, or a change after it?** `launch` only while no iteration exists; otherwise `feat` (new capability), `change` (alters existing behaviour) or `fix` (corrects a merged iteration) | The type names the folder; the Baseline sets the mode | the folder name, `README.md` › Type |
 | 3 | **What is the topic?** Lowercase kebab-case words, no digits (`webhook-retries`) | It names the folder in both repositories | the folder name, `README.md` › Topic |
 | 4 | **Which repositories does it touch?** backend only, or backend and frontend | `--both` opens the same folder in magnozy-fe and copies `PRD.md` + `schema-routes.md` there | `iteration:new … --both`, `iteration:intake … --both` |
-| 5 | **Are you on the branch it will be built on?** `<type>/<topic>`, per the branch-naming rule | The README records the current branch | `README.md` › Branch |
+| 5 | **Are you on the branch it will be built on?** `<branch type>/<topic>` — `launch` / `feat` / `change` → `feat/<topic>`, `fix` → `fix/<topic>`, per the branch-naming rule | The README records the current branch | `README.md` › Branch |
 | 6 | **What arrived, and where?** The whole drop (`full`), only the changed files (`overlay`), or only a written change, `BRIEF.md` (`brief`) — a folder or a single file | It picks the Intake mode; every mode still leaves a full snapshot | `intake-files/`, `README.md` › Intake mode, Drop source |
 | 7 | **What does it build on?** The Baseline — for a later iteration, normally the latest `done` / `frozen` one, and it must have its own `intake-files/` | The incremental delta is a diff of the two `intake-files/` folders | `README.md` › Baseline (confirmed at planning Step 0) |
 | 8 | **Push during the build, or after the freeze?** The default (and the answer when you decline to push): commit locally after every green row, push once after the freeze | Unpushed work is never mistaken for reviewed work, and the pushed branch is the tested, frozen one; asked once, never again | `plans/decisions.md` (the push policy row) |
@@ -29,7 +29,7 @@ Answer these before running anything. `/be-iteration` asks them for you.
 git switch -c feat/webhook-retries
 ```
 
-Name it `<type>/<topic>` (see `agent-os/rules/be-git-branch-naming.mdc`). Never work on `main`.
+Name it `<branch type>/<topic>`: `launch` / `feat` / `change` → `feat/<topic>`, `fix` → `fix/<topic>` (`ITERATION_BRANCH_TYPES` in `tooling/iterations/iteration.util.ts`). The iteration type is not a branch type, so `change/<topic>` and `launch/<topic>` are refused at push (see `agent-os/rules/be-git-branch-naming.mdc`). Never work on `main`.
 
 ### Step 2 — Open the iteration
 

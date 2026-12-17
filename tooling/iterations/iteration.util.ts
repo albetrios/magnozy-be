@@ -12,12 +12,29 @@ import { dirname, join, resolve } from 'node:path';
 import { tryGit } from '@tooling/setup/common/git-environment.js';
 import { parseCommandLine } from '@tooling/setup/common/script.js';
 import { localDate } from '@tooling/setup/common/date.js';
+import type { BranchType } from '@tooling/validate/pre-push-steps.js';
 
 /** The four iteration types, in the order the docs list them. */
 export const ITERATION_TYPES = ['launch', 'feat', 'change', 'fix'] as const;
 
 /** One of {@link ITERATION_TYPES}. */
 export type IterationType = (typeof ITERATION_TYPES)[number];
+
+/**
+ * The branch type each iteration type is built on: `git switch -c <branch type>/<topic>`.
+ *
+ * @remarks
+ * The pre-push branch-name policy (`BRANCH_TYPES` in `tooling/validate/pre-push-steps.ts`) is the one
+ * list of branch types; iteration types are not branch types, so `launch`, `feat` and `change` build
+ * on `feat/<topic>` and `fix` on `fix/<topic>`. Typed against `BranchType`, so a value the guard would
+ * refuse does not compile; `pre-push-steps.unit.test.ts` pins every entry against the guard.
+ */
+export const ITERATION_BRANCH_TYPES: Readonly<Record<IterationType, BranchType>> = {
+  launch: 'feat',
+  feat: 'feat',
+  change: 'feat',
+  fix: 'fix',
+};
 
 /** Folder (relative to a repository root) that holds every iteration. */
 export const ITERATIONS_DIRECTORY = 'iterations';
