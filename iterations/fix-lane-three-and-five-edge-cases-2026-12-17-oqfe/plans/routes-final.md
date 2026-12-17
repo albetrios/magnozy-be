@@ -105,7 +105,7 @@ No change.
 
 | Method | Path | Change |
 | --- | --- | --- |
-| POST | `/api/v1/app/automations/:automation_id/go-live` | AU1, AU5: more content refused with 400 |
+| POST | `/api/v1/app/automations/:automation_id/go-live` | AU1, AU5: more content refused — `409 automation_not_ready` listing it (rev 2, D29); a live or paused save `400` |
 | POST | `/api/v1/app/automations/:automation_id/pause` | AU4: description text |
 | POST | `/api/v1/app/automations/:automation_id/keyword-test`, `/api/v1/app/automations/keyword-test` | AU2, AU3: match results |
 
@@ -116,6 +116,8 @@ None changed.
 ### 2.9 Errors
 
 400 `validation_error` naming the step / button for AU1 and AU5.
+
+**Rev 2 (D29, at build — row R2):** go-live already reports every content problem as `409 automation_not_ready` with `errors[]` (field + reason), so AU1 and AU5 join that list there — the field names the step / button, for example `steps.messages.0.cards.1.button_title: text_invalid`. Saving a live or paused automation answers `400 validation_error` through the same problem list. Exact matching (AU2) follows D28.
 
 ### 2.10 Rules worth knowing
 

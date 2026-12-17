@@ -1,9 +1,10 @@
 import { z } from 'zod';
 import { expectedUpdatedAtSchema } from '@/shared/utils/validation/record-fields.util.js';
-import { trimmedString, trimmedStringMinMax } from '@/shared/utils/validation/validation.util.js';
-import { normalizeContactTag } from '@/domains/app/sub-domains/contact/contact.validator.js';
-import { CONTACT_TAG_MAX_LENGTH } from '@/domains/app/sub-domains/contact/contact.constants.js';
-import { channelAccountIdSchema } from '@/domains/app/sub-domains/contact/contact.dto.js';
+import { trimmedStringMinMax } from '@/shared/utils/validation/validation.util.js';
+import {
+  channelAccountIdSchema,
+  contactTagNameSchema,
+} from '@/domains/app/sub-domains/contact/contact.dto.js';
 import {
   CONTACT_TAG_COLORS,
   CONTACT_TAG_MERGE_SOURCES_MAX_COUNT,
@@ -13,27 +14,10 @@ import {
 const contactTagPublicIdSchema = trimmedStringMinMax({ min: 1, max: 28 });
 
 /**
- * A new tag name (§ 2.8, L-D42): A1's rule as contacts store a tag — a comma becomes a space, then
- * trimmed, 1–50 characters, case kept. Blank after that (invisible characters only too) is refused,
- * and so is a NUL ({@link trimmedString}).
- */
-const contactTagNameSchema = z
-  .string()
-  .max(200)
-  .transform((value) => normalizeContactTag(value) ?? '')
-  .pipe(
-    trimmedString()
-      .min(1, { message: 'errors:validation.contactTagName' })
-      .max(CONTACT_TAG_MAX_LENGTH),
-  )
-  .meta({
-    description: `1–${CONTACT_TAG_MAX_LENGTH} characters after a comma becomes a space and the ends are trimmed; case is kept.`,
-  });
-
-/**
  * Body of `POST /app/contact-tags` (feat-launch-ui-api-gaps routes-final § 9, 9-D1): the channel
- * account (`cha_…`), the name (A1's rule, 1–50 characters, case kept) and one of the ten colours.
- * Strict.
+ * account (`cha_…`), the name ({@link contactTagNameSchema} — A1's rule, 1–50 characters, case kept;
+ * longer or invisible-only refused, never cut, fix-lane-three-and-five-edge-cases CT3, CT4) and one
+ * of the ten colours. Strict.
  */
 export const createContactTagBodyDto = z
   .object({
@@ -52,8 +36,9 @@ export const contactTagIdParamsDto = z
   .strict();
 
 /**
- * Body of `PATCH /app/contact-tags/{contact_tag_id}` (route 3, § 2.8): at least one of `name` and
- * `color` (CG9); optional `expected_updated_at` (→ `409 contact_tag_changed`). Strict.
+ * Body of `PATCH /app/contact-tags/{contact_tag_id}` (route 3, § 2.8): at least one of `name`
+ * ({@link contactTagNameSchema}, as the create takes it) and `color` (CG9); optional
+ * `expected_updated_at` (→ `409 contact_tag_changed`). Strict.
  */
 export const updateContactTagBodyDto = z
   .object({

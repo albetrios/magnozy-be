@@ -26,9 +26,10 @@ export interface ContactTagMergeInput {
  * strict {@link createContactTagBodyDto}.
  *
  * @remarks
- * Failure modes: `ValidationError` (`400`) at `name` (blank or over 50 characters after A1's rule),
- * `color` (not one of the ten), `channel_account_id` (missing or not a `cha_…` id), or an unknown
- * field.
+ * Failure modes: `ValidationError` (`400`) at `name` — "Write a tag name of 1 to 50 characters" —
+ * when it is over 50 characters after A1's rule (refused, never cut) or shows nothing (only spaces
+ * and invisible characters such as U+200B; fix-lane-three-and-five-edge-cases CT3, CT4), `color`
+ * (not one of the ten), `channel_account_id` (missing or not a `cha_…` id), or an unknown field.
  */
 export function validateCreateContactTagBody(data: unknown): ContactTagCreateInput {
   const parsed = parseWithSchema({ schema: createContactTagBodyDto, data });
@@ -43,8 +44,9 @@ export function validateCreateContactTagBody(data: unknown): ContactTagCreateInp
  * Parses route 3's body with the strict {@link updateContactTagBodyDto} (§ 2.8).
  *
  * @remarks
- * Failure modes: `ValidationError` (`400`) on a name blank or over 50 characters after A1's rule
- * (L-D42), a colour outside the ten, neither field sent, a malformed `expected_updated_at`, or an
+ * Failure modes: `ValidationError` (`400`) on a name over 50 characters after A1's rule (refused,
+ * never cut) or showing nothing — invisible characters only too (L-D42; fix-lane-three-and-five-edge-cases
+ * CT3, CT4) — a colour outside the ten, neither field sent, a malformed `expected_updated_at`, or an
  * unknown field.
  */
 export function validateUpdateContactTagBody(data: unknown): ContactTagChangeInput {

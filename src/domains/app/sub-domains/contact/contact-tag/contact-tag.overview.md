@@ -33,7 +33,9 @@ contact holds, and gave the contact sub-domain's tag adds the account's spelling
 - `contact-tag.repository.ts` — the rows, locks, the add lock (`CONTACT_TAG` quota lock — the create's, and the
   contact tag adds' spelling read) and count, the running-job check, the counts, the spellings and the in-use reads
   over automations and segments
-- `contact-tag.dto.ts` / `.validator.ts` / `.serializer.ts` / `.types.ts` — the bodies and the `contact_tag` object
+- `contact-tag.dto.ts` / `.validator.ts` / `.serializer.ts` / `.types.ts` — the bodies and the `contact_tag` object;
+  the name is the contact sub-domain's `contactTagNameSchema` (`contact.dto.ts`), the one rule every typed tag name
+  goes through
 - `__tests__/unit/` — the validator and the repository against the database;
   `__tests__/integration/` — the create and routes 2–5 with their jobs run
 
@@ -46,6 +48,10 @@ contact holds, and gave the contact sub-domain's tag adds the account's spelling
   in two cases store one spelling (fix-lane-three-and-five-edge-cases CT1, D11); a remove matches ignoring case
   (CT2, D12). The code holds the rule in this release; the contract migration that
   adds a `lower(name)` index stops first on any account holding clashing names (feat-launch-ui-api-gaps D45, DS-2).
+- **A typed name is checked, never cut** (fix-lane-three-and-five-edge-cases CT3, CT4, D17, D18): the create, the
+  rename and the contact sub-domain's tag adds take a name of 1–50 characters once a comma becomes a space and the ends
+  are trimmed; a longer name, or one of only spaces and invisible characters (Lane 1's `isBlankText`, through
+  `trimmedString`), answers `400` at the field with "Write a tag name of 1 to 50 characters" and nothing is saved.
 - **Every tag is listed** (9-D4): the list reads the account's rows left-joined to the counts, so a tag no contact
   holds shows with 0 (last), and a created tag shows at once.
 - **No `tag_added` from a rename or merge** (CG1): the `rename_tag` piece writes no tag events; a delete's `remove_tag`

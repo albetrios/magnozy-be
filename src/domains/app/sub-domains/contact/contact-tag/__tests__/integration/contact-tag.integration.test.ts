@@ -72,8 +72,9 @@ type TagEntry = {
  * replaced L-D42's "case kept") and every tag listed, empty ones last (9-D4); and
  * fix-lane-three-and-five-edge-cases routes-final § 4 (ROUTE row R4, CT1–CT2): two spellings of a
  * new tag — in one save or two saves at once — end as one tag, and a remove takes the tag off
- * whatever capitals a contact holds it in, single and bulk. The database, auth, permissions, queue
- * and audit are real.
+ * whatever capitals a contact holds it in, single and bulk; and its ROUTE row R9 (CT3–CT4): a typed
+ * tag name over 50 characters, or of only invisible characters, answers 400 on every route that
+ * takes one and nothing is saved. The database, auth, permissions, queue and audit are real.
  */
 describe('Contact tag routes (list rows, rename, merge, delete)', () => {
   let app: FastifyInstance;
@@ -181,6 +182,52 @@ describe('Contact tag routes (list rows, rename, merge, delete)', () => {
     });
   }
 
+  /** `POST /app/contact-tags` (9-R1) with a fresh `X-Idempotency-Key` unless one is given (`null`: none). */
+  function createTag({
+    payload,
+    token = team.ownerToken,
+    idempotencyKey = randomUUID(),
+  }: {
+    payload: Record<string, unknown>;
+    token?: string;
+    idempotencyKey?: string | null;
+  }): Promise<InjectHttpResult> {
+    return injectAuthenticated(app, {
+      method: 'POST',
+      url: CONTACT_TAGS_PATH,
+      token,
+      payload,
+      headers: idempotencyKey === null ? {} : { 'x-idempotency-key': idempotencyKey },
+    });
+  }
+
+  /** Route 20 (`PATCH /app/contacts/{contact_id}`) as the owner. */
+  function patchContact({
+    contactPublicId,
+    payload,
+  }: {
+    contactPublicId: string;
+    payload: Record<string, unknown>;
+  }): Promise<InjectHttpResult> {
+    return injectAuthenticated(app, {
+      method: 'PATCH',
+      url: contactPath(contactPublicId),
+      token: team.ownerToken,
+      payload,
+    });
+  }
+
+  /** Route 21 (`POST /app/contacts/bulk-actions`) on the team's account, as the owner. */
+  function startBulkAction(payload: Record<string, unknown>): Promise<InjectHttpResult> {
+    return injectAuthenticated(app, {
+      method: 'POST',
+      url: CONTACT_BULK_ACTIONS_PATH,
+      token: team.ownerToken,
+      payload: { channel_account_id: account.public_id, ...payload },
+      headers: { 'x-idempotency-key': `bulk-${randomUUID()}` },
+    });
+  }
+
   function deleteTag(contactTagPublicId: string, token = team.ownerToken) {
     return injectAuthenticated(app, {
       method: 'DELETE',
@@ -218,7 +265,7 @@ describe('Contact tag routes (list rows, rename, merge, delete)', () => {
 
   function errorOf(response: InjectHttpResult): {
     reason?: string;
-    errors?: Array<{ field: string }>;
+    errors?: Array<{ field: string; message?: string }>;
   } {
     return (response.json() as { error: Record<string, never> }).error;
   }
@@ -462,24 +509,6 @@ describe('Contact tag routes (list rows, rename, merge, delete)', () => {
   });
 
   describe('POST /app/contact-tags (feat-launch-ui-api-gaps 9-R1, new)', () => {
-    function createTag({
-      payload,
-      token = team.ownerToken,
-      idempotencyKey = randomUUID(),
-    }: {
-      payload: Record<string, unknown>;
-      token?: string;
-      idempotencyKey?: string | null;
-    }): Promise<InjectHttpResult> {
-      return injectAuthenticated(app, {
-        method: 'POST',
-        url: CONTACT_TAGS_PATH,
-        token,
-        payload,
-        headers: idempotencyKey === null ? {} : { 'x-idempotency-key': idempotencyKey },
-      });
-    }
-
     it('creates a tag with no contacts: the list item with contact_count 0, listed at once after the counted tags, audited without its name (A-4)', async () => {
       await contactOfTeam(['lead']);
 
@@ -699,31 +728,6 @@ describe('Contact tag routes (list rows, rename, merge, delete)', () => {
   });
 
   describe('Tag spellings (fix-lane-three-and-five-edge-cases routes-final § 4, CT1–CT2, ROUTE row R4)', () => {
-    function patchContact({
-      contactPublicId,
-      payload,
-    }: {
-      contactPublicId: string;
-      payload: Record<string, unknown>;
-    }): Promise<InjectHttpResult> {
-      return injectAuthenticated(app, {
-        method: 'PATCH',
-        url: contactPath(contactPublicId),
-        token: team.ownerToken,
-        payload,
-      });
-    }
-
-    function startBulkAction(payload: Record<string, unknown>): Promise<InjectHttpResult> {
-      return injectAuthenticated(app, {
-        method: 'POST',
-        url: CONTACT_BULK_ACTIONS_PATH,
-        token: team.ownerToken,
-        payload: { channel_account_id: account.public_id, ...payload },
-        headers: { 'x-idempotency-key': `bulk-${randomUUID()}` },
-      });
-    }
-
     /** The contacts route 18's `tags` filter finds for one tag, sorted. */
     async function contactIdsTagged(tag: string): Promise<string[]> {
       const response = await injectAuthenticated(app, {
@@ -861,6 +865,119 @@ describe('Contact tag routes (list rows, rename, merge, delete)', () => {
       expect(await tagEventsOf(mixed.id)).toEqual([{ tag: 'Vip', kind: 'removed' }]);
       expect(await tagEventsOf(untagged.id)).toEqual([]);
       expect(await tagCounts()).toEqual([['lead', 2]]);
+    });
+  });
+
+  describe('Tag name checks (fix-lane-three-and-five-edge-cases routes-final § 4, CT3–CT4, ROUTE row R9)', () => {
+    const TAG_NAME_MESSAGE = 'Write a tag name of 1 to 50 characters';
+    const SEVENTY_LETTERS = 'x'.repeat(70);
+    const FIFTY_LETTERS = 'y'.repeat(50);
+    const ZERO_WIDTH_SPACES = '\u200B\u200B';
+
+    /** The one `errors[]` item of a 400, its field named without the route schema's `body.` and index. */
+    function onlyFieldError(response: InjectHttpResult): {
+      field: string;
+      message: string | undefined;
+    } {
+      expect(response.statusCode, response.body).toBe(400);
+      const errors = errorOf(response).errors ?? [];
+      expect(errors, response.body).toHaveLength(1);
+      const [item] = errors;
+      return {
+        field: (item?.field ?? '').replace(/^body\./, '').split(/[./]/)[0] ?? '',
+        message: item?.message,
+      };
+    }
+
+    /** How many bulk action rows (tag jobs included) the team's organization has. */
+    async function bulkActionCount(): Promise<number> {
+      const rows = await getOperatorDatabase()
+        .select({ id: contact_bulk_actions.id })
+        .from(contact_bulk_actions)
+        .where(eq(contact_bulk_actions.organization_id, team.organization.id));
+      return rows.length;
+    }
+
+    it('a 70-letter or zero-width new tag answers 400 "1 to 50 characters" at name and creates nothing; 50 letters are created whole (CT3, CT4, #38, #39, AC12, AC13)', async () => {
+      for (const name of [
+        SEVENTY_LETTERS,
+        ZERO_WIDTH_SPACES,
+        `${'x'.repeat(30)},${'x'.repeat(30)}`,
+      ]) {
+        const response = await createTag({
+          payload: { channel_account_id: account.public_id, name, color: 'teal' },
+        });
+        expect(onlyFieldError(response), name).toEqual({
+          field: 'name',
+          message: TAG_NAME_MESSAGE,
+        });
+      }
+      expect(await tagRowNames()).toEqual([]);
+
+      const fifty = await createTag({
+        payload: { channel_account_id: account.public_id, name: FIFTY_LETTERS, color: 'teal' },
+      });
+      expect(fifty.statusCode, fifty.body).toBe(200);
+      expect(await tagRowNames()).toEqual([FIFTY_LETTERS]);
+    });
+
+    it('a rename to a 70-letter or zero-width name answers 400 at name and the tag keeps its name, no job started (CT3, CT4, #38, #39)', async () => {
+      await contactOfTeam(['vip']);
+      const vip = await tagNamed('vip');
+
+      for (const name of [SEVENTY_LETTERS, ZERO_WIDTH_SPACES]) {
+        const response = await patchTag({ contactTagPublicId: vip.id, payload: { name } });
+        expect(onlyFieldError(response), name).toEqual({
+          field: 'name',
+          message: TAG_NAME_MESSAGE,
+        });
+      }
+      expect(await tagNamed('vip')).toMatchObject({ id: vip.id, contact_count: 1 });
+      expect(await tagRowNames()).toEqual(['vip']);
+      expect(await bulkActionCount()).toBe(0);
+    });
+
+    it('adding a 70-letter or zero-width tag to a contact answers 400 at add_tags and saves nothing — no tag, no event, no catalog row (CT3, CT4, #38, #39, AC12, AC13)', async () => {
+      const contact = await contactOfTeam(['lead']);
+
+      for (const tag of [SEVENTY_LETTERS, ZERO_WIDTH_SPACES]) {
+        const response = await patchContact({
+          contactPublicId: contact.public_id,
+          payload: { add_tags: ['vip', tag] },
+        });
+        expect(onlyFieldError(response), tag).toEqual({
+          field: 'add_tags',
+          message: TAG_NAME_MESSAGE,
+        });
+      }
+      expect((await readContactRow(contact.id))?.tags).toEqual(['lead']);
+      expect(await tagEventsOf(contact.id)).toEqual([]);
+      expect(await tagList()).toEqual([
+        expect.objectContaining({ name: 'lead', contact_count: 1 }),
+      ]);
+
+      const fifty = await patchContact({
+        contactPublicId: contact.public_id,
+        payload: { add_tags: [FIFTY_LETTERS] },
+      });
+      expect(fifty.statusCode, fifty.body).toBe(200);
+      expect((await readContactRow(contact.id))?.tags).toEqual(['lead', FIFTY_LETTERS]);
+    });
+
+    it('a bulk add_tag of a 70-letter or zero-width tag answers 400 at tag and queues nothing (CT3, CT4, #38, #39)', async () => {
+      const contact = await contactOfTeam([]);
+
+      for (const tag of [SEVENTY_LETTERS, ZERO_WIDTH_SPACES]) {
+        const response = await startBulkAction({
+          action: 'add_tag',
+          tag,
+          contact_ids: [contact.public_id],
+        });
+        expect(onlyFieldError(response), tag).toEqual({ field: 'tag', message: TAG_NAME_MESSAGE });
+      }
+      expect(await bulkActionCount()).toBe(0);
+      expect(await tasks.getJobs(['waiting', 'prioritized', 'delayed'])).toEqual([]);
+      expect((await readContactRow(contact.id))?.tags).toEqual([]);
     });
   });
 });

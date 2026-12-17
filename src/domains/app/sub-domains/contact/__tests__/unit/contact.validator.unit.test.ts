@@ -13,6 +13,13 @@ import {
   validateListContactsQuery,
   validateUpdateContactBody,
 } from '@/domains/app/sub-domains/contact/contact.validator.js';
+import {
+  contactBulkActionBodyDto,
+  updateContactBodyDto,
+} from '@/domains/app/sub-domains/contact/contact.dto.js';
+
+/** "Write a tag name of 1 to 50 characters" — the message of a blank or too-long typed tag. */
+const TAG_NAME_KEY = 'errors:validation.contactTagName';
 
 /**
  * The contact sub-domain's pure rules (routes-final § 3.A.8, CT5, CT7, CT9, CT12): the list query,
@@ -321,6 +328,26 @@ describe('validateUpdateContactBody (route 20)', () => {
   it('accepts a note of exactly 2,000 characters', () => {
     expect(validateUpdateContactBody({ note: 'x'.repeat(2000) }).note).toHaveLength(2000);
   });
+
+  describe('a typed tag is checked, never cut (fix-lane-three-and-five-edge-cases CT3, CT4, #38, #39)', () => {
+    it('adds a tag of exactly 50 characters as typed', () => {
+      expect(validateUpdateContactBody({ add_tags: [` ${'x'.repeat(50)} `] }).addTags).toEqual([
+        'x'.repeat(50),
+      ]);
+    });
+
+    it.each([
+      ['a 70-letter tag to add', { add_tags: ['vip', 'x'.repeat(70)] }, 'add_tags'],
+      ['a 51-letter tag to remove', { remove_tags: ['x'.repeat(51)] }, 'remove_tags'],
+      ['a tag of only zero-width spaces', { add_tags: ['\u200B\u200B'] }, 'add_tags'],
+      ['a tag of only a word joiner and a comma', { add_tags: ['\u2060,'] }, 'add_tags'],
+    ])('refuses %s with "1 to 50 characters" at its field', (_label, body, field) => {
+      expect(refusedFieldsOf(() => validateUpdateContactBody(body))).toEqual([field]);
+      expect(updateContactBodyDto.safeParse(body).error?.issues).toEqual([
+        expect.objectContaining({ path: [field, expect.any(Number)], message: TAG_NAME_KEY }),
+      ]);
+    });
+  });
 });
 
 describe('validateContactBulkActionBody (route 21)', () => {
@@ -480,6 +507,31 @@ describe('validateContactBulkActionBody (route 21)', () => {
       }).contactPublicIds,
     ).toHaveLength(500);
   });
+
+  it('takes a bulk tag of exactly 50 characters (fix-lane-three-and-five-edge-cases CT3)', () => {
+    expect(
+      validateContactBulkActionBody({
+        channel_account_id: ACCOUNT_ID,
+        action: 'add_tag',
+        tag: 'x'.repeat(50),
+        contact_ids: ids(1),
+      }).tag,
+    ).toBe('x'.repeat(50));
+  });
+
+  it.each([
+    ['a 70-letter tag', 'x'.repeat(70)],
+    ['a tag of only zero-width spaces', '\u200B\u200B'],
+  ])(
+    'refuses %s to add with "1 to 50 characters", never cut (CT3, CT4, #38, #39)',
+    (_label, tag) => {
+      const body = { channel_account_id: ACCOUNT_ID, action: 'add_tag', tag, contact_ids: ids(1) };
+      expect(refusedFieldsOf(() => validateContactBulkActionBody(body))).toEqual(['tag']);
+      expect(contactBulkActionBodyDto.safeParse(body).error?.issues).toEqual([
+        expect.objectContaining({ path: ['tag'], message: TAG_NAME_KEY }),
+      ]);
+    },
+  );
 });
 
 describe('validateListContactTagsQuery (route 22)', () => {
@@ -548,7 +600,7 @@ describe('normalizeContactTag (CT9)', () => {
     expect(normalizeContactTag('  Spring sale, DM ')).toBe('Spring sale  DM');
   });
 
-  it('cuts a tag to 50 characters and drops an empty one', () => {
+  it("cuts a name nobody typed (a run's tag step) to 50 characters and drops an empty one — a typed one is refused before it (CT3)", () => {
     expect(normalizeContactTag('x'.repeat(300))).toHaveLength(50);
     expect(normalizeContactTag(' , ')).toBeNull();
     expect(normalizeContactTag('')).toBeNull();
@@ -668,9 +720,20 @@ describe('spellContactTags (the tag adds, feat-launch-ui-api-gaps 9-D5)', () => 
   });
 
   it('without spellings it only normalises (no catalog wired)', () => {
-    expect(spellContactTags({ names: ['a,b', 'x'.repeat(60)], spellings: new Map() })).toEqual([
+    expect(spellContactTags({ names: ['a,b', ' Sale '], spellings: new Map() })).toEqual([
       'a b',
+      'Sale',
+    ]);
+  });
+
+  it("cuts only a name nobody typed — a run's tag step; a typed one over 50 is refused by the body first (CT3, D17, #38)", () => {
+    // The run's tag step reads an automation's list, checked at go-live: the cut keeps a run from
+    // failing on an older over-long tag. Route 20's and route 21's typed tags never reach it.
+    expect(spellContactTags({ names: ['x'.repeat(60)], spellings: new Map() })).toEqual([
       'x'.repeat(50),
     ]);
+    expect(
+      refusedFieldsOf(() => validateUpdateContactBody({ add_tags: ['x'.repeat(60)] })),
+    ).toEqual(['add_tags']);
   });
 });

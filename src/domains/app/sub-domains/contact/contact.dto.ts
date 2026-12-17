@@ -308,18 +308,36 @@ export const contactIdParamsDto = z
   })
   .strict();
 
+/** The message of a tag name that is blank or too long: "Write a tag name of 1 to 50 characters". */
+const CONTACT_TAG_NAME_MESSAGE_KEY = 'errors:validation.contactTagName';
+
+/** The longest raw tag text read before trimming — far past 50, so only an absurd one stops here. */
+const CONTACT_TAG_RAW_MAX_LENGTH = 200;
+
 /**
- * One tag the owner adds or removes: 1–50 characters once trimmed, a comma read as a space (CT5);
- * never blank or holding a NUL ({@link trimmedStringMinMax}).
+ * One tag name the team types — a tag to add or remove (route 20, CT5), the bulk tag (route 21) and
+ * a new or renamed tag (`POST /app/contact-tags`, route 3, L-D42): a comma read as a space, the ends
+ * trimmed, then 1–50 characters with case kept. A longer name is refused, never cut, and so is one
+ * that shows nothing — spaces and invisible characters only, such as U+200B ({@link trimmedString},
+ * which reads it with Lane 1's `isBlankText`) — both at the field with "Write a tag name of 1 to 50
+ * characters" (fix-lane-three-and-five-edge-cases CT3, CT4, D17, D18). A NUL is refused too.
  */
-const contactTagSchema = z
+export const contactTagNameSchema = z
   .string()
+  // A bound on the raw text before any work on it, with the same message (the create's old cap).
+  .max(CONTACT_TAG_RAW_MAX_LENGTH, { message: CONTACT_TAG_NAME_MESSAGE_KEY })
   .transform((value) => value.replaceAll(',', ' ').trim())
-  .pipe(trimmedStringMinMax({ min: 1, max: CONTACT_TAG_MAX_LENGTH }))
-  .meta({ description: `1–${CONTACT_TAG_MAX_LENGTH} characters; a comma becomes a space.` });
+  .pipe(
+    trimmedString()
+      .min(1, { message: CONTACT_TAG_NAME_MESSAGE_KEY })
+      .max(CONTACT_TAG_MAX_LENGTH, { message: CONTACT_TAG_NAME_MESSAGE_KEY }),
+  )
+  .meta({
+    description: `1–${CONTACT_TAG_MAX_LENGTH} characters once a comma becomes a space and the ends are trimmed; case is kept. A longer name, or one of only spaces and invisible characters, is refused — never cut.`,
+  });
 
 /** 1–20 tags of one change (CT5). */
-const contactTagListSchema = z.array(contactTagSchema).min(1).max(CONTACT_TAG_CHANGE_MAX_COUNT);
+const contactTagListSchema = z.array(contactTagNameSchema).min(1).max(CONTACT_TAG_CHANGE_MAX_COUNT);
 
 /**
  * The PATCH `properties` (feat-audience CT16): 1–20 entries `{ <key>: value | null }`. Only the
@@ -428,7 +446,7 @@ export const contactBulkActionBodyDto = z
   .object({
     channel_account_id: channelAccountIdSchema,
     action: z.enum(CONTACT_ROUTE_BULK_ACTIONS),
-    tag: contactTagSchema.optional(),
+    tag: contactTagNameSchema.optional(),
     contact_ids: contactBulkIdsSchema.optional(),
     filter: contactBulkFilterSchema.optional(),
   })

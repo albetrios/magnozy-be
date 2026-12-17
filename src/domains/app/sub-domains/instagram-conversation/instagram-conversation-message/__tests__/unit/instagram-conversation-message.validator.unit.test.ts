@@ -89,6 +89,19 @@ describe('instagram-conversation-message.validator', () => {
       ]);
     });
 
+    it.each([
+      ['a byte-order mark', '\uFEFF'],
+      ['a word joiner and a zero-width non-joiner', '\u2060\u200C'],
+      ['a soft hyphen between zero-width spaces', '\u200B\u00AD\u200B'],
+    ])(
+      'answers "write a message first" for a reply of only %s — invisible like a zero-width space (IM2, D18, #39)',
+      (_label, text) => {
+        expect(itemsOf(() => validateSendInstagramTeamReplyBody({ text }))).toEqual([
+          { field: 'text', messageKey: BLANK_REPLY_KEY },
+        ]);
+      },
+    );
+
     it('answers "write a message first" for an empty text, from the body schema', () => {
       const result = sendInstagramTeamReplyBodyDto.safeParse({ text: '' });
       expect(result.error?.issues).toEqual([

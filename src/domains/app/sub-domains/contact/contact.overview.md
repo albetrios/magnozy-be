@@ -210,7 +210,11 @@ in pages through `ContactService.readExportPage` (`ContactRepository.listExportP
   the counts in one transaction (`DELETE … RETURNING`), so the one-snapshot read counts each change
   once, before or after the fold (P123).
 - **Field rules (CT9):** email the strict shape, ≤ 254, plus addresses accepted (P19); phone an
-  optional `+` and 10–15 digits; tags 1–50 characters without a comma.
+  optional `+` and 10–15 digits; tags 1–50 characters without a comma. A typed tag (route 20's lists, route 21's
+  bulk tag, the tag create and rename — one schema, `contactTagNameSchema`) over 50 characters, or of only spaces and
+  invisible characters, is refused with `400` "Write a tag name of 1 to 50 characters", never cut
+  (fix-lane-three-and-five-edge-cases CT3, CT4); `normalizeContactTag` still cuts the names nobody types now — an
+  automation's tag step and the names read back for the tag list.
 - **The erase anonymises in place (CT11):** lock, then `eraseLockedContact` (feat-audience CTC16 —
   the one body the bulk erase shares): every registered `ContactErasureStep` (her tag
   events deleted, 3.B; her run copies, 4.B), then the

@@ -154,8 +154,9 @@ export function validateListContactsQuery(data: unknown): ContactListQuery {
  *
  * @remarks
  * Failure modes: `ValidationError` (`400`) on an empty body, a note over 2,000 characters, more than
- * 20 tags, a tag over 50 characters, a tag in both lists, `properties` with no entry or more than
- * 20, or an unknown field.
+ * 20 tags, a tag over 50 characters (refused, never cut) or showing nothing — invisible characters
+ * only too — with "Write a tag name of 1 to 50 characters" (fix-lane-three-and-five-edge-cases CT3,
+ * CT4), a tag in both lists, `properties` with no entry or more than 20, or an unknown field.
  */
 export function validateUpdateContactBody(data: unknown): ContactUpdateInput {
   const parsed = parseWithSchema({ schema: updateContactBodyDto, data });
@@ -176,8 +177,9 @@ export function validateUpdateContactBody(data: unknown): ContactUpdateInput {
  *
  * @remarks
  * Failure modes: `ValidationError` (`400`) on both or neither of `contact_ids` and `filter`, more
- * than 500 ids, a repeated id, a tag on a pause action or none on a tag action, a bad filter or an
- * unknown field.
+ * than 500 ids, a repeated id, a tag on a pause action or none on a tag action, a tag over 50
+ * characters or showing nothing (route 20's tag rule, fix-lane-three-and-five-edge-cases CT3, CT4),
+ * a bad filter or an unknown field.
  */
 export function validateContactBulkActionBody(data: unknown): ContactBulkActionInput {
   const parsed = parseWithSchema({ schema: contactBulkActionBodyDto, data });
@@ -272,6 +274,17 @@ export function normalizeContactPhone(value: string): string | null {
 /**
  * One tag as a contact stores it (CT9): a comma turned into a space, trimmed, cut to 50 characters;
  * `null` when nothing is left.
+ *
+ * @remarks
+ * - **Why the cut stays:** a name the team types never reaches it — the request schema
+ *   (`contactTagNameSchema` in `contact.dto.ts`: route 20's tags, route 21's bulk tag, the tag create
+ *   and rename) refuses a name over 50 characters with a `400` instead of cutting it
+ *   (fix-lane-three-and-five-edge-cases CT3, D17), so a typed name arrives here 1–50 characters and
+ *   already normalised. The cut is kept for the names that are not typed now: an automation's tag
+ *   step (the run's `addContactTags` — the list is checked at go-live, cut here so a run never fails
+ *   on its tags) and the names read back from contacts (the tag list's on-demand rows, which skip a
+ *   name this changes).
+ * - **Failure modes:** none — never throws. **Side effects:** none.
  */
 export function normalizeContactTag(value: string): string | null {
   const normalized = value.replaceAll(',', ' ').trim().slice(0, CONTACT_TAG_MAX_LENGTH).trim();
