@@ -57,4 +57,4 @@ The selection escalates to every test, but the owner's brief runs only the tests
 | SonarQube | `pnpm sonar:scan` after the S4822 fix (D36) | clean — 0 issues / 0 hotspots |
 | Static gates | `pnpm ci:quality` (lint, types, TSDoc, docs drift, knip, property and contract tests) on `4173826`, before the `main` merge, and again on the final tree after it | pass — all steps |
 
-**Selector miss:** the AC-5.5 database test is reached by R4's `contact.service.ts` change but was outside R4's hand-picked run; the selector itself would have picked it (selection: all).
+**Selector misses (of the hand-picked runs, not the selector — which selected all):** the AC-5.5 database test, reached by R4's `contact.service.ts` change but outside R4's run (D37); and `subscription-payment-method.integration.test.ts`, which pinned Fastify's raw 414 that #22 turns into 404 — found by the push's `pnpm test:rls-role:changed` (190 files) and fixed in its test ([D38](decisions.md)); its file then passed alone, 17 tests, and the push reran the lane.
