@@ -99,6 +99,32 @@ describe('broadcast validator (routes-final § 7.A.8, BC8, BC10)', () => {
     ).toEqual(['body.messages.1.buttons.0.url']);
   });
 
+  // Bug #44: an empty or too-long message gets the broadcast's own top message, the same field errors.
+  it('names the broadcast, not the automation, for a message problem on create and edit', () => {
+    for (const call of [
+      () =>
+        validateCreateBroadcastBody({
+          channel_account_id: ACCOUNT_ID,
+          name: 'x',
+          messages: [{ kind: 'text', wait_minutes: 0, text: '' }],
+        }),
+      () =>
+        validateUpdateBroadcastBody({
+          messages: [{ kind: 'text', wait_minutes: 0, text: 'x'.repeat(5000) }],
+        }),
+    ]) {
+      let thrown: unknown;
+      try {
+        call();
+      } catch (error) {
+        thrown = error;
+      }
+      expect(thrown).toBeInstanceOf(ValidationError);
+      expect(thrown).toMatchObject({ messageKey: 'errors:broadcastContentInvalid' });
+      expect(fieldsOf(call)).toEqual(['body.messages.0.text']);
+    }
+  });
+
   describe('message versions and no_reply (feat-automation-messages AM5, AM8, BC8)', () => {
     const base = { channel_account_id: ACCOUNT_ID, name: 'x' };
 
