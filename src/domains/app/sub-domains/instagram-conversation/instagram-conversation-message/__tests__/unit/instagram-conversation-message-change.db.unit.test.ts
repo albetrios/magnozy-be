@@ -23,8 +23,9 @@ vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
 
 /**
  * The team inbox's intake writes of ROUTE row R11 against the database: her edit, her unsend and
- * her read receipt applied to the messages the inbox holds (WC-2, CV9), and the Instagram app's
- * takeover of a conversation (CV4, WC-4).
+ * her read receipt applied to the messages the inbox holds (WC-2, CV9), the Instagram app's
+ * takeover of a conversation (CV4, WC-4), and our reply's echo settling it with its conversation
+ * change (CV5, bug #42).
  */
 describe('InstagramConversationMessageService — message changes and the takeover (database)', () => {
   let organizationId: number;
@@ -300,6 +301,69 @@ describe('InstagramConversationMessageService — message changes and the takeov
       SELECT sender_type FROM app.instagram_conversation_messages
       WHERE meta_message_id = 'm_app_off'`;
     expect(rows).toEqual([{ sender_type: 'instagram_app' }]);
+  });
+
+  it('the echo of our reply still `sending` settles it sent and makes its change once: waiting on her, taken by the replier, one response (CV5, bug #42)', async () => {
+    const countingService = new InstagramConversationMessageService({
+      dayCounts: addAnalyticsDayCounts,
+    } as unknown as InstagramConversationMessageServiceDependencies);
+    // Her message a minute before our reply: the reply answers her.
+    await operatorQuery`
+      UPDATE app.instagram_conversations SET last_message_at = now() - interval '1 minute'
+      WHERE id = ${conversationId}`;
+    const replySentAt = new Date();
+    await operatorQuery`
+      INSERT INTO app.instagram_conversation_messages (public_id, organization_id,
+        instagram_conversation_id, channel_account_id, contact_id, sender_type, kind, text,
+        sent_by_membership_id, send_status, sent_at)
+      VALUES (${generatePublicId('instagramConversationMessage')}, ${organizationId},
+        ${conversationId}, ${channelAccountId}, ${contact.id}, 'team_member', 'text', 'On its way',
+        ${membershipId}, 'sending', ${replySentAt})`;
+    const echo = () =>
+      countingService.recordInstagramAppMessage({
+        databaseHandle: handle(),
+        organizationId,
+        channelAccountId,
+        contactInstagramUserId: contact.instagram_user_id ?? '',
+        metaMessageId: 'm_our_reply',
+        text: 'On its way',
+        sentAt: new Date(),
+      });
+
+    await echo();
+    // Meta delivers the echo again: the reply is already settled, nothing more changes.
+    await echo();
+
+    const replies = await operatorQuery<
+      Array<{ sender_type: string; send_status: string; meta_message_id: string | null }>
+    >`SELECT sender_type, send_status, meta_message_id FROM app.instagram_conversation_messages
+      WHERE instagram_conversation_id = ${conversationId}`;
+    expect(replies).toEqual([
+      { sender_type: 'team_member', send_status: 'sent', meta_message_id: 'm_our_reply' },
+    ]);
+    const [row] = await operatorQuery<
+      Array<{
+        state: string;
+        taken_by: string | null;
+        taken_by_membership_id: string | null;
+        first_response_at: Date | null;
+        last_message_sender_type: string;
+      }>
+    >`SELECT state, taken_by, taken_by_membership_id::text, first_response_at,
+        last_message_sender_type
+      FROM app.instagram_conversations WHERE id = ${conversationId}`;
+    expect(row).toMatchObject({
+      state: 'waiting_on_contact',
+      taken_by: 'team_member',
+      taken_by_membership_id: String(membershipId),
+      last_message_sender_type: 'team_member',
+    });
+    expect(row?.first_response_at?.getTime()).toBe(replySentAt.getTime());
+    const [counted] = await operatorQuery<Array<{ responses: number }>>`
+      SELECT coalesce(sum(responses), 0)::int AS responses
+      FROM app.instagram_analytics_day_counts
+      WHERE organization_id = ${organizationId} AND channel_account_id = ${channelAccountId}`;
+    expect(counted?.responses).toBe(1);
   });
 
   it('a member’s hold stays the member’s when the Instagram app echoes', async () => {

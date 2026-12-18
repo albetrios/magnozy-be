@@ -594,10 +594,16 @@ function handleFastifyClientErrorResponse({
  * client error each one answers with (`docs/reference/api/response-codes.md`): a foreign key
  * (`23503` — the record points at, or is still pointed at by, another one) and a deadlock or
  * serialization failure (`40P01`, `40001` — retrying succeeds) are 409; a CHECK constraint
- * (`23514`) and a number out of range (`22003`) are 422. Without these they were 500s, logged and
- * sent to Sentry with the statement's bound values (C-1).
+ * (`23514`) and a number out of range (`22003`) are 422; a character Postgres cannot store — a NUL
+ * (U+0000) in `text` (`22021`, character_not_in_repertoire) or in `jsonb` (`22P05`,
+ * untranslatable_character) — is 400, the request's own text being invalid. The request validators
+ * refuse a NUL first (`storableString()` in `validation.util.ts`, with the field named); this is the
+ * net for a field they do not cover. Without these they were 500s, logged and sent to Sentry with
+ * the statement's bound values (C-1).
  */
 const POSTGRES_CLIENT_ERRORS: Readonly<Record<string, () => AppError>> = {
+  '22021': () => new ValidationError('errors:databaseUnstorableCharacter'),
+  '22P05': () => new ValidationError('errors:databaseUnstorableCharacter'),
   '23503': () => new ConflictError('errors:databaseReferenceConflict'),
   '23514': () => new UnprocessableEntityError('errors:databaseCheckViolation'),
   '22003': () => new UnprocessableEntityError('errors:databaseNumericOutOfRange'),

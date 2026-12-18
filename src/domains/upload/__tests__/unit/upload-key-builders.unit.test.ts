@@ -6,6 +6,7 @@ import {
   buildOrganizationLogoKeyPrefix,
   buildPendingObjectKey,
   buildUserAvatarKeyPrefix,
+  resolveUploadObjectKeys,
   stripPendingObjectKeyPrefix,
 } from '@/domains/upload/upload.constants.js';
 
@@ -55,6 +56,30 @@ describe('upload storage key builders', () => {
       expect(stripPendingObjectKeyPrefix(`user-files/${UPLOAD_PENDING_KEY_PREFIX}note.pdf`)).toBe(
         `user-files/${UPLOAD_PENDING_KEY_PREFIX}note.pdf`,
       );
+    });
+  });
+
+  /**
+   * Edge-case run #29: a delete that tombstoned an upload on its pending key while a confirm was
+   * publishing it left the final copy in storage for good. Every key the bytes may live at is
+   * removed, so a pending key always brings its final key with it.
+   */
+  describe('resolveUploadObjectKeys', () => {
+    it('answers a pending key and its final key, the row key first', () => {
+      expect(resolveUploadObjectKeys(buildPendingObjectKey(FINAL_KEY))).toEqual([
+        buildPendingObjectKey(FINAL_KEY),
+        FINAL_KEY,
+      ]);
+    });
+
+    it('answers a final key alone (a confirmed upload, or a file the server stored itself)', () => {
+      expect(resolveUploadObjectKeys(FINAL_KEY)).toEqual([FINAL_KEY]);
+    });
+
+    it('strips one pending layer only, like the confirm that publishes the key', () => {
+      const doubled = buildPendingObjectKey(buildPendingObjectKey(FINAL_KEY));
+
+      expect(resolveUploadObjectKeys(doubled)).toEqual([doubled, buildPendingObjectKey(FINAL_KEY)]);
     });
   });
 

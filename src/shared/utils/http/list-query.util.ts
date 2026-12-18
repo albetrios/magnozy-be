@@ -38,15 +38,17 @@ import {
   type ParsedListCursor,
   parseListCursor,
 } from './pagination.util.js';
+import { trimmedString } from '@/shared/utils/validation/validation.util.js';
 
 /** Max length of a `q` search term (defensive; the `ILIKE` is escaped regardless). */
 const SEARCH_TERM_MAX_LENGTH = 200;
 
 /**
- * A list's `q` search term: trimmed, 1–200 characters. The one rule for every search — a keyset
+ * A list's `q` search term: trimmed, 1–200 characters, never blank (invisible characters only) or
+ * holding a NUL ({@link trimmedString}). The one rule for every search — a keyset
  * list's ({@link listSearchSortSchema}) and a limit-only read's.
  */
-export const searchTermSchema = z.string().trim().min(1).max(SEARCH_TERM_MAX_LENGTH);
+export const searchTermSchema = trimmedString().min(1).max(SEARCH_TERM_MAX_LENGTH);
 
 /**
  * Builds a `.strict()` list-query schema: cursor pagination + optional `q`, `sort` (constrained to

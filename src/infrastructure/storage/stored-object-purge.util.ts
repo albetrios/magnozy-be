@@ -1,9 +1,17 @@
-import type { ObjectStoragePort } from '@/infrastructure/storage/object-storage.port.js';
+import type {
+  ObjectDeleteResult,
+  ObjectStoragePort,
+} from '@/infrastructure/storage/object-storage.port.js';
 
 /** A row whose storage object must be gone before the row itself may go. */
 export interface RowWithStoredObject {
   id: number;
   objectKey: string;
+  /**
+   * Further keys a copy of the row's object may live at — an upload tombstoned on its pending key
+   * may also have a published final copy. The row goes only once every key is gone.
+   */
+  otherObjectKeys?: readonly string[];
 }
 
 /** Outcome of one {@link purgeRowsAfterTheirObjects} run. */
@@ -22,9 +30,10 @@ export interface StoredObjectPurgeResult {
  *
  * @remarks
  * - **Algorithm:** keyset over `id`: read a batch (`readBatch`, in the caller's own short
- *   database context), delete each row's object outside any context, then delete — in a second
- *   short context (`deleteRows`) — only the rows whose object delete succeeded. Continues after
- *   the last id read, so rows kept on a failed delete never stall the walk.
+ *   database context), delete each row's objects (`objectKey`, then any `otherObjectKeys`) outside
+ *   any context, then delete — in a second short context (`deleteRows`) — only the rows whose
+ *   object deletes all succeeded. Continues after the last id read, so rows kept on a failed
+ *   delete never stall the walk.
  * - **Failure modes:** a failed object delete keeps its row for the next run. An open storage
  *   circuit stops the run at once: every remaining call would fail instantly, and walking the
  *   rest of the table would only log noise. Database errors propagate; batches already deleted
@@ -81,7 +90,7 @@ async function deleteObjectsOfPage<TRow extends RowWithStoredObject>(options: {
   const purgeableIds: number[] = [];
   let keptCount = 0;
   for (const row of options.batch) {
-    const result = await options.objectStorage.deleteObject(row.objectKey);
+    const result = await deleteObjectsOfRow({ row, objectStorage: options.objectStorage });
     if (result.kind === 'deleted') {
       purgeableIds.push(row.id);
       continue;
@@ -93,4 +102,16 @@ async function deleteObjectsOfPage<TRow extends RowWithStoredObject>(options: {
     }
   }
   return { purgeableIds, keptCount, circuitOpen: false };
+}
+
+/** Deletes every key of one row in order: `deleted` once all are gone, else the first refusal. */
+async function deleteObjectsOfRow(options: {
+  row: RowWithStoredObject;
+  objectStorage: ObjectStoragePort;
+}): Promise<ObjectDeleteResult> {
+  for (const objectKey of [options.row.objectKey, ...(options.row.otherObjectKeys ?? [])]) {
+    const result = await options.objectStorage.deleteObject(objectKey);
+    if (result.kind === 'failed') return result;
+  }
+  return { kind: 'deleted' };
 }

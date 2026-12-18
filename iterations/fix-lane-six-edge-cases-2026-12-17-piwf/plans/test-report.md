@@ -58,5 +58,6 @@ The owner's lane rule for this iteration: run only the tests the change reaches 
 | 2026-12-18 01:00 | The D20–D22 fixes: `automation-run.service.db.unit`, `instagram-outgoing-message.service.db.unit`, `automation.repository.db.unit`, the API key folder | 15 | 284 | 1 failed — the new repository test's fixture (a live "next post" with no start, `chk_automations_live_next_post`); fixed |
 | 2026-12-18 01:03 | `automation.repository.db.unit` after the fixture fix; the two new tests by name (`instagram-outgoing-message.service.db.unit`, the API key test); `automation-run-matching.util.unit` | 4 | 59 | green |
 | 2026-12-18 01:06 | `pnpm test:rls-role` — the API key test (D20) | 1 | 43 | green |
+| 2026-12-18 01:45 | After merging `origin/main` `c14774a` (#63, Lane 1): main's 17 changed tests, this lane's 15 changed tests and the locale / i18n suites | 37 | 1,069 | green |
 
 Gates on the final code: `pnpm validate` (exit 0; 8 warnings, none in a file this iteration touches), `pnpm tsdoc:check` (0 / 0), `pnpm sonar:scan` (0 issues / 0 hotspots), `pnpm exec tsc --noEmit`, the pre-commit guard (24 steps) on every commit.

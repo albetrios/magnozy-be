@@ -69,6 +69,7 @@ import {
   instagramWebhookFieldsFor,
   INSTAGRAM_WEBHOOK_SUBSCRIBED_FIELDS,
   unsubscribeInstagramWebhookFields,
+  readAnswerText,
 } from '@/domains/app/sub-domains/channel-connection/channel-connection-meta/meta-graph.client.js';
 import {
   isMetaCollaboratorsExpansionRefused,
@@ -126,6 +127,20 @@ beforeEach(async () => {
 afterEach(() => {
   expect(nock.pendingMocks()).toEqual([]);
   nock.cleanAll();
+});
+
+/** Meta's text reaches Postgres storable: a NUL it sends is removed, never answered as the request's 400 (R1 review). */
+describe('readAnswerText', () => {
+  it('removes a NUL Meta sent and keeps the rest of the text', () => {
+    expect(readAnswerText('Ana\u0000 Silva')).toBe('Ana Silva');
+  });
+
+  it('answers null for a missing, empty or NUL-only field', () => {
+    expect(readAnswerText(undefined)).toBeNull();
+    expect(readAnswerText('')).toBeNull();
+    expect(readAnswerText('\u0000')).toBeNull();
+    expect(readAnswerText(42)).toBeNull();
+  });
 });
 
 describe('Instagram client settings', () => {

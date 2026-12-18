@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { cursorPaginationSchema } from '@/shared/utils/http/pagination.util.js';
 import { publicIdPatternFor } from '@/shared/utils/identity/public-id.util.js';
-import { trimmedStringMinMax } from '@/shared/utils/validation/validation.util.js';
+import { storableString, trimmedStringMinMax } from '@/shared/utils/validation/validation.util.js';
 import { INSTAGRAM_CONVERSATION_SENDER_TYPES } from '@/domains/app/sub-domains/instagram-conversation/instagram-conversation.constants.js';
 import {
   INSTAGRAM_CONVERSATION_MESSAGE_KINDS,
@@ -39,15 +39,15 @@ export type ListInstagramConversationMessagesQueryInput = z.infer<
 
 /**
  * Body of `POST …/conversations/{instagram_conversation_id}/messages` (route 165, 2.B.8): `text`
- * (1–1,000 UTF-8 bytes — checked in the validator) and/or `upload_id` (a usable `message-media`
- * upload), optional `reply_to_message_id` (an `igcm_…` of this conversation), optional
+ * (1–1,000 UTF-8 bytes — checked in the validator; a NUL (U+0000) is a `400` here) and/or
+ * `upload_id` (a usable `message-media` upload), optional `reply_to_message_id` (an `igcm_…` of this conversation), optional
  * `saved_reply_id` (an `svr_…` of this organization — its text when `text` is left out, its
  * placeholders filled, its use counted; routes-final § 3 SR4, SR6). Needs `X-Idempotency-Key`.
  * Strict.
  */
 export const sendInstagramTeamReplyBodyDto = z
   .object({
-    text: z.string().min(1).optional(),
+    text: storableString().min(1).optional(),
     upload_id: z
       .string()
       .regex(publicIdPatternFor('upload'), 'errors:validation.invalidPublicId')

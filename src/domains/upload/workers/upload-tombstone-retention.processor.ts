@@ -4,6 +4,7 @@ import {
   tombstoneUploadsOfMissingRecords,
 } from '@/domains/upload/upload.repository.js';
 import { UPLOAD_BOUND_RECORD_TABLES } from '@/domains/upload/upload-bound-records.js';
+import { resolveUploadObjectKeys } from '@/domains/upload/upload.constants.js';
 import { runGlobalRetentionWorkerJob } from '@/infrastructure/queue/worker-runtime/worker-processor.util.js';
 import type { ObjectStoragePort } from '@/infrastructure/storage/object-storage.port.js';
 import { getDefaultS3ObjectStorageAdapter } from '@/infrastructure/storage/s3-adapter.js';
@@ -18,12 +19,15 @@ const PURGE_BATCH_SIZE = 500;
 
 /**
  * Hard-deletes upload rows soft-deleted longer than `TOMBSTONE_RETENTION_DAYS`, each only once its
- * S3 object is gone.
+ * S3 objects are gone.
  *
  * @remarks
  * - **Algorithm:** {@link purgeRowsAfterTheirObjects} over keyset pages of
  *   {@link PURGE_BATCH_SIZE}; each page is read, and its rows deleted, in its own short
  *   global-retention context (RLS lets the purge cross tenants), with the S3 deletes outside both.
+ *   A row's objects are every key its bytes may live at ({@link resolveUploadObjectKeys}): a row
+ *   tombstoned on its pending key loses its final key too, which a confirm racing the delete may
+ *   have published (edge-case run #29).
  * - **Failure modes:** a failed S3 delete keeps the row for the next run — deleting it would leave
  *   an object nothing references, user content kept past its deletion date. An open S3 circuit
  *   ends the run early. Database errors bubble to BullMQ; deleted pages stay deleted.
@@ -60,6 +64,8 @@ export async function runUploadTombstoneRetentionJob(
         return rows.map((row) => ({
           id: row.id,
           objectKey: row.file_key,
+          // A row tombstoned on its pending key may also have a published final copy (#29).
+          otherObjectKeys: resolveUploadObjectKeys(row.file_key).slice(1),
           publicId: row.public_id,
         }));
       }),

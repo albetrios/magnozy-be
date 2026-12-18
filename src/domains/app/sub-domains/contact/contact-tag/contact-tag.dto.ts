@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { expectedUpdatedAtSchema } from '@/shared/utils/validation/record-fields.util.js';
-import { trimmedStringMinMax } from '@/shared/utils/validation/validation.util.js';
+import { trimmedString, trimmedStringMinMax } from '@/shared/utils/validation/validation.util.js';
 import { normalizeContactTag } from '@/domains/app/sub-domains/contact/contact.validator.js';
 import { CONTACT_TAG_MAX_LENGTH } from '@/domains/app/sub-domains/contact/contact.constants.js';
 import { channelAccountIdSchema } from '@/domains/app/sub-domains/contact/contact.dto.js';
@@ -14,14 +14,17 @@ const contactTagPublicIdSchema = trimmedStringMinMax({ min: 1, max: 28 });
 
 /**
  * A new tag name (§ 2.8, L-D42): A1's rule as contacts store a tag — a comma becomes a space, then
- * trimmed, 1–50 characters, case kept. Blank after that is refused.
+ * trimmed, 1–50 characters, case kept. Blank after that (invisible characters only too) is refused,
+ * and so is a NUL ({@link trimmedString}).
  */
 const contactTagNameSchema = z
   .string()
   .max(200)
   .transform((value) => normalizeContactTag(value) ?? '')
   .pipe(
-    z.string().min(1, { message: 'errors:validation.contactTagName' }).max(CONTACT_TAG_MAX_LENGTH),
+    trimmedString()
+      .min(1, { message: 'errors:validation.contactTagName' })
+      .max(CONTACT_TAG_MAX_LENGTH),
   )
   .meta({
     description: `1–${CONTACT_TAG_MAX_LENGTH} characters after a comma becomes a space and the ends are trimmed; case is kept.`,

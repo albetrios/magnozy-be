@@ -6,6 +6,7 @@ import {
 } from './automation.constants.js';
 import { INSTAGRAM_ID_REGEX } from '@/shared/constants/instagram.constants.js';
 import { publicIdPatternFor } from '@/shared/utils/identity/public-id.util.js';
+import { storableString } from '@/shared/utils/validation/validation.util.js';
 
 /**
  * The `steps` object of an automation (feat-instagram-dm-sending routes-final § 4.A AU8, plan
@@ -21,8 +22,14 @@ import { publicIdPatternFor } from '@/shared/utils/identity/public-id.util.js';
  * through the upload domain's usable-file read (P34, D58).
  */
 
-/** A text field of a step: any string at save (the go-live check reads its length). */
-const stepTextSchema = z.string();
+/**
+ * A text field of a step: any string at save (the go-live check reads its length) but one holding a
+ * NUL (U+0000) — `steps` is `jsonb`, which refuses it.
+ */
+const stepTextSchema = storableString();
+
+/** A link of a step: any string at save (the go-live check asks for `https://`), never a NUL. */
+const stepUrlSchema = storableString();
 
 /** An upload public id (`upl_…`). */
 const uploadPublicIdSchema = z
@@ -34,7 +41,7 @@ export const automationHelloButtonSchema = z
   .object({
     title: stepTextSchema,
     action: z.enum(['next', 'link']),
-    url: z.string().optional(),
+    url: stepUrlSchema.optional(),
   })
   .strict();
 
@@ -91,7 +98,7 @@ const messageCommonShape = {
 };
 
 /** One link button of a text message. */
-const linkButtonSchema = z.object({ title: stepTextSchema, url: z.string() }).strict();
+const linkButtonSchema = z.object({ title: stepTextSchema, url: stepUrlSchema }).strict();
 
 /** One card of a cards message. */
 const cardSchema = z
@@ -99,7 +106,7 @@ const cardSchema = z
     image_upload_id: uploadPublicIdSchema.optional(),
     title: stepTextSchema,
     subtitle: stepTextSchema.optional(),
-    url: z.string().optional(),
+    url: stepUrlSchema.optional(),
     button_title: stepTextSchema.optional(),
   })
   .strict();
