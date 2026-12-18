@@ -2060,9 +2060,9 @@ export class SubscriptionService {
    * Creates a SetupIntent `client_secret` so the frontend can add a card in-app.
    *
    * @remarks
-   * - **Failure modes:** `422` `billing_account_missing` when the team has no billing account yet
-   *   (no Stripe customer on its subscription — it never chose a paid plan): there is nothing to
-   *   attach a card to, so Stripe is not called (bug #26).
+   * - **Failure modes:** `422` `billing_account_missing` when the team has no live subscription
+   *   with a Stripe customer — it never chose a paid plan, or its plan ended (a cancelled or expired
+   *   row is not read): there is nothing to attach a card to, so Stripe is not called (bug #26).
    */
   async createPaymentMethodSetup({
     scope,

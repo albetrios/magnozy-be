@@ -274,7 +274,7 @@ export function subscriptionRoutes(service: SubscriptionService): FastifyPluginA
         schema: {
           summary: 'Create payment method setup',
           description:
-            'Returns a SetupIntent client_secret so the frontend can collect a new card in-app. Requires SUBSCRIPTION_MANAGE and X-Idempotency-Key. A team with no billing account yet (it never chose a paid plan) answers 422 with reason billing_account_missing.',
+            'Returns a SetupIntent client_secret so the frontend can collect a new card in-app. Requires SUBSCRIPTION_MANAGE and X-Idempotency-Key. A team with no live subscription holding a billing account (it never chose a paid plan, or its plan ended) answers 422 with reason billing_account_missing.',
           tags: ['Subscription'],
         },
       },

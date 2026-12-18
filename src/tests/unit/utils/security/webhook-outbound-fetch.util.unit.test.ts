@@ -70,6 +70,29 @@ describe('webhook-outbound-fetch.util', () => {
     expect(mockedLookup).not.toHaveBeenCalled();
   });
 
+  it.each([
+    { allowlist: 'partner.example', url: 'https://partner.example/hook', address: '10.0.0.1' },
+    {
+      allowlist: '*.partner.example',
+      url: 'https://hooks.partner.example/hook',
+      address: '169.254.169.254',
+    },
+  ])(
+    'still refuses a listed host ($allowlist) that resolves to $address',
+    async ({ allowlist, url, address }) => {
+      // The allow list runs before DNS (bug #25); a listed host must still pass the resolved check.
+      vi.stubEnv('WEBHOOK_URL_ALLOWLIST', allowlist);
+      mockDnsLookupAll([{ address, family: 4 }]);
+      const { resolveAndPinWebhookUrl } = await import(
+        '@/shared/utils/security/webhook-outbound-fetch.util.js'
+      );
+      await expect(resolveAndPinWebhookUrl(url)).rejects.toMatchObject({
+        messageKey: 'errors:webhookUrlNotAllowed',
+      });
+      expect(mockedLookup).toHaveBeenCalledOnce();
+    },
+  );
+
   it('rejects subdomains of an allowlist entry that has no wildcard prefix', async () => {
     vi.stubEnv('WEBHOOK_URL_ALLOWLIST', 'allowed.example.com');
     mockDnsLookupAll([{ address: '93.184.216.34', family: 4 }]);
