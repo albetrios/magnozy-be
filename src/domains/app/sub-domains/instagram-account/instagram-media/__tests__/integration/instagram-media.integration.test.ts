@@ -185,8 +185,9 @@ function graphError(code: number, errorSubcode?: number) {
  * Routes 13–14 — the post and story pickers of one named account (routes-final § 2.C, ROUTE R8)
  * over HTTP: every success and every error of 2.C.9 and 2.5, Meta's paging passed through, `kind`
  * and the picture fallback, team-only, the Editor and Viewer roles, another organization's or a
- * revoked account refused, the break on Meta's 190 (MC11), and that browsing stores nothing
- * (AC-4.3). Meta is mocked with nock; the database, auth and permissions are real.
+ * revoked account refused, the break on Meta's 190 (MC11), and what browsing stores: the post
+ * picker its shown posts not stored yet (fix-lane-two D35), the story picker its stories
+ * (S-TRIG-42), the collab list nothing. Meta is mocked with nock; the database, auth and permissions are real.
  */
 describe('Instagram media routes (post and story pickers)', () => {
   let app: FastifyInstance;

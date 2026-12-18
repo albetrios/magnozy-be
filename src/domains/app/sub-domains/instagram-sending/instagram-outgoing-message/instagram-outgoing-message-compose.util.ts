@@ -246,7 +246,8 @@ export function fillInstagramName({
   /** The placeholder filled, a global pattern; `{name}` by default. */
   placeholder?: RegExp;
 }): string {
-  const placeholderCount = Array.from(text.matchAll(placeholder)).length;
+  // A fresh copy: `matchAll` starts at the pattern's `lastIndex`, `match` always at 0.
+  const placeholderCount = Array.from(text.matchAll(new RegExp(placeholder))).length;
   let filledName = name ?? '';
   if (placeholderCount > 0 && filledName.length > 0) {
     const withoutName = text.replaceAll(placeholder, '');

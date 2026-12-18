@@ -31,7 +31,10 @@ IA17), in two halves:
 - **The stored posts** — `app.instagram_media`: a post, reel or Live an automation ran on, or a
   story the story picker listed, owned by one channel account (`channel_account_id`, P47). Written
   only through `InstagramMediaService`: the stored post (`upsertFromInstagram` — event processing and
-  "next post" linking), the story picker's stories (`listStories` on a cache miss, after the Meta
+  "next post" linking), the post picker's shown posts (`listMedia` on a cache miss, after the Meta
+  calls, one unit of work, fail-open — only a post not stored for the account yet or one reported
+  gone, so a `specific` post the team picks passes go-live, fix-lane-two D35; a page whose store
+  failed is not cached), the story picker's stories (`listStories` on a cache miss, after the Meta
   call, one unit of work, fail-open — product type `story`, so a story reply's `between` dates can
   read the story's publish time without Meta, fix-instagram-flow-tests S-TRIG-42; a story never
   listed stays unmatched, T-D33; a `newest` post message never picks a story), the missed-comment
@@ -125,6 +128,7 @@ named account and given the watch and Live columns by ROUTE row R8 of
 ```mermaid
 stateDiagram-v2
     [*] --> stored: upsertFromInstagram (a comment arrives, or a "next post" link)
+    [*] --> stored: listMedia (the post picker shows it, D35)
     stored --> stored: upsertFromInstagram again (refreshed, synced_at moves)
     stored --> watched: updateCommentWatch (comments_next_check_at set)
     watched --> watched: updateCommentWatch (a check, a newer comment)

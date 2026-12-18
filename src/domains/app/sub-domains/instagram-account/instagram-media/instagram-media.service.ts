@@ -615,9 +615,12 @@ export class InstagramMediaService {
    * Instagram had reported it gone (a good read clears the mark, IM8) — as the webhook and
    * next-post workers store a post "when it is not yet", so a stored post keeps its own writers'
    * counts, collaborators and comment watch. A media id stored under another of the organization's
-   * accounts is left untouched (the upsert's guard, AC-3.8). Failure modes: a failed unit is logged
-   * (`app.instagram_media.stories_store_failed` / `app.instagram_media.posts_store_failed`) and the
-   * picker still answers (fail open). Side effects: up to one `app.instagram_media` write per item.
+   * accounts is left untouched (the upsert's guard, AC-3.8). Answers whether the store held —
+   * `true` also when there was nothing to store — so the post picker caches no page whose posts
+   * were not stored. Failure modes: a failed unit is logged
+   * (`app.instagram_media.stories_store_failed` / `app.instagram_media.posts_store_failed`), answers
+   * `false`, and the picker still answers (fail open). Side effects: up to one
+   * `app.instagram_media` write per item.
    */
   private async storeListedMedia({
     input,
@@ -630,7 +633,7 @@ export class InstagramMediaService {
     list: 'stories' | 'posts';
     channelAccount: ChannelAccountKey;
     mediaItems: readonly InstagramMediaGraphItem[];
-  }): Promise<void> {
+  }): Promise<boolean> {
     const rows = mediaItems.flatMap((mediaItem) => {
       try {
         return [toInstagramMediaValues({ channelAccount, mediaItem })];
@@ -638,7 +641,7 @@ export class InstagramMediaService {
         return [];
       }
     });
-    if (rows.length === 0) return;
+    if (rows.length === 0) return true;
     try {
       await withAppDatabaseContext({
         scope: input.scope,
@@ -649,6 +652,7 @@ export class InstagramMediaService {
           }
         },
       });
+      return true;
     } catch (error) {
       logger.warn(
         {
@@ -661,6 +665,7 @@ export class InstagramMediaService {
           ? 'app.instagram_media.stories_store_failed'
           : 'app.instagram_media.posts_store_failed',
       );
+      return false;
     }
   }
 
@@ -868,13 +873,14 @@ export class InstagramMediaService {
       if (collaborators === null) isFallbackStopped = true;
       items.push({ ...item, collaborators: collaborators ?? [] });
     }
-    await this.storeListedMedia({
+    const isStored = await this.storeListedMedia({
       input,
       list: 'posts',
       channelAccount: session.access.channelAccount,
       mediaItems: shown.map(({ mediaItem }) => mediaItem),
     });
-    return { items, nextCursor, isCacheable: !isFallbackStopped };
+    // A page whose store failed is not cached: the next read stores its posts (D35).
+    return { items, nextCursor, isCacheable: !isFallbackStopped && isStored };
   }
 
   /**
