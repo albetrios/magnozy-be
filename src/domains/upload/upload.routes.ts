@@ -77,7 +77,7 @@ export const uploadRoutesPlugin: FastifyPluginAsync = async (app) => {
       schema: {
         summary: 'Delete upload',
         description:
-          'Soft-deletes the upload record and removes the object from storage when possible.',
+          'Soft-deletes the upload record and removes the object from storage when possible. A file the team logo or a profile photo shows is refused with 409 `upload_in_use` (the detail names which) and nothing is deleted — change or remove the logo or profile photo first.',
         tags: ['Upload'],
         params: uploadPublicIdParamDto,
       },

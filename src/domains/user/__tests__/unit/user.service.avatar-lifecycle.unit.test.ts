@@ -263,4 +263,48 @@ describe('UserService — avatar lifecycle', () => {
 
     await expect(service.deleteAvatar(USER_PUBLIC_ID)).rejects.toBeInstanceOf(NotFoundError);
   });
+
+  // ─── isAvatarFileKey (fix-lane-three #12, D14) ────────────────
+
+  describe('isAvatarFileKey — the profile photo check an upload delete asks', () => {
+    it('answers true when the key is the person’s profile photo', async () => {
+      vi.mocked(repository.findByPublicId).mockResolvedValue(
+        userRow({ avatar_url: OLD_AVATAR_KEY }) as never,
+      );
+
+      await expect(
+        service.isAvatarFileKey({ userPublicId: USER_PUBLIC_ID, fileKey: OLD_AVATAR_KEY }),
+      ).resolves.toBe(true);
+      expect(repository.findByPublicId).toHaveBeenCalledWith(USER_PUBLIC_ID);
+    });
+
+    it('answers false for another key, no profile photo, or a person it cannot see', async () => {
+      vi.mocked(repository.findByPublicId).mockResolvedValueOnce(
+        userRow({ avatar_url: OLD_AVATAR_KEY }) as never,
+      );
+      await expect(
+        service.isAvatarFileKey({ userPublicId: USER_PUBLIC_ID, fileKey: NEW_AVATAR_KEY }),
+      ).resolves.toBe(false);
+
+      vi.mocked(repository.findByPublicId).mockResolvedValueOnce(userRow() as never);
+      await expect(
+        service.isAvatarFileKey({ userPublicId: USER_PUBLIC_ID, fileKey: NEW_AVATAR_KEY }),
+      ).resolves.toBe(false);
+
+      vi.mocked(repository.findByPublicId).mockResolvedValueOnce(null as never);
+      await expect(
+        service.isAvatarFileKey({ userPublicId: USER_PUBLIC_ID, fileKey: NEW_AVATAR_KEY }),
+      ).resolves.toBe(false);
+    });
+
+    it('opens no database context of its own — it runs in the upload delete’s unit of work', async () => {
+      const { withAppDatabaseContext } = await import(
+        '@/infrastructure/database/contexts/database-context.js'
+      );
+
+      await service.isAvatarFileKey({ userPublicId: USER_PUBLIC_ID, fileKey: OLD_AVATAR_KEY });
+
+      expect(withAppDatabaseContext).not.toHaveBeenCalled();
+    });
+  });
 });

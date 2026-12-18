@@ -254,6 +254,8 @@
   "uploadPendingQuotaExceeded": "Demasiadas cargas pendientes ({{pending}} de {{limit}}). Confirma o espera a que el sweeper las reconcilie antes de solicitar otra URL de carga.",
   "uploadNotPending": "La carga no está pendiente de confirmación",
   "uploadChangedDuringConfirm": "El archivo subido cambió mientras se confirmaba. Vuelve a confirmar la subida.",
+  "uploadInUseAsOrganizationLogo": "Este archivo es el logotipo del equipo, así que no se puede eliminar. Cambia o quita el logotipo primero.",
+  "uploadInUseAsProfilePhoto": "Este archivo es una foto de perfil, así que no se puede eliminar. Cambia o quita la foto de perfil primero.",
   "uploadVerificationFailed": "No se pudo verificar el objeto cargado con su tipo y tamaño declarados",
   "webhookUrlInvalid": "Formato de URL de webhook no válido",
   "webhookUrlInvalidScheme": "La URL del webhook debe usar HTTP o HTTPS (obtuvo {{scheme}})",

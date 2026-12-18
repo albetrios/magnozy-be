@@ -1095,4 +1095,40 @@ describe('OrganizationService', () => {
       null,
     );
   });
+
+  describe('isLogoFileKey — the team logo check an upload delete asks (fix-lane-three #12, D14)', () => {
+    const logoKey = `organization-logos/${organizationRow.public_id}/logo.png`;
+
+    it('answers true when the key is the organization logo', async () => {
+      vi.mocked(repository.findById).mockResolvedValueOnce({
+        ...organizationRow,
+        logo_url: logoKey,
+      } as never);
+
+      await expect(
+        service.isLogoFileKey({ organizationInternalId: organizationRow.id, fileKey: logoKey }),
+      ).resolves.toBe(true);
+      expect(repository.findById).toHaveBeenCalledWith(organizationRow.id);
+    });
+
+    it('answers false for another key, no logo, or an organization it cannot see', async () => {
+      vi.mocked(repository.findById).mockResolvedValueOnce({
+        ...organizationRow,
+        logo_url: `organization-logos/${organizationRow.public_id}/other.png`,
+      } as never);
+      await expect(
+        service.isLogoFileKey({ organizationInternalId: organizationRow.id, fileKey: logoKey }),
+      ).resolves.toBe(false);
+
+      vi.mocked(repository.findById).mockResolvedValueOnce(organizationRow as never);
+      await expect(
+        service.isLogoFileKey({ organizationInternalId: organizationRow.id, fileKey: logoKey }),
+      ).resolves.toBe(false);
+
+      vi.mocked(repository.findById).mockResolvedValueOnce(null);
+      await expect(
+        service.isLogoFileKey({ organizationInternalId: organizationRow.id, fileKey: logoKey }),
+      ).resolves.toBe(false);
+    });
+  });
 });

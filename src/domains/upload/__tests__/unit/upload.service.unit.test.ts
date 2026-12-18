@@ -97,11 +97,15 @@ describe('UploadService', () => {
 
   const userService = {
     requireUserRecordByPublicId: vi.fn().mockResolvedValue(user),
+    // The delete's in-use check (#12): no profile photo shows the upload unless a test says so.
+    isAvatarFileKey: vi.fn().mockResolvedValue(false),
   } as unknown as UserService;
 
   const organizationService = {
     requireOrganizationByPublicId: vi.fn().mockResolvedValue({ id: 10, public_id: 'org_public' }),
     findOrganizationByInternalId: vi.fn().mockResolvedValue({ id: 10, public_id: 'org_public' }),
+    // The delete's in-use check (#12): no team logo shows the upload unless a test says so.
+    isLogoFileKey: vi.fn().mockResolvedValue(false),
   } as unknown as OrganizationService;
 
   const objectStorage = createObjectStoragePortMock();
@@ -131,6 +135,8 @@ describe('UploadService', () => {
     vi.mocked(repository.softDeleteById).mockResolvedValue(uploadRow as never);
     vi.mocked(repository.countPendingByUserId).mockResolvedValue(0);
     vi.mocked(userService.requireUserRecordByPublicId).mockResolvedValue(user as never);
+    vi.mocked(userService.isAvatarFileKey).mockResolvedValue(false);
+    vi.mocked(organizationService.isLogoFileKey).mockResolvedValue(false);
   });
 
   it('createUpload returns presigned url for user avatar', async () => {
@@ -368,6 +374,110 @@ describe('UploadService', () => {
       service.deleteUpload({ public_id: uploadPublicId, principal }),
     ).rejects.toBeInstanceOf(NotFoundError);
     expect(authorizeOrganization).not.toHaveBeenCalled();
+  });
+
+  /**
+   * Fix-lane-three #12 (D14): a file the team logo or a profile photo shows is refused with
+   * 409 `upload_in_use` — checked under the delete's row lock, before the tombstone, and nothing
+   * is deleted; the reference is never cleared.
+   */
+  describe('deleteUpload refuses an upload a picture shows (409 upload_in_use)', () => {
+    const organizationUpload = {
+      ...uploadRow,
+      user_id: 99,
+      organization_id: 10,
+      file_key: 'organization-logos/org_public/logo.png',
+      status: 'UPLOADED',
+    };
+
+    it('refuses the team logo, naming it, and deletes nothing', async () => {
+      vi.mocked(repository.findByPublicId).mockResolvedValue(organizationUpload as never);
+      vi.mocked(organizationService.isLogoFileKey).mockResolvedValueOnce(true);
+
+      const refusal = service.deleteUpload({ public_id: uploadPublicId, principal });
+
+      await expect(refusal).rejects.toBeInstanceOf(ConflictError);
+      await expect(refusal).rejects.toMatchObject({
+        statusCode: 409,
+        reason: 'upload_in_use',
+        messageKey: 'errors:uploadInUseAsOrganizationLogo',
+      });
+      expect(organizationService.isLogoFileKey).toHaveBeenCalledWith({
+        organizationInternalId: 10,
+        fileKey: organizationUpload.file_key,
+      });
+      expect(userService.isAvatarFileKey).not.toHaveBeenCalled();
+      expect(repository.softDeleteById).not.toHaveBeenCalled();
+      expect(objectStorage.deleteObject).not.toHaveBeenCalled();
+    });
+
+    it('refuses the caller’s profile photo, naming it, and deletes nothing', async () => {
+      vi.mocked(repository.findByPublicId).mockResolvedValue({
+        ...uploadRow,
+        status: 'UPLOADED',
+      } as never);
+      vi.mocked(userService.isAvatarFileKey).mockResolvedValueOnce(true);
+
+      const refusal = service.deleteUpload({ public_id: uploadPublicId, principal });
+
+      await expect(refusal).rejects.toMatchObject({
+        statusCode: 409,
+        reason: 'upload_in_use',
+        messageKey: 'errors:uploadInUseAsProfilePhoto',
+      });
+      expect(userService.isAvatarFileKey).toHaveBeenCalledWith({
+        userPublicId,
+        fileKey: uploadRow.file_key,
+      });
+      expect(organizationService.isLogoFileKey).not.toHaveBeenCalled();
+      expect(repository.softDeleteById).not.toHaveBeenCalled();
+      expect(objectStorage.deleteObject).not.toHaveBeenCalled();
+    });
+
+    it('checks under the row lock, before the tombstone', async () => {
+      vi.mocked(repository.findByPublicId).mockResolvedValue(organizationUpload as never);
+
+      await service.deleteUpload({ public_id: uploadPublicId, principal });
+
+      const lockOrder = vi.mocked(repository.findByIdForUpdate).mock.invocationCallOrder[0]!;
+      const checkOrder = vi.mocked(organizationService.isLogoFileKey).mock.invocationCallOrder[0]!;
+      const tombstoneOrder = vi.mocked(repository.softDeleteById).mock.invocationCallOrder[0]!;
+      expect(lockOrder).toBeLessThan(checkOrder);
+      expect(checkOrder).toBeLessThan(tombstoneOrder);
+    });
+
+    it('deletes an organization upload no logo shows, without asking about profile photos', async () => {
+      vi.mocked(repository.findByPublicId).mockResolvedValue(organizationUpload as never);
+      vi.mocked(repository.softDeleteById).mockResolvedValueOnce({
+        ...organizationUpload,
+        deleted_at: new Date(),
+      } as never);
+
+      await service.deleteUpload({ public_id: uploadPublicId, principal });
+
+      expect(organizationService.isLogoFileKey).toHaveBeenCalledTimes(1);
+      expect(userService.isAvatarFileKey).not.toHaveBeenCalled();
+      expect(repository.softDeleteById).toHaveBeenCalledWith(uploadRow.id);
+      expect(objectStorage.deleteObject).toHaveBeenCalledWith(organizationUpload.file_key);
+    });
+
+    it('deletes a personal upload no profile photo shows, without asking about logos', async () => {
+      await service.deleteUpload({ public_id: uploadPublicId, principal });
+
+      expect(userService.isAvatarFileKey).toHaveBeenCalledTimes(1);
+      expect(organizationService.isLogoFileKey).not.toHaveBeenCalled();
+      expect(repository.softDeleteById).toHaveBeenCalledWith(uploadRow.id);
+    });
+
+    it('asks nothing when the row is gone under the lock — 404 as before', async () => {
+      vi.mocked(repository.findByIdForUpdate).mockResolvedValueOnce(null);
+
+      await expect(
+        service.deleteUpload({ public_id: uploadPublicId, principal }),
+      ).rejects.toBeInstanceOf(NotFoundError);
+      expect(userService.isAvatarFileKey).not.toHaveBeenCalled();
+      expect(organizationService.isLogoFileKey).not.toHaveBeenCalled();
+    });
   });
 
   it('sec-UP1: confirmUpload refuses a row without the pending prefix and marks it FAILED', async () => {

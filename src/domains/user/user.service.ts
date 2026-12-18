@@ -375,6 +375,32 @@ export class UserService {
     });
   }
 
+  /**
+   * Whether `fileKey` is the person's profile photo — the upload key {@link uploadAvatar} (or
+   * {@link updateMe}) stored in `avatar_url`.
+   *
+   * @remarks
+   * - **Algorithm:** reads the live person by public id and compares `avatar_url` with the key
+   *   exactly: the avatar paths store the confirmed upload's own key, never a URL (an OAuth photo
+   *   is a URL and never equals a key).
+   * - **Failure modes:** none of its own — a person the caller's context cannot see answers `false`.
+   * - **Side effects:** none. Runs in the caller's database context — unlike
+   *   {@link findUserRecordByPublicId} it opens none — so an upload delete asks it inside its own
+   *   unit of work, under the person's own scope (the `users_self_or_admin_access` self arm): the
+   *   check `UploadService.deleteUpload` makes before it tombstones an upload a profile photo uses
+   *   (fix-lane-three #12, D14).
+   */
+  async isAvatarFileKey({
+    userPublicId,
+    fileKey,
+  }: {
+    userPublicId: string;
+    fileKey: string;
+  }): Promise<boolean> {
+    const user = await this.repository.findByPublicId(userPublicId);
+    return user !== null && user.avatar_url === fileKey;
+  }
+
   async requireUserRecordByPublicId(public_id: string): Promise<UserAuthRecord> {
     const user = await withAppDatabaseContext({
       scope: PRINCIPAL_SCOPE.VERIFIED({ userPublicId: public_id }),
