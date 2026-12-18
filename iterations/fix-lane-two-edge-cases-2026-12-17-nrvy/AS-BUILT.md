@@ -35,6 +35,7 @@ none
   - Hiding, unhiding and deleting a comment still mark it deleted on Meta's 100/33 without a confirming read — the permission risk D32 closed for the reply (pre-existing, not in this lane's bugs).
   - Stored `security_policy.mfa_required` values that are not booleans still show as on and enforce nothing (D9 left stored data alone): count them in the release check, then decide a data fix.
   - A `from_post` save still takes a gone post's or a story's time (D33 — it reads only the time).
+  - Across lanes (after merging Lane 4, magnozy-be#66): a role change reads the organization's owner without its row lock, so the owner editing their own roles while transferring ownership could still leave the old owner holding the Owner role beside the new one. Neither lane alone opens it (Lane 4 closed the wider #9); a fix takes the organization row lock in the role change, as R1's transfer does.
   - Lane 1 (magnozy-be#63) landed before this PR and is merged in (`c14774a`): this lane adds or changes no text field, so none moves to `storableString` / `trimmedString`; R2's `security_policy` refine sits on Lane 1's `storableString()` record.
 
 ## Standing deviations
