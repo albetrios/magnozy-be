@@ -231,7 +231,6 @@
   "mfaInvalidOrExpiredCode": "Código no válido o caducado",
   "mfaInvalidOrExpiredSession": "Sesión MFA no válida o caducada. Por favor, inicia sesión de nuevo.",
   "mfaInvalidOrExpiredRecoveryCode": "Código de recuperación no válido o ya utilizado",
-  "mfaMethodNotFound": "Método MFA no encontrado",
   "mfaNotTotpMethod": "No es un método MFA",
   "mfaOnlyTotpSupported": "Solo se admite MFA_TOTP",
   "mfaEnrollExpired": "La inscripción en MFA ha caducado o no se inició. Reinicia el flujo de inscripción.",
@@ -362,6 +361,7 @@
     "Contact export": "Exportación de contactos",
     "Instagram media": "Publicación de Instagram",
     "Two-factor challenge": "la verificación en dos pasos",
+    "Two-factor method": "el método de verificación en dos pasos",
     "Contact bulk deletion": "la eliminación masiva de contactos"
   },
   "emailCodeWrong": "Ese código no es correcto. Revisa el último correo que enviamos e inténtalo de nuevo.",

@@ -1,5 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { NotFoundError, RateLimitedError, UnauthorizedError } from '@/shared/errors/index.js';
+import {
+  NotFoundError,
+  RateLimitedError,
+  UnauthorizedError,
+  ValidationError,
+} from '@/shared/errors/index.js';
 import { TOTP_ISSUER } from '@/shared/constants/project-identity.constants.js';
 import { PROVISIONAL_FACTOR_PERIOD_SECONDS } from '@/shared/constants/security.constants.js';
 import { MfaService } from '@/domains/auth/sub-domains/auth-mfa/auth-mfa.service.js';
@@ -453,32 +458,66 @@ describe('MfaService', () => {
     );
   });
 
-  it('enrollConfirm rejects when no staged secret is present (expired or never started)', async () => {
+  // fix-lane-three-and-five-edge-cases AM1 (D13): the person is signed in, so a refused enrol code
+  // is a 400 on `code` with its reason — never a 401, which the website reads as "signed out".
+  it('enrollConfirm answers 400 mfa_enroll_expired on `code` when no staged secret is present (expired or never started)', async () => {
     redis.getdel.mockResolvedValueOnce(null);
-    await expect(
-      service.enrollConfirm({
+    const error = await service
+      .enrollConfirm({
         userPublicId: 'user_public',
         sessionPublicId: 'ses_this',
         body: { code: '123456' },
-      }),
-    ).rejects.toBeInstanceOf(UnauthorizedError);
+      })
+      .catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(ValidationError);
+    expect(error).not.toBeInstanceOf(UnauthorizedError);
+    expect(error).toMatchObject({
+      statusCode: 400,
+      messageKey: 'errors:mfaEnrollExpired',
+      reason: 'mfa_enroll_expired',
+      errors: [{ field: 'code', messageKey: 'errors:mfaEnrollExpired' }],
+    });
     expect(authMethodService.createAuthMethodRecord).not.toHaveBeenCalled();
     expect(userService.updateMfaEnabled).not.toHaveBeenCalled();
   });
 
-  it('enrollConfirm rejects when the submitted code does not verify against the staged secret', async () => {
+  it('enrollConfirm answers 400 mfa_code_wrong on `code` when the submitted code does not verify against the staged secret', async () => {
     const otp = await import('otplib');
     vi.mocked(otp.verify).mockResolvedValueOnce({ valid: false });
     redis.getdel.mockResolvedValueOnce('TESTSECRET');
-    await expect(
-      service.enrollConfirm({
+    const error = await service
+      .enrollConfirm({
         userPublicId: 'user_public',
         sessionPublicId: 'ses_this',
         body: { code: '000000' },
-      }),
-    ).rejects.toBeInstanceOf(UnauthorizedError);
+      })
+      .catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(ValidationError);
+    expect(error).toMatchObject({
+      statusCode: 400,
+      messageKey: 'errors:mfaInvalidOrExpiredCode',
+      reason: 'mfa_code_wrong',
+      errors: [{ field: 'code' }],
+    });
+    // Each staged secret takes one try: no try counter, so no `tries_left`.
+    expect((error as ValidationError).fields).toBeUndefined();
     expect(authMethodService.createAuthMethodRecord).not.toHaveBeenCalled();
     expect(userService.updateMfaEnabled).not.toHaveBeenCalled();
+  });
+
+  it('enrollConfirm answers a replayed (already spent) code 400 mfa_code_wrong, not 401', async () => {
+    redis.getdel.mockResolvedValueOnce('TESTSECRET');
+    redis.set.mockResolvedValueOnce(null);
+    const error = await service
+      .enrollConfirm({
+        userPublicId: 'user_public',
+        sessionPublicId: 'ses_this',
+        body: { code: '123456' },
+      })
+      .catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(ValidationError);
+    expect(error).toMatchObject({ statusCode: 400, reason: 'mfa_code_wrong' });
+    expect(authMethodService.createAuthMethodRecord).not.toHaveBeenCalled();
   });
 
   it('sec-re-04: enrollConfirm revokes existing active TOTP methods and invalidates old recovery codes before inserting the new ones', async () => {
@@ -675,25 +714,42 @@ describe('MfaService', () => {
     });
   });
 
-  it('deleteMfa rejects unknown or non-TOTP methods', async () => {
+  // fix-lane-three-and-five-edge-cases AM1 (D13): never a 401 while signed in.
+  it('deleteMfa answers a method that is gone (removed already, unknown or not the caller’s) 404', async () => {
     vi.mocked(authMethodService.findAuthMethodByPublicIdForUser).mockResolvedValue(null);
-    await expect(
-      service.deleteMfa({
+    const error = await service
+      .deleteMfa({
         userPublicId: 'user_public',
         mfaMethodPublicId: 'mfamethodpublicid0001',
-      }),
-    ).rejects.toBeInstanceOf(UnauthorizedError);
+      })
+      .catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(NotFoundError);
+    expect(error).toMatchObject({
+      statusCode: 404,
+      messageKey: 'errors:notFound',
+      messageParams: { resource: 'Two-factor method' },
+    });
+    expect(authMethodService.revokeAuthMethod).not.toHaveBeenCalled();
+  });
 
+  it('deleteMfa answers an id that is not a 2FA method 400 on `mfa_method_id`', async () => {
     vi.mocked(authMethodService.findAuthMethodByPublicIdForUser).mockResolvedValue({
       id: 5,
       method_type: 'OAUTH',
     } as never);
-    await expect(
-      service.deleteMfa({
+    const error = await service
+      .deleteMfa({
         userPublicId: 'user_public',
         mfaMethodPublicId: 'mfamethodpublicid0001',
-      }),
-    ).rejects.toBeInstanceOf(UnauthorizedError);
+      })
+      .catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(ValidationError);
+    expect(error).toMatchObject({
+      statusCode: 400,
+      messageKey: 'errors:mfaNotTotpMethod',
+      errors: [{ field: 'mfa_method_id', messageKey: 'errors:mfaNotTotpMethod' }],
+    });
+    expect(authMethodService.revokeAuthMethod).not.toHaveBeenCalled();
   });
 
   it('deleteMfa rejects when user record is missing', async () => {
@@ -709,14 +765,14 @@ describe('MfaService', () => {
       method_type: 'MFA_TOTP',
     } as never);
     vi.mocked(authMethodService.revokeAuthMethod).mockRejectedValue(
-      new UnauthorizedError('errors:mfaMethodNotFound'),
+      new Error('database unavailable'),
     );
     await expect(
       service.deleteMfa({
         userPublicId: 'user_public',
         mfaMethodPublicId: 'mfamethodpublicid0001',
       }),
-    ).rejects.toBeInstanceOf(UnauthorizedError);
+    ).rejects.toThrow('database unavailable');
   });
 
   it('sec-new-A4: updateMfaEnabled is called inside the withAppDatabaseContext (user scope) transaction (no TOCTOU window)', async () => {

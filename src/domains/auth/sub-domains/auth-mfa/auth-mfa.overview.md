@@ -42,6 +42,7 @@ stateDiagram-v2
 - **Challenge read without a live ticket** (no cookie, or its ticket unknown, spent or expired) → 404 `mfa_challenge_not_found`, cookie cleared; client restarts login.
 - **Remove a factor or replace the recovery codes without a strong recent step-up** → 403 `errors:strongStepUpRequired`; step up first (the 2FA code, a settled passkey, or the email code while the factor is provisional).
 - **Replace the recovery codes without an authenticator app** → 409 `mfa_not_enabled` (a passkey alone does not count).
+- **Signed in, never 401** (fix-lane-three-and-five-edge-cases AM1, D13 — the website reads a 401 as "signed out"): the enrol confirm answers a wrong or already-used code `400 mfa_code_wrong` and a missing stage (over 10 minutes, never started, or spent by an earlier try — each stage takes one try) `400 mfa_enroll_expired`, both on the `code` field; removing a factor that is gone (removed already, unknown, or another person's) → `404`, an id that is not a 2FA method → `400` on `mfa_method_id`. The signed-out sign-in step keeps its 401s.
 
 ## Policy constants
 

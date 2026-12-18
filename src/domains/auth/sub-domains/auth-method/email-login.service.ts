@@ -153,16 +153,49 @@ async function remainingSeconds(options: {
 class EmailCodeNotRedeemed extends Error {}
 
 /**
- * `401 code_used_up` — this code had its {@link VERIFICATION_CODE_MAX_VERIFY_ATTEMPTS} tries (AT8).
+ * The status a refused emailed code answers with: `unauthorized` (`401`) — the public sign-in and
+ * the step-up; `bad_request` (`400`, naming the `code` field) — the email-change confirm, where the
+ * person is signed in and the website reads a 401 as "signed out", refreshes the token and sends
+ * the same wrong code again (fix-lane-three-and-five-edge-cases AM1–AM2, D13). The reason, the
+ * message and `tries_left` are the same either way.
+ */
+type CodeRefusalStatus = 'unauthorized' | 'bad_request';
+
+/** One refused emailed code: `401`, or `400` on the `code` field — with its stable reason. */
+function codeRefusal({
+  messageKey,
+  reason,
+  refusalStatus,
+}: {
+  messageKey: string;
+  reason: string;
+  refusalStatus: CodeRefusalStatus;
+}): UnauthorizedError | ValidationError {
+  if (refusalStatus === 'bad_request') {
+    return new ValidationError(messageKey, undefined, undefined, [
+      { field: 'code', messageKey },
+    ]).withReason(reason);
+  }
+  return new UnauthorizedError(messageKey).withReason(reason);
+}
+
+/**
+ * `code_used_up` — this code had its {@link VERIFICATION_CODE_MAX_VERIFY_ATTEMPTS} tries (AT8):
+ * `401`, or `400` on the `code` field for a signed-in route.
  *
  * @remarks
  * - **Notes:** exported for the email-change confirm (change-sign-in EM6), which refuses a 6th try
- *   exactly like the step-up does, before the code is checked.
+ *   exactly like the step-up does, before the code is checked — with `refusalStatus`
+ *   `bad_request`, as the person is signed in (fix-lane-three-and-five-edge-cases AM1, D13).
  */
-export function codeUsedUpError(): UnauthorizedError {
-  return new UnauthorizedError('errors:emailCodeUsedUp').withReason(
-    EMAIL_CODE_FAILURE_REASON.CODE_USED_UP,
-  );
+export function codeUsedUpError(
+  refusalStatus: CodeRefusalStatus = 'unauthorized',
+): UnauthorizedError | ValidationError {
+  return codeRefusal({
+    messageKey: 'errors:emailCodeUsedUp',
+    reason: EMAIL_CODE_FAILURE_REASON.CODE_USED_UP,
+    refusalStatus,
+  });
 }
 
 /** The address whose wrong-code day counter a wrong try counts on, and the Redis that holds it. */
@@ -211,14 +244,17 @@ export async function assertUnderEmailCodeDayLimit({
 
 /**
  * Counts one wrong try (on the email's day counter when one is given, best effort) and builds its
- * refusal: `code_used_up` on the budget's last try, else `code_wrong` with the tries left.
+ * refusal: `code_used_up` on the budget's last try, else `code_wrong` with the tries left — `401`,
+ * or `400` on the `code` field when `refusalStatus` is `bad_request`.
  */
 async function wrongTryRefusal({
   attempts,
   wrongTryDayCounter,
+  refusalStatus = 'unauthorized',
 }: {
   attempts: number;
   wrongTryDayCounter: WrongTryDayCounter | undefined;
+  refusalStatus?: CodeRefusalStatus;
 }): Promise<Error> {
   if (wrongTryDayCounter !== undefined) {
     try {
@@ -232,10 +268,12 @@ async function wrongTryRefusal({
     }
   }
   const triesLeft = VERIFICATION_CODE_MAX_VERIFY_ATTEMPTS - attempts;
-  if (triesLeft <= 0) return codeUsedUpError();
-  return new UnauthorizedError('errors:emailCodeWrong')
-    .withReason(EMAIL_CODE_FAILURE_REASON.CODE_WRONG)
-    .withFields({ tries_left: triesLeft });
+  if (triesLeft <= 0) return codeUsedUpError(refusalStatus);
+  return codeRefusal({
+    messageKey: 'errors:emailCodeWrong',
+    reason: EMAIL_CODE_FAILURE_REASON.CODE_WRONG,
+    refusalStatus,
+  }).withFields({ tries_left: triesLeft });
 }
 
 /**
@@ -245,9 +283,10 @@ async function wrongTryRefusal({
  *
  * @remarks
  * - **Algorithm:** reads the person's newest token of `tokenType`: unused and past `expires_at` →
- *   `401 code_expired` (not a wrong try — the code is dead either way); else a wrong try: counted on
- *   `wrongTryDayCounter`'s address when given, then `401 code_used_up` on the budget's last try, else
- *   `401 code_wrong` with `tries_left` (the budget minus `attempts`, the tries already counted).
+ *   `code_expired` (not a wrong try — the code is dead either way); else a wrong try: counted on
+ *   `wrongTryDayCounter`'s address when given, then `code_used_up` on the budget's last try, else
+ *   `code_wrong` with `tries_left` (the budget minus `attempts`, the tries already counted) — each
+ *   `401` unless `refusalStatus` says `bad_request`.
  * - **Failure modes:** returns the error, never throws it; a database error on the read propagates;
  *   a Redis error on the day count is logged and skipped.
  * - **Side effects:** one read of `auth.verification_tokens` (the caller's database context); one
@@ -255,7 +294,10 @@ async function wrongTryRefusal({
  * - **Notes:** the day counter ({@link EMAIL_CODE_WRONG_TRIES_PER_DAY}) is the sign-in's, keyed by
  *   the address: the sign-in passes the email signed in to, the email-change confirm the pending new
  *   address (D-CL1), the step-up none. "Nothing pending" (never asked, cancelled, or an email-change
- *   token no code can match) answers `code_wrong` like a wrong code.
+ *   token no code can match) answers `code_wrong` like a wrong code. `refusalStatus` `bad_request`
+ *   (the email-change confirm — the person is signed in) answers each of the three as a `400` on
+ *   the `code` field with the same reason and `tries_left` (fix-lane-three-and-five-edge-cases AM1,
+ *   D13); the sign-in and the step-up keep `401`.
  */
 export async function classifyCodeNotRedeemed({
   verificationTokenRepository,
@@ -263,20 +305,24 @@ export async function classifyCodeNotRedeemed({
   tokenType,
   attempts,
   wrongTryDayCounter,
+  refusalStatus = 'unauthorized',
 }: {
   verificationTokenRepository: Pick<VerificationTokenRepository, 'findNewestForUser'>;
   userId: number;
   tokenType: VerificationTokenType;
   attempts: number;
   wrongTryDayCounter?: WrongTryDayCounter | undefined;
+  refusalStatus?: CodeRefusalStatus;
 }): Promise<Error> {
   const newest = await verificationTokenRepository.findNewestForUser(userId, tokenType);
   if (newest && newest.used_at === null && newest.expires_at.getTime() <= Date.now()) {
-    return new UnauthorizedError('errors:emailCodeExpired').withReason(
-      EMAIL_CODE_FAILURE_REASON.CODE_EXPIRED,
-    );
+    return codeRefusal({
+      messageKey: 'errors:emailCodeExpired',
+      reason: EMAIL_CODE_FAILURE_REASON.CODE_EXPIRED,
+      refusalStatus,
+    });
   }
-  return wrongTryRefusal({ attempts, wrongTryDayCounter });
+  return wrongTryRefusal({ attempts, wrongTryDayCounter, refusalStatus });
 }
 
 /**

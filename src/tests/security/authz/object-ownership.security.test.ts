@@ -339,9 +339,9 @@ describe('Security: object-ownership BOLA matrix', () => {
         url: testApiPath(`/auth/me/mfa/${victimMfa!.public_id}`),
         token: attacker.token,
       });
-      // step-up is satisfied, so a denial here is the ownership check, not the step-up gate
-      expect(res.statusCode).not.toBe(403);
-      expect([401, 404]).toContain(res.statusCode);
+      // step-up is satisfied, so a denial here is the ownership check, not the step-up gate —
+      // another person's method answers like a gone one: 404, never 401 (the caller is signed in)
+      expect(res.statusCode).toBe(404);
       const [row] = await database
         .select()
         .from(auth_methods)

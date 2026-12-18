@@ -53,6 +53,7 @@ type ErrorBody = {
     detail?: string;
     tries_left?: number;
     retry_after_seconds?: number;
+    errors?: Array<{ field: string; message?: string }>;
   };
 };
 
@@ -324,22 +325,57 @@ describe('Email change — POST/DELETE /auth/me/email-change, POST /auth/me/emai
     const code = await codePromise;
 
     const first = await confirmChange(token, wrongCode(code));
-    expect(first.statusCode, first.body).toBe(401);
+    expect(first.statusCode, first.body).toBe(400);
     expect((first.json() as ErrorBody).error).toMatchObject({
       reason: 'code_wrong',
       tries_left: 4,
     });
     for (let attempt = 2; attempt <= 4; attempt++) {
       const wrong = await confirmChange(token, wrongCode(code));
+      expect(wrong.statusCode, wrong.body).toBe(400);
       expect((wrong.json() as ErrorBody).error.tries_left).toBe(5 - attempt);
     }
     const fifth = await confirmChange(token, wrongCode(code));
-    expect(fifth.statusCode).toBe(401);
+    expect(fifth.statusCode).toBe(400);
     expect((fifth.json() as ErrorBody).error.reason).toBe('code_used_up');
     const sixth = await confirmChange(token, code);
-    expect(sixth.statusCode).toBe(401);
+    expect(sixth.statusCode).toBe(400);
     expect((sixth.json() as ErrorBody).error.reason).toBe('code_used_up');
     expect((await userRow(user.id)).email).toBe(user.email);
+  });
+
+  /** The person's confirm try counter (EM5): `auth:email_change_attempts:<user public id>`. */
+  async function confirmTryCount(userPublicId: string): Promise<number> {
+    return Number((await redisConnection.get(`auth:email_change_attempts:${userPublicId}`)) ?? 0);
+  }
+
+  it('AM1–AM2 (fix-lane-three-and-five #5): a wrong code is a 400 on `code`, never 401 — the person stays signed in, and it costs exactly one try', async () => {
+    const { user, token } = await signedInPerson();
+    const newEmail = freshAddress();
+    const codePromise = captureNextVerificationCode(newEmail);
+    expect((await requestChange(token, newEmail)).statusCode).toBe(200);
+    const code = await codePromise;
+    expect(await confirmTryCount(user.public_id)).toBe(0);
+
+    const wrong = await confirmChange(token, wrongCode(code));
+    expect(wrong.statusCode, wrong.body).toBe(400);
+    const error = (wrong.json() as ErrorBody).error;
+    expect(error).toMatchObject({ code: 'invalid_field', reason: 'code_wrong', tries_left: 4 });
+    expect(error.errors?.map((item) => item.field)).toEqual(['code']);
+    // One wrong code, one try — on the person's counter and on the new address's day counter.
+    expect(await confirmTryCount(user.public_id)).toBe(1);
+    expect(await dayCount(newEmail)).toBe(1);
+
+    // The session is untouched: the same bearer still reads, and the right code still confirms.
+    const me = await injectAuthenticated(app, {
+      method: 'GET',
+      url: testApiPath('/users/me'),
+      token,
+    });
+    expect(me.statusCode, me.body).toBe(200);
+    const confirmed = await confirmChange(token, code);
+    expect(confirmed.statusCode, confirmed.body).toBe(200);
+    expect((await userRow(user.id)).email).toBe(newEmail);
   });
 
   it('AC-14: an expired change answers code_expired', async () => {
@@ -354,7 +390,7 @@ describe('Email change — POST/DELETE /auth/me/email-change, POST /auth/me/emai
       .where(eq(verification_tokens.user_id, user.id));
 
     const response = await confirmChange(token, code);
-    expect(response.statusCode).toBe(401);
+    expect(response.statusCode).toBe(400);
     expect((response.json() as ErrorBody).error.reason).toBe('code_expired');
     expect((await userRow(user.id)).email).toBe(user.email);
   });
@@ -371,7 +407,7 @@ describe('Email change — POST/DELETE /auth/me/email-change, POST /auth/me/emai
     expect(await auditRows(user.public_id, 'user.email.change_cancel')).toHaveLength(1);
 
     const response = await confirmChange(token, code);
-    expect(response.statusCode).toBe(401);
+    expect(response.statusCode).toBe(400);
     expect((response.json() as ErrorBody).error.reason).toBe('code_wrong');
     expect((await userRow(user.id)).email).toBe(user.email);
   });
@@ -392,7 +428,7 @@ describe('Email change — POST/DELETE /auth/me/email-change, POST /auth/me/emai
       if (target !== free) {
         // No code exists that matches: the confirm fails like a wrong code.
         const confirm = await confirmChange(token, '123456');
-        expect(confirm.statusCode).toBe(401);
+        expect(confirm.statusCode).toBe(400);
         expect((confirm.json() as ErrorBody).error.reason).toBe('code_wrong');
       }
     }
@@ -542,7 +578,7 @@ describe('Email change — POST/DELETE /auth/me/email-change, POST /auth/me/emai
 
     // Wrong sign-in codes for that address spend the same counter; bring it to the edge.
     await redisConnection.set(emailCodeWrongTriesDayKey(newEmail), '19', 'EX', 86_400);
-    expect((await confirmChange(token, wrongCode(code))).statusCode).toBe(401);
+    expect((await confirmChange(token, wrongCode(code))).statusCode).toBe(400);
     expect(await dayCount(newEmail)).toBe(20);
 
     // The 20th wrong try reached the limit: even the right code is refused, as the sign-in is.

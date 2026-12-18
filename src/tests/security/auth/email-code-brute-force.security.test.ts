@@ -162,12 +162,13 @@ describe('Security: email-code login online brute-force cap', () => {
         tries_left: error.tries_left,
       });
     }
-    expect(answers.every((answer) => answer.status === 401)).toBe(true);
+    // The person is signed in: every refusal is a 400, never a 401 (fix-lane-three-and-five AM1).
+    expect(answers.every((answer) => answer.status === 400)).toBe(true);
     expect(answers.slice(0, -1).map((answer) => answer.tries_left)).toEqual([4, 3, 2, 1]);
     expect(answers.at(-1)?.reason).toBe('code_used_up');
     // The budget is spent: the right code no longer moves the address.
     const right = await confirm(liveCode);
-    expect(right.statusCode).toBe(401);
+    expect(right.statusCode).toBe(400);
     expect((right.json() as { error?: { reason?: string } }).error?.reason).toBe('code_used_up');
   });
 
@@ -213,7 +214,7 @@ describe('Security: email-code login online brute-force cap', () => {
       const wrongCode = liveCode === '000000' ? '111111' : '000000';
       for (let attempt = 0; attempt < VERIFICATION_CODE_MAX_VERIFY_ATTEMPTS; attempt += 1) {
         const response = await confirm(wrongCode);
-        expect(response.statusCode, response.body).toBe(401);
+        expect(response.statusCode, response.body).toBe(400);
       }
     }
 

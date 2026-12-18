@@ -378,7 +378,7 @@ export const authRoutesPlugin: FastifyPluginAsync = async (app) => {
       schema: {
         summary: 'Confirm MFA enrollment (phase 2 of 2)',
         description:
-          'Verifies a 6-digit TOTP code against the secret staged by `POST /auth/me/mfa/enroll`. On success the auth method is persisted, recovery codes are generated and hashed, and is_mfa_enabled is flipped. The current session is marked as having proved a second factor (organizations requiring MFA admit it after the next switch or refresh). The plaintext recovery codes are returned EXACTLY ONCE in this response.',
+          'Verifies a 6-digit TOTP code against the secret staged by `POST /auth/me/mfa/enroll`. On success the auth method is persisted, recovery codes are generated and hashed, and is_mfa_enabled is flipped. The current session is marked as having proved a second factor (organizations requiring MFA admit it after the next switch or refresh). The plaintext recovery codes are returned EXACTLY ONCE in this response. Each staged secret takes one try. A refused code answers 400 on the code field — never 401, the person stays signed in: 400 mfa_code_wrong (the code does not match, or was already used); 400 mfa_enroll_expired (nothing staged — over its 10 minutes, never started, or spent by an earlier try): start again with POST /auth/me/mfa/enroll.',
         tags: ['MFA'],
         body: MfaEnrollConfirmDto,
       },
@@ -561,7 +561,7 @@ export const authRoutesPlugin: FastifyPluginAsync = async (app) => {
       schema: {
         summary: 'Remove MFA method',
         description:
-          "Deletes an enrolled MFA method. Requires a strong recent step-up on this session: the 2FA code (POST /auth/me/mfa/verify), a settled passkey (POST /auth/me/webauthn/step-up/verify), or the email code (POST /auth/step-up) for a person without settled 2FA. Cannot remove the last MFA method if MFA is required by organization policy. Removing the last one turns 2FA off and ends every trusted device of the person (and clears this browser's trusted_device cookie).",
+          "Deletes an enrolled MFA method. Requires a strong recent step-up on this session: the 2FA code (POST /auth/me/mfa/verify), a settled passkey (POST /auth/me/webauthn/step-up/verify), or the email code (POST /auth/step-up) for a person without settled 2FA. Cannot remove the last MFA method if MFA is required by organization policy. Removing the last one turns 2FA off and ends every trusted device of the person (and clears this browser's trusted_device cookie). A method that is gone — removed already, unknown, or another person's — answers 404; an id naming a sign-in way that is not a 2FA method answers 400 on mfa_method_id. Never 401: the person stays signed in.",
         tags: ['MFA'],
         params: mfaMethodIdParamsDto,
       },
@@ -628,7 +628,7 @@ export const authRoutesPlugin: FastifyPluginAsync = async (app) => {
       schema: {
         summary: 'Confirm my email change',
         description:
-          'Confirms the pending email change with the 6-digit code sent to the new address: the sign-in address becomes the new one, marked verified, and every open sign-in code, confirm link and change of the person ends. Answers { email, is_email_verified }. In the same step every other session and trusted device of the person ends — this session and this browser’s trusted device (its trusted_device cookie) stay — and then the old address gets a security notice. Any of the person’s sessions can confirm; no re-sign-in is needed. A wrong code answers like POST /auth/step-up: 401 code_wrong (+ tries_left; also when nothing is pending), 401 code_expired, 401 code_used_up (5 wrong tries — ask again); a wrong code also counts toward the new address’s sign-in day limit (shared with POST /auth/email/login, not reset by a new request): at 20 wrong tries in 24 hours, 429 code_day_limit (+ retry_after_seconds). 403 email_change_not_allowed when either address is a platform admin address; 409 email_change_address_taken when the address got an account since the request (the change ends).',
+          'Confirms the pending email change with the 6-digit code sent to the new address: the sign-in address becomes the new one, marked verified, and every open sign-in code, confirm link and change of the person ends. Answers { email, is_email_verified }. In the same step every other session and trusted device of the person ends — this session and this browser’s trusted device (its trusted_device cookie) stay — and then the old address gets a security notice. Any of the person’s sessions can confirm; no re-sign-in is needed. A refused code answers 400 on the code field — never 401, the person stays signed in — with the reasons of POST /auth/step-up: 400 code_wrong (+ tries_left; also when nothing is pending), 400 code_expired, 400 code_used_up (5 wrong tries — ask again); one wrong code uses one try. A wrong code also counts toward the new address’s sign-in day limit (shared with POST /auth/email/login, not reset by a new request): at 20 wrong tries in 24 hours, 429 code_day_limit (+ retry_after_seconds). 403 email_change_not_allowed when either address is a platform admin address; 409 email_change_address_taken when the address got an account since the request (the change ends).',
         tags: ['Auth'],
         body: EmailChangeConfirmDto,
       },

@@ -231,7 +231,6 @@
   "mfaInvalidOrExpiredCode": "Invalid or expired code",
   "mfaInvalidOrExpiredSession": "Invalid or expired MFA session. Please log in again.",
   "mfaInvalidOrExpiredRecoveryCode": "Invalid or already-used recovery code",
-  "mfaMethodNotFound": "MFA method not found",
   "mfaNotTotpMethod": "Not an MFA method",
   "mfaOnlyTotpSupported": "Only MFA_TOTP is supported",
   "mfaEnrollExpired": "MFA enrollment has expired or was not started. Please restart the enrollment flow.",
@@ -362,6 +361,7 @@
     "Contact export": "Contact export",
     "Instagram media": "Instagram media",
     "Two-factor challenge": "Two-factor challenge",
+    "Two-factor method": "Two-factor method",
     "Contact bulk deletion": "Contact bulk deletion"
   },
   "emailCodeWrong": "That code is not right. Check the latest email we sent and try again.",

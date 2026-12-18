@@ -260,7 +260,9 @@ The recovery is the same in every case:
 1. `is_mfa_enabled` true → collect a code and call `POST /auth/me/mfa/verify { code }`.
    `is_mfa_enabled` false → enroll: `POST /auth/me/mfa/enroll` then
    `POST /auth/me/mfa/enroll/confirm { code }`. Both enroll calls need a recent step-up; if they
-   answer `403 errors:recentStepUpRequired`, re-authenticate first.
+   answer `403 errors:recentStepUpRequired`, re-authenticate first. A refused confirm code is a
+   `400` on `code`, never a `401` (the person stays signed in): `mfa_code_wrong`, or
+   `mfa_enroll_expired` — each staged secret takes one try, so start again with the enroll call.
 2. Call `POST /auth/switch-to-organization { organization_id }` again. The new token carries
    `amr: ["mfa"]`, and the same session keeps it for later switches and refreshes.
 3. Retry the request that failed.
@@ -449,8 +451,9 @@ The signed-in person moves their sign-in address in two calls. Send them with
 - **Confirm** — `POST /auth/me/email-change/confirm { code }` from any of the person's sessions →
   `200 { email, is_email_verified: true }`. The old address gets a "your email was changed" notice;
   every other session and trusted device ends; this session and this browser's device stay. Wrong
-  codes answer as the email-code step-up does: `401 code_wrong` + `tries_left`, `401 code_expired`,
-  `401 code_used_up` (5 wrong tries — ask again). Wrong codes also count toward the new address's
+  codes answer with the email-code step-up's reasons, but as a `400` on the `code` field — never a
+  `401`, so do not refresh and resend: `400 code_wrong` + `tries_left`, `400 code_expired`,
+  `400 code_used_up` (5 wrong tries — ask again); one wrong code uses one try. Wrong codes also count toward the new address's
   sign-in day limit (20 a day, not reset by a new ask): then `429 code_day_limit` +
   `retry_after_seconds`, as the sign-in's code screen shows it. A `5xx` changed nothing — the same
   code works on a retry. `409 email_change_address_taken` — the address got
