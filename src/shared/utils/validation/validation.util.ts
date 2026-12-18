@@ -1,20 +1,62 @@
 import { z } from 'zod';
 import { SLUG_REGEX } from '@/shared/constants/index.js';
+import { isBlankText } from '@/shared/utils/text/blank-text.util.js';
+import { hasNulCharacter } from '@/shared/utils/text/storable-text.util.js';
+
+/** The field message of a request text that carries a NUL (U+0000). */
+const NUL_CHARACTER_MESSAGE_KEY = 'errors:validation.nulCharacter';
 
 /**
- * String schema that trims leading and trailing whitespace.
- * Use for request/query string fields so "  value  " becomes "value".
- * Declared as ZodString so callers can chain .max() / .min(); runtime returns compatible schema.
+ * A request string Postgres can store as sent: a NUL (U+0000) anywhere is a field-level `400`
+ * (`errors:validation.nulCharacter`); nothing is trimmed. For text kept exactly as typed — a message
+ * body, a draft step, a URL, a WebAuthn field — and the base of {@link trimmedString}.
+ *
+ * @remarks
+ * - **Why:** Postgres refuses NUL in `text` (SQLSTATE `22021`) and `jsonb` (`22P05`); without this
+ *   the insert failed and the request answered a `500`.
+ * - **Notes:** a ZodString, so callers chain `.min()` / `.max()` / `.regex()` as on `z.string()`.
  */
-export function trimmedString(): z.ZodString {
-  return z.string().trim() as unknown as z.ZodString;
+export function storableString(): z.ZodString {
+  return z.string().refine((value) => !hasNulCharacter(value), {
+    message: NUL_CHARACTER_MESSAGE_KEY,
+  });
 }
 
 /**
- * Trimmed string with length bounds. Use .min(1) to reject whitespace-only input.
+ * Any JSON value Postgres can store — no NUL (U+0000) in any string of it, object keys included, at
+ * any depth: for a free-form value a service checks later (a contact property value) or a record
+ * kept as `jsonb`.
+ */
+export function storableJsonValue(): z.ZodUnknown {
+  return z.unknown().refine((value) => !hasNulCharacter(value), {
+    message: NUL_CHARACTER_MESSAGE_KEY,
+  });
+}
+
+/** `value` trimmed at both ends, or `''` when it shows nothing ({@link isBlankText}). */
+function trimmedOrEmpty(value: string): string {
+  return isBlankText(value) ? '' : value.trim();
+}
+
+/**
+ * A {@link storableString} trimmed at both ends, so `"  value  "` becomes `"value"`; a value made
+ * only of whitespace and invisible characters (three U+200B, a lone U+FEFF) becomes `''`, so a
+ * chained `.min(1)` refuses it.
+ *
+ * @remarks
+ * - **Notes:** only a value that shows nothing is emptied — real text keeps every invisible character
+ *   inside it (the joiner of a 👩‍💻 emoji). A NUL is refused, never stripped.
+ */
+export function trimmedString(): z.ZodString {
+  return storableString().overwrite(trimmedOrEmpty);
+}
+
+/**
+ * A {@link trimmedString} of `min`–`max` characters; `min: 1` refuses a blank value (whitespace and
+ * invisible characters only).
  */
 export function trimmedStringMinMax({ min, max }: { min: number; max: number }): z.ZodString {
-  return z.string().trim().min(min).max(max) as unknown as z.ZodString;
+  return trimmedString().min(min).max(max);
 }
 
 const GMAIL_DOMAINS = ['gmail.com', 'googlemail.com'] as const;

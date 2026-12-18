@@ -120,6 +120,7 @@ function harness({
   usagePercent = 10,
   begun,
   alreadySavedKeys = [],
+  recheckableCommentIds = [],
   isStillReading = true,
 }: {
   target?: Target;
@@ -127,6 +128,8 @@ function harness({
   usagePercent?: number;
   begun?: AutomationBackfillReadBegin;
   alreadySavedKeys?: string[];
+  /** Already-delivered comments whose every log is `nothing_matched`. */
+  recheckableCommentIds?: string[];
   isStillReading?: boolean;
 }): Harness {
   const saved: NewInstagramWebhookEvent[][] = [];
@@ -160,6 +163,9 @@ function harness({
     },
     automationBackfillService: {
       beginAutomationBackfillRead: begin,
+      listRecheckableCommentIds: vi.fn(async ({ commentIds }: { commentIds: string[] }) =>
+        commentIds.filter((commentId) => recheckableCommentIds.includes(commentId)),
+      ),
       recordAutomationBackfillProgress: vi.fn(async (input: Record<string, number>) => {
         const { postsRead, found, matched, queuedCount } = input;
         progress.push({
@@ -286,6 +292,35 @@ describe('the past-comments read (WC-41)', () => {
         priority: 20,
       },
     ]);
+  });
+
+  it('re-checks a matched comment Meta already delivered when its every log is nothing_matched: saved again under its re-check key and counted queued; one an automation answered is not', async () => {
+    const testHarness = harness({
+      alreadySavedKeys: ['comment:1702', 'comment:1703'],
+      recheckableCommentIds: ['1702'],
+    });
+    mediaPage().reply(200, {
+      data: [
+        { id: '1801', timestamp: new Date(NOW.getTime() - DAY).toISOString(), comments_count: 2 },
+      ],
+    });
+    commentsOf('1801').reply(200, {
+      data: [
+        // Delivered while no live automation wanted it: handed in again.
+        comment({ id: '1702', ageMilliseconds: DAY }),
+        // Delivered and already answered (a log other than nothing_matched): left alone.
+        comment({ id: '1703', ageMilliseconds: DAY }),
+      ],
+    });
+
+    await runRead(testHarness);
+
+    expect(testHarness.saved.map((events) => events.map((event) => event.eventKey))).toEqual([
+      ['comment:1702', 'comment:1703'],
+      ['comment:1702:recheck:7'],
+    ]);
+    expect(testHarness.progress).toEqual([{ postsRead: 1, found: 2, matched: 2, queuedCount: 1 }]);
+    expect(testHarness.enqueueIntake).toHaveBeenCalledTimes(1);
   });
 
   it('counts as matched only the comments inside the active window, by their own time (feat-automation-triggers AT5)', async () => {

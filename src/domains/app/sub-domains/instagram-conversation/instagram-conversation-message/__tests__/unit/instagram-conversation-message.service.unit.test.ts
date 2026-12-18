@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PRINCIPAL_SCOPE } from '@/infrastructure/database/contexts/database-context.js';
+import { MetaGraphApiError } from '@/domains/app/sub-domains/channel-connection/channel-connection-meta/meta-graph-error.util.js';
 import { CONTACT_CHAT_WINDOW_MS } from '@/domains/app/sub-domains/contact/contact.constants.js';
 import type { InstagramConversationViewRow } from '@/domains/app/sub-domains/instagram-conversation/instagram-conversation.repository.js';
 import {
@@ -19,6 +20,8 @@ const mocks = vi.hoisted(() => ({
     list: vi.fn(),
     insert: vi.fn(),
     finishTeamReply: vi.fn(),
+    deleteUnsentTeamReply: vi.fn(),
+    claimFailedTeamReply: vi.fn(),
     findViewByPublicId: vi.fn(),
     findTapNames: vi.fn(),
   },
@@ -27,6 +30,8 @@ const mocks = vi.hoisted(() => ({
     recordUse: vi.fn(),
   },
   untested: { features: ['mark_seen'] as string[] },
+  /** A result group forced onto the real reading, for a group no Meta code maps to today. */
+  classifier: { group: null as string | null },
 }));
 
 vi.mock('@/infrastructure/database/contexts/database-context.js', async (importOriginal) => {
@@ -78,6 +83,29 @@ vi.mock(
       }
     },
   }),
+);
+
+vi.mock(
+  '@/domains/app/sub-domains/instagram-sending/instagram-send-error.util.js',
+  async (importOriginal) => {
+    const actual =
+      await importOriginal<
+        typeof import('@/domains/app/sub-domains/instagram-sending/instagram-send-error.util.js')
+      >();
+    return {
+      ...actual,
+      // The real table reads every error; one test forces `account_not_shared`, which the token
+      // check sets and no Meta send code maps to today.
+      classifyInstagramSendError: (
+        input: Parameters<typeof actual.classifyInstagramSendError>[0],
+      ) => {
+        const reading = actual.classifyInstagramSendError(input);
+        return mocks.classifier.group === null
+          ? reading
+          : { ...reading, group: mocks.classifier.group as typeof reading.group };
+      },
+    };
+  },
 );
 
 vi.mock(
@@ -246,6 +274,7 @@ describe('InstagramConversationMessageService', () => {
 
   beforeEach(() => {
     mocks.untested.features = ['mark_seen'];
+    mocks.classifier.group = null;
     for (const group of [mocks.conversations, mocks.messages, mocks.savedReplies]) {
       for (const fn of Object.values(group)) fn.mockReset();
     }
@@ -254,6 +283,7 @@ describe('InstagramConversationMessageService', () => {
     mocks.conversations.update.mockResolvedValue(true);
     mocks.messages.insert.mockResolvedValue({ id: 51, public_id: MESSAGE_PUBLIC_ID });
     mocks.messages.finishTeamReply.mockResolvedValue(true);
+    mocks.messages.deleteUnsentTeamReply.mockResolvedValue(true);
     mocks.messages.findViewByPublicId.mockResolvedValue(messageRow());
     mocks.messages.findTapNames.mockResolvedValue({
       automations: new Map(),
@@ -327,6 +357,40 @@ describe('InstagramConversationMessageService', () => {
         }),
       );
       expect(answer).toMatchObject({ id: MESSAGE_PUBLIC_ID, send_status: 'sent' });
+    });
+
+    it('changes the conversation only once Instagram took the reply, in the commit that settles it sent (bug #42)', async () => {
+      await sendReply();
+
+      const [sendOrder] = dependencies.metaClient.sendMessage.mock.invocationCallOrder;
+      const [finishOrder] = mocks.messages.finishTeamReply.mock.invocationCallOrder;
+      const [updateOrder] = mocks.conversations.update.mock.invocationCallOrder;
+      expect(sendOrder).toBeLessThan(finishOrder!);
+      expect(finishOrder).toBeLessThan(updateOrder!);
+      // The settlement locks the conversation before it settles the message (the echo's order).
+      const lockOrders = mocks.conversations.findViewByPublicId.mock.calls.flatMap(
+        ([input], index) =>
+          (input as { lock?: boolean }).lock === true
+            ? [mocks.conversations.findViewByPublicId.mock.invocationCallOrder[index]!]
+            : [],
+      );
+      expect(lockOrders).toHaveLength(2);
+      expect(lockOrders[1]).toBeGreaterThan(sendOrder!);
+      expect(lockOrders[1]).toBeLessThan(finishOrder!);
+    });
+
+    it('leaves the conversation as it was when her echo settled the reply first (no second change)', async () => {
+      const dayCounts = vi.fn(async () => undefined);
+      (dependencies as unknown as { dayCounts: typeof dayCounts }).dayCounts = dayCounts;
+      mocks.messages.finishTeamReply.mockResolvedValue(false);
+
+      await sendReply();
+
+      expect(mocks.messages.finishTeamReply).toHaveBeenCalledWith(
+        expect.objectContaining({ sendStatus: 'sent' }),
+      );
+      expect(mocks.conversations.update).not.toHaveBeenCalled();
+      expect(dayCounts).not.toHaveBeenCalled();
     });
 
     describe('hand-over (feat-launch-ui-api-gaps D9, 7-D2, 7-D3)', () => {
@@ -451,16 +515,165 @@ describe('InstagramConversationMessageService', () => {
       expect(mocks.messages.insert).not.toHaveBeenCalled();
     });
 
-    it('answers 503 instagram_unavailable when Meta is down and keeps the reply failed', async () => {
-      dependencies.metaClient.sendMessage.mockRejectedValue(new Error('connect ECONNREFUSED'));
+    describe('a send that did not reach her (bugs #34, #42)', () => {
+      let dayCounts: ReturnType<typeof vi.fn>;
 
-      await expect(sendReply()).rejects.toMatchObject({
-        statusCode: 503,
-        reason: 'instagram_unavailable',
+      beforeEach(() => {
+        dayCounts = vi.fn(async () => undefined);
+        (dependencies as unknown as { dayCounts: typeof dayCounts }).dayCounts = dayCounts;
+        mocks.savedReplies.findByPublicId.mockResolvedValue({ id: 4, text: 'Thanks!' });
       });
-      expect(mocks.messages.finishTeamReply).toHaveBeenCalledWith(
-        expect.objectContaining({ sendStatus: 'failed', metaMessageId: null }),
-      );
+
+      /** The conversation, the response count and the saved reply's use all untouched. */
+      function expectNothingChanged() {
+        expect(mocks.conversations.update).not.toHaveBeenCalled();
+        expect(dayCounts).not.toHaveBeenCalled();
+        // Only the first unit's lock: a reply Instagram did not take settles without one.
+        expect(
+          mocks.conversations.findViewByPublicId.mock.calls.filter(
+            ([input]) => (input as { lock?: boolean }).lock === true,
+          ),
+        ).toHaveLength(1);
+      }
+
+      it('answers 503 instagram_unavailable when Meta is down and removes the reply, so the resend its freed key allows is the one copy', async () => {
+        dependencies.metaClient.sendMessage.mockRejectedValue(new Error('connect ECONNREFUSED'));
+
+        await expect(
+          sendReply(replyInput({ savedReplyPublicId: 'svr_a1b2c3d4e5f6g7h8i9j0k' })),
+        ).rejects.toMatchObject({ statusCode: 503, reason: 'instagram_unavailable' });
+
+        expect(mocks.messages.deleteUnsentTeamReply).toHaveBeenCalledWith({
+          organizationId: 7,
+          messageId: 51,
+          sentAt: expect.any(Date),
+        });
+        expect(mocks.messages.finishTeamReply).not.toHaveBeenCalled();
+        expect(mocks.savedReplies.recordUse).not.toHaveBeenCalled();
+        expectNothingChanged();
+      });
+
+      it('still answers the 503 when the removal fails twice (logged; the upkeep settles the row worker_lost)', async () => {
+        dependencies.metaClient.sendMessage.mockRejectedValue(new Error('connect ECONNREFUSED'));
+        mocks.messages.deleteUnsentTeamReply.mockRejectedValue(new Error('connection reset'));
+
+        await expect(sendReply()).rejects.toMatchObject({ statusCode: 503 });
+        expect(mocks.messages.deleteUnsentTeamReply).toHaveBeenCalledTimes(2);
+      });
+
+      it('removes the reply on a stop Meta answered (409 login_expired)', async () => {
+        dependencies.metaClient.sendMessage.mockRejectedValue(
+          new MetaGraphApiError({
+            errorClass: 'auth',
+            category: 'http_4xx',
+            httpStatus: 401,
+            details: { code: 190, subcode: null, type: 'OAuthException', fbtraceId: null },
+            fallbackMessage: 'Error validating access token',
+          }),
+        );
+
+        await expect(sendReply()).rejects.toMatchObject({
+          statusCode: 409,
+          reason: 'instagram_account_sending_stopped',
+        });
+        expect(mocks.messages.deleteUnsentTeamReply).toHaveBeenCalledTimes(1);
+        expectNothingChanged();
+      });
+
+      it('still answers the 409 when marking the connection broken fails (best effort, logged)', async () => {
+        dependencies.metaClient.sendMessage.mockRejectedValue(
+          new MetaGraphApiError({
+            errorClass: 'auth',
+            category: 'http_4xx',
+            httpStatus: 401,
+            details: { code: 190, subcode: null, type: 'OAuthException', fbtraceId: null },
+            fallbackMessage: 'Error validating access token',
+          }),
+        );
+        dependencies.breakPort.markConnectionBroken.mockRejectedValue(
+          new Error('connection reset'),
+        );
+
+        await expect(sendReply()).rejects.toMatchObject({
+          statusCode: 409,
+          reason: 'instagram_account_sending_stopped',
+        });
+        expect(dependencies.breakPort.markConnectionBroken).toHaveBeenCalledTimes(1);
+        expect(mocks.messages.deleteUnsentTeamReply).toHaveBeenCalledTimes(1);
+      });
+
+      it('removes the reply and breaks the account on a stop for the account (409 account_not_shared)', async () => {
+        mocks.classifier.group = 'account_not_shared';
+        dependencies.metaClient.sendMessage.mockRejectedValue(
+          new MetaGraphApiError({
+            errorClass: 'refused',
+            category: 'http_4xx',
+            httpStatus: 403,
+            details: { code: 10, subcode: null, type: 'OAuthException', fbtraceId: null },
+            fallbackMessage: 'The account is no longer shared with the app',
+          }),
+        );
+
+        await expect(sendReply()).rejects.toMatchObject({
+          statusCode: 409,
+          reason: 'instagram_account_sending_stopped',
+        });
+        expect(dependencies.breakPort.markAccountBroken).toHaveBeenCalledWith(
+          expect.objectContaining({ stopReason: 'account_not_shared' }),
+        );
+        expect(mocks.messages.deleteUnsentTeamReply).toHaveBeenCalledTimes(1);
+        expectNothingChanged();
+      });
+
+      it('answers Meta’s refusal of the reply (her window closed) as a 200 failed reply and changes nothing else', async () => {
+        dependencies.metaClient.sendMessage.mockRejectedValue(
+          new MetaGraphApiError({
+            errorClass: 'refused',
+            category: 'http_4xx',
+            httpStatus: 400,
+            details: { code: 10, subcode: 2_018_278, type: 'OAuthException', fbtraceId: null },
+            fallbackMessage: 'This message is sent outside of allowed window.',
+          }),
+        );
+        mocks.messages.findViewByPublicId.mockResolvedValue(
+          messageRow({
+            send_status: 'failed',
+            failure_reason: 'window_closed',
+            meta_message_id: null,
+          }),
+        );
+
+        const answer = await sendReply(
+          replyInput({ savedReplyPublicId: 'svr_a1b2c3d4e5f6g7h8i9j0k' }),
+        );
+
+        expect(answer).toMatchObject({ send_status: 'failed', failure_reason: 'window_closed' });
+        expect(mocks.messages.finishTeamReply).toHaveBeenCalledWith(
+          expect.objectContaining({ sendStatus: 'failed', failureReason: 'window_closed' }),
+        );
+        expect(mocks.messages.deleteUnsentTeamReply).not.toHaveBeenCalled();
+        // The kept reply counts its saved reply's use, once.
+        expect(mocks.savedReplies.recordUse).toHaveBeenCalledTimes(1);
+        expectNothingChanged();
+      });
+
+      it('keeps a maybe-delivered reply failed no_answer as a 200 (never removed, never resent) and changes nothing else', async () => {
+        dependencies.metaClient.sendMessage.mockRejectedValue(
+          new MetaGraphApiError({
+            errorClass: 'outage',
+            category: 'timeout',
+            fallbackMessage: 'Meta did not answer in time',
+          }),
+        );
+
+        await sendReply();
+
+        expect(mocks.messages.finishTeamReply).toHaveBeenCalledWith(
+          expect.objectContaining({ sendStatus: 'failed', failureReason: 'no_answer' }),
+        );
+        expect(mocks.messages.deleteUnsentTeamReply).not.toHaveBeenCalled();
+        expectNothingChanged();
+      });
     });
 
     it('answers a file + text reply whose file went and whose text did not as sent text_not_sent — never a 503 that would let a retry send the file twice', async () => {
@@ -517,6 +730,23 @@ describe('InstagramConversationMessageService', () => {
       expect(dayCounts).toHaveBeenCalledTimes(1);
     });
 
+    it('counts no response for a reply settled after a newer message of hers: that message still waits (bug #42)', async () => {
+      const dayCounts = vi.fn(async () => undefined);
+      (dependencies as unknown as { dayCounts: typeof dayCounts }).dayCounts = dayCounts;
+      // Her next DM lands while the reply is on its way: the settlement's locked read sees it.
+      mocks.messages.insert.mockImplementationOnce(async () => {
+        mocks.conversations.findViewByPublicId.mockResolvedValue(
+          conversationRow({ minutesAgo: -1, last_message_preview: 'One more thing' }),
+        );
+        return { id: 51, public_id: MESSAGE_PUBLIC_ID };
+      });
+
+      const answer = await sendReply();
+
+      expect(answer).toMatchObject({ id: MESSAGE_PUBLIC_ID, send_status: 'sent' });
+      expect(dayCounts).not.toHaveBeenCalled();
+    });
+
     it('answers 403 membership_required for a caller without a membership (an API key)', async () => {
       await expect(
         service().sendTeamReply({
@@ -562,6 +792,71 @@ describe('InstagramConversationMessageService', () => {
         statusCode: 404,
         reason: 'instagram_conversation_not_found',
       });
+    });
+  });
+
+  describe('retryTeamReply (A4 route 7, bug #42)', () => {
+    let dayCounts: ReturnType<typeof vi.fn>;
+    const failedSentAt = new Date(Date.now() - 5 * 60_000);
+
+    beforeEach(() => {
+      dayCounts = vi.fn(async () => undefined);
+      (dependencies as unknown as { dayCounts: typeof dayCounts }).dayCounts = dayCounts;
+      const failed = messageRow({
+        send_status: 'failed',
+        failure_reason: 'try_later',
+        meta_message_id: null,
+        sent_at: failedSentAt,
+      });
+      mocks.messages.findViewByPublicId.mockResolvedValue(failed);
+      mocks.messages.claimFailedTeamReply.mockResolvedValue({ ...failed, send_status: 'sending' });
+    });
+
+    function retry() {
+      return service().retryTeamReply({
+        caller,
+        conversationPublicId: CONVERSATION_PUBLIC_ID,
+        messagePublicId: MESSAGE_PUBLIC_ID,
+        input: { confirmResend: false },
+      });
+    }
+
+    it('a retry Instagram takes makes the change its failed first try did not: waiting on her, the take, one response', async () => {
+      await retry();
+
+      expect(mocks.messages.finishTeamReply).toHaveBeenCalledWith(
+        expect.objectContaining({ messageId: 51, sendStatus: 'sent', metaMessageId: 'm_meta_1' }),
+      );
+      expect(mocks.conversations.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          change: expect.objectContaining({
+            state: 'waiting_on_contact',
+            taken_by: 'team_member',
+            taken_by_membership_id: 61,
+            first_response_at: expect.any(Date),
+          }),
+        }),
+      );
+      expect(dayCounts).toHaveBeenCalledWith(
+        expect.objectContaining({ counts: expect.objectContaining({ responses: 1 }) }),
+      );
+      expect(mocks.savedReplies.recordUse).not.toHaveBeenCalled();
+    });
+
+    it('a retry that fails again keeps its one row failed, puts its time back and changes nothing else', async () => {
+      dependencies.metaClient.sendMessage.mockRejectedValue(new Error('connect ECONNREFUSED'));
+
+      await expect(retry()).rejects.toMatchObject({
+        statusCode: 503,
+        reason: 'instagram_unavailable',
+      });
+
+      expect(mocks.messages.finishTeamReply).toHaveBeenCalledWith(
+        expect.objectContaining({ sendStatus: 'failed', restoreSentAt: failedSentAt }),
+      );
+      expect(mocks.messages.deleteUnsentTeamReply).not.toHaveBeenCalled();
+      expect(mocks.conversations.update).not.toHaveBeenCalled();
+      expect(dayCounts).not.toHaveBeenCalled();
     });
   });
 
@@ -692,16 +987,20 @@ describe('InstagramConversationMessageService', () => {
 
 /**
  * A team reply's conversation change by the account's hand-over switch (feat-launch-ui-api-gaps
- * 7-D2, 7-D3, 7-C7): on — taken by the replier when nobody holds it; off — the times and
- * `waiting_on_contact` only; a hold already there stays either way.
+ * 7-D2, 7-D3, 7-C7), made once Instagram took the reply (bug #42): on — taken by the replier when
+ * nobody holds it; off — the times and `waiting_on_contact` only; a hold already there stays either
+ * way; a reply settled after a newer message of hers leaves her waiting on the team.
  */
 describe('teamReplyChange', () => {
   const sentAt = new Date('2026-12-13T10:00:00.000Z');
+  /** Her conversation with her newest message a minute before the reply. */
+  const answered = (overrides: Partial<InstagramConversationViewRow> = {}) =>
+    conversationRow({ last_message_at: new Date(sentAt.getTime() - 60_000), ...overrides });
 
   it('on: waiting on her, the times, and taken by the replier when nobody holds it', () => {
     expect(
       teamReplyChange({
-        conversation: conversationRow(),
+        conversation: answered(),
         membershipId: 61,
         text: 'On its way',
         sentAt,
@@ -709,6 +1008,9 @@ describe('teamReplyChange', () => {
       }),
     ).toMatchObject({
       state: 'waiting_on_contact',
+      snoozed_until: null,
+      last_message_at: sentAt,
+      last_message_sender_type: 'team_member',
       last_team_message_at: sentAt,
       first_response_at: sentAt,
       taken_by: 'team_member',
@@ -719,7 +1021,7 @@ describe('teamReplyChange', () => {
 
   it('off: waiting on her and the times, nothing taken', () => {
     const change = teamReplyChange({
-      conversation: conversationRow(),
+      conversation: answered(),
       membershipId: 61,
       text: 'On its way',
       sentAt,
@@ -737,13 +1039,40 @@ describe('teamReplyChange', () => {
 
   it('on: a hold already there stays (no new take)', () => {
     const change = teamReplyChange({
-      conversation: conversationRow({ taken_by: 'instagram_app', taken_at: sentAt }),
+      conversation: answered({ taken_by: 'instagram_app', taken_at: sentAt }),
       membershipId: 61,
       text: null,
       sentAt,
       isHandOverEnabled: true,
     });
 
+    expect(change).not.toHaveProperty('taken_by');
+  });
+
+  it('a reply settled after a newer message of hers leaves her waiting on the team (state and newest message unchanged)', () => {
+    const change = teamReplyChange({
+      conversation: answered({ last_message_at: new Date(sentAt.getTime() + 60_000) }),
+      membershipId: 61,
+      text: 'On its way',
+      sentAt,
+      isHandOverEnabled: true,
+    });
+
+    expect(change).not.toHaveProperty('state');
+    expect(change).not.toHaveProperty('last_message_at');
+    expect(change).toMatchObject({ last_team_message_at: sentAt, taken_by: 'team_member' });
+  });
+
+  it('a reply whose member is gone takes nothing', () => {
+    const change = teamReplyChange({
+      conversation: answered(),
+      membershipId: null,
+      text: 'On its way',
+      sentAt,
+      isHandOverEnabled: true,
+    });
+
+    expect(change).toMatchObject({ state: 'waiting_on_contact' });
     expect(change).not.toHaveProperty('taken_by');
   });
 });

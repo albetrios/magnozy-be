@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { cursorPaginationSchema } from '@/shared/utils/http/pagination.util.js';
 import {
   trimmedSlug,
+  trimmedString,
   trimmedStringMinMax,
   isTraversalFreeStorageKey,
 } from '@/shared/utils/validation/validation.util.js';
@@ -87,9 +88,7 @@ export const updateOrganizationDto = z
  */
 export const listOrganizationChooserQueryDto = cursorPaginationSchema
   .extend({
-    q: z
-      .string()
-      .trim()
+    q: trimmedString()
       .min(1)
       .max(ORGANIZATION_CHOOSER_SEARCH_MAX_LENGTH)
       .optional()

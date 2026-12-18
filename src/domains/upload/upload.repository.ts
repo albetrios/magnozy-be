@@ -99,6 +99,27 @@ export class UploadRepository {
     return rows[0] ?? null;
   }
 
+  /**
+   * The live upload with this internal id, locked `FOR UPDATE` until the unit of work ends; `null`
+   * when it is gone (soft-deleted, or not visible to the caller's scope).
+   *
+   * @remarks
+   * The one row lock confirm and delete both take, inside the unit of work that moves the row, so
+   * the two serialize on it: a second confirm sent while the first runs waits, then finds the row
+   * already confirmed (edge-case run #11); a delete waits for a confirm's move, then sees the key
+   * the bytes really live at (#29). Never held across a storage call — the caller locks, decides
+   * and writes in one short unit.
+   */
+  async findByIdForUpdate(id: number): Promise<UploadRow | null> {
+    const rows = await getRequestDatabase()
+      .select()
+      .from(uploads)
+      .where(and(eq(uploads.id, id), isNull(uploads.deleted_at)))
+      .limit(1)
+      .for('update');
+    return rows[0] ?? null;
+  }
+
   /** A live upload by its storage key, owned by the given user and/or organization. */
   async findByFileKey(
     file_key: string,
@@ -286,13 +307,21 @@ export class UploadRepository {
   /**
    * Transitions a PENDING upload to UPLOADED and repoints `file_key` to the final (immutable) key
    * the confirm step published the verified bytes to. One atomic update so the row never points at
-   * the still-overwritable pending key once it is servable.
+   * the still-overwritable pending key once it is servable. Only a live PENDING row moves — the
+   * same guard as the pending sweep's {@link markConfirmedByInternalId} — so `null` also answers a
+   * row already confirmed or failed.
    */
   async markConfirmedById(id: number, file_key: string): Promise<UploadRow | null> {
     const rows = await getRequestDatabase()
       .update(uploads)
       .set({ status: UPLOAD_STATUS.UPLOADED, file_key, updated_at: databaseNowTimestamp })
-      .where(and(eq(uploads.id, id), isNull(uploads.deleted_at)))
+      .where(
+        and(
+          eq(uploads.id, id),
+          isNull(uploads.deleted_at),
+          eq(uploads.status, UPLOAD_STATUS.PENDING),
+        ),
+      )
       .returning();
     return rows[0] ?? null;
   }

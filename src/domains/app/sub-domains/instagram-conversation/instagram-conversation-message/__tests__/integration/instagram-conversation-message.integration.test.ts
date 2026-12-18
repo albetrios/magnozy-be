@@ -32,6 +32,7 @@ import {
   insertInstagramConversation,
   insertInstagramConversationMessage,
   readInstagramConversationRow,
+  readMembership,
 } from '@/domains/app/sub-domains/instagram-conversation/__tests__/factories/instagram-conversation.factory.js';
 import {
   insertSavedReply,
@@ -75,7 +76,9 @@ let accountSequence = 0;
  * Routes 163–166 of the team inbox (feat-instagram-inbox routes-final § 2.B, ROUTE row R8) over
  * HTTP with Meta mocked by nock: the thread and its filters; the team reply sent directly (saved
  * `sending` → `sent` with Meta's id, the conversation waiting on the contact and auto-assigned, the
- * audit entry), its window, its 503 saving `failed`, its 400s and the API-key 403; the reaction;
+ * audit entry), its window, its 503 keeping no reply (the same key's resend is the one copy, bug
+ * #34), a send Instagram did not take changing nothing on the conversation (bug #42), its 400s and
+ * the API-key 403; the reaction;
  * the typing indicator and its closed window; the Viewer's refused writes; another organization's
  * conversation (404, nothing written).
  */
@@ -187,6 +190,42 @@ describe('Instagram conversation message routes (thread, reply, reaction, typing
       WHERE instagram_conversation_id = ${conversation.id}`;
     return row?.value ?? 0;
   }
+
+  /**
+   * What a team reply Instagram took changes (bug #42): the conversation's state, holder and team
+   * times, and the account's counted responses.
+   */
+  async function readReplyEffects() {
+    const row = await readInstagramConversationRow(conversation.id);
+    const [counted] = await operatorQuery<Array<{ responses: number }>>`
+      SELECT coalesce(sum(responses), 0)::int AS responses FROM app.instagram_analytics_day_counts
+      WHERE organization_id = ${team.organization.id}
+        AND channel_account_id = ${conversation.channel_account_id}`;
+    return {
+      state: row?.state,
+      taken_by: row?.taken_by,
+      // A bigint comes back from the operator's `SELECT *` as text.
+      taken_by_membership_id:
+        row?.taken_by_membership_id == null ? null : Number(row.taken_by_membership_id),
+      last_message_sender_type: row?.last_message_sender_type,
+      last_team_message_at: row?.last_team_message_at,
+      first_response_at: row?.first_response_at,
+      last_response_at: row?.last_response_at,
+      responses: counted?.responses ?? 0,
+    };
+  }
+
+  /** The conversation as `beforeEach` leaves it: waiting on the team, free, never answered. */
+  const UNANSWERED = {
+    state: 'waiting_on_us',
+    taken_by: null,
+    taken_by_membership_id: null,
+    last_message_sender_type: 'contact',
+    last_team_message_at: null,
+    first_response_at: null,
+    last_response_at: null,
+    responses: 0,
+  };
 
   it('lists the thread newest first and filters by sender type (164)', async () => {
     await insertInstagramConversationMessage({
@@ -312,6 +351,7 @@ describe('Instagram conversation message routes (thread, reply, reaction, typing
     expect(row).toMatchObject({ state: 'waiting_on_contact', taken_by: 'team_member' });
     expect(row?.last_team_message_at).not.toBeNull();
     expect(row?.first_response_at).not.toBeNull();
+    expect((await readReplyEffects()).responses).toBe(1);
     const audit = await readStagedAuditRows({
       organizationPublicId: team.organization.public_id,
       action: 'app.instagram_conversation.reply',
@@ -419,8 +459,9 @@ describe('Instagram conversation message routes (thread, reply, reaction, typing
     expect(await countMessages()).toBe(0);
   });
 
-  it('answers 503 instagram_unavailable when Meta is down and keeps the reply failed (165)', async () => {
-    metaSend().reply(500, graphError(2));
+  it('answers 503 instagram_unavailable when Meta is down, keeps no reply and changes nothing (165, bugs #34, #42)', async () => {
+    expect(await readReplyEffects()).toEqual(UNANSWERED);
+    const down = metaSend().reply(500, graphError(2));
     const response = await request({
       method: 'POST',
       url: conversationPath(conversation.public_id, 'messages'),
@@ -429,10 +470,73 @@ describe('Instagram conversation message routes (thread, reply, reaction, typing
     });
     expect(response.statusCode).toBe(503);
     expect(errorOf(response).reason).toBe('instagram_unavailable');
-    const [stored] = await operatorQuery<Array<{ send_status: string }>>`
-      SELECT send_status FROM app.instagram_conversation_messages
+    expect(down.isDone()).toBe(true);
+    expect(await countMessages()).toBe(0);
+    expect(await readReplyEffects()).toEqual(UNANSWERED);
+  });
+
+  it('a resend with the same key after a 503 sends the reply once and leaves no failed copy to retry (165, bug #34)', async () => {
+    const url = conversationPath(conversation.public_id, 'messages');
+    const payload = { text: 'Your order ships today.' };
+    const idempotencyKey = randomUUID();
+    const down = metaSend().once().reply(500, graphError(2));
+    const first = await request({ method: 'POST', url, payload, idempotencyKey });
+    expect(first.statusCode).toBe(503);
+    expect(down.isDone()).toBe(true);
+
+    // The 503 freed the key: the page's resend with it runs again, and Instagram takes it.
+    const sent = metaSend()
+      .once()
+      .reply(200, { message_id: 'mid.resend.1', recipient_id: contactInstagramUserId });
+    const resend = await request({ method: 'POST', url, payload, idempotencyKey });
+    expect(resend.statusCode, resend.body).toBe(200);
+    expect(resend.headers['x-idempotency-replay']).toBeUndefined();
+    expect(sent.isDone()).toBe(true);
+    const answer = dataOf<MessageAnswer>(resend);
+    expect(answer).toMatchObject({ send_status: 'sent', text: 'Your order ships today.' });
+
+    // One message, Instagram's — no "Not sent" copy whose Retry would send the text a second time.
+    const stored = await operatorQuery<
+      Array<{ public_id: string; send_status: string; meta_message_id: string | null }>
+    >`SELECT public_id, send_status, meta_message_id FROM app.instagram_conversation_messages
       WHERE instagram_conversation_id = ${conversation.id}`;
-    expect(stored?.send_status).toBe('failed');
+    expect(stored).toEqual([
+      { public_id: answer.id, send_status: 'sent', meta_message_id: 'mid.resend.1' },
+    ]);
+    const thread = await request({ method: 'GET', url, token: team.ownerToken });
+    expect(
+      dataOf<MessageAnswer[]>(thread).filter((message) => message.send_status === 'failed'),
+    ).toEqual([]);
+    // The one reply Instagram took is the one response, and the one take.
+    expect(await readReplyEffects()).toMatchObject({
+      state: 'waiting_on_contact',
+      taken_by: 'team_member',
+      responses: 1,
+    });
+
+    // Another resend with the key replays that answer and calls Meta no more.
+    const replay = await request({ method: 'POST', url, payload, idempotencyKey });
+    expect(replay.statusCode).toBe(200);
+    expect(replay.headers['x-idempotency-replay']).toBe('true');
+    expect(await countMessages()).toBe(1);
+  });
+
+  it('keeps a reply Meta refused (her window closed at Meta) failed and changes nothing else on the conversation (165, bug #42)', async () => {
+    const refused = metaSend().once().reply(400, graphError(10, 2_534_022));
+    const response = await request({
+      method: 'POST',
+      url: conversationPath(conversation.public_id, 'messages'),
+      payload: { text: 'Are you there?' },
+      idempotencyKey: randomUUID(),
+    });
+    expect(response.statusCode, response.body).toBe(200);
+    expect(refused.isDone()).toBe(true);
+    expect(dataOf<MessageAnswer>(response)).toMatchObject({
+      send_status: 'failed',
+      failure_reason: 'window_closed',
+    });
+    expect(await countMessages()).toBe(1);
+    expect(await readReplyEffects()).toEqual(UNANSWERED);
   });
 
   it('records the routing fact when Meta refuses the reply with 100 / 2534037, the answer unchanged (165, fix-loose-ends R2)', async () => {
@@ -478,6 +582,8 @@ describe('Instagram conversation message routes (thread, reply, reaction, typing
       send_status: 'failed',
       failure_reason: 'no_answer',
     });
+    // Maybe delivered is not taken: the conversation still waits on the team (bug #42).
+    expect(await readReplyEffects()).toEqual(UNANSWERED);
     const repeat = await request({ method: 'POST', url, payload: { text: 'Hi' }, idempotencyKey });
     expect(repeat.statusCode).toBe(200);
     expect(repeat.headers['x-idempotency-replay']).toBe('true');
@@ -608,10 +714,13 @@ describe('Instagram conversation message routes (thread, reply, reaction, typing
     failureReason = 'try_later',
     sentAgo = 10 * 60_000,
     sendStatus = 'failed',
+    sentByMembershipId = null,
   }: {
     failureReason?: string | null;
     sentAgo?: number;
     sendStatus?: 'failed' | 'sending' | 'sent';
+    /** The reply's member (the take's holder once Instagram took it). */
+    sentByMembershipId?: number | null;
   } = {}): Promise<string> {
     return insertInstagramConversationMessage({
       conversation,
@@ -621,6 +730,7 @@ describe('Instagram conversation message routes (thread, reply, reaction, typing
         text: 'Your order ships today.',
         send_status: sendStatus,
         failure_reason: sendStatus === 'failed' ? failureReason : null,
+        sent_by_membership_id: sentByMembershipId,
       },
     });
   }
@@ -650,9 +760,14 @@ describe('Instagram conversation message routes (thread, reply, reaction, typing
     return `${conversationPath(conversation.public_id, 'messages')}/${messagePublicId}/retry`;
   }
 
-  it('retries a failed team reply on the same message: sent with Meta’s id, moved to the retry time (A4 route 7, IX3)', async () => {
-    const replyId = await insertFailedReply();
+  it('retries a failed team reply on the same message: sent with Meta’s id, moved to the retry time, the conversation answered then (A4 route 7, IX3, bug #42)', async () => {
+    const editor = await readMembership({
+      organizationId: team.organization.id,
+      userId: team.editor.id,
+    });
+    const replyId = await insertFailedReply({ sentByMembershipId: editor.id });
     const before = await readReply(replyId);
+    expect(await readReplyEffects()).toEqual(UNANSWERED);
     const sent = nock(META_GRAPH_BASE_URL)
       .post(
         `/${META_GRAPH_VERSION}/${instagramUserId}/messages`,
@@ -681,6 +796,15 @@ describe('Instagram conversation message routes (thread, reply, reaction, typing
     const row = await readInstagramConversationRow(conversation.id);
     expect(row?.last_message_sender_type).toBe('team_member');
     expect(row?.last_message_at.getTime()).toBe(after?.sent_at.getTime());
+    // Its failed first try changed nothing; the retry Instagram took makes the reply's change now.
+    expect(await readReplyEffects()).toMatchObject({
+      state: 'waiting_on_contact',
+      taken_by: 'team_member',
+      taken_by_membership_id: editor.id,
+      first_response_at: after?.sent_at,
+      last_team_message_at: after?.sent_at,
+      responses: 1,
+    });
     const audit = await readStagedAuditRows({
       organizationPublicId: team.organization.public_id,
       action: 'app.instagram_conversation.reply_retry',
@@ -775,9 +899,10 @@ describe('Instagram conversation message routes (thread, reply, reaction, typing
     expect((await readReply(replyId))?.send_status).toBe('failed');
   });
 
-  it('answers 503 when Meta fails again: the reply stays failed at its first time (A4 route 7)', async () => {
+  it('answers 503 when Meta fails again: the reply stays failed at its first time, the conversation unchanged (A4 route 7, bug #42)', async () => {
     const replyId = await insertFailedReply();
     const before = await readReply(replyId);
+    const effectsBefore = await readReplyEffects();
     metaSend().reply(500, graphError(2));
     const response = await request({
       method: 'POST',
@@ -791,6 +916,7 @@ describe('Instagram conversation message routes (thread, reply, reaction, typing
     expect(after?.send_status).toBe('failed');
     expect(after?.sent_at.getTime()).toBe(before?.sent_at.getTime());
     expect(await countMessages()).toBe(1);
+    expect(await readReplyEffects()).toEqual(effectsBefore);
   });
 
   it('refuses a retry without a key, a bad body, an unknown message and a Viewer (A4 route 7)', async () => {

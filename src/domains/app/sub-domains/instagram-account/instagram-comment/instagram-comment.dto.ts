@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { INSTAGRAM_ID_REGEX } from '@/shared/constants/instagram.constants.js';
 import { PAGINATION } from '@/shared/constants/pagination.constants.js';
-import { trimmedStringMinMax } from '@/shared/utils/validation/validation.util.js';
+import { storableString, trimmedStringMinMax } from '@/shared/utils/validation/validation.util.js';
 import {
   INSTAGRAM_COMMENT_ANSWERED_FILTERS,
   INSTAGRAM_COMMENT_LIST_MAX_LIMIT,
@@ -42,9 +42,10 @@ export const listInstagramCommentsQueryDto = z
 
 /**
  * Body of `POST …/comments/{instagram_comment_id}/replies` (route 176, routes-final § 1.8): `text`
- * (1–2,200 characters once trimmed — checked in the validator). Needs `X-Idempotency-Key`. Strict.
+ * (1–2,200 characters once trimmed — checked in the validator; a NUL (U+0000) is a `400` here).
+ * Needs `X-Idempotency-Key`. Strict.
  */
-export const replyToInstagramCommentBodyDto = z.object({ text: z.string() }).strict();
+export const replyToInstagramCommentBodyDto = z.object({ text: storableString() }).strict();
 
 /** Body of the hide and unhide routes (177, 178): none, an empty object at most. Strict. */
 export const emptyInstagramCommentActionBodyDto = z.object({}).strict().nullish();
