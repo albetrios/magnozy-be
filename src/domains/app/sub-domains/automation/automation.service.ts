@@ -70,7 +70,10 @@ import {
   effectiveAutomationKeywordMatch,
   isKeywordSpecific,
 } from '@/domains/app/sub-domains/automation/automation-run/automation-run-matching.util.js';
-import type { AutomationOpenBackfillReader } from './automation-backfill/automation-backfill.types.js';
+import type {
+  AutomationGoLiveBackfillStarter,
+  AutomationOpenBackfillReader,
+} from './automation-backfill/automation-backfill.types.js';
 import type { AutomationReplyStateService } from './automation-reply-state.service.js';
 import {
   serializeAutomation,
@@ -149,6 +152,8 @@ export interface AutomationServicePorts {
   sendingPorts?: ChannelSendingPorts | undefined;
   /** The automation's open past-comments read on its object (`open_backfill`, 4.C — R15). */
   openBackfills?: AutomationOpenBackfillReader | undefined;
+  /** The go-live past-comments read (feat-backfill-recheck-and-auto-on-publish); absent → none. */
+  goLiveBackfills?: AutomationGoLiveBackfillStarter | undefined;
   /**
    * The channel's stored posts: `from_post`'s picked-post time on save (feat-automation-triggers
    * AT7) and a `specific` post's go-live check (fix-lane-two D16).
@@ -846,7 +851,9 @@ export class AutomationService {
    *    `default_reply` per account; each file usable (R12's read).
    * 3. `live`; a `next` one waits from now (AU20). Warnings: a shared keyword; a private account on
    *    a comment kind.
-   * 4. After commit: a starter-question one enqueues the sync. The plan-ended `403` is the route's
+   * 4. A comment or ad-comment one queues the go-live past-comments read (7 days; skipped without
+   *    `past_comments` or with a read open).
+   * 5. After commit: a starter-question one enqueues the sync and the go-live read its job. The plan-ended `403` is the route's
    *    preHandler (AU4 (1)) — the one plan guard, whose snapshot (`entitlement`) the feature check
    *    and the answer read, so go-live reads the plan no second time
    *    (change-plan-gates RG5, P24); a direct call without one resolves once.
@@ -929,6 +936,18 @@ export class AutomationService {
           updatedByUserId,
         });
         if (row === null) throw automationNotFoundError();
+        // Comments left while it was a draft or paused are answered too: the last 7 days' read.
+        await this.ports.goLiveBackfills?.startGoLiveAutomationBackfill({
+          scope,
+          organizationId: organization.id,
+          automation: {
+            id: stored.id,
+            publicId: stored.public_id,
+            triggerType: stored.trigger_type as AutomationTriggerType,
+            channelAccountId: stored.channel_account_id,
+            channelAccountPublicId: stored.channel_account_public_id,
+          },
+        });
         if (stored.trigger_type === 'starter_question') {
           await this.enqueueStarterQuestionSync({
             scope,

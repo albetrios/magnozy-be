@@ -985,6 +985,7 @@ function createAutomationServices({
     {
       messageFiles: messageFilePort,
       openBackfills: automationBackfillService,
+      goLiveBackfills: automationBackfillService,
       storedPosts,
       sendingPorts: channelSendingPorts,
       // WC-32's upload ahead of the sends (R46) — the channel's attachment service.

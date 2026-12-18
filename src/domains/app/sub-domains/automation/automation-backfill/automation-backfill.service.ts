@@ -20,9 +20,12 @@ import type { AutomationTriggerType } from '@/domains/app/sub-domains/automation
 import { MILLISECONDS_PER_MINUTE } from '@/shared/constants/ttl.constants.js';
 import { logger } from '@/shared/utils/infrastructure/logger.util.js';
 import { notifyOrganizationKind } from '@/domains/notify/sub-domains/notification/notification-notice.service.js';
+import { AutomationCommentLogRepository } from '@/domains/app/sub-domains/automation/automation-run/automation-comment-log.repository.js';
+import { lastTwoMonthsStart } from '@/domains/app/sub-domains/automation/automation-run/automation-run.service.js';
 import {
   AUTOMATION_BACKFILL_STUCK_READ_MINUTES,
   AUTOMATION_BACKFILL_TRIGGER_TYPES,
+  PAST_COMMENTS_MAX_DAYS,
   type AutomationBackfillFailReason,
 } from './automation-backfill.constants.js';
 import {
@@ -39,6 +42,8 @@ import type {
   AutomationBackfillReadBegin,
   AutomationBackfillReadQueue,
   AutomationBackfillStartInput,
+  AutomationGoLiveBackfillInput,
+  AutomationGoLiveBackfillStarter,
   AutomationOpenBackfillReader,
 } from './automation-backfill.types.js';
 
@@ -93,14 +98,114 @@ function automationNotFoundError(): NotFoundError {
  * Side effects: route 38 writes one `app.automation_backfills` row; the audit entry is the
  * controller's, after commit (AU7). Never calls Meta (4.10 — the read is the job's).
  */
-export class AutomationBackfillService implements AutomationOpenBackfillReader {
+export class AutomationBackfillService
+  implements AutomationOpenBackfillReader, AutomationGoLiveBackfillStarter
+{
   constructor(
     private readonly backfillRepository: AutomationBackfillRepository,
     private readonly automationReader: AutomationBackfillAutomationReader,
     private readonly featurePort: AutomationBackfillFeaturePort,
     private readonly organizationService: OrganizationService,
     private readonly readQueue?: AutomationBackfillReadQueue | undefined,
+    private readonly commentLogReader: Pick<
+      AutomationCommentLogRepository,
+      'listUnmatchedOnlyCommentIds'
+    > = new AutomationCommentLogRepository(),
   ) {}
+
+  /**
+   * The go-live read (feat-backfill-recheck-and-auto-on-publish): a comment or ad-comment automation
+   * that just went live reads its posts' last {@link PAST_COMMENTS_MAX_DAYS} days of comments, so
+   * comments left while it was a draft or paused are answered. Answers whether a read was queued.
+   *
+   * @remarks
+   * Algorithm: in the caller's unit, which holds the automation `FOR UPDATE` (so no route-38 start
+   * can race it): another way to start, the account lacking `past_comments` (plan, channel or
+   * permission) or an open read of it → no read, logged; else a `queued` row with no requesting
+   * user (an automatic read — its end tells no one) and the read job enqueued after commit.
+   * Failure modes: database errors propagate (go-live rolls back with them). Side effects: one
+   * `app.automation_backfills` row; the read job after commit.
+   */
+  async startGoLiveAutomationBackfill({
+    scope,
+    organizationId,
+    automation,
+  }: AutomationGoLiveBackfillInput): Promise<boolean> {
+    return withAppDatabaseContext({
+      scope,
+      callback: async () => {
+        if (!AUTOMATION_BACKFILL_TRIGGER_TYPES.includes(automation.triggerType)) return false;
+        const check = await this.featurePort.canChannelAccountUseFeature({
+          scope,
+          organizationId,
+          channelAccountId: automation.channelAccountId,
+          feature: 'past_comments',
+        });
+        const open = check.isAllowed
+          ? await this.backfillRepository.findOpenByAutomation({
+              organizationId,
+              automationId: automation.id,
+            })
+          : null;
+        if (!check.isAllowed || open !== null) {
+          logger.info(
+            {
+              organizationPublicId: scope.organizationPublicId,
+              automationPublicId: automation.publicId,
+              reason: check.isAllowed ? 'read_open' : check.reason,
+            },
+            'app.automation_backfill.go_live_read_skipped',
+          );
+          return false;
+        }
+        const row = await this.backfillRepository.insertQueued({
+          organizationId,
+          channelAccountId: automation.channelAccountId,
+          automationId: automation.id,
+          days: PAST_COMMENTS_MAX_DAYS,
+          requestedByUserId: null,
+        });
+        await this.enqueueRead({
+          scope,
+          channelAccountPublicId: automation.channelAccountPublicId,
+          automationBackfillPublicId: row.public_id,
+        });
+        return true;
+      },
+    });
+  }
+
+  /**
+   * Of a read's matched comments whose events already exist, the ones intake may take in again:
+   * every log of the comment (the last two months) is `nothing_matched`.
+   *
+   * @remarks
+   * Algorithm: one read in the organization scope. Failure modes: database errors propagate.
+   * Side effects: none. Notes: a comment with no log yet (its event still waiting) is left to its
+   * own event; the run engine's own check (`startCommentRun`) is the same rule.
+   */
+  async listRecheckableCommentIds({
+    scope,
+    organizationId,
+    commentIds,
+    now,
+  }: {
+    scope: OrganizationPrincipalDatabaseScope;
+    organizationId: number;
+    commentIds: readonly string[];
+    now: Date;
+  }): Promise<string[]> {
+    if (commentIds.length === 0) return [];
+    return withAppDatabaseContext({
+      scope,
+      callback: () =>
+        this.commentLogReader.listUnmatchedOnlyCommentIds({
+          organizationId,
+          commentIds,
+          since: lastTwoMonthsStart(now),
+        }),
+    });
+  }
 
   /**
    * Starts a past-comments read (route 38, AU31) and returns it `queued`.
@@ -408,7 +513,12 @@ export class AutomationBackfillService implements AutomationOpenBackfillReader {
           startedAt: read.startedAt,
           failure,
         });
-        if (finished !== null && finished.status === 'done') {
+        // An automatic go-live read (no requesting user) tells no one: one go-live per automation.
+        if (
+          finished !== null &&
+          finished.status === 'done' &&
+          finished.requested_by_user_id !== null
+        ) {
           await this.tellAutomationBackfillDone({ scope, finished });
         }
         return finished;
