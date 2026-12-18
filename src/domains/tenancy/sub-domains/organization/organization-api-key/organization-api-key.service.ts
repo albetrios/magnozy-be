@@ -460,7 +460,9 @@ export class OrganizationApiKeyService {
         }
         return this.create({
           scope,
-          body: { name: existing.name, scopes: existing.scopes },
+          // A key stored before #21 may list a scope twice; `create` now refuses a repeat, so the
+          // replacement takes each stored scope once.
+          body: { name: existing.name, scopes: [...new Set(existing.scopes)] },
           created_by_user_public_id,
           options: { expiresAtOverride: existing.expires_at },
         });

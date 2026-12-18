@@ -861,7 +861,7 @@ describe('the target-specific rank and the exact target (AUTO-3, #45)', () => {
     const onPost = candidate({
       target_scope: 'specific',
       target_instagram_media_id: POST,
-      keywords: ['qaauto'],
+      keyword_match: 'any',
       ageInMinutes: 60,
     });
     const anyPost = candidate({ keywords: ['qaauto'], ageInMinutes: 1 });

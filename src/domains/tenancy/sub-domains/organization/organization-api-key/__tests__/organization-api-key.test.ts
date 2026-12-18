@@ -5,7 +5,10 @@ import {
   injectAuthenticated,
   injectUnauthenticated,
 } from '@/tests/helpers/test-http-inject.helper.js';
+import { eq } from 'drizzle-orm';
 import { cleanupDatabase } from '@/tests/helpers/test-database.js';
+import { getOperatorDatabase } from '@/tests/helpers/operator-database.js';
+import { api_keys } from '@/domains/tenancy/sub-domains/organization/organization-api-key/organization-api-key.schema.js';
 import { createTestUser } from '@/tests/factories/user.factory.js';
 import { createTestOrganization } from '@/tests/factories/organization.factory.js';
 import { generateTestToken, generateTestTokenAndSession } from '@/tests/helpers/test-auth.js';
@@ -626,6 +629,39 @@ describe('Tenancy Organization API Key Sub-Domain — Integration', () => {
         token,
       });
       expect(rotatedKeyLookup.statusCode).toBe(200);
+    });
+
+    it('rotates a key stored with a scope listed twice (before #21): the replacement lists it once (#21)', async () => {
+      const { token } = await createAuthorizedOrganizationContext([
+        TENANCY_PERMISSIONS.API_KEY_READ,
+        TENANCY_PERMISSIONS.API_KEY_MANAGE,
+      ]);
+      const createResponse = await injectAuthenticated(app, {
+        method: 'POST',
+        url: API_KEYS_COLLECTION_PATH,
+        token,
+        payload: { name: 'Stored Twice', scopes: ['api-key:read'] },
+      });
+      expect(createResponse.statusCode).toBe(200);
+      const storedKeyPublicId = (createResponse.json() as { data: { api_key: { id: string } } })
+        .data.api_key.id;
+      // The row as an older create could leave it: one scope twice.
+      await getOperatorDatabase()
+        .update(api_keys)
+        .set({ scopes: ['api-key:read', 'api-key:read'] })
+        .where(eq(api_keys.public_id, storedKeyPublicId));
+
+      const rotateResponse = await injectAuthenticated(app, {
+        method: 'POST',
+        url: `${apiKeysResourcePath(storedKeyPublicId)}/rotate`,
+        token,
+      });
+      expect(rotateResponse.statusCode).toBe(200);
+      const rotated = rotateResponse.json() as {
+        data: { api_key: { id: string; scopes: string[] } };
+      };
+      expect(rotated.data.api_key.scopes).toEqual(['api-key:read']);
+      await expectApiKeyNotFound(storedKeyPublicId, token);
     });
 
     it('rejects concurrent rotations of the same key: one replacement, rest 4xx, no 5xx', async () => {

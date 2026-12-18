@@ -2087,9 +2087,9 @@ export class AutomationRunService {
 
   /**
    * Her follow tap again past the ask cap while the check after her tap is pending (#47): the ask it
-   * answers in `version_numbers` `follow_check_tapped_ask` and the event stamped, so a "not
-   * following" from that check runs one more check ({@link applyFollowCheckResult}) — without it the
-   * tap she gave once she followed would be lost, with no new ask for her to tap.
+   * answers in `version_numbers` `follow_check_tapped_ask`, so a "not following" from that check runs
+   * one more check ({@link applyFollowCheckResult}) — without it the tap she gave once she followed
+   * would be lost, with no new ask for her to tap.
    */
   private async keepFollowTapDuringCheck({
     unit,
@@ -2098,11 +2098,12 @@ export class AutomationRunService {
     unit: AutomationRunEventUnit;
     run: AutomationRunRow;
   }): Promise<void> {
+    // The run keeps the key of the tap that started the check, so a copy of that tap stays handled;
+    // a copy of this one only writes the same mark again.
     const versions = run.version_numbers;
     await unit.runs.update({
       ...runKeyOf({ organizationId: unit.organizationId, run }),
       changes: {
-        last_instagram_event_key: unit.event.eventKey,
         version_numbers: { ...versions, follow_check_tapped_ask: versions.follow_asks ?? 0 },
       },
     });

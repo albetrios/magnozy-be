@@ -26,6 +26,7 @@ import { operatorQuery } from '@/tests/helpers/operator-database.js';
 import { cleanupDatabase } from '@/tests/helpers/test-database.js';
 import { withAppDatabaseContext } from '@/infrastructure/database/contexts/database-context.js';
 import { AutomationRepository } from '@/domains/app/sub-domains/automation/automation.repository.js';
+import type { AutomationExactTarget } from '@/domains/app/sub-domains/automation/automation.types.js';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
 
@@ -445,5 +446,105 @@ describe('AutomationRepository and AutomationCountRepository (database)', () => 
     const events = await operatorQuery<Array<{ source_automation_id: string | null }>>`
       SELECT source_automation_id FROM app.contact_tag_events WHERE contact_id = ${contact.id}`;
     expect(events[0]?.source_automation_id).toBeNull();
+  });
+
+  describe('listOtherLiveSharingKeywords — an exact target elsewhere never clashes (AUTO-3, #45)', () => {
+    /** The names of the live automations of `triggerType` that share "qaauto" with one on `exactTarget`. */
+    async function clashNames({
+      triggerType,
+      exactTarget,
+    }: {
+      triggerType: string;
+      exactTarget: AutomationExactTarget | null;
+    }): Promise<string[]> {
+      const rows = await withAppDatabaseContext({
+        scope: scope(),
+        callback: () =>
+          new AutomationRepository().listOtherLiveSharingKeywords({
+            organizationId: organization.id,
+            channelAccountId: account.channel_account_id,
+            excludedAutomationId: 0,
+            triggerType,
+            keywords: ['qaauto'],
+            keywordMatch: 'contains',
+            isMatchWithoutKeywords: false,
+            exactTarget,
+            limit: 10,
+          }),
+      });
+      return rows.map((row) => row.name).sort();
+    }
+
+    const liveSharing = (overrides: AutomationFixtureOverrides) =>
+      insertOwn({ status: 'live', keywords: ['qaauto'], ...overrides });
+
+    it('a post: leaves out another post and a "next post" linked to another post; keeps its own post, a waiting "next post" and "any post"', async () => {
+      await liveSharing({
+        name: 'Same post',
+        target_scope: 'specific',
+        target_instagram_media_id: '4501',
+      });
+      await liveSharing({
+        name: 'Other post',
+        target_scope: 'specific',
+        target_instagram_media_id: '4502',
+      });
+      await liveSharing({
+        name: 'Next linked elsewhere',
+        target_scope: 'next',
+        next_post_status: 'linked',
+        target_starts_at: new Date(),
+        next_post_linked_at: new Date(),
+        target_instagram_media_id: '4503',
+      });
+      await liveSharing({
+        name: 'Next waiting',
+        target_scope: 'next',
+        next_post_status: 'waiting',
+        target_starts_at: new Date(),
+      });
+      await liveSharing({ name: 'Any post' });
+
+      expect(
+        await clashNames({ triggerType: 'comment', exactTarget: { kind: 'media', id: '4501' } }),
+      ).toEqual(['Any post', 'Next waiting', 'Same post']);
+      // No exact target: every one sharing the keyword clashes.
+      expect(await clashNames({ triggerType: 'comment', exactTarget: null })).toHaveLength(5);
+    });
+
+    it('a story: leaves out another story; keeps its own story and "any story"', async () => {
+      const story = { trigger_type: 'story_reply' } as const;
+      await liveSharing({
+        ...story,
+        name: 'Same story',
+        target_scope: 'specific',
+        target_instagram_story_id: '4511',
+      });
+      await liveSharing({
+        ...story,
+        name: 'Other story',
+        target_scope: 'specific',
+        target_instagram_story_id: '4512',
+      });
+      await liveSharing({ ...story, name: 'Any story' });
+
+      expect(
+        await clashNames({
+          triggerType: 'story_reply',
+          exactTarget: { kind: 'story', id: '4511' },
+        }),
+      ).toEqual(['Any story', 'Same story']);
+    });
+
+    it('an ad: leaves out another ad; keeps its own ad and "any ad"', async () => {
+      const ad = { trigger_type: 'ad_comment' } as const;
+      await liveSharing({ ...ad, name: 'Same ad', ad_id: '4521' });
+      await liveSharing({ ...ad, name: 'Other ad', ad_id: '4522' });
+      await liveSharing({ ...ad, name: 'Any ad' });
+
+      expect(
+        await clashNames({ triggerType: 'ad_comment', exactTarget: { kind: 'ad', id: '4521' } }),
+      ).toEqual(['Any ad', 'Same ad']);
+    });
   });
 });
