@@ -404,8 +404,14 @@ function isChatOpen({ contact, now }: { contact: ContactRow; now: Date }): boole
   });
 }
 
-/** The start of the comment-log months a comment's logs are read in (AU28: the last two). */
-function lastTwoMonthsStart(now: Date): Date {
+/**
+ * The start of the comment-log months a comment's logs are read in (AU28: the last two).
+ *
+ * @remarks
+ * Notes: also the window a past-comments read checks before handing a comment to intake again
+ * (`AutomationBackfillService.listRecheckableCommentIds`).
+ */
+export function lastTwoMonthsStart(now: Date): Date {
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1));
 }
 
@@ -601,7 +607,8 @@ export class AutomationRunService {
    * `comment_already_answered`.
    *
    * @remarks
-   * Algorithm: one unit — a comment whose logs exist (the last two months) is `already_handled`;
+   * Algorithm: one unit — a comment with a log other than `nothing_matched` (the last two months)
+   * is `already_handled` (one only ever missed may be matched again — a past-comments re-check);
    * else the choice, then the gates in order: the account's own comment (`own_comment`), a reply
    * under another comment with the account's switch off (`thread_reply_off`, D64), her automations
    * paused (`contact_excluded`), her stop word (only a keyword comment restarts her, D49), another
@@ -1570,6 +1577,26 @@ export class AutomationRunService {
     });
   }
 
+  /**
+   * Whether a comment already has a log other than `nothing_matched` (the last two months). One only
+   * ever missed came in while no live automation wanted it; a past-comments read hands it in again
+   * under its own key once one is live, so it is matched now.
+   */
+  private async isCommentAlreadyHandled({
+    unit,
+    input,
+  }: {
+    unit: AutomationRunEventUnit;
+    input: AutomationCommentRunInput;
+  }): Promise<boolean> {
+    const existingLogs = await unit.commentLogs.listForComment({
+      organizationId: unit.organizationId,
+      commentId: input.commentId,
+      since: lastTwoMonthsStart(unit.now),
+    });
+    return existingLogs.some((log) => log.overall_status !== 'nothing_matched');
+  }
+
   /** A comment's own handling ({@link startCommentRun}). */
   private async handleComment({
     unit,
@@ -1578,13 +1605,9 @@ export class AutomationRunService {
     unit: AutomationRunEventUnit;
     input: AutomationCommentRunInput;
   }): Promise<AutomationRunHandlingResult> {
-    const since = lastTwoMonthsStart(unit.now);
-    const existingLogs = await unit.commentLogs.listForComment({
-      organizationId: unit.organizationId,
-      commentId: input.commentId,
-      since,
-    });
-    if (existingLogs.length > 0) return handlingResult({ outcome: 'already_handled' });
+    if (await this.isCommentAlreadyHandled({ unit, input })) {
+      return handlingResult({ outcome: 'already_handled' });
+    }
     const candidates = await this.withNextLiveLock({
       unit,
       input,

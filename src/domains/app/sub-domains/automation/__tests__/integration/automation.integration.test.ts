@@ -649,6 +649,26 @@ describe('Automation routes 27–35 (shared automations, § 4.A)', () => {
       expect(audits).toHaveLength(1);
     });
 
+    it('queues a 7-day past-comments read with no requesting user when a comment automation goes live, shown as open_backfill (feat-backfill-recheck-and-auto-on-publish)', async () => {
+      await usePlan(CREATOR_PLAN_FEATURES);
+      const automationId = await createDraft();
+      const response = await goLive(automationId);
+      expect(response.statusCode, response.body).toBe(200);
+      expect(dataOf(response)).toMatchObject({
+        open_backfill: { days: 7, status: 'queued', requested_by_user_id: null },
+      });
+    });
+
+    it('goes live with no past-comments read on a plan without past comments', async () => {
+      await usePlan({
+        ...CREATOR_PLAN_FEATURES,
+        feature_switches: { ...CREATOR_PLAN_FEATURES.feature_switches, past_comments: false },
+      });
+      const withoutFeature = await goLive(await createDraft());
+      expect(withoutFeature.statusCode, withoutFeature.body).toBe(200);
+      expect(dataOf(withoutFeature)).toMatchObject({ status: 'live', open_backfill: null });
+    });
+
     it('lists every problem with its step and changes nothing (AC-6.3, AC-6.4)', async () => {
       const automationId = await createDraft({
         trigger_type: 'dm_keyword',

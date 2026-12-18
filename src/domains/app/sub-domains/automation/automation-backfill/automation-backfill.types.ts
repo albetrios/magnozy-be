@@ -1,3 +1,4 @@
+import type { AutomationTriggerType } from '@/domains/app/sub-domains/automation/automation.constants.js';
 import type { OrganizationPrincipalDatabaseScope } from '@/infrastructure/database/contexts/database-context.js';
 import type {
   AutomationBackfillFailReason,
@@ -77,6 +78,27 @@ export interface AutomationOpenBackfillReader {
     automationId: number;
     automationPublicId: string;
   }): Promise<AutomationBackfillOutput | null>;
+}
+
+/** The automation that just went live, as the go-live read needs it. */
+export interface AutomationGoLiveBackfillInput {
+  scope: OrganizationPrincipalDatabaseScope;
+  organizationId: number;
+  automation: {
+    id: number;
+    publicId: string;
+    triggerType: AutomationTriggerType;
+    channelAccountId: number;
+    channelAccountPublicId: string;
+  };
+}
+
+/**
+ * Starts the go-live past-comments read (feat-backfill-recheck-and-auto-on-publish) — the
+ * automation service's port into this sub-domain, implemented by `AutomationBackfillService`.
+ */
+export interface AutomationGoLiveBackfillStarter {
+  startGoLiveAutomationBackfill(input: AutomationGoLiveBackfillInput): Promise<boolean>;
 }
 
 /**
