@@ -48,6 +48,17 @@ in-app on and email off by default (AC-8.8, R53).
 
 ## Key invariants
 
+- **Go-live read** (feat-backfill-recheck-and-auto-on-publish): a comment or ad-comment automation
+  going live (route 32, from draft or paused) queues a 7-day read in the go-live unit through
+  `startGoLiveAutomationBackfill` — no requesting user, so its end sends no `automation.backfill_done`
+  notice; skipped (logged `app.automation_backfill.go_live_read_skipped`) without `past_comments` or
+  with a read open. Go-live holds the automation `FOR UPDATE`, so it cannot race route 38.
+- **Re-check of missed comments**: a matched comment whose event already exists, and whose every
+  comment log (last two months) is `nothing_matched` — it came in while no live automation wanted it —
+  is saved again as a re-check event `<event key>:recheck:<read id>` and counted queued
+  (`listRecheckableCommentIds`); the run engine matches such a comment again (`startCommentRun`), and
+  any other log keeps it `already_handled`, so it is answered at most once.
+
 - **One open read per automation** — the partial unique `idx_automation_backfills_open` over
   `(organization_id, automation_id) WHERE status IN ('queued', 'reading')`; a second start answers
   `409 automation_backfill_in_progress` ("Past comments are already being read"), the race loser

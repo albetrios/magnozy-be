@@ -72,15 +72,17 @@ function build({
   automation = AUTOMATION,
   feature = { isAllowed: true } as ChannelFeatureCheckResult,
   insert = async () => QUEUED_ROW,
+  open = null,
   readQueue,
 }: {
   automation?: AutomationWithAccountRow | null;
   feature?: ChannelFeatureCheckResult;
   insert?: () => Promise<AutomationBackfillRow>;
+  open?: AutomationBackfillRow | null;
   readQueue?: AutomationBackfillReadQueue;
 } = {}) {
   const repository = {
-    findOpenByAutomation: vi.fn(async () => null),
+    findOpenByAutomation: vi.fn(async () => open),
     findByPublicId: vi.fn(async () => null),
     insertQueued: vi.fn(insert),
   };
@@ -158,5 +160,69 @@ describe('AutomationBackfillService.startAutomationBackfill', () => {
       channelAccountPublicId: AUTOMATION.channel_account_public_id,
       automationBackfillPublicId: QUEUED_ROW.public_id,
     });
+  });
+});
+
+describe('AutomationBackfillService.startGoLiveAutomationBackfill', () => {
+  const goLiveInput = (triggerType: string) => ({
+    scope,
+    organizationId: TEAM.id,
+    automation: {
+      id: AUTOMATION.id,
+      publicId: AUTOMATION.public_id,
+      triggerType: triggerType as 'comment',
+      channelAccountId: 5,
+      channelAccountPublicId: 'cha_k7x9m2pqr4w8n1v3a1b2c',
+    },
+  });
+
+  it('queues a 7-day read with no requesting user and enqueues it', async () => {
+    const readQueue = { enqueueAutomationBackfillRead: vi.fn(async () => undefined) };
+    const { service, repository } = build({ readQueue });
+
+    await expect(service.startGoLiveAutomationBackfill(goLiveInput('comment'))).resolves.toBe(true);
+
+    expect(repository.insertQueued).toHaveBeenCalledWith({
+      organizationId: TEAM.id,
+      channelAccountId: 5,
+      automationId: AUTOMATION.id,
+      days: 7,
+      requestedByUserId: null,
+    });
+    expect(readQueue.enqueueAutomationBackfillRead).toHaveBeenCalledWith({
+      organizationPublicId: ORGANIZATION_PUBLIC_ID,
+      channelAccountPublicId: 'cha_k7x9m2pqr4w8n1v3a1b2c',
+      automationBackfillPublicId: QUEUED_ROW.public_id,
+    });
+  });
+
+  it('skips without throwing when the account lacks past_comments', async () => {
+    const { service, repository } = build({
+      feature: { isAllowed: false, reason: 'plan_lacks_feature' } as ChannelFeatureCheckResult,
+    });
+
+    await expect(service.startGoLiveAutomationBackfill(goLiveInput('comment'))).resolves.toBe(
+      false,
+    );
+    expect(repository.insertQueued).not.toHaveBeenCalled();
+  });
+
+  it('skips when a read of the automation is already open', async () => {
+    const { service, repository } = build({ open: QUEUED_ROW });
+
+    await expect(service.startGoLiveAutomationBackfill(goLiveInput('comment'))).resolves.toBe(
+      false,
+    );
+    expect(repository.insertQueued).not.toHaveBeenCalled();
+  });
+
+  it('never reads for a way to start past comments does not support (a Live comment)', async () => {
+    const { service, repository, featurePort } = build();
+
+    await expect(service.startGoLiveAutomationBackfill(goLiveInput('live_comment'))).resolves.toBe(
+      false,
+    );
+    expect(featurePort.canChannelAccountUseFeature).not.toHaveBeenCalled();
+    expect(repository.insertQueued).not.toHaveBeenCalled();
   });
 });
