@@ -1030,11 +1030,19 @@ export function listAutomationContentProblems(
 /**
  * Throws route 30's `400` for a live or paused automation's content problems (AU12): one
  * `errors[]` item per problem, its `field` the body path (`body.steps.hello.versions.0.buttons`).
+ * A broadcast reuses it with its own top message (bug #44).
  *
  * @remarks
- * Failure modes: `ValidationError` (`errors:automationContentInvalid`) when any. Side effects: none.
+ * Failure modes: `ValidationError` (`messageKey`, default `errors:automationContentInvalid`) when
+ * any. Side effects: none.
  */
-export function assertNoContentProblems(problems: readonly AutomationProblem[]): void {
+export function assertNoContentProblems({
+  problems,
+  messageKey = 'errors:automationContentInvalid',
+}: {
+  problems: readonly AutomationProblem[];
+  messageKey?: 'errors:automationContentInvalid' | 'errors:broadcastContentInvalid' | undefined;
+}): void {
   if (problems.length === 0) return;
   const items: ValidationErrorItem[] = problems.map((item) => ({
     field: `body.${item.field}`,
@@ -1042,7 +1050,7 @@ export function assertNoContentProblems(problems: readonly AutomationProblem[]):
     messageKey: item.messageKey,
     ...(item.messageParams === undefined ? {} : { messageParams: item.messageParams }),
   }));
-  throw new ValidationError('errors:automationContentInvalid', undefined, undefined, items);
+  throw new ValidationError(messageKey, undefined, undefined, items);
 }
 
 /**

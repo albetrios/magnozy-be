@@ -810,7 +810,7 @@ export class AutomationService {
     /** The save's one plan snapshot (P24). */
     entitlement: EntitlementSnapshot;
   }): Promise<void> {
-    assertNoContentProblems(listAutomationContentProblems(merged));
+    assertNoContentProblems({ problems: listAutomationContentProblems(merged) });
     this.assertNoProFeatureTurnedOn({ entitlement, stored: toWritableFields(stored), merged });
     if (stored.status !== 'live' || account === null) return;
     const problems = await this.listLiveSaveAccountProblems({

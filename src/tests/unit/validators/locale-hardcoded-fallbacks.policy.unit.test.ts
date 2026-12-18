@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { findHardcodedFallbackViolations } from '@/scripts/validators/locale/validate-locale-hardcoded-fallbacks.js';
 import {
   findUndefinedKeyReferences,
+  findUntranslatedNotFoundResources,
   loadDefinedKeys,
 } from '@/scripts/validators/locale/locale-key-usage.util.js';
 
@@ -15,6 +16,11 @@ describe('locale i18n policy', () => {
     // false + parseMissingKeyHandler returns the key). Parity cannot catch a key absent from BOTH
     // locales; this closes that gap.
     expect(findUndefinedKeyReferences()).toEqual([]);
+  });
+
+  it('translates every NotFoundError resource name in every locale (bug #27)', () => {
+    // An untranslated noun read as "resources.Tracked link not found".
+    expect(findUntranslatedNotFoundResources()).toEqual([]);
   });
 
   it('defines every messageKey the WebAuthn + auth-method-id throw sites use', () => {
