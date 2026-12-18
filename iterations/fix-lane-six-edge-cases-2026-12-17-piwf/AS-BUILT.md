@@ -19,8 +19,16 @@ none
 
 ## Summary
 
-Written at Close.
+- Planned, not built: none. All six bugs (#10, #21, #32, #45, #47, #53) are built, one ROUTE row each (R1–R6), and R7's acceptance is met (`plans/acceptance.md`, AC1–AC10).
+- Built, not planned: the Close reviews' fixes, in `dc28e7f` — the idempotency review's minor finding on R5 ([D18](plans/decisions.md): past the follow-ask cap, a tap again while the check after her tap is pending is noted in `version_numbers.follow_check_tapped_ask` and runs one more check, so it is not lost) and the hardening review's nit on R1 ([D19](plans/decisions.md): `USER_EMAIL_UNIQUE_INDEX` in `user.constants.ts`, pinned to the schema by a unit test). The RLS review found nothing. Then, from the verifier and the idempotency re-review: rotate takes each stored scope once ([D20](plans/decisions.md), the verifier's one major — a key stored with a repeat before #21 could not rotate), the #45 SQL twin's database tests for every target kind ([D21](plans/decisions.md)), and the D18 mark no longer overwrites the run's event key, with a real-sender test of the reopened check ([D22](plans/decisions.md)).
+- Accepted ([D19](plans/decisions.md), [D21](plans/decisions.md)): the per-call `escapeValue: false` overrides stay beside the new global default; past the follow cap each tap still restarts the 7-day wait, as before #47; a #10 winner soft-deleted between the violation and the re-read still answers 500.
+- Merged meanwhile: `origin/main` at `7b0d0c7` (#65, comments before an automation went live) — no conflict; the automation tests it touches rerun green.
+- No website change ([D6](plans/decisions.md)): no route, field or status changed; `plans/frontend-route-map.md` lists the behaviour changes.
+- Follow-ups for the next iteration: none from this lane. Other lanes' bugs (#8, #9 in the membership service; #52 in the automation validator) and #3, #4, #18 (not bugs) were left untouched.
 
 ## Standing deviations
 
-Written at Close.
+None — Baseline `none`, intake `brief`; this iteration's own behaviour matches its brief.
+
+| Item | Design says | Built as | Since iteration | Decision |
+| --- | --- | --- | --- | --- |

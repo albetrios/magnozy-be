@@ -50,7 +50,7 @@ No screen features (backend only). Flow features, independent of each other:
 | R4 | Automation: the keyword warning follows the engine; disjoint targets skipped ([routes-final § 4](plans/routes-final.md), AUT1–AUT2) | sub-domain | none | `/be-build-requirement` (CHANGE) | AC6–AC8 | lane A | done |
 | R5 | Automation run: cap the follow ask ([routes-final § 5](plans/routes-final.md), RUN1) | background work | none | `/be-build-requirement` (CHANGE) | AC9 | lane B | done |
 | R6 | Automation: date order 400 on every save ([routes-final § 4](plans/routes-final.md), AUT3) | sub-domain | R4 (same file, `automation.service.ts`) | `/be-build-requirement` (CHANGE) | AC10 | lane A | done |
-| R7 | Acceptance: `plans/acceptance.md`, the relevant tests across R1–R6 | flow | R1–R6 | be-kickoff-iteration › Close | AC1–AC10 | coordinator | todo |
+| R7 | Acceptance: `plans/acceptance.md`, the relevant tests across R1–R6 | flow | R1–R6 | be-kickoff-iteration › Close | AC1–AC10 | coordinator | done |
 
 ## 6. Requirements index
 
