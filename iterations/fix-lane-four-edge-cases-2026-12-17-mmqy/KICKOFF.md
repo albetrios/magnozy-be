@@ -38,15 +38,15 @@ No screen features (server only). Flow features, independent of each other:
 
 | # | Work item | Kind | Depends on | Skill/driver | Acceptance | Assignee | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| R1 | Membership: the Owner role refused on a role change ([routes-final § 1](plans/routes-final.md), MBC1–MBC2) | sub-domain | none | `/be-build-requirement` (CHANGE) | AC1 | lane A | open |
-| R2 | Organization notification policy: `updated_at` never before `created_at` ([routes-final § 2](plans/routes-final.md), NPC1–NPC2) | sub-domain | none | `/be-build-requirement` (CHANGE) | AC2 | lane A | open |
-| R3 | Organization "my teams": the page marker tied to its list ([routes-final § 3](plans/routes-final.md), OGC1–OGC2) | sub-domain | none | `/be-build-requirement` (CHANGE) | AC3 | lane A | open |
-| R4 | Webhook URL checks: allow list before DNS, its own message ([routes-final § 4](plans/routes-final.md), WHC1–WHC2) | sub-domain | none | `/be-build-requirement` (CHANGE) | AC4 | lane A | open |
-| R5 | Subscription card setup: 422 `billing_account_missing` ([routes-final § 5](plans/routes-final.md), BLC1–BLC2) | sub-domain | none | `/be-build-requirement` (CHANGE) | AC5 | lane A | open |
-| R6 | Not-found names: two translations + the guard test ([routes-final § 6](plans/routes-final.md), TRC1–TRC2) | sub-domain | none | `/be-build-requirement` (CHANGE) | AC6 | lane A | open |
-| R7 | Broadcast: its own content message ([routes-final § 7](plans/routes-final.md), BCC1–BCC2) | sub-domain | none | `/be-build-requirement` (CHANGE) | AC7 | lane A | open |
-| R8 | Contact email shape + the email step's report ([routes-final § 8](plans/routes-final.md), CEC1–CEC3) | sub-domain | none | `/be-build-requirement` (CHANGE) | AC8 | lane A | open |
-| R9 | Acceptance: `plans/acceptance.md`, the relevant tests across R1–R8 | flow | R1–R8 | be-kickoff-iteration › Close | AC1–AC8 | lane A | open |
+| R1 | Membership: the Owner role refused on a role change ([routes-final § 1](plans/routes-final.md), MBC1–MBC2) | sub-domain | none | `/be-build-requirement` (CHANGE) | AC1 | lane A | done |
+| R2 | Organization notification policy: `updated_at` never before `created_at` ([routes-final § 2](plans/routes-final.md), NPC1–NPC2) | sub-domain | none | `/be-build-requirement` (CHANGE) | AC2 | lane A | done — revised → AS-BUILT R2 |
+| R3 | Organization "my teams": the page marker tied to its list ([routes-final § 3](plans/routes-final.md), OGC1–OGC2) | sub-domain | none | `/be-build-requirement` (CHANGE) | AC3 | lane A | done — revised → AS-BUILT R3 |
+| R4 | Webhook URL checks: allow list before DNS, its own message ([routes-final § 4](plans/routes-final.md), WHC1–WHC2) | sub-domain | none | `/be-build-requirement` (CHANGE) | AC4 | lane A | done — revised → AS-BUILT R4 |
+| R5 | Subscription card setup: 422 `billing_account_missing` ([routes-final § 5](plans/routes-final.md), BLC1–BLC2) | sub-domain | none | `/be-build-requirement` (CHANGE) | AC5 | lane A | done |
+| R6 | Not-found names: two translations + the guard test ([routes-final § 6](plans/routes-final.md), TRC1–TRC2) | sub-domain | none | `/be-build-requirement` (CHANGE) | AC6 | lane A | done — revised → AS-BUILT R6 |
+| R7 | Broadcast: its own content message ([routes-final § 7](plans/routes-final.md), BCC1–BCC2) | sub-domain | none | `/be-build-requirement` (CHANGE) | AC7 | lane A | done |
+| R8 | Contact email shape + the email step's report ([routes-final § 8](plans/routes-final.md), CEC1–CEC3) | sub-domain | none | `/be-build-requirement` (CHANGE) | AC8 | lane A | done — revised → AS-BUILT R8 |
+| R9 | Acceptance: `plans/acceptance.md`, the relevant tests across R1–R8 | flow | R1–R8 | be-kickoff-iteration › Close | AC1–AC8 | lane A | done |
 
 ## 6. Requirements index
 
