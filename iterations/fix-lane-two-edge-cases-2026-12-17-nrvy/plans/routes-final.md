@@ -76,7 +76,7 @@ Folder: src/domains/tenancy/sub-domains/organization/organization-settings/ · S
 
 ### 2.1 Decisions
 
-- **OS1** — `security_policy.mfa_required`, when sent, must be a boolean; anything else is refused with 400 `errors:validation.mfaRequiredNotBoolean` on field `security_policy` ([D11](decisions.md)). Today: `"true"`, `1` or `"yes"` is saved and shown as on, while sign-in enforces only `=== true`.
+- **OS1** — `security_policy.mfa_required`, when sent, must be a boolean; anything else is refused with 400 `errors:validation.mfaRequiredNotBoolean` on field `body.security_policy` over HTTP ([D11](decisions.md), [D29](decisions.md)). Today: `"true"`, `1` or `"yes"` is saved and shown as on, while sign-in enforces only `=== true`.
 
 ### 2.2 Open questions
 
@@ -108,7 +108,7 @@ None changed.
 
 ### 2.9 Errors
 
-400 `validation_error`, field `security_policy`, message `errors:validation.mfaRequiredNotBoolean`.
+400 `validation_error`, field `body.security_policy` over HTTP ([D29](decisions.md)), message `errors:validation.mfaRequiredNotBoolean`.
 
 ### 2.10 Rules worth knowing
 
@@ -373,7 +373,7 @@ None changed.
 
 ### 7.9 Errors
 
-409 `automation_not_ready` with the problem `target_post_not_found` (already a documented problem of go-live) — also for a stored post Instagram reported gone or a stored story ([D33](decisions.md)).
+409 `automation_not_ready` with the problem `target_post_not_found` (already a documented problem of go-live) — also for a stored post Instagram reported gone or a stored story ([D33](decisions.md)). The post picker (`GET …/accounts/{channel_account_id}/media`) stores the posts it shows, so a post picked there is stored before go-live checks it ([D35](decisions.md)).
 
 ### 7.10 Rules worth knowing
 

@@ -54,7 +54,7 @@ No screen features (backend only). Flow features, independent of each other:
 | R6 | Name fill-in: replacer and saved-reply order ([routes-final § 6](plans/routes-final.md), NMC1–NMC2) | flow | R0 | `/be-build-requirement` (CHANGE) | AC6 | lane `names` | done |
 | R7 | Automation: specific post must be stored ([routes-final § 7](plans/routes-final.md), ATC1–ATC2) | sub-domain | R0 | `/be-build-requirement` (CHANGE) | AC7 | lane `specific-post` | done |
 | R8 | Auth method: one email-code row, duplicates removable ([routes-final § 8](plans/routes-final.md), AMC1–AMC2) | sub-domain | R0 | `/be-build-requirement` (CHANGE) | AC8 | lane `email-code` | done |
-| R9 | Acceptance: `plans/acceptance.md`, the relevant tests across R1–R8 | flow | R1–R8 | be-kickoff-iteration › Close | AC1–AC8 | lane A | open |
+| R9 | Acceptance: `plans/acceptance.md`, the relevant tests across R1–R8 | flow | R1–R8 | be-kickoff-iteration › Close | AC1–AC8 | lane A | done |
 
 ## 6. Requirements index
 
