@@ -16,7 +16,11 @@ import {
   type SQL,
 } from 'drizzle-orm';
 import type { WorkerDatabaseHandle } from '@/infrastructure/queue/worker-runtime/worker-processor.util.js';
-import { buildContainsLikePattern, finishKeysetPage } from '@/shared/utils/http/list-query.util.js';
+import {
+  buildContainsLikePattern,
+  computeListFilterFingerprint,
+  finishKeysetPage,
+} from '@/shared/utils/http/list-query.util.js';
 import { databaseNowTimestamp } from '@/shared/utils/infrastructure/database-timestamp.util.js';
 import {
   getContextFreeDatabase,
@@ -227,10 +231,20 @@ export class OrganizationRepository {
     // an unknown or soft-deleted user resolves to NULL, both comparisons below fail, and the page
     // comes back empty — the same answer the separate lookup produced with an early return.
     const userId = sql<number>`auth.resolve_user_id_by_public_id(${user_public_id})`;
+    // Bug #24: the next-page marker is tied to this list and its `q` (the shared fingerprint). A
+    // marker minted by another list — or with no fingerprint — starts again at page 1, so its
+    // `(created_at, id)` never skips a team of this one.
+    const filterFingerprint = computeListFilterFingerprint({
+      q,
+      sort: 'created_at',
+      order: 'asc',
+      filters: { list: 'my_organizations' },
+    });
+    const parsedCursor = parseListCursor(after);
     const cursorCondition = buildAscendingCreatedAtIdCursorCondition({
       createdAtColumn: organizations.created_at,
       idColumn: organizations.id,
-      cursor: parseListCursor(after),
+      cursor: parsedCursor?.filter_fingerprint === filterFingerprint ? parsedCursor : null,
     });
     // Perf: the page is driven from the user's own organization ids — the ACTIVE memberships
     // (idx_memberships_user_status) UNION the owned organizations (idx_organizations_owner) — joined
@@ -273,7 +287,7 @@ export class OrganizationRepository {
       .where(accessWhere)
       .orderBy(asc(organizations.created_at), asc(organizations.id))
       .limit(limit + 1);
-    return finishKeysetPage({ rows, args: { limit } });
+    return finishKeysetPage({ rows, args: { limit, filterFingerprint } });
   }
 
   /**

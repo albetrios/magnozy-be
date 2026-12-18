@@ -545,10 +545,12 @@ describe('automation validator (feat-instagram-dm-sending § 4.A)', () => {
     it('throws a 400 with the body path of each problem (AU12)', () => {
       const problems = listAutomationContentProblems(completeFields({ name: ' ' }));
       try {
-        assertNoContentProblems(problems);
+        assertNoContentProblems({ problems });
         expect.unreachable();
       } catch (error) {
         expect(error).toBeInstanceOf(ValidationError);
+        // The automation keeps its own top message (a broadcast passes its own, bug #44).
+        expect(error).toMatchObject({ messageKey: 'errors:automationContentInvalid' });
         expect((error as ValidationError).errors?.[0]).toMatchObject({
           field: 'body.name',
           reason: 'missing',

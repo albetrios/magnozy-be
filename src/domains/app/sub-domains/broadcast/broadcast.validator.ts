@@ -51,17 +51,21 @@ export function validateListBroadcastsQuery(data: unknown): BroadcastListQuery {
  * (`messages.0.condition` · `no_reply_first`, AM5).
  *
  * @remarks
- * Failure modes: `ValidationError` (`errors:automationContentInvalid`, `400`) when any message has a
+ * Failure modes: `ValidationError` (`errors:broadcastContentInvalid`, `400`) when any message has a
  * problem. Side effects: none.
  */
 export function assertBroadcastMessagesValid(messages: BroadcastMessages | undefined): void {
   if (messages === undefined) return;
-  assertNoContentProblems([
-    ...messages.flatMap((message, index) =>
-      listAutomationMessageProblems({ message, path: `messages.${index}` }),
-    ),
-    ...listNoReplyFirstProblems({ messages, path: 'messages' }),
-  ]);
+  assertNoContentProblems({
+    problems: [
+      ...messages.flatMap((message, index) =>
+        listAutomationMessageProblems({ message, path: `messages.${index}` }),
+      ),
+      ...listNoReplyFirstProblems({ messages, path: 'messages' }),
+    ],
+    // Bug #44: a broadcast's 400 says "broadcast", not "automation".
+    messageKey: 'errors:broadcastContentInvalid',
+  });
 }
 
 /**

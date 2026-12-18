@@ -210,6 +210,11 @@ describe('SubscriptionService.createPaymentMethodSetup — fail-closed write', (
     await expect(service.createPaymentMethodSetup({ scope })).rejects.toBeInstanceOf(
       UnprocessableEntityError,
     );
+    // Bug #26: it says what is missing, not "terminal state".
+    await expect(service.createPaymentMethodSetup({ scope })).rejects.toMatchObject({
+      messageKey: 'errors:billingAccountMissing',
+      reason: 'billing_account_missing',
+    });
     expect(stripeMocks.createStripeSetupIntent).not.toHaveBeenCalled();
   });
 

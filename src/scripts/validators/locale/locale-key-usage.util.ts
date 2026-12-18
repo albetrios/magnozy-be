@@ -103,3 +103,55 @@ export function findUndefinedKeyReferences(): UndefinedKeyReference[] {
 
   return violations;
 }
+
+/** A `new NotFoundError('<Resource>')` whose noun has no `errors:resources.<Resource>` in a locale. */
+export type UntranslatedNotFoundResource = {
+  file: string;
+  line: number;
+  resource: string;
+  locale: string;
+};
+
+/**
+ * `new NotFoundError('<Resource>')` — the English noun the error handler translates through
+ * `errors:resources.<Resource>` (a `messageKey`-shaped argument is not a noun and is skipped).
+ */
+const NOT_FOUND_RESOURCE_PATTERN = /new NotFoundError\(\s*'([^']+)'/g;
+
+/**
+ * Scans runtime `src/**` TypeScript for `new NotFoundError('<Resource>')` and returns each noun
+ * missing from a locale's `errors.json` `resources` (bug #27: an untranslated noun read as
+ * "resources.Tracked link not found"). Every locale folder under `src/shared/locales/` is checked.
+ */
+export function findUntranslatedNotFoundResources(): UntranslatedNotFoundResource[] {
+  const locales = readdirSync(LOCALES_ROOT, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name);
+  const nounsByLocale = new Map(
+    locales.map((locale) => {
+      const errors = JSON.parse(
+        readFileSync(join(LOCALES_ROOT, locale, 'errors.json'), 'utf-8'),
+      ) as { resources?: Record<string, unknown> };
+      return [locale, new Set(Object.keys(errors.resources ?? {}))] as const;
+    }),
+  );
+  const violations: UntranslatedNotFoundResource[] = [];
+  for (const absolutePath of collectTypeScriptFiles({ directory: SRC_ROOT })) {
+    const relativePath = relative(process.cwd(), absolutePath);
+    if (isExcluded(relativePath)) continue;
+    const lines = readFileSync(absolutePath, 'utf-8').split('\n');
+    lines.forEach((text, index) => {
+      for (const match of text.matchAll(NOT_FOUND_RESOURCE_PATTERN)) {
+        const resource = match[1] ?? '';
+        // A `messageKey` (`errors:…`) passed as the first argument is not a noun.
+        if (resource.includes(':')) continue;
+        for (const [locale, nouns] of nounsByLocale) {
+          if (!nouns.has(resource)) {
+            violations.push({ file: relativePath, line: index + 1, resource, locale });
+          }
+        }
+      }
+    });
+  }
+  return violations;
+}

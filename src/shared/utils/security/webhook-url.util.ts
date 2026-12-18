@@ -155,9 +155,22 @@ export async function resolveWebhookUrlAddresses(
  * Validates a webhook URL for SSRF safety and returns resolved addresses (single DNS lookup).
  * Rejects non-HTTP(S) schemes, blocked hostnames, and private/link-local resolved IPs.
  *
+ * @remarks
+ * - **Algorithm:** parse → scheme, user-info, port → blocked hostname → a private IP literal →
+ *   `assertHostAllowed` (the allow list, bug #25) → the one DNS lookup → private resolved addresses.
+ *   The allow list runs before the lookup, so a host off the list is refused without one, while
+ *   localhost and private addresses keep their own message.
+ *
  * @throws ValidationError if the URL is unsafe
  */
-export async function assertWebhookUrlSafe(urlString: string): Promise<WebhookResolvedAddress[]> {
+export async function assertWebhookUrlSafe({
+  url: urlString,
+  assertHostAllowed,
+}: {
+  url: string;
+  /** The allow list (bug #25), run after the private-literal check and before the DNS lookup. */
+  assertHostAllowed?: ((hostname: string) => void) | undefined;
+}): Promise<WebhookResolvedAddress[]> {
   let parsed: URL;
   try {
     parsed = new URL(urlString);
@@ -171,6 +184,9 @@ export async function assertWebhookUrlSafe(urlString: string): Promise<WebhookRe
   assertWebhookNoUserinfo(parsed);
   assertWebhookPort(parsed);
   assertWebhookHostnameNotBlocked(parsed.hostname);
+  // A private IP literal keeps its own message, before the allow list.
+  resolveLiteralHostname(parsed.hostname);
+  assertHostAllowed?.(parsed.hostname);
   const addresses = await resolveWebhookUrlAddresses(parsed.hostname);
   assertResolvedAddressesNotPrivate(addresses);
   return addresses;
@@ -187,5 +203,5 @@ export async function assertWebhookUrlSafe(urlString: string): Promise<WebhookRe
  * @throws ValidationError if the URL is unsafe
  */
 export async function validateWebhookUrl(urlString: string): Promise<void> {
-  await assertWebhookUrlSafe(urlString);
+  await assertWebhookUrlSafe({ url: urlString });
 }

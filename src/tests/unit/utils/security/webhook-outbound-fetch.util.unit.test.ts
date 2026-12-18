@@ -50,9 +50,48 @@ describe('webhook-outbound-fetch.util', () => {
       '@/shared/utils/security/webhook-outbound-fetch.util.js'
     );
     await expect(resolveAndPinWebhookUrl('https://evil.example/hook')).rejects.toMatchObject({
-      messageKey: 'errors:webhookUrlNotAllowed',
+      messageKey: 'errors:webhookUrlNotOnAllowlist',
     });
+    // Bug #25: the allow list is checked before the DNS lookup.
+    expect(mockedLookup).not.toHaveBeenCalled();
   });
+
+  it('keeps the private-network message for localhost and a private address off the allow list', async () => {
+    vi.stubEnv('WEBHOOK_URL_ALLOWLIST', 'allowed.example.com');
+    mockDnsLookupAll([{ address: '93.184.216.34', family: 4 }]);
+    const { resolveAndPinWebhookUrl } = await import(
+      '@/shared/utils/security/webhook-outbound-fetch.util.js'
+    );
+    for (const url of ['https://localhost/hook', 'https://10.0.0.5/hook', 'https://[::1]/hook']) {
+      await expect(resolveAndPinWebhookUrl(url)).rejects.toMatchObject({
+        messageKey: 'errors:webhookUrlNotAllowed',
+      });
+    }
+    expect(mockedLookup).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { allowlist: 'partner.example', url: 'https://partner.example/hook', address: '10.0.0.1' },
+    {
+      allowlist: '*.partner.example',
+      url: 'https://hooks.partner.example/hook',
+      address: '169.254.169.254',
+    },
+  ])(
+    'still refuses a listed host ($allowlist) that resolves to $address',
+    async ({ allowlist, url, address }) => {
+      // The allow list runs before DNS (bug #25); a listed host must still pass the resolved check.
+      vi.stubEnv('WEBHOOK_URL_ALLOWLIST', allowlist);
+      mockDnsLookupAll([{ address, family: 4 }]);
+      const { resolveAndPinWebhookUrl } = await import(
+        '@/shared/utils/security/webhook-outbound-fetch.util.js'
+      );
+      await expect(resolveAndPinWebhookUrl(url)).rejects.toMatchObject({
+        messageKey: 'errors:webhookUrlNotAllowed',
+      });
+      expect(mockedLookup).toHaveBeenCalledOnce();
+    },
+  );
 
   it('rejects subdomains of an allowlist entry that has no wildcard prefix', async () => {
     vi.stubEnv('WEBHOOK_URL_ALLOWLIST', 'allowed.example.com');
@@ -62,7 +101,7 @@ describe('webhook-outbound-fetch.util', () => {
     );
     await expect(
       resolveAndPinWebhookUrl('https://hooks.allowed.example.com/path'),
-    ).rejects.toMatchObject({ messageKey: 'errors:webhookUrlNotAllowed' });
+    ).rejects.toMatchObject({ messageKey: 'errors:webhookUrlNotOnAllowlist' });
   });
 
   it('allows subdomains when the allowlist entry uses explicit wildcard syntax (*.domain)', async () => {
@@ -83,7 +122,7 @@ describe('webhook-outbound-fetch.util', () => {
       '@/shared/utils/security/webhook-outbound-fetch.util.js'
     );
     await expect(resolveAndPinWebhookUrl('https://allowed.example.com/path')).rejects.toMatchObject(
-      { messageKey: 'errors:webhookUrlNotAllowed' },
+      { messageKey: 'errors:webhookUrlNotOnAllowlist' },
     );
   });
 

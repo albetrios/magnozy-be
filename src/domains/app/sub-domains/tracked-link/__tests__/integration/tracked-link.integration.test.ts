@@ -123,6 +123,22 @@ describe('Tracked link redirect (GET /l/{tracked_link_code})', () => {
     expect(await readTrackedLinkClickRows(link.id)).toEqual([]);
   });
 
+  // Bug #27: the 404 reads as a sentence in every language, never "resources.Tracked link …".
+  it('names the missing link in words: "Tracked link not found", and in Spanish', async () => {
+    for (const [language, detail] of [
+      ['en', 'Tracked link not found'],
+      ['es', 'No se encontró el enlace rastreado'],
+    ] as const) {
+      const response = await app.inject({
+        method: 'GET',
+        url: '/l/zzzzzzzzzzzz',
+        headers: { 'user-agent': BROWSER_AGENT, 'accept-language': language },
+      });
+      expect(response.statusCode).toBe(404);
+      expect((response.json() as { error: { detail: string } }).error.detail).toBe(detail);
+    }
+  });
+
   it('finds the organization through the definer resolver and nothing else (TL1)', async () => {
     const [resolved] = await operatorQuery<{ organization_public_id: string | null }[]>`
       SELECT app.resolve_organization_public_id_for_tracked_link(${link.code}) AS organization_public_id
