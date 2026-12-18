@@ -93,6 +93,48 @@ describe('WebhookRepository (database)', () => {
     expect(found?.url).toBe(url);
   });
 
+  it('fix-lane-two-edge-cases R3 follow-up: a revived webhook drops the secret it rotated out before the delete', async () => {
+    // A rotated webhook keeps its old secret in encrypted_secret_previous and stamps
+    // secret_rotated_at; once deleted and added again it is a new add with a new secret, so the
+    // worker must not dual-sign with the old one and the answer carries no rotation stamp.
+    const user = await createTestUser();
+    const organization = await createTestOrganization({ ownerUserId: user.id });
+    const url = 'https://example.com/rotated-then-revived';
+
+    const first = (await repository.create({
+      organization_id: organization.id,
+      url,
+      encrypted_secret: 'secret-original',
+      events: ['subscription.updated'],
+      is_enabled: true,
+      created_by_user_id: user.id,
+    }))!;
+    const rotated = await repository.update(
+      first.public_id,
+      organization.id,
+      { encrypted_secret: 'secret-rotated' },
+      user.id,
+    );
+    expect(rotated?.encrypted_secret_previous).toBe('secret-original');
+    expect(rotated?.secret_rotated_at).not.toBeNull();
+    await repository.softDelete(first.public_id, organization.id);
+
+    const revived = (await repository.create({
+      organization_id: organization.id,
+      url,
+      encrypted_secret: 'secret-after-revive',
+      events: ['subscription.updated'],
+      is_enabled: true,
+      created_by_user_id: user.id,
+    }))!;
+
+    expect(revived.public_id).toBe(first.public_id);
+    expect(revived.deleted_at).toBeNull();
+    expect(revived.encrypted_secret).toBe('secret-after-revive');
+    expect(revived.encrypted_secret_previous).toBeNull();
+    expect(revived.secret_rotated_at).toBeNull();
+  });
+
   it('fix-lane-two-edge-cases D12: re-creating at a LIVE URL returns null and leaves the live row as it was', async () => {
     // The upsert's update runs only for a soft-deleted row (`WHERE deleted_at IS NOT NULL`): a live
     // row with the URL keeps its secret, events and enabled state, and no row comes back.

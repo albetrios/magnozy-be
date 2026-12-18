@@ -39,7 +39,9 @@ export const webhooks = notifySchema
       // window (WEBHOOK_SECRET_ROTATION_OVERLAP_HOURS, default 24h) while
       // the customer rolls their verifier. After the window the worker stops
       // sending X-Webhook-Signature-Previous; the column itself is not
-      // cleared (re-rotation overwrites it; no separate sweeper).
+      // cleared then (re-rotation overwrites it; no separate sweeper).
+      // Reviving a deleted webhook (create's upsert) clears it and
+      // secret_rotated_at: the revived webhook signs with its new secret only.
       encrypted_secret_previous: varchar('encrypted_secret_previous', { length: 255 }),
       secret_rotated_at: timestamp('secret_rotated_at', { withTimezone: true }),
       events: jsonb('events').notNull(),

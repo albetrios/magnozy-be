@@ -567,7 +567,9 @@ describe('WebhookService', () => {
     ).rejects.toMatchObject({
       statusCode: 409,
       code: 'CONFLICT',
-      messageKey: 'errors:webhookUrlInUse',
+      // The update path's URL-conflict message, reused; the reason tells the two apart.
+      messageKey: 'errors:webhookUrlExists',
+      messageParams: { url: 'https://example.com/hook' },
       reason: 'webhook_url_in_use',
     });
     // The per-organization lock and cap still run first, unchanged.

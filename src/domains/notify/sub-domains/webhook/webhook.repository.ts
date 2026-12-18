@@ -239,7 +239,8 @@ export class WebhookRepository {
   /**
    * Inserts a webhook, or revives the organization's soft-deleted webhook with the same URL.
    * Returns `null` when a live webhook of the organization already has the URL: that row is left
-   * as it is (fix-lane-two-edge-cases D12).
+   * as it is (fix-lane-two-edge-cases D12). A revived webhook signs with the new secret only — its
+   * rotated-out previous secret and rotation stamp are cleared.
    */
   async create(data: WebhookCreateData): Promise<WebhookRow | null> {
     return runInsertWithPublicIdentifierRetry({
@@ -261,6 +262,12 @@ export class WebhookRepository {
             set: {
               deleted_at: null,
               encrypted_secret: data.encrypted_secret,
+              // A revived webhook is a new add with a new secret: drop the secret the deleted row
+              // rotated out, or the worker keeps dual-signing with it, and its rotation stamp, or
+              // the answer carries a non-null `secret_rotated_at` (a secret-named field the
+              // idempotency cache refuses to store, so a same-key retry would answer 409).
+              encrypted_secret_previous: null,
+              secret_rotated_at: null,
               events: data.events as Record<string, unknown>,
               is_enabled: data.is_enabled ?? true,
               // route-audit C3: greatest(created_at, now()) — the revived row's created_at is the
