@@ -12,8 +12,8 @@ IA17), in two halves:
 - **The pickers, read live** — route 13 (`GET /api/v1/app/social/instagram/accounts/{channel_account_id}/media`,
   posts and reels for the comment automations' post picker) and route 14 (`…/stories`, the live
   stories for the story-reply picker). Both read Meta through sub-domain 1's client
-  (`channel-connection-meta/`) with the account's connection token; route 13 stores nothing
-  (AC-4.3), route 14 stores each story it reads from Meta (below); paging is Meta's own cursor. Each media item carries `kind` (`post` · `reel` · `ad_post`, from
+  (`channel-connection-meta/`) with the account's connection token; route 13 stores each post it
+  shows that is not stored yet (below), route 14 stores each story it reads from Meta (below); paging is Meta's own cursor. Each media item carries `kind` (`post` · `reel` · `ad_post`, from
   `media_product_type`), and a missing `media_url` falls back to `thumbnail_url`, then `permalink`.
   The same live reader serves route 181 (`…/tagged-media`, through the mention service). Every live
   read records the connection's Meta usage and waits on its pace
@@ -91,10 +91,14 @@ named account and given the watch and Live columns by ROUTE row R8 of
   the read goes on (fail open).
 - **The token stays ciphertext** — the service hands the connection's encrypted token to the Meta
   client, which decrypts it right before its call; no picker answer carries it.
-- **The post picker stores nothing; the story picker stores its stories.** Route 13 never writes
-  `app.instagram_media` (2.C.10). Route 14 stores the stories of a page it read from Meta (S-TRIG-42,
-  which changes AC-4.3 for stories) — a failed store is logged
-  (`app.instagram_media.stories_store_failed`) and the page still answers. Otherwise only the media
+- **The post picker stores the posts it shows; the story picker stores its stories.** Route 13
+  stores each shown post the account has not stored yet, or one Instagram had reported gone
+  (fix-lane-two D35, which changes 2.C.10 and AC-4.3 for posts): a `specific` post the team picks
+  is then one of the account's stored posts, which go-live checks (#51). A post already stored is
+  left as its own writers keep it (counts, collaborators, comment watch). Route 14 stores the
+  stories of a page it read from Meta (S-TRIG-42, which changes AC-4.3 for stories) and refreshes
+  a stored one. A failed store is logged (`app.instagram_media.posts_store_failed` /
+  `app.instagram_media.stories_store_failed`) and the page still answers. Otherwise only the media
   service's writers do, for sub-domains 4–6.
 - **Paging is Meta's.** `limit` is passed on, `after` passed back untouched; `next` is Meta's
   `paging.cursors.after` only when Meta has a next page, `has_more` follows it, and there is no

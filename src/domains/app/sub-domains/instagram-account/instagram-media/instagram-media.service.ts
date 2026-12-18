@@ -13,7 +13,6 @@ import {
   listInstagramMediaCollaborators,
   listInstagramStories,
   listInstagramTaggedMedia,
-  type InstagramStoryGraphItem,
   type InstagramTaggedMediaGraphItem,
   readAnswerCount,
   readAnswerId,
@@ -93,8 +92,12 @@ interface InstagramLiveReadSession {
   encryptedAccessToken: string;
 }
 
-/** One post the post picker kept, and whether its page's collaborators expansion was refused (IM2). */
+/**
+ * One post the post picker kept, as Instagram sent it (to store, fix-lane-two D35) and shaped, and
+ * whether its page's collaborators expansion was refused (IM2).
+ */
 interface InstagramPickedPost {
+  mediaItem: InstagramMediaGraphItem;
   item: InstagramMediaItemOutput;
   isCollaboratorsFallbackNeeded: boolean;
 }
@@ -191,8 +194,9 @@ function toInstagramMediaValues({
  *   app settings unset) — 2.C.9. A usage read that fails is logged and the read goes on (fail open).
  *
  * Side effects:
- * - The post picker reads Meta and stores nothing (2.C.10, AC-4.3); the story picker stores the
- *   stories it read (fix-instagram-flow-tests S-TRIG-42) — the connection's usage from Meta's
+ * - The post picker stores each shown post not stored yet, or reported gone (fix-lane-two D35,
+ *   which changes 2.C.10 and AC-4.3 for posts); the story picker stores the stories it read
+ *   (fix-instagram-flow-tests S-TRIG-42) — the connection's usage from Meta's
  *   answer is recorded (MD2); a refused token breaks the connection and its accounts. {@link InstagramMediaService.upsertFromInstagram},
  *   {@link InstagramMediaService.updateCommentWatch}, {@link InstagramMediaService.recordLiveEnded}
  *   and {@link InstagramMediaService.deleteForAccount} write `app.instagram_media`.
@@ -219,9 +223,13 @@ export class InstagramMediaService {
    * Algorithm: the access check, then the cache; on a miss
    * {@link InstagramMediaService.readPostPage} (one Meta call without a filter; up to 3 with one),
    * each item shaped as the Instagram media item (`kind`, the picture fallback, `collaborators`),
-   * then the cache write. Failure modes: as the class lists; a refused collaborators read is `[]`
-   * (K3). Side effects: one to three Meta calls on a miss, plus one per post when Meta refused the
-   * collaborators expansion; a refused token breaks the connection.
+   * then — the Meta calls done — the shown posts not stored yet stored
+   * ({@link InstagramMediaService.storeListedMedia}, fix-lane-two D35: a `specific` post the team
+   * picks passes go-live's stored-post check), then the cache write. A cache hit stores nothing
+   * (its miss did). Failure modes: as the class lists; a refused collaborators read is `[]` (K3); a
+   * failed store is logged and the page still answers. Side effects: one to three Meta calls on a
+   * miss, plus one per post when Meta refused the collaborators expansion; one
+   * `app.instagram_media` row per shown post not stored yet; a refused token breaks the connection.
    */
   async listMedia(
     input: InstagramMediaPostListInput,
@@ -245,7 +253,7 @@ export class InstagramMediaService {
    * @remarks
    * Algorithm: the access check, then the 60 s picker cache (IM7); on a miss one Meta call
    * (`listInstagramStories`), then — that call done, no database context held across it — the
-   * page's stories stored ({@link InstagramMediaService.storeListedStories}), each item shaped as
+   * page's stories stored ({@link InstagramMediaService.storeListedMedia}), each item shaped as
    * the Instagram story, then the cache write. A cache hit stores nothing (its miss did).
    * Failure modes: as the class lists; a failed store is logged and the page still answers.
    * Side effects: one Meta call on a miss; one `app.instagram_media` row per listed story; a
@@ -273,7 +281,13 @@ export class InstagramMediaService {
               requestId: input.requestId,
             }),
         });
-        await this.storeListedStories({ input, session, stories: page.items });
+        await this.storeListedMedia({
+          input,
+          list: 'stories',
+          channelAccount: session.access.channelAccount,
+          // Meta's story list sends no product type: every item of this edge is a story.
+          mediaItems: page.items.map((story) => ({ ...story, media_product_type: 'STORY' })),
+        });
         return { items: page.items.map(serializeInstagramStory), nextCursor: page.nextCursor };
       },
     });
@@ -588,32 +602,38 @@ export class InstagramMediaService {
   }
 
   /**
-   * The stories one picker page read from Meta, stored as `app.instagram_media` rows of product type
-   * `story` (fix-instagram-flow-tests S-TRIG-42): their publish time is what a story reply's
-   * `between` scope reads (`readStoredMediaPublishedAt` in intake — never Meta on the hot path,
-   * T-D33). One unit of work, after the Meta call; a story without an id or a readable time is
-   * skipped; a failed unit is logged (`app.instagram_media.stories_store_failed`) and the picker
-   * still answers.
+   * What one picker page read from Meta, stored as `app.instagram_media` rows: the story picker's
+   * stories, of product type `story` (fix-instagram-flow-tests S-TRIG-42) — their publish time is
+   * what a story reply's `between` scope reads (`readStoredMediaPublishedAt` in intake — never Meta
+   * on the hot path, T-D33) — and the post picker's shown posts (fix-lane-two D35), so a `specific`
+   * post the team picks is one of the account's stored posts go-live checks (#51, D16).
+   *
+   * @remarks
+   * Algorithm: each item mapped as {@link InstagramMediaService.upsertFromInstagram} maps it (one
+   * without an id or a readable time is skipped), then one unit of work after the Meta calls: a
+   * story is stored or refreshed; a post only when it is not stored for this account yet, or
+   * Instagram had reported it gone (a good read clears the mark, IM8) — as the webhook and
+   * next-post workers store a post "when it is not yet", so a stored post keeps its own writers'
+   * counts, collaborators and comment watch. A media id stored under another of the organization's
+   * accounts is left untouched (the upsert's guard, AC-3.8). Failure modes: a failed unit is logged
+   * (`app.instagram_media.stories_store_failed` / `app.instagram_media.posts_store_failed`) and the
+   * picker still answers (fail open). Side effects: up to one `app.instagram_media` write per item.
    */
-  private async storeListedStories({
+  private async storeListedMedia({
     input,
-    session,
-    stories,
+    list,
+    channelAccount,
+    mediaItems,
   }: {
     input: InstagramMediaListInput;
-    session: InstagramLiveReadSession;
-    stories: readonly InstagramStoryGraphItem[];
+    /** Which picker read the items: its stories are refreshed, its posts stored only when missing. */
+    list: 'stories' | 'posts';
+    channelAccount: ChannelAccountKey;
+    mediaItems: readonly InstagramMediaGraphItem[];
   }): Promise<void> {
-    const { channelAccount } = session.access;
-    const rows = stories.flatMap((story) => {
+    const rows = mediaItems.flatMap((mediaItem) => {
       try {
-        // Meta's story list sends no product type: every item of this edge is a story.
-        return [
-          toInstagramMediaValues({
-            channelAccount,
-            mediaItem: { ...story, media_product_type: 'STORY' },
-          }),
-        ];
+        return [toInstagramMediaValues({ channelAccount, mediaItem })];
       } catch {
         return [];
       }
@@ -623,7 +643,10 @@ export class InstagramMediaService {
       await withAppDatabaseContext({
         scope: input.scope,
         callback: async () => {
-          for (const values of rows) await this.mediaRepository.upsertForAccount(values);
+          for (const values of rows) {
+            if (list === 'posts' && !(await this.isListedPostToStore(values))) continue;
+            await this.mediaRepository.upsertForAccount(values);
+          }
         },
       });
     } catch (error) {
@@ -631,12 +654,24 @@ export class InstagramMediaService {
         {
           organizationPublicId: input.scope.organizationPublicId,
           channelAccountPublicId: input.channelAccountPublicId,
-          storyCount: rows.length,
+          ...(list === 'stories' ? { storyCount: rows.length } : { postCount: rows.length }),
           errorName: error instanceof Error ? error.name : typeof error,
         },
-        'app.instagram_media.stories_store_failed',
+        list === 'stories'
+          ? 'app.instagram_media.stories_store_failed'
+          : 'app.instagram_media.posts_store_failed',
       );
     }
+  }
+
+  /** A listed post to store: not stored for this account yet, or stored with Instagram's "gone" mark (D35). */
+  private async isListedPostToStore(values: InstagramMediaValues): Promise<boolean> {
+    const stored = await this.mediaRepository.findByInstagramMediaId({
+      organizationId: values.organizationId,
+      channelAccountId: values.channelAccountId,
+      instagramMediaId: values.instagramMediaId,
+    });
+    return stored === null || stored.unavailable_at !== null;
   }
 
   /**
@@ -795,7 +830,11 @@ export class InstagramMediaService {
       for (const graphItem of page.items) {
         const item = serializeInstagramMediaItem(graphItem);
         if (!matchesPostFilters({ item, input })) continue;
-        picked.push({ item, isCollaboratorsFallbackNeeded: page.isCollaboratorsExpansionRefused });
+        picked.push({
+          mediaItem: graphItem,
+          item,
+          isCollaboratorsFallbackNeeded: page.isCollaboratorsExpansionRefused,
+        });
       }
       nextCursor = page.nextCursor;
       after = nextCursor ?? undefined;
@@ -805,10 +844,11 @@ export class InstagramMediaService {
       nextCursor !== null &&
       metaPagesRead < INSTAGRAM_MEDIA_FILTER_MAX_META_PAGES
     );
+    const shown = picked.slice(0, input.limit);
     const items: InstagramMediaItemOutput[] = [];
     let fallbackReadCount = 0;
     let isFallbackStopped = false;
-    for (const { item, isCollaboratorsFallbackNeeded } of picked.slice(0, input.limit)) {
+    for (const { item, isCollaboratorsFallbackNeeded } of shown) {
       const isFallbackRead =
         isCollaboratorsFallbackNeeded &&
         !isFallbackStopped &&
@@ -828,6 +868,12 @@ export class InstagramMediaService {
       if (collaborators === null) isFallbackStopped = true;
       items.push({ ...item, collaborators: collaborators ?? [] });
     }
+    await this.storeListedMedia({
+      input,
+      list: 'posts',
+      channelAccount: session.access.channelAccount,
+      mediaItems: shown.map(({ mediaItem }) => mediaItem),
+    });
     return { items, nextCursor, isCacheable: !isFallbackStopped };
   }
 
