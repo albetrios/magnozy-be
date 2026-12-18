@@ -55,7 +55,7 @@ None changed.
 
 ### 1.9 Errors
 
-403 `errors:onlyOwnerCanTransfer` for the losing request (already a documented answer of this route); 409 `ownershipTransferTargetNotActive` as today.
+403 `errors:onlyOwnerCanTransfer` for the losing request (already a documented answer of this route); 409 `ownershipTransferTargetNotActive` as today; 404 when the organization itself is gone on the re-read ([D34](decisions.md)).
 
 ### 1.10 Rules worth knowing
 
@@ -129,7 +129,7 @@ Folder: src/domains/notify/sub-domains/webhook/ · Status: **final (rev 1, confi
 
 ### 3.1 Decisions
 
-- **WH1** — Adding an address a live webhook of the team already has answers 409 `errors:webhookUrlInUse` with reason `webhook_url_in_use`; the upsert's update runs only for a soft-deleted row, so a deleted webhook still revives ([D12](decisions.md)). Today: the upsert overwrites the live row's secret, events and enabled state and answers 200.
+- **WH1** — Adding an address a live webhook of the team already has answers 409 `errors:webhookUrlExists` (the URL named, the update path's message — [D30](decisions.md)) with reason `webhook_url_in_use`; the upsert's update runs only for a soft-deleted row, so a deleted webhook still revives ([D12](decisions.md)). Today: the upsert overwrites the live row's secret, events and enabled state and answers 200.
 
 ### 3.2 Open questions
 
@@ -161,7 +161,7 @@ None changed.
 
 ### 3.9 Errors
 
-409 `conflict`, reason `webhook_url_in_use`, message `errors:webhookUrlInUse`.
+409 `conflict`, reason `webhook_url_in_use`, message `errors:webhookUrlExists` ([D30](decisions.md)). A restored webhook drops the rotated secret's overlap ([D31](decisions.md)).
 
 ### 3.10 Rules worth knowing
 
@@ -267,7 +267,7 @@ None changed.
 
 ### 5.9 Errors
 
-404 `not_found`, reason `instagram_comment_not_found` (already a documented answer of this route).
+404 `not_found`, reason `instagram_comment_not_found` (already a documented answer of this route) — only once a read of the comment confirms it gone; a 100/33 the read does not confirm answers the existing 503 `instagram_unavailable` and writes nothing ([D32](decisions.md)).
 
 ### 5.10 Rules worth knowing
 
@@ -373,7 +373,7 @@ None changed.
 
 ### 7.9 Errors
 
-409 `automation_not_ready` with the problem `target_post_not_found` (already a documented problem of go-live).
+409 `automation_not_ready` with the problem `target_post_not_found` (already a documented problem of go-live) — also for a stored post Instagram reported gone or a stored story ([D33](decisions.md)).
 
 ### 7.10 Rules worth knowing
 
