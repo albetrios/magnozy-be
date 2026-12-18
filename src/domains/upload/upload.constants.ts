@@ -313,6 +313,17 @@ export function stripPendingObjectKeyPrefix(key: string): string {
     : key;
 }
 
+/**
+ * Every storage key an upload's bytes may live at, given its row's `file_key` — the key itself
+ * first, then, for a pending key, its final key too: a confirm that raced a delete may have
+ * published the final copy before the row was tombstoned on its pending key (edge-case run #29).
+ * A final key comes back alone. The delete route and tombstone retention remove every key here.
+ */
+export function resolveUploadObjectKeys(fileKey: string): string[] {
+  const finalKey = stripPendingObjectKeyPrefix(fileKey);
+  return finalKey === fileKey ? [fileKey] : [fileKey, finalKey];
+}
+
 /** S3 key prefix for a user's avatar uploads (`avatars/{userPublicId}/...`). */
 export function buildUserAvatarKeyPrefix(userPublicId: string): string {
   return `${UPLOAD_PURPOSE_CONFIG[UPLOAD_PURPOSES.AVATAR].keyPrefix}/${userPublicId}/`;

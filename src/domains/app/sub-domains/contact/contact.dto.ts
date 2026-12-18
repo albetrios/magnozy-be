@@ -6,7 +6,12 @@ import {
   expectedUpdatedAtSchema,
   instantSchema,
 } from '@/shared/utils/validation/record-fields.util.js';
-import { trimmedStringMinMax } from '@/shared/utils/validation/validation.util.js';
+import {
+  storableJsonValue,
+  storableString,
+  trimmedString,
+  trimmedStringMinMax,
+} from '@/shared/utils/validation/validation.util.js';
 import {
   CONTACT_ACTIVITY_LIMIT_MAX,
   CONTACT_ROUTE_BULK_ACTIONS,
@@ -46,8 +51,7 @@ const automationIdSchema = z
  * The `tags` filter: up to ten tags, comma-separated, each 1–50 characters once trimmed — matched
  * as `tags_match` says, every one held by default (route 18, feat-audience CT5).
  */
-const contactTagsFilterSchema = z
-  .string()
+const contactTagsFilterSchema = storableString()
   .max(CONTACT_LIST_TAGS_FILTER_MAX_COUNT * (CONTACT_TAG_MAX_LENGTH + 1))
   .refine(
     (value) => {
@@ -106,10 +110,8 @@ const cameInViaFilterSchema = z
     example: 'comment,dm_keyword',
   });
 
-/** The `q` search: 3–200 characters (S6, P97). */
-const contactSearchSchema = z
-  .string()
-  .trim()
+/** The `q` search: 3–200 characters once trimmed, no NUL (S6, P97 — {@link trimmedString}). */
+const contactSearchSchema = trimmedString()
   .min(CONTACT_SEARCH_MIN_LENGTH, 'errors:validation.contactSearchTooShort')
   .max(200)
   .meta({
@@ -121,8 +123,7 @@ const contactSearchSchema = z
  * parsed in the service through the audience filter port — raw, so the route's parse and the
  * controller's see the same string.
  */
-const contactConditionsSchema = z
-  .string()
+const contactConditionsSchema = storableString()
   .min(2)
   .max(CONDITIONS_MAX_CHARACTERS, 'errors:validation.conditionsTooLong')
   .meta({
@@ -143,9 +144,7 @@ const isInAutomationFilterSchema = queryFlagSchema.meta({
  * any case — trimmed and a leading `@` dropped, then 1–30 characters; the twin of the `username`
  * condition `contains`.
  */
-const usernameFilterSchema = z
-  .string()
-  .trim()
+const usernameFilterSchema = trimmedString()
   .overwrite((handle) => handle.replace(/^@/, ''))
   .min(1)
   .max(SEGMENT_USERNAME_MAX_LENGTH)
@@ -309,11 +308,14 @@ export const contactIdParamsDto = z
   })
   .strict();
 
-/** One tag the owner adds or removes: 1–50 characters once trimmed, a comma read as a space (CT5). */
+/**
+ * One tag the owner adds or removes: 1–50 characters once trimmed, a comma read as a space (CT5);
+ * never blank or holding a NUL ({@link trimmedStringMinMax}).
+ */
 const contactTagSchema = z
   .string()
   .transform((value) => value.replaceAll(',', ' ').trim())
-  .pipe(z.string().min(1).max(CONTACT_TAG_MAX_LENGTH))
+  .pipe(trimmedStringMinMax({ min: 1, max: CONTACT_TAG_MAX_LENGTH }))
   .meta({ description: `1–${CONTACT_TAG_MAX_LENGTH} characters; a comma becomes a space.` });
 
 /** 1–20 tags of one change (CT5). */
@@ -323,10 +325,11 @@ const contactTagListSchema = z.array(contactTagSchema).min(1).max(CONTACT_TAG_CH
  * The PATCH `properties` (feat-audience CT16): 1–20 entries `{ <key>: value | null }`. Only the
  * count is a shape rule here — each key is looked up in her account's properties (unknown → `422
  * contact_property_not_found`) and each value checked against its definition (CP6 → `422
- * contact_property_value_invalid`) by the property service; `null` deletes the value.
+ * contact_property_value_invalid`) by the property service; `null` deletes the value. A NUL (U+0000)
+ * in a key or a value is a `400` here ({@link storableJsonValue}).
  */
 const contactPropertyValuesSchema = z
-  .record(z.string(), z.unknown())
+  .record(storableString(), storableJsonValue())
   .refine(
     (values) => {
       const count = Object.keys(values).length;
@@ -346,7 +349,7 @@ const contactPropertyValuesSchema = z
  */
 export const updateContactBodyDto = z
   .object({
-    note: z.string().trim().min(1).max(CONTACT_NOTE_MAX_CHARACTERS).nullable().optional(),
+    note: trimmedString().min(1).max(CONTACT_NOTE_MAX_CHARACTERS).nullable().optional(),
     add_tags: contactTagListSchema.optional(),
     remove_tags: contactTagListSchema.optional(),
     is_automations_paused: z.boolean().optional(),

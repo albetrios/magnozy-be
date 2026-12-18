@@ -389,6 +389,8 @@ describe('error-handler.middleware status + body mapping', () => {
     });
 
     it.each([
+      ['22021', 400, 'invalid_field', 'errors:databaseUnstorableCharacter'],
+      ['22P05', 400, 'invalid_field', 'errors:databaseUnstorableCharacter'],
       ['23503', 409, 'conflict', 'errors:databaseReferenceConflict'],
       ['23514', 422, 'unprocessable_entity', 'errors:databaseCheckViolation'],
       ['22003', 422, 'unprocessable_entity', 'errors:databaseNumericOutOfRange'],
@@ -405,6 +407,18 @@ describe('error-handler.middleware status + body mapping', () => {
         expect(mockedCaptureException).not.toHaveBeenCalled();
       },
     );
+
+    it('answers a NUL Postgres could not store (22021 text, 22P05 jsonb) as a 400 validation error, never quoting the statement (bugs #6, #35)', async () => {
+      for (const code of ['22021', '22P05']) {
+        const response = await app.inject({ method: 'GET', url: `/postgres/${code}` });
+        const body = response.json();
+        expect(response.statusCode).toBe(400);
+        expect(body.error.type).toBe('validation_error');
+        expect(body.error.code).toBe('invalid_field');
+        expect(response.body).not.toContain('secret');
+        expect(response.body).not.toContain('insert');
+      }
+    });
 
     it('still answers an unlisted Postgres error (23505 reaching the handler) with a 500', async () => {
       const response = await app.inject({ method: 'GET', url: '/postgres/23505' });

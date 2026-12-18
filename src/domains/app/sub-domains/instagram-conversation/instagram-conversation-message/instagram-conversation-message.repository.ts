@@ -66,6 +66,20 @@ export interface InstagramConversationMessagePage {
   next_cursor: string | null;
 }
 
+/**
+ * An echo matched against our team replies (CV5): whether it is ours, and the reply it moved from
+ * `sending` to `sent` — what that reply's accepted-reply change reads — or `null` when it moved none.
+ */
+export interface InstagramConversationTeamReplyEcho {
+  isOurs: boolean;
+  settled: {
+    sent_at: Date;
+    text: string | null;
+    /** The reply's member — `null` once the member's user was purged. */
+    sent_by_membership_id: number | null;
+  } | null;
+}
+
 /** Route 164's filters as the repository reads them. */
 export interface InstagramConversationMessageListQuery {
   kind: string | undefined;
@@ -127,8 +141,8 @@ export function uncountedMessageKindsSql(): SQL {
 
 /**
  * `app.instagram_conversation_messages` reads and writes (feat-instagram-inbox routes-final § 2.B,
- * ROUTE row R8): route 164's page, one message by public id, the once-per-Meta-id insert and a team
- * reply's send result.
+ * ROUTE row R8): route 164's page, one message by public id, the once-per-Meta-id insert, a team
+ * reply's send result and the removal of a first try that never reached Meta.
  *
  * @remarks
  * - **Algorithm:** every read is scoped by `organization_id` and the conversation; the insert is
@@ -353,8 +367,9 @@ export class InstagramConversationMessageRepository {
   /**
    * Our team reply's echo (CV5): the oldest reply of this conversation still `sending` since `since`
    * takes the echo's Meta id and becomes `sent` — so the inbox upkeep never settles a delivered reply
-   * `failed` (WC-12). A file reply already `sent` since `since` with another Meta id also matches: a
-   * file + text reply echoes twice. `true` when the echo is ours.
+   * `failed` (WC-12) — and is answered as `settled`, for its accepted-reply change in the echo's
+   * commit. A file reply already `sent` since `since` with another Meta id also matches (`isOurs`,
+   * nothing settled): a file + text reply echoes twice.
    */
   async matchTeamReplyEcho({
     organizationId,
@@ -366,21 +381,39 @@ export class InstagramConversationMessageRepository {
     conversationId: number;
     since: Date;
     metaMessageId: string;
-  }): Promise<boolean> {
-    const settled = await this.db().execute(sql`
-      UPDATE app.instagram_conversation_messages AS message
-      SET send_status = 'sent', meta_message_id = COALESCE(message.meta_message_id, ${metaMessageId})
-      WHERE (message.id, message.sent_at) IN (
-        SELECT candidate.id, candidate.sent_at FROM app.instagram_conversation_messages AS candidate
-        WHERE candidate.organization_id = ${organizationId}
-          AND candidate.instagram_conversation_id = ${conversationId}
-          AND candidate.sender_type = 'team_member'
-          AND candidate.send_status = 'sending'
-          AND candidate.sent_at >= ${since.toISOString()}::timestamptz
-        ORDER BY candidate.sent_at, candidate.id
-        LIMIT 1)
-      RETURNING message.id`);
-    if (rowsOf(settled).length > 0) return true;
+  }): Promise<InstagramConversationTeamReplyEcho> {
+    const settled = rowsOf(
+      await this.db().execute(sql`
+        UPDATE app.instagram_conversation_messages AS message
+        SET send_status = 'sent', meta_message_id = COALESCE(message.meta_message_id, ${metaMessageId})
+        WHERE (message.id, message.sent_at) IN (
+          SELECT candidate.id, candidate.sent_at FROM app.instagram_conversation_messages AS candidate
+          WHERE candidate.organization_id = ${organizationId}
+            AND candidate.instagram_conversation_id = ${conversationId}
+            AND candidate.sender_type = 'team_member'
+            AND candidate.send_status = 'sending'
+            AND candidate.sent_at >= ${since.toISOString()}::timestamptz
+          ORDER BY candidate.sent_at, candidate.id
+          LIMIT 1)
+        RETURNING message.sent_at, message.text,
+          message.sent_by_membership_id::text AS sent_by_membership_id`),
+    ) as Array<{
+      sent_at: Date | string;
+      text: string | null;
+      sent_by_membership_id: string | null;
+    }>;
+    const [reply] = settled;
+    if (reply !== undefined) {
+      return {
+        isOurs: true,
+        settled: {
+          sent_at: new Date(reply.sent_at),
+          text: reply.text,
+          sent_by_membership_id:
+            reply.sent_by_membership_id === null ? null : Number(reply.sent_by_membership_id),
+        },
+      };
+    }
     const fileReplies = await this.db().execute(sql`
       SELECT 1 FROM app.instagram_conversation_messages AS reply
       WHERE reply.organization_id = ${organizationId}
@@ -391,7 +424,7 @@ export class InstagramConversationMessageRepository {
         AND reply.meta_message_id IS DISTINCT FROM ${metaMessageId}
         AND reply.sent_at >= ${since.toISOString()}::timestamptz
       LIMIT 1`);
-    return rowsOf(fileReplies).length > 0;
+    return { isOurs: rowsOf(fileReplies).length > 0, settled: null };
   }
 
   /**
@@ -473,6 +506,38 @@ export class InstagramConversationMessageRepository {
           eq(instagram_conversation_messages.organization_id, organizationId),
           eq(instagram_conversation_messages.id, messageId),
           sentAtKeyMatches(sentAt),
+          sql`${instagram_conversation_messages.send_status} = 'sending'`,
+        ),
+      )
+      .returning({ id: instagram_conversation_messages.id });
+    return rows.length > 0;
+  }
+
+  /**
+   * Removes a first-try team reply that never reached Instagram (bug #34): still `sending`, its
+   * request answered with an error (`503`, or the stop's `409`), which frees its idempotency key — so
+   * no failed copy is left for a Retry beside the resend that key allows. `true` when it removed one;
+   * a reply no longer `sending` is never removed — it can only be settled here when
+   * {@link matchTeamReplyEcho} gave it another member's concurrent echo (it matches the oldest
+   * `sending` reply), which sends nothing twice.
+   */
+  async deleteUnsentTeamReply({
+    organizationId,
+    messageId,
+    sentAt,
+  }: {
+    organizationId: number;
+    messageId: number;
+    sentAt: Date;
+  }): Promise<boolean> {
+    const rows = await this.db()
+      .delete(instagram_conversation_messages)
+      .where(
+        and(
+          eq(instagram_conversation_messages.organization_id, organizationId),
+          eq(instagram_conversation_messages.id, messageId),
+          sentAtKeyMatches(sentAt),
+          eq(instagram_conversation_messages.sender_type, 'team_member'),
           sql`${instagram_conversation_messages.send_status} = 'sending'`,
         ),
       )

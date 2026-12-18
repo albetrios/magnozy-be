@@ -33,6 +33,7 @@ import { DEFAULT_FRONTEND_URL } from '@/shared/constants/index.js';
 import { ServiceUnavailableError } from '@/shared/errors/index.js';
 import { logger } from '@/shared/utils/infrastructure/logger.util.js';
 import { decryptFieldSecret } from '@/shared/utils/security/field-secret-encryption.util.js';
+import { cleanStorableText } from '@/shared/utils/text/storable-text.util.js';
 import { withoutTrailingSlashes } from '@/shared/utils/text/trailing-slash.util.js';
 
 /**
@@ -452,9 +453,15 @@ async function callMetaGraphWithToken<TAnswer>({
   return callMetaGraph<TAnswer>({ url, init, requestId, recordUsage, callClass });
 }
 
-/** A non-empty string field of an Instagram answer, else `null`. */
+/**
+ * A non-empty string field of an Instagram answer, as Postgres can store it (NUL removed by
+ * {@link cleanStorableText}), else `null` — so a NUL Meta sends is never saved as the request's
+ * fault (the `22021` / `22P05` → `400` safety net only ever meets request text).
+ */
 export function readAnswerText(value: unknown): string | null {
-  return typeof value === 'string' && value.length > 0 ? value : null;
+  if (typeof value !== 'string') return null;
+  const text = cleanStorableText(value);
+  return text.length > 0 ? text : null;
 }
 
 /** A count field of an Instagram answer (a non-negative whole number), else `null`. */

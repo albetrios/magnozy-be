@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { trimmedStringMinMax } from '@/shared/utils/validation/validation.util.js';
+import { storableString, trimmedStringMinMax } from '@/shared/utils/validation/validation.util.js';
 
 /**
  * Zod schema for the `POST /api/v1/auth/webauthn/authenticate/options` request body —
@@ -17,9 +17,10 @@ export const webauthnAuthenticateOptionsDto = z
 
 /**
  * Base64URL-encoded binary field (id, rawId, clientDataJSON, etc.).
- * Bounded to 65536 bytes (64 KB) to prevent oversized attestation objects.
+ * Bounded to 65536 bytes (64 KB) to prevent oversized attestation objects; a NUL (U+0000) is a
+ * `400` (it never reaches the credential lookup, whose `text` column refuses it).
  */
-const base64URLString = z.string().min(1).max(65536);
+const base64URLString = storableString().min(1).max(65536);
 
 /**
  * Known transport types from the WebAuthn Level 3 spec plus `cable`/`hybrid`.

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { SUPPORTED_LANGUAGES } from '@/shared/constants/i18n.constants.js';
+import { storableString } from '@/shared/utils/validation/validation.util.js';
 
 /**
  * Prototype-pollution-prone keys rejected from the `security_policy` JSONB record (route-audit
@@ -21,9 +22,10 @@ export const PROTO_POLLUTION_KEYS = new Set(['__proto__', 'constructor', 'protot
  * locales the API actually translates (`en`, `es`); `security_policy` is a
  * bounded free-form record persisted as JSONB — max 50 keys, keys ≤ 100 chars
  * (and never `__proto__`/`constructor`/`prototype`), scalar values only
- * (string ≤ 500, number, boolean, null). `mfa_required`, when sent, must be a
- * boolean: sign-in enforces only `mfa_required === true`, so a `"true"`, `1` or
- * `"yes"` would read as on in the settings yet enforce nothing.
+ * (string ≤ 500, number, boolean, null); no key or string value may hold a NUL (U+0000).
+ * `mfa_required`, when sent, must be a boolean: sign-in enforces only
+ * `mfa_required === true`, so a `"true"`, `1` or `"yes"` would read as on in the
+ * settings yet enforce nothing.
  */
 export const updateOrganizationSettingsDto = z
   .object({
@@ -31,8 +33,8 @@ export const updateOrganizationSettingsDto = z
     default_locale: z.enum(SUPPORTED_LANGUAGES).optional(),
     security_policy: z
       .record(
-        z.string().min(1).max(100),
-        z.union([z.string().max(500), z.number(), z.boolean(), z.null()]),
+        storableString().min(1).max(100),
+        z.union([storableString().max(500), z.number(), z.boolean(), z.null()]),
       )
       .refine((record) => Object.keys(record).length <= 50, {
         message: 'errors:validation.securityPolicyTooManyKeys',
