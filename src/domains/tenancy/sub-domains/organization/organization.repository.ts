@@ -601,17 +601,35 @@ export class OrganizationRepository {
     return (rows[0] ?? null) as Organization | null;
   }
 
-  async updateOwner(public_id: string, owner_user_id: number): Promise<Organization | null> {
+  /**
+   * Hands the organization to `new_owner_user_id` — a compare-and-set on the owner: the row is
+   * written only while `expected_owner_user_id` still owns it and the new owner is still an active
+   * member. Returns `null` when either guard (or the row) is gone.
+   */
+  async updateOwner({
+    public_id,
+    new_owner_user_id,
+    expected_owner_user_id,
+  }: {
+    public_id: string;
+    new_owner_user_id: number;
+    expected_owner_user_id: number;
+  }): Promise<Organization | null> {
     const rows = await getRequestDatabase()
       .update(organizations)
       .set({
-        owner_user_id,
+        owner_user_id: new_owner_user_id,
         updated_at: databaseNowTimestamp,
       })
       .where(
         and(
           eq(organizations.public_id, public_id),
           isNull(organizations.deleted_at),
+          // Two transfers at once (D10): only the owner the caller checked may hand the
+          // organization off. A concurrent transfer waits on this row's lock, then re-evaluates the
+          // WHERE against the committed row (READ COMMITTED) — the owner has moved, it matches
+          // nothing, and the organization never ends up with two Owners.
+          eq(organizations.owner_user_id, expected_owner_user_id),
           // Atomic guard against the transfer-ownership TOCTOU: only hand ownership to a user who
           // is STILL an active member at write time. If a concurrent request suspends or removes
           // the prospective owner between the caller's status pre-check and this update, the EXISTS
@@ -619,7 +637,7 @@ export class OrganizationRepository {
           // organization can never end up owned by a suspended/removed member.
           sql`EXISTS (
             SELECT 1 FROM ${memberships}
-            WHERE ${memberships.user_id} = ${owner_user_id}
+            WHERE ${memberships.user_id} = ${new_owner_user_id}
               AND ${memberships.organization_id} = ${organizations.id}
               AND ${memberships.status} = ${MEMBERSHIP_STATUS.ACTIVE}
               AND ${memberships.deleted_at} IS NULL

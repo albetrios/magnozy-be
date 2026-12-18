@@ -108,7 +108,10 @@ describe('InstagramMediaService pickers', () => {
   let findAccountReadAccess: ReturnType<typeof vi.fn>;
   let markConnectionBroken: InstagramMediaConnectionBreakPort['markConnectionBroken'] &
     ReturnType<typeof vi.fn>;
-  let mediaRepository: { upsertForAccount: ReturnType<typeof vi.fn> };
+  let mediaRepository: {
+    upsertForAccount: ReturnType<typeof vi.fn>;
+    findByInstagramMediaId: ReturnType<typeof vi.fn>;
+  };
   let readConnectionUsage: ReturnType<typeof vi.fn>;
   let recordUsage: ReturnType<typeof vi.fn>;
   let buildUsageRecorder: ReturnType<typeof vi.fn>;
@@ -118,7 +121,10 @@ describe('InstagramMediaService pickers', () => {
     await metaGraphCircuit.reset();
     findAccountReadAccess = vi.fn().mockResolvedValue(accountAccess());
     markConnectionBroken = vi.fn(async () => true);
-    mediaRepository = { upsertForAccount: vi.fn() };
+    mediaRepository = {
+      upsertForAccount: vi.fn(),
+      findByInstagramMediaId: vi.fn(async () => null),
+    };
     readConnectionUsage = vi.fn(async () => ({ pace: 'normal', waitUntil: null, entries: [] }));
     recordUsage = vi.fn(async () => undefined);
     buildUsageRecorder = vi.fn(() => recordUsage);
@@ -200,7 +206,36 @@ describe('InstagramMediaService pickers', () => {
       channelAccountPublicId: CHANNEL_ACCOUNT_PUBLIC_ID,
     });
     expect(markConnectionBroken).not.toHaveBeenCalled();
+  });
+
+  it('a post list whose store fails still answers the page, the failure logged (fix-lane-two D35, fail-open)', async () => {
+    const warn = vi.spyOn(logger, 'warn');
+    mediaRepository.findByInstagramMediaId.mockRejectedValue(new Error('database down'));
+    graph()
+      .get(MEDIA_PATH)
+      .query(true)
+      .reply(200, {
+        data: [
+          {
+            id: '18030000000000001',
+            media_type: 'IMAGE',
+            media_product_type: 'FEED',
+            timestamp: '2026-11-20T10:00:00+0000',
+          },
+        ],
+      });
+
+    const page = await service.listMedia(listInput);
+
+    expect(page.items).toEqual([
+      expect.objectContaining({ instagram_media_id: '18030000000000001' }),
+    ]);
     expect(mediaRepository.upsertForAccount).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledWith(
+      expect.objectContaining({ channelAccountPublicId: CHANNEL_ACCOUNT_PUBLIC_ID, postCount: 1 }),
+      'app.instagram_media.posts_store_failed',
+    );
+    warn.mockRestore();
   });
 
   describe('Meta usage and the pace (change-instagram-ux-polish MD2, MD3)', () => {
@@ -504,7 +539,10 @@ describe('InstagramMediaService post picker — partners, filters, carousel pict
     await metaGraphCircuit.reset();
     findAccountReadAccess = vi.fn().mockResolvedValue(accountAccess());
     service = new InstagramMediaService(
-      { upsertForAccount: vi.fn() } as unknown as InstagramMediaRepository,
+      {
+        upsertForAccount: vi.fn(),
+        findByInstagramMediaId: vi.fn(async () => null),
+      } as unknown as InstagramMediaRepository,
       { findAccountReadAccess } as unknown as InstagramAccountService,
       { markConnectionBroken: vi.fn(async () => true) },
       createIdleInstagramMediaUsagePort(),

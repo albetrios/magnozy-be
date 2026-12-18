@@ -936,7 +936,12 @@ describe('MembershipService', () => {
       body: { new_owner_user_id: 'new_owner_public' },
       current_user_public_id: 'owner_public',
     });
-    expect(transferOrganizationOwnership).toHaveBeenCalled();
+    // D10: the flip is guarded on the owner the service checked (user 99).
+    expect(transferOrganizationOwnership).toHaveBeenCalledWith({
+      organization_public_id: 'org_public',
+      new_owner_user_id: 10,
+      expected_owner_user_id: 99,
+    });
     // The new owner's membership (user 10) reads as the owner (D81 (4)).
     expect(transferred.is_owner).toBe(true);
     // The Owner role becomes the new owner's main role; the former owner moves to Admin.

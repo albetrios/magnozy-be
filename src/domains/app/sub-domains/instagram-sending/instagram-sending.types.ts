@@ -422,6 +422,13 @@ export type InstagramSendOutcomeStatus =
   | 'expired'
   | 'waiting';
 
+/**
+ * What one read of a comment Meta refused as maybe gone found (plan §33.7 rule 1): still `shown`,
+ * `hidden`, `gone` (the read answered the gone comment's error too) or `not_read` (the read failed
+ * some other way — a permission, the network, Meta down).
+ */
+export type InstagramCommentGoneCheck = 'shown' | 'hidden' | 'gone' | 'not_read';
+
 /** What a fast message's checks before its claim decided (plan §30.2 step 6). */
 export type InstagramFastMessageCheck =
   | { kind: 'send' }

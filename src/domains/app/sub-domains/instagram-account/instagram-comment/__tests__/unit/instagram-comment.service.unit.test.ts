@@ -170,6 +170,7 @@ function setup({
     hide: vi.fn(async () => undefined),
     unhide: vi.fn(async () => undefined),
     delete: vi.fn(async () => undefined),
+    read: vi.fn(async () => ({ isHidden: false })),
   };
   const breakPort = {
     markConnectionBroken: vi.fn(async () => true),
@@ -495,7 +496,106 @@ describe('InstagramCommentService — the writes (routes 176–179)', () => {
 
     metaClient.delete.mockRejectedValue(metaError({ code: 100, subcode: 33 }));
     await expect(service.deleteComment({ caller, target })).resolves.toBeUndefined();
+    // Only a reply confirms the refusal with a read (#41).
+    expect(metaClient.read).not.toHaveBeenCalled();
   });
+
+  it('marks a comment Meta no longer has deleted on a reply too, once one read answers gone as well: 404, never saved as the team’s reply (fix-lane-two-edge-cases D14, #41)', async () => {
+    const { service, metaClient } = setup();
+    metaClient.reply.mockRejectedValueOnce(metaError({ code: 100, subcode: 33 }));
+    metaClient.read.mockRejectedValueOnce(metaError({ code: 100, subcode: 33 }));
+
+    expect(
+      await refusalOf(service.replyToComment({ caller, target, input: { text: 'DM sent!' } })),
+    ).toEqual({ status: 404, reason: 'instagram_comment_not_found' });
+
+    expect(metaClient.reply).toHaveBeenCalledTimes(1);
+    // One read of the same comment with the same token, after the refused reply, before the save.
+    expect(metaClient.read).toHaveBeenCalledOnce();
+    expect(metaClient.read).toHaveBeenCalledWith(
+      expect.objectContaining({
+        encryptedAccessToken: 'ciphertext',
+        instagramCommentId: '17800000000000001',
+        requestId: 'request-comment-unit',
+      }),
+    );
+    expect(metaClient.read.mock.invocationCallOrder[0]).toBeGreaterThan(
+      metaClient.reply.mock.invocationCallOrder[0] ?? Number.POSITIVE_INFINITY,
+    );
+    expect(metaClient.read.mock.invocationCallOrder[0]).toBeLessThan(
+      commentRepository.update.mock.invocationCallOrder[0] ?? 0,
+    );
+    // One save: deleted with its unconfirmed reply cleared — no reply_state, replied_at or replier.
+    expect(commentRepository.update).toHaveBeenCalledOnce();
+    expect(commentRepository.update).toHaveBeenCalledWith({
+      organizationId: 7,
+      comment: expect.objectContaining({ id: 1 }),
+      change: {
+        deleted_at: expect.any(Date),
+        unconfirmed_reply_text: null,
+        unconfirmed_reply_at: null,
+        unconfirmed_reply_by_user_id: null,
+        reply_check_count: 0,
+        reply_check_at: null,
+      },
+    });
+    expect(commentRepository.saveUnconfirmedReply).not.toHaveBeenCalled();
+    // The reply lock is released (compare-and-del) after the deleted save, the 404 included.
+    expect(lockRedis.eval).toHaveBeenCalledOnce();
+    expect(lockRedis.eval.mock.invocationCallOrder[0]).toBeGreaterThan(
+      commentRepository.update.mock.invocationCallOrder[0] ?? Number.POSITIVE_INFINITY,
+    );
+  });
+
+  it.each([
+    { found: 'shown', isHidden: false },
+    { found: 'hidden', isHidden: true },
+  ])(
+    'answers 503 with nothing written when Meta refuses a reply as gone but the read still finds the comment $found — a lost permission, never marked deleted (#41)',
+    async ({ isHidden }) => {
+      const { service, metaClient, breakPort } = setup();
+      metaClient.reply.mockRejectedValueOnce(metaError({ code: 100, subcode: 33 }));
+      metaClient.read.mockResolvedValueOnce({ isHidden });
+
+      expect(
+        await refusalOf(service.replyToComment({ caller, target, input: { text: 'DM sent!' } })),
+      ).toEqual({ status: 503, reason: 'instagram_unavailable' });
+
+      expect(metaClient.read).toHaveBeenCalledOnce();
+      expect(commentRepository.update).not.toHaveBeenCalled();
+      expect(commentRepository.saveUnconfirmedReply).not.toHaveBeenCalled();
+      expect(breakPort.markConnectionBroken).not.toHaveBeenCalled();
+      expect(breakPort.markAccountBroken).not.toHaveBeenCalled();
+      // The reply lock is released after the 503 too.
+      expect(lockRedis.eval).toHaveBeenCalledOnce();
+    },
+  );
+
+  it.each([
+    { failure: 'a permission refusal', error: metaError({ code: 10 }) },
+    { failure: 'no answer', error: metaError({ code: null, category: 'timeout' }) },
+    { failure: 'Meta down', error: metaError({ code: null, category: 'http_5xx' }) },
+    { failure: 'a non-Meta error', error: new Error('socket hang up') },
+  ])(
+    'answers 503 with nothing written when Meta refuses a reply as gone and the read fails with $failure (#41)',
+    async ({ error }) => {
+      const { service, metaClient, breakPort } = setup();
+      metaClient.reply.mockRejectedValueOnce(metaError({ code: 100, subcode: 2_534_025 }));
+      metaClient.read.mockRejectedValueOnce(error);
+
+      expect(
+        await refusalOf(service.replyToComment({ caller, target, input: { text: 'DM sent!' } })),
+      ).toEqual({ status: 503, reason: 'instagram_unavailable' });
+
+      expect(metaClient.reply).toHaveBeenCalledOnce();
+      expect(metaClient.read).toHaveBeenCalledOnce();
+      expect(commentRepository.update).not.toHaveBeenCalled();
+      expect(commentRepository.saveUnconfirmedReply).not.toHaveBeenCalled();
+      expect(breakPort.markConnectionBroken).not.toHaveBeenCalled();
+      expect(breakPort.markAccountBroken).not.toHaveBeenCalled();
+      expect(lockRedis.eval).toHaveBeenCalledOnce();
+    },
+  );
 
   it('keeps a reply Meta may have taken as unconfirmed (never sent twice), and its refused text 400', async () => {
     const { service, metaClient } = setup();

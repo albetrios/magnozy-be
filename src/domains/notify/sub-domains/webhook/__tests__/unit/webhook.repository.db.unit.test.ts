@@ -22,14 +22,14 @@ describe('WebhookRepository (database)', () => {
     const user = await createTestUser();
     const organization = await createTestOrganization({ ownerUserId: user.id });
 
-    const created = await repository.create({
+    const created = (await repository.create({
       organization_id: organization.id,
       url: 'https://example.com/hook',
       encrypted_secret: 'secret',
       events: ['subscription.updated'],
       is_enabled: true,
       created_by_user_id: user.id,
-    });
+    }))!;
 
     const found = await repository.findByPublicId(created.public_id, organization.id);
     expect(found?.url).toBe('https://example.com/hook');
@@ -65,31 +65,116 @@ describe('WebhookRepository (database)', () => {
     const organization = await createTestOrganization({ ownerUserId: user.id });
     const url = 'https://example.com/recreatable-hook';
 
-    const first = await repository.create({
+    const first = (await repository.create({
       organization_id: organization.id,
       url,
       encrypted_secret: 'secret-v1',
       events: ['subscription.updated'],
       is_enabled: true,
       created_by_user_id: user.id,
-    });
+    }))!;
     const deleted = await repository.softDelete(first.public_id, organization.id);
     expect(deleted?.deleted_at).not.toBeNull();
 
-    const recreated = await repository.create({
+    const recreated = (await repository.create({
       organization_id: organization.id,
       url,
       encrypted_secret: 'secret-v2',
       events: ['subscription.updated'],
       is_enabled: true,
       created_by_user_id: user.id,
-    });
+    }))!;
 
     // Same row, resurrected: deleted_at cleared and the secret/events updated.
     expect(recreated.public_id).toBe(first.public_id);
     expect(recreated.deleted_at).toBeNull();
+    expect(recreated.encrypted_secret).toBe('secret-v2');
     const found = await repository.findByPublicId(recreated.public_id, organization.id);
     expect(found?.url).toBe(url);
+  });
+
+  it('fix-lane-two-edge-cases R3 follow-up: a revived webhook drops the secret it rotated out before the delete', async () => {
+    // A rotated webhook keeps its old secret in encrypted_secret_previous and stamps
+    // secret_rotated_at; once deleted and added again it is a new add with a new secret, so the
+    // worker must not dual-sign with the old one and the answer carries no rotation stamp.
+    const user = await createTestUser();
+    const organization = await createTestOrganization({ ownerUserId: user.id });
+    const url = 'https://example.com/rotated-then-revived';
+
+    const first = (await repository.create({
+      organization_id: organization.id,
+      url,
+      encrypted_secret: 'secret-original',
+      events: ['subscription.updated'],
+      is_enabled: true,
+      created_by_user_id: user.id,
+    }))!;
+    const rotated = await repository.update(
+      first.public_id,
+      organization.id,
+      { encrypted_secret: 'secret-rotated' },
+      user.id,
+    );
+    expect(rotated?.encrypted_secret_previous).toBe('secret-original');
+    expect(rotated?.secret_rotated_at).not.toBeNull();
+    await repository.softDelete(first.public_id, organization.id);
+
+    const revived = (await repository.create({
+      organization_id: organization.id,
+      url,
+      encrypted_secret: 'secret-after-revive',
+      events: ['subscription.updated'],
+      is_enabled: true,
+      created_by_user_id: user.id,
+    }))!;
+
+    expect(revived.public_id).toBe(first.public_id);
+    expect(revived.deleted_at).toBeNull();
+    expect(revived.encrypted_secret).toBe('secret-after-revive');
+    expect(revived.encrypted_secret_previous).toBeNull();
+    expect(revived.secret_rotated_at).toBeNull();
+  });
+
+  it('fix-lane-two-edge-cases D12: re-creating at a LIVE URL returns null and leaves the live row as it was', async () => {
+    // The upsert's update runs only for a soft-deleted row (`WHERE deleted_at IS NOT NULL`): a live
+    // row with the URL keeps its secret, events and enabled state, and no row comes back.
+    const user = await createTestUser();
+    const organization = await createTestOrganization({ ownerUserId: user.id });
+    const url = 'https://example.com/live-hook';
+
+    const live = (await repository.create({
+      organization_id: organization.id,
+      url,
+      encrypted_secret: 'secret-live',
+      events: ['subscription.updated'],
+      is_enabled: true,
+      created_by_user_id: user.id,
+    }))!;
+
+    const again = await repository.create({
+      organization_id: organization.id,
+      url,
+      encrypted_secret: 'secret-replacement',
+      events: ['subscription.created'],
+      is_enabled: false,
+      created_by_user_id: user.id,
+    });
+
+    expect(again).toBeNull();
+    const rows = await getOperatorDatabase()
+      .select()
+      .from(webhooks)
+      .where(eq(webhooks.organization_id, organization.id));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      public_id: live.public_id,
+      url,
+      encrypted_secret: 'secret-live',
+      events: ['subscription.updated'],
+      is_enabled: true,
+      deleted_at: null,
+    });
+    expect(rows[0]?.updated_at).toEqual(live.updated_at);
   });
 
   it('listEnabledSubscribedToEvent returns enabled webhooks for event', async () => {
@@ -118,14 +203,14 @@ describe('WebhookRepository (database)', () => {
     const baseCreatedAt = Date.now();
 
     for (let index = 0; index < 11; index += 1) {
-      const created = await repository.create({
+      const created = (await repository.create({
         organization_id: organization.id,
         url: `https://example.com/hook-${index}-${baseCreatedAt}`,
         encrypted_secret: 'secret',
         events: index === 10 ? ['subscription.updated'] : ['user.created'],
         is_enabled: index !== 0,
         created_by_user_id: user.id,
-      });
+      }))!;
       const orderedCreatedAt = new Date(baseCreatedAt + index * 1_000);
       await database
         .update(webhooks)
@@ -147,14 +232,14 @@ describe('WebhookRepository (database)', () => {
     async function createWebhooks(organizationId: number, userId: number, count: number) {
       const baseCreatedAt = Date.now();
       for (let index = 0; index < count; index += 1) {
-        const created = await repository.create({
+        const created = (await repository.create({
           organization_id: organizationId,
           url: `https://example.com/hook-${index}-${baseCreatedAt}`,
           encrypted_secret: 'secret',
           events: ['subscription.updated'],
           is_enabled: true,
           created_by_user_id: userId,
-        });
+        }))!;
         const orderedCreatedAt = new Date(baseCreatedAt + index * 1_000);
         await database
           .update(webhooks)
@@ -265,14 +350,14 @@ describe('WebhookRepository (database)', () => {
     it('soft-delete and update succeed even when created_at is ahead of now()', async () => {
       const user = await createTestUser({ email: 'webhook-updated-at@test.com' });
       const organization = await createTestOrganization({ ownerUserId: user.id });
-      const created = await repository.create({
+      const created = (await repository.create({
         organization_id: organization.id,
         url: 'https://example.com/future-hook',
         encrypted_secret: 'secret',
         events: ['subscription.updated'],
         is_enabled: true,
         created_by_user_id: user.id,
-      });
+      }))!;
 
       // Force the flake condition: created_at AHEAD of now() (set updated_at too so the row stays
       // valid). Previously a later mutation's `updated_at = now()` would be < created_at and violate
@@ -300,14 +385,14 @@ describe('WebhookRepository (database)', () => {
     it('route-audit C3: re-adding a soft-deleted webhook with created_at ahead of now() holds the invariant', async () => {
       const user = await createTestUser({ email: 'webhook-c3@test.com' });
       const organization = await createTestOrganization({ ownerUserId: user.id });
-      const created = await repository.create({
+      const created = (await repository.create({
         organization_id: organization.id,
         url: 'https://example.com/c3-hook',
         encrypted_secret: 'secret',
         events: ['subscription.updated'],
         is_enabled: true,
         created_by_user_id: user.id,
-      });
+      }))!;
 
       // Soft-delete, then force created_at (and updated_at, to stay valid) into the future.
       await repository.softDelete(created.public_id, organization.id);
@@ -320,14 +405,14 @@ describe('WebhookRepository (database)', () => {
       // Re-add (same organization+url) resurrects the row via onConflictDoUpdate. Pre-fix, updated_at =
       // new Date() (JS clock) could be < the future created_at and violate chk_webhooks_updated;
       // greatest(created_at, now()) keeps it valid.
-      const revived = await repository.create({
+      const revived = (await repository.create({
         organization_id: organization.id,
         url: 'https://example.com/c3-hook',
         encrypted_secret: 'secret-rotated',
         events: ['subscription.updated'],
         is_enabled: true,
         created_by_user_id: user.id,
-      });
+      }))!;
       expect(revived.public_id).toBe(created.public_id);
       expect(revived.deleted_at).toBeNull();
     });
@@ -344,14 +429,14 @@ describe('WebhookRepository (database)', () => {
       '000200',
       '001000',
     ].entries()) {
-      const hook = await repository.create({
+      const hook = (await repository.create({
         organization_id: organization.id,
         url: `https://example.com/precision-${index}`,
         encrypted_secret: 'test-encrypted-fixture',
         events: ['subscription.updated'],
         is_enabled: true,
         created_by_user_id: user.id,
-      });
+      }))!;
       await database.execute(
         sql`UPDATE notify.webhooks SET created_at=${`2026-01-01T00:00:00.${fraction}Z`}::timestamptz WHERE id=${hook.id}`,
       );

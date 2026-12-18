@@ -3,6 +3,7 @@ import type {
   NotificationChoiceRow,
   NotificationRecipientRow,
   NotificationRepository,
+  OrganizationNotificationRuleRow,
 } from '@/domains/notify/sub-domains/notification/notification.repository.js';
 import { buildNotificationEmailHtml } from '@/domains/notify/sub-domains/notification/workers/notification-email-content.js';
 import { withSavepoint } from '@/infrastructure/database/transaction.js';
@@ -62,7 +63,7 @@ export function buildNotificationEmailDedupeKey({
  *
  * @remarks
  * - **Algorithm:** `channels` is what the emitter offers; the check before send narrows it per
- *   recipient (the kind's choices, the organization's mute). `dedupe_key` is the emitter's "once"
+ *   recipient (the kind's choices, the organization's rule — D13). `dedupe_key` is the emitter's "once"
  *   key (once per stop, per week, per invitation — UNQ2, P88): it rides in the
  *   row's `data.dedupe_key` and names the email's outbox key.
  * - **Failure modes:** none — a value shape.
@@ -132,29 +133,39 @@ interface RecipientChannels {
 }
 
 /**
- * The channels one recipient gets (UN11): an offered channel goes out when the organization has
- * not muted it and the person's choice for the type's kind — stored rows, else the kind's default,
- * a locked channel always — is on. A type in no kind (`security.alert`, `system.*`) is not in the
- * grid and goes out on every offered channel the organization has not muted.
+ * The channels one recipient gets (UN11; the organization's rule, D13). Each channel the emitter
+ * offers is decided in this order: the organization's live mute silences it; a type in no kind
+ * (`security.alert`, `system.*`) is not in the grid and goes out; a channel the kind does not offer
+ * stays off and a locked one (billing email) stays on; the rule's `is_mandatory` sends it; the
+ * person's stored choice for the kind decides; with no stored choice the rule's `default_enabled`
+ * decides when a rule exists, else the kind's default.
  */
 function decideRecipientChannels({
   offered,
   definition,
   choices,
-  mutedChannels,
+  rulesByChannel,
 }: {
   offered: readonly NotificationDeliveryChannel[];
   definition: NotificationKindDefinition | undefined;
   choices: readonly NotificationChoiceRow[];
-  mutedChannels: ReadonlySet<string>;
+  rulesByChannel: ReadonlyMap<string, OrganizationNotificationRuleRow>;
 }): RecipientChannels {
   const isOn = (channel: NotificationPreferenceChannel): boolean => {
-    if (mutedChannels.has(channel)) return false;
+    const rule = rulesByChannel.get(channel);
+    if (rule?.is_muted) return false;
     if (definition === undefined) return true;
     const storedValues = choices
       .filter((choice) => choice.channel === channel)
       .map((choice) => choice.is_enabled);
-    return resolveNotificationKindChannel({ definition, channel, storedValues }).isEnabled;
+    const kindChannel = resolveNotificationKindChannel({ definition, channel, storedValues });
+    // The kind's grid first: a rule never adds a channel the kind does not send on (NT1), and a
+    // locked channel is already on.
+    if (!kindChannel.isOffered || kindChannel.isLocked) return kindChannel.isEnabled;
+    if (rule?.is_mandatory) return true;
+    // `isDefault` is "no stored choice": a stored row — on or off — wins over the rule's default.
+    if (kindChannel.isDefault && rule !== undefined) return rule.default_enabled;
+    return kindChannel.isEnabled;
   };
   return {
     inApp: offered.includes('in_app') && isOn('IN_APP'),
@@ -162,7 +173,10 @@ function decideRecipientChannels({
   };
 }
 
-/** The dispatch's reads, in one savepoint: organization, recipients, choices (one query), mutes. */
+/**
+ * The dispatch's reads, in one savepoint: organization, recipients, choices (one query), the
+ * organization's rules for the type (one query).
+ */
 async function readDispatchContext({
   notificationRepository,
   input,
@@ -191,10 +205,10 @@ async function readDispatchContext({
             userInternalIds: input.recipientUserIds,
             types: definition.types,
           });
-    const mutedChannels =
+    const rules =
       input.organization_id === undefined
         ? []
-        : await notificationRepository.listMutedNotificationChannels({
+        : await notificationRepository.listOrganizationNotificationRules({
             organization_id: input.organization_id,
             type: input.type,
           });
@@ -203,7 +217,7 @@ async function readDispatchContext({
       organizationPublicId,
       recipientsById: new Map(recipients.map((recipient) => [recipient.id, recipient])),
       choices,
-      mutedChannels: new Set(mutedChannels),
+      rulesByChannel: new Map(rules.map((rule) => [rule.channel, rule])),
     };
   });
 }
@@ -288,12 +302,16 @@ async function writeEmailOnly(options: {
  * @remarks
  * - **Algorithm:** inside the caller's database context (the notification's organization), in one
  *   savepoint: resolve the organization's public id, the recipients (public id, email), every
- *   recipient's stored choices for the kind's types (ONE query — UN11) and the organization's muted
- *   channels for the type. Then per recipient, in its own savepoint: in-app on → the inbox row
- *   (`data.channels` carries `email` too when it is on, `data.locale`, `data.dedupe_key`) and its
- *   `notification` job after the commit — the worker sends the email; in-app off and email on → no
- *   row (P88): the mail-outbox row with {@link buildNotificationEmailDedupeKey} in the same unit,
- *   its send enqueued after the commit (bulk lane); both off → nothing. Push is never sent yet.
+ *   recipient's stored choices for the kind's types (ONE query — UN11) and the organization's rules
+ *   for the type (ONE query — D13). Each offered channel is then decided per recipient: a live mute
+ *   silences it; a type in no kind goes out; the kind's grid keeps a not-offered channel off and a
+ *   locked one on; `is_mandatory` sends it; the person's stored choice decides; with none, the
+ *   rule's `default_enabled`, else the kind's default. Then per recipient, in its own savepoint:
+ *   in-app on → the inbox row (`data.channels` carries `email` too when it is on, `data.locale`,
+ *   `data.dedupe_key`) and its `notification` job after the commit — the worker sends the email;
+ *   in-app off and email on → no row (P88): the mail-outbox row with
+ *   {@link buildNotificationEmailDedupeKey} in the same unit, its send enqueued after the commit
+ *   (bulk lane); both off → nothing. Push is never sent yet.
  * - **Failure modes:** a missing organization → `NotFoundError('Organization')`; a recipient that
  *   does not resolve, or whose row or outbox write fails, is logged
  *   (`notify.dispatch.recipient_failed`) and skipped; when every recipient failed the first error
@@ -302,7 +320,7 @@ async function writeEmailOnly(options: {
  *   enqueues on commit.
  * - **Notes:** an email without a mail configuration is skipped and logged, as the worker does; a
  *   locked channel (billing email) is sent whatever a stored row says, but the organization's mute
- *   still wins (plan:L8182).
+ *   still wins (plan:L8182); a mandatory rule beats a person's stored off, never the mute.
  */
 export function createNotificationDispatch(
   notificationRepository: NotificationRepository,
@@ -327,7 +345,7 @@ export function createNotificationDispatch(
             offered: input.channels,
             definition: context.definition,
             choices: context.choices.filter((choice) => choice.user_id === recipientUserId),
-            mutedChannels: context.mutedChannels,
+            rulesByChannel: context.rulesByChannel,
           });
           if (channels.inApp) {
             // A savepoint per recipient: a failed INSERT would otherwise abort the whole unit.

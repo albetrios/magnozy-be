@@ -149,7 +149,7 @@ export function webhookRoutes({
         schema: {
           summary: 'Create webhook',
           description:
-            'Creates a new webhook endpoint. Specify the URL and events to subscribe to. Requires WEBHOOK_MANAGE permission, plus the read permission behind each subscribed event (MEMBERSHIP_READ for membership events, SUBSCRIPTION_READ for subscription events).',
+            'Creates a new webhook endpoint. Specify the URL and events to subscribe to. A URL a live webhook of the organization already has is refused with 409 webhook_url_in_use and that webhook is left as it is (edit it instead); the URL of a deleted webhook restores that webhook with the new secret, events and enabled state. Requires WEBHOOK_MANAGE permission, plus the read permission behind each subscribed event (MEMBERSHIP_READ for membership events, SUBSCRIPTION_READ for subscription events).',
           tags: ['Webhook'],
           body: CreateWebhookDto,
         },
