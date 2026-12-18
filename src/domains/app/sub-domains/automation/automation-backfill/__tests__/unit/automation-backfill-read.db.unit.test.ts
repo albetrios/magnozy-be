@@ -53,6 +53,7 @@ vi.mock('@/domains/notify/sub-domains/notification/notification-notice.service.j
  */
 describe('Past-comments read state and the two sweeps (database)', () => {
   let organization: { id: number; public_id: string };
+  let ownerUserId: number;
   let account: { id: number; public_id: string; channel_account_id: number };
   let featureAnswer: Awaited<
     ReturnType<AutomationBackfillFeaturePort['canChannelAccountUseFeature']>
@@ -62,7 +63,8 @@ describe('Past-comments read state and the two sweeps (database)', () => {
   beforeEach(async () => {
     notifyOrganizationKindMock.mockClear();
     await cleanupDatabase();
-    organization = await createTestOrganization({ ownerUserId: (await createTestUser()).id });
+    ownerUserId = (await createTestUser()).id;
+    organization = await createTestOrganization({ ownerUserId });
     account = await insertInstagramAccount({ organizationId: organization.id });
     featureAnswer = { isAllowed: true };
     service = new AutomationBackfillService(
@@ -95,6 +97,8 @@ describe('Past-comments read state and the two sweeps (database)', () => {
       organizationId: organization.id,
       channelAccountId: account.channel_account_id,
       automationId,
+      // A read someone started (route 38); a go-live read has none and tells no one.
+      requested_by_user_id: ownerUserId,
       created_at: createdAt,
       updated_at: createdAt,
     });
@@ -115,6 +119,21 @@ describe('Past-comments read state and the two sweeps (database)', () => {
     if (begun.kind !== 'reading') throw new Error(`expected a read, got ${begun.kind}`);
     return begun.read;
   }
+
+  it('a go-live read (no requesting user) ends done and tells no one (feat-backfill-recheck-and-auto-on-publish)', async () => {
+    const automation = await liveCommentAutomation();
+    await insertAutomationBackfill({
+      organizationId: organization.id,
+      channelAccountId: account.channel_account_id,
+      automationId: automation.id,
+    });
+    const read = await startedRead();
+    expect(
+      await service.finishAutomationBackfillRead({ scope: scope(), read, failure: null }),
+    ).toBe(true);
+    expect((await readAutomationBackfillRows(automation.id))[0]).toMatchObject({ status: 'done' });
+    expect(notifyOrganizationKindMock).not.toHaveBeenCalled();
+  });
 
   it('starts the account oldest queued read, then leaves a second job idle while it reads (AU32, AC-8.4)', async () => {
     const first = await liveCommentAutomation();

@@ -45,6 +45,7 @@ import {
   INSTAGRAM_MISSED_COMMENT_ROUND_USAGE_STOP_PERCENT,
 } from '@/domains/app/sub-domains/instagram-webhook/instagram-webhook.constants.js';
 import type { InstagramWebhookIntakeEnqueue } from '@/domains/app/sub-domains/instagram-webhook/instagram-webhook.types.js';
+import type { NewInstagramWebhookEvent } from '@/domains/app/sub-domains/instagram-webhook/instagram-webhook-event/instagram-webhook-event.repository.js';
 import type { InstagramWebhookEventService } from '@/domains/app/sub-domains/instagram-webhook/instagram-webhook-event/instagram-webhook-event.service.js';
 import { enqueueInstagramWebhookIntake } from '@/domains/app/sub-domains/instagram-webhook/queues/instagram-webhook.queue.js';
 import {
@@ -169,6 +170,7 @@ export interface InstagramPastCommentReadServices {
   instagramAccountSettingsService: Pick<InstagramAccountSettingsService, 'findSettings'>;
   automationBackfillService: Pick<
     AutomationBackfillService,
+    | 'listRecheckableCommentIds'
     | 'beginAutomationBackfillRead'
     | 'recordAutomationBackfillProgress'
     | 'finishAutomationBackfillRead'
@@ -432,6 +434,9 @@ async function readPostComments({
  * — the comments in the window (the account's own left out); `matched` — of those, the ones the
  * automation's keywords match (no keywords: every one); `queued` — the matched ones saved as new
  * events, i.e. handed to intake (a comment Meta already delivered keeps its one event — the key).
+ * A matched comment already delivered whose every log is `nothing_matched` (it came in while no
+ * live automation wanted it) is handed in again as a re-check event, under its own key
+ * `<event key>:recheck:<read id>`, and counted queued — feat-backfill-recheck-and-auto-on-publish.
  */
 async function saveComments({
   context,
@@ -482,6 +487,10 @@ async function saveComments({
     const matched = events.filter(
       (event) => isMatched(textOf(event.payload)) && isInsideActiveWindow(event.occurredAt),
     );
+    const recheckedKeys = await saveRecheckEvents({
+      context,
+      alreadyDelivered: matched.filter((event) => !savedKeys.has(event.eventKey)),
+    });
     const isStillReading =
       await context.services.automationBackfillService.recordAutomationBackfillProgress({
         scope: context.scope,
@@ -489,10 +498,59 @@ async function saveComments({
         postsRead: 1,
         found: events.length,
         matched: matched.length,
-        queuedCount: matched.filter((event) => savedKeys.has(event.eventKey)).length,
+        queuedCount: matched.filter(
+          (event) => savedKeys.has(event.eventKey) || recheckedKeys.has(event.eventKey),
+        ).length,
       });
-    return { isStillReading, savedCount: saved.length };
+    return { isStillReading, savedCount: saved.length + recheckedKeys.size };
   });
+}
+
+/** A comment event's Meta comment id (`value.id`); `null` when absent. */
+function commentIdOf(payload: unknown): string | null {
+  const id = (payload as { value?: { id?: unknown } } | null)?.value?.id;
+  return typeof id === 'string' && id !== '' ? id : null;
+}
+
+/**
+ * Hands already-delivered matched comments to intake again when their every log is
+ * `nothing_matched` (see {@link saveComments}); answers the original keys handed in.
+ */
+async function saveRecheckEvents({
+  context,
+  alreadyDelivered,
+}: {
+  context: ReadContext;
+  alreadyDelivered: readonly NewInstagramWebhookEvent[];
+}): Promise<Set<string>> {
+  const byCommentId = new Map<string, NewInstagramWebhookEvent>();
+  for (const event of alreadyDelivered) {
+    const commentId = commentIdOf(event.payload);
+    if (commentId !== null) byCommentId.set(commentId, event);
+  }
+  const recheckable = await context.services.automationBackfillService.listRecheckableCommentIds({
+    scope: context.scope,
+    organizationId: context.read.key.organizationId,
+    commentIds: [...byCommentId.keys()],
+    now: context.now,
+  });
+  const originals = recheckable.flatMap((commentId) => byCommentId.get(commentId) ?? []);
+  if (originals.length === 0) return new Set();
+  const recheckKeyOf = (eventKey: string) =>
+    `${eventKey}:recheck:${context.read.key.automationBackfillId}`;
+  const saved = await context.services.instagramWebhookEventService.recordReceivedEvents({
+    scope: context.scope,
+    channelAccount: context.access.channelAccount,
+    requestId: context.requestId,
+    events: originals.map((event) => ({ ...event, eventKey: recheckKeyOf(event.eventKey) })),
+    now: context.now,
+  });
+  const savedKeys = new Set(saved.map((row) => row.event_key));
+  return new Set(
+    originals
+      .filter((event) => savedKeys.has(recheckKeyOf(event.eventKey)))
+      .map((event) => event.eventKey),
+  );
 }
 
 /** Hands the saved comments to comment intake at the low priority (AC-8.6) — failing open. */

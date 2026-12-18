@@ -202,6 +202,35 @@ export class AutomationCommentLogRepository {
       .orderBy(asc(automation_comment_logs.created_at), asc(automation_comment_logs.id));
   }
 
+  /**
+   * Of these comments, the ones whose every log since `since` is `nothing_matched` — taken in while
+   * no live automation wanted them, so a past-comments read may hand them to intake again.
+   */
+  async listUnmatchedOnlyCommentIds({
+    organizationId,
+    commentIds,
+    since,
+  }: {
+    organizationId: number;
+    commentIds: readonly string[];
+    since: Date;
+  }): Promise<string[]> {
+    if (commentIds.length === 0) return [];
+    const rows = await this.db()
+      .select({ commentId: automation_comment_logs.instagram_comment_id })
+      .from(automation_comment_logs)
+      .where(
+        and(
+          eq(automation_comment_logs.organization_id, organizationId),
+          inArray(automation_comment_logs.instagram_comment_id, [...commentIds]),
+          gte(automation_comment_logs.created_at, since),
+        ),
+      )
+      .groupBy(automation_comment_logs.instagram_comment_id)
+      .having(sql`bool_and(${automation_comment_logs.overall_status} = 'nothing_matched')`);
+    return rows.map((row) => row.commentId);
+  }
+
   /** The log a run writes its steps to; `null` off a comment run. */
   async findForRun({
     organizationId,
