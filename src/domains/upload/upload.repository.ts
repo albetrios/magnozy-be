@@ -120,12 +120,18 @@ export class UploadRepository {
     return rows[0] ?? null;
   }
 
-  /** A live upload by its storage key, owned by the given user and/or organization. */
+  /**
+   * A live upload by its storage key, owned by the given user and/or organization. With
+   * `lockForShare` the row is read `FOR SHARE`: a write that attaches the key holds it until its
+   * commit, so a delete (which takes the row `FOR UPDATE`) waits and then sees the attachment —
+   * and an attach that waits on a delete re-reads the row and finds it gone.
+   */
   async findByFileKey(
     file_key: string,
     owner: { user_id?: number | undefined; organization_id?: number | undefined },
+    options: { lockForShare?: boolean } = {},
   ): Promise<UploadRow | null> {
-    const rows = await getRequestDatabase()
+    const query = getRequestDatabase()
       .select()
       .from(uploads)
       .where(
@@ -139,6 +145,7 @@ export class UploadRepository {
         ),
       )
       .limit(1);
+    const rows = options.lockForShare === true ? await query.for('share') : await query;
     return rows[0] ?? null;
   }
 

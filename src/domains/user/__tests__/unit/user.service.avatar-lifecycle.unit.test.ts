@@ -130,6 +130,53 @@ describe('UserService — avatar lifecycle', () => {
     expect(objectStorage.deleteObject).toHaveBeenCalledWith(OLD_AVATAR_KEY);
   });
 
+  it('re-checks the upload FOR SHARE right before writing the avatar (#12)', async () => {
+    const assertKeyConfirmedForOwner = vi.fn().mockResolvedValue({ mimeType: 'image/png' });
+    service.wireOffboardingServices({
+      uploadService: { assertKeyConfirmedForOwner, tombstoneAllByUserId: vi.fn() },
+    } as never);
+
+    await service.uploadAvatar({ publicId: USER_PUBLIC_ID, body: { avatar_key: NEW_AVATAR_KEY } });
+
+    expect(assertKeyConfirmedForOwner).toHaveBeenLastCalledWith({
+      fileKey: NEW_AVATAR_KEY,
+      userInternalId: 1,
+      lockForShare: true,
+    });
+    const lockedCheckOrder = assertKeyConfirmedForOwner.mock.invocationCallOrder.at(-1);
+    const writeOrder = vi.mocked(repository.update).mock.invocationCallOrder.at(-1);
+    expect(lockedCheckOrder).toBeLessThan(writeOrder ?? 0);
+  });
+
+  it('updateMe re-checks a new avatar FOR SHARE before writing it (#12)', async () => {
+    const assertKeyConfirmedForOwner = vi.fn().mockResolvedValue({ mimeType: 'image/png' });
+    service.wireOffboardingServices({
+      uploadService: { assertKeyConfirmedForOwner, tombstoneAllByUserId: vi.fn() },
+    } as never);
+
+    await service.updateMe({
+      scope: asUserScope(USER_PUBLIC_ID),
+      body: { avatar_key: NEW_AVATAR_KEY },
+    });
+
+    expect(assertKeyConfirmedForOwner).toHaveBeenLastCalledWith({
+      fileKey: NEW_AVATAR_KEY,
+      userInternalId: 1,
+      lockForShare: true,
+    });
+  });
+
+  it('updateMe without an avatar takes no upload lock', async () => {
+    const assertKeyConfirmedForOwner = vi.fn().mockResolvedValue({ mimeType: 'image/png' });
+    service.wireOffboardingServices({
+      uploadService: { assertKeyConfirmedForOwner, tombstoneAllByUserId: vi.fn() },
+    } as never);
+
+    await service.updateMe({ scope: asUserScope(USER_PUBLIC_ID), body: { first_name: 'Ada' } });
+
+    expect(assertKeyConfirmedForOwner).not.toHaveBeenCalled();
+  });
+
   it('does not delete anything when the user had no previous avatar', async () => {
     await service.uploadAvatar({ publicId: USER_PUBLIC_ID, body: { avatar_key: NEW_AVATAR_KEY } });
 

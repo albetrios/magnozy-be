@@ -1136,10 +1136,12 @@ export class OrganizationService {
         const organization = await this.repository.findByPublicId(public_id);
         if (!organization) throw new NotFoundError('Organization');
         // Re-bound in the writing transaction (route-audit L2) — not only via the key prefix, and
-        // not only before the storage call — so the upload cannot be deleted between check and write.
+        // not only before the storage call. The row is read FOR SHARE until this commit, so a
+        // delete of the upload waits and then refuses it as the logo, or this attach finds it gone.
         await this.offboardingUploadService!.assertKeyConfirmedForOwner({
           fileKey: parsed.key,
           organizationInternalId: organization.id,
+          lockForShare: true,
         });
         const previous = organization.logo_url;
         const userId = await this.repository.resolveUserIdByPublicId(updated_by_user_public_id);

@@ -460,22 +460,30 @@ export class UploadService {
    * request per guessed key would let anyone spend S3 calls (and, before 4xx answers stopped
    * counting, open the circuit for everyone). The returned `mimeType` is the type verified at
    * confirm — magic bytes included — so attach paths check it rather than an S3 header.
+   *
+   * `lockForShare` is for the re-check inside the transaction that writes the key onto the logo
+   * or the profile photo: the row is read `FOR SHARE`, so {@link UploadService.deleteUpload}
+   * (which locks it `FOR UPDATE` and refuses an upload in use) cannot slip between the check and
+   * the write — it waits and then sees the key in use, or the attach waits and finds the upload
+   * deleted (fix-lane-three-and-five-edge-cases #12).
    */
   async assertKeyConfirmedForOwner(options: {
     fileKey: string;
     userInternalId?: number;
     organizationInternalId?: number;
+    lockForShare?: boolean;
   }): Promise<{ mimeType: string; fileName: string; fileSize: number }> {
-    const { fileKey, userInternalId, organizationInternalId } = options;
+    const { fileKey, userInternalId, organizationInternalId, lockForShare = false } = options;
     if (userInternalId === undefined && organizationInternalId === undefined) {
       throw new ValidationError('errors:validation.uploadNotConfirmed', undefined, undefined, [
         { field: 'key', messageKey: 'errors:validation.uploadNotConfirmed' },
       ]);
     }
-    const row = await this.repository.findByFileKey(fileKey, {
-      user_id: userInternalId,
-      organization_id: organizationInternalId,
-    });
+    const row = await this.repository.findByFileKey(
+      fileKey,
+      { user_id: userInternalId, organization_id: organizationInternalId },
+      { lockForShare },
+    );
     const notConfirmed = (): ValidationError =>
       new ValidationError('errors:validation.uploadNotConfirmed', undefined, undefined, [
         { field: 'key', messageKey: 'errors:validation.uploadNotConfirmed' },
