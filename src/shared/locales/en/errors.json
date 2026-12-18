@@ -288,6 +288,7 @@
   "subscriptionCreateInProgress": "A subscription is already being created for this organization; please retry shortly.",
   "subscriptionRequiredForPaidPlan": "This organization is on Free without a paid subscription. Subscribe to a paid plan to move up.",
   "subscriptionNotMutable": "This subscription is in a terminal state and can no longer be modified; create a new subscription instead",
+  "billingAccountMissing": "Choose a plan first: a card can be added once the team has a billing account.",
   "defaultOrganizationUnavailable": "Choose an organization you're an active member of as your sign-in organization",
   "teamOrganizationRequired": "Choose a team organization as your sign-in organization",
   "notificationPreferenceLocked": "Security and billing emails are always sent and can't be turned off",
