@@ -59,5 +59,7 @@ The owner's lane rule for this iteration: run only the tests the change reaches 
 | 2026-12-18 01:03 | `automation.repository.db.unit` after the fixture fix; the two new tests by name (`instagram-outgoing-message.service.db.unit`, the API key test); `automation-run-matching.util.unit` | 4 | 59 | green |
 | 2026-12-18 01:06 | `pnpm test:rls-role` — the API key test (D20) | 1 | 43 | green |
 | 2026-12-18 01:45 | After merging `origin/main` `c14774a` (#63, Lane 1): main's 17 changed tests, this lane's 15 changed tests and the locale / i18n suites | 37 | 1,069 | green |
+| 2026-12-18 02:38 | D23: `src/domains/user/sub-domains/user-settings/` (the new race test red on the old code, green on the fix) | 7 | 41 | green |
+| 2026-12-18 02:45 | D23: `pnpm test:rls-role` — the membership integration test (the CI lane that caught it) | 1 | 46 | green |
 
 Gates on the final code: `pnpm validate` (exit 0; 8 warnings, none in a file this iteration touches), `pnpm tsdoc:check` (0 / 0), `pnpm sonar:scan` (0 issues / 0 hotspots), `pnpm exec tsc --noEmit`, the pre-commit guard (24 steps) on every commit.
