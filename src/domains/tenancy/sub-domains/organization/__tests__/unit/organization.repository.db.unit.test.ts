@@ -169,7 +169,11 @@ describe('OrganizationRepository (database)', () => {
     expect(byStripe?.public_id).toBe(created.public_id);
     expect(await repository.findByStripeCustomerId('cus_missing')).toBeNull();
 
-    await repository.updateOwner(created.public_id, owner.id);
+    await repository.updateOwner({
+      public_id: created.public_id,
+      new_owner_user_id: owner.id,
+      expected_owner_user_id: owner.id,
+    });
 
     // Soft-delete is two-phase: deletion must be marked started before it can be finalized.
     expect(await repository.softDelete(created.public_id)).toBeNull();
@@ -186,7 +190,13 @@ describe('OrganizationRepository (database)', () => {
     expect(await repository.resolveUserIdByPublicId('missing_user_public_id')).toBeNull();
 
     expect(await repository.update('missing_org', { name: 'X' }, owner.id)).toBeNull();
-    expect(await repository.updateOwner('missing_org', owner.id)).toBeNull();
+    expect(
+      await repository.updateOwner({
+        public_id: 'missing_org',
+        new_owner_user_id: owner.id,
+        expected_owner_user_id: owner.id,
+      }),
+    ).toBeNull();
   });
 
   // sec-new-D1: updateStripeCustomerId must include isNull(deleted_at) in its WHERE clause
@@ -230,7 +240,11 @@ describe('OrganizationRepository (database)', () => {
       roleId: role.id,
       status: 'active',
     });
-    const transferred = await repository.updateOwner(organization.public_id, activeMember.id);
+    const transferred = await repository.updateOwner({
+      public_id: organization.public_id,
+      new_owner_user_id: activeMember.id,
+      expected_owner_user_id: owner.id,
+    });
     expect(transferred?.owner_user_id).toBe(activeMember.id);
 
     // A suspended member must NOT — this is the race outcome the guard blocks. updateOwner
@@ -242,15 +256,70 @@ describe('OrganizationRepository (database)', () => {
       roleId: role.id,
       status: 'suspended',
     });
-    expect(await repository.updateOwner(organization.public_id, suspendedMember.id)).toBeNull();
+    expect(
+      await repository.updateOwner({
+        public_id: organization.public_id,
+        new_owner_user_id: suspendedMember.id,
+        expected_owner_user_id: activeMember.id,
+      }),
+    ).toBeNull();
 
     // A non-member is likewise rejected.
     const stranger = await createTestUser({ email: 'stranger-new-owner@example.com' });
-    expect(await repository.updateOwner(organization.public_id, stranger.id)).toBeNull();
+    expect(
+      await repository.updateOwner({
+        public_id: organization.public_id,
+        new_owner_user_id: stranger.id,
+        expected_owner_user_id: activeMember.id,
+      }),
+    ).toBeNull();
 
     // The owner remains the active member from the only successful transfer.
     const finalState = await repository.findByPublicId(organization.public_id);
     expect(finalState?.owner_user_id).toBe(activeMember.id);
+  });
+
+  it('updateOwner writes only while the expected owner still owns the organization (D10)', async () => {
+    const owner = await createTestUser({ email: 'compare-and-set-owner@example.com' });
+    const organization = await createTestOrganization({
+      ownerUserId: owner.id,
+      name: 'Compare And Set Org',
+      slug: 'compare-and-set-org',
+    });
+    const role = await createRoleWithPermissions({
+      organizationId: organization.id,
+      permissionCodes: [],
+    });
+    const firstMember = await createTestUser({ email: 'compare-and-set-first@example.com' });
+    const secondMember = await createTestUser({ email: 'compare-and-set-second@example.com' });
+    for (const member of [firstMember, secondMember]) {
+      await createMembership({
+        userId: member.id,
+        organizationId: organization.id,
+        roleId: role.id,
+        status: 'active',
+      });
+    }
+
+    // The first transfer, checked against the real owner, lands.
+    const winner = await repository.updateOwner({
+      public_id: organization.public_id,
+      new_owner_user_id: firstMember.id,
+      expected_owner_user_id: owner.id,
+    });
+    expect(winner?.owner_user_id).toBe(firstMember.id);
+
+    // The second, checked against the same (now stale) owner, matches nothing — even though its
+    // target is an active member — so the organization keeps the one owner.
+    expect(
+      await repository.updateOwner({
+        public_id: organization.public_id,
+        new_owner_user_id: secondMember.id,
+        expected_owner_user_id: owner.id,
+      }),
+    ).toBeNull();
+    const finalState = await repository.findByPublicId(organization.public_id);
+    expect(finalState?.owner_user_id).toBe(firstMember.id);
   });
 
   it('route-audit-#2: countActiveOwnedByUser counts only active organizations owned by the user', async () => {

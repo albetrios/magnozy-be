@@ -76,7 +76,7 @@ flowchart LR
 | Resource                | Unique conflict target                                    | On conflict behaviour                                                            |
 | ----------------------- | --------------------------------------------------------- | -------------------------------------------------------------------------------- |
 | Org notification policy | `(organization_id, notification_type, channel)`           | Tombstone cleared; preferences refreshed                                         |
-| Webhook                 | `(organization_id, url)`                                  | Tombstone cleared; secret/events/`is_enabled` updated; **`public_id` unchanged** |
+| Webhook                 | `(organization_id, url)`                                  | Tombstone cleared; secret/events/`is_enabled` updated; the rotated-out `encrypted_secret_previous` and `secret_rotated_at` cleared; **`public_id` unchanged** — a soft-deleted row only (`WHERE deleted_at IS NOT NULL`): a live row is left as it is and the add answers `409 webhook_url_in_use` |
 
 See migrations **`20260516000002_*` … `*_04_*`** for `deleted_at` columns and uniqueness.
 

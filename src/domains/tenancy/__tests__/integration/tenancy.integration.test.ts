@@ -16,6 +16,8 @@ import {
   createMembership,
 } from '@/domains/tenancy/__tests__/factories/permission.factory.js';
 import { TENANCY_PERMISSIONS } from '@/domains/tenancy/tenancy.permissions.js';
+import { computeListFilterFingerprint } from '@/shared/utils/http/list-query.util.js';
+import { encodeListCursor } from '@/shared/utils/http/pagination.util.js';
 import type { FastifyInstance } from 'fastify';
 
 const ALL_TENANCY_PERMISSIONS = Object.values(TENANCY_PERMISSIONS);
@@ -64,6 +66,59 @@ describe('Tenancy Domain — Integration', () => {
   // ─── Organizations ────────────────────────────────────────────
 
   describe('GET /api/v1/users/me/organizations', () => {
+    // Bug #24: a next-page marker is tied to this list (and its `q`); another list's marker, or one
+    // with no fingerprint, starts the list again at page 1 instead of skipping teams.
+    it("starts at page 1 for another list's marker and pages through its own markers", async () => {
+      const user = await createTestUser();
+      const token = await generateTestToken({ userId: user.public_id });
+      const teams = [];
+      for (const name of ['Alpha Team', 'Beta Team', 'Gamma Team']) {
+        teams.push(await createTestOrganization({ ownerUserId: user.id, name }));
+      }
+      const [, middle] = teams;
+      const foreignMarkers = [
+        encodeListCursor({
+          created_at: middle!.created_at.toISOString(),
+          id: middle!.id,
+          filter_fingerprint: computeListFilterFingerprint({
+            q: undefined,
+            sort: 'created_at',
+            order: 'asc',
+          }),
+        }),
+        encodeListCursor({ created_at: middle!.created_at.toISOString(), id: middle!.id }),
+      ];
+      const listPage = async (query: string) => {
+        const response = await injectAuthenticated(app, {
+          method: 'GET',
+          url: testApiPath(`/users/me/organizations?${query}`),
+          token,
+        });
+        expect(response.statusCode).toBe(200);
+        return response.json() as {
+          data: { id: string }[];
+          meta: { pagination: { next: string | null; has_more: boolean } };
+        };
+      };
+      const allIds = teams.map((team) => team.public_id);
+
+      for (const marker of foreignMarkers) {
+        const page = await listPage(`after=${encodeURIComponent(marker)}`);
+        expect(page.data.map((team) => team.id)).toEqual(allIds);
+      }
+
+      const seen: string[] = [];
+      let after: string | null = null;
+      do {
+        const page = await listPage(
+          after === null ? 'limit=1' : `limit=1&after=${encodeURIComponent(after)}`,
+        );
+        seen.push(...page.data.map((team) => team.id));
+        after = page.meta.pagination.next;
+      } while (after !== null && seen.length < 10);
+      expect(seen).toEqual(allIds);
+    });
+
     it('should return 401 without authentication', async () => {
       const response = await injectUnauthenticated(app, {
         method: 'GET',

@@ -61,5 +61,7 @@ The owner's lane rule for this iteration: run only the tests the change reaches 
 | 2026-12-18 01:45 | After merging `origin/main` `c14774a` (#63, Lane 1): main's 17 changed tests, this lane's 15 changed tests and the locale / i18n suites | 37 | 1,069 | green |
 | 2026-12-18 02:38 | D23: `src/domains/user/sub-domains/user-settings/` (the new race test red on the old code, green on the fix) | 7 | 41 | green |
 | 2026-12-18 02:45 | D23: `pnpm test:rls-role` — the membership integration test (the CI lane that caught it) | 1 | 46 | green |
+| 2026-12-18 16:40 | After merging `origin/main` `d092bf3` (#66 Lane 4, #68 Lane 2): both lanes' changed tests, this lane's tests, the user-settings folder and the locale suites — one red, the #45 post test, its posts not stored since Lane 2's go-live post check; seeded as stored posts, the file reran 70 / 70 | 64 | 1,552 | green after the fixture fix |
+| 2026-12-18 16:50 | `pnpm test:rls-role` — the automation integration test and both membership integration tests | 3 | 123 | green |
 
 Gates on the final code: `pnpm validate` (exit 0; 8 warnings, none in a file this iteration touches), `pnpm tsdoc:check` (0 / 0), `pnpm sonar:scan` (0 issues / 0 hotspots), `pnpm exec tsc --noEmit`, the pre-commit guard (24 steps) on every commit.

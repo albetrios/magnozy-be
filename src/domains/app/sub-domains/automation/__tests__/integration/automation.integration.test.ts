@@ -896,6 +896,12 @@ describe('Automation routes 27–35 (shared automations, § 4.A)', () => {
     it('names the one set on a post as answering there first, and stays quiet for two different posts (AUTO-3, #45)', async () => {
       const POST = '17900000000004501';
       const OTHER_POST = '17900000000004502';
+      // A specific post must be one of the account's stored posts to go live (target_post_not_found).
+      for (const postId of [POST, OTHER_POST]) {
+        await operatorQuery`
+          INSERT INTO app.instagram_media (organization_id, channel_account_id, instagram_media_id, media_product_type, published_at)
+          VALUES (${team.organization.id}, ${account.channel_account_id}, ${postId}, 'feed', ${new Date('2026-12-01T10:00:00.000Z')})`;
+      }
       const warningsOf = (response: InjectHttpResult) =>
         (response.json() as { meta: { warnings: Array<{ reason: string; detail: string }> } }).meta
           .warnings;
@@ -983,6 +989,76 @@ describe('Automation routes 27–35 (shared automations, § 4.A)', () => {
       const refused = await goLive(unknown);
       expect(refused.statusCode).toBe(409);
       expect(problemsOf(refused)).toContain('target_instagram_media_id: target_post_not_found');
+    });
+
+    it('a "specific" post must be one of the account\'s stored posts to go live or for a live save to move to it (fix-lane-two D16, #51)', async () => {
+      const storedPostId = '17900000000004343';
+      await operatorQuery`
+        INSERT INTO app.instagram_media (organization_id, channel_account_id, instagram_media_id, media_product_type, published_at)
+        VALUES (${team.organization.id}, ${account.channel_account_id}, ${storedPostId}, 'feed', ${new Date('2026-12-01T10:00:00.000Z')})`;
+      // Another account's stored post is not this account's.
+      const otherAccount = await insertInstagramAccount({ organizationId: team.organization.id });
+      const otherAccountPostId = '17900000000004444';
+      await operatorQuery`
+        INSERT INTO app.instagram_media (organization_id, channel_account_id, instagram_media_id, media_product_type, published_at)
+        VALUES (${team.organization.id}, ${otherAccount.channel_account_id}, ${otherAccountPostId}, 'feed', ${new Date('2026-12-02T10:00:00.000Z')})`;
+
+      for (const postId of ['17900000000009998', otherAccountPostId]) {
+        const draft = await createDraft({
+          target_scope: 'specific',
+          target_instagram_media_id: postId,
+        });
+        const refused = await goLive(draft);
+        expect(refused.statusCode).toBe(409);
+        expect(errorOf(refused).reason).toBe('automation_not_ready');
+        expect(problemsOf(refused)).toContain('target_instagram_media_id: target_post_not_found');
+        expect((await readAutomationRow(draft))?.status).toBe('draft');
+      }
+
+      const automationId = await createDraft({
+        target_scope: 'specific',
+        target_instagram_media_id: storedPostId,
+      });
+      const live = await goLive(automationId);
+      expect(live.statusCode).toBe(200);
+      expect(dataOf(live)).toMatchObject({
+        status: 'live',
+        target_scope: 'specific',
+        target_instagram_media_id: storedPostId,
+      });
+
+      // A live save that moves it to a post not stored is refused as go-live is; nothing is saved.
+      const moved = await edit({
+        automationPublicId: automationId,
+        body: { target_instagram_media_id: otherAccountPostId },
+      });
+      expect(moved.statusCode).toBe(409);
+      expect(errorOf(moved).reason).toBe('automation_not_ready');
+      expect(problemsOf(moved)).toContain('target_instagram_media_id: target_post_not_found');
+      expect((await readAutomationRow(automationId))?.target_instagram_media_id).toBe(storedPostId);
+    });
+
+    it('a stored post Instagram reported gone, or a stored story with that id, does not pass the "specific" check (fix-lane-two D16, #51)', async () => {
+      const gonePostId = '17900000000004545';
+      const storyId = '17900000000004646';
+      await operatorQuery`
+        INSERT INTO app.instagram_media (organization_id, channel_account_id, instagram_media_id, media_product_type, published_at, unavailable_at)
+        VALUES (${team.organization.id}, ${account.channel_account_id}, ${gonePostId}, 'feed', ${new Date('2026-12-01T10:00:00.000Z')}, ${new Date('2026-12-03T10:00:00.000Z')})`;
+      await operatorQuery`
+        INSERT INTO app.instagram_media (organization_id, channel_account_id, instagram_media_id, media_product_type, published_at)
+        VALUES (${team.organization.id}, ${account.channel_account_id}, ${storyId}, 'story', ${new Date('2026-12-02T10:00:00.000Z')})`;
+
+      for (const postId of [gonePostId, storyId]) {
+        const draft = await createDraft({
+          target_scope: 'specific',
+          target_instagram_media_id: postId,
+        });
+        const refused = await goLive(draft);
+        expect(refused.statusCode).toBe(409);
+        expect(errorOf(refused).reason).toBe('automation_not_ready');
+        expect(problemsOf(refused)).toContain('target_instagram_media_id: target_post_not_found');
+        expect((await readAutomationRow(draft))?.status).toBe('draft');
+      }
     });
 
     it('shows the window and refuses a live save whose window already ended (AT5, AT6, T-D17)', async () => {

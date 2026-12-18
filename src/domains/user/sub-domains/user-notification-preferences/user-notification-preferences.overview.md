@@ -33,6 +33,10 @@ reads the same rows before each send (`notification-dispatch.service.ts`, UN11).
   locked channel is on; else the kind's stored rows (all must be on); else the default.
 - **Always sent, never in the grid**: billing email (`is_locked`), `security.alert` and the other types
   in no kind; the organization's mute (`tenancy.organization_notification_policies`) still wins.
+- **The organization's rule at send** (D13): the dispatch reads the organization's rule for the type
+  and channel on top of this one rule — a live mute silences the channel; `is_mandatory` sends it
+  even over a stored off; with no stored row, the rule's `default_enabled` replaces the kind's
+  default. The preferences read shows the person's own choices and is unchanged.
 
 ## Lifecycle
 

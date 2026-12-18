@@ -248,14 +248,21 @@ export function validateContactAutomationOutcomesQuery(data: unknown): {
 
 /**
  * A typed email as a contact stores it (CT9): trimmed, lower case, at most 254 characters and the
- * strict shape `chk_contacts_email` holds — plus addresses accepted (P19) — or `null` when it is not
- * one (the email step asks again).
+ * strict shape `chk_contacts_email` holds — plus addresses accepted (P19) — with no two dots in a
+ * row, no dot at either end of the name part and none right after the `@` (fix-lane-four-edge-cases
+ * D13, bug #46); `null` when it is not one (the email step asks again).
  */
 export function normalizeContactEmail(value: string): string | null {
   const normalized = value.trim().toLowerCase();
-  return normalized.length <= CONTACT_EMAIL_MAX_LENGTH && CONTACT_EMAIL.test(normalized)
-    ? normalized
-    : null;
+  if (normalized.length > CONTACT_EMAIL_MAX_LENGTH || !CONTACT_EMAIL.test(normalized)) return null;
+  const at = normalized.lastIndexOf('@');
+  const namePart = normalized.slice(0, at);
+  const hasStrayDot =
+    normalized.includes('..') ||
+    namePart.startsWith('.') ||
+    namePart.endsWith('.') ||
+    normalized.slice(at + 1).startsWith('.');
+  return hasStrayDot ? null : normalized;
 }
 
 /**

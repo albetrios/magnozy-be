@@ -850,6 +850,53 @@ describe('Membership Sub-Domain — Integration', () => {
         emptyRole.public_id,
       ]);
     });
+
+    // Bug #9 (§ 9.C.9): ownership passes only by transfer, so a role change never gives the Owner
+    // role — as the main role or an extra one — and the team keeps one Owner.
+    it('refuses the Owner role on a role change of another member (400 on role_ids)', async () => {
+      const { ownerToken, ownerMembership, adminRole, adminMembership } =
+        await createNonOwnerAdminContext();
+      const [ownerRole] = await getOperatorDatabase()
+        .select({ id: roles.id, public_id: roles.public_id })
+        .from(roles)
+        .where(eq(roles.id, ownerMembership.role_id));
+
+      for (const roleIds of [[ownerRole!.public_id], [adminRole.public_id, ownerRole!.public_id]]) {
+        const response = await injectAuthenticated(app, {
+          method: 'PATCH',
+          url: testApiPath(`/tenancy/organization/memberships/${adminMembership.public_id}`),
+          token: ownerToken,
+          payload: { role_ids: roleIds },
+        });
+        expect(response.statusCode).toBe(400);
+        const body = response.json() as {
+          error: { errors: { field: string; message: string }[] };
+        };
+        expect(body.error.errors.map((entry) => entry.field)).toEqual(['role_ids']);
+        expect(body.error.errors[0]!.message).toContain('ownership passes only by transfer');
+      }
+
+      const holders = await getOperatorDatabase()
+        .select({ id: memberships.id })
+        .from(memberships)
+        .where(
+          and(
+            eq(memberships.organization_id, ownerMembership.organization_id),
+            eq(memberships.role_id, ownerRole!.id),
+            isNull(memberships.deleted_at),
+          ),
+        );
+      expect(holders.map((holder) => holder.id)).toEqual([ownerMembership.id]);
+
+      // The owner's own update, keeping the Owner role first, still works.
+      const ownUpdate = await injectAuthenticated(app, {
+        method: 'PATCH',
+        url: testApiPath(`/tenancy/organization/memberships/${ownerMembership.public_id}`),
+        token: ownerToken,
+        payload: { role_ids: [ownerRole!.public_id], tone: 'mint' },
+      });
+      expect(ownUpdate.statusCode).toBe(200);
+    });
   });
 
   describe('DELETE /api/v1/tenancy/organization/memberships/:membership_id/invitation (route-coverage gap-fill)', () => {

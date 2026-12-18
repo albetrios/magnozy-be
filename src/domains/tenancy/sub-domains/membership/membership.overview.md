@@ -33,7 +33,7 @@ One code set (launch T8): `membership:read|create|update|delete`; every `POST` t
 | `GET /tenancy/organization/memberships` | `membership:read` | every status; `q`, `status`, `role_id`, `include_ended` (D58), `sort` `created_at` / `name`; `estimated_total` on the first page; a bad filter is 400 invalid input on the field (USERS-M5); `meta.counts_by_role` — live members per main role, Owner first, whatever the filters (feat-instagram-dm-sending TN9) |
 | `POST /tenancy/organization/memberships` | `membership:create` | invite 1–20 `emails` with exactly one `role_ids` (feat-instagram-dm-sending TN10, P82 — a system role, never the Owner role, 400); one line per email in order, each its own unit of work: `invited` · `already_member` · `already_invited` · `invalid_email`, plus `invited_count`; one audit entry per invited membership; the same login added again gets its ended membership back (K7); the dev-only `debug_invitation_token` echo on an invited line (ROUTE #164); staff details only by `PATCH` |
 | `GET /tenancy/organization/memberships/{membership_id}` | `membership:read` | live or ended (D58) |
-| `PATCH /tenancy/organization/memberships/{membership_id}` | `membership:update` | live: `status` `active` ↔ `suspended` (T10), `role_ids` (never one's own, unless the owner — 403 `own_role_fixed`, D11), profile; ended: `display_name` only (K6, D58); `expected_updated_at` (T14) |
+| `PATCH /tenancy/organization/memberships/{membership_id}` | `membership:update` | live: `status` `active` ↔ `suspended` (T10), `role_ids` (never one's own, unless the owner — 403 `own_role_fixed`, D11; never the Owner role for anyone but the owner — 400 on `role_ids`, fix-lane-four-edge-cases D6), profile; ended: `display_name` only (K6, D58); `expected_updated_at` (T14) |
 | `DELETE /tenancy/organization/memberships/{membership_id}?reason=&note=` | `membership:delete` | soft delete with `delete_reason` (+ `delete_note` for `other`) |
 | `POST /tenancy/organization/memberships/{membership_id}/restore` | `membership:delete` | undo a manager's removal; 409 when live or rejoined, and `membership_not_restorable` when the person left, deleted their account or declined, or the invite expired or was revoked; 403 when the roles hold a code you lack; API keys stay revoked |
 | `GET /tenancy/organization/memberships/{membership_id}/permissions` | `membership:read` | `{ permission_codes }` — every code of every role held (T15) |
@@ -76,7 +76,9 @@ from the row; other rows have `invitation: null`. Status values are lowercase (T
   `owner_user_id`, makes the owner's main role (the locked Owner role) the new owner's main role —
   their previous main role stays as an extra — and moves the former owner to Admin (or the optional
   `former_owner_role_id`, never the Owner role), in one transaction; both permission caches are
-  purged after commit (B2-1).
+  purged after commit (B2-1). The flip is the transfer's first write and a compare-and-set on the
+  owner the request checked, so of two transfers sent at once one wins and the other answers 403
+  `onlyOwnerCanTransfer` having written nothing (fix-lane-two-edge-cases D10).
 - **A refused add provisions nothing**: the team, role and grant checks run before the invitee's
   login is found or created, and again inside the write (B2-7).
 - **Restore is a manager's undo only**: it runs role ordering and the grant guard over the roles it

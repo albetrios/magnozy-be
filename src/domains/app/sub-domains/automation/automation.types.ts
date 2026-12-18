@@ -484,7 +484,9 @@ export interface AutomationAttachmentUploadPort {
 
 /**
  * A stored post's publish time (feat-automation-triggers AT7, T-D18): `from_post` stores the picked
- * post's time on save — the channel's own stored posts, never a provider call.
+ * post's time on save, and go-live and a live save that changes a `specific` post check that it is
+ * stored, still there and not a story (fix-lane-two D16, #51) — the channel's own stored posts,
+ * never a provider call.
  */
 export interface AutomationStoredPostPort {
   readStoredPostPublishedAt(input: {
@@ -493,20 +495,11 @@ export interface AutomationStoredPostPort {
     channelAccountId: number;
     /** The provider's post id the automation targets. */
     mediaId: string;
-  }): Promise<Date | null>;
-}
-
-/**
- * A stored post's publish time (feat-automation-triggers AT7, T-D18): `from_post` stores the picked
- * post's time on save — the channel's own stored posts, never a provider call.
- */
-export interface AutomationStoredPostPort {
-  readStoredPostPublishedAt(input: {
-    scope: OrganizationPrincipalDatabaseScope;
-    organizationId: number;
-    channelAccountId: number;
-    /** The provider's post id the automation targets. */
-    mediaId: string;
+    /**
+     * `true` (a `specific` post's check): a post the provider reported gone or a stored story reads
+     * as not stored; `false` (`from_post`'s time): any stored post.
+     */
+    isAvailablePostOnly: boolean;
   }): Promise<Date | null>;
 }
 

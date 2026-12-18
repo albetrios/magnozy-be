@@ -1008,18 +1008,23 @@ export class MembershipService {
     });
   }
 
-  /** Refuses the Owner role (the owner's main role) in `role_ids`: a 400 on `role_ids` (§ 9.C.9). */
+  /**
+   * Refuses the Owner role (the owner's main role) in `role_ids`: a 400 on `role_ids` (§ 9.C.9).
+   * Ownership passes only by transfer, so neither an invite nor a role change gives it; each passes
+   * its own message.
+   */
   private async assertNotOwnerRole(options: {
     organization: OrganizationMembershipContext;
     roleIds: readonly number[];
+    messageKey: 'errors:validation.inviteOwnerRole' | 'errors:validation.ownerRoleByRoleChange';
   }): Promise<void> {
     const ownerMembership = await this.membershipRepository.findByUserAndOrganization(
       options.organization.owner_user_id,
       options.organization.id,
     );
     if (ownerMembership && options.roleIds.includes(ownerMembership.role_id)) {
-      throw new ValidationError('errors:validation.inviteOwnerRole', undefined, undefined, [
-        { field: 'role_ids', messageKey: 'errors:validation.inviteOwnerRole' },
+      throw new ValidationError(options.messageKey, undefined, undefined, [
+        { field: 'role_ids', messageKey: options.messageKey },
       ]);
     }
   }
@@ -1277,6 +1282,7 @@ export class MembershipService {
         await this.assertNotOwnerRole({
           organization: allowed.organization,
           roleIds: [allowed.role.id, ...allowed.additionalRoles.map((extra) => extra.id)],
+          messageKey: 'errors:validation.inviteOwnerRole',
         });
         return allowed.organization;
       },
@@ -1379,7 +1385,8 @@ export class MembershipService {
    *   cache.
    * - **Failure modes:** `NotFoundError('Membership')`; `ValidationError` on `display_name` (a live
    *   member's name follows the profile), `membership_ended` (anything but a rename on an ended
-   *   member), `status` (a move other than `active` ↔ `suspended`), `work_ends_at`, `role_ids`;
+   *   member), `status` (a move other than `active` ↔ `suspended`), `work_ends_at`, `role_ids`
+   *   (incl. the Owner role for anyone but the owner — ownership passes only by transfer);
    *   `ForbiddenError` (`owner_membership_fixed`) for the owner's status or main role
    *   and for a code the caller does not hold; `ForbiddenError` (`own_role_fixed`) for a change of
    *   the caller's own roles; `ConflictError` `record_changed`.
@@ -1447,6 +1454,15 @@ export class MembershipService {
             ownerUserId: organization.owner_user_id,
             mainRoleId: roles[0]?.id,
           });
+          // § 9.C.9 (bug #9): a role change never gives the Owner role to anyone but the owner —
+          // ownership passes only by transfer, as for an invite.
+          if (membership.user_id !== organization.owner_user_id) {
+            await this.assertNotOwnerRole({
+              organization,
+              roleIds: roles.map((resolved) => resolved.id),
+              messageKey: 'errors:validation.ownerRoleByRoleChange',
+            });
+          }
           // D11: a member never changes their own roles — another admin does (the owner is exempt).
           await this.assertMemberKeepsOwnRoles({
             membership,
@@ -2222,6 +2238,7 @@ export class MembershipService {
         const transferred = await this.organizationService.transferOrganizationOwnership({
           organization_public_id,
           new_owner_user_id: newOwnerUserId,
+          expected_owner_user_id: currentUserId,
         });
         if (
           !(formerOwnerMembership && ownerRoleId !== undefined && formerOwnerRoleId !== undefined)

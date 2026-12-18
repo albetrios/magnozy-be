@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
+import { and, eq, isNull } from 'drizzle-orm';
 import { testApiPath } from '@/tests/helpers/test-api-prefix.helper.js';
 import { createTestApp } from '@/tests/helpers/test-app.js';
 import {
@@ -123,6 +124,83 @@ describe('Auth Method Sub-Domain — Integration', () => {
         token,
       });
       expect(remove.statusCode, remove.body).toBe(204);
+    });
+
+    /** The person's live `EMAIL_CODE` rows, read past RLS. */
+    async function liveEmailCodeRows(userId: number) {
+      return getOperatorDatabase()
+        .select()
+        .from(auth_methods)
+        .where(
+          and(
+            eq(auth_methods.user_id, userId),
+            eq(auth_methods.method_type, 'EMAIL_CODE'),
+            isNull(auth_methods.revoked_at),
+          ),
+        );
+    }
+
+    it('D17 (#19): a second add of the email-code way answers 409 email_code_already_added and adds no row', async () => {
+      const user = await createTestUser();
+      const { token, sessionPublicId } = await generateTestTokenAndSession({
+        userId: user.public_id,
+      });
+      await seedRecentStepUpForTestUser(user.public_id, sessionPublicId, 'mfa');
+
+      const first = await injectAuthenticated(app, {
+        method: 'POST',
+        url: testApiPath('/auth/me/auth-methods'),
+        token,
+        payload: { method_type: 'EMAIL_CODE' },
+      });
+      expect(first.statusCode, first.body).toBe(200);
+
+      const second = await injectAuthenticated(app, {
+        method: 'POST',
+        url: testApiPath('/auth/me/auth-methods'),
+        token,
+        payload: { method_type: 'EMAIL_CODE' },
+      });
+      expect(second.statusCode, second.body).toBe(409);
+      expect(second.json()).toMatchObject({ error: { reason: 'email_code_already_added' } });
+
+      expect(await liveEmailCodeRows(user.id)).toHaveLength(1);
+    });
+
+    it('D18 (#19): an extra email-code row from before is removable while another remains; the last one stays', async () => {
+      const user = await createTestUser();
+      const { token, sessionPublicId } = await generateTestTokenAndSession({
+        userId: user.public_id,
+      });
+      await seedRecentStepUpForTestUser(user.public_id, sessionPublicId, 'mfa');
+
+      // Two live email-code rows, as the old create left them (it added one on every call).
+      const extraPublicId = generatePublicId('authMethod');
+      const lastPublicId = generatePublicId('authMethod');
+      await getOperatorDatabase()
+        .insert(auth_methods)
+        .values([
+          { public_id: extraPublicId, user_id: user.id, method_type: 'EMAIL_CODE' },
+          { public_id: lastPublicId, user_id: user.id, method_type: 'EMAIL_CODE' },
+        ]);
+
+      const removed = await injectAuthenticated(app, {
+        method: 'DELETE',
+        url: testApiPath(`/auth/me/auth-methods/${extraPublicId}`),
+        token,
+      });
+      expect(removed.statusCode, removed.body).toBe(204);
+
+      const refused = await injectAuthenticated(app, {
+        method: 'DELETE',
+        url: testApiPath(`/auth/me/auth-methods/${lastPublicId}`),
+        token,
+      });
+      expect(refused.statusCode, refused.body).toBe(409);
+      expect(refused.json()).toMatchObject({ error: { reason: 'email_code_always_on' } });
+
+      const live = await liveEmailCodeRows(user.id);
+      expect(live.map((row) => row.public_id)).toEqual([lastPublicId]);
     });
   });
 });

@@ -20,7 +20,9 @@ describe('Security: Webhook URL SSRF', () => {
       { address: '169.254.169.254', family: 4 },
     ] as unknown as Awaited<ReturnType<typeof lookup>>);
     const { assertWebhookUrlSafe } = await import('@/shared/utils/security/webhook-url.util.js');
-    await expect(assertWebhookUrlSafe('https://metadata.example/hook')).rejects.toMatchObject({
+    await expect(
+      assertWebhookUrlSafe({ url: 'https://metadata.example/hook' }),
+    ).rejects.toMatchObject({
       messageKey: 'errors:webhookUrlNotAllowed',
     });
   });
@@ -60,7 +62,9 @@ describe('Security: Webhook URL SSRF', () => {
       ReturnType<typeof lookup>
     >);
     const { assertWebhookUrlSafe } = await import('@/shared/utils/security/webhook-url.util.js');
-    await expect(assertWebhookUrlSafe('https://partner.example/hook')).rejects.toMatchObject({
+    await expect(
+      assertWebhookUrlSafe({ url: 'https://partner.example/hook' }),
+    ).rejects.toMatchObject({
       messageKey: 'errors:webhookUrlNotAllowed',
     });
   });
@@ -71,7 +75,9 @@ describe('Security: Webhook URL SSRF', () => {
       { address: '::1', family: 6 },
     ] as unknown as Awaited<ReturnType<typeof lookup>>);
     const { assertWebhookUrlSafe } = await import('@/shared/utils/security/webhook-url.util.js');
-    await expect(assertWebhookUrlSafe('https://partner.example/hook')).rejects.toMatchObject({
+    await expect(
+      assertWebhookUrlSafe({ url: 'https://partner.example/hook' }),
+    ).rejects.toMatchObject({
       messageKey: 'errors:webhookUrlNotAllowed',
     });
   });

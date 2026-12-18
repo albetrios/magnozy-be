@@ -16,7 +16,11 @@ import {
   type SQL,
 } from 'drizzle-orm';
 import type { WorkerDatabaseHandle } from '@/infrastructure/queue/worker-runtime/worker-processor.util.js';
-import { buildContainsLikePattern, finishKeysetPage } from '@/shared/utils/http/list-query.util.js';
+import {
+  buildContainsLikePattern,
+  computeListFilterFingerprint,
+  finishKeysetPage,
+} from '@/shared/utils/http/list-query.util.js';
 import { databaseNowTimestamp } from '@/shared/utils/infrastructure/database-timestamp.util.js';
 import {
   getContextFreeDatabase,
@@ -227,10 +231,20 @@ export class OrganizationRepository {
     // an unknown or soft-deleted user resolves to NULL, both comparisons below fail, and the page
     // comes back empty — the same answer the separate lookup produced with an early return.
     const userId = sql<number>`auth.resolve_user_id_by_public_id(${user_public_id})`;
+    // Bug #24: the next-page marker is tied to this list and its `q` (the shared fingerprint). A
+    // marker minted by another list — or with no fingerprint — starts again at page 1, so its
+    // `(created_at, id)` never skips a team of this one.
+    const filterFingerprint = computeListFilterFingerprint({
+      q,
+      sort: 'created_at',
+      order: 'asc',
+      filters: { list: 'my_organizations' },
+    });
+    const parsedCursor = parseListCursor(after);
     const cursorCondition = buildAscendingCreatedAtIdCursorCondition({
       createdAtColumn: organizations.created_at,
       idColumn: organizations.id,
-      cursor: parseListCursor(after),
+      cursor: parsedCursor?.filter_fingerprint === filterFingerprint ? parsedCursor : null,
     });
     // Perf: the page is driven from the user's own organization ids — the ACTIVE memberships
     // (idx_memberships_user_status) UNION the owned organizations (idx_organizations_owner) — joined
@@ -273,7 +287,7 @@ export class OrganizationRepository {
       .where(accessWhere)
       .orderBy(asc(organizations.created_at), asc(organizations.id))
       .limit(limit + 1);
-    return finishKeysetPage({ rows, args: { limit } });
+    return finishKeysetPage({ rows, args: { limit, filterFingerprint } });
   }
 
   /**
@@ -587,17 +601,35 @@ export class OrganizationRepository {
     return (rows[0] ?? null) as Organization | null;
   }
 
-  async updateOwner(public_id: string, owner_user_id: number): Promise<Organization | null> {
+  /**
+   * Hands the organization to `new_owner_user_id` — a compare-and-set on the owner: the row is
+   * written only while `expected_owner_user_id` still owns it and the new owner is still an active
+   * member. Returns `null` when either guard (or the row) is gone.
+   */
+  async updateOwner({
+    public_id,
+    new_owner_user_id,
+    expected_owner_user_id,
+  }: {
+    public_id: string;
+    new_owner_user_id: number;
+    expected_owner_user_id: number;
+  }): Promise<Organization | null> {
     const rows = await getRequestDatabase()
       .update(organizations)
       .set({
-        owner_user_id,
+        owner_user_id: new_owner_user_id,
         updated_at: databaseNowTimestamp,
       })
       .where(
         and(
           eq(organizations.public_id, public_id),
           isNull(organizations.deleted_at),
+          // Two transfers at once (D10): only the owner the caller checked may hand the
+          // organization off. A concurrent transfer waits on this row's lock, then re-evaluates the
+          // WHERE against the committed row (READ COMMITTED) — the owner has moved, it matches
+          // nothing, and the organization never ends up with two Owners.
+          eq(organizations.owner_user_id, expected_owner_user_id),
           // Atomic guard against the transfer-ownership TOCTOU: only hand ownership to a user who
           // is STILL an active member at write time. If a concurrent request suspends or removes
           // the prospective owner between the caller's status pre-check and this update, the EXISTS
@@ -605,7 +637,7 @@ export class OrganizationRepository {
           // organization can never end up owned by a suspended/removed member.
           sql`EXISTS (
             SELECT 1 FROM ${memberships}
-            WHERE ${memberships.user_id} = ${owner_user_id}
+            WHERE ${memberships.user_id} = ${new_owner_user_id}
               AND ${memberships.organization_id} = ${organizations.id}
               AND ${memberships.status} = ${MEMBERSHIP_STATUS.ACTIVE}
               AND ${memberships.deleted_at} IS NULL
