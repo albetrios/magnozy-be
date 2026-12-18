@@ -10,4 +10,4 @@ What we send to other services.
 
 | Requirement | Before | After | Why |
 | --- | --- | --- | --- |
-| `integrations.go-live-content-sendable` | accepted at go-live, dropped at send | 400 at go-live naming the step | D19 |
+| `integrations.go-live-content-sendable` | accepted at go-live, dropped at send | listed in go-live's `409 automation_not_ready` `errors[]`; a live or paused save answers 400 | D19, D29 |

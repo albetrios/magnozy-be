@@ -28,6 +28,12 @@ None: every ROUTE row R1–R11 is done.
 - **The two-at-once tag spelling integration test depends on timing** — the lock order is pinned by
   `contact-tag.service.unit.test.ts`; the integration test can pass without the lock.
 - **`auth-mfa.service.ts` has `if (!user)` branches that cannot run** (the caller is signed in).
+- **Router 4xx answers log one `warn` line each and are not rate limited** (hardening nit, D36): the
+  router answers before the global per-IP limit's hook, so a client looping a bad URL writes one warn
+  line per request. Log router 4xx at `debug` if log volume ever shows it.
+- **`MAX_PATH_PARAMETER_LENGTH` (100) equals `ORGANIZATION_SLUG_MAX_LENGTH` (100)** with no test tying
+  them (hardening nit, D36): raising the slug maximum alone would make the longer slugs answer the
+  router's 404. A policy test that every path-parameter maximum is at most the router's would pin it.
 
 ## Open owner questions
 

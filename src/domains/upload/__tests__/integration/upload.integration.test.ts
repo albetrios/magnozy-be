@@ -337,11 +337,12 @@ describe('Upload Domain — Integration', () => {
       return row !== undefined && row.deletedAt === null;
     }
 
-    function deleteUpload(token: string, publicId: string) {
+    function deleteUpload(token: string, publicId: string, idempotencyKey?: string) {
       return injectAuthenticated(app, {
         method: 'DELETE',
         url: testApiPath(`/uploads/${publicId}`),
         token,
+        ...(idempotencyKey ? { headers: { 'x-idempotency-key': idempotencyKey } } : {}),
       });
     }
 
@@ -390,15 +391,18 @@ describe('Upload Domain — Integration', () => {
         .update(organizations)
         .set({ logo_url: formerLogoKey })
         .where(eq(organizations.id, organization.id));
-      expect((await deleteUpload(token, publicId)).statusCode).toBe(409);
+      // One key on both deletes: the 409 frees it, so the later delete runs, not a replay.
+      const idempotencyKey = `upload-delete-${randomUUID()}`;
+      expect((await deleteUpload(token, publicId, idempotencyKey)).statusCode).toBe(409);
 
       await getOperatorDatabase()
         .update(organizations)
         .set({ logo_url: `${logoPrefix}${randomUUID()}.png` })
         .where(eq(organizations.id, organization.id));
-      const removed = await deleteUpload(token, publicId);
+      const removed = await deleteUpload(token, publicId, idempotencyKey);
 
       expect(removed.statusCode, removed.body).toBe(204);
+      expect(removed.headers['x-idempotency-replay']).toBeUndefined();
       expect(await isUploadLive(publicId)).toBe(false);
     });
 

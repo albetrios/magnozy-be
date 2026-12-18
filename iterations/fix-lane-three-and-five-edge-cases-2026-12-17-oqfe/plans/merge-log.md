@@ -12,6 +12,7 @@ merges) and the row patches. Rows were built in worktrees and applied to lane A 
 | B1 | Lane 1 `claude/cool-davinci-j5srqe` (at its then head) | 2026-12-17 20:16 IST | 2b74e80 | none | — | the plan commit's pre-commit (`test:global` and the static steps) | run |
 | B2 | Lane 1 `claude/cool-davinci-j5srqe` fa6c174 (its merge of `main` 1c7a6a3) | 2026-12-17 21:58 IST | 2e4f5f3 | none | — | pre-commit (`test:global`, static steps) | run |
 | B3 | `origin/main` 7b0d0c7 (#65, answer comments from before go-live) | 2026-12-18 06:09 IST | b45078e | `src/domains/app/sub-domains/automation/automation.routes.ts` — the go-live route description: ours (R2 / R10 / D29, go-live's `409 automation_not_ready` list) vs theirs (the 7-day past-comments read) | both kept: theirs' sentence "A comment or ad-comment automation also queues a 7-day past-comments read (…)" inserted before "Strictly empty body." in ours; risk low (one description string) | automation integration + automation-backfill integration in the R5/R6 run: 15 files, 341 tests passed | run; only the gitignored OpenAPI / Postman files changed |
+| B4 | Lane 1 `claude/cool-davinci-j5srqe` 4bef28c (its merge of `main` 7b0d0c7) | 2026-12-18 06:44 IST | 4173826 | none | — | none needed: the merge changes no file (Lane 1's new commit only merged `main` 7b0d0c7, already merged here as B3); `pnpm ci:quality` on 4173826 passed | not run (no tree change) |
 
 ## Row patches with a conflict
 

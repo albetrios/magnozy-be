@@ -838,8 +838,9 @@ const ROUTER_PARAMETER_TOO_LONG_CODE = 'FST_ERR_MAX_PARAM_LENGTH';
  * - **Failure modes:** none of its own; the error is answered, never rethrown. If building the
  *   answer throws, a fixed 500 `internal_error` is sent instead (`replyWithFrameworkErrorFallback`)
  *   — the router calls this outside any try / catch, so a throw would stop the process.
- * - **Side effects:** sends the reply; logs a router 4xx at warn and captures a 500 to Sentry, as
- *   the error handler does.
+ * - **Side effects:** sends the reply; a 400 or 500 is logged (and a 500 captured to Sentry) as the
+ *   error handler does; the too-long-parameter 404 is sent with no log line of its own (no hook
+ *   runs, so no request log line either).
  * - **Notes:** the reply belongs to no route, so no `onSend` hook runs: `Content-Language`,
  *   `X-Content-Type-Options: nosniff` and the CORS headers (`applyCorsHeadersToHooklessReply`, for an
  *   allowed `Origin`) are set here; the other helmet headers and the rate-limit headers are absent.
@@ -901,7 +902,7 @@ function replyWithFrameworkErrorFallback({
   });
   try {
     if (reply.sent) return;
-    reply.status(500).header('content-type', 'application/json; charset=utf-8').send(body);
+    sendFallbackThroughFastify({ reply, body });
   } catch {
     if (reply.raw.headersSent) {
       reply.raw.end();
@@ -910,6 +911,15 @@ function replyWithFrameworkErrorFallback({
     reply.raw.writeHead(500, { 'content-type': 'application/json; charset=utf-8' });
     reply.raw.end(body);
   }
+}
+
+/**
+ * Sends the fallback's fixed 500 through Fastify's reply, so its bookkeeping (`reply.sent`, the
+ * response log) stays right. A plain void call: the caller's try / catch only guards the
+ * synchronous throw of an unusable reply, then writes the raw response itself.
+ */
+function sendFallbackThroughFastify({ reply, body }: { reply: FastifyReply; body: string }): void {
+  reply.status(500).header('content-type', 'application/json; charset=utf-8').send(body);
 }
 
 const errorHandlerMiddlewarePlugin: FastifyPluginAsync = async (app) => {
