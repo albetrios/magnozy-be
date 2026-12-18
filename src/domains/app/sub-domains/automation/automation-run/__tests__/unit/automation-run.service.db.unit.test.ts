@@ -412,6 +412,27 @@ describe('AutomationRunService (database, recording sending port)', () => {
     ]);
   });
 
+  it('records her phone in the comment report as her contact saved it, not as typed (bug #46)', async () => {
+    const automation = await liveAutomation({
+      keywords: ['guide'],
+      steps: stepsWith({ phone: { on: true, wordings: ['Your phone?'] } }),
+    });
+    await comment();
+    const [run] = await readRunRows(organization.id);
+    await report('hello', 'sent');
+    await tap(run!.public_id, automation.public_id);
+    expect(port.steps().at(-1)).toBe('phone');
+    await report('phone', 'sent');
+
+    expect((await directMessage('+44 20 7946 0958')).outcome).toBe('run_continued');
+
+    expect((await freshContact()).phone).toBe('+442079460958');
+    expect((await readCommentLogRows(organization.id))[0]).toMatchObject({
+      phone_status: 'done',
+      phone_received: '+442079460958',
+    });
+  });
+
   describe('a tap that overtakes its message’s send result (fix-loose-ends R5, P264)', () => {
     /** A comment run with the follow step whose hello went and was tapped: the first check waits. */
     async function runAtFollowCheck() {

@@ -517,12 +517,15 @@ describe('normalizeContactEmail (CT9 — the strict shape, plus addresses accept
     expect(normalizeContactEmail(email)).toBeNull();
   });
 
-  it.each(['a..b@example.com', '.a@example.com', 'a.@example.com', 'a@example..com'])(
-    'answers null for a stray dot in %j (bug #46)',
-    (email) => {
-      expect(normalizeContactEmail(email)).toBeNull();
-    },
-  );
+  it.each([
+    'a..b@example.com',
+    '.a@example.com',
+    'a.@example.com',
+    'a@example..com',
+    'a@.example.com',
+  ])('answers null for a stray dot in %j (bug #46)', (email) => {
+    expect(normalizeContactEmail(email)).toBeNull();
+  });
 
   it('keeps single dots and a plus address, trimmed and lower-cased (bug #46)', () => {
     expect(normalizeContactEmail(' A.B+Tag@Example.COM ')).toBe('a.b+tag@example.com');
