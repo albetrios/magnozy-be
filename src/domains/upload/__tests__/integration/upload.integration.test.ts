@@ -135,6 +135,33 @@ describe('Upload Domain — Integration', () => {
       expect(response.statusCode, response.body).toBe(400);
     });
 
+    // #32: i18next HTML-escaped interpolated values, so this read `Allowed: image&#x2F;png, …`.
+    it('should return 400 for a content type the purpose does not allow, its message naming the types as written', async () => {
+      const user = await createTestUser();
+      const token = await generateTestToken({ userId: user.public_id });
+      const response = await injectAuthenticated(app, {
+        method: 'POST',
+        url: testApiPath('/uploads'),
+        token: token,
+        payload: {
+          purpose: 'avatar',
+          for: 'user',
+          content_type: 'application/pdf',
+          file_name: 'avatar.pdf',
+          file_size: 1024,
+        },
+      });
+      expect(response.statusCode, response.body).toBe(400);
+      const body = response.json() as {
+        error: { detail: string; errors?: { field: string; message: string }[] };
+      };
+      const expected =
+        'Content type "application/pdf" is not allowed for purpose "avatar". Allowed: image/png, image/jpeg, image/webp';
+      expect(body.error.detail).toBe(expected);
+      expect(body.error.errors?.[0]).toMatchObject({ field: 'content_type', message: expected });
+      expect(response.body).not.toContain('&#x2F;');
+    });
+
     it('should return 400 for invalid purpose enum', async () => {
       const user = await createTestUser();
       const token = await generateTestToken({ userId: user.public_id });

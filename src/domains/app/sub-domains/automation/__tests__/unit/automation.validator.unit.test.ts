@@ -8,12 +8,14 @@ import {
   type AutomationTriggerType,
 } from '@/domains/app/sub-domains/automation/automation.constants.js';
 import {
+  assertAutomationDatesInOrder,
   assertNoContentProblems,
   assertTriggerTypeGroupUnchanged,
   generateAutomationRefCode,
   isAutomationStepsChanged,
   isStarterQuestionSyncNeeded,
   listAutomationContentProblems,
+  listAutomationDateOrderProblems,
   listAutomationFeatureParts,
   listAutomationProFeatures,
   listAutomationUploads,
@@ -981,6 +983,79 @@ describe('the window checks (feat-automation-triggers AT6, T-D17)', () => {
     expect(
       problemsOf(completeFields({ active_starts_at: new Date(0), active_ends_at: new Date(1000) })),
     ).toContain('active_ends_at: window_too_short');
+  });
+});
+
+describe('an end date before its start, on every save (AUTO-11, #53)', () => {
+  const START = new Date('2030-01-01T00:00:00.000Z');
+  const EARLIER = new Date('2029-01-01T00:00:00.000Z');
+  const LATER = new Date('2030-01-02T00:00:00.000Z');
+  const reasons = (fields: Partial<AutomationWritableFields>) =>
+    listAutomationDateOrderProblems(completeFields(fields)).map(
+      (item) => `${item.field}: ${item.reason}`,
+    );
+
+  it('names the end field of a pair whose end is before or equal to its start, whatever the scope', () => {
+    expect(reasons({ active_starts_at: START, active_ends_at: EARLIER })).toEqual([
+      'active_ends_at: window_order',
+    ]);
+    expect(reasons({ active_starts_at: START, active_ends_at: START })).toEqual([
+      'active_ends_at: window_order',
+    ]);
+    expect(
+      reasons({ target_scope: 'between', target_starts_at: START, target_ends_at: EARLIER }),
+    ).toEqual(['target_ends_at: window_order']);
+    // The database rule holds whatever the scope, so the check does too.
+    expect(
+      reasons({ target_scope: 'any', target_starts_at: START, target_ends_at: EARLIER }),
+    ).toEqual(['target_ends_at: window_order']);
+  });
+
+  it('a missing end or start, or an end after the start, is fine — the past included', () => {
+    expect(reasons({ active_starts_at: START, active_ends_at: null })).toEqual([]);
+    expect(reasons({ active_starts_at: null, active_ends_at: EARLIER })).toEqual([]);
+    expect(reasons({ target_starts_at: null, target_ends_at: EARLIER })).toEqual([]);
+    expect(reasons({ active_starts_at: START, active_ends_at: LATER })).toEqual([]);
+    expect(reasons({ active_starts_at: EARLIER, active_ends_at: START })).toEqual([]);
+  });
+
+  it('throws one 400 listing both bad end fields with the window_order message', () => {
+    let thrown: unknown;
+    try {
+      assertAutomationDatesInOrder(
+        completeFields({
+          active_starts_at: START,
+          active_ends_at: EARLIER,
+          target_scope: 'between',
+          target_starts_at: START,
+          target_ends_at: START,
+        }),
+      );
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeInstanceOf(ValidationError);
+    expect(thrown).toMatchObject({
+      statusCode: 400,
+      messageKey: 'errors:automationProblems.window_order',
+      errors: [
+        {
+          field: 'active_ends_at',
+          reason: 'window_order',
+          messageKey: 'errors:automationProblems.window_order',
+        },
+        {
+          field: 'target_ends_at',
+          reason: 'window_order',
+          messageKey: 'errors:automationProblems.window_order',
+        },
+      ],
+    });
+    expect(() =>
+      assertAutomationDatesInOrder(
+        completeFields({ active_starts_at: START, active_ends_at: LATER }),
+      ),
+    ).not.toThrow();
   });
 });
 

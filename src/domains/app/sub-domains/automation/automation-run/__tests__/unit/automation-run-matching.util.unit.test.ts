@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
   type AutomationMatchCandidate,
+  automationExactTargetOf,
   automationWindowStateAt,
   chooseCommentAutomation,
   chooseExactSourceAutomation,
   chooseMessageAutomation,
   chooseMentionAutomation,
   chooseTagAutomation,
+  isTargetSpecificAutomation,
   matchAutomationKeyword,
   matchesAutomationKeywords,
   pickEmailAnswer,
@@ -829,5 +831,141 @@ describe('a story share starts a story repost first (feat-automation-triggers AT
         input: message({ text: null, isStoryShare: true }),
       }),
     ).toBeNull();
+  });
+});
+
+describe('the target-specific rank and the exact target (AUTO-3, #45)', () => {
+  const AD = '23850000000000001';
+  const LIVE = '17900000000000003';
+
+  it('names a comment, story-reply and shared-post automation set on a target, a next Live and one ad', () => {
+    const specific = (overrides: Partial<AutomationMatchCandidate>) =>
+      isTargetSpecificAutomation(candidate(overrides));
+    expect(specific({ trigger_type: 'comment', target_scope: 'any' })).toBe(false);
+    for (const targetScope of ['specific', 'next', 'between', 'from_post']) {
+      expect(specific({ trigger_type: 'comment', target_scope: targetScope })).toBe(true);
+    }
+    expect(specific({ trigger_type: 'live_comment', target_scope: 'any_live' })).toBe(false);
+    expect(specific({ trigger_type: 'live_comment', target_scope: 'any' })).toBe(false);
+    expect(specific({ trigger_type: 'live_comment', target_scope: 'next_live' })).toBe(true);
+    expect(specific({ trigger_type: 'ad_comment', ad_id: null })).toBe(false);
+    expect(specific({ trigger_type: 'ad_comment', ad_id: AD })).toBe(true);
+    expect(specific({ trigger_type: 'story_reply', target_scope: 'any' })).toBe(false);
+    expect(specific({ trigger_type: 'story_reply', target_scope: 'specific' })).toBe(true);
+    expect(specific({ trigger_type: 'story_reply', target_scope: 'between' })).toBe(true);
+    expect(specific({ trigger_type: 'shared_post', target_scope: 'specific' })).toBe(true);
+    expect(specific({ trigger_type: 'dm_keyword', target_scope: 'specific' })).toBe(false);
+  });
+
+  it('agrees with the engine: the targeted one answers on its target, even older and without keywords', () => {
+    const onPost = candidate({
+      target_scope: 'specific',
+      target_instagram_media_id: POST,
+      keyword_match: 'any',
+      ageInMinutes: 60,
+    });
+    const anyPost = candidate({ keywords: ['qaauto'], ageInMinutes: 1 });
+    const comment = (mediaId: string) =>
+      chooseCommentAutomation({
+        candidates: [anyPost, onPost],
+        kind: 'comment',
+        mediaId,
+        adId: null,
+        mediaPublishedAt: null,
+        text: 'qaauto',
+      }).chosen?.automation;
+    expect(isTargetSpecificAutomation(onPost)).toBe(true);
+    expect(isTargetSpecificAutomation(anyPost)).toBe(false);
+    expect(comment(POST)).toBe(onPost);
+    expect(comment(OTHER_POST)).toBe(anyPost);
+
+    const onStory = candidate({
+      trigger_type: 'story_reply',
+      target_scope: 'specific',
+      target_instagram_story_id: STORY,
+      keyword_match: 'any',
+      ageInMinutes: 60,
+    });
+    const anyStory = candidate({ trigger_type: 'story_reply', keywords: ['qaauto'] });
+    expect(
+      chooseMessageAutomation({
+        candidates: [anyStory, onStory],
+        input: message({ kind: 'story_reply', text: 'qaauto', storyId: STORY }),
+      })?.automation,
+    ).toBe(onStory);
+  });
+
+  it('reads one exact post, story, ad or locked Live; none for a broad, ranged or waiting target', () => {
+    const exact = (overrides: Partial<AutomationMatchCandidate>) =>
+      automationExactTargetOf(candidate(overrides));
+    expect(exact({ target_scope: 'specific', target_instagram_media_id: POST })).toEqual({
+      kind: 'media',
+      id: POST,
+    });
+    expect(
+      exact({ target_scope: 'next', next_post_status: 'linked', target_instagram_media_id: POST }),
+    ).toEqual({ kind: 'media', id: POST });
+    expect(exact({ target_scope: 'next', next_post_status: 'waiting' })).toBeNull();
+    expect(exact({ target_scope: 'from_post', target_instagram_media_id: POST })).toBeNull();
+    expect(exact({ target_scope: 'between' })).toBeNull();
+    expect(exact({ target_scope: 'any' })).toBeNull();
+    expect(
+      exact({
+        trigger_type: 'shared_post',
+        target_scope: 'specific',
+        target_instagram_media_id: POST,
+      }),
+    ).toEqual({ kind: 'media', id: POST });
+    expect(
+      exact({
+        trigger_type: 'live_comment',
+        target_scope: 'next_live',
+        next_post_status: 'linked',
+        target_instagram_media_id: LIVE,
+      }),
+    ).toEqual({ kind: 'media', id: LIVE });
+    expect(
+      exact({
+        trigger_type: 'live_comment',
+        target_scope: 'next_live',
+        next_post_status: 'waiting',
+      }),
+    ).toBeNull();
+    expect(
+      exact({
+        trigger_type: 'story_reply',
+        target_scope: 'specific',
+        target_instagram_story_id: STORY,
+      }),
+    ).toEqual({ kind: 'story', id: STORY });
+    expect(exact({ trigger_type: 'story_reply', target_scope: 'between' })).toBeNull();
+    expect(exact({ trigger_type: 'ad_comment', ad_id: AD })).toEqual({ kind: 'ad', id: AD });
+    expect(exact({ trigger_type: 'ad_comment', ad_id: null })).toBeNull();
+    expect(exact({ trigger_type: 'ad_message', ad_id: AD })).toBeNull();
+  });
+
+  it('two different exact targets never take the same comment', () => {
+    const onPost = candidate({
+      target_scope: 'specific',
+      target_instagram_media_id: POST,
+      keywords: ['qaauto'],
+    });
+    const onOtherPost = candidate({
+      target_scope: 'specific',
+      target_instagram_media_id: OTHER_POST,
+      keywords: ['qaauto'],
+    });
+    for (const mediaId of [POST, OTHER_POST]) {
+      const result = chooseCommentAutomation({
+        candidates: [onPost, onOtherPost],
+        kind: 'comment',
+        mediaId,
+        adId: null,
+        mediaPublishedAt: null,
+        text: 'qaauto',
+      });
+      expect(result.otherMatches).toEqual([]);
+    }
+    expect(automationExactTargetOf(onPost)).not.toEqual(automationExactTargetOf(onOtherPost));
   });
 });

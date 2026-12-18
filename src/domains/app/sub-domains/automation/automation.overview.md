@@ -122,7 +122,11 @@ the read job at R41); the automation object shows the open one as `open_backfill
 - **The clash warning (AL6):** a live save or go-live warns `keyword_shared` about other live
   automations of the same way to start only — a shared keyword, or, for a comment kind, story reply or
   shared post, an empty keyword list on either side ("any"); each warning names the one that answers
-  (the newest go-live), at most 10.
+  (the newest go-live), at most 10. As the engine ranks the target first (AUTO-3, #45 —
+  `isTargetSpecificAutomation`), one set on a post, story, ad or Live and a broad one warn
+  `keywordSharedOnTarget` (the targeted one answers there first, the broad one everywhere else),
+  and two set on different exact targets (`automationExactTargetOf` — one post, story, ad or locked
+  Live each) never meet, so never warn.
 - **Match modes (feat-automation-triggers AT4, T-D28, T-D31):** `keyword_match` is `contains`
   (substring), `exact` (the whole text, case, outer spacing and punctuation ignored), `similar` (contains
   plus one wrong letter on words of 5+ letters — the pre-A2 rule; existing rows with keywords were
@@ -133,6 +137,9 @@ the read job at R41); the automation object shows the open one as `open_backfill
   (start inclusive, end exclusive), compared with the event's time in `listRunCandidates`; it never
   changes the status — the read shows `window_state` (`upcoming` · `active` · `ended`). Go-live and every
   live save check `window_order`, `window_too_short` (< 1 hour) and `window_ended`, for `between` too.
+  Every create and save, draft included, first refuses an end not after its start — `400` naming
+  `active_ends_at` and/or `target_ends_at` (`window_order`, AUTO-11, #53,
+  `assertAutomationDatesInOrder`) — the two database date rules, checked before the write.
 - **"From this post on" (AT7, T-D18, T-D19):** a save stores the picked stored post's `published_at` in
   `target_starts_at`; a post not stored cannot go live (`target_post_not_found`).
 - **A specific post (fix-lane-two D16):** a `specific` post or reel target must be one of the

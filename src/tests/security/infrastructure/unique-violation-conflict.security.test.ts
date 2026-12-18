@@ -161,8 +161,9 @@ describe('Security: unique-violation conflict handling', () => {
       });
       // Pre-provision the invitee so add-member-by-email takes findOrCreateInvitedByEmail's
       // "return existing user" path. This isolates the test to the membership-level conflict
-      // (the subject here) instead of the separate, documented user-creation race in
-      // findOrCreateInvitedByEmail. The invitee has no membership yet, so the first add succeeds.
+      // (the subject here) instead of the separate user-creation race in findOrCreateInvitedByEmail
+      // (which converges on the winner's user since #10 — covered by membership.integration.test.ts).
+      // The invitee has no membership yet, so the first add succeeds.
       const invitee = await createTestUser();
       return {
         organization,

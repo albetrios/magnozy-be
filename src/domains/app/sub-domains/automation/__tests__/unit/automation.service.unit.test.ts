@@ -89,9 +89,9 @@ vi.mock('@/domains/app/sub-domains/automation/automation.serializer.js', async (
  * AU10, AU14–AU16) with its repository, the count, organization, plan and channel-account services
  * and the later rows' ports faked: the team checks, an unknown account's empty page and the default
  * order, the pause's transitions and no-ops, the delete's cancel steps and the channel's
- * waiting-message cancel and what a duplicate copies (route 35's answer:
- * `automation-test.service.unit.test.ts`). Go-live and the saves are
- * in the integration test; the SQL in `automation.repository.db.unit.test.ts`.
+ * waiting-message cancel, what a duplicate copies and which automation a live save's keyword-shared
+ * warning names (AUTO-3, #45) (route 35's answer: `automation-test.service.unit.test.ts`). Go-live
+ * and the saves are in the integration test; the SQL in `automation.repository.db.unit.test.ts`.
  */
 
 const ORGANIZATION_PUBLIC_ID = 'org_a1b2c3d4e5f6g7h8i9j0k';
@@ -876,6 +876,118 @@ describe('AutomationService.updateAutomation — the starter-question sync (fix-
     expect(automationRepository.listOtherLiveStarterQuestions).not.toHaveBeenCalled();
     expect(automationRepository.update).toHaveBeenCalledTimes(1);
     expect(enqueueStarterQuestionSync).not.toHaveBeenCalled();
+  });
+});
+
+describe('AutomationService — the keyword-shared warning names the one that answers (AUTO-3, #45)', () => {
+  const POST = '17900000000000001';
+  const OLDER = new Date('2026-11-20T09:00:00.000Z');
+  const NEWER = new Date('2026-11-21T09:00:00.000Z');
+
+  /** Another live automation of the account the clash read answers. */
+  function clashRow(overrides: Record<string, unknown> = {}) {
+    return {
+      id: 21,
+      public_id: 'aut_other000000000000000',
+      name: 'Any post',
+      keywords: ['qaauto'],
+      keyword_match: 'contains',
+      published_at: NEWER,
+      trigger_type: 'comment',
+      target_scope: 'any',
+      ad_id: null,
+      ...overrides,
+    };
+  }
+
+  /** A live rename of the stored automation: its warnings, as the save answers them. */
+  async function warningsOfLiveSave({
+    stored,
+    others,
+  }: {
+    stored: AutomationWithAccountRow;
+    others: ReturnType<typeof clashRow>[];
+  }) {
+    const { service, automationRepository } = setup({ stored });
+    automationRepository.listOtherLiveSharingKeywords.mockResolvedValueOnce(others as never);
+    const saved = await service.updateAutomation({
+      scope,
+      automationPublicId: AUTOMATION_PUBLIC_ID,
+      changes: { name: stored.name },
+      expectedUpdatedAt: undefined,
+      updatedByUserPublicId: USER_PUBLIC_ID,
+    } as Parameters<AutomationService['updateAutomation']>[0]);
+    return { warnings: saved.warnings, automationRepository };
+  }
+
+  it('an older one on one post answers there first; the newer "any post" one everywhere else', async () => {
+    const { warnings, automationRepository } = await warningsOfLiveSave({
+      stored: automationRow({
+        name: 'On the post',
+        keywords: ['qaauto'],
+        target_scope: 'specific',
+        target_instagram_media_id: POST,
+        published_at: OLDER,
+      } as Partial<AutomationWithAccountRow>),
+      others: [clashRow()],
+    });
+
+    expect(automationRepository.listOtherLiveSharingKeywords).toHaveBeenCalledWith(
+      expect.objectContaining({ exactTarget: { kind: 'media', id: POST } }),
+    );
+    expect(warnings).toEqual([
+      {
+        reason: 'keyword_shared',
+        field: 'keywords',
+        messageKey: 'errors:automationWarnings.keywordSharedOnTarget',
+        messageParams: {
+          keyword: 'qaauto',
+          name: 'Any post',
+          winner: 'On the post',
+          broad: 'Any post',
+        },
+      },
+    ]);
+  });
+
+  it('a broad save names the other one, set on its ad, as the one that answers there first', async () => {
+    const { warnings, automationRepository } = await warningsOfLiveSave({
+      stored: automationRow({
+        name: 'Any ad',
+        trigger_type: 'ad_comment',
+        keywords: ['qaauto'],
+        published_at: NEWER,
+      } as Partial<AutomationWithAccountRow>),
+      others: [
+        clashRow({ name: 'One ad', trigger_type: 'ad_comment', ad_id: '23850000000000001' }),
+      ],
+    });
+
+    expect(automationRepository.listOtherLiveSharingKeywords).toHaveBeenCalledWith(
+      expect.objectContaining({ exactTarget: null }),
+    );
+    expect(warnings[0]).toMatchObject({
+      messageKey: 'errors:automationWarnings.keywordSharedOnTarget',
+      messageParams: { name: 'One ad', winner: 'One ad', broad: 'Any ad' },
+    });
+  });
+
+  it('two broad ones keep the newest-go-live message', async () => {
+    const { warnings } = await warningsOfLiveSave({
+      stored: automationRow({
+        name: 'Older any post',
+        keywords: ['qaauto'],
+        published_at: OLDER,
+      } as Partial<AutomationWithAccountRow>),
+      others: [clashRow()],
+    });
+
+    expect(warnings).toEqual([
+      expect.objectContaining({
+        messageKey: 'errors:automationWarnings.keywordShared',
+        messageParams: { keyword: 'qaauto', name: 'Any post', winner: 'Any post' },
+      }),
+    ]);
   });
 });
 

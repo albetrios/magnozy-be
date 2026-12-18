@@ -82,6 +82,7 @@ stateDiagram-v2
 - **S3 write failure during export** → BullMQ retries the worker job; final failure → DLQ.
 - **User soft-delete while an export is in flight** → export still completes (the read path is a user principal scope on the user public id; soft-delete does not revoke history reads).
 - **Settings row missing** → API returns the platform default; no error.
+- **Two invites of one new email at once** (one team or two) → both find no user and both create one; the loser hits `idx_users_email_unique`, re-reads by email and returns the winner's user (`findOrCreateInvitedByEmail`, #10) — no 500, and both invites land on the one login.
 
 ## Policy constants
 

@@ -375,6 +375,113 @@ describe('Membership Sub-Domain — Integration', () => {
     });
   });
 
+  describe('POST /api/v1/tenancy/organization/memberships — two invites of one new email at once (#10)', () => {
+    /** A team whose owner holds the admin role, with an admin token and a grantable member role. */
+    async function createInvitingTeam() {
+      const admin = await createTestUser();
+      const organization = await createTestOrganization({ ownerUserId: admin.id });
+      const adminRole = await createRoleWithPermissions({
+        organizationId: organization.id,
+        permissionCodes: MEMBERSHIP_PERMISSIONS,
+      });
+      await createMembership({
+        userId: admin.id,
+        organizationId: organization.id,
+        roleId: adminRole.id,
+      });
+      const { token: adminToken } = await generateTestTokenWithActiveSession(app, admin.public_id, {
+        organizationPublicId: organization.public_id,
+      });
+      const memberRole = await createRoleWithPermissions({
+        organizationId: organization.id,
+        permissionCodes: [TENANCY_PERMISSIONS.MEMBERSHIP_READ],
+      });
+      return { organization, adminToken, memberRole };
+    }
+
+    function invite({
+      adminToken,
+      email,
+      memberRolePublicId,
+    }: {
+      adminToken: string;
+      email: string;
+      memberRolePublicId: string;
+    }) {
+      return injectAuthenticated(app, {
+        method: 'POST',
+        url: testApiPath('/tenancy/organization/memberships'),
+        token: adminToken,
+        headers: { 'x-idempotency-key': `idem-${randomUUID()}` },
+        payload: { emails: [email], role_ids: [memberRolePublicId] },
+      });
+    }
+
+    function inviteLineOf(response: { json: () => unknown }) {
+      return (response.json() as { data: { results: { result: string }[] } }).data.results[0]!;
+    }
+
+    async function liveUsersWithEmail(email: string) {
+      return getOperatorDatabase()
+        .select({ id: users.id })
+        .from(users)
+        .where(and(eq(users.email, email), isNull(users.deleted_at)));
+    }
+
+    it('two teams inviting the same new email at the same moment both land on the one login — no 500', async () => {
+      const firstTeam = await createInvitingTeam();
+      const secondTeam = await createInvitingTeam();
+      const email = `raced-${randomUUID()}@test.com`;
+
+      const responses = await Promise.all(
+        [firstTeam, secondTeam].map((team) =>
+          invite({
+            adminToken: team.adminToken,
+            email,
+            memberRolePublicId: team.memberRole.public_id,
+          }),
+        ),
+      );
+
+      for (const response of responses) {
+        expect(response.statusCode, response.body).toBe(200);
+        expect(inviteLineOf(response).result).toBe('invited');
+      }
+      const invitees = await liveUsersWithEmail(email);
+      expect(invitees).toHaveLength(1);
+      const invitedRows = await getOperatorDatabase()
+        .select({ organization_id: memberships.organization_id, status: memberships.status })
+        .from(memberships)
+        .where(and(eq(memberships.user_id, invitees[0]!.id), isNull(memberships.deleted_at)));
+      expect(invitedRows.map((row) => row.organization_id).sort()).toEqual(
+        [firstTeam.organization.id, secondTeam.organization.id].sort(),
+      );
+      expect(invitedRows.every((row) => row.status === 'invited')).toBe(true);
+    });
+
+    it('one team inviting the same new email twice at the same moment: one invited, the other already_invited — no 500', async () => {
+      const team = await createInvitingTeam();
+      const email = `raced-${randomUUID()}@test.com`;
+
+      const responses = await Promise.all(
+        Array.from({ length: 2 }, () =>
+          invite({
+            adminToken: team.adminToken,
+            email,
+            memberRolePublicId: team.memberRole.public_id,
+          }),
+        ),
+      );
+
+      for (const response of responses) expect(response.statusCode, response.body).toBe(200);
+      expect(responses.map((response) => inviteLineOf(response).result).sort()).toEqual([
+        'already_invited',
+        'invited',
+      ]);
+      expect(await liveUsersWithEmail(email)).toHaveLength(1);
+    });
+  });
+
   describe('POST /api/v1/tenancy/organization/memberships — no seat limit (change-flowdm-no-limits MB1)', () => {
     // Builds an organization whose owner holds the admin role. Returns the admin token + a grantable
     // member role.

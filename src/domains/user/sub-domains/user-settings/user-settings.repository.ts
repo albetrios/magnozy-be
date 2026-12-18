@@ -1,5 +1,8 @@
 import { eq } from 'drizzle-orm';
-import { databaseNowTimestamp } from '@/shared/utils/infrastructure/database-timestamp.util.js';
+import {
+  databaseNowTimestamp,
+  databaseUpdatedAtTimestamp,
+} from '@/shared/utils/infrastructure/database-timestamp.util.js';
 import { getRequestDatabase } from '@/infrastructure/database/contexts/database-context-runtime.js';
 import { user_settings } from '@/domains/user/sub-domains/user-settings/user-settings.schema.js';
 
@@ -80,7 +83,10 @@ export class UserSettingsRepository {
             default_organization_id: data.default_organization_id,
           }),
           ...consent,
-          updated_at: databaseNowTimestamp,
+          // #10: an invite that lost the create race to another invite of the same new email lands
+          // here on the winner's fresh row; its transaction can predate that row's `created_at`, so a
+          // plain `now()` would break `chk_user_settings_updated` (23514 → 422).
+          updated_at: databaseUpdatedAtTimestamp(user_settings.created_at),
         },
       })
       .returning();

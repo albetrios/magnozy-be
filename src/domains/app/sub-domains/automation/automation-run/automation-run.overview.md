@@ -115,6 +115,13 @@ reader (the contact's "what happened").
   waiting. A tap while the check after her tap is pending, or a second early tap, is `tap_already_kept`;
   with no ask out yet it stays `run_not_waiting`. A new ask after a "not following" check waits for a
   new tap.
+- **The follow ask stops after 4 asks** (#47): a "not following" check asks again only while
+  `follow_asks` (the first ask included) is at most `AUTOMATION_RUN_ASK_MAX_COUNT` — 4 asks in all, as
+  for a wrong email or phone. Past it the run sends nothing more and waits for her follow tap again: a
+  later tap still runs a check, and a `following` then moves the run on (and counts the follower).
+  A tap she gives again past the cap while the check after her tap is pending is noted
+  (`version_numbers.follow_check_tapped_ask`), and that check's "not following" runs one more check
+  at once instead of waiting — so a tap made once she followed is never lost (Lane 6 review, D18).
 - **A follower gained** (feat-launch-ui-api-gaps D11, 12-D2): a follow check whose `sent` result
   reads `following` after the run asked (`follow_asks` > 0) — the not following → following flip —
   adds one to the automation's `followers_gained` in the result's unit; a first check that finds her

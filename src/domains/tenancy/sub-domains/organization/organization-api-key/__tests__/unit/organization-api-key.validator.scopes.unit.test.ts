@@ -62,6 +62,45 @@ describe('organization-api-key.validator scope edges', () => {
     ).toThrow(ValidationError);
   });
 
+  // #21: a scope listed twice was stored once per repeat; it is now a 400 on `scopes`.
+  it('rejects a scope listed twice with eachCodeOnce on `scopes`', () => {
+    let thrown: unknown;
+    try {
+      validateCreateOrganizationApiKey({
+        ...baseValidPayload,
+        scopes: ['organization:read', 'organization:read', 'organization:read'],
+      });
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeInstanceOf(ValidationError);
+    // The key, or its English when i18next is up in this worker (the error handler translates it).
+    expect((thrown as ValidationError).errors).toEqual([
+      expect.objectContaining({
+        field: 'scopes',
+        message: expect.stringMatching(/^(errors:validation\.eachCodeOnce|Each code once)$/),
+      }),
+    ]);
+  });
+
+  it('counts a scope that only differs by its surrounding spaces as a repeat (compared after trimming)', () => {
+    expect(() =>
+      validateCreateOrganizationApiKey({
+        ...baseValidPayload,
+        scopes: [' organization:read', 'organization:read'],
+      }),
+    ).toThrow(ValidationError);
+  });
+
+  it('accepts distinct scopes, trimmed', () => {
+    expect(
+      validateCreateOrganizationApiKey({
+        ...baseValidPayload,
+        scopes: ['organization:read', ' api-key:read '],
+      }).scopes,
+    ).toEqual(['organization:read', 'api-key:read']);
+  });
+
   it('rejects unknown root keys (strict)', () => {
     expect(() =>
       validateCreateOrganizationApiKey({ ...baseValidPayload, unknown: 'oops' }),

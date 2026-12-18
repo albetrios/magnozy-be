@@ -1092,6 +1092,95 @@ describe('InstagramOutgoingMessageService (database)', () => {
     });
   });
 
+  it('past the follow cap, a "not following" check result with a tap kept during it reopens that check row in its own commit — waiting again, no new ask (#47, D18)', async () => {
+    await insertLanes({
+      organizationId: organization.id,
+      channelAccountId: account.channel_account_id,
+    });
+    const automation = await insertAutomation({
+      organizationId: organization.id,
+      channelAccountId: account.channel_account_id,
+      status: 'live',
+      keywords: ['guide'],
+      steps: {
+        follow: {
+          on: true,
+          versions: [
+            {
+              text: 'Follow first',
+              profile_button_title: 'Profile',
+              following_button_title: "I'm following",
+            },
+          ],
+        },
+        messages: [{ kind: 'text', wait_minutes: 0, text: 'Here it is' }],
+      },
+    });
+    // Four asks sent, her tap on the fourth started this check, and she tapped again during it.
+    const run = await insertAutomationRun({
+      organizationId: organization.id,
+      automationId: automation.id,
+      contactId: contact.id,
+      status: 'running',
+      current_step: 'follow_check',
+      waiting_for: null,
+      waiting_since_at: null,
+      version_numbers: {
+        follow: 1,
+        follow_asks: 4,
+        follow_tapped_ask: 4,
+        follow_check_tapped_ask: 4,
+      },
+    });
+    const check = await insertInstagramOutgoingMessage({
+      run,
+      channelAccountId: account.channel_account_id,
+      message_type: 'follow_check',
+      message_number: null,
+      lane: 'fast',
+      channel: null,
+      is_counted_as_direct_message: false,
+      status: 'waiting',
+      reason: null,
+    });
+    const claimed = await messages.claimMessage({
+      scope: scope(),
+      key: keyOf(check),
+      lane: 'fast',
+      channel: null,
+      countGroup: 'none',
+    });
+    expect(claimed).not.toBeNull();
+
+    await messages.saveSendResult({
+      scope: scope(),
+      key: keyOf(check),
+      attempt: { organizationId: organization.id, ...claimed!.attempt },
+      status: 'sent',
+      reason: 'not_following',
+      instagramMessageId: null,
+      errorCode: null,
+      errorSubcode: null,
+      resultGroup: 'sent',
+      httpStatus: 200,
+      durationMilliseconds: 40,
+    });
+
+    // The engine saved one more check in the result's commit: the same row, waiting again.
+    const rows = await readInstagramOutgoingMessages(organization.id);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      public_id: check.public_id,
+      message_type: 'follow_check',
+      status: 'waiting',
+      asks: check.asks + 1,
+    });
+    const after = await readRunRow(run.id);
+    expect(after).toMatchObject({ status: 'running', current_step: 'follow_check' });
+    expect(after?.version_numbers).toMatchObject({ follow_asks: 4 });
+    expect(after?.version_numbers).not.toHaveProperty('follow_check_tapped_ask');
+  });
+
   describe('failed messages: summary and retry (SN18, AC-7.2–AC-7.9)', () => {
     it('counts each reason it cannot go, retries exactly the allowed ones once, and changes nothing on a count', async () => {
       const automation = await liveCommentAutomation();

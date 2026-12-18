@@ -334,7 +334,9 @@ export const AUTOMATION_RUN_NUDGE_AFTER_MILLISECONDS = 60 * MILLISECONDS_PER_MIN
 
 /**
  * How many times a wrong email or phone answer is asked again (`ASK_AGAIN_MAX`, plan §14, §16 example
- * 7): the first question plus at most 3 asks again — 4 asks in all; then the run still waits.
+ * 7): the first question plus at most 3 asks again — 4 asks in all; then the run still waits. The
+ * follow ask has the same cap (#47): a "not following" check asks again only while `follow_asks`
+ * (the first ask included) is at most this; past it the run waits for her follow tap with no new ask.
  */
 export const AUTOMATION_RUN_ASK_MAX_COUNT = 3;
 
