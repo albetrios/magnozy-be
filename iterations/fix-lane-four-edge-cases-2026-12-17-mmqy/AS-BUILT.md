@@ -32,6 +32,9 @@ Baseline: none · KICKOFF.md approved 2026-12-17
 | Close | `pnpm test:rls-role --project e2e --project integration` over the touched folders (membership, tenancy integration, organization, webhook, subscription, broadcast, contact, automation-run, tracked-link) | 42 files, 635 passed |
 | Review fixes | the notification-policy route file + the webhook fetch unit file; the same notification-policy folder as the application role | 46 passed; 26 passed |
 | Review fixes | the stray-dot cases (+ `a@.example.com`) and the new phone-report test; the phone test on the pre-lane service | 7 passed; red on the pre-lane code (`+44 20 7946 0958` kept raw) |
+| After the `main` merge (`33e7888`, Lane 1 #63 + #65) | error handler, i18n middleware, validators, automation, contact, tracked-link, broadcast folders; `pnpm test:global`; `pnpm typecheck` | 117 files, 1,922 passed; 40 files, 177 passed; clean |
+| Close gates | `pnpm validate`, `pnpm tsdoc:check`, `pnpm validate:domain`, `pnpm routes:catalog:check`, `pnpm docs:check` | all green |
+| Test report | `pnpm iteration:test-report` — selection **all** (locales on the escalation list); the full suite is PR CI's ([D16](plans/decisions.md)) | written |
 
 ## Revisions to upcoming rows
 
