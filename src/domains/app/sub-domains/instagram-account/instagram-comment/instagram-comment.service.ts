@@ -18,6 +18,7 @@ import { assertTeamOrganization } from '@/domains/tenancy/sub-domains/organizati
 import {
   deleteInstagramComment,
   hideInstagramComment,
+  readInstagramComment,
   replyToInstagramComment,
   unhideInstagramComment,
 } from '@/domains/app/sub-domains/channel-connection/channel-connection-meta/meta-graph.client.js';
@@ -28,6 +29,7 @@ import {
 } from '@/domains/app/sub-domains/instagram-account/instagram-account-error.util.js';
 import type { InstagramSendAccessService } from '@/domains/app/sub-domains/instagram-sending/instagram-send-access.service.js';
 import type { InstagramSendBreakPort } from '@/domains/app/sub-domains/instagram-sending/instagram-send-core.service.js';
+import { checkMaybeGoneComment } from '@/domains/app/sub-domains/instagram-sending/instagram-send-compose.service.js';
 import {
   classifyInstagramSendError,
   type InstagramSendErrorReading,
@@ -164,6 +166,8 @@ export interface InstagramCommentMetaClient {
   hide: typeof hideInstagramComment;
   unhide: typeof unhideInstagramComment;
   delete: typeof deleteInstagramComment;
+  /** The comment read that confirms a reply's maybe-gone refusal (fix-lane-two-edge-cases #41). */
+  read: typeof readInstagramComment;
 }
 
 /**
@@ -254,7 +258,8 @@ type MetaCallOutcome =
  *   calls Meta, and saves the row only once Meta answered.
  * - **Failure modes:** Meta's `190` breaks the connection, `account_not_shared` the account (both
  *   `409 instagram_not_connected`); a gone comment is marked deleted (`404` on 176–178, `204` on
- *   179); Meta down or busy `503`; Meta refusing the reply's text `400` (field `text`); any other
+ *   179) — on 176 only once one read of the comment confirms it gone, else `503` (#41); Meta down
+ *   or busy `503`; Meta refusing the reply's text `400` (field `text`); any other
  *   refusal `503` — nothing changed.
  * - **Side effects:** Meta's reply, hide, unhide or delete; the row's reply, hide or delete state.
  * - **Notes:** a reply Meta may have taken (`no_answer`) is kept as unconfirmed and answers `200`
@@ -274,6 +279,7 @@ export class InstagramCommentService implements InstagramCommentRecorder, Channe
       hide: hideInstagramComment,
       unhide: unhideInstagramComment,
       delete: deleteInstagramComment,
+      read: readInstagramComment,
     };
   }
 
@@ -413,8 +419,10 @@ export class InstagramCommentService implements InstagramCommentRecorder, Channe
    * /{comment_id}/replies`, then `reply_state` `team`, `replied_at` and the replying user. Failure
    * modes: class remarks; a maybe-sent reply is kept unconfirmed and answers `200` with the comment
    * `unconfirmed` (CM1); a comment gone on Instagram is marked deleted, never answered, and the
-   * route answers `404 instagram_comment_not_found` (fix-lane-two-edge-cases D14). Side effects:
-   * Meta's reply, the row.
+   * route answers `404 instagram_comment_not_found` (fix-lane-two-edge-cases D14) — only once one
+   * read of the comment answers gone too; a read that still finds it or fails answers `503
+   * instagram_unavailable`, nothing written (#41). Side effects: Meta's reply (and that read), the
+   * row.
    */
   async replyToComment({
     caller,
@@ -750,9 +758,10 @@ export class InstagramCommentService implements InstagramCommentRecorder, Channe
       // retry would post the reply twice (as route 165's team reply).
       return this.settleReply({ caller, access, target, comment, change: change() });
     }
-    // A comment gone on Instagram — for a reply too, which Meta then never took
-    // (fix-lane-two-edge-cases D14): marked deleted, its unconfirmed reply cleared, then `404`
-    // (a delete's wanted state: done). A `404` frees a reply's idempotency key, as any error.
+    // A comment gone on Instagram — for a reply too, which Meta then never took, once a read
+    // confirmed it (fix-lane-two-edge-cases D14, #41): marked deleted, its unconfirmed reply
+    // cleared, then `404` (a delete's wanted state: done). A `404` frees a reply's idempotency key,
+    // as any error.
     const saved = await this.saveAndReadBack({
       scope,
       access,
@@ -1041,8 +1050,9 @@ export class InstagramCommentService implements InstagramCommentRecorder, Channe
 
   /**
    * One Meta call and its reading (SN5's groups): a `190` breaks the connection and
-   * `account_not_shared` the account (both `409`), `access_off` `409`; a gone comment `gone`; a
-   * maybe-sent reply `maybe`; Meta refusing the reply's text `400`; anything else `503`.
+   * `account_not_shared` the account (both `409`), `access_off` `409`; a gone comment `gone` (a
+   * reply's only once a read confirms it, {@link InstagramCommentService.confirmReplyCommentGone});
+   * a maybe-sent reply `maybe`; Meta refusing the reply's text `400`; anything else `503`.
    */
   private async callMeta({
     scope,
@@ -1062,7 +1072,11 @@ export class InstagramCommentService implements InstagramCommentRecorder, Channe
       const reading = classifyInstagramSendError({ error, channel: write.channel });
       const broken = await this.readBrokenOutcome({ scope, access, error, reading, options });
       if (broken !== null) return broken;
-      if (reading.group === 'comment_gone') return { kind: 'gone' };
+      if (reading.group === 'comment_gone') {
+        return write.reply === undefined
+          ? { kind: 'gone' }
+          : this.confirmReplyCommentGone({ scope, access, options });
+      }
       if (write.reply !== undefined) {
         const replyOutcome = readReplyOutcome(reading);
         if (replyOutcome !== null) return replyOutcome;
@@ -1073,6 +1087,37 @@ export class InstagramCommentService implements InstagramCommentRecorder, Channe
           : null,
       );
     }
+  }
+
+  /**
+   * A reply Meta refused as maybe gone (100/33, 100/2534025 — also Meta's answer when the token lost
+   * its comment permission, fix-lane-two-edge-cases #41): the comment is read once, as the send core
+   * checks it ({@link checkMaybeGoneComment}). Only a read that answers gone too is `gone` (marked
+   * deleted, `404`); still there — shown or hidden — or not read (a permission, the network, Meta
+   * down) is `503 instagram_unavailable` with nothing written. Under the reply lock, outside any
+   * unit of work.
+   */
+  private async confirmReplyCommentGone({
+    scope,
+    access,
+    options,
+  }: {
+    scope: OrganizationPrincipalDatabaseScope;
+    access: InstagramSendAccess;
+    options: MetaCallOptions;
+  }): Promise<MetaCallOutcome> {
+    const check = await checkMaybeGoneComment(() => this.metaClient.read(options));
+    if (check === 'gone') return { kind: 'gone' };
+    logger.warn(
+      {
+        organizationPublicId: scope.organizationPublicId,
+        channelAccountPublicId: access.channelAccountPublicId,
+        requestId: options.requestId,
+        check,
+      },
+      'app.instagram_comment.reply_gone_not_confirmed',
+    );
+    return unavailable(null);
   }
 
   /**
