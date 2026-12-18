@@ -746,6 +746,119 @@ describe('Automation routes 27–35 (shared automations, § 4.A)', () => {
       expect((await goLive(cards)).statusCode).toBe(200);
     });
 
+    it('names a card button over 20 characters as a link button is named; 20 goes live; a live save answers 400 (fix-lane-three-and-five-edge-cases AU1, AC2)', async () => {
+      const cardsWith = (buttonTitle: string) =>
+        completeAutomationSteps({
+          messages: [
+            {
+              kind: 'cards',
+              wait_minutes: 0,
+              cards: [
+                { title: 'Shoe', button_title: buttonTitle, url: 'https://shop.example.com' },
+              ],
+            },
+          ],
+        });
+      const tooLong = await createDraft({ steps: cardsWith('b'.repeat(21)) });
+      const refused = await goLive(tooLong);
+      expect(refused.statusCode).toBe(409);
+      expect(errorOf(refused).reason).toBe('automation_not_ready');
+      expect(problemsOf(refused)).toEqual(['steps.messages.0.cards.0.button_title: text_invalid']);
+      expect((await readAutomationRow(tooLong))?.status).toBe('draft');
+
+      const fits = await createDraft({ name: 'Twenty', steps: cardsWith('b'.repeat(20)) });
+      expect((await goLive(fits)).statusCode).toBe(200);
+      const refusedSave = await edit({
+        automationPublicId: fits,
+        body: { steps: cardsWith('b'.repeat(21)) },
+      });
+      expect(refusedSave.statusCode).toBe(400);
+      expect(errorOf(refusedSave).errors?.map((item) => `${item.field}: ${item.reason}`)).toEqual([
+        'body.steps.messages.0.cards.0.button_title: text_invalid',
+      ]);
+      expect((await readAutomationRow(fits))?.steps).toEqual(cardsWith('b'.repeat(20)));
+    });
+
+    it('names a card button with a name and no link on the card link; with its link it goes live; a live save answers 400 (fix-lane-three-and-five-edge-cases AU5, AC14)', async () => {
+      const link = 'https://shop.example.com';
+      const cardsWith = (card: { button_title?: string; url?: string }) =>
+        completeAutomationSteps({
+          messages: [{ kind: 'cards', wait_minutes: 0, cards: [{ title: 'Shoe', ...card }] }],
+        });
+      const noLink = await createDraft({ steps: cardsWith({ button_title: 'Buy' }) });
+      const refused = await goLive(noLink);
+      expect(refused.statusCode).toBe(409);
+      expect(errorOf(refused).reason).toBe('automation_not_ready');
+      expect(problemsOf(refused)).toEqual(['steps.messages.0.cards.0.url: link_invalid']);
+      expect((await readAutomationRow(noLink))?.status).toBe('draft');
+
+      const linked = await createDraft({
+        name: 'Linked',
+        steps: cardsWith({ button_title: 'Buy', url: link }),
+      });
+      expect((await goLive(linked)).statusCode).toBe(200);
+      const refusedSave = await edit({
+        automationPublicId: linked,
+        body: { steps: cardsWith({ button_title: 'Buy' }) },
+      });
+      expect(refusedSave.statusCode).toBe(400);
+      expect(errorOf(refusedSave).errors?.map((item) => `${item.field}: ${item.reason}`)).toEqual([
+        'body.steps.messages.0.cards.0.url: link_invalid',
+      ]);
+      expect((await readAutomationRow(linked))?.steps).toEqual(
+        cardsWith({ button_title: 'Buy', url: link }),
+      );
+    });
+
+    it('names a public reply line and a tag of only invisible characters; visible ones go live; a live save answers 400 (fix-lane-three-and-five-edge-cases AU5, #39, AC14)', async () => {
+      const invisible = '\u200B\u200B\u200B';
+      const automationId = await createDraft({
+        is_public_reply_enabled: true,
+        is_reply_like_person_enabled: false,
+        public_reply_texts: ['Sent you a DM'],
+        steps: completeAutomationSteps({ tags: { on: true, list: ['vip', invisible] } }),
+      });
+      // Every save now refuses an invisible-only line (Lane 1's trimmedString): a line stored before.
+      await operatorQuery`
+        UPDATE app.automations SET public_reply_texts = ${[invisible]} WHERE public_id = ${automationId}`;
+      const refused = await goLive(automationId);
+      expect(refused.statusCode).toBe(409);
+      expect(errorOf(refused).reason).toBe('automation_not_ready');
+      expect(problemsOf(refused)).toEqual([
+        'public_reply_texts.0: text_invalid',
+        'steps.tags.list.1: text_invalid',
+      ]);
+      expect((await readAutomationRow(automationId))?.status).toBe('draft');
+
+      const visible = completeAutomationSteps({ tags: { on: true, list: ['vip'] } });
+      const fixed = await edit({
+        automationPublicId: automationId,
+        body: { public_reply_texts: ['Sent you a DM'], steps: visible },
+      });
+      expect(fixed.statusCode).toBe(200);
+      expect((await goLive(automationId)).statusCode).toBe(200);
+      const refusedSave = await edit({
+        automationPublicId: automationId,
+        body: { steps: completeAutomationSteps({ tags: { on: true, list: ['vip', invisible] } }) },
+      });
+      expect(refusedSave.statusCode).toBe(400);
+      expect(errorOf(refusedSave).errors?.map((item) => `${item.field}: ${item.reason}`)).toEqual([
+        'body.steps.tags.list.1: text_invalid',
+      ]);
+      const refusedLine = await edit({
+        automationPublicId: automationId,
+        body: { public_reply_texts: [invisible] },
+      });
+      // The route schema refuses it on every save (Lane 1), before the content checks run.
+      expect(refusedLine.statusCode).toBe(400);
+      expect(errorOf(refusedLine).errors?.map((item) => item.field)).toEqual([
+        expect.stringContaining('public_reply_texts'),
+      ]);
+      expect((await readAutomationRow(automationId))?.public_reply_texts).toEqual([
+        'Sent you a DM',
+      ]);
+    });
+
     it('a Live comment gets any_live by default; next_live waits from go-live; a wait before the first DM is refused (feat-automation-messages AM9, AM10, A-7)', async () => {
       const anyLive = await createDraft({ trigger_type: 'live_comment' });
       expect((await readAutomationRow(anyLive))?.target_scope).toBe('any_live');
@@ -1209,6 +1322,45 @@ describe('Automation routes 27–35 (shared automations, § 4.A)', () => {
         'allowed:not_checked:draft_not_saved',
         'started:not_checked:draft_not_saved',
       ]);
+    });
+
+    it('an emoji-only or punctuation-only exact keyword matches; accents typed two ways match in every mode (fix-lane-three-and-five-edge-cases AU2, AU3, AC3, AC4)', async () => {
+      const fire = '\u{1F525}';
+      const heart = '\u2764\uFE0F';
+      for (const keyword of [fire, heart, '!!!']) {
+        const matched = await draftTest({
+          trigger_type: 'dm_keyword',
+          keywords: [keyword],
+          keyword_match: 'exact',
+          text: keyword,
+        });
+        expect(matched.statusCode).toBe(200);
+        expect(dataOf(matched)).toMatchObject({
+          is_match: true,
+          matched_keyword: keyword,
+          match_kind: 'exact',
+        });
+      }
+      const composed = 'caf\u00E9';
+      const decomposed = 'cafe\u0301';
+      for (const keywordMatch of ['contains', 'exact', 'similar'] as const) {
+        for (const [keyword, typed] of [
+          [composed, decomposed],
+          [decomposed, composed],
+        ] as const) {
+          const response = await draftTest({
+            trigger_type: 'dm_keyword',
+            keywords: [keyword],
+            keyword_match: keywordMatch,
+            text: keywordMatch === 'exact' ? typed : `${typed} please`,
+          });
+          expect(dataOf(response)).toMatchObject({
+            is_match: true,
+            matched_keyword: keyword,
+            match_kind: 'exact',
+          });
+        }
+      }
     });
 
     it("refuses a draft test on an account that is not the organization's (AT11, BOLA)", async () => {
@@ -1851,6 +2003,30 @@ describe('Automation routes 27–35 (shared automations, § 4.A)', () => {
         body: { text: 'the free guide' },
       });
       expect(dataOf(afterResume)).toMatchObject({ is_match: true, reason: null });
+    });
+
+    it('matches an emoji-only exact keyword and accents typed two ways (fix-lane-three-and-five-edge-cases AU2, AU3)', async () => {
+      const fire = '\u{1F525}';
+      const emoji = await createDraft({ name: 'Fire', keywords: [fire], keyword_match: 'exact' });
+      expect(
+        dataOf(
+          await action({ automationPublicId: emoji, name: 'keyword-test', body: { text: fire } }),
+        ),
+      ).toMatchObject({ matched_keyword: fire, match_kind: 'exact' });
+      const accent = await createDraft({
+        name: 'Cafe',
+        keywords: ['caf\u00E9'],
+        keyword_match: 'similar',
+      });
+      expect(
+        dataOf(
+          await action({
+            automationPublicId: accent,
+            name: 'keyword-test',
+            body: { text: 'cafe\u0301 please' },
+          }),
+        ),
+      ).toMatchObject({ matched_keyword: 'caf\u00E9', match_kind: 'exact' });
     });
   });
 

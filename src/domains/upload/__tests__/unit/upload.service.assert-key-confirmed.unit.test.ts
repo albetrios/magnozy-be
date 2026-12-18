@@ -146,10 +146,27 @@ describe('UploadService — assertKeyConfirmed / assertKeyConfirmedForOwner', ()
         }),
       ).resolves.toEqual({ mimeType: 'image/png', fileName: 'avatar.png', fileSize: 1024 });
       // The read itself names the owner, so the row checks below are a second line.
-      expect(findByFileKey).toHaveBeenCalledWith(FILE_KEY, {
-        user_id: USER_INTERNAL_ID,
-        organization_id: undefined,
+      expect(findByFileKey).toHaveBeenCalledWith(
+        FILE_KEY,
+        { user_id: USER_INTERNAL_ID, organization_id: undefined },
+        { lockForShare: false },
+      );
+    });
+
+    it('reads the row FOR SHARE when the attach asks (lockForShare, #12)', async () => {
+      findByFileKey.mockResolvedValue(uploadRow({ user_id: USER_INTERNAL_ID }));
+
+      await service.assertKeyConfirmedForOwner({
+        fileKey: FILE_KEY,
+        userInternalId: USER_INTERNAL_ID,
+        lockForShare: true,
       });
+
+      expect(findByFileKey).toHaveBeenCalledWith(
+        FILE_KEY,
+        { user_id: USER_INTERNAL_ID, organization_id: undefined },
+        { lockForShare: true },
+      );
     });
 
     it('resolves for an UPLOADED row whose organization_id matches', async () => {

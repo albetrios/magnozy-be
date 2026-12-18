@@ -55,11 +55,6 @@ type StrongRoute = {
   body?: (caller: SignedInCaller) => Record<string, unknown>;
   /** `req` in the `I` column of `docs/routes.txt`. */
   idempotencyRequired?: true;
-  /**
-   * An answer of the route's own outside {@link PAST_THE_GATE_STATUSES}, pinned by the route's
-   * own suite — accepted past the gate only with its own detail.
-   */
-  ownRefusal?: { status: number; detailKey: keyof typeof enErrors };
 };
 
 /**
@@ -69,15 +64,9 @@ type StrongRoute = {
 const STRONG_STEP_UP_ROUTES: readonly StrongRoute[] = [
   // 409 mfa_not_enabled — the person has no authenticator app.
   { method: 'POST', path: '/auth/me/mfa/recovery-codes', caller: 'person', body: () => ({}) },
-  // 401 mfaMethodNotFound — an unknown 2FA method is a 401, not a 404 (anti-enumeration, pinned
-  // in `auth-mfa.integration.test.ts`).
-  {
-    method: 'DELETE',
-    path: '/auth/me/mfa/:mfa_method_id',
-    caller: 'person',
-    ownRefusal: { status: 401, detailKey: 'mfaMethodNotFound' },
-  },
-  // 404 — no such passkey, sign-in way, session or trusted device.
+  // 404 — no such 2FA method (never 401 while signed in — fix-lane-three-and-five-edge-cases AM1),
+  // passkey, sign-in way, session or trusted device.
+  { method: 'DELETE', path: '/auth/me/mfa/:mfa_method_id', caller: 'person' },
   { method: 'DELETE', path: '/auth/me/webauthn/credentials/:credential_id', caller: 'person' },
   { method: 'DELETE', path: '/auth/me/auth-methods/:auth_method_id', caller: 'person' },
   { method: 'DELETE', path: '/auth/me/sessions/:session_id', caller: 'person' },
@@ -154,23 +143,11 @@ function expectStrongStepUpRefusal(response: InjectHttpResult): void {
 }
 
 /** The gate let the request through: not its refusal, and an answer of the route's own. */
-function expectPastTheGate({
-  response,
-  route,
-}: {
-  response: InjectHttpResult;
-  route: StrongRoute;
-}): void {
+function expectPastTheGate(response: InjectHttpResult): void {
   const error = (response.json() as ErrorEnvelope | undefined)?.error;
   expect(['errors:strongStepUpRequired', enErrors.strongStepUpRequired]).not.toContain(
     error?.detail,
   );
-  const { ownRefusal } = route;
-  if (ownRefusal && response.statusCode === ownRefusal.status) {
-    const { detailKey } = ownRefusal;
-    expect([`errors:${detailKey}`, enErrors[detailKey]]).toContain(error?.detail);
-    return;
-  }
   expect(PAST_THE_GATE_STATUSES, response.body).toContain(response.statusCode);
 }
 
@@ -271,7 +248,7 @@ describe('Security: strong re-sign-in gate matrix', () => {
     });
 
     it.each(STRONG_STEP_UP_FACTORS)('lets a strong %s window through', async (factor) => {
-      expectPastTheGate({ response: await callRoute({ route, factor }), route });
+      expectPastTheGate(await callRoute({ route, factor }));
     });
   });
 });

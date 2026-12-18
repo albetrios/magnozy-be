@@ -41,6 +41,19 @@ export function trackedLinkNotFoundError(): NotFoundError {
 }
 
 /**
+ * Whether `code` could be a tracked link's code: exactly the generator's shape, 12 of `[a-z0-9]`
+ * (`TRACKED_LINK_CODE_PATTERN`).
+ *
+ * @remarks
+ * Anything else — another length (65 letters, 5,000), an uppercase letter, a symbol, a space or a
+ * non-ASCII letter — can never exist, so the open answers the unknown code's 404 before any lookup
+ * (fix-lane-three-and-five-edge-cases routes-final § 7, TL1, #28). Pure; no database read.
+ */
+export function isPossibleTrackedLinkCode(code: string): boolean {
+  return CODE_REGULAR_EXPRESSION.test(code);
+}
+
+/**
  * 503 `tracked_link_unavailable` — the link could not be read (TL8).
  *
  * @remarks
@@ -152,7 +165,7 @@ export class TrackedLinkService implements TrackedLinkEnsurePort {
 
   /** Opens a tracked link: where to send the person, and the click recorded on the way. */
   async openTrackedLink(input: TrackedLinkOpenInput): Promise<TrackedLinkOpenResult> {
-    if (!CODE_REGULAR_EXPRESSION.test(input.code)) throw trackedLinkNotFoundError();
+    if (!isPossibleTrackedLinkCode(input.code)) throw trackedLinkNotFoundError();
     const found = await this.readLink(input.code);
     if (found === null) throw trackedLinkNotFoundError();
     const recorded = await this.recordOpen({ ...found, input });

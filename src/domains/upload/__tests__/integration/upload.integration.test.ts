@@ -16,7 +16,13 @@ import { createObjectStoragePortMock } from '@/tests/helpers/object-storage-mock
 import { getDefaultS3ObjectStorageAdapter } from '@/infrastructure/storage/s3-adapter.js';
 import { getOperatorDatabase } from '@/tests/helpers/operator-database.js';
 import { uploads } from '@/domains/upload/upload.schema.js';
-import { stripPendingObjectKeyPrefix } from '@/domains/upload/upload.constants.js';
+import {
+  buildOrganizationLogoKeyPrefix,
+  buildUserAvatarKeyPrefix,
+  stripPendingObjectKeyPrefix,
+} from '@/domains/upload/upload.constants.js';
+import { organizations } from '@/domains/tenancy/sub-domains/organization/organization.schema.js';
+import { users } from '@/domains/user/user.schema.js';
 import { generatePublicId } from '@/shared/utils/identity/public-id.util.js';
 import { MFA_AUTHENTICATION_METHOD } from '@/shared/utils/security/jwt.util.js';
 import { createTestOrganization } from '@/tests/factories/organization.factory.js';
@@ -250,6 +256,27 @@ describe('Upload Domain — Integration', () => {
     });
   });
 
+  /** A member of a new team organization with `upload:manage`, signed in to it. */
+  async function organizationMember() {
+    await seedPermissions([UPLOAD_PERMISSIONS.UPLOAD_MANAGE]);
+    const member = await createTestUser();
+    const organization = await createTestOrganization({ ownerUserId: member.id });
+    const role = await createRoleWithPermissions({
+      organizationId: organization.id,
+      permissionCodes: [UPLOAD_PERMISSIONS.UPLOAD_MANAGE],
+    });
+    await createMembership({
+      userId: member.id,
+      organizationId: organization.id,
+      roleId: role.id,
+    });
+    const token = await generateTestToken({
+      userId: member.public_id,
+      organizationPublicId: organization.public_id,
+    });
+    return { member, organization, token };
+  }
+
   describe('DELETE /api/v1/uploads/:publicId', () => {
     const unknownUploadPublicId = 'upl_abcdefghijklmnopqrstu';
 
@@ -291,6 +318,151 @@ describe('Upload Domain — Integration', () => {
         token,
       });
       expect(read.statusCode, read.body).toBe(404);
+    });
+  });
+
+  /**
+   * Fix-lane-three #12 (D14, AC9): a file the team logo or a profile photo shows is refused with
+   * 409 `upload_in_use` and nothing is deleted — the upload row, its object and the picture's
+   * reference all stay. Once the picture moves to another file, the delete goes through.
+   */
+  describe('DELETE /api/v1/uploads/:publicId — a file a picture shows (#12, D14)', () => {
+    /** A confirmed upload under the key the picture paths would store. */
+    async function seedPictureUpload(options: {
+      userInternalId: number;
+      organizationInternalId: number | null;
+      fileKey: string;
+    }): Promise<string> {
+      const publicId = generatePublicId('upload');
+      await getOperatorDatabase()
+        .insert(uploads)
+        .values({
+          public_id: publicId,
+          user_id: options.userInternalId,
+          organization_id: options.organizationInternalId,
+          file_name: 'picture.png',
+          file_key: options.fileKey,
+          mime_type: 'image/png',
+          file_size: 1024,
+          storage_provider: 's3',
+          bucket: SEEDED_BUCKET,
+          status: 'UPLOADED',
+          metadata:
+            options.organizationInternalId === null
+              ? { purpose: 'AVATAR', target: 'USER' }
+              : { purpose: 'ORGANIZATION_LOGO', target: 'ORGANIZATION' },
+          uploaded_at: new Date(),
+        });
+      return publicId;
+    }
+
+    async function isUploadLive(publicId: string): Promise<boolean> {
+      const [row] = await getOperatorDatabase()
+        .select({ deletedAt: uploads.deleted_at })
+        .from(uploads)
+        .where(eq(uploads.public_id, publicId));
+      return row !== undefined && row.deletedAt === null;
+    }
+
+    function deleteUpload(token: string, publicId: string, idempotencyKey?: string) {
+      return injectAuthenticated(app, {
+        method: 'DELETE',
+        url: testApiPath(`/uploads/${publicId}`),
+        token,
+        ...(idempotencyKey ? { headers: { 'x-idempotency-key': idempotencyKey } } : {}),
+      });
+    }
+
+    function conflictOf(response: { json: () => unknown }) {
+      return (response.json() as { error: { code?: string; reason?: string } }).error;
+    }
+
+    it('refuses the team logo with 409 upload_in_use and keeps the upload and the logo', async () => {
+      const objectStorage = mockDefaultObjectStorage();
+      const { member, organization, token } = await organizationMember();
+      const logoKey = `${buildOrganizationLogoKeyPrefix(organization.public_id)}${randomUUID()}.png`;
+      const publicId = await seedPictureUpload({
+        userInternalId: member.id,
+        organizationInternalId: organization.id,
+        fileKey: logoKey,
+      });
+      await getOperatorDatabase()
+        .update(organizations)
+        .set({ logo_url: logoKey })
+        .where(eq(organizations.id, organization.id));
+
+      const refused = await deleteUpload(token, publicId);
+
+      expect(refused.statusCode, refused.body).toBe(409);
+      expect(conflictOf(refused)).toMatchObject({ code: 'conflict', reason: 'upload_in_use' });
+      expect(await isUploadLive(publicId)).toBe(true);
+      const [stored] = await getOperatorDatabase()
+        .select({ logoUrl: organizations.logo_url })
+        .from(organizations)
+        .where(eq(organizations.id, organization.id));
+      expect(stored?.logoUrl).toBe(logoKey);
+      expect(objectStorage.deleteObject).not.toHaveBeenCalled();
+    });
+
+    it('deletes the former logo file once the logo changes to another file', async () => {
+      mockDefaultObjectStorage();
+      const { member, organization, token } = await organizationMember();
+      const logoPrefix = buildOrganizationLogoKeyPrefix(organization.public_id);
+      const formerLogoKey = `${logoPrefix}${randomUUID()}.png`;
+      const publicId = await seedPictureUpload({
+        userInternalId: member.id,
+        organizationInternalId: organization.id,
+        fileKey: formerLogoKey,
+      });
+      await getOperatorDatabase()
+        .update(organizations)
+        .set({ logo_url: formerLogoKey })
+        .where(eq(organizations.id, organization.id));
+      // One key on both deletes: the 409 frees it, so the later delete runs, not a replay.
+      const idempotencyKey = `upload-delete-${randomUUID()}`;
+      expect((await deleteUpload(token, publicId, idempotencyKey)).statusCode).toBe(409);
+
+      await getOperatorDatabase()
+        .update(organizations)
+        .set({ logo_url: `${logoPrefix}${randomUUID()}.png` })
+        .where(eq(organizations.id, organization.id));
+      const removed = await deleteUpload(token, publicId, idempotencyKey);
+
+      expect(removed.statusCode, removed.body).toBe(204);
+      expect(removed.headers['x-idempotency-replay']).toBeUndefined();
+      expect(await isUploadLive(publicId)).toBe(false);
+    });
+
+    it('refuses a profile photo with 409 upload_in_use, and deletes it once the photo is removed', async () => {
+      const objectStorage = mockDefaultObjectStorage();
+      const user = await createTestUser();
+      const token = await generateTestToken({ userId: user.public_id });
+      const avatarKey = `${buildUserAvatarKeyPrefix(user.public_id)}${randomUUID()}.png`;
+      const publicId = await seedPictureUpload({
+        userInternalId: user.id,
+        organizationInternalId: null,
+        fileKey: avatarKey,
+      });
+      await getOperatorDatabase()
+        .update(users)
+        .set({ avatar_url: avatarKey })
+        .where(eq(users.id, user.id));
+
+      const refused = await deleteUpload(token, publicId);
+
+      expect(refused.statusCode, refused.body).toBe(409);
+      expect(conflictOf(refused)).toMatchObject({ code: 'conflict', reason: 'upload_in_use' });
+      expect(await isUploadLive(publicId)).toBe(true);
+      expect(objectStorage.deleteObject).not.toHaveBeenCalled();
+
+      await getOperatorDatabase()
+        .update(users)
+        .set({ avatar_url: null })
+        .where(eq(users.id, user.id));
+      const removed = await deleteUpload(token, publicId);
+
+      expect(removed.statusCode, removed.body).toBe(204);
+      expect(await isUploadLive(publicId)).toBe(false);
     });
   });
 
@@ -530,26 +702,6 @@ describe('Upload Domain — Integration', () => {
   });
 
   describe('GET /api/v1/uploads/:publicId — download_url (7-D1, 7-D2, A-8)', () => {
-    async function organizationMember() {
-      await seedPermissions([UPLOAD_PERMISSIONS.UPLOAD_MANAGE]);
-      const member = await createTestUser();
-      const organization = await createTestOrganization({ ownerUserId: member.id });
-      const role = await createRoleWithPermissions({
-        organizationId: organization.id,
-        permissionCodes: [UPLOAD_PERMISSIONS.UPLOAD_MANAGE],
-      });
-      await createMembership({
-        userId: member.id,
-        organizationId: organization.id,
-        roleId: role.id,
-      });
-      const token = await generateTestToken({
-        userId: member.public_id,
-        organizationPublicId: organization.public_id,
-      });
-      return { member, organization, token };
-    }
-
     async function seedOrganizationRow(options: {
       userInternalId: number;
       organizationInternalId: number;

@@ -100,19 +100,21 @@ describe('ContactTagEventService (database)', () => {
 
   it("writes one owner event per tag change in route 20's commit (AC-5.5)", async () => {
     const service = buildContactService({ withIntake: false });
-    const contact = await newContact(['lead']);
+    const contact = await newContact(['lead', 'cold']);
 
+    // Route 20 refuses a tag in both lists (400), so the lists are disjoint here. A tag she
+    // already holds ("lead") is no change and writes no event (CT1, fix-lane-three-and-five
+    // D37).
     await service.updateContact({
       caller: caller(),
       contactPublicId: contact.public_id,
-      input: { ...UPDATE_NOTHING, addTags: ['vip', 'lead'], removeTags: ['lead'] },
+      input: { ...UPDATE_NOTHING, addTags: ['vip', 'lead'], removeTags: ['cold'] },
     });
 
     const events = await eventsOf(contact.id);
     expect(events.map(({ tag, kind }) => ({ tag, kind }))).toEqual([
       { tag: 'vip', kind: 'added' },
-      { tag: 'lead', kind: 'added' },
-      { tag: 'lead', kind: 'removed' },
+      { tag: 'cold', kind: 'removed' },
     ]);
     for (const event of events) {
       expect(event).toMatchObject({

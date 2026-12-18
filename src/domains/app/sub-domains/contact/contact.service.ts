@@ -119,6 +119,7 @@ import type {
 } from './contact.types.js';
 import type { ContactFilterBody } from './contact.dto.js';
 import {
+  contactTagKey,
   mergeContactTags,
   normalizeContactEmail,
   normalizeContactPhone,
@@ -253,7 +254,14 @@ export interface ContactCaller {
   userPublicId: string;
 }
 
-/** The tags a contact holds after the owner's change, and what actually changed (CT5). */
+/**
+ * The tags a contact holds after the owner's change, and what actually changed (CT5): a removed
+ * name goes through the spelling step and takes off every held tag equal to it ignoring case —
+ * "vip" removes "VIP" (fix-lane-three-and-five-edge-cases CT2, D12); an added one (already spelled)
+ * is skipped when she holds it in any case (CT1, D11). A name in both lists in two spellings (the
+ * body refuses one spelling in both) ends held, as removed-then-added would leave it, and writes no
+ * change for it — no removed-and-added pair of tag events.
+ */
 function applyOwnerTagChange({
   heldTags,
   addTags,
@@ -263,11 +271,16 @@ function applyOwnerTagChange({
   addTags: readonly string[];
   removeTags: readonly string[];
 }): { tags: string[]; added: string[]; removed: string[] } {
-  const removeSet = new Set(removeTags);
-  const removed = heldTags.filter((tag) => removeSet.has(tag));
-  const kept = heldTags.filter((tag) => !removeSet.has(tag));
-  const keptSet = new Set(kept);
-  const added = addTags.filter((tag) => !keptSet.has(tag));
+  const addKeys = new Set(addTags.map(contactTagKey));
+  const removeKeys = new Set(
+    spellContactTags({ names: removeTags, spellings: new Map() })
+      .map(contactTagKey)
+      .filter((key) => !addKeys.has(key)),
+  );
+  const removed = heldTags.filter((tag) => removeKeys.has(contactTagKey(tag)));
+  const kept = heldTags.filter((tag) => !removeKeys.has(contactTagKey(tag)));
+  const keptKeys = new Set(kept.map(contactTagKey));
+  const added = addTags.filter((tag) => !keptKeys.has(contactTagKey(tag)));
   return { tags: [...kept, ...added], added, removed };
 }
 
@@ -958,7 +971,9 @@ export class ContactService implements ContactTagJobPort {
    * UPDATE` (`404 contact_not_found`); `expected_updated_at` older than the row → `409
    * record_changed`; the tags removed then added (a held tag is not added twice, an absent one not
    * removed; an added name takes the account's spelling of it in any case — "vip" → "VIP",
-   * feat-launch-ui-api-gaps 9-D5), more than 50 → `422 contact_tag_limit`; the note; the pause — on: `automations_off_at`
+   * feat-launch-ui-api-gaps 9-D5 — read under the account's tag add lock, and two spellings of one
+   * new name keep the first, fix-lane-three-and-five-edge-cases CT1; a removed name takes the tag
+   * off in whatever capitals she holds it, CT2), more than 50 → `422 contact_tag_limit`; the note; the pause — on: `automations_off_at`
    * now and the user, then each pause step with `contact_excluded`; off: both cleared, nothing
    * restarted; `properties` through the property port (feat-audience CT16 — her account's
    * properties locked `FOR SHARE`, `422 contact_property_not_found` for an unknown key, then `422
@@ -1086,7 +1101,9 @@ export class ContactService implements ContactTagJobPort {
    * `assignee=me` is the caller's membership, CT4); the live contacts the ids or the filter select
    * counted up to 100,001 — more than 100,000 → `422 contact_bulk_too_many`. An `add_tag` takes the
    * account's spelling of its tag in any case (feat-launch-ui-api-gaps 9-D5) for its row and its
-   * job. A delete always writes
+   * job, and each piece spells it again under the account's tag add lock
+   * (fix-lane-three-and-five-edge-cases CT1); a `remove_tag` takes the tag off in whatever capitals
+   * a contact holds it (CT2). A delete always writes
    * its `app.contact_bulk_actions` row, whatever `RESUME_SWEEPS_ENABLED` (feat-audience AU-D34): its
    * click time `selectedAt` on the database clock (CB5) and its snapshot — the matched contacts'
    * ids, ascending, at most 100,000, read and stored by the row's one `INSERT … ARRAY(SELECT …)` —
@@ -1131,7 +1148,9 @@ export class ContactService implements ContactTagJobPort {
           channelAccountPublicId: input.channelAccountPublicId,
         });
         if (channelAccountId === null) throw channelAccountNotFoundError();
-        // 9-D5: an `add_tag` stores the account's spelling of its tag ("vip" → "VIP").
+        // 9-D5: an `add_tag` stores the account's spelling of its tag ("vip" → "VIP"). Read without
+        // the account's tag add lock: each piece re-spells the tag under it before it stores, so the
+        // click neither waits on nor holds up the account's tag adds across its count and insert.
         const tag =
           input.action === 'add_tag' && input.tag !== null
             ? ((
@@ -1139,6 +1158,7 @@ export class ContactService implements ContactTagJobPort {
                   organizationId: organization.id,
                   channelAccountId,
                   names: [input.tag],
+                  lockAdds: false,
                 })
               )[0] ?? input.tag)
             : input.tag;
@@ -1378,8 +1398,10 @@ export class ContactService implements ContactTagJobPort {
    * an API key's selects nobody) — one that no longer reads, or names a reference that is gone,
    * fails the action and touches nobody (CBC3); the cursor's contact resolved (gone → from the
    * start: every change below is a no-op when already made); the piece locked in id order; then
-   * per contact — `add_tag` (not held and under {@link CONTACT_TAGS_MAX_COUNT}; a contact at the
-   * limit is left as she is), `remove_tag` (held), `pause_automations` (not paused: the pause, the
+   * per contact — `add_tag` (held in no case and under {@link CONTACT_TAGS_MAX_COUNT}; a contact at
+   * the limit is left as she is — its tag spelled again under the account's tag add lock,
+   * fix-lane-three-and-five-edge-cases CT1), `remove_tag` (held in any case — every such spelling
+   * removed, CT2), `pause_automations` (not paused: the pause, the
    * acting user, every pause step with `contact_excluded`), `resume_automations` (paused). The tag
    * counts move once for the piece and one tag event is written per changed contact (3.B), as on
    * route 20. A `delete` ({@link workBulkDeletePiece}) never reads its filter: without its row or
@@ -1727,7 +1749,13 @@ export class ContactService implements ContactTagJobPort {
     return this.applyBulkPauseChanges({ organizationId, input, piece });
   }
 
-  /** A bulk piece's tag add or removal (WC-36): the tags, their counts and the tag events. */
+  /**
+   * A bulk piece's tag add or removal (WC-36): the tags, their counts and the tag events. The add's
+   * tag is spelled again under the account's tag add lock, so a save of another spelling made since
+   * the click wins (fix-lane-three-and-five-edge-cases CT1, D11), and goes only to a contact that
+   * holds it in no case; the removal takes off every held tag equal to it ignoring case (CT2, D12),
+   * each spelling counted and recorded as it was held.
+   */
   private async applyBulkTagChanges({
     organizationId,
     channelAccountId,
@@ -1742,37 +1770,62 @@ export class ContactService implements ContactTagJobPort {
     piece: BulkActionPiece;
   }): Promise<number> {
     const isAdd = action === 'add_tag';
-    const changed = piece.filter((contact) =>
-      isAdd
-        ? !contact.tags.includes(tag) && contact.tags.length < CONTACT_TAGS_MAX_COUNT
-        : contact.tags.includes(tag),
-    );
-    for (const contact of changed) {
+    const spelledTag = isAdd
+      ? ((await this.spellTagsForAccount({ organizationId, channelAccountId, names: [tag] }))[0] ??
+        tag)
+      : tag;
+    const key = contactTagKey(spelledTag);
+    const changes = piece.flatMap((contact) => {
+      const heldTags = contact.tags.filter((held) => contactTagKey(held) === key);
+      if (isAdd) {
+        return heldTags.length === 0 && contact.tags.length < CONTACT_TAGS_MAX_COUNT
+          ? [{ contact, tags: [...contact.tags, spelledTag], changedTags: [spelledTag] }]
+          : [];
+      }
+      return heldTags.length === 0
+        ? []
+        : [
+            {
+              contact,
+              tags: contact.tags.filter((held) => contactTagKey(held) !== key),
+              changedTags: heldTags,
+            },
+          ];
+    });
+    for (const change of changes) {
       await this.contactRepository.replaceTags({
         organizationId,
-        contactId: contact.id,
-        tags: isAdd ? [...contact.tags, tag] : contact.tags.filter((held) => held !== tag),
+        contactId: change.contact.id,
+        tags: change.tags,
       });
     }
-    if (changed.length === 0) return 0;
+    if (changes.length === 0) return 0;
+    const deltaByTag = new Map<string, number>();
+    for (const change of changes) {
+      for (const changedTag of change.changedTags) {
+        deltaByTag.set(changedTag, (deltaByTag.get(changedTag) ?? 0) + (isAdd ? 1 : -1));
+      }
+    }
     await this.contactRepository.applyTagCountDeltas({
       organizationId,
       channelAccountId,
-      deltas: [{ tag, delta: isAdd ? changed.length : -changed.length }],
+      deltas: [...deltaByTag].map(([changedTag, delta]) => ({ tag: changedTag, delta })),
     });
     await this.ports.tagEventRecorder?.recordContactTagEvents({
-      events: changed.map((contact) => ({
-        organizationId,
-        channelAccountId,
-        contactId: contact.id,
-        tag,
-        kind: isAdd ? 'added' : 'removed',
-        source: 'owner',
-        sourceAutomationId: null,
-        chainNumber: 0,
-      })),
+      events: changes.flatMap((change) =>
+        change.changedTags.map((changedTag) => ({
+          organizationId,
+          channelAccountId,
+          contactId: change.contact.id,
+          tag: changedTag,
+          kind: isAdd ? ('added' as const) : ('removed' as const),
+          source: 'owner' as const,
+          sourceAutomationId: null,
+          chainNumber: 0,
+        })),
+      ),
     });
-    return changed.length;
+    return changes.length;
   }
 
   /**
@@ -2383,9 +2436,15 @@ export class ContactService implements ContactTagJobPort {
 
   /**
    * The tags to add as the account spells them (feat-launch-ui-api-gaps 9-D5, 9-Q2): each name
-   * normalized, then mapped through the tag catalog to the account's tag of the same name in any
-   * case — so "vip" lands as "VIP" and no count hides behind a name with no row — repeats kept once.
-   * In the caller's unit (on the job's handle when given); without the catalog port the names are
+   * normalized and two spellings of one name kept once, the first (fix-lane-three-and-five-edge-cases
+   * CT1, D11), then mapped through the tag catalog to the account's tag of the same name in any
+   * case — so "vip" lands as "VIP" and no count hides behind a name with no row. The catalog takes
+   * the account's tag add lock (the one the tag create takes) and reads the spelling under it, so
+   * two saves at once of "Sale" and "SALE" store one spelling: the second reads the first's. In the
+   * caller's unit (on the job's handle when given); a caller that changes contacts locks them first,
+   * so the contact row locks always come before this lock, which is held to the unit's end.
+   * `lockAdds: false` reads without it — only for a spelling read again under it before it is
+   * stored (the bulk `add_tag`'s click; its pieces re-spell). Without the catalog port the names are
    * only normalized.
    */
   private async spellTagsForAccount({
@@ -2393,11 +2452,13 @@ export class ContactService implements ContactTagJobPort {
     channelAccountId,
     names,
     databaseHandle,
+    lockAdds = true,
   }: {
     organizationId: number;
     channelAccountId: number;
     names: readonly string[];
     databaseHandle?: WorkerDatabaseHandle;
+    lockAdds?: boolean;
   }): Promise<string[]> {
     const normalized = spellContactTags({ names, spellings: new Map() });
     const catalog = this.ports.tagCatalog;
@@ -2406,6 +2467,7 @@ export class ContactService implements ContactTagJobPort {
       organizationId,
       channelAccountId,
       names: normalized,
+      lockAdds,
       ...(databaseHandle === undefined ? {} : { databaseHandle }),
     });
     return spellContactTags({ names: normalized, spellings });
@@ -2798,7 +2860,9 @@ export class ContactService implements ContactTagJobPort {
    *
    * @remarks
    * Algorithm: the live contact locked `FOR NO KEY UPDATE` first, then each new tag mapped to the
-   * account's spelling of it in any case (feat-launch-ui-api-gaps 9-D5, on the job's handle), then
+   * account's spelling of it in any case (feat-launch-ui-api-gaps 9-D5, on the job's handle — under
+   * the account's tag add lock, taken after the contact's row lock as every tag add takes it,
+   * fix-lane-three-and-five-edge-cases CT1), then
    * its tags read from that locked row and merged in memory (`mergeContactTags`), then one guarded
    * update when a tag was
    * added, the counts (S7) and the events (3.B, R11). The lock is the one the owner's change (routes

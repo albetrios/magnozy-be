@@ -19,6 +19,7 @@ import type {
   InstagramConversationMessageSentCard,
   InstagramConversationMessageSentContent,
 } from '@/domains/app/sub-domains/instagram-conversation/instagram-conversation-message/instagram-conversation-message.schema.js';
+import { isBlankText } from '@/shared/utils/text/blank-text.util.js';
 import type { InstagramOutgoingMessageRow } from './instagram-outgoing-message.repository.js';
 
 /**
@@ -449,8 +450,9 @@ function composeQuestionMessage({
 
 /**
  * A link button's title: the owner's own, or the default link title when it is missing, empty or
- * only spaces — Meta refuses a button with an empty title (S-STEP-33), and the automation
- * validator already reads a blank title as missing.
+ * blank — only spaces or invisible characters such as U+200B (Lane 1's `isBlankText`;
+ * fix-lane-three-and-five-edge-cases #52) — Meta refuses a button with an empty title
+ * (S-STEP-33), and the automation validator already reads a blank title as missing.
  */
 function linkButtonTitleOf({
   title,
@@ -459,7 +461,7 @@ function linkButtonTitleOf({
   title: string | undefined;
   input: InstagramComposeInput;
 }): string {
-  return title !== undefined && title.trim().length > 0
+  return title !== undefined && !isBlankText(title)
     ? title
     : input.translate(AUTOMATION_MESSAGE_KEYS.linkButtonTitle);
 }

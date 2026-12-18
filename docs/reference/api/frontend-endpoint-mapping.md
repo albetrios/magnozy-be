@@ -113,11 +113,14 @@ magnozy-be's MFA is **factor-list based** (TOTP), enrolled with a proof-of-posse
    Nothing is persisted yet.
 2. Show the `provisioning_uri` as a QR; the user adds it to their authenticator.
 3. `POST /auth/me/mfa/enroll/confirm` — body `{ "code": "123456" }`. → `{ recovery_codes[], mfa_method_id }`.
-   **Recovery codes are returned exactly once.** Only now is MFA enabled.
+   **Recovery codes are returned exactly once.** Only now is MFA enabled. A refused code is a `400` on
+   `code`, never a `401` (the person stays signed in): `mfa_code_wrong`, or `mfa_enroll_expired` —
+   start again at step 1 (each staged secret takes one try).
 
 Status / list: `GET /auth/me/mfa` → `[{ id, method_type, last_used_at, created_at }]` (empty when none).
 **Derive `enabled = factors.length > 0`** client-side; there is no separate `{ enabled }` field.
-Other steps: `POST /auth/me/mfa/verify` (step-up), `DELETE /auth/me/mfa/:mfa_method_id` (remove a factor),
+Other steps: `POST /auth/me/mfa/verify` (step-up), `DELETE /auth/me/mfa/:mfa_method_id` (remove a factor;
+`404` once it is gone — removed already — never `401`),
 `POST /auth/me/mfa/recovery-codes` (body `{}`; a **strong** step-up — replaces the recovery codes in place:
 → `{ recovery_codes[] }`, 10 new codes shown once, the old unused ones stop working; `409 mfa_not_enabled`
 without an authenticator app).
@@ -164,7 +167,7 @@ The browsers that skip the 2FA code at sign-in for 30 days ("Trust this device" 
 Under `/auth/me` (not `/users/me`), so the httpOnly `trusted_device` cookie arrives — send `credentials: 'include'`:
 
 - **Ask:** `POST /auth/me/email-change { email }` after a **strong** step-up → `{ email_change_requested, new_email, expires_at, resend_after_seconds }` — the same answer for a free or a taken address; a code goes to the new address; `429` after 5 codes to one address in 15 minutes (with the sign-in's `send-code`)
-- **Confirm:** `POST /auth/me/email-change/confirm { code }` → `{ email, is_email_verified }`; every other session and trusted device ends, the old address gets a notice; `401 code_wrong` / `code_expired` / `code_used_up`, `429 code_day_limit` (the new address's sign-in day limit), `409 email_change_address_taken`
+- **Confirm:** `POST /auth/me/email-change/confirm { code }` → `{ email, is_email_verified }`; every other session and trusted device ends, the old address gets a notice; `400 code_wrong` / `code_expired` / `code_used_up` on `code` — never `401`, the person stays signed in, and one wrong code uses one try — `429 code_day_limit` (the new address's sign-in day limit), `409 email_change_address_taken`
 - **Cancel:** `DELETE /auth/me/email-change` → `204` always — see [frontend-auth-guide.md](frontend-auth-guide.md) › Change the sign-in email
 
 ---

@@ -39,7 +39,8 @@ export type ListInstagramConversationMessagesQueryInput = z.infer<
 
 /**
  * Body of `POST …/conversations/{instagram_conversation_id}/messages` (route 165, 2.B.8): `text`
- * (1–1,000 UTF-8 bytes — checked in the validator; a NUL (U+0000) is a `400` here) and/or
+ * (1–1,000 UTF-8 bytes — checked in the validator; a NUL (U+0000) is a `400` here, and so is an
+ * empty `""`, with the "write a message first" key the validator gives a blank text, bug #40) and/or
  * `upload_id` (a usable `message-media` upload), optional `reply_to_message_id` (an `igcm_…` of this conversation), optional
  * `saved_reply_id` (an `svr_…` of this organization — its text when `text` is left out, its
  * placeholders filled, its use counted; routes-final § 3 SR4, SR6). Needs `X-Idempotency-Key`.
@@ -47,7 +48,9 @@ export type ListInstagramConversationMessagesQueryInput = z.infer<
  */
 export const sendInstagramTeamReplyBodyDto = z
   .object({
-    text: storableString().min(1).optional(),
+    text: storableString()
+      .min(1, 'errors:validation.instagramConversationReplyTextBlank')
+      .optional(),
     upload_id: z
       .string()
       .regex(publicIdPatternFor('upload'), 'errors:validation.invalidPublicId')

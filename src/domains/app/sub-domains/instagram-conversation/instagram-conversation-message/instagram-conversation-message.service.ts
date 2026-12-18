@@ -16,6 +16,7 @@ import {
 } from '@/shared/errors/index.js';
 import { generatePublicId } from '@/shared/utils/identity/public-id.util.js';
 import { logger } from '@/shared/utils/infrastructure/logger.util.js';
+import { isBlankText } from '@/shared/utils/text/blank-text.util.js';
 import type { InstagramAccountExtensionService } from '@/domains/app/sub-domains/instagram-account/instagram-account-extension.service.js';
 import type { OrganizationService } from '@/domains/tenancy/sub-domains/organization/organization.service.js';
 import {
@@ -358,8 +359,9 @@ function windowEndOf(conversation: InstagramConversationViewRow): Date | null {
  *   `window_ends_at`); `409 instagram_account_sending_stopped` (+ `stop_reason`); `429
  *   meta_usage_wait` (+ `Retry-After`); `503 instagram_unavailable` (route 165: no reply kept, so
  *   the resend the freed key allows is the one copy; a retry: its reply `failed` again);
- *   `403 membership_required` for an API key replying; `400 invalid_field` for an unusable upload or
- *   an unknown `reply_to_message_id`.
+ *   `403 membership_required` for an API key replying; `400 invalid_field` for an unusable upload,
+ *   an unknown `reply_to_message_id` or a saved reply whose filled text shows nothing (on `text`,
+ *   "write a message first", bug #40).
  * - **Side effects:** message and conversation rows; Meta calls; a `190` breaks the connection and
  *   `account_not_shared` the account (the send core's break port).
  * - **Notes:** team replies never count against the plan's monthly limit (I-D10); message text never
@@ -2016,6 +2018,8 @@ export class InstagramConversationMessageService implements InstagramConversatio
    * one of this conversation's with Meta's id, else `400`); its text — the typed one, or with
    * `saved_reply_id` the saved reply's when none is typed, `{first_name}` and `{username}` filled from
    * her (routes-final § 3 SR4, SR6); and the saved reply's internal id, whose use the commit counts.
+   * A filled text that shows nothing (`isBlankText`) is the empty reply's `400` on `text`, "write a
+   * message first" (bug #40) — never the byte message, which the fill's own limit already keeps.
    */
   private async resolveReplyParts({
     organizationId,
@@ -2059,11 +2063,10 @@ export class InstagramConversationMessageService implements InstagramConversatio
       username: conversation.contact_username,
       maxBytes: AUTOMATION_MESSAGE_TEXT_MAX_BYTES,
     });
-    if (text.trim().length === 0) {
+    if (isBlankText(text)) {
       throw fieldValidationError({
         field: 'text',
-        messageKey: 'errors:validation.instagramConversationReplyText',
-        messageParams: { bytes: AUTOMATION_MESSAGE_TEXT_MAX_BYTES },
+        messageKey: 'errors:validation.instagramConversationReplyTextBlank',
       });
     }
     return { replyToMetaMessageId, text, savedReplyId: savedReply.id };

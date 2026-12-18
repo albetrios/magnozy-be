@@ -556,6 +556,31 @@ export class OrganizationService {
     return organization ? toOrganizationBillingContext(organization) : null;
   }
 
+  /**
+   * Whether `fileKey` is the organization's logo — the upload key {@link uploadLogo} stored in
+   * `logo_url`.
+   *
+   * @remarks
+   * - **Algorithm:** reads the live organization by its internal id and compares its `logo_url`
+   *   with the key exactly: {@link uploadLogo} stores the confirmed upload's own key, never a URL.
+   * - **Failure modes:** none of its own — an organization the caller's context cannot see (or a
+   *   deleted one) answers `false`.
+   * - **Side effects:** none. Runs in the caller's database context, so an upload delete asks it
+   *   inside its own unit of work (the organization's context sees its own row) — the check
+   *   `UploadService.deleteUpload` makes before it tombstones an upload a logo uses (fix-lane-three
+   *   #12, D14).
+   */
+  async isLogoFileKey({
+    organizationInternalId,
+    fileKey,
+  }: {
+    organizationInternalId: number;
+    fileKey: string;
+  }): Promise<boolean> {
+    const organization = await this.repository.findById(organizationInternalId);
+    return organization !== null && organization.logo_url === fileKey;
+  }
+
   async resolveUserInternalIdByPublicId(
     user_public_id: string | undefined,
   ): Promise<number | null> {
@@ -1140,10 +1165,12 @@ export class OrganizationService {
         const organization = await this.repository.findByPublicId(public_id);
         if (!organization) throw new NotFoundError('Organization');
         // Re-bound in the writing transaction (route-audit L2) — not only via the key prefix, and
-        // not only before the storage call — so the upload cannot be deleted between check and write.
+        // not only before the storage call. The row is read FOR SHARE until this commit, so a
+        // delete of the upload waits and then refuses it as the logo, or this attach finds it gone.
         await this.offboardingUploadService!.assertKeyConfirmedForOwner({
           fileKey: parsed.key,
           organizationInternalId: organization.id,
+          lockForShare: true,
         });
         const previous = organization.logo_url;
         const userId = await this.repository.resolveUserIdByPublicId(updated_by_user_public_id);

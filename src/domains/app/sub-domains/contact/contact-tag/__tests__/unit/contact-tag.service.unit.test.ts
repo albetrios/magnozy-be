@@ -138,3 +138,72 @@ describe('ContactTagService.deleteTag', () => {
     expect(repository.lockByPublicIds).not.toHaveBeenCalled();
   });
 });
+
+/**
+ * The spelling read the contact sub-domain's tag adds use (feat-launch-ui-api-gaps 9-D5;
+ * fix-lane-three-and-five-edge-cases CT1, D11) with the repository mocked: it takes the account's
+ * add lock — the create's — before it reads, so two saves at once of one new name in two cases read
+ * one after the other and store one spelling.
+ */
+describe('ContactTagService.resolveTagSpellings', () => {
+  let repository: {
+    lockAccountAdds: ReturnType<typeof vi.fn>;
+    findSpellings: ReturnType<typeof vi.fn>;
+  };
+  let service: ContactTagService;
+
+  beforeEach(() => {
+    repository = {
+      lockAccountAdds: vi.fn(async () => undefined),
+      findSpellings: vi.fn(async () => new Map([['SALE', 'Sale']])),
+    };
+    service = new ContactTagService({
+      repository: repository as unknown as ContactTagRepository,
+      organizationService: {} as never,
+      jobPort: () => ({}) as ContactTagJobPort,
+    });
+  });
+
+  it("takes the account's add lock, then reads the spellings under it (CT1, #36)", async () => {
+    const spellings = await service.resolveTagSpellings({
+      organizationId: 7,
+      channelAccountId: 11,
+      names: ['SALE'],
+    });
+
+    expect(spellings).toEqual(new Map([['SALE', 'Sale']]));
+    expect(repository.lockAccountAdds).toHaveBeenCalledWith({
+      organizationId: 7,
+      channelAccountId: 11,
+    });
+    expect(repository.findSpellings).toHaveBeenCalledWith({
+      organizationId: 7,
+      channelAccountId: 11,
+      names: ['SALE'],
+    });
+    expect(repository.lockAccountAdds.mock.invocationCallOrder[0]).toBeLessThan(
+      repository.findSpellings.mock.invocationCallOrder[0] ?? 0,
+    );
+  });
+
+  it('reads without the lock when asked not to lock (the bulk add_tag click, which re-spells per piece)', async () => {
+    const spellings = await service.resolveTagSpellings({
+      organizationId: 7,
+      channelAccountId: 11,
+      names: ['SALE'],
+      lockAdds: false,
+    });
+
+    expect(spellings).toEqual(new Map([['SALE', 'Sale']]));
+    expect(repository.lockAccountAdds).not.toHaveBeenCalled();
+    expect(repository.findSpellings).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes no lock and reads nothing for no names', async () => {
+    expect(
+      await service.resolveTagSpellings({ organizationId: 7, channelAccountId: 11, names: [] }),
+    ).toEqual(new Map());
+    expect(repository.lockAccountAdds).not.toHaveBeenCalled();
+    expect(repository.findSpellings).not.toHaveBeenCalled();
+  });
+});

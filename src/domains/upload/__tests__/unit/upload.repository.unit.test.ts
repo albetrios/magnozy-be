@@ -86,6 +86,21 @@ describe('UploadRepository', () => {
     expect(mockSelect).toHaveBeenCalled();
   });
 
+  it('findByFileKey reads the row FOR SHARE only when asked (#12)', async () => {
+    const row = { public_id: 'upload_public_test', file_key: 'avatars/user_public/key.png' };
+    const mockFor = vi.fn().mockResolvedValue([row]);
+    mockLimit.mockReturnValue({ for: mockFor });
+
+    expect(
+      await repository.findByFileKey(
+        'avatars/user_public/key.png',
+        { user_id: 1 },
+        { lockForShare: true },
+      ),
+    ).toEqual(row);
+    expect(mockFor).toHaveBeenCalledWith('share');
+  });
+
   it('findByFileKey returns null for an unknown key', async () => {
     mockLimit.mockResolvedValue([]);
 

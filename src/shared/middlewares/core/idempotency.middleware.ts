@@ -672,6 +672,8 @@ async function idempotencyOnRequest(request: FastifyRequest, _reply: FastifyRepl
     // optional, an unknown path, and (deferred to the post-auth preHandler, below) a write that
     // requires one — so a client never sees the same bad header as a 400 on one route and a 422
     // on the next. The key is never silently dropped: a client that sent one meant to be protected.
+    // A router error (a too-long path parameter, an undecodable URL) answers before any hook, so
+    // this check never runs there.
     if (idempotencyRequired) return;
     throw new UnprocessableEntityError('errors:idempotencyKeyInvalid');
   }

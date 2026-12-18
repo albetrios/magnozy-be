@@ -71,6 +71,13 @@ function emailChangeAttemptKey(userPublicId: string): string {
   return `auth:email_change_attempts:${userPublicId}`;
 }
 
+/**
+ * The confirm refuses a code with `400` on the `code` field, never `401` (fix-lane-three-and-five-edge-cases
+ * AM1–AM2, D13): the person is signed in, and the website reads a 401 as "signed out" — it refreshed
+ * the token and sent the same wrong code again, so one wrong code cost two tries.
+ */
+const CONFIRM_CODE_REFUSAL_STATUS = 'bad_request';
+
 /** Whether `email` is on `GLOBAL_ADMIN_EMAILS` — a platform admin's address never moves (EM4). */
 function isGlobalAdminEmail(email: string): boolean {
   return resolveGlobalRoleForEmail(email) !== undefined;
@@ -156,13 +163,15 @@ interface AddressChanged {
  *   clear the tries.
  * - **Failure modes:** `request`: `400 email_unchanged` / `disposable_email`, `403
  *   email_change_not_allowed`, `429 email_change_resend_too_soon` + `retry_after_seconds`, `503`
- *   when mail is off (nothing kept). `confirm`: `401 code_wrong` + `tries_left` (also nothing
- *   pending, or a taken / admin address), `401 code_expired`, `401 code_used_up`, `429
- *   code_day_limit` + `retry_after_seconds` (20 wrong tries a day on the pending address, shared
- *   with the sign-in), `403 email_change_not_allowed`, `409 email_change_address_taken` (an account
- *   got the address since — the change ends; a same-instant race on `idx_users_email_unique`
- *   answers the same). Any failure inside the unit of work — ending the sessions included — rolls
- *   the address change back, so the same code works on a retry.
+ *   when mail is off (nothing kept). `confirm`: `400 code_wrong` + `tries_left` (also nothing
+ *   pending, or a taken / admin address), `400 code_expired`, `400 code_used_up` — each on the
+ *   `code` field, never `401`, as the person is signed in (fix-lane-three-and-five-edge-cases AM1,
+ *   D13); `429 code_day_limit` + `retry_after_seconds` (20 wrong tries a day on the pending
+ *   address, shared with the sign-in), `403 email_change_not_allowed`, `409
+ *   email_change_address_taken` (an account got the address since — the change ends; a
+ *   same-instant race on `idx_users_email_unique` answers the same). Any failure inside the unit
+ *   of work — ending the sessions included — rolls the address change back, so the same code works
+ *   on a retry. One wrong code counts one try: the try counter is counted once per request.
  * - **Side effects:** writes `auth.verification_tokens`, the person's `auth.users` row, one
  *   `mail_outbox` row (dispatched after the commit), and on confirm `auth.sessions` and
  *   `auth.trusted_devices`; counts tries in Redis; purges the session-token cache after the commit.
@@ -341,7 +350,9 @@ export class EmailChangeService {
       key: emailChangeAttemptKey(user.public_id),
       ttlSeconds: VERIFICATION_CODE_TTL_MINUTES * 60,
     });
-    if (attempts > VERIFICATION_CODE_MAX_VERIFY_ATTEMPTS) throw codeUsedUpError();
+    if (attempts > VERIFICATION_CODE_MAX_VERIFY_ATTEMPTS) {
+      throw codeUsedUpError(CONFIRM_CODE_REFUSAL_STATUS);
+    }
 
     const record = await this.verificationTokenRepository.consumeOtpForUser(
       user.id,
@@ -355,6 +366,7 @@ export class EmailChangeService {
         tokenType: EMAIL_CHANGE_TOKEN_TYPE,
         attempts,
         wrongTryDayCounter,
+        refusalStatus: CONFIRM_CODE_REFUSAL_STATUS,
       });
     }
     if (isGlobalAdminEmail(record.email)) throw emailChangeNotAllowedError();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ValidationError } from '@/shared/errors/index.js';
+import { ValidationError, type ValidationErrorItem } from '@/shared/errors/index.js';
 import { generatePublicId } from '@/shared/utils/identity/public-id.util.js';
 import {
   validateEmptyInstagramTypingBody,
@@ -8,6 +8,10 @@ import {
   validateRetryInstagramTeamReplyBody,
   validateSendInstagramTeamReplyBody,
 } from '@/domains/app/sub-domains/instagram-conversation/instagram-conversation-message/instagram-conversation-message.validator.js';
+import { sendInstagramTeamReplyBodyDto } from '@/domains/app/sub-domains/instagram-conversation/instagram-conversation-message/instagram-conversation-message.dto.js';
+
+const BLANK_REPLY_KEY = 'errors:validation.instagramConversationReplyTextBlank';
+const TOO_LONG_REPLY_KEY = 'errors:validation.instagramConversationReplyText';
 
 /** The `errors[].field` values of a thrown `ValidationError`. */
 function fieldsOf(run: () => unknown): string[] {
@@ -16,6 +20,17 @@ function fieldsOf(run: () => unknown): string[] {
   } catch (error) {
     expect(error).toBeInstanceOf(ValidationError);
     return ((error as ValidationError).errors ?? []).map((item) => item.field);
+  }
+  throw new Error('expected a ValidationError');
+}
+
+/** The `errors[]` items of a thrown `ValidationError` (field, message key and its values). */
+function itemsOf(run: () => unknown): ValidationErrorItem[] {
+  try {
+    run();
+  } catch (error) {
+    expect(error).toBeInstanceOf(ValidationError);
+    return (error as ValidationError).errors ?? [];
   }
   throw new Error('expected a ValidationError');
 }
@@ -59,6 +74,58 @@ describe('instagram-conversation-message.validator', () => {
     expect(() => validateSendInstagramTeamReplyBody({ text: 'Hi', extra: true })).toThrow(
       ValidationError,
     );
+  });
+
+  describe('empty versus too-long text (bug #40, routes-final § 3 IM1)', () => {
+    it('answers "write a message first" on text for a reply of only spaces', () => {
+      expect(itemsOf(() => validateSendInstagramTeamReplyBody({ text: '   ' }))).toEqual([
+        { field: 'text', messageKey: BLANK_REPLY_KEY },
+      ]);
+    });
+
+    it('answers "write a message first" for a reply of only zero-width spaces (isBlankText)', () => {
+      expect(itemsOf(() => validateSendInstagramTeamReplyBody({ text: '\u200B\u200B' }))).toEqual([
+        { field: 'text', messageKey: BLANK_REPLY_KEY },
+      ]);
+    });
+
+    it.each([
+      ['a byte-order mark', '\uFEFF'],
+      ['a word joiner and a zero-width non-joiner', '\u2060\u200C'],
+      ['a soft hyphen between zero-width spaces', '\u200B\u00AD\u200B'],
+    ])(
+      'answers "write a message first" for a reply of only %s — invisible like a zero-width space (IM2, D18, #39)',
+      (_label, text) => {
+        expect(itemsOf(() => validateSendInstagramTeamReplyBody({ text }))).toEqual([
+          { field: 'text', messageKey: BLANK_REPLY_KEY },
+        ]);
+      },
+    );
+
+    it('answers "write a message first" for an empty text, from the body schema', () => {
+      const result = sendInstagramTeamReplyBodyDto.safeParse({ text: '' });
+      expect(result.error?.issues).toEqual([
+        expect.objectContaining({ path: ['text'], message: BLANK_REPLY_KEY }),
+      ]);
+    });
+
+    it('keeps the byte message for a text of 1,001 bytes', () => {
+      expect(itemsOf(() => validateSendInstagramTeamReplyBody({ text: 'a'.repeat(1001) }))).toEqual(
+        [{ field: 'text', messageKey: TOO_LONG_REPLY_KEY, messageParams: { bytes: 1000 } }],
+      );
+    });
+
+    it('takes a normal text, and one with a zero-width joiner inside, as sent (a check, never a strip)', () => {
+      expect(validateSendInstagramTeamReplyBody({ text: '  Hello there  ' }).text).toBe(
+        '  Hello there  ',
+      );
+      expect(validateSendInstagramTeamReplyBody({ text: 'Dev 👩\u200D💻' }).text).toBe(
+        'Dev 👩\u200D💻',
+      );
+      expect(validateSendInstagramTeamReplyBody({ text: 'a'.repeat(1000) }).text).toHaveLength(
+        1000,
+      );
+    });
   });
 
   it('takes a reaction or an unreact, never both or neither', () => {

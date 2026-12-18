@@ -1,4 +1,5 @@
 import { fieldValidationError } from '@/shared/errors/index.js';
+import { isBlankText } from '@/shared/utils/text/blank-text.util.js';
 import { parseWithSchema } from '@/shared/utils/validation/parse-with-schema.util.js';
 import { AUTOMATION_MESSAGE_TEXT_MAX_BYTES } from '@/domains/app/sub-domains/automation/automation.constants.js';
 import {
@@ -35,20 +36,28 @@ export function validateListInstagramConversationMessagesQuery(
 }
 
 /**
- * Parses route 165's body (2.B.8) and checks the text: not blank, at most 1,000 UTF-8 bytes
- * (Instagram's DM text limit, `AUTOMATION_MESSAGE_TEXT_MAX_BYTES`).
+ * Parses route 165's body (2.B.8) and checks the text: not blank (`isBlankText` — only whitespace
+ * and invisible characters such as U+200B count as blank), at most 1,000 UTF-8 bytes (Instagram's
+ * DM text limit, `AUTOMATION_MESSAGE_TEXT_MAX_BYTES`).
  *
  * @remarks
- * Failure modes: `ValidationError` (`400`) on none of text, file and saved reply, a blank or
- * too-long text, a malformed `upload_id`, `reply_to_message_id` or `saved_reply_id`, or an unknown
- * field.
+ * Failure modes: `ValidationError` (`400`) on none of text, file and saved reply; a blank text on
+ * `text` with "write a message first" (`instagramConversationReplyTextBlank`, bug #40 — routes-final
+ * § 3 IM1); a too-long text on `text` with the byte message (`instagramConversationReplyText`); a
+ * malformed `upload_id`, `reply_to_message_id` or `saved_reply_id`; or an unknown field. A check,
+ * never a strip: the text is returned as sent.
  */
 export function validateSendInstagramTeamReplyBody(data: unknown): InstagramTeamReplyInput {
   const parsed = parseWithSchema({ schema: sendInstagramTeamReplyBodyDto, data });
+  if (parsed.text !== undefined && isBlankText(parsed.text)) {
+    throw fieldValidationError({
+      field: 'text',
+      messageKey: 'errors:validation.instagramConversationReplyTextBlank',
+    });
+  }
   if (
     parsed.text !== undefined &&
-    (parsed.text.trim().length === 0 ||
-      Buffer.byteLength(parsed.text, 'utf8') > AUTOMATION_MESSAGE_TEXT_MAX_BYTES)
+    Buffer.byteLength(parsed.text, 'utf8') > AUTOMATION_MESSAGE_TEXT_MAX_BYTES
   ) {
     throw fieldValidationError({
       field: 'text',

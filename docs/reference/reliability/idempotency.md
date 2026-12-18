@@ -43,7 +43,9 @@ The header is **required on the `idempotencyRequired` writes** — a missing or 
 closed with **422** (`idempotencyKeyRequired` / `idempotencyKeyInvalid`). It is **optional but strongly recommended** on
 every other write, where duplicate side effects are costly. A malformed key answers the same **422**
 (`idempotencyKeyInvalid`) everywhere — on an optional-key write and on an unknown path too (launch
-USERS-M6): a client that sent a key meant to be protected, so it is never silently dropped.
+USERS-M6): a client that sent a key meant to be protected, so it is never silently dropped. The one
+exception is a router error, which answers before any hook runs: a path parameter over
+`MAX_PATH_PARAMETER_LENGTH` answers 404 and a URL that does not decode 400, without reading the key.
 
 The required set's source of truth is the `config: { idempotencyRequired: true }` flag on each route;
 the generated route catalog (`docs/routes.txt`) marks each one `req` in its `I` column and lists them,

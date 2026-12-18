@@ -5,6 +5,10 @@ import {
   validateListSavedRepliesQuery,
   validateUpdateSavedReplyBody,
 } from '@/domains/app/sub-domains/saved-reply/saved-reply.validator.js';
+import {
+  createSavedReplyBodyDto,
+  updateSavedReplyBodyDto,
+} from '@/domains/app/sub-domains/saved-reply/saved-reply.dto.js';
 
 /** The `errors[].field` values of a refused parse. */
 function fieldsOf(parse: () => unknown): string[] {
@@ -39,6 +43,33 @@ describe('saved-reply validator', () => {
     expect(
       fieldsOf(() => validateCreateSavedReplyBody({ title: 'Shipping', text: '  ' })),
     ).toContain('text');
+  });
+
+  it.each([
+    ['two zero-width spaces', '\u200B\u200B'],
+    ['a word joiner, a zero-width joiner and a byte-order mark', '\u2060\u200D\uFEFF'],
+  ])(
+    'refuses a text of %s like a blank one, on create and on change (isBlankText, IM2, D18, #39)',
+    (_label, text) => {
+      expect(fieldsOf(() => validateCreateSavedReplyBody({ title: 'Hours', text }))).toEqual([
+        'text',
+      ]);
+      expect(fieldsOf(() => validateUpdateSavedReplyBody({ text }))).toEqual(['text']);
+      for (const result of [
+        createSavedReplyBodyDto.safeParse({ title: 'Hours', text }),
+        updateSavedReplyBodyDto.safeParse({ text }),
+      ]) {
+        expect(result.error?.issues).toEqual([
+          expect.objectContaining({ path: ['text'], message: 'errors:validation.savedReplyText' }),
+        ]);
+      }
+    },
+  );
+
+  it('keeps a text with a zero-width joiner inside as typed (a check, never a strip)', () => {
+    expect(validateCreateSavedReplyBody({ title: 'Team', text: 'Dev 👩\u200D💻' }).text).toBe(
+      'Dev 👩\u200D💻',
+    );
   });
 
   it('caps the text in UTF-8 bytes, not characters', () => {

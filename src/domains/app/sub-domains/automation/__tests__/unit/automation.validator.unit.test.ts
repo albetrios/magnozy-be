@@ -544,6 +544,220 @@ describe('automation validator (feat-instagram-dm-sending § 4.A)', () => {
       ).toEqual(['steps.tags.list: trigger_tag_in_tags']);
     });
 
+    it('a card button name over 20 characters names that button, as a link button is (fix-lane-three-and-five-edge-cases AU1, #14)', () => {
+      const withCards = (cards: { title: string; button_title?: string; url?: string }[]) =>
+        completeFields({
+          steps: {
+            hello: completeFields().steps.hello,
+            messages: [
+              { kind: 'text', wait_minutes: 0, text: 'Here' },
+              { kind: 'cards', wait_minutes: 0, cards },
+            ],
+          },
+        });
+      const link = 'https://shop.example';
+      expect(
+        problemsOf(withCards([{ title: 'Guide', button_title: 'b'.repeat(20), url: link }])),
+      ).toEqual([]);
+      expect(
+        problemsOf(
+          withCards([
+            { title: 'Guide', button_title: 'Open', url: link },
+            { title: 'Shop', button_title: 'b'.repeat(21), url: link },
+          ]),
+        ),
+      ).toEqual(['steps.messages.1.cards.1.button_title: text_invalid']);
+      // The same limit and reason a text message's link button gets.
+      expect(
+        problemsOf(
+          completeFields({
+            steps: {
+              ...completeFields().steps,
+              messages: [
+                {
+                  kind: 'text',
+                  wait_minutes: 0,
+                  text: 'Here',
+                  buttons: [{ title: 'b'.repeat(21), url: link }],
+                },
+              ],
+            },
+          }),
+        ),
+      ).toEqual(['steps.messages.0.buttons.0.title: text_invalid']);
+      // Each version of a cards message is checked the same way.
+      expect(
+        problemsOf(
+          completeFields({
+            steps: {
+              hello: completeFields().steps.hello,
+              messages: [
+                {
+                  kind: 'cards',
+                  wait_minutes: 0,
+                  versions: [
+                    { cards: [{ title: 'A', button_title: 'Open', url: link }] },
+                    { cards: [{ title: 'B', button_title: 'b'.repeat(21), url: link }] },
+                  ],
+                },
+              ],
+            },
+          }),
+        ),
+      ).toEqual(['steps.messages.0.versions.1.cards.0.button_title: text_invalid']);
+      // A live or paused save answers 400 with the body path of that button.
+      try {
+        assertNoContentProblems({
+          problems: listAutomationContentProblems(
+            withCards([{ title: 'Guide', button_title: 'b'.repeat(21), url: link }]),
+          ),
+        });
+        expect.unreachable();
+      } catch (error) {
+        expect(error).toBeInstanceOf(ValidationError);
+        expect((error as ValidationError).statusCode).toBe(400);
+        expect((error as ValidationError).errors).toEqual([
+          expect.objectContaining({
+            field: 'body.steps.messages.1.cards.0.button_title',
+            reason: 'text_invalid',
+          }),
+        ]);
+      }
+    });
+
+    describe('text that shows nothing and a card button without a link (fix-lane-three-and-five-edge-cases AU5, #52)', () => {
+      const invisible = '\u200B\u200B\u200B';
+      const link = 'https://shop.example';
+
+      /** The `field: reason` pairs of the 400 a live or paused save answers (AU12). */
+      function liveSaveErrorsOf(fields: AutomationWritableFields): string[] {
+        try {
+          assertNoContentProblems({ problems: listAutomationContentProblems(fields) });
+        } catch (error) {
+          expect(error).toBeInstanceOf(ValidationError);
+          expect((error as ValidationError).statusCode).toBe(400);
+          return ((error as ValidationError).errors ?? []).map(
+            (item) => `${item.field}: ${item.reason}`,
+          );
+        }
+        return [];
+      }
+
+      it('a public reply line of only spaces or invisible characters names that line; visible lines pass', () => {
+        const withLines = (lines: string[]) =>
+          completeFields({ is_public_reply_enabled: true, public_reply_texts: lines });
+        // Visible text passes, the invisible characters inside it kept (the joiner of 👩‍💻).
+        expect(
+          problemsOf(withLines(['Sent you a DM', '\u{1F469}\u200D\u{1F4BB} on its way'])),
+        ).toEqual([]);
+        expect(problemsOf(withLines(['Sent you a DM', invisible, ' \u2060\uFEFF ']))).toEqual([
+          'public_reply_texts.1: text_invalid',
+          'public_reply_texts.2: text_invalid',
+        ]);
+        // With the public reply off its lines are never posted, so never checked.
+        expect(
+          problemsOf(
+            completeFields({ is_public_reply_enabled: false, public_reply_texts: [invisible] }),
+          ),
+        ).toEqual([]);
+        expect(liveSaveErrorsOf(withLines([invisible]))).toEqual([
+          'body.public_reply_texts.0: text_invalid',
+        ]);
+      });
+
+      it('a tag of only invisible characters names that tag, as a blank one is', () => {
+        const withTags = (list: string[]) =>
+          completeFields({ steps: { ...completeFields().steps, tags: { on: true, list } } });
+        expect(problemsOf(withTags(['vip', 'new lead']))).toEqual([]);
+        expect(problemsOf(withTags(['vip', invisible]))).toEqual([
+          'steps.tags.list.1: text_invalid',
+        ]);
+        expect(problemsOf(withTags(['vip', ' ']))).toEqual(['steps.tags.list.1: text_invalid']);
+      });
+
+      it('a card button with a name and no link names the card link, as a link button without one is', () => {
+        const withCards = (
+          cards: { title: string; subtitle?: string; button_title?: string; url?: string }[],
+        ) =>
+          completeFields({
+            steps: {
+              hello: completeFields().steps.hello,
+              messages: [
+                { kind: 'text', wait_minutes: 0, text: 'Here' },
+                { kind: 'cards', wait_minutes: 0, cards },
+              ],
+            },
+          });
+        // A named button with its link, a link alone and a card without a button all pass.
+        expect(
+          problemsOf(
+            withCards([
+              { title: 'Guide', button_title: 'Open', url: link },
+              { title: 'Shop', url: link },
+              { title: 'Bag', subtitle: 'New in' },
+            ]),
+          ),
+        ).toEqual([]);
+        expect(
+          problemsOf(
+            withCards([
+              { title: 'Guide', button_title: 'Open', url: link },
+              { title: 'Shop', button_title: 'Buy' },
+            ]),
+          ),
+        ).toEqual(['steps.messages.1.cards.1.url: link_invalid']);
+        // A button name of only invisible characters is no button: the card needs something more.
+        expect(problemsOf(withCards([{ title: 'Guide', button_title: invisible }]))).toEqual([
+          'steps.messages.1.cards.0: card_needs_more',
+        ]);
+        // The hello's link button without a link gets the same field and reason.
+        expect(
+          problemsOf(
+            completeFields({
+              steps: {
+                ...completeFields().steps,
+                hello: {
+                  on: true,
+                  versions: [
+                    {
+                      text: 'Hi',
+                      buttons: [
+                        { title: 'Send it', action: 'next' },
+                        { title: 'Shop', action: 'link' },
+                      ],
+                    },
+                  ],
+                },
+              },
+            }),
+          ),
+        ).toEqual(['steps.hello.versions.0.buttons.1.url: link_invalid']);
+        // Each version of a cards message is checked the same way.
+        expect(
+          problemsOf(
+            completeFields({
+              steps: {
+                hello: completeFields().steps.hello,
+                messages: [
+                  {
+                    kind: 'cards',
+                    wait_minutes: 0,
+                    versions: [
+                      { cards: [{ title: 'A', button_title: 'Open', url: link }] },
+                      { cards: [{ title: 'B', button_title: 'Open' }] },
+                    ],
+                  },
+                ],
+              },
+            }),
+          ),
+        ).toEqual(['steps.messages.0.versions.1.cards.0.url: link_invalid']);
+        expect(liveSaveErrorsOf(withCards([{ title: 'Shop', button_title: 'Buy' }]))).toEqual([
+          'body.steps.messages.1.cards.0.url: link_invalid',
+        ]);
+      });
+    });
+
     it('throws a 400 with the body path of each problem (AU12)', () => {
       const problems = listAutomationContentProblems(completeFields({ name: ' ' }));
       try {

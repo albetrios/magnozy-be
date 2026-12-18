@@ -6,6 +6,13 @@ import {
   validateMergeContactTagsBody,
   validateUpdateContactTagBody,
 } from '@/domains/app/sub-domains/contact/contact-tag/contact-tag.validator.js';
+import {
+  createContactTagBodyDto,
+  updateContactTagBodyDto,
+} from '@/domains/app/sub-domains/contact/contact-tag/contact-tag.dto.js';
+
+/** "Write a tag name of 1 to 50 characters" — the message of a blank or too-long tag name. */
+const TAG_NAME_KEY = 'errors:validation.contactTagName';
 
 /**
  * The tag routes' bodies: the create (feat-launch-ui-api-gaps § 9.8, 9-R1) and routes 3–4
@@ -53,6 +60,12 @@ describe('contact-tag validator', () => {
       ['a blank name', { name: ' , ', color: 'teal' }, 'name'],
       ['no name', { color: 'teal' }, 'name'],
       ['a name over 200 characters', { name: 'x'.repeat(201), color: 'teal' }, 'name'],
+      ['a name of 70 letters (CT3, #38)', { name: 'x'.repeat(70), color: 'teal' }, 'name'],
+      [
+        'a name of only zero-width spaces (CT4, #39)',
+        { name: '\u200B\u200B', color: 'teal' },
+        'name',
+      ],
     ])('refuses %s with a ValidationError at that field', (_label, body, field) => {
       let caught: unknown;
       try {
@@ -64,6 +77,42 @@ describe('contact-tag validator', () => {
       expect(((caught as ValidationError).errors ?? []).map((entry) => entry.field)).toContain(
         field,
       );
+    });
+
+    it('takes a name of exactly 50 characters and refuses 51 or more with "1 to 50 characters", never cut (CT3, D17, #38)', () => {
+      const atMost = 'x'.repeat(50);
+      expect(
+        validateCreateContactTagBody({
+          channel_account_id: channelAccountPublicId,
+          name: ` ${atMost} `,
+          color: 'teal',
+        }).name,
+      ).toBe(atMost);
+      for (const name of ['x'.repeat(51), 'x'.repeat(70), `${'x'.repeat(30)},${'y'.repeat(30)}`]) {
+        const result = createContactTagBodyDto.safeParse({
+          channel_account_id: channelAccountPublicId,
+          name,
+          color: 'teal',
+        });
+        expect(result.error?.issues, name).toEqual([
+          expect.objectContaining({ path: ['name'], message: TAG_NAME_KEY }),
+        ]);
+      }
+    });
+
+    it.each([
+      ['two zero-width spaces', '\u200B\u200B'],
+      ['a word joiner and a byte-order mark', '\u2060\uFEFF'],
+      ['zero-width spaces around a comma', '\u200B,\u200B'],
+    ])('refuses a name of %s like a blank one (isBlankText, CT4, D18, #39)', (_label, name) => {
+      const result = createContactTagBodyDto.safeParse({
+        channel_account_id: channelAccountPublicId,
+        name,
+        color: 'teal',
+      });
+      expect(result.error?.issues).toEqual([
+        expect.objectContaining({ path: ['name'], message: TAG_NAME_KEY }),
+      ]);
     });
 
     it.each([
@@ -85,8 +134,18 @@ describe('contact-tag validator', () => {
       });
     });
 
-    it('cuts a long name to 50 characters', () => {
-      expect(validateUpdateContactTagBody({ name: 'x'.repeat(60) }).name).toHaveLength(50);
+    it('refuses a name over 50 characters with "1 to 50 characters" instead of cutting it (CT3, D17, #38)', () => {
+      expect(validateUpdateContactTagBody({ name: 'x'.repeat(50) }).name).toBe('x'.repeat(50));
+      expect(() => validateUpdateContactTagBody({ name: 'x'.repeat(70) })).toThrow(ValidationError);
+      expect(updateContactTagBodyDto.safeParse({ name: 'x'.repeat(70) }).error?.issues).toEqual([
+        expect.objectContaining({ path: ['name'], message: TAG_NAME_KEY }),
+      ]);
+    });
+
+    it('refuses a name of only zero-width spaces like a blank one (CT4, D18, #39)', () => {
+      expect(updateContactTagBodyDto.safeParse({ name: '\u200B\u200B' }).error?.issues).toEqual([
+        expect.objectContaining({ path: ['name'], message: TAG_NAME_KEY }),
+      ]);
     });
 
     it('takes a colour alone and a stale-check instant', () => {

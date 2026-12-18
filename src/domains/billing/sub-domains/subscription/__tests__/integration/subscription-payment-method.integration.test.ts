@@ -374,9 +374,15 @@ describe('Billing cards — routes 104–106 (feat-instagram-dm-sending § 8.C)'
     expect(response.statusCode).toBe(422);
   });
 
-  it("a card id longer than Fastify's 100-character path parameter is refused 414 before the shape check", async () => {
+  // A path parameter over the router's 100 characters never reaches the route: the router
+  // answers 404 with the normal problem body (fix-lane-three-and-five-edge-cases #22), not
+  // Fastify's raw 414.
+  it("a card id longer than the router's 100-character path parameter answers 404 before the shape check", async () => {
     const { token } = await createCardContext();
-    expect((await removeCard(token, `pm_${'a'.repeat(120)}`)).statusCode).toBe(414);
+    const response = await removeCard(token, `pm_${'a'.repeat(120)}`);
+    expect(response.statusCode).toBe(404);
+    expect(response.json()).toMatchObject({ error: { type: 'request_error', code: 'not_found' } });
+    expect(response.body).not.toContain('FST_ERR');
   });
 
   it('routes 105 and 106 answer 503 when Stripe is down', async () => {

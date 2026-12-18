@@ -145,7 +145,10 @@ export interface ContactTagListEntry {
  *   holds in any case is a merge into it (CG3, L-D32, 9-D6); a new case of its own name stays a
  *   rename. Contacts keep holding names: a rename / merge swaps them through `rename_tag` jobs,
  *   which record no tag events (CG1); a delete removes them through a `remove_tag` job. A create
- *   (9-D1) writes one row under the account's add lock and starts no job.
+ *   (9-D1) writes one row under the account's add lock and starts no job; the contact
+ *   sub-domain's tag adds read the account's spelling under the same lock
+ *   (fix-lane-three-and-five-edge-cases CT1), so a new name gets one spelling however many saves
+ *   add it at once.
  * - **Rows:** a rename renames the row at once; a merge source's row is deleted when its job's last
  *   piece commits (it lists with its falling count until then), or at once when no contact holds
  *   it; a deleted tag's row is deleted at once.
@@ -215,28 +218,41 @@ export class ContactTagService {
    * in any case maps to itself.
    *
    * @remarks
-   * - **Algorithm:** one read ({@link ContactTagRepository.findSpellings}) — the tag row equal to
-   *   the name ignoring case, else the spelling the account's live contacts hold most, else the
-   *   name as given. On a worker's `databaseHandle` (the run's tag step) the read runs on it.
-   * - **Failure modes:** database errors propagate (the caller's unit rolls back).
-   * - **Side effects:** none — read-only.
+   * - **Algorithm:** the account's add lock first ({@link ContactTagRepository.lockAccountAdds} —
+   *   the lock the create takes, fix-lane-three-and-five-edge-cases CT1, D11), then one read
+   *   ({@link ContactTagRepository.findSpellings}) under it — the tag row equal to the name ignoring
+   *   case, else the spelling the account's live contacts hold most, else the name as given. Two
+   *   adds at once of "Sale" and "SALE" therefore take turns: the second reads the spelling the
+   *   first committed and stores it. On a worker's `databaseHandle` (the run's tag step) both run
+   *   on it.
+   * - **Failure modes:** database errors propagate (the caller's unit rolls back); the lock waits
+   *   for an add or create of the same account to commit.
+   * - **Side effects:** the transaction-scoped advisory lock, held to the caller's unit's end; the
+   *   read writes nothing.
+   * - **Notes:** `lockAdds: false` reads without the lock — for a read whose spelling is only a
+   *   preview and is read again under the lock before anything is stored (the bulk `add_tag`'s
+   *   click, whose pieces re-spell the tag; hardening review of CT1), so a click never waits on, or
+   *   holds up, the account's tag adds across its count and insert.
    */
   async resolveTagSpellings({
     organizationId,
     channelAccountId,
     names,
     databaseHandle,
+    lockAdds = true,
   }: {
     organizationId: number;
     channelAccountId: number;
     names: readonly string[];
     databaseHandle?: WorkerDatabaseHandle;
+    lockAdds?: boolean;
   }): Promise<Map<string, string>> {
     if (names.length === 0) return new Map();
     const repository =
       databaseHandle === undefined
         ? this.options.repository
         : createWorkerContactTagRepository(databaseHandle);
+    if (lockAdds) await repository.lockAccountAdds({ organizationId, channelAccountId });
     return repository.findSpellings({ organizationId, channelAccountId, names });
   }
 

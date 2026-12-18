@@ -73,10 +73,12 @@ const TAG_COLUMNS = {
  *   `organization_id`. A name is unique per account in any case (feat-launch-ui-api-gaps 9-D2):
  *   the on-demand insert leaves out a name another row holds in another case and is
  *   `ON CONFLICT DO NOTHING`, so two lists at once make one row; the rename's clash check and the
- *   create's taken check compare `lower(name)` (the create under the account's add lock). No index
- *   holds the rule yet (pending-and-deferred DS-2): two first adds of one name in two cases at the
- *   same moment can make two rows, as before 9-D2 — the contract migration's clash check finds them. The spelling read maps a typed name to the
- *   account's own spelling of it (9-D5).
+ *   create's taken check compare `lower(name)` (the create under the account's add lock). The
+ *   spelling read maps a typed name to the account's own spelling of it (9-D5); the contact
+ *   sub-domain's tag adds read it under the same add lock (fix-lane-three-and-five-edge-cases CT1,
+ *   D11), so two first adds of one name in two cases at the same moment hold one spelling. No
+ *   index holds the rule yet (pending-and-deferred DS-2): the contract migration's clash check
+ *   finds what older writes left.
  * - **Failure modes:** none of its own; database errors propagate (the create's name conflict as a
  *   unique violation — {@link isContactTagNameConflict}).
  * - **Side effects:** writes `app.contact_tags` only; the in-use, running, count and spelling reads
@@ -228,7 +230,8 @@ export class ContactTagRepository {
   }
 
   /**
-   * Serializes the account's tag creates until this transaction ends (9-D7's cap) — the shared
+   * Serializes the account's tag creates (9-D7's cap) and the contact sub-domain's tag adds (their
+   * spelling read, fix-lane-three-and-five-edge-cases CT1) until this transaction ends — the shared
    * transaction-scoped quota lock, keyed on `<organization id>:<channel account id>`.
    */
   async lockAccountAdds({

@@ -380,6 +380,32 @@ export class UserService {
     });
   }
 
+  /**
+   * Whether `fileKey` is the person's profile photo — the upload key {@link uploadAvatar} (or
+   * {@link updateMe}) stored in `avatar_url`.
+   *
+   * @remarks
+   * - **Algorithm:** reads the live person by public id and compares `avatar_url` with the key
+   *   exactly: the avatar paths store the confirmed upload's own key, never a URL (an OAuth photo
+   *   is a URL and never equals a key).
+   * - **Failure modes:** none of its own — a person the caller's context cannot see answers `false`.
+   * - **Side effects:** none. Runs in the caller's database context — unlike
+   *   {@link findUserRecordByPublicId} it opens none — so an upload delete asks it inside its own
+   *   unit of work, under the person's own scope (the `users_self_or_admin_access` self arm): the
+   *   check `UploadService.deleteUpload` makes before it tombstones an upload a profile photo uses
+   *   (fix-lane-three #12, D14).
+   */
+  async isAvatarFileKey({
+    userPublicId,
+    fileKey,
+  }: {
+    userPublicId: string;
+    fileKey: string;
+  }): Promise<boolean> {
+    const user = await this.repository.findByPublicId(userPublicId);
+    return user !== null && user.avatar_url === fileKey;
+  }
+
   async requireUserRecordByPublicId(public_id: string): Promise<UserAuthRecord> {
     const user = await withAppDatabaseContext({
       scope: PRINCIPAL_SCOPE.VERIFIED({ userPublicId: public_id }),
@@ -746,14 +772,16 @@ export class UserService {
     }
     const user = await withAppDatabaseContext({
       scope,
-      callback: () =>
-        this.repository.update(
+      callback: async () => {
+        if (avatarKey) await this.lockConfirmedAvatarUpload({ publicId, avatarKey });
+        return this.repository.update(
           publicId,
           omitUndefined({
             ...profileFields,
             ...(avatarUrl !== undefined ? { avatar_url: avatarUrl } : {}),
           }),
-        ),
+        );
+      },
     });
     if (!user) throw new NotFoundError('User');
     // Reclaim the previous owned avatar object when the avatar changed (storage leak / GDPR).
@@ -800,6 +828,29 @@ export class UserService {
     await this.softDeleteUserWithOffboarding(public_id);
   }
 
+  /**
+   * Re-checks, inside the unit of work that writes `avatar_url`, that `avatarKey` is still the
+   * person's confirmed upload, and holds its row `FOR SHARE` until that write commits: a delete of
+   * the upload (which takes the row `FOR UPDATE` and refuses an upload in use) then either waits
+   * and sees the profile photo, or ran first and this re-check finds the upload gone
+   * (fix-lane-three-and-five-edge-cases #12). Call it only inside `withAppDatabaseContext`.
+   */
+  private async lockConfirmedAvatarUpload({
+    publicId,
+    avatarKey,
+  }: {
+    publicId: string;
+    avatarKey: string;
+  }): Promise<void> {
+    const owner = await this.repository.findByPublicId(publicId);
+    if (!owner) throw new NotFoundError('User');
+    await this.offboardingUploadService!.assertKeyConfirmedForOwner({
+      fileKey: avatarKey,
+      userInternalId: owner.id,
+      lockForShare: true,
+    });
+  }
+
   async uploadAvatar({ publicId, body }: { publicId: string; body: unknown }): Promise<UserOutput> {
     const { avatar_key: avatarKey } = validateUploadAvatar(body);
     await this.assertAvatarObjectInStorage({ avatarKey, ownerPublicId: publicId });
@@ -809,7 +860,10 @@ export class UserService {
     });
     const user = await withAppDatabaseContext({
       scope: PRINCIPAL_SCOPE.VERIFIED({ userPublicId: publicId }),
-      callback: () => this.repository.update(publicId, { avatar_url: avatarKey }),
+      callback: async () => {
+        await this.lockConfirmedAvatarUpload({ publicId, avatarKey });
+        return this.repository.update(publicId, { avatar_url: avatarKey });
+      },
     });
     if (!user) throw new NotFoundError('User');
     // Reclaim the PREVIOUS owned avatar object now the new one is attached — otherwise replacing an

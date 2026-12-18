@@ -2,7 +2,7 @@ import type { FastifyPluginAsync } from 'fastify';
 import fp from 'fastify-plugin';
 import { enterOnCommitScope } from '@/core/events/event-bus.js';
 import { logger } from '@/shared/utils/infrastructure/logger.util.js';
-import { extractClientSuppliedRequestIdentifier } from '@/shared/utils/http/fastify-server.util.js';
+import { applyRequestIdentifierHeaders } from '@/shared/utils/http/fastify-server.util.js';
 
 /**
  * Wall-clock duration (ms) at or above which a request-completion line is logged at `warn`
@@ -16,24 +16,20 @@ const requestContextMiddleware: FastifyPluginAsync = async (app) => {
     // Health endpoints never enqueue side effects; skip the AsyncLocalStorage scope setup.
     if (request.url.startsWith('/livez') || request.url.startsWith('/readyz')) {
       (request as { _startAt?: number })._startAt = Date.now();
-      reply.header('x-request-id', request.id);
-      const clientSupplied = extractClientSuppliedRequestIdentifier(request.headers);
+      const clientSupplied = applyRequestIdentifierHeaders({ request, reply });
       if (clientSupplied !== undefined) {
-        reply.header('x-client-request-id', clientSupplied);
         (request as { _clientRequestId?: string })._clientRequestId = clientSupplied;
       }
       return;
     }
     enterOnCommitScope();
     (request as { _startAt?: number })._startAt = Date.now();
-    reply.header('x-request-id', request.id);
     // sec-C/M finding #27: surface the client-supplied `x-request-id` only as a
     // separate response header (so distributed-tracing clients that DO want their
     // value preserved still get it back) and as a separate `clientRequestId` log
     // field below. The authoritative `request.id` is always the server-minted UUID.
-    const clientSupplied = extractClientSuppliedRequestIdentifier(request.headers);
+    const clientSupplied = applyRequestIdentifierHeaders({ request, reply });
     if (clientSupplied !== undefined) {
-      reply.header('x-client-request-id', clientSupplied);
       (request as { _clientRequestId?: string })._clientRequestId = clientSupplied;
     }
   });

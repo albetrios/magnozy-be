@@ -1,6 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
-import { LogController, type FastifyServerOptions } from 'fastify';
+import {
+  LogController,
+  type FastifyReply,
+  type FastifyRequest,
+  type FastifyServerOptions,
+} from 'fastify';
 
 /** fastify's trust-proxy predicate form (the type itself is not re-exported by fastify@5.12). */
 type TrustProxyFunction = Extract<
@@ -9,7 +14,10 @@ type TrustProxyFunction = Extract<
 >;
 import type { IncomingMessage } from 'node:http';
 import { env } from '@/shared/config/env.config.js';
-import { DEFAULT_BODY_LIMIT_BYTES } from '@/shared/constants/limits.constants.js';
+import {
+  DEFAULT_BODY_LIMIT_BYTES,
+  MAX_PATH_PARAMETER_LENGTH,
+} from '@/shared/constants/limits.constants.js';
 import { THIRTY_SECONDS_MS } from '@/shared/constants/ttl.constants.js';
 import {
   redactSensitive,
@@ -120,6 +128,36 @@ export function extractClientSuppliedRequestIdentifier(
 }
 
 /**
+ * Echoes the request's correlation ids on its response: `x-request-id` (the server-minted
+ * `request.id`, the same value as an error body's `meta.request_id`) and, when the client sent a
+ * safe one ({@link extractClientSuppliedRequestIdentifier}), `x-client-request-id`.
+ *
+ * @remarks
+ * - **Algorithm:** the one place both headers are set — the request-context middleware's
+ *   `onRequest` hook for every routed request, and the error handler's framework-error answer,
+ *   which Fastify sends before any hook runs (fix-lane-three-and-five-edge-cases FE1).
+ * - **Failure modes:** none.
+ * - **Side effects:** sets the response headers.
+ *
+ * @returns the client-supplied id when one was echoed (the caller's `clientRequestId` log field),
+ *   otherwise `undefined`.
+ */
+export function applyRequestIdentifierHeaders({
+  request,
+  reply,
+}: {
+  request: FastifyRequest;
+  reply: FastifyReply;
+}): string | undefined {
+  reply.header('x-request-id', request.id);
+  const clientSupplied = extractClientSuppliedRequestIdentifier(request.headers);
+  if (clientSupplied !== undefined) {
+    reply.header('x-client-request-id', clientSupplied);
+  }
+  return clientSupplied;
+}
+
+/**
  * sec-C/M finding #27: always mint a fresh server-side correlation id. The prior
  * implementation accepted any well-formed inbound `x-request-id` as the PRIMARY id —
  * which Sentry tags, Pino structured logs, and `meta.request_id` error payloads all
@@ -176,8 +214,11 @@ export function buildPinoPrettyTransport():
  * `redactSensitive` formatter, `pino-pretty` via {@link buildPinoPrettyTransport}, `trustProxy` resolved from
  * env (required behind Railway/LB), correlation id propagation from `x-request-id`
  * (accepted only when it matches {@link SAFE_INBOUND_REQUEST_IDENTIFIER_PATTERN}, otherwise a
- * server-side UUID is generated), and the platform body-limit, request-timeout, and
- * connection-timeout defaults.
+ * server-side UUID is generated), the router's path-parameter limit
+ * ({@link MAX_PATH_PARAMETER_LENGTH}), and the platform body-limit, request-timeout, and
+ * connection-timeout defaults. The router's own errors (`frameworkErrors`) are answered by the
+ * error handler; `src/app.ts` adds that option, as importing the error handler here would close an
+ * import cycle (it imports the logger, which imports this file).
  */
 export function buildFastifyServerOptions(): FastifyServerOptions {
   const prettyTransport = buildPinoPrettyTransport();
@@ -207,6 +248,10 @@ export function buildFastifyServerOptions(): FastifyServerOptions {
     logController: new LogController({ disableRequestLogging: true }),
     trustProxy: resolveTrustProxy(),
     genReqId: (request) => resolveIncomingRequestIdentifier(request),
+    // The router's outer guard: a longer path parameter is `FST_ERR_MAX_PARAM_LENGTH`, answered 404
+    // by the error handler's framework-error answer (FE2); routes keep their own parameter checks.
+    // Under `routerOptions`: fastify@5.12 deprecated the top-level router keys (FSTDEP022).
+    routerOptions: { maxParamLength: MAX_PATH_PARAMETER_LENGTH },
     bodyLimit: DEFAULT_BODY_LIMIT_BYTES,
     requestTimeout: env.FASTIFY_REQUEST_TIMEOUT_MS ?? THIRTY_SECONDS_MS,
     // A socket inactivity timeout: off unless set (see FASTIFY_CONNECTION_TIMEOUT_MS) — at 10 s it cut

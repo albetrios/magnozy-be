@@ -226,12 +226,10 @@ describe('MFA Sub-Domain — Integration', () => {
       expect(response.statusCode, response.body).toBe(400);
     });
 
-    it('refuses a well-formed but unknown method id without revealing whether it exists', async () => {
-      // NOTE: unlike the sibling passkey route (which 404s), `deleteMfa` raises
-      // UnauthorizedError('errors:mfaMethodNotFound') for a method that is unknown OR owned by
-      // someone else, so the observed status is 401. That is an anti-enumeration choice, but it
-      // is also an inconsistency with DELETE /auth/me/webauthn/credentials/:credential_id — this
-      // case pins today's real behaviour so a future alignment is a deliberate, visible change.
+    it('answers a well-formed but unknown method id 404 — never 401, the caller is signed in', async () => {
+      // fix-lane-three-and-five-edge-cases AM1 (D13): a method that is unknown, gone or another
+      // person's answers the same 404 as the sibling passkey route — no existence leak, and no
+      // 401 that the website would read as "signed out".
       const user = await createTestUser({ isEmailVerified: true });
       const { token, sessionPublicId } = await generateTestTokenAndSession({
         userId: user.public_id,
@@ -243,9 +241,8 @@ describe('MFA Sub-Domain — Integration', () => {
         url: testApiPath(`/auth/me/mfa/${generatePublicId('authMethod')}`),
         token,
       });
-      expect(response.statusCode, response.body).toBe(401);
-      // Whatever the status, it must never be a success — the caller does not own this method.
-      expect(response.statusCode).not.toBe(204);
+      expect(response.statusCode, response.body).toBe(404);
+      expect((response.json() as { error: { code: string } }).error.code).toBe('not_found');
     });
 
     it('returns the declared 204 and the method disappears from GET /me/mfa', async () => {
@@ -300,6 +297,21 @@ describe('MFA Sub-Domain — Integration', () => {
       expect(afterDelete.statusCode).toBe(200);
       expect((afterDelete.json() as { data: unknown[] }).data).toHaveLength(0);
 
+      // AM1 (#5): a second remove of the same method — it is gone — is a 404, never a 401, and
+      // the session is untouched (the same bearer still reads).
+      const again = await injectAuthenticated(app, {
+        method: 'DELETE',
+        url: testApiPath(`/auth/me/mfa/${methodPublicId}`),
+        token,
+      });
+      expect(again.statusCode, again.body).toBe(404);
+      const stillSignedIn = await injectAuthenticated(app, {
+        method: 'GET',
+        url: testApiPath('/auth/me/mfa'),
+        token,
+      });
+      expect(stillSignedIn.statusCode, stillSignedIn.body).toBe(200);
+
       // With the factor gone, the email code alone signs in again: a real access token, no challenge.
       const login = await signInWithEmailCode(app, { email: user.email });
       expect(login.statusCode, login.body).toBe(200);
@@ -322,6 +334,58 @@ describe('MFA Sub-Domain — Integration', () => {
         payload: { code: '123456' },
       });
       expect(response.statusCode, response.body).toBe(401);
+    });
+
+    it('AM1 (#5): a wrong code is a 400 mfa_code_wrong on `code`, a spent stage 400 mfa_enroll_expired — never 401; the session stays', async () => {
+      const user = await createTestUser({ isEmailVerified: true });
+      const { token, sessionPublicId } = await generateTestTokenAndSession({
+        userId: user.public_id,
+      });
+      await seedRecentStepUpForTestUser(user.public_id, sessionPublicId, 'mfa');
+
+      const enroll = await injectAuthenticated(app, {
+        method: 'POST',
+        url: testApiPath('/auth/me/mfa/enroll'),
+        token,
+        payload: { method_type: 'MFA_TOTP' },
+      });
+      expect(enroll.statusCode, enroll.body).toBe(200);
+      const { secret } = (enroll.json() as { data: { secret: string } }).data;
+      const rightCode = await unspentTotpCode(secret);
+      const wrongCode = rightCode === '000000' ? '111111' : '000000';
+
+      type RefusalBody = {
+        error: { code: string; reason?: string; errors?: Array<{ field: string }> };
+      };
+      const wrong = await injectAuthenticated(app, {
+        method: 'POST',
+        url: testApiPath('/auth/me/mfa/enroll/confirm'),
+        token,
+        payload: { code: wrongCode },
+      });
+      expect(wrong.statusCode, wrong.body).toBe(400);
+      const wrongError = (wrong.json() as RefusalBody).error;
+      expect(wrongError).toMatchObject({ code: 'invalid_field', reason: 'mfa_code_wrong' });
+      expect(wrongError.errors?.map((item) => item.field)).toEqual(['code']);
+
+      // The stage takes one try: the right code now finds nothing staged — still a 400.
+      const expired = await injectAuthenticated(app, {
+        method: 'POST',
+        url: testApiPath('/auth/me/mfa/enroll/confirm'),
+        token,
+        payload: { code: rightCode },
+      });
+      expect(expired.statusCode, expired.body).toBe(400);
+      expect((expired.json() as RefusalBody).error.reason).toBe('mfa_enroll_expired');
+
+      // The session is untouched: the same bearer still reads, and 2FA stayed off.
+      const methods = await injectAuthenticated(app, {
+        method: 'GET',
+        url: testApiPath('/auth/me/mfa'),
+        token,
+      });
+      expect(methods.statusCode, methods.body).toBe(200);
+      expect((methods.json() as { data: unknown[] }).data).toHaveLength(0);
     });
   });
 
@@ -352,15 +416,19 @@ describe('MFA Sub-Domain — Integration', () => {
       });
       expect(confirm.statusCode, confirm.body).toBe(200);
 
-      // The accepted enrollment code is spent: confirm has no staged enrollment left to match it,
-      // and verify treats it as a replay — both refuse with 401.
+      // The accepted enrollment code is spent: confirm has no staged enrollment left to match it
+      // (400 mfa_enroll_expired — the signed-in confirm never answers 401, AM1), and verify treats
+      // it as a replay (the step-up keeps its 401).
       const confirmReplay = await injectAuthenticated(app, {
         method: 'POST',
         url: testApiPath('/auth/me/mfa/enroll/confirm'),
         token,
         payload: { code: enrollmentCode },
       });
-      expect(confirmReplay.statusCode, confirmReplay.body).toBe(401);
+      expect(confirmReplay.statusCode, confirmReplay.body).toBe(400);
+      expect((confirmReplay.json() as { error: { reason?: string } }).error.reason).toBe(
+        'mfa_enroll_expired',
+      );
       const verifyReplay = await injectAuthenticated(app, {
         method: 'POST',
         url: testApiPath('/auth/me/mfa/verify'),

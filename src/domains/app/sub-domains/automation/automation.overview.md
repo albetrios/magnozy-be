@@ -128,11 +128,16 @@ the read job at R41); the automation object shows the open one as `open_backfill
   and two set on different exact targets (`automationExactTargetOf` — one post, story, ad or locked
   Live each) never meet, so never warn.
 - **Match modes (feat-automation-triggers AT4, T-D28, T-D31):** `keyword_match` is `contains`
-  (substring), `exact` (the whole text, case, outer spacing and punctuation ignored), `similar` (contains
-  plus one wrong letter on words of 5+ letters — the pre-A2 rule; existing rows with keywords were
-  backfilled to it) or `any`. No keywords on a comment, story-reply or shared-post way reads as `any`
-  everywhere (save, read, matcher, go-live), whatever is stored. Keyword-matched beats `any` after the
-  target and own-way ranks (T-D9); the clash warning also names `keywordSharedWithAny`.
+  (substring), `exact` (the whole text, case, outer spacing, punctuation and emoji ignored — a
+  keyword of emoji alone such as 🔥 matches a text that is exactly it, and one of punctuation alone
+  such as `!!!` is compared as typed, fix-lane-three-and-five-edge-cases AU2, D28), `similar` (contains plus one wrong letter on words of 5+
+  letters — the pre-A2 rule; existing rows with keywords were backfilled to it) or `any`. Every mode
+  reads the keyword and the text lowercased, in Unicode NFC and without the emoji variation selector
+  U+FE0F, so an accent typed as one character or as a letter plus its mark matches either way (AU3),
+  and ❤ and ❤️ are one keyword in every mode (D28, D35). No keywords on a comment, story-reply or
+  shared-post way reads as `any` everywhere (save, read, matcher, go-live), whatever is stored.
+  Keyword-matched beats `any` after the target and own-way ranks (T-D9); the clash warning also names
+  `keywordSharedWithAny`.
 - **The active window (AT5, T-D16, T-D30):** `active_starts_at` / `active_ends_at`, half-open
   (start inclusive, end exclusive), compared with the event's time in `listRunCandidates`; it never
   changes the status — the read shows `window_state` (`upcoming` · `active` · `ended`). Go-live and every
@@ -196,6 +201,12 @@ the read job at R41); the automation object shows the open one as `open_backfill
   wait (`live_wait_not_allowed`, M-D12); `live_comment` is off `APP_UNTESTED_META_TRIGGER_TYPES`.
 - **Card pictures (M-D11):** a card with a picture adds the feature part `card_images`, which answers
   `feature_not_offered` until Meta's test passes.
+- **Text that shows nothing, card buttons (fix-lane-three-and-five-edge-cases AU5, #39, #52):** every
+  go-live empty check reads a text of only spaces or invisible characters (a zero-width space and the
+  like — Lane 1's `isBlankText`) as empty, so a public reply line (`public_reply_texts.<n>`) or a tag
+  (`steps.tags.list.<n>`) so written answers `text_invalid`. A card button with a name and no link
+  answers `link_invalid` on the card's `url`, as a link button without one does — Instagram shows a
+  card button only with its link.
 
 ## Lifecycle
 

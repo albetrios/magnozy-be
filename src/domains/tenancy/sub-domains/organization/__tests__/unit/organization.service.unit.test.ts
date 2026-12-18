@@ -468,6 +468,32 @@ describe('OrganizationService', () => {
     );
   });
 
+  it('uploadLogo re-checks the upload FOR SHARE in the writing transaction (#12)', async () => {
+    const key = `organization-logos/${organizationRow.public_id}/logo.png`;
+    const uploadService = {
+      deleteObject: vi.fn(),
+      tombstoneAllByOrganizationId: vi.fn().mockResolvedValue(0),
+      assertKeyConfirmedForOwner: vi.fn().mockResolvedValue({ mimeType: 'image/png' }),
+    };
+    service.wireOffboardingUploadService({ uploadService: uploadService as never });
+
+    await service.uploadLogo({
+      scope: asScope(organizationRow.public_id),
+      body: { key },
+      updated_by_user_public_id: 'owner_public',
+    });
+
+    expect(uploadService.assertKeyConfirmedForOwner).toHaveBeenCalledWith({
+      fileKey: key,
+      organizationInternalId: organizationRow.id,
+      lockForShare: true,
+    });
+    const lockedCheckOrder =
+      uploadService.assertKeyConfirmedForOwner.mock.invocationCallOrder.at(-1);
+    const writeOrder = vi.mocked(repository.update).mock.invocationCallOrder.at(-1);
+    expect(lockedCheckOrder).toBeLessThan(writeOrder ?? 0);
+  });
+
   it('uploadLogo throws when object is missing in storage', async () => {
     vi.mocked(objectStorage.headObject).mockResolvedValueOnce(null);
     const key = `organization-logos/${organizationRow.public_id}/logo.png`;
@@ -1135,5 +1161,41 @@ describe('OrganizationService', () => {
       { logo_url: null },
       null,
     );
+  });
+
+  describe('isLogoFileKey — the team logo check an upload delete asks (fix-lane-three #12, D14)', () => {
+    const logoKey = `organization-logos/${organizationRow.public_id}/logo.png`;
+
+    it('answers true when the key is the organization logo', async () => {
+      vi.mocked(repository.findById).mockResolvedValueOnce({
+        ...organizationRow,
+        logo_url: logoKey,
+      } as never);
+
+      await expect(
+        service.isLogoFileKey({ organizationInternalId: organizationRow.id, fileKey: logoKey }),
+      ).resolves.toBe(true);
+      expect(repository.findById).toHaveBeenCalledWith(organizationRow.id);
+    });
+
+    it('answers false for another key, no logo, or an organization it cannot see', async () => {
+      vi.mocked(repository.findById).mockResolvedValueOnce({
+        ...organizationRow,
+        logo_url: `organization-logos/${organizationRow.public_id}/other.png`,
+      } as never);
+      await expect(
+        service.isLogoFileKey({ organizationInternalId: organizationRow.id, fileKey: logoKey }),
+      ).resolves.toBe(false);
+
+      vi.mocked(repository.findById).mockResolvedValueOnce(organizationRow as never);
+      await expect(
+        service.isLogoFileKey({ organizationInternalId: organizationRow.id, fileKey: logoKey }),
+      ).resolves.toBe(false);
+
+      vi.mocked(repository.findById).mockResolvedValueOnce(null);
+      await expect(
+        service.isLogoFileKey({ organizationInternalId: organizationRow.id, fileKey: logoKey }),
+      ).resolves.toBe(false);
+    });
   });
 });
