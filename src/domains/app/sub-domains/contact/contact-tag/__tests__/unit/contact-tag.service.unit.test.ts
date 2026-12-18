@@ -186,6 +186,19 @@ describe('ContactTagService.resolveTagSpellings', () => {
     );
   });
 
+  it('reads without the lock when asked not to lock (the bulk add_tag click, which re-spells per piece)', async () => {
+    const spellings = await service.resolveTagSpellings({
+      organizationId: 7,
+      channelAccountId: 11,
+      names: ['SALE'],
+      lockAdds: false,
+    });
+
+    expect(spellings).toEqual(new Map([['SALE', 'Sale']]));
+    expect(repository.lockAccountAdds).not.toHaveBeenCalled();
+    expect(repository.findSpellings).toHaveBeenCalledTimes(1);
+  });
+
   it('takes no lock and reads nothing for no names', async () => {
     expect(
       await service.resolveTagSpellings({ organizationId: 7, channelAccountId: 11, names: [] }),

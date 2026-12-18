@@ -28,6 +28,7 @@ import { captureException } from '@/infrastructure/observability/sentry/sentry.j
 import { toClientFacingOutboundError } from '@/infrastructure/outbound/outbound-error.js';
 import { omitUndefined } from '@/shared/utils/validation/omit-undefined.util.js';
 import { env } from '@/shared/config/env.config.js';
+import { applyCorsHeadersToHooklessReply } from '@/shared/middlewares/security/cors.middleware.js';
 import {
   isFastifyRequestTimeoutError,
   isPostgresStatementTimeoutError,
@@ -831,12 +832,17 @@ const ROUTER_PARAMETER_TOO_LONG_CODE = 'FST_ERR_MAX_PARAM_LENGTH';
  *   mapping as a thrown error, so a bad URL is the framework 400 `invalid_request` and an async
  *   constraint failure the masked, captured 500 (fix-lane-three-and-five-edge-cases FE1, #22).
  *   Before, Fastify sent its raw `{ statusCode, code: "FST_ERR_*" }` body (414 for the long
- *   parameter) with no request id.
- * - **Failure modes:** none of its own; the error is answered, never rethrown.
+ *   parameter) with no request id. No hook runs on these answers, so the `X-Idempotency-Key`
+ *   format check does not either: a write with a malformed key on such a URL gets this 404 / 400,
+ *   where an unknown route answers that key's 422.
+ * - **Failure modes:** none of its own; the error is answered, never rethrown. If building the
+ *   answer throws, a fixed 500 `internal_error` is sent instead (`replyWithFrameworkErrorFallback`)
+ *   — the router calls this outside any try / catch, so a throw would stop the process.
  * - **Side effects:** sends the reply; logs a router 4xx at warn and captures a 500 to Sentry, as
  *   the error handler does.
- * - **Notes:** the reply belongs to no route, so no `onSend` hook runs: `Content-Language` is set
- *   here, and the helmet, CORS and rate-limit headers are absent, as they were before.
+ * - **Notes:** the reply belongs to no route, so no `onSend` hook runs: `Content-Language`,
+ *   `X-Content-Type-Options: nosniff` and the CORS headers (`applyCorsHeadersToHooklessReply`, for an
+ *   allowed `Origin`) are set here; the other helmet headers and the rate-limit headers are absent.
  */
 export function replyWithFrameworkError({
   error,
@@ -847,20 +853,63 @@ export function replyWithFrameworkError({
   request: FastifyRequest;
   reply: FastifyReply;
 }): void {
-  attachRequestI18nHelpers({ request });
-  applyRequestIdentifierHeaders({ request, reply });
-  if (request.language) reply.header('content-language', request.language);
-  if (error.code === ROUTER_PARAMETER_TOO_LONG_CODE) {
-    reply.status(404);
-    reply.send(
-      buildRouteNotFoundResponse({
-        request,
-        requestId: getRequestId(request as { id?: string }),
-      }),
-    );
-    return;
+  try {
+    applyCorsHeadersToHooklessReply({ request, reply });
+    reply.header('x-content-type-options', 'nosniff');
+    attachRequestI18nHelpers({ request });
+    applyRequestIdentifierHeaders({ request, reply });
+    if (request.language) reply.header('content-language', request.language);
+    if (error.code === ROUTER_PARAMETER_TOO_LONG_CODE) {
+      reply.status(404);
+      reply.send(
+        buildRouteNotFoundResponse({
+          request,
+          requestId: getRequestId(request as { id?: string }),
+        }),
+      );
+      return;
+    }
+    reply.send(buildErrorResponse({ error, request, reply }));
+  } catch (handlerError) {
+    replyWithFrameworkErrorFallback({ error: handlerError, request, reply });
   }
-  reply.send(buildErrorResponse({ error, request, reply }));
+}
+
+/**
+ * The fixed 500 {@link replyWithFrameworkError} sends when building its own answer threw: Fastify
+ * calls `frameworkErrors` from the router with no try / catch around it, so a throw there would
+ * become an `uncaughtException` and stop the API.
+ */
+function replyWithFrameworkErrorFallback({
+  error,
+  request,
+  reply,
+}: {
+  error: unknown;
+  request: FastifyRequest;
+  reply: FastifyReply;
+}): void {
+  const requestId = getRequestId(request as { id?: string });
+  logger.error({ error, requestId }, 'request.framework_error_reply_failed');
+  const body = JSON.stringify({
+    error: buildErrorPayload({
+      type: 'request_error',
+      code: 'internal_error',
+      detail: EXTERNAL_ERROR_MESSAGE,
+    }),
+    meta: { request_id: requestId },
+  });
+  try {
+    if (reply.sent) return;
+    reply.status(500).header('content-type', 'application/json; charset=utf-8').send(body);
+  } catch {
+    if (reply.raw.headersSent) {
+      reply.raw.end();
+      return;
+    }
+    reply.raw.writeHead(500, { 'content-type': 'application/json; charset=utf-8' });
+    reply.raw.end(body);
+  }
 }
 
 const errorHandlerMiddlewarePlugin: FastifyPluginAsync = async (app) => {

@@ -12,11 +12,27 @@ import {
   buildFastifyServerOptions,
 } from '@/shared/utils/http/fastify-server.util.js';
 import { captureException } from '@/infrastructure/observability/sentry/sentry.js';
+import { env } from '@/shared/config/env.config.js';
+import {
+  applyCorsHeadersToHooklessReply,
+  CORS_EXPOSED_HEADERS,
+} from '@/shared/middlewares/security/cors.middleware.js';
+import { parseAllowedOriginsList } from '@/shared/utils/security/allowed-origins.util.js';
 
 vi.mock('@/infrastructure/observability/sentry/sentry.js', () => ({
   captureException: vi.fn(),
   captureMessage: vi.fn(),
 }));
+
+// The real CORS step, wrapped so one test can make it throw once (the fallback 500).
+vi.mock('@/shared/middlewares/security/cors.middleware.js', async (importOriginal) => {
+  const original =
+    await importOriginal<typeof import('@/shared/middlewares/security/cors.middleware.js')>();
+  return {
+    ...original,
+    applyCorsHeadersToHooklessReply: vi.fn(original.applyCorsHeadersToHooklessReply),
+  };
+});
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -229,5 +245,57 @@ describe('error handler — router (framework) errors', () => {
     expect(response.body).not.toContain('FST_ERR');
     expect(response.headers['x-request-id']).toBe(body.meta.request_id);
     expect(captureException).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends the CORS headers to an allowed Origin, so a browser on the website can read the 404', async () => {
+    const [allowedOrigin] = parseAllowedOriginsList(env.ALLOWED_ORIGINS);
+    expect(allowedOrigin).toBeDefined();
+    const response = await application.inject({
+      method: 'GET',
+      url: `/things/${'a'.repeat(MAX_PATH_PARAMETER_LENGTH + 1)}`,
+      headers: { origin: allowedOrigin as string },
+    });
+
+    expect(response.statusCode).toBe(404);
+    expect(response.headers['access-control-allow-origin']).toBe(allowedOrigin);
+    expect(response.headers['access-control-allow-credentials']).toBe('true');
+    expect(response.headers['access-control-expose-headers']).toBe(CORS_EXPOSED_HEADERS.join(', '));
+    expect(response.headers.vary).toMatch(/Origin/);
+    expect(response.headers['x-content-type-options']).toBe('nosniff');
+  });
+
+  it('sends no allow header to an Origin outside the list, as the CORS plugin does', async () => {
+    const response = await application.inject({
+      method: 'GET',
+      url: '/things/%E0%A4%A',
+      headers: { origin: 'https://not-allowed.example' },
+    });
+
+    expect(response.statusCode).toBe(400);
+    expect(response.headers['access-control-allow-origin']).toBeUndefined();
+    expect(response.headers['access-control-allow-credentials']).toBeUndefined();
+    expect(response.headers.vary).toMatch(/Origin/);
+  });
+
+  it('answers a fixed 500 internal_error with its request id when building the answer throws', async () => {
+    vi.mocked(applyCorsHeadersToHooklessReply).mockImplementationOnce(() => {
+      throw new Error('header step broke');
+    });
+    const response = await application.inject({
+      method: 'GET',
+      url: `/things/${'a'.repeat(MAX_PATH_PARAMETER_LENGTH + 1)}`,
+    });
+
+    expect(response.statusCode).toBe(500);
+    expect(response.headers['content-type']).toMatch(/^application\/json/);
+    const body = response.json();
+    expect(body.error).toMatchObject({ type: 'request_error', code: 'internal_error' });
+    expect(body.meta.request_id).toMatch(UUID_PATTERN);
+    expect(response.body).not.toContain('header step broke');
+    expect(response.body).not.toContain('FST_ERR');
+
+    // The server keeps answering afterwards.
+    const next = await application.inject({ method: 'GET', url: '/things/thing' });
+    expect(next.statusCode).toBe(200);
   });
 });

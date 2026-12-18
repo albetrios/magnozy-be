@@ -1,9 +1,46 @@
-import type { FastifyPluginAsync } from 'fastify';
+import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import fp from 'fastify-plugin';
 import fastifyCors from '@fastify/cors';
 import { env } from '@/shared/config/env.config.js';
 import { CORS_PREFLIGHT_MAX_AGE_SECONDS } from '@/shared/constants/index.js';
 import { parseAllowedOriginsList } from '@/shared/utils/security/allowed-origins.util.js';
+
+/**
+ * The response headers a cross-origin caller may read (`Access-Control-Expose-Headers`) — the one
+ * list the CORS plugin and {@link applyCorsHeadersToHooklessReply} both send.
+ */
+export const CORS_EXPOSED_HEADERS: readonly string[] = [
+  'X-Request-Id',
+  'X-Client-Request-Id',
+  'X-Idempotency-Replay',
+  'Retry-After',
+];
+
+/**
+ * Sets on a reply that no hook reaches — the router's framework errors (`replyWithFrameworkError`)
+ * — the CORS headers `@fastify/cors` sets on every other answer: `Vary: Origin` always, and for an
+ * origin in `ALLOWED_ORIGINS` the allow-origin, credentials and exposed headers.
+ *
+ * @remarks
+ * Without them a browser on another origin cannot read a router 404 / 400 at all: `fetch` throws
+ * as for a dropped connection and the request id is hidden (fix-lane-three-and-five-edge-cases,
+ * hardening review of #22). An origin outside the list gets no allow header, as with the plugin.
+ */
+export function applyCorsHeadersToHooklessReply({
+  request,
+  reply,
+}: {
+  request: FastifyRequest;
+  reply: FastifyReply;
+}): void {
+  reply.header('vary', 'Origin');
+  const origin = request.headers.origin;
+  if (typeof origin !== 'string') return;
+  if (!parseAllowedOriginsList(env.ALLOWED_ORIGINS).includes(origin)) return;
+  reply.header('access-control-allow-origin', origin);
+  reply.header('access-control-allow-credentials', 'true');
+  reply.header('access-control-expose-headers', CORS_EXPOSED_HEADERS.join(', '));
+}
 
 const corsMiddleware: FastifyPluginAsync = async (app) => {
   const origins = parseAllowedOriginsList(env.ALLOWED_ORIGINS);
@@ -43,7 +80,7 @@ const corsMiddleware: FastifyPluginAsync = async (app) => {
     // but cross-origin browsers cannot read it unless it is exposed — so SPAs retried blind. Expose
     // it so clients can honour the server's backoff. (X-RateLimit-* are intentionally omitted: this
     // stack does not emit them, so listing them would be dead config.)
-    exposedHeaders: ['X-Request-Id', 'X-Client-Request-Id', 'X-Idempotency-Replay', 'Retry-After'],
+    exposedHeaders: [...CORS_EXPOSED_HEADERS],
     maxAge: CORS_PREFLIGHT_MAX_AGE_SECONDS,
   });
 };

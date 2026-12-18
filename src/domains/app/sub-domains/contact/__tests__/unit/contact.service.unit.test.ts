@@ -15,7 +15,10 @@ import type {
   ContactRepository,
   ContactRow,
 } from '@/domains/app/sub-domains/contact/contact.repository.js';
-import { ContactService } from '@/domains/app/sub-domains/contact/contact.service.js';
+import {
+  ContactService,
+  type ContactServicePorts,
+} from '@/domains/app/sub-domains/contact/contact.service.js';
 import { ContactBulkActionRepository } from '@/domains/app/sub-domains/contact/contact-bulk-action/contact-bulk-action.repository.js';
 import type {
   ContactAudienceFilterPort,
@@ -644,6 +647,38 @@ describe('ContactService', () => {
           tag: 'vip',
           actorUserPublicId: 'usr_owner',
         }),
+      );
+    });
+
+    it("spells the click's tag without the account's tag add lock — each piece re-spells under it (CT1 hardening)", async () => {
+      const tagCatalog = {
+        resolveTagSpellings: vi.fn(async () => new Map([['vip', 'VIP']])),
+        describeTagCounts: vi.fn(),
+        deleteRenamedSourceRow: vi.fn(),
+      };
+      const spellingService = new ContactService(
+        repository as unknown as ContactRepository,
+        organizationService,
+        erasureSteps,
+        automationFilterResolver,
+        {
+          pauseSteps,
+          tagEventRecorder: tagEventRecorder as unknown as ContactTagEventRecorder,
+          audienceFilter: audienceFilter as unknown as ContactAudienceFilterPort,
+          tagCatalog: tagCatalog as unknown as NonNullable<ContactServicePorts['tagCatalog']>,
+          ...(bulkActionQueue === undefined
+            ? {}
+            : { bulkActionQueue: bulkActionQueue as unknown as ContactBulkActionQueue }),
+        },
+      );
+
+      await spellingService.startBulkAction({ caller, input });
+
+      expect(tagCatalog.resolveTagSpellings).toHaveBeenCalledWith(
+        expect.objectContaining({ names: ['vip'], lockAdds: false }),
+      );
+      expect(bulkActionQueue?.enqueueContactBulkAction).toHaveBeenCalledWith(
+        expect.objectContaining({ action: 'add_tag', tag: 'VIP' }),
       );
     });
 

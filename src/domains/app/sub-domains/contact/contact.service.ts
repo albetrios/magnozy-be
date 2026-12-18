@@ -1148,7 +1148,9 @@ export class ContactService implements ContactTagJobPort {
           channelAccountPublicId: input.channelAccountPublicId,
         });
         if (channelAccountId === null) throw channelAccountNotFoundError();
-        // 9-D5: an `add_tag` stores the account's spelling of its tag ("vip" → "VIP").
+        // 9-D5: an `add_tag` stores the account's spelling of its tag ("vip" → "VIP"). Read without
+        // the account's tag add lock: each piece re-spells the tag under it before it stores, so the
+        // click neither waits on nor holds up the account's tag adds across its count and insert.
         const tag =
           input.action === 'add_tag' && input.tag !== null
             ? ((
@@ -1156,6 +1158,7 @@ export class ContactService implements ContactTagJobPort {
                   organizationId: organization.id,
                   channelAccountId,
                   names: [input.tag],
+                  lockAdds: false,
                 })
               )[0] ?? input.tag)
             : input.tag;
@@ -2439,19 +2442,23 @@ export class ContactService implements ContactTagJobPort {
    * the account's tag add lock (the one the tag create takes) and reads the spelling under it, so
    * two saves at once of "Sale" and "SALE" store one spelling: the second reads the first's. In the
    * caller's unit (on the job's handle when given); a caller that changes contacts locks them first,
-   * so the contact row locks always come before this lock, which is held to the unit's end. Without
-   * the catalog port the names are only normalized.
+   * so the contact row locks always come before this lock, which is held to the unit's end.
+   * `lockAdds: false` reads without it — only for a spelling read again under it before it is
+   * stored (the bulk `add_tag`'s click; its pieces re-spell). Without the catalog port the names are
+   * only normalized.
    */
   private async spellTagsForAccount({
     organizationId,
     channelAccountId,
     names,
     databaseHandle,
+    lockAdds = true,
   }: {
     organizationId: number;
     channelAccountId: number;
     names: readonly string[];
     databaseHandle?: WorkerDatabaseHandle;
+    lockAdds?: boolean;
   }): Promise<string[]> {
     const normalized = spellContactTags({ names, spellings: new Map() });
     const catalog = this.ports.tagCatalog;
@@ -2460,6 +2467,7 @@ export class ContactService implements ContactTagJobPort {
       organizationId,
       channelAccountId,
       names: normalized,
+      lockAdds,
       ...(databaseHandle === undefined ? {} : { databaseHandle }),
     });
     return spellContactTags({ names: normalized, spellings });

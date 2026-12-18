@@ -154,7 +154,7 @@ None changed (`contact:update`).
 
 ### 3.5 Common to every route
 
-The standard error shape; the idempotency contract unchanged (the 400 is answered before any key is stored).
+The standard error shape; the idempotency contract unchanged. An empty `text` is refused by the route schema before any key is stored; a text of only spaces or invisible characters, or a saved reply whose filled text is blank, is refused after the key is claimed, and that 400 releases the key — the same key may be sent again (corrected at Close, idempotency review).
 
 ### 3.6 Objects returned
 

@@ -229,24 +229,30 @@ export class ContactTagService {
    *   for an add or create of the same account to commit.
    * - **Side effects:** the transaction-scoped advisory lock, held to the caller's unit's end; the
    *   read writes nothing.
+   * - **Notes:** `lockAdds: false` reads without the lock — for a read whose spelling is only a
+   *   preview and is read again under the lock before anything is stored (the bulk `add_tag`'s
+   *   click, whose pieces re-spell the tag; hardening review of CT1), so a click never waits on, or
+   *   holds up, the account's tag adds across its count and insert.
    */
   async resolveTagSpellings({
     organizationId,
     channelAccountId,
     names,
     databaseHandle,
+    lockAdds = true,
   }: {
     organizationId: number;
     channelAccountId: number;
     names: readonly string[];
     databaseHandle?: WorkerDatabaseHandle;
+    lockAdds?: boolean;
   }): Promise<Map<string, string>> {
     if (names.length === 0) return new Map();
     const repository =
       databaseHandle === undefined
         ? this.options.repository
         : createWorkerContactTagRepository(databaseHandle);
-    await repository.lockAccountAdds({ organizationId, channelAccountId });
+    if (lockAdds) await repository.lockAccountAdds({ organizationId, channelAccountId });
     return repository.findSpellings({ organizationId, channelAccountId, names });
   }
 

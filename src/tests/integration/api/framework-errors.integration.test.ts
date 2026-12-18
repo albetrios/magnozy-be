@@ -1,6 +1,8 @@
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { MAX_PATH_PARAMETER_LENGTH } from '@/shared/constants/limits.constants.js';
+import { env } from '@/shared/config/env.config.js';
+import { parseAllowedOriginsList } from '@/shared/utils/security/allowed-origins.util.js';
 import { createTestApp } from '@/tests/helpers/test-app.js';
 import { testApiPath } from '@/tests/helpers/test-api-prefix.helper.js';
 import { type InjectHttpResult, injectRoute } from '@/tests/helpers/test-http-inject.helper.js';
@@ -105,5 +107,20 @@ describe('Integration: router (framework) errors answer the standard error body'
 
     const body = expectStandardError({ response, statusCode: 400, code: 'invalid_request' });
     expect(body.error.detail).toBe('Invalid input');
+  });
+
+  it('lets a browser on an allowed origin read the router 404 (CORS headers, request id exposed)', async () => {
+    const [allowedOrigin] = parseAllowedOriginsList(env.ALLOWED_ORIGINS);
+    const response = await injectRoute(app, {
+      method: 'GET',
+      url: `${CONTACTS_PATH}/${'a'.repeat(MAX_PATH_PARAMETER_LENGTH + 1)}`,
+      headers: { origin: allowedOrigin as string },
+    });
+
+    expectStandardError({ response, statusCode: 404, code: 'not_found' });
+    expect(response.headers['access-control-allow-origin']).toBe(allowedOrigin);
+    expect(response.headers['access-control-allow-credentials']).toBe('true');
+    expect(String(response.headers['access-control-expose-headers'])).toContain('X-Request-Id');
+    expect(response.headers['x-content-type-options']).toBe('nosniff');
   });
 });
