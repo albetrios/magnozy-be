@@ -373,8 +373,16 @@ describe('AutomationRunService (database, recording sending port)', () => {
     expect((await directMessage('not an email')).outcome).toBe('answer_invalid');
     expect(port.last('email')).toMatchObject({ wordingNumber: 2 });
     await report('email', 'sent');
-    expect((await directMessage('jordan@example.com')).outcome).toBe('run_continued');
-    expect((await freshContact()).email).toBe('jordan@example.com');
+    expect((await directMessage('a..b@example.com')).outcome).toBe('answer_invalid');
+    expect(port.steps().at(-1)).toBe('email');
+    await report('email', 'sent');
+    expect((await directMessage(' Jordan.Lee+Shop@Example.COM ')).outcome).toBe('run_continued');
+    expect((await freshContact()).email).toBe('jordan.lee+shop@example.com');
+    // The report shows the email as it was saved, not as she typed it (bug #46).
+    expect((await readCommentLogRows(organization.id))[0]).toMatchObject({
+      email_status: 'done',
+      email_received: 'jordan.lee+shop@example.com',
+    });
 
     // The list: message 1, then the tags and `completed`; its open key goes in that commit.
     expect(port.last('messages')).toMatchObject({ messageNumber: 1, messageKind: 'text' });
@@ -392,6 +400,8 @@ describe('AutomationRunService (database, recording sending port)', () => {
       'status_changed:running',
       'status_changed:waiting',
       'follow_tapped:-',
+      'status_changed:running',
+      'status_changed:waiting',
       'status_changed:running',
       'status_changed:waiting',
       'status_changed:running',

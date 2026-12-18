@@ -2460,7 +2460,10 @@ export class AutomationRunService {
       part === 'email'
         ? await this.dependencies.contactService.recordContactEmail({ ...target, email: answer })
         : await this.dependencies.contactService.recordContactPhone({ ...target, phone: answer });
-    return { answer, saved };
+    if (saved?.outcome !== 'saved') return { answer, saved };
+    // The report keeps the value as her contact saved it, not as she typed it (bug #46, CE2).
+    const savedValue = part === 'email' ? saved.contact.email : saved.contact.phone;
+    return { answer: savedValue ?? answer, saved };
   }
 
   /** A saved answer's side of the run: the grouped note, the run event, the day count, the log. */
