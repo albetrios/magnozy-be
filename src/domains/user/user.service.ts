@@ -36,6 +36,7 @@ import type { AuthSessionService } from '@/domains/auth/sub-domains/auth-session
 import type { AuthMethodService } from '@/domains/auth/sub-domains/auth-method/auth-method.service.js';
 import type { UploadService } from '@/domains/upload/upload.service.js';
 import type { UserDataExportService } from '@/domains/user/sub-domains/user-data-export/user-data-export.service.js';
+import { USER_EMAIL_UNIQUE_INDEX } from '@/domains/user/user.constants.js';
 import { omitUndefined } from '@/shared/utils/validation/omit-undefined.util.js';
 import { generatePublicId } from '@/shared/utils/identity/public-id.util.js';
 import {
@@ -43,9 +44,6 @@ import {
   isPostgresUniqueViolation,
   runInsertWithPublicIdentifierRetry,
 } from '@/shared/utils/infrastructure/postgres-error.util.js';
-
-/** The partial unique index on a live user's email (`user.schema.ts`) — the invite create race's loser hits it. */
-const USER_EMAIL_UNIQUE_INDEX = 'idx_users_email_unique';
 
 const ALLOWED_AVATAR_CONTENT_TYPES = ['image/png', 'image/jpeg', 'image/webp'] as const;
 

@@ -595,6 +595,70 @@ describe('AutomationRunService (database, recording sending port)', () => {
       expect((await countsOf(automation.id)).followersGained).toBe(1);
     });
 
+    it('past the cap, a tap again while the check after her tap is pending runs one more check — that tap is not lost (#47)', async () => {
+      const { automation, run } = await runAtFollowCheck();
+      await report('follow_check', 'sent', 'not_following');
+      await report('follow', 'sent');
+      for (let tapNumber = 1; tapNumber <= 3; tapNumber += 1) {
+        await tap(run.public_id, automation.public_id, 'follow');
+        await report('follow_check', 'sent', 'not_following');
+        await report('follow', 'sent');
+      }
+      expect(followAsks()).toBe(4);
+
+      // Her tap on the 4th ask: its check is pending.
+      expect(await tap(run.public_id, automation.public_id, 'follow')).toMatchObject({
+        outcome: 'run_continued',
+      });
+      const checksAfterTap = followChecks();
+      // She follows and taps again before that check answers: a repeat, but noted past the cap.
+      expect(await tap(run.public_id, automation.public_id, 'follow')).toMatchObject({
+        outcome: 'ignored',
+        ignoredReason: 'tap_already_kept',
+      });
+      expect((await readRunRow(run.id))?.version_numbers).toMatchObject({
+        follow_asks: 4,
+        follow_tapped_ask: 4,
+        follow_check_tapped_ask: 4,
+      });
+
+      // Meta read her before she followed: one more check at once — no new ask, no wait.
+      await report('follow_check', 'sent', 'not_following');
+      expect(followChecks()).toBe(checksAfterTap + 1);
+      expect(followAsks()).toBe(4);
+      const rechecking = await readRunRow(run.id);
+      expect(rechecking).toMatchObject({ status: 'running', current_step: 'follow_check' });
+      expect(rechecking?.version_numbers).not.toHaveProperty('follow_check_tapped_ask');
+
+      // A "not following" from that check with no tap again waits — one check per tap, no loop.
+      await report('follow_check', 'sent', 'not_following');
+      expect(followChecks()).toBe(checksAfterTap + 1);
+      expect(await readRunRow(run.id)).toMatchObject({ status: 'waiting', waiting_for: 'follow' });
+
+      // Her next tap checks again; she follows: the run goes on.
+      await tap(run.public_id, automation.public_id, 'follow');
+      await report('follow_check', 'sent', 'following');
+      expect(followAsks()).toBe(4);
+      expect(port.steps().at(-1)).toBe('messages#1');
+    });
+
+    it('below the cap a tap again while the check is pending notes nothing — a new ask follows a "not following" (#47)', async () => {
+      const { automation, run } = await runAtFollowCheck();
+      await report('follow_check', 'sent', 'not_following');
+      await report('follow', 'sent');
+      await tap(run.public_id, automation.public_id, 'follow');
+      expect(await tap(run.public_id, automation.public_id, 'follow')).toMatchObject({
+        outcome: 'ignored',
+        ignoredReason: 'tap_already_kept',
+      });
+      expect((await readRunRow(run.id))?.version_numbers).not.toHaveProperty(
+        'follow_check_tapped_ask',
+      );
+      await report('follow_check', 'sent', 'not_following');
+      expect(followAsks()).toBe(2);
+      expect(port.steps().at(-1)).toBe('follow');
+    });
+
     it('six "I\'m following" taps while not following send exactly 4 follow asks, not 7 (#47)', async () => {
       const { automation, run } = await runAtFollowCheck();
       await report('follow_check', 'sent', 'not_following');

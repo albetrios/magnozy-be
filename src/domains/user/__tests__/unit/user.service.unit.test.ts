@@ -6,7 +6,10 @@ import {
   ValidationError,
 } from '@/shared/errors/index.js';
 import { GLOBAL_ROLES } from '@/shared/constants/roles.constants.js';
+import { getTableConfig } from 'drizzle-orm/pg-core';
 import { UserService } from '@/domains/user/user.service.js';
+import { USER_EMAIL_UNIQUE_INDEX } from '@/domains/user/user.constants.js';
+import { users } from '@/domains/user/user.schema.js';
 import type { UserRepository } from '@/domains/user/user.repository.js';
 import { generatePublicId } from '@/shared/utils/identity/public-id.util.js';
 import { createObjectStoragePortMock } from '@/tests/helpers/object-storage-mock.helper.js';
@@ -194,10 +197,15 @@ describe('UserService', () => {
       return Object.assign(new Error('Failed query: insert into "auth"."users"'), {
         cause: Object.assign(new Error('duplicate key value violates unique constraint'), {
           code: '23505',
-          constraint: 'idx_users_email_unique',
+          constraint: USER_EMAIL_UNIQUE_INDEX,
         }),
       });
     }
+
+    it('names the email index the schema really has — a rename cannot silently undo #10', () => {
+      const indexNames = getTableConfig(users).indexes.map((index) => index.config.name);
+      expect(indexNames).toContain(USER_EMAIL_UNIQUE_INDEX);
+    });
 
     it('returns the user a concurrent invite created when the create loses the email race (#10)', async () => {
       const winner = { ...userRow, email: 'brand-new@example.com', is_email_verified: false };

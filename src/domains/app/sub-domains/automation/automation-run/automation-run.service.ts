@@ -432,6 +432,15 @@ function isFollowAskTapped(versions: AutomationRunRow['version_numbers']): boole
 }
 
 /**
+ * Whether the follow ask was saved as often as it may be (#47): `follow_asks` counts the first ask
+ * too, so past {@link AUTOMATION_RUN_ASK_MAX_COUNT} — 4 asks in all, as for email and phone — a
+ * "not following" check sends no new ask.
+ */
+function isFollowAskCapReached(versions: AutomationRunRow['version_numbers']): boolean {
+  return (versions.follow_asks ?? 0) > AUTOMATION_RUN_ASK_MAX_COUNT;
+}
+
+/**
  * Whether her early answer was kept for the email or phone ask now out (fix-early-question-answer
  * P-D1, P-D3): `email_answered_ask` / `phone_answered_ask` equals the ask count.
  */
@@ -2025,8 +2034,10 @@ export class AutomationRunService {
    * kept on the run — its `follow_tapped` event, and the ask it answers in `version_numbers`
    * `follow_tapped_ask` — and applied once by the result ({@link moveOnAfterSent}). No ask out yet
    * (the first check is pending) → `run_not_waiting`; the ask now out already tapped (a second early
-   * tap, or a tap while the check after her tap is pending) → `tap_already_kept`; a tap on another
-   * message's button (a late hello tap) → `tap_not_awaited` (fix-instagram-flow-tests S-PERSON-26).
+   * tap, or a tap while the check after her tap is pending) → `tap_already_kept` — past the ask cap
+   * that repeat is still noted ({@link keepFollowTapDuringCheck}), since no new ask would follow; a
+   * tap on another message's button (a late hello tap) → `tap_not_awaited` (fix-instagram-flow-tests
+   * S-PERSON-26).
    */
   private async keepEarlyFollowTap({
     unit,
@@ -2038,11 +2049,40 @@ export class AutomationRunService {
     isOtherThanFollowAskTap: boolean;
   }): Promise<AutomationRunHandlingResult> {
     if ((run.version_numbers.follow_asks ?? 0) === 0) return ignoredResult('run_not_waiting');
-    if (isFollowAskTapped(run.version_numbers)) return ignoredResult('tap_already_kept');
+    if (isFollowAskTapped(run.version_numbers)) {
+      if (!isOtherThanFollowAskTap && isFollowAskCapReached(run.version_numbers)) {
+        // Past the cap no new ask follows a "not following" check: keep that she tapped again (#47).
+        await this.keepFollowTapDuringCheck({ unit, run });
+      }
+      return ignoredResult('tap_already_kept');
+    }
     if (isOtherThanFollowAskTap) return ignoredResult('tap_not_awaited');
     const marked = await this.markMovedByEvent({ unit, run });
     await this.recordFollowTap({ unit, run: marked });
     return handlingResult({ outcome: 'tap_kept', runPublicIds: [run.public_id] });
+  }
+
+  /**
+   * Her follow tap again past the ask cap while the check after her tap is pending (#47): the ask it
+   * answers in `version_numbers` `follow_check_tapped_ask` and the event stamped, so a "not
+   * following" from that check runs one more check ({@link applyFollowCheckResult}) — without it the
+   * tap she gave once she followed would be lost, with no new ask for her to tap.
+   */
+  private async keepFollowTapDuringCheck({
+    unit,
+    run,
+  }: {
+    unit: AutomationRunEventUnit;
+    run: AutomationRunRow;
+  }): Promise<void> {
+    const versions = run.version_numbers;
+    await unit.runs.update({
+      ...runKeyOf({ organizationId: unit.organizationId, run }),
+      changes: {
+        last_instagram_event_key: unit.event.eventKey,
+        version_numbers: { ...versions, follow_check_tapped_ask: versions.follow_asks ?? 0 },
+      },
+    });
   }
 
   /**
@@ -3404,7 +3444,9 @@ export class AutomationRunService {
    * check that finds her following already gained nothing. A "not following" asks again only while
    * `follow_asks` (the first ask included) is at most {@link AUTOMATION_RUN_ASK_MAX_COUNT} — 4 asks
    * in all, as for a wrong email or phone (#47); past it the run sends nothing more and waits for her
-   * follow tap again, so a later tap still runs a check and a late follow still goes on.
+   * follow tap again, so a later tap still runs a check and a late follow still goes on — and a tap
+   * she gave again while this check was pending (`follow_check_tapped_ask`) runs one more check
+   * at once, so that tap is not lost.
    */
   private async applyFollowCheckResult({
     unit,
@@ -3429,9 +3471,19 @@ export class AutomationRunService {
       });
     }
     if (result === 'sent' && reason === 'not_following') {
-      // `follow_asks` counts the first ask too: it plus at most 3 asks again, as for email and phone.
-      if ((run.version_numbers.follow_asks ?? 0) <= AUTOMATION_RUN_ASK_MAX_COUNT) {
+      if (!isFollowAskCapReached(run.version_numbers)) {
         await this.saveFollowAsk({ unit, run, automation });
+        return;
+      }
+      const { follow_check_tapped_ask: tappedDuringCheck, ...versions } = run.version_numbers;
+      if (tappedDuringCheck === versions.follow_asks) {
+        // She tapped again while this check was pending: one more check, so that tap is not lost.
+        const cleared =
+          (await unit.runs.update({
+            ...runKeyOf({ organizationId: unit.organizationId, run }),
+            changes: { version_numbers: versions },
+          })) ?? run;
+        await this.saveFollowCheck({ unit, run: cleared, automation });
         return;
       }
       // Asked enough: no new ask — the run waits for her tap on an ask she already has.
