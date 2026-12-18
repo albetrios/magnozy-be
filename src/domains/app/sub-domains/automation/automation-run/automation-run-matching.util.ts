@@ -55,13 +55,18 @@ export interface AutomationKeywordMatch {
   kind: 'exact' | 'close';
 }
 
+/** The emoji variation selector (U+FE0F): ❤ and ❤️ are one symbol, with and without it. */
+const EMOJI_VARIATION_SELECTOR = /\uFE0F/gu;
+
 /**
  * A text as every match mode reads it, the keyword's side and the text's
- * (fix-lane-three-and-five-edge-cases AU3, D9): lowercased, then in Unicode NFC, so a letter typed
- * as one character (é, U+00E9) and as a letter plus its accent (e + U+0301) read the same.
+ * (fix-lane-three-and-five-edge-cases AU2, AU3, D8, D9, D28): lowercased, in Unicode NFC — so a
+ * letter typed as one character (é, U+00E9) and as a letter plus its accent (e + U+0301) read the
+ * same — and without the emoji variation selector U+FE0F, so ❤ and ❤️ are one keyword in every mode
+ * (`contains` and `similar` as well as `exact`), inside an emoji sequence (❤️‍🔥) too.
  */
 function foldForMatch(text: string): string {
-  return text.toLowerCase().normalize('NFC');
+  return text.toLowerCase().normalize('NFC').replace(EMOJI_VARIATION_SELECTOR, '');
 }
 
 /** The words of a folded text ({@link foldForMatch}): runs of letters, marks and digits (any script). */
@@ -278,9 +283,11 @@ export function matchAutomationKeyword({
     const equal = keywords.find((keyword) => isExactKeywordMatch({ keyword, typedText }));
     return equal === undefined ? null : { keyword: equal, kind: 'exact' };
   }
-  const contained = keywords.find(
-    (keyword) => keyword.length > 0 && foldedText.includes(foldForMatch(keyword)),
-  );
+  const contained = keywords.find((keyword) => {
+    // Folded first: a keyword the fold empties (a lone U+FE0F) is no keyword, never "in" every text.
+    const foldedKeyword = foldForMatch(keyword);
+    return foldedKeyword.length > 0 && foldedText.includes(foldedKeyword);
+  });
   if (contained !== undefined) return { keyword: contained, kind: 'exact' };
   if (mode === 'contains') return null;
   const textWords = wordsOf(foldedText);

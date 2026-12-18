@@ -6,8 +6,8 @@ The route review for a fix: no route, table or permission is added, so every sec
 
 | # | Sub-domain | Folder | Routes changed | Builds on | Status |
 | --- | --- | --- | --- | --- | --- |
-| 1 | HTTP framework errors | `src/shared/utils/http/`, `src/shared/middlewares/core/` | behaviour of every route (router errors) | Lane 1's error handler | final (rev 1) |
-| 2 | Automation | `src/domains/app/sub-domains/automation/` | 3 + keyword matching in the run worker | none | final (rev 1) |
+| 1 | HTTP framework errors | `src/shared/utils/http/`, `src/shared/middlewares/core/` | behaviour of every route (router errors) | Lane 1's error handler | final (rev 2) |
+| 2 | Automation | `src/domains/app/sub-domains/automation/` | 3 + keyword matching in the run worker | none | final (rev 2) |
 | 3 | Instagram conversation message and saved reply | `src/domains/app/sub-domains/instagram-conversation/instagram-conversation-message/`, `.../saved-reply/` | 3 | Lane 1's `isBlankText` | final (rev 1) |
 | 4 | Contact and contact tag | `src/domains/app/sub-domains/contact/` | 5 | Lane 1's `isBlankText` | final (rev 1) |
 | 5 | Auth MFA and email change | `src/domains/auth/`, `src/domains/user/` | 3 | none | final (rev 1) |
@@ -18,7 +18,7 @@ Domain total: 0 routes added, 0 removed, 16 named routes plus every route's rout
 
 ## 1. HTTP framework errors
 
-Folder: `src/shared/utils/http/` · Status: **final (rev 1, confirmed 2026-12-17)** ([D20](decisions.md))
+Folder: `src/shared/utils/http/` · Status: **final (rev 2, 2026-12-18 — the router's answers set their own headers, [D33](decisions.md); rev 1 confirmed 2026-12-17)** ([D20](decisions.md))
 
 ### 1.1 Decisions
 
@@ -55,7 +55,7 @@ None changed.
 
 ### 1.9 Errors
 
-404 `not_found` for a too-long path parameter; 400 `bad_request` for a malformed URL.
+404 `not_found` for a too-long path parameter; 400 `invalid_request` for a malformed URL. No hook runs on these answers, so `replyWithFrameworkError` sets the request id, `Content-Language`, `X-Content-Type-Options: nosniff` and, for an `Origin` in `ALLOWED_ORIGINS`, the CORS headers itself; if building the answer throws, a fixed 500 `internal_error` ([D33](decisions.md)).
 
 ### 1.10 Rules worth knowing
 
@@ -71,7 +71,7 @@ None.
 
 ## 2. Automation
 
-Folder: `src/domains/app/sub-domains/automation/` · Status: **final (rev 1, confirmed 2026-12-17)** ([D21](decisions.md))
+Folder: `src/domains/app/sub-domains/automation/` · Status: **final (rev 2, 2026-12-17 — go-live lists the new problems in its 409, [D29](decisions.md); ❤ and ❤️ one keyword in every mode, [D35](decisions.md); rev 1 confirmed 2026-12-17)** ([D21](decisions.md))
 
 ### 2.1 Decisions
 

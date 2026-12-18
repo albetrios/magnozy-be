@@ -347,7 +347,7 @@ describe('composeInstagramMessage', () => {
     });
   });
 
-  it('gives a card button with an empty or blank title the default link title — Meta refuses an empty one (S-STEP-33)', () => {
+  it('gives a card button with an empty or blank title the default link title — Meta refuses an empty one (S-STEP-33, #52)', () => {
     const blankTitleSteps: AutomationSteps = {
       messages: [
         {
@@ -357,6 +357,12 @@ describe('composeInstagramMessage', () => {
             { title: 'Lamp', url: 'https://shop.example.com/lamp', button_title: '' },
             { title: 'Rug', url: 'https://shop.example.com/rug', button_title: '   ' },
             { title: 'Bowl', url: 'https://shop.example.com/bowl', button_title: 'Buy' },
+            // Only invisible characters (zero-width space, word joiner, BOM): blank too (#52).
+            {
+              title: 'Mug',
+              url: 'https://shop.example.com/mug',
+              button_title: '\u200B\u2060\uFEFF',
+            },
           ],
         },
       ],
@@ -384,6 +390,7 @@ describe('composeInstagramMessage', () => {
             { title: 'Lamp', buttons: [{ type: 'web_url', title: defaultTitle }] },
             { title: 'Rug', buttons: [{ type: 'web_url', title: defaultTitle }] },
             { title: 'Bowl', buttons: [{ type: 'web_url', title: 'Buy' }] },
+            { title: 'Mug', buttons: [{ type: 'web_url', title: defaultTitle }] },
           ],
         },
       },
@@ -394,6 +401,7 @@ describe('composeInstagramMessage', () => {
         { buttons: [{ title: defaultTitle }] },
         { buttons: [{ title: defaultTitle }] },
         { buttons: [{ title: 'Buy' }] },
+        { buttons: [{ title: defaultTitle }] },
       ],
     });
   });

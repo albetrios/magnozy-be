@@ -128,8 +128,9 @@ the read job at R41); the automation object shows the open one as `open_backfill
   keyword of emoji alone such as 🔥 matches a text that is exactly it, and one of punctuation alone
   such as `!!!` is compared as typed, fix-lane-three-and-five-edge-cases AU2, D28), `similar` (contains plus one wrong letter on words of 5+
   letters — the pre-A2 rule; existing rows with keywords were backfilled to it) or `any`. Every mode
-  reads the keyword and the text lowercased and in Unicode NFC, so an accent typed as one character or
-  as a letter plus its mark matches either way (AU3). No keywords on a comment, story-reply or
+  reads the keyword and the text lowercased, in Unicode NFC and without the emoji variation selector
+  U+FE0F, so an accent typed as one character or as a letter plus its mark matches either way (AU3),
+  and ❤ and ❤️ are one keyword in every mode (D28, D35). No keywords on a comment, story-reply or
   shared-post way reads as `any` everywhere (save, read, matcher, go-live), whatever is stored.
   Keyword-matched beats `any` after the target and own-way ranks (T-D9); the clash warning also names
   `keywordSharedWithAny`.

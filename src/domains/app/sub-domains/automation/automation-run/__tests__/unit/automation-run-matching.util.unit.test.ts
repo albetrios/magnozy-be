@@ -667,6 +667,30 @@ describe('emoji, symbols and accents typed two ways (fix-lane-three-and-five-edg
     ).toBeNull();
   });
 
+  it('❤ and ❤️ are one keyword in contains and similar too, both ways (D28)', () => {
+    const heartAlone = '\u2764';
+    for (const mode of ['contains', 'similar'] as const) {
+      expect(
+        matchAutomationKeyword({ keywords: [HEART], text: `${heartAlone} love`, mode }),
+      ).toEqual({ keyword: HEART, kind: 'exact' });
+      expect(
+        matchAutomationKeyword({ keywords: [heartAlone], text: `${HEART} love`, mode }),
+      ).toEqual({ keyword: heartAlone, kind: 'exact' });
+    }
+    // Inside an emoji sequence as well: ❤️‍🔥 typed with or without the selector.
+    const heartOnFire = '\u2764\uFE0F\u200D\u{1F525}';
+    const heartOnFireBare = '\u2764\u200D\u{1F525}';
+    expect(exact(heartOnFire, heartOnFireBare)).toEqual({ keyword: heartOnFire, kind: 'exact' });
+    // A keyword the fold empties (a lone selector) matches nothing, never every text.
+    expect(
+      matchAutomationKeyword({ keywords: ['\uFE0F'], text: 'any comment', mode: 'contains' }),
+    ).toBeNull();
+    // Another emoji is still another keyword.
+    expect(
+      matchAutomationKeyword({ keywords: [HEART], text: `${FIRE} love`, mode: 'contains' }),
+    ).toBeNull();
+  });
+
   it('the boolean match agrees (the run worker and the past-comment read use it)', () => {
     expect(
       matchesAutomationKeywords({
