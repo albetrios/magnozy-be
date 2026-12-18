@@ -276,7 +276,8 @@ async function pinnedNodeFetch({
 export async function resolveAndPinWebhookUrl(
   webhookUrl: string,
 ): Promise<PinnedWebhookResolution> {
-  const addresses = await assertWebhookUrlSafe(webhookUrl, {
+  const addresses = await assertWebhookUrlSafe({
+    url: webhookUrl,
     assertHostAllowed: assertWebhookHostAllowed,
   });
   const parsed = new URL(webhookUrl);

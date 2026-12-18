@@ -163,10 +163,14 @@ export async function resolveWebhookUrlAddresses(
  *
  * @throws ValidationError if the URL is unsafe
  */
-export async function assertWebhookUrlSafe(
-  urlString: string,
-  options?: { assertHostAllowed?: (hostname: string) => void },
-): Promise<WebhookResolvedAddress[]> {
+export async function assertWebhookUrlSafe({
+  url: urlString,
+  assertHostAllowed,
+}: {
+  url: string;
+  /** The allow list (bug #25), run after the private-literal check and before the DNS lookup. */
+  assertHostAllowed?: ((hostname: string) => void) | undefined;
+}): Promise<WebhookResolvedAddress[]> {
   let parsed: URL;
   try {
     parsed = new URL(urlString);
@@ -182,7 +186,7 @@ export async function assertWebhookUrlSafe(
   assertWebhookHostnameNotBlocked(parsed.hostname);
   // A private IP literal keeps its own message, before the allow list.
   resolveLiteralHostname(parsed.hostname);
-  options?.assertHostAllowed?.(parsed.hostname);
+  assertHostAllowed?.(parsed.hostname);
   const addresses = await resolveWebhookUrlAddresses(parsed.hostname);
   assertResolvedAddressesNotPrivate(addresses);
   return addresses;
@@ -199,5 +203,5 @@ export async function assertWebhookUrlSafe(
  * @throws ValidationError if the URL is unsafe
  */
 export async function validateWebhookUrl(urlString: string): Promise<void> {
-  await assertWebhookUrlSafe(urlString);
+  await assertWebhookUrlSafe({ url: urlString });
 }
