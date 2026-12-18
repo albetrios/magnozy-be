@@ -1,10 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import { LogController } from 'fastify';
 import { IncomingMessage } from 'node:http';
+import type { FastifyReply, FastifyRequest } from 'fastify';
 import {
   PINO_REDACT_PATHS,
+  applyRequestIdentifierHeaders,
   buildFastifyServerOptions,
 } from '@/shared/utils/http/fastify-server.util.js';
+import { MAX_PATH_PARAMETER_LENGTH } from '@/shared/constants/limits.constants.js';
 
 const envState = vi.hoisted(() => ({
   LOG_LEVEL: 'info',
@@ -280,5 +283,69 @@ describe('fastify-server.util', () => {
     vi.resetModules();
     const { buildPinoPrettyTransport } = await import('@/shared/utils/http/fastify-server.util.js');
     expect(buildPinoPrettyTransport()).toBeUndefined();
+  });
+
+  // fix-lane-three-and-five-edge-cases FE2 (#22): the router's limit is pinned, under
+  // `routerOptions` (fastify@5.12 deprecated the top-level router keys, FSTDEP022).
+  it('pins the router path-parameter limit under routerOptions', () => {
+    const options = buildFastifyServerOptions();
+    expect(options.routerOptions?.maxParamLength).toBe(MAX_PATH_PARAMETER_LENGTH);
+    expect(options).not.toHaveProperty('maxParamLength');
+  });
+});
+
+describe('applyRequestIdentifierHeaders', () => {
+  /** A reply that records the headers set on it. */
+  function buildRecordingReply(): { reply: FastifyReply; headers: Map<string, string> } {
+    const headers = new Map<string, string>();
+    const reply = {
+      header(name: string, value: string) {
+        headers.set(name, value);
+        return reply;
+      },
+    };
+    return { reply: reply as unknown as FastifyReply, headers };
+  }
+
+  function buildRequest(headers: Record<string, string | string[]>): FastifyRequest {
+    return { id: '550e8400-e29b-41d4-a716-446655440000', headers } as unknown as FastifyRequest;
+  }
+
+  it('echoes the server-minted id as x-request-id and nothing else when the client sent none', () => {
+    const { reply, headers } = buildRecordingReply();
+
+    const clientSupplied = applyRequestIdentifierHeaders({ request: buildRequest({}), reply });
+
+    expect(clientSupplied).toBeUndefined();
+    expect(Object.fromEntries(headers)).toEqual({
+      'x-request-id': '550e8400-e29b-41d4-a716-446655440000',
+    });
+  });
+
+  it('echoes a safe client id apart, as x-client-request-id, and returns it', () => {
+    const { reply, headers } = buildRecordingReply();
+
+    const clientSupplied = applyRequestIdentifierHeaders({
+      request: buildRequest({ 'x-request-id': 'client-trace-abc' }),
+      reply,
+    });
+
+    expect(clientSupplied).toBe('client-trace-abc');
+    expect(Object.fromEntries(headers)).toEqual({
+      'x-request-id': '550e8400-e29b-41d4-a716-446655440000',
+      'x-client-request-id': 'client-trace-abc',
+    });
+  });
+
+  it('never echoes an unsafe client id', () => {
+    const { reply, headers } = buildRecordingReply();
+
+    const clientSupplied = applyRequestIdentifierHeaders({
+      request: buildRequest({ 'x-request-id': 'bad id\r\nx-injected: 1' }),
+      reply,
+    });
+
+    expect(clientSupplied).toBeUndefined();
+    expect(headers.has('x-client-request-id')).toBe(false);
   });
 });

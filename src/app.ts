@@ -6,6 +6,7 @@ import { registerMethodStatusPolicy } from '@/shared/middlewares/core/method-sta
 import { registerEventHandlers } from '@/core/events/register-event-handlers.js';
 import { registerRoutes } from '@/routes.js';
 import { buildFastifyServerOptions } from '@/shared/utils/http/fastify-server.util.js';
+import { replyWithFrameworkError } from '@/shared/middlewares/core/error-handler.middleware.js';
 import {
   findRawBodySignatureHeader,
   registerRawBodyRoute,
@@ -111,7 +112,12 @@ export type BuildAppOptions = {
  * `app.inject()` without binding a port.
  */
 export async function buildApp(options?: BuildAppOptions) {
-  const app = Fastify(buildFastifyServerOptions());
+  const app = Fastify({
+    ...buildFastifyServerOptions(),
+    // FE1 (#22): the router's own errors (a too-long path parameter, a bad URL) answer the
+    // standard error body with the request id, not Fastify's raw `FST_ERR_*` body.
+    frameworkErrors: (error, request, reply) => replyWithFrameworkError({ error, request, reply }),
+  });
 
   if (options?.captureRegisteredRoutes) {
     const captures = options.captureRegisteredRoutes;

@@ -1,4 +1,4 @@
-import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyError, FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import {
   pickLocalizedMessage,
   renderZodIssueMessages,
@@ -32,6 +32,8 @@ import {
   isFastifyRequestTimeoutError,
   isPostgresStatementTimeoutError,
 } from '@/shared/utils/infrastructure/timeout-error.util.js';
+import { applyRequestIdentifierHeaders } from '@/shared/utils/http/fastify-server.util.js';
+import { attachRequestI18nHelpers } from '@/shared/middlewares/core/i18n.middleware.js';
 
 function getRequestId(request: { id?: string }): string {
   return request.id ?? randomUUID();
@@ -682,109 +684,197 @@ function replyWithAppError({
   return handleAppErrorResponse({ error: appError, request, requestId });
 }
 
+/**
+ * The 404 body of an address that names nothing: the not-found handler's answer for an unknown
+ * route, and the router's for a path parameter longer than any id ({@link replyWithFrameworkError}).
+ */
+function buildRouteNotFoundResponse({
+  request,
+  requestId,
+}: {
+  request: FastifyRequest;
+  requestId: string;
+}): ErrorResponseBody {
+  const detail = translateDetail({
+    request,
+    key: 'errors:routeNotFound',
+    params: {},
+    fallback: 'Route not found',
+  });
+  return {
+    error: buildErrorPayload({ type: 'request_error', code: 'not_found', detail }),
+    meta: { request_id: requestId },
+  };
+}
+
+/** Inputs for {@link buildErrorResponse}. */
+interface BuildErrorResponseOptions {
+  error: unknown;
+  request: FastifyRequest;
+  reply: FastifyReply;
+}
+
+/**
+ * Sets the status for any thrown error and builds its body — the one mapping every error answer
+ * goes through: the error handler's, and the router's framework errors' ({@link replyWithFrameworkError}).
+ */
+function buildErrorResponse({
+  error,
+  request,
+  reply,
+}: BuildErrorResponseOptions): ErrorResponseBody {
+  const currentRequestId = getRequestId(request as { id?: string });
+
+  if (isFastifyRequestTimeoutError(error)) {
+    logger.warn({ requestId: currentRequestId }, 'request.timeout');
+    reply.status(408);
+    return buildTimeoutResponse({
+      request,
+      requestId: currentRequestId,
+      options: {
+        translationKey: 'errors:requestTimeout',
+        fallbackMessage: 'The request took too long to complete',
+        code: 'request_timeout',
+      },
+    });
+  }
+
+  if (isPostgresStatementTimeoutError(error)) {
+    logger.warn({ requestId: currentRequestId }, 'database.statement_timeout');
+    reply.status(504);
+    return buildTimeoutResponse({
+      request,
+      requestId: currentRequestId,
+      options: {
+        translationKey: 'errors:databaseTimeout',
+        fallbackMessage: 'The database operation timed out',
+        code: 'gateway_timeout',
+      },
+    });
+  }
+
+  // A statement cancelled by `lock_timeout` (SQLSTATE 55P03) is transient contention, not a
+  // server fault: the same request succeeds once the holder commits. Without this it would fall
+  // through to the 500 branch and be captured to Sentry as an unhandled error. Mapped to 409 per
+  // the response-codes decision guide — "valid request colliding with current state, retrying may
+  // succeed" — rather than 503, which is reserved for a dependency being unavailable.
+  if (isPostgresLockTimeout(error)) {
+    return replyWithAppError({
+      appError: new ConflictError('errors:resourceBusy'),
+      request,
+      reply,
+      requestId: currentRequestId,
+    });
+  }
+
+  const appError = resolveAppError({ error, requestId: currentRequestId });
+  if (appError) {
+    return replyWithAppError({ appError, request, reply, requestId: currentRequestId });
+  }
+
+  const databaseClientError = resolvePostgresClientError({ error, requestId: currentRequestId });
+  if (databaseClientError) {
+    return replyWithAppError({
+      appError: databaseClientError,
+      request,
+      reply,
+      requestId: currentRequestId,
+    });
+  }
+
+  if (error instanceof ZodError) {
+    reply.status(400);
+    return handleZodErrorResponse({ error, request, requestId: currentRequestId });
+  }
+
+  if (isFastifyValidationError(error)) {
+    reply.status(error.statusCode ?? 400);
+    return handleFastifyValidationErrorResponse({ error, request, requestId: currentRequestId });
+  }
+
+  // Fastify framework errors that already carry a 4xx status (e.g. body too
+  // large → 413, unsupported media type → 415). Honor the status instead of
+  // masking it as 500 — which would also wrongly capture a client error to Sentry.
+  const fastifyClientErrorStatus = getFastifyClientErrorStatus(error);
+  if (fastifyClientErrorStatus !== undefined) {
+    reply.status(fastifyClientErrorStatus);
+    return handleFastifyClientErrorResponse({
+      error,
+      request,
+      requestId: currentRequestId,
+      statusCode: fastifyClientErrorStatus,
+    });
+  }
+
+  reply.status(500);
+  return handleUnhandledErrorResponse({ error, request, requestId: currentRequestId });
+}
+
+/**
+ * The router's error for a path parameter longer than `maxParamLength`
+ * (`MAX_PATH_PARAMETER_LENGTH`); Fastify gives it status 414, which the API never answers.
+ */
+const ROUTER_PARAMETER_TOO_LONG_CODE = 'FST_ERR_MAX_PARAM_LENGTH';
+
+/**
+ * Answers an error the router raises before any route or hook runs — Fastify's `frameworkErrors`
+ * option, wired in `src/app.ts`: a path parameter longer than `MAX_PATH_PARAMETER_LENGTH`
+ * (`FST_ERR_MAX_PARAM_LENGTH`), a URL whose percent-encoding does not decode (`FST_ERR_BAD_URL`),
+ * a failed async route constraint (`FST_ERR_ASYNC_CONSTRAINT`).
+ *
+ * @remarks
+ * - **Algorithm:** the request gets what the skipped `onRequest` hooks would have given it — its
+ *   language from `Accept-Language` (`attachRequestI18nHelpers`) and the `x-request-id` /
+ *   `x-client-request-id` headers (`applyRequestIdentifierHeaders`) — then the body comes from the
+ *   error handler's own builders: a too-long parameter answers what an unknown route answers
+ *   (404 `not_found` — no id is that long, FE2); every other router error goes through the same
+ *   mapping as a thrown error, so a bad URL is the framework 400 `invalid_request` and an async
+ *   constraint failure the masked, captured 500 (fix-lane-three-and-five-edge-cases FE1, #22).
+ *   Before, Fastify sent its raw `{ statusCode, code: "FST_ERR_*" }` body (414 for the long
+ *   parameter) with no request id.
+ * - **Failure modes:** none of its own; the error is answered, never rethrown.
+ * - **Side effects:** sends the reply; logs a router 4xx at warn and captures a 500 to Sentry, as
+ *   the error handler does.
+ * - **Notes:** the reply belongs to no route, so no `onSend` hook runs: `Content-Language` is set
+ *   here, and the helmet, CORS and rate-limit headers are absent, as they were before.
+ */
+export function replyWithFrameworkError({
+  error,
+  request,
+  reply,
+}: {
+  error: FastifyError;
+  request: FastifyRequest;
+  reply: FastifyReply;
+}): void {
+  attachRequestI18nHelpers({ request });
+  applyRequestIdentifierHeaders({ request, reply });
+  if (request.language) reply.header('content-language', request.language);
+  if (error.code === ROUTER_PARAMETER_TOO_LONG_CODE) {
+    reply.status(404);
+    reply.send(
+      buildRouteNotFoundResponse({
+        request,
+        requestId: getRequestId(request as { id?: string }),
+      }),
+    );
+    return;
+  }
+  reply.send(buildErrorResponse({ error, request, reply }));
+}
+
 const errorHandlerMiddlewarePlugin: FastifyPluginAsync = async (app) => {
   app.setNotFoundHandler(async (request, reply) => {
-    const requestId = getRequestId(request as { id?: string });
-    const detail = translateDetail({
-      request,
-      key: 'errors:routeNotFound',
-      params: {},
-      fallback: 'Route not found',
-    });
     reply.status(404);
-    return {
-      error: buildErrorPayload({ type: 'request_error', code: 'not_found', detail }),
-      meta: { request_id: requestId },
-    };
+    return buildRouteNotFoundResponse({
+      request,
+      requestId: getRequestId(request as { id?: string }),
+    });
   });
 
-  app.setErrorHandler(async (error, request, reply) => {
-    const currentRequestId = getRequestId(request as { id?: string });
-
-    if (isFastifyRequestTimeoutError(error)) {
-      logger.warn({ requestId: currentRequestId }, 'request.timeout');
-      reply.status(408);
-      return buildTimeoutResponse({
-        request,
-        requestId: currentRequestId,
-        options: {
-          translationKey: 'errors:requestTimeout',
-          fallbackMessage: 'The request took too long to complete',
-          code: 'request_timeout',
-        },
-      });
-    }
-
-    if (isPostgresStatementTimeoutError(error)) {
-      logger.warn({ requestId: currentRequestId }, 'database.statement_timeout');
-      reply.status(504);
-      return buildTimeoutResponse({
-        request,
-        requestId: currentRequestId,
-        options: {
-          translationKey: 'errors:databaseTimeout',
-          fallbackMessage: 'The database operation timed out',
-          code: 'gateway_timeout',
-        },
-      });
-    }
-
-    // A statement cancelled by `lock_timeout` (SQLSTATE 55P03) is transient contention, not a
-    // server fault: the same request succeeds once the holder commits. Without this it would fall
-    // through to the 500 branch and be captured to Sentry as an unhandled error. Mapped to 409 per
-    // the response-codes decision guide — "valid request colliding with current state, retrying may
-    // succeed" — rather than 503, which is reserved for a dependency being unavailable.
-    if (isPostgresLockTimeout(error)) {
-      return replyWithAppError({
-        appError: new ConflictError('errors:resourceBusy'),
-        request,
-        reply,
-        requestId: currentRequestId,
-      });
-    }
-
-    const appError = resolveAppError({ error, requestId: currentRequestId });
-    if (appError) {
-      return replyWithAppError({ appError, request, reply, requestId: currentRequestId });
-    }
-
-    const databaseClientError = resolvePostgresClientError({ error, requestId: currentRequestId });
-    if (databaseClientError) {
-      return replyWithAppError({
-        appError: databaseClientError,
-        request,
-        reply,
-        requestId: currentRequestId,
-      });
-    }
-
-    if (error instanceof ZodError) {
-      reply.status(400);
-      return handleZodErrorResponse({ error, request, requestId: currentRequestId });
-    }
-
-    if (isFastifyValidationError(error)) {
-      reply.status(error.statusCode ?? 400);
-      return handleFastifyValidationErrorResponse({ error, request, requestId: currentRequestId });
-    }
-
-    // Fastify framework errors that already carry a 4xx status (e.g. body too
-    // large → 413, unsupported media type → 415). Honor the status instead of
-    // masking it as 500 — which would also wrongly capture a client error to Sentry.
-    const fastifyClientErrorStatus = getFastifyClientErrorStatus(error);
-    if (fastifyClientErrorStatus !== undefined) {
-      reply.status(fastifyClientErrorStatus);
-      return handleFastifyClientErrorResponse({
-        error,
-        request,
-        requestId: currentRequestId,
-        statusCode: fastifyClientErrorStatus,
-      });
-    }
-
-    reply.status(500);
-    return handleUnhandledErrorResponse({ error, request, requestId: currentRequestId });
-  });
+  app.setErrorHandler(async (error, request, reply) =>
+    buildErrorResponse({ error, request, reply }),
+  );
 };
 
 /** Global error formatting for all routes and hooks (onRequest, preHandler, etc.). */

@@ -3505,6 +3505,7 @@ src/
     │   ├── api/
     │   │   ├── api-contract.integration.test.ts
     │   │   ├── cursor-pagination.integration.test.ts
+    │   │   ├── framework-errors.integration.test.ts
     │   │   ├── openapi-response-validation.integration.test.ts
     │   │   ├── pagination-caps.integration.test.ts
     │   │   ├── scalar-reference.integration.test.ts
@@ -3950,6 +3951,7 @@ src/
     │   │   ├── encryption.middleware.unit.test.ts
     │   │   ├── error-handler-i18n-fallback.middleware.unit.test.ts
     │   │   ├── error-handler-timeout.middleware.unit.test.ts
+    │   │   ├── error-handler.middleware.framework-errors.unit.test.ts
     │   │   ├── error-handler.middleware.status-mapping.unit.test.ts
     │   │   ├── error-handler.middleware.unit.test.ts
     │   │   ├── health.middleware.unit.test.ts
