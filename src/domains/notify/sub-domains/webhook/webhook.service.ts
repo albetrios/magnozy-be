@@ -217,7 +217,9 @@ export class WebhookService {
         // D12: no row means a live webhook of the organization already has this URL — the upsert
         // revives only a soft-deleted one, so the live webhook's secret, events and state stand.
         if (!row) {
-          throw new ConflictError('errors:webhookUrlInUse').withReason('webhook_url_in_use');
+          throw new ConflictError('errors:webhookUrlExists', { url: parsed.url }).withReason(
+            'webhook_url_in_use',
+          );
         }
         return WebhookSerializer.one(row);
       },

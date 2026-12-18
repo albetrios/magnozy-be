@@ -187,7 +187,6 @@
   "roleLocked": "El acceso de este rol es fijo y no se puede cambiar",
   "webhookUrlExists": "Ya existe un webhook para \"{{url}}\" en esta organización",
   "webhookMaxReached": "Se alcanzó el número máximo de webhooks ({{max}}) para esta organización. Elimina un webhook existente antes de agregar otro.",
-  "webhookUrlInUse": "Ya existe un webhook con esta dirección. Edita ese webhook en lugar de agregarlo de nuevo.",
   "webhookSecretRotationTooSoon": "El secreto de firma se rotó recientemente y el secreto anterior aún está dentro de su ventana de doble firma. Rotar de nuevo ahora lo invalidaría para los receptores que todavía no han migrado. Vuelve a intentarlo después de {{retryAfter}}.",
   "maxTeamOrganizationsReached": "Se alcanzó el número máximo de organizaciones de equipo ({{max}}) para esta cuenta. Elimina o transfiere una organización de equipo existente antes de crear otra.",
   "organizationApiKeyMaxReached": "Se alcanzó el número máximo de claves de API ({{max}}) para esta organización. Elimina una clave existente antes de agregar otra.",

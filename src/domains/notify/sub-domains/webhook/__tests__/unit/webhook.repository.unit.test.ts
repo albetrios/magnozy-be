@@ -16,9 +16,11 @@ const mockFrom = vi.fn(() => ({ where: mockWhere }));
 const mockSelect = vi.fn(() => ({ from: mockFrom }));
 const mockSet = vi.fn(() => ({ where: mockWhere }));
 const mockUpdate = vi.fn(() => ({ set: mockSet }));
-const mockOnConflictDoUpdate = vi.fn((_config: { setWhere?: SQL }) => ({
-  returning: mockReturning,
-}));
+const mockOnConflictDoUpdate = vi.fn(
+  (_config: { set?: Record<string, unknown>; setWhere?: SQL }) => ({
+    returning: mockReturning,
+  }),
+);
 const mockValues = vi.fn(() => ({
   onConflictDoUpdate: mockOnConflictDoUpdate,
   returning: mockReturning,
@@ -125,6 +127,29 @@ describe('WebhookRepository', () => {
     expect(new PgDialect().sqlToQuery(setWhere!).sql).toBe(
       '"notify"."webhooks"."deleted_at" is not null',
     );
+  });
+
+  it('fix-lane-two-edge-cases R3 follow-up: a revived webhook drops the secret it rotated out and its rotation stamp', async () => {
+    // A revive is a new add with a new secret: the previous secret would keep the worker
+    // dual-signing with it, and a non-null secret_rotated_at keeps the 200 out of the idempotency
+    // cache (a secret-named field), so a same-key retry would re-run create and answer 409.
+    const row = { public_id: 'webhook_public_test', url: 'https://example.com/hook' };
+    mockReturning.mockResolvedValue([row]);
+
+    await repository.create({
+      organization_id: 10,
+      url: 'https://example.com/hook',
+      encrypted_secret: 'new-secret',
+      events: ['subscription.updated'],
+    });
+
+    const set = mockOnConflictDoUpdate.mock.calls[0]?.[0].set;
+    expect(set).toMatchObject({
+      deleted_at: null,
+      encrypted_secret: 'new-secret',
+      encrypted_secret_previous: null,
+      secret_rotated_at: null,
+    });
   });
 
   it('update and softDelete return null when webhook missing', async () => {
