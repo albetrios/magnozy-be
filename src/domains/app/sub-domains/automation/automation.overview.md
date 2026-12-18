@@ -136,9 +136,12 @@ the read job at R41); the automation object shows the open one as `open_backfill
 - **"From this post on" (AT7, T-D18, T-D19):** a save stores the picked stored post's `published_at` in
   `target_starts_at`; a post not stored cannot go live (`target_post_not_found`).
 - **A specific post (fix-lane-two D16):** a `specific` post or reel target must be one of the
-  account's stored posts, read through the same stored-post port — go-live and a live save that
-  changes the post answer `409 automation_not_ready` with `target_post_not_found`; a draft or paused
-  save keeps any id. A story reply's story is not checked (a story is not kept as a post).
+  account's stored posts, read through the same stored-post port — and one a comment automation
+  can still target: a post Instagram reported gone (`unavailable_at`) or a stored story with that
+  id does not count (#51, `isAvailablePostOnly`; `from_post`'s time reads any stored post).
+  Go-live and a live save that changes the post answer `409 automation_not_ready` with
+  `target_post_not_found`; a draft or paused save keeps any id. A story reply's story is not
+  checked (a story is not kept as a post).
 - **Any ad, boosted posts, story reposts (AT8, AT10, T-D10, T-D20):** `ad_id: null` = any ad (a specific
   ad ranks first); an ad comment carrying `original_media_id` also matches the automations of that post;
   a DM sharing a story (`story` / `ig_story`) stays a `message` event but goes to the newest live `any`

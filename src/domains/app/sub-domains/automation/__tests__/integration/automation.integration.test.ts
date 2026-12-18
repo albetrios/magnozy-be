@@ -950,6 +950,29 @@ describe('Automation routes 27–35 (shared automations, § 4.A)', () => {
       expect((await readAutomationRow(automationId))?.target_instagram_media_id).toBe(storedPostId);
     });
 
+    it('a stored post Instagram reported gone, or a stored story with that id, does not pass the "specific" check (fix-lane-two D16, #51)', async () => {
+      const gonePostId = '17900000000004545';
+      const storyId = '17900000000004646';
+      await operatorQuery`
+        INSERT INTO app.instagram_media (organization_id, channel_account_id, instagram_media_id, media_product_type, published_at, unavailable_at)
+        VALUES (${team.organization.id}, ${account.channel_account_id}, ${gonePostId}, 'feed', ${new Date('2026-12-01T10:00:00.000Z')}, ${new Date('2026-12-03T10:00:00.000Z')})`;
+      await operatorQuery`
+        INSERT INTO app.instagram_media (organization_id, channel_account_id, instagram_media_id, media_product_type, published_at)
+        VALUES (${team.organization.id}, ${account.channel_account_id}, ${storyId}, 'story', ${new Date('2026-12-02T10:00:00.000Z')})`;
+
+      for (const postId of [gonePostId, storyId]) {
+        const draft = await createDraft({
+          target_scope: 'specific',
+          target_instagram_media_id: postId,
+        });
+        const refused = await goLive(draft);
+        expect(refused.statusCode).toBe(409);
+        expect(errorOf(refused).reason).toBe('automation_not_ready');
+        expect(problemsOf(refused)).toContain('target_instagram_media_id: target_post_not_found');
+        expect((await readAutomationRow(draft))?.status).toBe('draft');
+      }
+    });
+
     it('shows the window and refuses a live save whose window already ended (AT5, AT6, T-D17)', async () => {
       const startsAt = new Date(Date.now() + 60 * 60 * 1000);
       const endsAt = new Date(startsAt.getTime() + 2 * 60 * 60 * 1000);

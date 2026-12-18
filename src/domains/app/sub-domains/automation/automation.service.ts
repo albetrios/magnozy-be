@@ -613,9 +613,10 @@ export class AutomationService {
    * total and repeats when the save changes Instagram's starter questions and lands on
    * `starter_question` ({@link isStarterQuestionSyncNeeded} — a move to it, or its questions edited,
    * B-04), the feature check on added parts, a changed `specific` post one of the account's stored
-   * posts (fix-lane-two D16) (`409 automation_not_ready`, fix B-01); the ref code
-   * free; the write (a fixed text clears a `bad_text` stop); a reply-step change empties the box;
-   * the waiting messages of the channel's removed steps end through its sending port (when wired).
+   * posts, still there and not a story (fix-lane-two D16, #51) (`409 automation_not_ready`, fix
+   * B-01); the ref code free; the write (a fixed text clears a `bad_text` stop); a reply-step change
+   * empties the box; the waiting messages of the channel's removed steps end through its sending
+   * port (when wired).
    * Failure modes: as above. Side effects: the row, the reply state; the starter-question sync after
    * commit for such a live save.
    */
@@ -837,8 +838,9 @@ export class AutomationService {
    *    `live` → no change.
    * 2. Every check, all run, answered together as `409 automation_not_ready` with `errors[]`: the
    *    account `connected` and its connection not `error` / `revoked`; the content checks; a
-   *    `specific` post one of the account's stored posts (`target_post_not_found`, fix-lane-two
-   *    D16 — a story reply's story is not checked); every part through 1B's one feature check (`channel_lacks_feature`,
+   *    `specific` post one of the account's stored posts, not one Instagram reported gone and not
+   *    a stored story (`target_post_not_found`, fix-lane-two D16, #51 — a story reply's story is
+   *    not checked); every part through 1B's one feature check (`channel_lacks_feature`,
    *    `permission_not_granted`, `plan_lacks_feature`, `feature_not_offered`); the starter questions'
    *    account total ≤ 4, none repeated; the `ref_code` free; one live `first_message` and
    *    `default_reply` per account; each file usable (R12's read).
@@ -1670,8 +1672,8 @@ export class AutomationService {
    * Algorithm: the catch-all check when the way to start moves into a catch-all one; the
    * starter-question checks when the questions change; the one feature check on the parts the save
    * adds (a way-to-start item only when it changed); the stored-post check when the save changes a
-   * `specific` post (fix-lane-two D16) — all listed together. Called with the account locked before
-   * the automation, so a concurrent save or go-live waits.
+   * `specific` post (fix-lane-two D16, #51 — still there, not a story) — all listed together.
+   * Called with the account locked before the automation, so a concurrent save or go-live waits.
    * Failure modes: none of its own; the caller throws `409 automation_not_ready`.
    * Side effects: none.
    * Notes: the account-connected, ref-code and file checks are go-live's alone — a
@@ -1748,14 +1750,16 @@ export class AutomationService {
 
   /**
    * A `specific` post's go-live check (fix-lane-two D16, #51): the post one of the account's stored
-   * posts — go-live's, and a live save's when the save changes the post.
+   * posts that a comment automation can still target — go-live's, and a live save's when the save
+   * changes the post.
    *
    * @remarks
    * Algorithm: the post's media id ({@link specificTargetPostMediaId} — none for another scope, an
    * empty target or a story reply's story, which is not kept as a post); one read through
-   * `from_post`'s stored-post read ({@link readStoredPostPublishedAt}). Failure modes: none of its
-   * own — a post not stored, or no stored-post port wired (as for `from_post`), is
-   * `target_post_not_found`. Side effects: none.
+   * `from_post`'s stored-post read ({@link readStoredPostPublishedAt}) with `isAvailablePostOnly`.
+   * Failure modes: none of its own — a post not stored, one Instagram reported gone
+   * (`unavailable_at`), a stored story with that id, or no stored-post port wired (as for
+   * `from_post`), is `target_post_not_found`. Side effects: none.
    */
   private async listSpecificTargetProblems({
     scope,
@@ -1775,6 +1779,7 @@ export class AutomationService {
       organizationId,
       channelAccountId,
       mediaId,
+      isAvailablePostOnly: true,
     });
     return publishedAt === null ? [targetPostNotFoundProblem()] : [];
   }
@@ -2013,6 +2018,7 @@ export class AutomationService {
             organizationId,
             channelAccountId,
             mediaId,
+            isAvailablePostOnly: false,
           });
     return {
       ...merged,
@@ -2024,20 +2030,24 @@ export class AutomationService {
 
   /**
    * One of the account's stored posts' publish time through the stored-post port (AT7, T-D18) —
-   * `from_post`'s save and a `specific` post's check (fix-lane-two D16) read it alike; `null` when
-   * the post is not stored or no port is wired.
+   * `from_post`'s save (any stored post) and a `specific` post's check (fix-lane-two D16, #51 — only
+   * a post still there and not a story) read it alike; `null` when the post is not stored (or does
+   * not count) or no port is wired.
    */
   private async readStoredPostPublishedAt({
     scope,
     organizationId,
     channelAccountId,
     mediaId,
+    isAvailablePostOnly,
   }: {
     scope: OrganizationPrincipalDatabaseScope;
     organizationId: number;
     channelAccountId: number;
     /** The provider's post id the automation targets. */
     mediaId: string;
+    /** `true`: a post the provider reported gone or a stored story reads as not stored. */
+    isAvailablePostOnly: boolean;
   }): Promise<Date | null> {
     return (
       (await this.ports.storedPosts?.readStoredPostPublishedAt({
@@ -2045,6 +2055,7 @@ export class AutomationService {
         organizationId,
         channelAccountId,
         mediaId,
+        isAvailablePostOnly,
       })) ?? null
     );
   }

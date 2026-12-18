@@ -436,22 +436,33 @@ export class InstagramMediaService {
 
   /**
    * The account's stored post with this Instagram media id, or `null` when it is not stored yet —
-   * event processing reads a commented post from Instagram the first time only (WH13).
+   * event processing reads a commented post from Instagram the first time only (WH13), and an
+   * automation's stored-post port reads it (`from_post`'s time, AT7; a `specific` post's go-live
+   * check, fix-lane-two D16).
    *
    * @remarks
    * Algorithm: one read keyed by the account and the media id, in the account's organization scope
-   * (joining the caller's unit of work when one is open). Failure modes: none of its own. Side
-   * effects: none — never Instagram.
+   * (joining the caller's unit of work when one is open); with `isAvailablePostOnly`, a post
+   * Instagram reported gone (`unavailable_at`, IM8) or a stored story reads as not stored (#51).
+   * Failure modes: none of its own. Side effects: none — never Instagram.
    */
   async findStoredMedia({
     scope,
     channelAccount,
     instagramMediaId,
-  }: InstagramStoredMediaTarget): Promise<InstagramMediaRow | null> {
+    isAvailablePostOnly = false,
+  }: InstagramStoredMediaTarget & {
+    /** `true` for a post an automation can still target — not gone, not a story; `false` (default) for any stored row. */
+    isAvailablePostOnly?: boolean;
+  }): Promise<InstagramMediaRow | null> {
     return withAppDatabaseContext({
       scope,
       callback: () =>
-        this.mediaRepository.findByInstagramMediaId({ ...channelAccount, instagramMediaId }),
+        this.mediaRepository.findByInstagramMediaId({
+          ...channelAccount,
+          instagramMediaId,
+          isAvailablePostOnly,
+        }),
     });
   }
 

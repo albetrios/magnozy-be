@@ -950,7 +950,10 @@ function createAutomationServices({
   broadcastRecipientService: BroadcastRecipientService;
   /** The channels' comment inboxes (fix-instagram-automation-test-run AR6) — the run engine's hide. */
   commentHidePorts: ChannelCommentHidePorts;
-  /** `from_post`'s picked-post time (feat-automation-triggers AT7) — the channel's stored posts. */
+  /**
+   * The channel's stored posts: `from_post`'s picked-post time (feat-automation-triggers AT7) and a
+   * `specific` post's go-live check (fix-lane-two D16).
+   */
   storedPosts: AutomationStoredPostPort;
 }) {
   // The automation delete's hook (AU16): every step registered here runs inside route 31's
@@ -1399,18 +1402,26 @@ function createSettingsChannelAccountPort(
 /**
  * The automation's stored-post port (feat-automation-triggers AT7, T-D18): a `from_post` save stores
  * the picked post's publish time from the account's stored posts, and a `specific` post's go-live
- * check reads it (fix-lane-two D16) — `null` when it is not stored.
+ * check reads it with `isAvailablePostOnly` — a post Instagram reported gone or a stored story does
+ * not count (fix-lane-two D16, #51) — `null` when it is not stored.
  */
 function createStoredPostPort(
   instagramMediaService: InstagramMediaService,
 ): AutomationStoredPostPort {
   return {
-    readStoredPostPublishedAt: async ({ scope, organizationId, channelAccountId, mediaId }) =>
+    readStoredPostPublishedAt: async ({
+      scope,
+      organizationId,
+      channelAccountId,
+      mediaId,
+      isAvailablePostOnly,
+    }) =>
       (
         await instagramMediaService.findStoredMedia({
           scope,
           channelAccount: { organizationId, channelAccountId },
           instagramMediaId: mediaId,
+          isAvailablePostOnly,
         })
       )?.published_at ?? null,
   };
