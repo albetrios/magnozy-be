@@ -11,10 +11,12 @@ export const apiKeyIdParamsDto = z
 
 /**
  * Zod schema for `POST /api/v1/tenancy/organization/api-keys` — requires a
- * human label; optional 1–50 scope strings and an optional `expires_in_days`
- * (1–365). Left out, `scopes` becomes everything the creator may grant
- * (change-sign-in AK4); `[]` and `null` stay invalid. The raw secret is
- * generated server-side and returned only once.
+ * human label; optional 1–50 scope strings, each listed once, and an optional
+ * `expires_in_days` (1–365). Left out, `scopes` becomes everything the creator
+ * may grant (change-sign-in AK4); `[]` and `null` stay invalid. A scope listed
+ * twice — compared after trimming, so `" organization:read"` repeats
+ * `"organization:read"` — is a 400 on `scopes` (`errors:validation.eachCodeOnce`,
+ * #21). The raw secret is generated server-side and returned only once.
  */
 export const createOrganizationApiKeyDto = z
   .object({
@@ -23,6 +25,10 @@ export const createOrganizationApiKeyDto = z
       .array(trimmedStringMinMax({ min: 1, max: 100 }))
       .min(1)
       .max(50)
+      // #21: a repeated scope is a 400 (it was stored once per repeat).
+      .refine((scopes) => new Set(scopes).size === scopes.length, {
+        message: 'errors:validation.eachCodeOnce',
+      })
       .optional(),
     expires_in_days: z.number().int().min(1).max(365).optional().nullable(),
   })

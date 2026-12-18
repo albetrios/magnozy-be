@@ -1,9 +1,12 @@
 import {
   AUTOMATION_ANY_KEYWORD_TRIGGER_TYPES,
+  AUTOMATION_NEXT_TARGET_SCOPES,
   type AutomationKeywordMatchMode,
+  type AutomationTargetScope,
   type AutomationTriggerType,
   type AutomationWindowState,
 } from '@/domains/app/sub-domains/automation/automation.constants.js';
+import type { AutomationExactTarget } from '@/domains/app/sub-domains/automation/automation.types.js';
 
 /**
  * The automation fields the matching rules read (plan §4.3, §4.4) — a row of `app.automations` fits.
@@ -331,8 +334,87 @@ export function isKeywordSpecific(
 }
 
 /**
+ * Whether an automation is set on a target rather than on every post, story, ad or Live — the
+ * engine's first rank among the keyword-matched ways to start (AUTO-3, #45): a comment automation
+ * on one post, the next post, posts between two dates or from a post on (`target_scope` not `any`)
+ * before an "any post" one; a `next_live` Live-comment automation before an `any_live` one; an
+ * ad-comment automation on one ad (`ad_id` set) before "any ad" (AT8); a story-reply automation on
+ * one story or stories between two dates, and a shared-post one on one post, before `any`. Every
+ * other way to start (a DM keyword, a mention, a tag, the exact sources) names no target the
+ * keyword order ranks.
+ *
+ * @remarks
+ * Pure. {@link commentCandidateGroup}, {@link chooseCommentAutomation}'s order and the level-3
+ * order of {@link chooseMessageAutomation} read it, and so does the `keyword_shared` warning — the
+ * warning can never drift from the engine.
+ */
+export function isTargetSpecificAutomation(
+  candidate: Pick<AutomationMatchCandidate, 'trigger_type' | 'target_scope' | 'ad_id'>,
+): boolean {
+  switch (candidate.trigger_type) {
+    case 'comment':
+    case 'story_reply':
+    case 'shared_post':
+      return candidate.target_scope !== 'any';
+    case 'live_comment':
+      return candidate.target_scope === 'next_live';
+    case 'ad_comment':
+      return candidate.ad_id !== null;
+    default:
+      return false;
+  }
+}
+
+/**
+ * The one target a target-specific automation ({@link isTargetSpecificAutomation}) answers on alone,
+ * or `null` when it can answer on more than one (AUTO-3, #45): the post of a comment or shared-post
+ * automation on one post (`specific`), of a `next` one already linked, or the Live a `next_live`
+ * one is locked to (`media`); the story of a story-reply one on one story (`story`); the ad of an
+ * ad-comment one on one ad (`ad`). "Posts between", "from a post on" and a still-waiting `next` /
+ * `next_live` have none. Two automations of one way to start whose exact targets are of one kind
+ * and differ can never take the same event — the `keyword_shared` warning leaves them out.
+ *
+ * @remarks
+ * Pure. `listOtherLiveSharingKeywords` holds its SQL twin.
+ */
+export function automationExactTargetOf(
+  candidate: Pick<
+    AutomationMatchCandidate,
+    | 'trigger_type'
+    | 'target_scope'
+    | 'next_post_status'
+    | 'target_instagram_media_id'
+    | 'target_instagram_story_id'
+    | 'ad_id'
+  >,
+): AutomationExactTarget | null {
+  switch (candidate.trigger_type) {
+    case 'comment':
+    case 'live_comment':
+    case 'shared_post': {
+      const isOnePost =
+        candidate.target_scope === 'specific' ||
+        (AUTOMATION_NEXT_TARGET_SCOPES.includes(candidate.target_scope as AutomationTargetScope) &&
+          candidate.next_post_status === 'linked');
+      return isOnePost && candidate.target_instagram_media_id !== null
+        ? { kind: 'media', id: candidate.target_instagram_media_id }
+        : null;
+    }
+    case 'story_reply':
+      return candidate.target_scope === 'specific' && candidate.target_instagram_story_id !== null
+        ? { kind: 'story', id: candidate.target_instagram_story_id }
+        : null;
+    case 'ad_comment':
+      return candidate.ad_id === null ? null : { kind: 'ad', id: candidate.ad_id };
+    default:
+      return null;
+  }
+}
+
+/**
  * Keyword-matched before `any` (feat-automation-triggers T-D9), then newest (AL5) — the matcher's
- * clash order and the `keyword_shared` warning's winner.
+ * clash order and the `keyword_shared` warning's winner when neither or both are target-specific
+ * ({@link isTargetSpecificAutomation}).
  */
 export function byKeywordThenNewest<
   T extends Pick<AutomationMatchCandidate, 'id' | 'published_at' | 'keywords' | 'keyword_match'>,
@@ -423,7 +505,7 @@ function liveCommentCandidateGroup<T extends AutomationMatchCandidate>({
   mediaId: string;
   commentedAt: Date | null;
 }): 'linked' | 'any_post' | null {
-  if (candidate.target_scope !== 'next_live') return 'any_post';
+  if (!isTargetSpecificAutomation(candidate)) return 'any_post';
   if (candidate.next_post_status === 'linked') {
     return candidate.target_instagram_media_id === mediaId ? 'linked' : null;
   }
@@ -478,7 +560,7 @@ export function commentCandidateGroup<T extends AutomationMatchCandidate>({
       : null;
   }
   if (candidate.trigger_type !== 'comment') return null;
-  if (candidate.target_scope === 'any') return 'any_post';
+  if (!isTargetSpecificAutomation(candidate)) return 'any_post';
   // An ad comment on a boosted post reaches the post's own automations (AT8, T-D10).
   const isBoosted = kind === 'ad_comment' && originalMediaId !== null;
   return isPostLinked({
@@ -492,10 +574,11 @@ export function commentCandidateGroup<T extends AutomationMatchCandidate>({
 
 /**
  * How exactly a linked comment candidate names its target (AT8): `1` an "any ad" automation, `0`
- * every other linked one — the post-linked ones keep their order (keyword, then newest).
+ * every other linked one ({@link isTargetSpecificAutomation} — a post-linked one always is) — the
+ * post-linked ones keep their order (keyword, then newest).
  */
 function commentTargetRank<T extends AutomationMatchCandidate>(candidate: T): number {
-  return candidate.trigger_type === 'ad_comment' && candidate.ad_id === null ? 1 : 0;
+  return isTargetSpecificAutomation(candidate) ? 0 : 1;
 }
 
 /**
@@ -724,7 +807,7 @@ function levelThreeMatchOf<T extends AutomationMatchCandidate>({
       ) {
         return ranked({
           triggerType: 'story_reply',
-          isExactTarget: candidate.target_scope !== 'any',
+          isExactTarget: isTargetSpecificAutomation(candidate),
           isOwnWay: true,
         });
       }
@@ -745,7 +828,7 @@ function levelThreeMatchOf<T extends AutomationMatchCandidate>({
       })
         ? ranked({
             triggerType: 'shared_post',
-            isExactTarget: candidate.target_scope !== 'any',
+            isExactTarget: isTargetSpecificAutomation(candidate),
             isOwnWay: true,
           })
         : null;

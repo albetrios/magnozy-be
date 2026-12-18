@@ -1005,6 +1005,74 @@ describe('Automation routes 27–35 (shared automations, § 4.A)', () => {
         '"Any DM" answers every message ("any"). "DM price" answers the ones its keywords match: an automation with keywords comes before one that answers any message.',
       ]);
     });
+
+    it('names the one set on a post as answering there first, and stays quiet for two different posts (AUTO-3, #45)', async () => {
+      const POST = '17900000000004501';
+      const OTHER_POST = '17900000000004502';
+      // A specific post must be one of the account's stored posts to go live (target_post_not_found).
+      for (const postId of [POST, OTHER_POST]) {
+        await operatorQuery`
+          INSERT INTO app.instagram_media (organization_id, channel_account_id, instagram_media_id, media_product_type, published_at)
+          VALUES (${team.organization.id}, ${account.channel_account_id}, ${postId}, 'feed', ${new Date('2026-12-01T10:00:00.000Z')})`;
+      }
+      const warningsOf = (response: InjectHttpResult) =>
+        (response.json() as { meta: { warnings: Array<{ reason: string; detail: string }> } }).meta
+          .warnings;
+      // Older and set on one post: the engine answers its post first, whatever went live last.
+      await insertAutomation({
+        organizationId: team.organization.id,
+        channelAccountId: account.channel_account_id,
+        status: 'live',
+        name: 'On the post',
+        keywords: ['qaauto'],
+        target_scope: 'specific',
+        target_instagram_media_id: POST,
+      });
+
+      const anyPost = await createDraft({ name: 'Any post', keywords: ['qaauto'] });
+      const anyPostLive = await goLive(anyPost);
+      expect(anyPostLive.statusCode).toBe(200);
+      expect(warningsOf(anyPostLive)).toEqual([
+        {
+          reason: 'keyword_shared',
+          field: 'keywords',
+          detail:
+            '"On the post" can answer the same comments or messages. "On the post" answers first where it is set to listen (its post, story, ad or Live); "Any post" answers everywhere else.',
+        },
+      ]);
+
+      // On another post: it never meets "On the post" — only the "any post" one clashes.
+      const otherPost = await createDraft({
+        name: 'On the other post',
+        keywords: ['qaauto'],
+        target_scope: 'specific',
+        target_instagram_media_id: OTHER_POST,
+      });
+      const otherPostLive = await goLive(otherPost);
+      expect(otherPostLive.statusCode).toBe(200);
+      expect(warningsOf(otherPostLive).map((warning) => warning.detail)).toEqual([
+        '"Any post" can answer the same comments or messages. "On the other post" answers first where it is set to listen (its post, story, ad or Live); "Any post" answers everywhere else.',
+      ]);
+    });
+
+    it('two "any post" automations sharing a keyword keep the newest-go-live message (AUTO-3, #45)', async () => {
+      await insertAutomation({
+        organizationId: team.organization.id,
+        channelAccountId: account.channel_account_id,
+        status: 'live',
+        name: 'First any post',
+        keywords: ['qaauto'],
+      });
+      const automationId = await createDraft({ name: 'Second any post', keywords: ['qaauto'] });
+      const response = await goLive(automationId);
+      expect(response.statusCode).toBe(200);
+      const { warnings } = (
+        response.json() as { meta: { warnings: Array<{ reason: string; detail: string }> } }
+      ).meta;
+      expect(warnings.map((warning) => warning.detail)).toEqual([
+        '"qaauto" is also used by "First any post". "Second any post" answers it: the automation that went live last wins.',
+      ]);
+    });
   });
 
   describe('feat-automation-triggers — match modes, the active window, "from this post on"', () => {
@@ -1144,6 +1212,55 @@ describe('Automation routes 27–35 (shared automations, § 4.A)', () => {
         state: 'stopped',
         reason: 'outside_window',
       });
+    });
+
+    it('answers 400 on the end field when an end date comes before its start — create and draft save alike (AUTO-11, #53)', async () => {
+      const countOfAutomations = async () => {
+        const [row] = await operatorQuery<Array<{ total: number }>>`
+          SELECT count(*)::int AS total FROM app.automations
+          WHERE organization_id = ${team.organization.id}`;
+        return row?.total ?? 0;
+      };
+      const reversedActive = await create({
+        body: commentAutomationBody({
+          channelAccountPublicId: account.public_id,
+          overrides: {
+            active_starts_at: '2030-01-01T00:00:00.000Z',
+            active_ends_at: '2029-01-01T00:00:00.000Z',
+          },
+        }),
+      });
+      expect(reversedActive.statusCode).toBe(400);
+      expect(errorOf(reversedActive).errors?.[0]).toMatchObject({
+        field: 'active_ends_at',
+        reason: 'window_order',
+        message: 'The end must come after the start.',
+      });
+      expect(await countOfAutomations()).toBe(0);
+
+      const reversedBetween = await create({
+        body: commentAutomationBody({
+          channelAccountPublicId: account.public_id,
+          overrides: {
+            target_scope: 'between',
+            target_starts_at: '2030-01-01T00:00:00.000Z',
+            target_ends_at: '2029-01-01T00:00:00.000Z',
+          },
+        }),
+      });
+      expect(reversedBetween.statusCode).toBe(400);
+      expect(problemsOf(reversedBetween)).toEqual(['target_ends_at: window_order']);
+      expect(await countOfAutomations()).toBe(0);
+
+      // A draft's save sends only the end: the stored start is what it is checked against.
+      const automationId = await createDraft({ active_starts_at: '2030-01-01T00:00:00.000Z' });
+      const reversedSave = await edit({
+        automationPublicId: automationId,
+        body: { active_ends_at: '2029-01-01T00:00:00.000Z' },
+      });
+      expect(reversedSave.statusCode).toBe(400);
+      expect(problemsOf(reversedSave)).toEqual(['active_ends_at: window_order']);
+      expect((await readAutomationRow(automationId))?.active_ends_at).toBeNull();
     });
 
     function draftTest(body: Record<string, unknown>, token = team.ownerToken) {

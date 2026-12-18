@@ -22,6 +22,12 @@ export interface AutomationRunVersionNumbers {
   /** The `follow_asks` value her last follow tap answered — equal when the ask now out is tapped. */
   follow_tapped_ask?: number;
   /**
+   * The `follow_asks` value of a follow tap she gave again past the ask cap while the check after
+   * her tap was pending — that check's "not following" then runs one more check instead of
+   * waiting, so the tap is not lost (#47); removed once used.
+   */
+  follow_check_tapped_ask?: number;
+  /**
    * The `email_asks` value her early email answered — equal when the ask now out was answered before
    * its send result (fix-early-question-answer).
    */

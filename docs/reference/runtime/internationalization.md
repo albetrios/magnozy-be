@@ -62,6 +62,7 @@ Templates translate through `translateMailText({ key, locale, values })` (`src/i
 3. **Errors**
    - Services/validators throw with a **messageKey** (and optional **messageParams**). Do not throw raw user-facing strings.
    - The error handler calls `request.t(error.messageKey, error.messageParams)` for `detail` and for each validation item's `message` when `messageKey` is set.
+   - **Values go in as written.** The shared init options (API and worker) set `interpolation.escapeValue: false`: answers are JSON, not HTML, so `image/png` stays `image/png` (i18next's default HTML-escaping answered `image&#x2F;png`, #32 — pinned by `i18n.middleware.hook.unit.test.ts`). Text that lands in HTML escapes its own values with `escapeHtml` (the mail templates, `notification-email-content.ts`).
 
 4. **Success messages**
    - Services that return a user-facing message return `{ messageKey, messageParams? }`. Controllers call `request.t(messageKey, messageParams)` and send the result as `message` in the response.

@@ -44,3 +44,12 @@ export const USER_INSTAGRAM_HANDLE_MAX_LENGTH = 30;
  * `chk_users_instagram_handle` CHECK's pattern (UN3).
  */
 export const USER_INSTAGRAM_HANDLE_PATTERN = /^[a-z0-9._]{1,30}$/;
+
+/**
+ * The partial unique index on a live user's email (`user.schema.ts`, `idx_users_email_unique`).
+ *
+ * @remarks
+ * The invited-user create race's loser hits it, and `UserService.findOrCreateInvitedByEmail` reads
+ * the winner instead of failing (#10). A unit test pins that the schema still names the index so.
+ */
+export const USER_EMAIL_UNIQUE_INDEX = 'idx_users_email_unique';

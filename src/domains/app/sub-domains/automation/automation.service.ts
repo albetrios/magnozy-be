@@ -66,9 +66,11 @@ import type {
 } from './automation.repository.js';
 import type { AutomationCountService } from './automation-count.service.js';
 import {
+  automationExactTargetOf,
   byKeywordThenNewest,
   effectiveAutomationKeywordMatch,
   isKeywordSpecific,
+  isTargetSpecificAutomation,
 } from '@/domains/app/sub-domains/automation/automation-run/automation-run-matching.util.js';
 import type {
   AutomationGoLiveBackfillStarter,
@@ -107,6 +109,7 @@ import type {
   AutomationWritableFields,
 } from './automation.types.js';
 import {
+  assertAutomationDatesInOrder,
   assertNoContentProblems,
   assertTriggerTypeGroupUnchanged,
   generateAutomationRefCode,
@@ -533,7 +536,8 @@ export class AutomationService {
    * @remarks
    * Algorithm — one unit: the team check (`422`); the account by its public id (not the
    * organization's → `400 channel_account_id`; revoked → `409 instagram_not_connected`; an `error`
-   * one is fine); "Reply like a person" defaults to the plan's switch (D59); a `ref_link` without a
+   * one is fine); "Reply like a person" defaults to the plan's switch (D59); an end date not after
+   * its start (`400 active_ends_at` / `target_ends_at`, #53); a `ref_link` without a
    * `ref_code` gets a free one, a given one must be free on the account (`409
    * automation_ref_code_exists`); the insert as `draft`. Nothing is sent; a read-only plan may
    * create (P10). Failure modes: as above. Side effects: one row.
@@ -576,6 +580,8 @@ export class AutomationService {
             isReplyLikePersonDefault: can({ snapshot: entitlement, key: 'reply_like_person' }),
           }),
         });
+        // An end not after its start answers 400 on the end field, not the database's 422 (#53).
+        assertAutomationDatesInOrder(fields);
         fields.ref_code = await this.resolveRefCode({
           organizationId: organization.id,
           channelAccountId: account.id,
@@ -612,7 +618,8 @@ export class AutomationService {
    * (linking's, so a save and a link take turns — launch D26); the channel account, then the row,
    * locked `FOR UPDATE` (go-live's order, fix B-01); `expected_updated_at`
    * (`409 record_changed`); a way to start only inside its group (`400 trigger_type`); a linked "next
-   * post"'s target is fixed (`409 next_post_already_linked`); the merge; for a `live` or `paused` one
+   * post"'s target is fixed (`409 next_post_already_linked`); the merge; an end date not after its
+   * start, draft or live (`400 active_ends_at` / `target_ends_at`, #53); for a `live` or `paused` one
    * the content checks (`400`) and no PRO part turned on that the plan lacks (`403`); for a `live`
    * one go-live's account checks for what the save changes — one catch-all, the starter questions'
    * total and repeats when the save changes Instagram's starter questions and lands on
@@ -673,6 +680,8 @@ export class AutomationService {
             merged: mergeAutomationForUpdate({ stored: storedFields, changes }),
           }),
         });
+        // Draft or live: an end not after its start answers 400 on the end field (#53).
+        assertAutomationDatesInOrder(merged);
         const isActive = stored.status !== 'draft';
         // One plan read for the save (change-plan-gates P24): the PRO-part check and the answer.
         const entitlement = await this.readEntitlement({ scope });
@@ -2158,7 +2167,10 @@ export class AutomationService {
    * The shared-keyword warnings of a live save or go-live (D39) — never a refusal. Only other live
    * automations of the same way to start count; `any` (or an empty list where the matcher takes it)
    * clashes with every one of them, both ways (feat-automation-triggers AT9); each warning names the
-   * one that answers — keyword-matched before `any` (T-D9), then the newest go-live (AL6, AL5).
+   * one that answers, as the engine picks it: one set on a target (a post, story, ad or Live) answers
+   * there first and the broad one everywhere else (`keywordSharedOnTarget`, AUTO-3, #45); else
+   * keyword-matched before `any` (T-D9), then the newest go-live (AL6, AL5). Two set on different
+   * exact targets never meet, so never warn.
    */
   private async listKeywordWarnings({
     automation,
@@ -2173,6 +2185,11 @@ export class AutomationService {
       | 'keywords'
       | 'keyword_match'
       | 'published_at'
+      | 'target_scope'
+      | 'next_post_status'
+      | 'target_instagram_media_id'
+      | 'target_instagram_story_id'
+      | 'ad_id'
     >;
   }): Promise<AutomationWarning[]> {
     const others = await this.automationRepository.listOtherLiveSharingKeywords({
@@ -2189,10 +2206,28 @@ export class AutomationService {
       isMatchWithoutKeywords: AUTOMATION_ANY_KEYWORD_TRIGGER_TYPES.includes(
         automation.trigger_type as AutomationTriggerType,
       ),
+      exactTarget: automationExactTargetOf(automation),
       limit: AUTOMATION_KEYWORD_SHARED_WARNINGS_MAX_COUNT,
     });
     const own = new Set(automation.keywords);
-    return others.map((other) => {
+    const isOwnTargetSpecific = isTargetSpecificAutomation(automation);
+    return others.map((other): AutomationWarning => {
+      const keyword = other.keywords.find((candidate) => own.has(candidate));
+      // One set on a target, the other broad: the targeted one answers there first (AUTO-3, #45).
+      if (isOwnTargetSpecific !== isTargetSpecificAutomation(other)) {
+        const [targeted, broad] = isOwnTargetSpecific ? [automation, other] : [other, automation];
+        return {
+          reason: 'keyword_shared',
+          field: 'keywords',
+          messageKey: 'errors:automationWarnings.keywordSharedOnTarget',
+          messageParams: {
+            keyword: keyword ?? '',
+            name: other.name,
+            winner: targeted.name,
+            broad: broad.name,
+          },
+        };
+      }
       const winner =
         byKeywordThenNewest<
           Pick<AutomationRow, 'id' | 'published_at' | 'keywords' | 'keyword_match'>
@@ -2202,7 +2237,6 @@ export class AutomationService {
         }) <= 0
           ? automation
           : other;
-      const keyword = other.keywords.find((candidate) => own.has(candidate));
       // One side keyword-matched, the other "any": the keyword one answers first (T-D9).
       const isKeywordBeforeAny = isKeywordSpecific(automation) !== isKeywordSpecific(other);
       const messageKey = keywordSharedMessageKey({ isKeywordBeforeAny, keyword });
