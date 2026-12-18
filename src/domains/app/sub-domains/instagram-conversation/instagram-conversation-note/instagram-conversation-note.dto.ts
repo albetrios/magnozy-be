@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { cursorPaginationSchema } from '@/shared/utils/http/pagination.util.js';
-import { trimmedStringMinMax } from '@/shared/utils/validation/validation.util.js';
+import { trimmedString, trimmedStringMinMax } from '@/shared/utils/validation/validation.util.js';
 
 /** Path of the routes on one note (169). */
 export const instagramConversationNoteParamsDto = z
@@ -18,6 +18,7 @@ export const listInstagramConversationNotesQueryDto = cursorPaginationSchema.str
 
 /**
  * Body of `POST …/conversations/{instagram_conversation_id}/notes` (route 168, 2.C.8): `text`
- * (1–2,000 characters once trimmed — checked in the validator). Needs `X-Idempotency-Key`. Strict.
+ * (1–2,000 characters once trimmed — checked in the validator; blank or holding a NUL is a `400` —
+ * {@link trimmedString}). Needs `X-Idempotency-Key`. Strict.
  */
-export const addInstagramConversationNoteBodyDto = z.object({ text: z.string() }).strict();
+export const addInstagramConversationNoteBodyDto = z.object({ text: trimmedString() }).strict();

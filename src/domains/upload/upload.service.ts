@@ -25,10 +25,16 @@ import {
   buildOrganizationLogoKeyPrefix,
   buildPendingObjectKey,
   buildUserAvatarKeyPrefix,
+  resolveUploadObjectKeys,
   stripPendingObjectKeyPrefix,
   type UploadThumbnailSkipReason,
 } from './upload.constants.js';
 import { getCanonicalExtensionForContentType } from './utils/upload-content-type.util.js';
+import {
+  decideUploadConfirmSettlement,
+  type UploadConfirmSettlement,
+  type UploadConfirmVerdict,
+} from './utils/upload-confirm-settlement.util.js';
 import { isSvgContentType, sanitizeSvgBuffer } from './utils/upload-svg.util.js';
 import {
   buildThumbnailObjectKey,
@@ -90,6 +96,18 @@ type LoadedUpload = {
   scope: ReturnType<typeof PRINCIPAL_SCOPE.VERIFIED>;
 };
 
+/** A confirm's storage step: its verdict, with what was thrown when storage failed. */
+type ConfirmStorageOutcome =
+  | { verdict: Exclude<UploadConfirmVerdict, 'errored'> }
+  | { verdict: 'errored'; error: unknown };
+
+/** The answer to a confirm of an upload that is not PENDING (FAILED, or failed meanwhile). */
+function uploadNotPendingError(): ValidationError {
+  return new ValidationError('errors:uploadNotPending', undefined, undefined, [
+    { field: 'status', messageKey: 'errors:uploadNotPending' },
+  ]);
+}
+
 /** Inputs for {@link UploadService}'s private atomic PENDING-slot reservation. */
 interface ReservePendingUploadSlotParams {
   userInternalId: number;
@@ -146,9 +164,11 @@ function organizationThumbnailPurpose(options: {
  *   can never mint presigned slots beyond the quota.
  *   {@link UploadService.confirmUpload} HEADs the object, compares
  *   content-type/length against the declared values, and transitions
- *   `PENDING` → `UPLOADED` (idempotent for already-confirmed rows) or
- *   `FAILED` on mismatch. {@link UploadService.deleteUpload} performs a
- *   best-effort S3 delete then soft-deletes the row.
+ *   `PENDING` → `UPLOADED` (idempotent for already-confirmed rows, a concurrent
+ *   confirm's included) or `FAILED` on mismatch — under a row lock taken only
+ *   for that move. {@link UploadService.deleteUpload} takes the same row lock to
+ *   soft-delete the row, then deletes every key its bytes may live at
+ *   (best-effort; tombstone retention retries).
  * - **Failure modes:** quota exceeded → `ValidationError`; missing organization
  *   permission → `ForbiddenError`; unknown public id or owner mismatch →
  *   `NotFoundError`; S3 verification failure → row moved to `FAILED` and a
@@ -1154,12 +1174,29 @@ export class UploadService {
   }
 
   /**
-   * Server-side finalization: HEAD the uploaded object and compare its content type/length
-   * against the values declared at create time. On success the row moves PENDING → UPLOADED;
-   * on mismatch/missing it moves to FAILED and a validation error is surfaced. SVG objects are
-   * sanitized in place (scripts/event handlers stripped) before being marked UPLOADED so the
-   * served bytes can never execute as stored XSS. Consumers must require UPLOADED before
-   * attaching the object. Idempotent for already-UPLOADED rows.
+   * Confirms an upload (`POST /api/v1/uploads/{upload_id}/confirm`): checks the uploaded object
+   * against what the client declared and publishes it to its final key, then moves the row
+   * PENDING → UPLOADED — or FAILED on a verdict against the object.
+   *
+   * @remarks
+   * - **Algorithm:** load the upload under the scope that can see it; an UPLOADED row answers at
+   *   once. Otherwise the storage step runs outside any database context — the verdict (exists,
+   *   declared length and type, magic bytes; SVGs sanitized so the served bytes cannot run as
+   *   stored XSS), then the copy to the final key. Last, in one short unit of work, the row is
+   *   re-read under the row lock delete takes too ({@link UploadRepository.findByIdForUpdate}) and
+   *   moved only while it is still the PENDING row this confirm checked
+   *   ({@link decideUploadConfirmSettlement}). After the commit the pending object is deleted
+   *   (best-effort).
+   * - **Idempotent:** a confirm of an upload already confirmed — before it started, or by a
+   *   concurrent confirm while it ran — answers OK with the confirmed upload, whatever its own
+   *   storage step saw (two confirms 30-55 ms apart used to mark a good upload FAILED for good —
+   *   edge-case run #11).
+   * - **Failure modes:** a verdict against the object → FAILED and a `ValidationError`; a storage
+   *   failure, or a pending object written again between the check and the copy (409) → the error,
+   *   the row stays PENDING for a retry; an upload deleted while the confirm ran → the final copy
+   *   it published is deleted and `404` (#29); FAILED → `ValidationError` (`uploadNotPending`).
+   * - **Side effects:** storage HEAD, ranged GET or GET, COPY or PUT, DELETEs; the row's `status`
+   *   and `file_key`. Consumers must require UPLOADED before attaching the object.
    */
   async confirmUpload({
     public_id,
@@ -1181,9 +1218,7 @@ export class UploadService {
       return this.toUploadDetail({ row, userPublicId });
     }
     if (row.status !== UPLOAD_STATUS.PENDING) {
-      throw new ValidationError('errors:uploadNotPending', undefined, undefined, [
-        { field: 'status', messageKey: 'errors:uploadNotPending' },
-      ]);
+      throw uploadNotPendingError();
     }
 
     // The bytes live at the (still client-writable) pending key; the verified bytes are published
@@ -1194,59 +1229,145 @@ export class UploadService {
     // finalKey === sourceKey and the presigned PUT URL the client used stays valid for its whole
     // TTL — a same-length, same-magic-byte payload swapped in after confirm would stay UPLOADED
     // with hostile content. createUpload always issues a pending key, so such a row is a bug or
-    // hand-written data: fail it and require a re-upload to a fresh pending key.
-    if (finalKey === sourceKey) {
-      const failedRow = await withAppDatabaseContext({
-        scope,
-        callback: () => this.repository.markStatusById(row.id, UPLOAD_STATUS.FAILED),
-      });
-      if (!failedRow) throw new NotFoundError('Upload');
-      logger.warn(
-        { id: validatedPublicId, fileKey: sourceKey },
-        'upload.confirm.notPendingKeyedRefused',
-      );
-      throw new ValidationError('errors:uploadVerificationFailed', undefined, undefined, [
-        { field: 'file', messageKey: 'errors:uploadNotFromPendingKey' },
-      ]);
-    }
+    // hand-written data: fail it, never verify it, and require a re-upload to a fresh pending key.
+    const pendingKeyed = finalKey !== sourceKey;
+    const storage: ConfirmStorageOutcome = pendingKeyed
+      ? await this.checkAndPublishForConfirm({
+          sourceKey,
+          finalKey,
+          mimeType: row.mime_type,
+          fileSize: row.file_size,
+          publicId: validatedPublicId,
+        })
+      : { verdict: 'rejected' };
 
-    const verified = await this.verifyAndPublishUploadedObject({
+    const { settlement, settledRow } = await this.settleConfirm({
+      scope,
+      uploadId: row.id,
       sourceKey,
       finalKey,
-      mimeType: row.mime_type,
-      fileSize: row.file_size,
-      publicId: validatedPublicId,
+      verdict: storage.verdict,
     });
 
-    if (!verified) {
-      const failedRow = await withAppDatabaseContext({
-        scope,
-        callback: () => this.repository.markStatusById(row.id, UPLOAD_STATUS.FAILED),
-      });
-      if (!failedRow) throw new NotFoundError('Upload');
-      throw new ValidationError('errors:uploadVerificationFailed', undefined, undefined, [
-        { field: 'file', messageKey: 'errors:uploadVerificationFailed' },
-      ]);
+    switch (settlement) {
+      case 'confirm':
+      case 'already_confirmed':
+        if (!settledRow) throw new NotFoundError('Upload');
+        if (settlement === 'confirm') {
+          await this.deletePublishedPendingObject({ sourceKey, publicId: validatedPublicId });
+        }
+        return this.toUploadDetail({ row: settledRow, userPublicId });
+      case 'fail':
+        if (!pendingKeyed) {
+          logger.warn(
+            { id: validatedPublicId, fileKey: sourceKey },
+            'upload.confirm.notPendingKeyedRefused',
+          );
+        }
+        throw new ValidationError('errors:uploadVerificationFailed', undefined, undefined, [
+          {
+            field: 'file',
+            messageKey: pendingKeyed
+              ? 'errors:uploadVerificationFailed'
+              : 'errors:uploadNotFromPendingKey',
+          },
+        ]);
+      case 'left_pending':
+        throw storage.verdict === 'errored' ? storage.error : uploadNotPendingError();
+      case 'not_pending':
+        throw uploadNotPendingError();
+      case 'gone':
+        await this.deleteObjectOfDeletedUpload({ finalKey, publicId: validatedPublicId });
+        throw new NotFoundError('Upload');
     }
+  }
 
-    // Repoint the row at the immutable final key in the same update that marks it UPLOADED, so a
-    // servable row never references the overwritable pending key.
-    const updated = await withAppDatabaseContext({
+  /**
+   * The storage step of a confirm, as an outcome rather than a throw: the verdict
+   * ({@link verifyAndPublishUploadedObject}), or `errored` with what was thrown — so the confirm
+   * still settles under the row lock, where an upload a concurrent confirm already confirmed answers
+   * OK instead of the error (edge-case run #11: the second confirm's copy finds the pending object
+   * the first one deleted).
+   */
+  private async checkAndPublishForConfirm(options: {
+    sourceKey: string;
+    finalKey: string;
+    mimeType: string;
+    fileSize: number;
+    publicId: string;
+  }): Promise<ConfirmStorageOutcome> {
+    try {
+      const verified = await this.verifyAndPublishUploadedObject(options);
+      return { verdict: verified ? 'verified' : 'rejected' };
+    } catch (error) {
+      return { verdict: 'errored', error };
+    }
+  }
+
+  /**
+   * One short unit of work under the caller's scope: lock the upload row
+   * ({@link UploadRepository.findByIdForUpdate} — the lock {@link deleteUpload} takes too), decide
+   * with {@link decideUploadConfirmSettlement}, and write only a move that decision allows. No
+   * storage call runs inside it.
+   */
+  private async settleConfirm(options: {
+    scope: LoadedUpload['scope'];
+    uploadId: number;
+    sourceKey: string;
+    finalKey: string;
+    verdict: UploadConfirmVerdict;
+  }): Promise<{ settlement: UploadConfirmSettlement; settledRow: UploadRow | null }> {
+    const { scope, uploadId, sourceKey, finalKey, verdict } = options;
+    return withAppDatabaseContext({
       scope,
-      callback: () => this.repository.markConfirmedById(row.id, finalKey),
+      callback: async () => {
+        const lockedRow = await this.repository.findByIdForUpdate(uploadId);
+        const settlement = decideUploadConfirmSettlement({ lockedRow, sourceKey, verdict });
+        if (settlement === 'confirm') {
+          // Repoint the row at the immutable final key in the same update that marks it UPLOADED,
+          // so a servable row never references the overwritable pending key.
+          const confirmed = await this.repository.markConfirmedById(uploadId, finalKey);
+          return { settlement, settledRow: confirmed };
+        }
+        if (settlement === 'fail') {
+          const failed = await this.repository.markStatusById(uploadId, UPLOAD_STATUS.FAILED);
+          return { settlement, settledRow: failed };
+        }
+        return { settlement, settledRow: lockedRow };
+      },
     });
-    if (!updated) throw new NotFoundError('Upload');
+  }
 
-    // Best-effort: drop the now-published pending object so it is not billed or swept.
-    const pendingObjectDelete = await this.objectStorage.deleteObject(sourceKey);
+  /** Best-effort, after the commit: drop the now-published pending object so it is not billed or swept. */
+  private async deletePublishedPendingObject(options: {
+    sourceKey: string;
+    publicId: string;
+  }): Promise<void> {
+    const pendingObjectDelete = await this.objectStorage.deleteObject(options.sourceKey);
     if (pendingObjectDelete.kind !== 'deleted') {
       logger.warn(
-        { id: validatedPublicId, pendingKey: sourceKey },
+        { id: options.publicId, pendingKey: options.sourceKey },
         'upload.confirm.pendingObjectDeleteFailed',
       );
     }
+  }
 
-    return this.toUploadDetail({ row: updated, userPublicId });
+  /**
+   * A confirm that finds its upload deleted removes the final copy it may have published — the
+   * delete may have removed the upload's keys before that copy landed (edge-case run #29). A failure
+   * is logged; tombstone retention removes the same key ({@link resolveUploadObjectKeys}).
+   */
+  private async deleteObjectOfDeletedUpload(options: {
+    finalKey: string;
+    publicId: string;
+  }): Promise<void> {
+    const finalObjectDelete = await this.objectStorage.deleteObject(options.finalKey);
+    if (finalObjectDelete.kind !== 'deleted') {
+      logger.warn(
+        { id: options.publicId, fileKey: options.finalKey },
+        'upload.confirm.deletedUploadObjectDeleteFailed',
+      );
+    }
   }
 
   /**
@@ -1357,6 +1478,22 @@ export class UploadService {
     return serializeUploadDetail({ row, organization_public_id: organizationPublicId });
   }
 
+  /**
+   * Deletes an upload (`DELETE /api/v1/uploads/{upload_id}`): tombstones the row, then removes its
+   * stored objects.
+   *
+   * @remarks
+   * - **Algorithm:** load the upload under the scope that can see it; in one short unit of work,
+   *   lock the row ({@link UploadRepository.findByIdForUpdate} — the lock a confirm takes to move
+   *   it, so a confirm in flight either moves it first or finds it gone) and tombstone it. After the
+   *   commit, outside any database context, delete every key its bytes may live at, read from the
+   *   tombstoned row ({@link resolveUploadObjectKeys}: a confirmed upload's final key; the pending
+   *   key and the final key of any other — a racing confirm may have published the final copy).
+   * - **Failure modes:** `404` for an unknown, deleted (also meanwhile), another user's or another
+   *   organization's upload. A failed object delete is logged and left to tombstone retention,
+   *   which removes the same keys and deletes the row only once they are gone.
+   * - **Side effects:** `deleted_at` on the row; object DELETEs.
+   */
   async deleteUpload({
     public_id,
     principal,
@@ -1373,21 +1510,30 @@ export class UploadService {
       principal,
     });
 
-    // S3 delete runs outside the DB context. A failure leaves the object for tombstone retention,
-    // which deletes the row only once its object is gone.
-    const objectDelete = await this.objectStorage.deleteObject(row.file_key);
-    if (objectDelete.kind !== 'deleted') {
-      logger.warn(
-        { id: validatedPublicId, fileKey: row.file_key },
-        'upload.delete.s3ObjectDeleteFailed',
-      );
-    }
-
     const deleted = await withAppDatabaseContext({
       scope,
-      callback: () => this.repository.softDeleteById(row.id),
+      callback: async () => {
+        const lockedRow = await this.repository.findByIdForUpdate(row.id);
+        if (!lockedRow) return null;
+        return this.repository.softDeleteById(lockedRow.id);
+      },
     });
     if (!deleted) throw new NotFoundError('Upload');
+
+    await this.deleteUploadObjects({ fileKey: deleted.file_key, publicId: validatedPublicId });
+  }
+
+  /**
+   * Deletes every key a deleted upload's bytes may live at ({@link resolveUploadObjectKeys}),
+   * outside any database context; a failure is logged and left to tombstone retention.
+   */
+  private async deleteUploadObjects(options: { fileKey: string; publicId: string }): Promise<void> {
+    for (const fileKey of resolveUploadObjectKeys(options.fileKey)) {
+      const objectDelete = await this.objectStorage.deleteObject(fileKey);
+      if (objectDelete.kind !== 'deleted') {
+        logger.warn({ id: options.publicId, fileKey }, 'upload.delete.s3ObjectDeleteFailed');
+      }
+    }
   }
 
   /**

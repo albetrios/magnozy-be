@@ -54,8 +54,9 @@ the message object, and ROUTE row R8 the failed team reply's retry
   162's recount and the analytics and automation-outcome reply fills (`uncountedMessageKindsSql()` in the
   repository) leave them out too.
 - **A saved reply** (route 165's `saved_reply_id`, R10): its text when none is typed, `{first_name}` /
-  `{username}` filled from her, its use counted in the reply's commit; another organization's is `404
-  saved_reply_not_found` and nothing is sent.
+  `{username}` filled from her, its use counted once with the reply that is kept (its settlement's commit; a reply
+  removed because nothing reached Meta counts none); another organization's is `404 saved_reply_not_found` and
+  nothing is sent.
 - **Split by month, kept a year** (I-D5): the shared partition upkeep (`app.fn_manage_time_partitions`, the eighth
   time-split table) makes the parts ahead and drops one 365 days after its month.
 - **One writer per source** (K1); Meta's ids are opaque and bounded, with no format check (C-D16); text never reaches
@@ -65,6 +66,15 @@ the message object, and ROUTE row R8 the failed team reply's retry
   counted unread but leaves the state and the snooze — the same "newest" rule as the newest-message columns.
 - **Team replies only** carry a send status and a sending member (CV5): saved `sending`, sent to Meta after the
   commit, then `sent` with Meta's id or `failed` with its group; never counted against the plan's month (I-D10).
+  A first try nothing of which reached Meta (`503 instagram_unavailable`, or a stop's `409`) is removed before the
+  error is answered (bug #34): the error frees the idempotency key, so the resend with that key is the one copy and
+  no `failed` copy is left for a Retry to send twice. Anything that may have reached Meta (`no_answer`) or that Meta
+  refused (her window, a block…) is kept `failed` and answered as a `200` the key replays.
+- **A team reply changes its conversation only once Instagram took it** (bug #42): `waiting_on_contact` (while it
+  is her conversation's newest message), the team and response times, one response on the account's day and the
+  take (hand-over on) are made in the one commit that moves the reply from `sending` to `sent` — its settlement,
+  behind the conversation lock (conversation, then message), or its echo when that comes first. A reply left
+  `failed` changes none of them; a Retry Instagram takes makes them then.
 - **What we sent and her taps** (A4 IX1–IX5): `sent_content` is written only by the sender's result save (an
   automation's or a broadcast's buttons, quick replies, cards — the composer's own content, original URLs); a team
   reply's is `null`. A tap keeps its raw payload (`tap_payload`, internal) and is returned typed — `source`
@@ -73,15 +83,18 @@ the message object, and ROUTE row R8 the failed team reply's retry
 - **A failed team reply is retried on the same row** (A4 IX3, IX4): only `team_member` + `failed`, her window open,
   a `no_answer` failure only with `confirm_resend`; one guarded update takes it (`sending`, `sent_at` = the retry
   time, so its echo and the stuck-`sending` upkeep read the retry), then it settles as a reply does — `sent` keeps
-  the retry time and becomes the conversation's newest message, `failed` puts `sent_at` back. Never a second message.
+  the retry time and makes the accepted reply's change (the newest message, `waiting_on_contact`, the times, the
+  response, the take by the reply's member); `failed` puts `sent_at` back and changes nothing else (the row is
+  kept: it is the message the Retry button shows). Never a second message.
 - **Direct calls are guarded** (I-D10): her 24-hour window, the account's `login_expired` / `access_off` /
   `account_not_shared` stops, Meta's usage (`429 meta_usage_wait`); a `190` breaks the connection.
 - **An echo of ours is never stored twice**: matched by Meta's id, or by a team reply still `sending` in the last two
-  minutes; any other echo is the Instagram app's message (its takeover is ROUTE row R11's).
+  minutes — that echo settles the reply `sent` and makes its conversation change; any other echo is the Instagram
+  app's message (its takeover is ROUTE row R11's).
 - **Hand-over** (feat-launch-ui-api-gaps D9, 7-D2–7-D4): the account's `is_hand_over_enabled` (no settings row →
-  on). On, a team reply takes a free conversation for the replier and stops the contact's open automation runs
-  (`hand_over`) through the hand-over port (`InstagramConversationHandOverPort`, late-bound by the app container to
-  the run service) in the reply's own unit, before the conversation lock — contact → automations → runs →
-  conversation, the intake's and the result save's order. Off, a team reply records the message, the times and
-  `waiting_on_contact` but takes nothing and stops nothing, and an Instagram-app echo takes nothing either; it never
-  stops a run (7-Q4). The explicit take and assignment are unchanged (7-Q5).
+  on). On, a team reply stops the contact's open automation runs (`hand_over`) through the hand-over port
+  (`InstagramConversationHandOverPort`, late-bound by the app container to the run service) in the reply's first
+  unit, before the conversation lock — contact → automations → runs → conversation, the intake's and the result
+  save's order — and takes a free conversation for the replier once Instagram took it. Off, a team reply Instagram
+  took records the times and `waiting_on_contact` but takes nothing and stops nothing, and an Instagram-app echo
+  takes nothing either; it never stops a run (7-Q4). The explicit take and assignment are unchanged (7-Q5).

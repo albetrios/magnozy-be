@@ -1016,9 +1016,10 @@ sequenceDiagram
   Intake->>Inbox: recordInboundMessage — the conversation created once (upsert on her contact), the message once per Meta id
   Inbox->>DB: unread +1; her newest message only: waiting_on_us, a closed or snoozed one reopened (a late, older one leaves the state); the new-message notice (R12)
   Team->>DB: list / counts (the organization's, or one account's) / changes poll, take (the automations wait) or release, notes, mark read or unread
-  Team->>Inbox: route 165 — the reply saved `sending`, sent to Meta after the commit (window, stops, Meta usage guards), then `sent` or `failed`
-  Inbox->>DB: hand-over on — her open automation runs cancelled `hand_over` and the conversation taken, in the reply's commit
-  Intake->>DB: our reply's echo matched by Meta's id (never stored twice); an echo we did not send → the Instagram app takes the conversation (hand-over on)
+  Team->>Inbox: route 165 — the reply saved `sending`, sent to Meta after the commit (window, stops, Meta usage guards), then `sent`, `failed`, or removed when nothing reached Meta
+  Inbox->>DB: hand-over on — her open automation runs cancelled `hand_over` in the reply's first commit
+  Inbox->>DB: only once Instagram took it, in the commit that settles it `sent` — waiting_on_contact, the times, one response, the take (hand-over on)
+  Intake->>DB: our reply's echo matched by Meta's id (never stored twice), or settling our `sending` reply with that change; an echo we did not send → the Instagram app takes the conversation (hand-over on)
 ```
 
 ### Side effects
@@ -1032,11 +1033,16 @@ sequenceDiagram
   from Meta into `instagram-inbound-media` uploads.
 - Two notices (a new message, a window closing within two hours) to the holder, else the `contact:update` holders.
 - **Hand-over** (feat-launch-ui-api-gaps D9, 7-D2–7-D4) — the account's `is_hand_over_enabled` (default on). On, a
-  team reply takes a free conversation for the replier and cancels the contact's open automation runs `hand_over` in
-  the reply's own commit, before it locks the conversation (contact → automations → runs → conversation, the intake's
-  order); their waiting DMs stay held by the take and go when it is released — nothing is dropped. Off, a team reply
-  records the message, the times and `waiting_on_contact` but takes nothing and stops nothing, so her automation
-  keeps sending; an Instagram-app reply takes nothing either. The explicit take and assignment work as before.
+  team reply cancels the contact's open automation runs `hand_over` in the reply's first commit, before it locks the
+  conversation (contact → automations → runs → conversation, the intake's order), and takes a free conversation for
+  the replier once Instagram took the reply; their waiting DMs stay held by the take and go when it is released —
+  nothing is dropped. Off, a team reply Instagram took records the times and `waiting_on_contact` but takes nothing
+  and stops nothing, so her automation keeps sending; an Instagram-app reply takes nothing either. The explicit take
+  and assignment work as before.
+- **A team reply's conversation change** (bug #42) — `waiting_on_contact`, the team and response times, one response
+  on the account's day and the take happen once, in the commit that moves the reply from `sending` to `sent`: the
+  reply's settlement (conversation lock, then the message) or its echo when that comes first. A reply Meta refused,
+  may have taken (`no_answer`) or never reached changes none of them; a later Retry Instagram takes makes them then.
 - **Mark unread** (feat-launch-ui-api-gaps 8-D1, D23) — the read's mirror: the unread count becomes at least 1 (an
   unread conversation keeps its count), `last_read_at` stays, `updated_at` moves for the poll, and nothing goes to
   Meta; a later read sets it back to 0 and sends `mark_seen` when the account's switch is on.
@@ -1045,7 +1051,9 @@ sequenceDiagram
 
 - **Outside her 24-hour window** → route 165 / 163 / 166 answer `409 instagram_conversation_window_closed`.
 - **The account stopped, or Meta's usage at the wait percent** → `409 instagram_account_sending_stopped` /
-  `429 meta_usage_wait`; Meta down → `503 instagram_unavailable` and the reply kept `failed`.
+  `429 meta_usage_wait`; Meta down → `503 instagram_unavailable` and no reply kept (bug #34): the 503 frees the
+  idempotency key, so the page's resend with the same key is the one copy and no `failed` copy is left for a Retry to
+  send twice. A Retry Meta fails again keeps its one row `failed`.
 - **A contact erase, Meta's data deletion or the organization delete** → her conversations, messages, notes and
   copied files go (R13); message and note text never reaches a log (K2). Her comments and mentions
   (feat-instagram-engage) keep their place on a contact erase but lose her text, username and Instagram id; they

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { expectedUpdatedAtSchema } from '@/shared/utils/validation/record-fields.util.js';
+import { trimmedString } from '@/shared/utils/validation/validation.util.js';
 import {
   BROADCAST_HOUR_LIMIT_MAX,
   DAY_LIMIT_MAX_FACTOR,
@@ -20,11 +21,11 @@ function ownerLimit(range: { min: number; max: number }) {
 }
 
 /**
- * The owner's stop words: at most 50, each trimmed and lower-cased to 1–50 characters, no repeats
- * once normalised (IA12, D49).
+ * The owner's stop words: at most 50, each trimmed and lower-cased to 1–50 characters (never blank,
+ * never a NUL — {@link trimmedString}), no repeats once normalised (IA12, D49).
  */
 const extraStopWordsSchema = z
-  .array(z.string().trim().toLowerCase().min(1).max(EXTRA_STOP_WORD_MAX_LENGTH))
+  .array(trimmedString().toLowerCase().min(1).max(EXTRA_STOP_WORD_MAX_LENGTH))
   .max(EXTRA_STOP_WORDS_MAX)
   .refine((words) => new Set(words).size === words.length, {
     message: 'errors:validation.eachStopWordOnce',

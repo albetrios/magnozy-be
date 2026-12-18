@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { cursorPaginationSchema } from '@/shared/utils/http/pagination.util.js';
 import { publicIdPatternFor } from '@/shared/utils/identity/public-id.util.js';
 import { expectedUpdatedAtSchema } from '@/shared/utils/validation/record-fields.util.js';
-import { trimmedStringMinMax } from '@/shared/utils/validation/validation.util.js';
+import { trimmedString, trimmedStringMinMax } from '@/shared/utils/validation/validation.util.js';
 import { CONTACT_TAG_MAX_LENGTH } from '@/domains/app/sub-domains/contact/contact.constants.js';
 import {
   INSTAGRAM_CONVERSATION_ASSIGNEE_KEYWORDS,
@@ -41,10 +41,8 @@ export const listInstagramConversationsQueryDto = cursorPaginationSchema
     is_unread: queryFlagSchema.optional(),
     is_window_closing: queryFlagSchema.optional(),
     channel_account_id: channelAccountIdSchema.optional(),
-    tag: z.string().trim().min(1).max(CONTACT_TAG_MAX_LENGTH).optional(),
-    q: z
-      .string()
-      .trim()
+    tag: trimmedString().min(1).max(CONTACT_TAG_MAX_LENGTH).optional(),
+    q: trimmedString()
       .min(INSTAGRAM_CONVERSATION_SEARCH_MIN_CHARACTERS)
       .max(INSTAGRAM_CONVERSATION_SEARCH_MAX_CHARACTERS)
       .optional(),
