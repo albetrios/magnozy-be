@@ -59,7 +59,9 @@ named account and given the watch and Live columns by ROUTE row R8 of
 - `instagram-media.repository.ts` — the insert-or-refresh of one post, the watch's write, the Live end,
   the erase of an account's posts; a worker factory for event processing and "next post" linking
 - `instagram-media.service.ts` — `listMedia` / `listStories` (routes 13–14), `upsertFromInstagram`,
-  `findStoredMedia`, `updateCommentWatch`, `recordLiveEnded` (IA17, D40), `deleteForAccount` (IA20)
+  `findStoredMedia` (with `isAvailablePostOnly`, a post read as gone or a stored story is not found —
+  an automation's `specific` post check, fix-lane-two D16, #51), `updateCommentWatch`,
+  `recordLiveEnded` (IA17, D40), `deleteForAccount` (IA20)
 - `instagram-media.controller.ts` / `.routes.ts` / `.dto.ts` / `.validator.ts` — routes 13–14: the
   `{channel_account_id}` path (`cha_…`), the `instagram-account:read` gate and the strict query
   (`limit` 1–50, default 25; `after` 1–1000 characters)

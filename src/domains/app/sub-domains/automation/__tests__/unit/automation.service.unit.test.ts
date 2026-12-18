@@ -179,12 +179,15 @@ function setup({
   planFeatures = null,
   otherLiveStarterQuestions = [],
   storedPostIds,
+  unavailablePostIds = [],
 }: {
   organizationType?: 'TEAM' | 'PERSONAL';
   planFeatures?: PlanFeatures | null;
   otherLiveStarterQuestions?: string[];
   /** The account's stored posts, through the stored-post port; `undefined` wires no port. */
   storedPostIds?: readonly string[];
+  /** Stored posts an available-post read leaves out — reported gone, or a stored story (#51). */
+  unavailablePostIds?: readonly string[];
   stored?: AutomationWithAccountRow | null;
   cancelSteps?: Array<() => Promise<number>>;
   withSendingPort?: boolean;
@@ -243,8 +246,14 @@ function setup({
   };
   const cancelWaitingMessages = vi.fn(async () => 0);
   const enqueueStarterQuestionSync = vi.fn(async () => undefined);
-  const readStoredPostPublishedAt = vi.fn(async ({ mediaId }: { mediaId: string }) =>
-    storedPostIds?.includes(mediaId) === true ? STORED_POST_PUBLISHED_AT : null,
+  const readStoredPostPublishedAt = vi.fn(
+    async ({ mediaId, isAvailablePostOnly }: { mediaId: string; isAvailablePostOnly: boolean }) => {
+      if (storedPostIds?.includes(mediaId) !== true) return null;
+      // A stored post Instagram reported gone, or a stored story (fix-lane-two #51): only an
+      // available-post read leaves it out.
+      if (isAvailablePostOnly && unavailablePostIds.includes(mediaId)) return null;
+      return STORED_POST_PUBLISHED_AT;
+    },
   );
   const service = new AutomationService(
     automationRepository as unknown as AutomationRepository,
@@ -926,13 +935,17 @@ describe('AutomationService — a "specific" post is one of the account\'s store
   function setupWith({
     stored,
     storedPostIds,
+    unavailablePostIds = [],
   }: {
     stored: AutomationWithAccountRow;
     storedPostIds?: readonly string[];
+    /** Stored, but gone or a story — an available-post read leaves them out (#51). */
+    unavailablePostIds?: readonly string[];
   }) {
     const context = setup({
       stored,
       planFeatures: CREATOR_PLAN_FEATURES,
+      unavailablePostIds,
       ...(storedPostIds === undefined ? {} : { storedPostIds }),
     });
     context.channelAccountPort.readAutomationAccount.mockResolvedValue(CONNECTED_ACCOUNT);
@@ -958,7 +971,27 @@ describe('AutomationService — a "specific" post is one of the account\'s store
         organizationId: ORGANIZATION_ID,
         channelAccountId: 5,
         mediaId: UNKNOWN_POST,
+        isAvailablePostOnly: true,
       });
+      expect(automationRepository.changeState).not.toHaveBeenCalled();
+    });
+
+    it('refuses a stored post Instagram reported gone, or a stored story — only a post a comment automation can still target counts (#51)', async () => {
+      const { service, automationRepository, readStoredPostPublishedAt } = setupWith({
+        stored: specificRow({ status: 'draft' }),
+        storedPostIds: [STORED_POST],
+        unavailablePostIds: [STORED_POST],
+      });
+
+      const refused = service.goLiveAutomation(goLiveInput());
+
+      await expect(refused).rejects.toMatchObject({
+        reason: 'automation_not_ready',
+        errorItems: [expect.objectContaining(NOT_STORED)],
+      });
+      expect(readStoredPostPublishedAt).toHaveBeenCalledWith(
+        expect.objectContaining({ mediaId: STORED_POST, isAvailablePostOnly: true }),
+      );
       expect(automationRepository.changeState).not.toHaveBeenCalled();
     });
 
@@ -1050,6 +1083,43 @@ describe('AutomationService — a "specific" post is one of the account\'s store
         errorItems: [expect.objectContaining(NOT_STORED)],
       });
       expect(automationRepository.update).not.toHaveBeenCalled();
+    });
+
+    it('refuses a live save that moves the post to a stored one Instagram reported gone, or a stored story (#51)', async () => {
+      const { service, automationRepository } = setupWith({
+        stored: specificRow(),
+        storedPostIds: [STORED_POST, UNKNOWN_POST],
+        unavailablePostIds: [UNKNOWN_POST],
+      });
+
+      await expect(
+        service.updateAutomation(save({ target_instagram_media_id: UNKNOWN_POST })),
+      ).rejects.toMatchObject({
+        reason: 'automation_not_ready',
+        errorItems: [expect.objectContaining(NOT_STORED)],
+      });
+      expect(automationRepository.update).not.toHaveBeenCalled();
+    });
+
+    it("a from_post save still reads a gone post's time — only the specific check asks for a post still there (#51)", async () => {
+      const { service, automationRepository, readStoredPostPublishedAt } = setupWith({
+        stored: automationRow({ status: 'draft' }),
+        storedPostIds: [STORED_POST],
+        unavailablePostIds: [STORED_POST],
+      });
+
+      await service.updateAutomation(
+        save({ target_scope: 'from_post', target_instagram_media_id: STORED_POST }),
+      );
+
+      expect(readStoredPostPublishedAt).toHaveBeenCalledWith(
+        expect.objectContaining({ mediaId: STORED_POST, isAvailablePostOnly: false }),
+      );
+      expect(automationRepository.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          fields: expect.objectContaining({ target_starts_at: STORED_POST_PUBLISHED_AT }),
+        }),
+      );
     });
 
     it('saves a live move to a stored post', async () => {

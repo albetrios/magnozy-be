@@ -498,16 +498,18 @@ function byteLength(text: string): number {
 /**
  * `target_post_not_found` on `target_instagram_media_id`: the targeted post is not one of the
  * account's stored posts — a `from_post` post with no stored publish time (AT7, T-D19) and a
- * `specific` post (fix-lane-two D16, #51) alike.
+ * `specific` post (fix-lane-two D16, #51; one Instagram reported gone or a stored story counts as
+ * not stored) alike.
  */
 export function targetPostNotFoundProblem(): AutomationProblem {
   return problem({ field: 'target_instagram_media_id', reason: 'target_post_not_found' });
 }
 
 /**
- * The post a `specific` target must find among the account's stored posts (fix-lane-two D16, #51):
- * the media id of a post or reel target; `null` for any other scope, for no id yet (go-live's
- * `missing`) and for a `story_reply` story — a story lives 24 hours and is not kept as a post.
+ * The post a `specific` target must find among the account's stored posts — still there, not a
+ * story (fix-lane-two D16, #51): the media id of a post or reel target; `null` for any other scope,
+ * for no id yet (go-live's `missing`) and for a `story_reply` story — a story lives 24 hours and is
+ * not kept as a post.
  */
 export function specificTargetPostMediaId(
   fields: Pick<
