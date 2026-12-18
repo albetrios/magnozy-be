@@ -761,10 +761,16 @@ describe('Instagram comment routes (list, reply, hide, unhide, delete)', () => {
     expect(deleted.statusCode).toBe(204);
   });
 
-  it('marks a comment Meta no longer has deleted on a reply too: 404, never saved as the team’s reply, its key freed (176, fix-lane-two-edge-cases D14, #41)', async () => {
+  it('marks a comment Meta no longer has deleted on a reply too, once one read answers gone as well: 404, never saved as the team’s reply, its key freed (176, fix-lane-two-edge-cases D14, #41)', async () => {
     const gone = await insertComment();
     const refused = meta()
       .post(`/${META_GRAPH_VERSION}/${gone.instagramCommentId}/replies`)
+      .query(true)
+      .once()
+      .reply(400, graphError({ code: 100, subcode: 33 }));
+    // The confirming read: Meta no longer has the comment.
+    const read = meta()
+      .get(`/${META_GRAPH_VERSION}/${gone.instagramCommentId}`)
       .query(true)
       .once()
       .reply(400, graphError({ code: 100, subcode: 33 }));
@@ -781,6 +787,7 @@ describe('Instagram comment routes (list, reply, hide, unhide, delete)', () => {
     expect(reply.statusCode, reply.body).toBe(404);
     expect(errorOf(reply).reason).toBe('instagram_comment_not_found');
     expect(refused.isDone()).toBe(true);
+    expect(read.isDone()).toBe(true);
     const [stored] = await operatorQuery<
       Array<{
         reply_state: string;
@@ -825,6 +832,59 @@ describe('Instagram comment routes (list, reply, hide, unhide, delete)', () => {
     expect(again.statusCode, again.body).toBe(404);
     expect(errorOf(again).reason).toBe('instagram_comment_not_found');
     expect(again.headers['x-idempotency-replay']).toBeUndefined();
+  });
+
+  it('answers 503 and keeps the comment live when Meta refuses a reply as gone but still shows it on a read — a lost comment permission, never marked deleted (176, #41)', async () => {
+    const live = await insertComment();
+    const refused = meta()
+      .post(`/${META_GRAPH_VERSION}/${live.instagramCommentId}/replies`)
+      .query(true)
+      .once()
+      .reply(400, graphError({ code: 100, subcode: 33 }));
+    const read = meta()
+      .get(`/${META_GRAPH_VERSION}/${live.instagramCommentId}`)
+      .query(true)
+      .once()
+      .reply(200, { id: live.instagramCommentId, hidden: false });
+
+    const reply = await request({
+      method: 'POST',
+      url: commentsPath(live.publicId, 'replies'),
+      payload: { text: 'Sent you a DM!' },
+      idempotencyKey: randomUUID(),
+    });
+
+    expect(reply.statusCode, reply.body).toBe(503);
+    expect(errorOf(reply).reason).toBe('instagram_unavailable');
+    expect(refused.isDone()).toBe(true);
+    expect(read.isDone()).toBe(true);
+    // Nothing written: live, not answered, no unconfirmed reply kept, no audit entry.
+    const [stored] = await operatorQuery<
+      Array<{
+        reply_state: string;
+        replied_at: Date | null;
+        unconfirmed_reply_text: string | null;
+        unconfirmed_reply_at: Date | null;
+        deleted_at: Date | null;
+      }>
+    >`
+      SELECT reply_state, replied_at, unconfirmed_reply_text, unconfirmed_reply_at, deleted_at
+      FROM app.instagram_comments WHERE public_id = ${live.publicId}`;
+    expect(stored).toEqual({
+      reply_state: 'none',
+      replied_at: null,
+      unconfirmed_reply_text: null,
+      unconfirmed_reply_at: null,
+      deleted_at: null,
+    });
+    expect(
+      await readStagedAuditRows({
+        organizationPublicId: team.organization.public_id,
+        action: 'app.instagram_comment.reply',
+      }),
+    ).toHaveLength(0);
+    const list = await request({ method: 'GET', url: commentsPath() });
+    expect(dataOf<CommentAnswer[]>(list).map((comment) => comment.id)).toEqual([live.publicId]);
   });
 
   it('answers 503 when Meta is down and 409 after its 190 — nothing changed', async () => {
