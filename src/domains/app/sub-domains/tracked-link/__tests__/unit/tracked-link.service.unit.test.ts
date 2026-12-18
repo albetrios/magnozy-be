@@ -12,9 +12,16 @@ vi.mock('@/infrastructure/database/contexts/database-context.js', async (importO
 });
 
 import { withAppDatabaseContext } from '@/infrastructure/database/contexts/database-context.js';
+import { MAX_PATH_PARAMETER_LENGTH } from '@/shared/constants/limits.constants.js';
+import { generateRandomLowercaseAlphanumeric } from '@/shared/utils/identity/public-id.util.js';
+import {
+  TRACKED_LINK_CODE_ALPHABET,
+  TRACKED_LINK_CODE_LENGTH,
+} from '@/domains/app/sub-domains/tracked-link/tracked-link.constants.js';
 import type { TrackedLinkRepository } from '@/domains/app/sub-domains/tracked-link/tracked-link.repository.js';
 import {
   classifyTrackedLinkClient,
+  isPossibleTrackedLinkCode,
   TrackedLinkService,
 } from '@/domains/app/sub-domains/tracked-link/tracked-link.service.js';
 
@@ -75,6 +82,22 @@ describe('TrackedLinkService.openTrackedLink', () => {
     });
     expect(repository.resolveOrganizationPublicIdForCode).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ['65 letters', 'a'.repeat(65)],
+    ['the router limit', 'a'.repeat(MAX_PATH_PARAMETER_LENGTH)],
+    ['5,000 letters', 'a'.repeat(5_000)],
+  ])(
+    'answers the unknown code’s 404 for %s without any database call (TL1, #28)',
+    async (_label, code) => {
+      await expect(service.openTrackedLink({ ...OPEN, code })).rejects.toMatchObject({
+        statusCode: 404,
+        reason: 'tracked_link_not_found',
+      });
+      expect(repository.resolveOrganizationPublicIdForCode).not.toHaveBeenCalled();
+      expect(withAppDatabaseContext).not.toHaveBeenCalled();
+    },
+  );
 
   it('answers 404 for a code no organization holds', async () => {
     repository.resolveOrganizationPublicIdForCode.mockResolvedValueOnce(null as never);
@@ -163,6 +186,56 @@ describe('TrackedLinkService.openTrackedLink — the broadcast tap', () => {
       targetUrl: LINK.targetUrl,
       recorded: null,
     });
+  });
+});
+
+/**
+ * The code-shape check (fix-lane-three-and-five-edge-cases routes-final § 7, TL1, #28): exactly the
+ * generator's shape — 12 of `[a-z0-9]` — is possible; every other length or character can never
+ * exist, so the open answers the unknown code's 404 for it.
+ */
+describe('isPossibleTrackedLinkCode', () => {
+  it('accepts every code the generator draws', () => {
+    for (let draw = 0; draw < 200; draw += 1) {
+      const code = generateRandomLowercaseAlphanumeric(TRACKED_LINK_CODE_LENGTH);
+      expect(isPossibleTrackedLinkCode(code), code).toBe(true);
+    }
+  });
+
+  it('accepts every character of the code alphabet', () => {
+    const alphabetCodes = Array.from(
+      { length: Math.ceil(TRACKED_LINK_CODE_ALPHABET.length / TRACKED_LINK_CODE_LENGTH) },
+      (_unused, index) =>
+        TRACKED_LINK_CODE_ALPHABET.slice(index * TRACKED_LINK_CODE_LENGTH)
+          .padEnd(TRACKED_LINK_CODE_LENGTH, 'a')
+          .slice(0, TRACKED_LINK_CODE_LENGTH),
+    );
+    expect(alphabetCodes.join('')).toContain(TRACKED_LINK_CODE_ALPHABET);
+    for (const code of alphabetCodes) {
+      expect(isPossibleTrackedLinkCode(code), code).toBe(true);
+    }
+  });
+
+  it.each([
+    ['empty', ''],
+    ['one too short', 'k3x9m2p7q4w'],
+    ['one too long', 'k3x9m2p7q4w8x'],
+    ['64 letters', 'a'.repeat(64)],
+    ['65 letters', 'a'.repeat(65)],
+    ['the router limit', 'a'.repeat(MAX_PATH_PARAMETER_LENGTH)],
+    ['5,000 letters', 'a'.repeat(5_000)],
+    ['uppercase', 'K3X9M2P7Q4W8'],
+    ['one uppercase letter', 'k3x9m2p7q4wB'],
+    ['a symbol', 'k3x9m2p7q4w!'],
+    ['a hyphen', 'k3x9-m2p7q4w'],
+    ['a space', 'k3x9m2p7 q4w'],
+    ['a leading space', ' k3x9m2p7q4w8'],
+    ['a trailing newline', 'k3x9m2p7q4w8\n'],
+    ['a non-ASCII letter', 'k3x9m2p7q4wñ'],
+    ['a full-width digit', 'k3x9m2p7q4w８'],
+    ['percent-encoding', '%6b3x9m2p7q4'],
+  ])('refuses %s', (_label, code) => {
+    expect(isPossibleTrackedLinkCode(code)).toBe(false);
   });
 });
 

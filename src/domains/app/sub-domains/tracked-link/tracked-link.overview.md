@@ -20,8 +20,11 @@ URL swap at send.
 - `tracked-link.routes.ts` / `.controller.ts` / `.dto.ts` — `GET /l/:tracked_link_code` (root path, PUBLIC, 302 —
   a `METHOD_STATUS_POLICY_EXCEPTIONS` entry), `Cache-Control: no-store`, `Referrer-Policy: no-referrer`,
   `X-Robots-Tag: noindex`; 3,000 a minute per IP; registered by `appRootRoutesPlugin`, outside `/api/v1`
-- `tracked-link.service.ts` — the open: a malformed code is a 404 with no read; the organization through
-  `app.resolve_organization_public_id_for_tracked_link` (SECURITY DEFINER), then one `VERIFIED` unit reads the link
+- `tracked-link.service.ts` — the open: a code that is not 12 of `[a-z0-9]` (`isPossibleTrackedLinkCode`) — any
+  length or character, the path schema taking any string — answers the unknown code's 404 with no read, never a 400
+  (fix-lane-three-and-five-edge-cases #28; past the router's `MAX_PATH_PARAMETER_LENGTH` the router's own 404); the
+  organization through `app.resolve_organization_public_id_for_tracked_link` (SECURITY DEFINER), then one `VERIFIED`
+  unit reads the link
   (a failure here is 503 `tracked_link_unavailable`); the record is fail-open (TL8) and skipped over 300 a minute per
   IP (TL7); `HEAD` and link-preview agents are stored as `crawler`, never counted (TL6). A person's counted click on a
   broadcast's link also stamps that recipient's `tapped_at` once, in the click's unit, through the
@@ -30,4 +33,4 @@ URL swap at send.
 - `tracked-link.repository.ts` — the resolver call, the link read, the counted-first-click update and the click insert
 - `tracked-link-click/` — `app.tracked_link_clicks`, split by month and kept 396 days by the app's partition upkeep;
   the per-IP record limiter (Redis, fail-open)
-- `__tests__/` — the service unit suite, the redirect's integration suite, the link factory
+- `__tests__/` — the service and path-schema unit suites, the redirect's integration suite, the link factory
