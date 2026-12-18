@@ -362,7 +362,9 @@
     "Contact export": "Contact export",
     "Instagram media": "Instagram media",
     "Two-factor challenge": "Two-factor challenge",
-    "Contact bulk deletion": "Contact bulk deletion"
+    "Contact bulk deletion": "Contact bulk deletion",
+    "Tracked link": "Tracked link",
+    "Contact tag": "Contact tag"
   },
   "emailCodeWrong": "That code is not right. Check the latest email we sent and try again.",
   "emailCodeExpired": "That code has expired. Ask for a new code.",

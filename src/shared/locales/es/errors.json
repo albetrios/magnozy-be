@@ -362,7 +362,9 @@
     "Contact export": "Exportación de contactos",
     "Instagram media": "Publicación de Instagram",
     "Two-factor challenge": "la verificación en dos pasos",
-    "Contact bulk deletion": "la eliminación masiva de contactos"
+    "Contact bulk deletion": "la eliminación masiva de contactos",
+    "Tracked link": "el enlace rastreado",
+    "Contact tag": "la etiqueta de contacto"
   },
   "emailCodeWrong": "Ese código no es correcto. Revisa el último correo que enviamos e inténtalo de nuevo.",
   "emailCodeExpired": "Ese código ha caducado. Pide un código nuevo.",
