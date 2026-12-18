@@ -12,8 +12,8 @@ IA17), in two halves:
 - **The pickers, read live** — route 13 (`GET /api/v1/app/social/instagram/accounts/{channel_account_id}/media`,
   posts and reels for the comment automations' post picker) and route 14 (`…/stories`, the live
   stories for the story-reply picker). Both read Meta through sub-domain 1's client
-  (`channel-connection-meta/`) with the account's connection token; route 13 stores nothing
-  (AC-4.3), route 14 stores each story it reads from Meta (below); paging is Meta's own cursor. Each media item carries `kind` (`post` · `reel` · `ad_post`, from
+  (`channel-connection-meta/`) with the account's connection token; route 13 stores each post it
+  shows that is not stored yet (below), route 14 stores each story it reads from Meta (below); paging is Meta's own cursor. Each media item carries `kind` (`post` · `reel` · `ad_post`, from
   `media_product_type`), and a missing `media_url` falls back to `thumbnail_url`, then `permalink`.
   The same live reader serves route 181 (`…/tagged-media`, through the mention service). Every live
   read records the connection's Meta usage and waits on its pace
@@ -31,7 +31,10 @@ IA17), in two halves:
 - **The stored posts** — `app.instagram_media`: a post, reel or Live an automation ran on, or a
   story the story picker listed, owned by one channel account (`channel_account_id`, P47). Written
   only through `InstagramMediaService`: the stored post (`upsertFromInstagram` — event processing and
-  "next post" linking), the story picker's stories (`listStories` on a cache miss, after the Meta
+  "next post" linking), the post picker's shown posts (`listMedia` on a cache miss, after the Meta
+  calls, one unit of work, fail-open — only a post not stored for the account yet or one reported
+  gone, so a `specific` post the team picks passes go-live, fix-lane-two D35; a page whose store
+  failed is not cached), the story picker's stories (`listStories` on a cache miss, after the Meta
   call, one unit of work, fail-open — product type `story`, so a story reply's `between` dates can
   read the story's publish time without Meta, fix-instagram-flow-tests S-TRIG-42; a story never
   listed stays unmatched, T-D33; a `newest` post message never picks a story), the missed-comment
@@ -59,7 +62,9 @@ named account and given the watch and Live columns by ROUTE row R8 of
 - `instagram-media.repository.ts` — the insert-or-refresh of one post, the watch's write, the Live end,
   the erase of an account's posts; a worker factory for event processing and "next post" linking
 - `instagram-media.service.ts` — `listMedia` / `listStories` (routes 13–14), `upsertFromInstagram`,
-  `findStoredMedia`, `updateCommentWatch`, `recordLiveEnded` (IA17, D40), `deleteForAccount` (IA20)
+  `findStoredMedia` (with `isAvailablePostOnly`, a post read as gone or a stored story is not found —
+  an automation's `specific` post check, fix-lane-two D16, #51), `updateCommentWatch`,
+  `recordLiveEnded` (IA17, D40), `deleteForAccount` (IA20)
 - `instagram-media.controller.ts` / `.routes.ts` / `.dto.ts` / `.validator.ts` — routes 13–14: the
   `{channel_account_id}` path (`cha_…`), the `instagram-account:read` gate and the strict query
   (`limit` 1–50, default 25; `after` 1–1000 characters)
@@ -89,10 +94,14 @@ named account and given the watch and Live columns by ROUTE row R8 of
   the read goes on (fail open).
 - **The token stays ciphertext** — the service hands the connection's encrypted token to the Meta
   client, which decrypts it right before its call; no picker answer carries it.
-- **The post picker stores nothing; the story picker stores its stories.** Route 13 never writes
-  `app.instagram_media` (2.C.10). Route 14 stores the stories of a page it read from Meta (S-TRIG-42,
-  which changes AC-4.3 for stories) — a failed store is logged
-  (`app.instagram_media.stories_store_failed`) and the page still answers. Otherwise only the media
+- **The post picker stores the posts it shows; the story picker stores its stories.** Route 13
+  stores each shown post the account has not stored yet, or one Instagram had reported gone
+  (fix-lane-two D35, which changes 2.C.10 and AC-4.3 for posts): a `specific` post the team picks
+  is then one of the account's stored posts, which go-live checks (#51). A post already stored is
+  left as its own writers keep it (counts, collaborators, comment watch). Route 14 stores the
+  stories of a page it read from Meta (S-TRIG-42, which changes AC-4.3 for stories) and refreshes
+  a stored one. A failed store is logged (`app.instagram_media.posts_store_failed` /
+  `app.instagram_media.stories_store_failed`) and the page still answers. Otherwise only the media
   service's writers do, for sub-domains 4–6.
 - **Paging is Meta's.** `limit` is passed on, `after` passed back untouched; `next` is Meta's
   `paging.cursors.after` only when Meta has a next page, `has_more` follows it, and there is no
@@ -119,6 +128,7 @@ named account and given the watch and Live columns by ROUTE row R8 of
 ```mermaid
 stateDiagram-v2
     [*] --> stored: upsertFromInstagram (a comment arrives, or a "next post" link)
+    [*] --> stored: listMedia (the post picker shows it, D35)
     stored --> stored: upsertFromInstagram again (refreshed, synced_at moves)
     stored --> watched: updateCommentWatch (comments_next_check_at set)
     watched --> watched: updateCommentWatch (a check, a newer comment)

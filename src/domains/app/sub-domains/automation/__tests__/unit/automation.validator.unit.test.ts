@@ -20,6 +20,8 @@ import {
   listAutomationWindowProblems,
   mergeAutomationForCreate,
   mergeAutomationForUpdate,
+  specificTargetPostMediaId,
+  targetPostNotFoundProblem,
   validateCreateAutomation,
   validateDeleteAutomationQuery,
   validateListAutomationSuggestionsQuery,
@@ -603,11 +605,11 @@ describe('automation validator (feat-instagram-dm-sending § 4.A)', () => {
       ).toEqual(['steps.messages.0.versions.1.cards.0.button_title: text_invalid']);
       // A live or paused save answers 400 with the body path of that button.
       try {
-        assertNoContentProblems(
-          listAutomationContentProblems(
+        assertNoContentProblems({
+          problems: listAutomationContentProblems(
             withCards([{ title: 'Guide', button_title: 'b'.repeat(21), url: link }]),
           ),
-        );
+        });
         expect.unreachable();
       } catch (error) {
         expect(error).toBeInstanceOf(ValidationError);
@@ -628,7 +630,7 @@ describe('automation validator (feat-instagram-dm-sending § 4.A)', () => {
       /** The `field: reason` pairs of the 400 a live or paused save answers (AU12). */
       function liveSaveErrorsOf(fields: AutomationWritableFields): string[] {
         try {
-          assertNoContentProblems(listAutomationContentProblems(fields));
+          assertNoContentProblems({ problems: listAutomationContentProblems(fields) });
         } catch (error) {
           expect(error).toBeInstanceOf(ValidationError);
           expect((error as ValidationError).statusCode).toBe(400);
@@ -757,10 +759,12 @@ describe('automation validator (feat-instagram-dm-sending § 4.A)', () => {
     it('throws a 400 with the body path of each problem (AU12)', () => {
       const problems = listAutomationContentProblems(completeFields({ name: ' ' }));
       try {
-        assertNoContentProblems(problems);
+        assertNoContentProblems({ problems });
         expect.unreachable();
       } catch (error) {
         expect(error).toBeInstanceOf(ValidationError);
+        // The automation keeps its own top message (a broadcast passes its own, bug #44).
+        expect(error).toMatchObject({ messageKey: 'errors:automationContentInvalid' });
         expect((error as ValidationError).errors?.[0]).toMatchObject({
           field: 'body.name',
           reason: 'missing',
@@ -1221,6 +1225,50 @@ describe('"from this post on" at go-live (feat-automation-triggers AT7, T-D19)',
         completeFields({ trigger_type: 'dm_keyword', keywords: ['x'], target_scope: 'from_post' }),
       ),
     ).toContain('target_scope: target_scope_not_allowed');
+  });
+});
+
+describe('the post a "specific" target must find stored (fix-lane-two D16, #51)', () => {
+  it("is a post or reel target's media id — never another scope, an empty one or a story", () => {
+    const post = '17900000000000001';
+    expect(
+      specificTargetPostMediaId(
+        completeFields({ target_scope: 'specific', target_instagram_media_id: post }),
+      ),
+    ).toBe(post);
+    expect(
+      specificTargetPostMediaId(
+        completeFields({
+          trigger_type: 'shared_post',
+          target_scope: 'specific',
+          target_instagram_media_id: post,
+        }),
+      ),
+    ).toBe(post);
+    expect(specificTargetPostMediaId(completeFields({ target_scope: 'specific' }))).toBeNull();
+    expect(
+      specificTargetPostMediaId(
+        completeFields({ target_scope: 'from_post', target_instagram_media_id: post }),
+      ),
+    ).toBeNull();
+    // A story lives 24 hours and is not kept as a post: its id is never looked up.
+    expect(
+      specificTargetPostMediaId(
+        completeFields({
+          trigger_type: 'story_reply',
+          target_scope: 'specific',
+          target_instagram_story_id: '17800000000000001',
+        }),
+      ),
+    ).toBeNull();
+  });
+
+  it("answers from_post's own problem", () => {
+    expect(targetPostNotFoundProblem()).toEqual({
+      field: 'target_instagram_media_id',
+      reason: 'target_post_not_found',
+      messageKey: 'errors:automationProblems.target_post_not_found',
+    });
   });
 });
 

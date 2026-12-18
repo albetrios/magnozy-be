@@ -185,8 +185,9 @@ function graphError(code: number, errorSubcode?: number) {
  * Routes 13–14 — the post and story pickers of one named account (routes-final § 2.C, ROUTE R8)
  * over HTTP: every success and every error of 2.C.9 and 2.5, Meta's paging passed through, `kind`
  * and the picture fallback, team-only, the Editor and Viewer roles, another organization's or a
- * revoked account refused, the break on Meta's 190 (MC11), and that browsing stores nothing
- * (AC-4.3). Meta is mocked with nock; the database, auth and permissions are real.
+ * revoked account refused, the break on Meta's 190 (MC11), and what browsing stores: the post
+ * picker its shown posts not stored yet (fix-lane-two D35), the story picker its stories
+ * (S-TRIG-42), the collab list nothing. Meta is mocked with nock; the database, auth and permissions are real.
  */
 describe('Instagram media routes (post and story pickers)', () => {
   let app: FastifyInstance;
@@ -263,6 +264,17 @@ describe('Instagram media routes (post and story pickers)', () => {
     return Number(rows[0]?.count);
   }
 
+  /** The stored posts (not stories), with their account's public id (fix-lane-two D35). */
+  async function storedPosts(): Promise<Array<Record<string, unknown>>> {
+    return operatorQuery<Array<Record<string, unknown>>>`
+      SELECT media.instagram_media_id, media.media_product_type, media.comments_count,
+             media.unavailable_at, account.public_id AS channel_account_public_id
+        FROM app.instagram_media media
+        JOIN app.channel_accounts account ON account.id = media.channel_account_id
+       WHERE media.media_product_type IS DISTINCT FROM 'story'
+       ORDER BY media.instagram_media_id`;
+  }
+
   /** The stored stories, with their account's public id (S-TRIG-42). */
   async function storedStories(): Promise<Array<Record<string, unknown>>> {
     const rows = await operatorQuery<
@@ -290,7 +302,7 @@ describe('Instagram media routes (post and story pickers)', () => {
   }
 
   describe('GET /app/social/instagram/accounts/{channel_account_id}/media (route 13)', () => {
-    it('lists the posts live from Meta, with kind and the picture fallback, Meta’s cursor and no total — storing nothing', async () => {
+    it('lists the posts live from Meta, with kind and the picture fallback, Meta’s cursor and no total — storing each post (fix-lane-two D35)', async () => {
       const { profile, accountId } = await connectAccount();
       const meta = graph()
         .get(edgePath({ profile, edge: 'media' }))
@@ -339,7 +351,55 @@ describe('Instagram media routes (post and story pickers)', () => {
         has_more: true,
       });
       expect(body.meta.pagination).not.toHaveProperty('estimated_total');
-      expect(await storedMediaCount()).toBe(0);
+      // D35: the shown posts are stored for this account, so a picked post passes go-live (#51).
+      expect(await storedPosts()).toEqual([
+        {
+          instagram_media_id: '18030000000000001',
+          media_product_type: 'feed',
+          comments_count: 12,
+          unavailable_at: null,
+          channel_account_public_id: accountId,
+        },
+        {
+          instagram_media_id: '18030000000000002',
+          media_product_type: 'reels',
+          comments_count: 4,
+          unavailable_at: null,
+          channel_account_public_id: accountId,
+        },
+      ]);
+    });
+
+    it('leaves a stored post as its own writers keep it, and clears a post’s gone mark (fix-lane-two D35)', async () => {
+      const { profile, accountId } = await connectAccount();
+      // The first post stored with other counts; the second reported gone by Instagram (IM8).
+      await operatorQuery`
+        INSERT INTO app.instagram_media
+          (organization_id, channel_account_id, instagram_media_id, media_product_type, published_at, comments_count, unavailable_at)
+        SELECT account.organization_id, account.id, media.instagram_media_id, 'feed', now(), media.comments_count, media.unavailable_at
+          FROM app.channel_accounts account,
+               (VALUES ('18030000000000001', 99, NULL::timestamptz),
+                       ('18030000000000002', 1, now())) AS media (instagram_media_id, comments_count, unavailable_at)
+         WHERE account.public_id = ${accountId}`;
+      graph()
+        .get(edgePath({ profile, edge: 'media' }))
+        .query(true)
+        .reply(200, MEDIA_FIRST_PAGE);
+
+      const response = await get({ url: mediaPath(accountId) });
+
+      expect(response.statusCode).toBe(200);
+      expect(await storedPosts()).toEqual([
+        // Already stored and not gone: untouched — its counts are the stored ones, not the page's.
+        expect.objectContaining({ instagram_media_id: '18030000000000001', comments_count: 99 }),
+        // Reported gone, now listed: refreshed from the page, the mark cleared.
+        expect.objectContaining({
+          instagram_media_id: '18030000000000002',
+          media_product_type: 'reels',
+          comments_count: 4,
+          unavailable_at: null,
+        }),
+      ]);
     });
 
     it('passes limit and after to Meta, ends on the page with no next page, and falls back to the permalink', async () => {

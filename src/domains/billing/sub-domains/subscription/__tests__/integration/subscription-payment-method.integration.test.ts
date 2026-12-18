@@ -280,6 +280,24 @@ describe('Billing cards — routes 104–106 (feat-instagram-dm-sending § 8.C)'
     expect((await removeCard(withoutCustomer.token)).statusCode).toBe(404);
   });
 
+  // Bug #26: a team that never chose a paid plan has no billing account — card setup says so
+  // (422 billing_account_missing) instead of "terminal state", and Stripe is not called.
+  it('card setup on a team with no billing account answers 422 billing_account_missing', async () => {
+    const { token } = await createCardContext({ status: null });
+    const response = await injectAuthenticated(app, {
+      method: 'POST',
+      url: testApiPath('/billing/payment-methods/setup'),
+      token,
+      headers: { 'x-idempotency-key': `card-setup-${randomUUID()}` },
+    });
+    expect(response.statusCode).toBe(422);
+    const error = response.json() as { error: { reason?: string; detail?: string } };
+    expect(error.error.reason).toBe('billing_account_missing');
+    expect(error.error.detail).toBe(
+      'Choose a plan first: a card can be added once the team has a billing account.',
+    );
+  });
+
   it('routes 105 and 106 refuse a malformed card id — 400 naming params.payment_method_id', async () => {
     const { token } = await createCardContext();
     for (const response of [

@@ -118,6 +118,8 @@ import {
   listAutomationUploads,
   mergeAutomationForCreate,
   mergeAutomationForUpdate,
+  specificTargetPostMediaId,
+  targetPostNotFoundProblem,
 } from './automation.validator.js';
 
 /**
@@ -152,7 +154,10 @@ export interface AutomationServicePorts {
   openBackfills?: AutomationOpenBackfillReader | undefined;
   /** The go-live past-comments read (feat-backfill-recheck-and-auto-on-publish); absent → none. */
   goLiveBackfills?: AutomationGoLiveBackfillStarter | undefined;
-  /** `from_post`'s picked-post time on save (feat-automation-triggers AT7) — the channel's stored posts. */
+  /**
+   * The channel's stored posts: `from_post`'s picked-post time on save (feat-automation-triggers
+   * AT7) and a `specific` post's go-live check (fix-lane-two D16).
+   */
   storedPosts?: AutomationStoredPostPort | undefined;
 }
 
@@ -612,9 +617,11 @@ export class AutomationService {
    * one go-live's account checks for what the save changes — one catch-all, the starter questions'
    * total and repeats when the save changes Instagram's starter questions and lands on
    * `starter_question` ({@link isStarterQuestionSyncNeeded} — a move to it, or its questions edited,
-   * B-04), the feature check on added parts (`409 automation_not_ready`, fix B-01); the ref code
-   * free; the write (a fixed text clears a `bad_text` stop); a reply-step change empties the box;
-   * the waiting messages of the channel's removed steps end through its sending port (when wired).
+   * B-04), the feature check on added parts, a changed `specific` post one of the account's stored
+   * posts, still there and not a story (fix-lane-two D16, #51) (`409 automation_not_ready`, fix
+   * B-01); the ref code free; the write (a fixed text clears a `bad_text` stop); a reply-step change
+   * empties the box; the waiting messages of the channel's removed steps end through its sending
+   * port (when wired).
    * Failure modes: as above. Side effects: the row, the reply state; the starter-question sync after
    * commit for such a live save.
    */
@@ -810,7 +817,7 @@ export class AutomationService {
     /** The save's one plan snapshot (P24). */
     entitlement: EntitlementSnapshot;
   }): Promise<void> {
-    assertNoContentProblems(listAutomationContentProblems(merged));
+    assertNoContentProblems({ problems: listAutomationContentProblems(merged) });
     this.assertNoProFeatureTurnedOn({ entitlement, stored: toWritableFields(stored), merged });
     if (stored.status !== 'live' || account === null) return;
     const problems = await this.listLiveSaveAccountProblems({
@@ -835,7 +842,10 @@ export class AutomationService {
    *    its account locked `FOR UPDATE` (4.A.10), then the automation locked `FOR UPDATE`. Already
    *    `live` → no change.
    * 2. Every check, all run, answered together as `409 automation_not_ready` with `errors[]`: the
-   *    account `connected` and its connection not `error` / `revoked`; the content checks; every part through 1B's one feature check (`channel_lacks_feature`,
+   *    account `connected` and its connection not `error` / `revoked`; the content checks; a
+   *    `specific` post one of the account's stored posts, not one Instagram reported gone and not
+   *    a stored story (`target_post_not_found`, fix-lane-two D16, #51 — a story reply's story is
+   *    not checked); every part through 1B's one feature check (`channel_lacks_feature`,
    *    `permission_not_granted`, `plan_lacks_feature`, `feature_not_offered`); the starter questions'
    *    account total ≤ 4, none repeated; the `ref_code` free; one live `first_message` and
    *    `default_reply` per account; each file usable (R12's read).
@@ -1629,6 +1639,14 @@ export class AutomationService {
       });
     }
     problems.push(...listAutomationContentProblems(fields));
+    problems.push(
+      ...(await this.listSpecificTargetProblems({
+        scope,
+        organizationId,
+        channelAccountId: stored.channel_account_id,
+        fields,
+      })),
+    );
     const featureProblems = await this.channelAccountPort.listChannelAccountAutomationProblems({
       scope,
       organizationId,
@@ -1672,8 +1690,9 @@ export class AutomationService {
    * @remarks
    * Algorithm: the catch-all check when the way to start moves into a catch-all one; the
    * starter-question checks when the questions change; the one feature check on the parts the save
-   * adds (a way-to-start item only when it changed) — all listed together. Called with the account
-   * locked before the automation, so a concurrent save or go-live waits.
+   * adds (a way-to-start item only when it changed); the stored-post check when the save changes a
+   * `specific` post (fix-lane-two D16, #51 — still there, not a story) — all listed together.
+   * Called with the account locked before the automation, so a concurrent save or go-live waits.
    * Failure modes: none of its own; the caller throws `409 automation_not_ready`.
    * Side effects: none.
    * Notes: the account-connected, ref-code and file checks are go-live's alone — a
@@ -1735,7 +1754,53 @@ export class AutomationService {
     if (isTriggerTypeChanged) {
       problems.push(...(await this.listCatchAllProblems({ key, fields: merged })));
     }
+    if (specificTargetPostMediaId(merged) !== specificTargetPostMediaId(storedFields)) {
+      problems.push(
+        ...(await this.listSpecificTargetProblems({
+          scope,
+          organizationId,
+          channelAccountId: stored.channel_account_id,
+          fields: merged,
+        })),
+      );
+    }
     return problems;
+  }
+
+  /**
+   * A `specific` post's go-live check (fix-lane-two D16, #51): the post one of the account's stored
+   * posts that a comment automation can still target — go-live's, and a live save's when the save
+   * changes the post.
+   *
+   * @remarks
+   * Algorithm: the post's media id ({@link specificTargetPostMediaId} — none for another scope, an
+   * empty target or a story reply's story, which is not kept as a post); one read through
+   * `from_post`'s stored-post read ({@link readStoredPostPublishedAt}) with `isAvailablePostOnly`.
+   * Failure modes: none of its own — a post not stored, one Instagram reported gone
+   * (`unavailable_at`), a stored story with that id, or no stored-post port wired (as for
+   * `from_post`), is `target_post_not_found`. Side effects: none.
+   */
+  private async listSpecificTargetProblems({
+    scope,
+    organizationId,
+    channelAccountId,
+    fields,
+  }: {
+    scope: OrganizationPrincipalDatabaseScope;
+    organizationId: number;
+    channelAccountId: number;
+    fields: AutomationWritableFields;
+  }): Promise<AutomationProblem[]> {
+    const mediaId = specificTargetPostMediaId(fields);
+    if (mediaId === null) return [];
+    const publishedAt = await this.readStoredPostPublishedAt({
+      scope,
+      organizationId,
+      channelAccountId,
+      mediaId,
+      isAvailablePostOnly: true,
+    });
+    return publishedAt === null ? [targetPostNotFoundProblem()] : [];
   }
 
   /** Go-live's catch-all check (AU13): one live `first_message` and one `default_reply` per account. */
@@ -1967,18 +2032,51 @@ export class AutomationService {
     const publishedAt =
       mediaId === null
         ? null
-        : ((await this.ports.storedPosts?.readStoredPostPublishedAt({
+        : await this.readStoredPostPublishedAt({
             scope,
             organizationId,
             channelAccountId,
             mediaId,
-          })) ?? null);
+            isAvailablePostOnly: false,
+          });
     return {
       ...merged,
       target_starts_at: publishedAt,
       target_ends_at: null,
       target_instagram_story_id: null,
     };
+  }
+
+  /**
+   * One of the account's stored posts' publish time through the stored-post port (AT7, T-D18) —
+   * `from_post`'s save (any stored post) and a `specific` post's check (fix-lane-two D16, #51 — only
+   * a post still there and not a story) read it alike; `null` when the post is not stored (or does
+   * not count) or no port is wired.
+   */
+  private async readStoredPostPublishedAt({
+    scope,
+    organizationId,
+    channelAccountId,
+    mediaId,
+    isAvailablePostOnly,
+  }: {
+    scope: OrganizationPrincipalDatabaseScope;
+    organizationId: number;
+    channelAccountId: number;
+    /** The provider's post id the automation targets. */
+    mediaId: string;
+    /** `true`: a post the provider reported gone or a stored story reads as not stored. */
+    isAvailablePostOnly: boolean;
+  }): Promise<Date | null> {
+    return (
+      (await this.ports.storedPosts?.readStoredPostPublishedAt({
+        scope,
+        organizationId,
+        channelAccountId,
+        mediaId,
+        isAvailablePostOnly,
+      })) ?? null
+    );
   }
 
   private withNextPostTarget({

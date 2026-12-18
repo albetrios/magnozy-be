@@ -29,6 +29,7 @@ vi.mock('@/infrastructure/mail/mail.service.js', async (importOriginal) => ({
 import {
   findNotificationKindForType,
   NOTIFICATION_KINDS,
+  type NotificationType,
 } from '@/shared/constants/notification.constants.js';
 import {
   buildNotificationEmailDedupeKey,
@@ -40,10 +41,21 @@ const NOTIFICATION_PUBLIC_ID = 'ntf_9z3rura5kqvcv8zggriym';
 const MAIL_OUTBOX_TOKEN = '6b1d2e8f-3c4a-4b5d-8e9f-0a1b2c3d4e5f'; // gitleaks:allow
 
 type Choice = { user_id: number; notification_type: string; channel: string; is_enabled: boolean };
+type Rule = {
+  channel: string;
+  default_enabled: boolean;
+  is_mandatory: boolean;
+  is_muted: boolean;
+};
+
+/** An organization rule row as the repository answers it: the column defaults, then `overrides`. */
+function rule(channel: string, overrides: Partial<Omit<Rule, 'channel'>> = {}): Rule {
+  return { channel, default_enabled: true, is_mandatory: false, is_muted: false, ...overrides };
+}
 
 function setup({
   choices = [] as Choice[],
-  mutedChannels = [] as string[],
+  rules = [] as Rule[],
   recipients = [
     { id: 1, publicId: 'usr_one', email: 'one@example.com' },
     { id: 2, publicId: 'usr_two', email: 'two@example.com' },
@@ -53,7 +65,7 @@ function setup({
     findOrganizationPublicIdByOrganizationId: vi.fn(async () => 'org_public'),
     resolveRecipientsForDispatch: vi.fn(async () => recipients),
     listNotificationChoices: vi.fn(async () => choices),
-    listMutedNotificationChannels: vi.fn(async () => mutedChannels),
+    listOrganizationNotificationRules: vi.fn(async () => rules),
     create: vi.fn(async () => ({ publicId: NOTIFICATION_PUBLIC_ID })),
   };
   const dispatch = createNotificationDispatch(repository as unknown as NotificationRepository);
@@ -260,14 +272,14 @@ describe('NotificationDispatch — the check before send (UN11, AC-14.7)', () =>
   });
 
   it('the organization’s mute wins over a person’s choice', async () => {
-    const { dispatch, repository } = setup({ mutedChannels: ['IN_APP'] });
+    const { dispatch, repository } = setup({ rules: [rule('IN_APP', { is_muted: true })] });
     await dispatch.createAndDispatchNotification({ input: input({ type: 'security.alert' }) });
     expect(repository.create).not.toHaveBeenCalled();
     expect(recordOutboxEmailMock).toHaveBeenCalledTimes(2);
   });
 
   it('a muted email sends nothing for an email-only kind', async () => {
-    const { dispatch, repository } = setup({ mutedChannels: ['EMAIL'] });
+    const { dispatch, repository } = setup({ rules: [rule('EMAIL', { is_muted: true })] });
     const result = await dispatch.createAndDispatchNotification({
       input: input({ type: 'contact.details_left' }),
     });
@@ -346,6 +358,210 @@ describe('NotificationDispatch — the check before send (UN11, AC-14.7)', () =>
     expect(key('usr_one')).toBe('notification:broadcast.done:brd_1:usr_one');
     expect(key('usr_one')).toBe(key('usr_one'));
     expect(key('usr_two')).not.toBe(key('usr_one'));
+  });
+});
+
+/** One person's stored choice for a channel, written for every type of the kind (as a save does). */
+function kindChoices({
+  type,
+  channel,
+  isEnabled,
+}: {
+  type: NotificationType;
+  channel: string;
+  isEnabled: boolean;
+}): Choice[] {
+  return findNotificationKindForType(type)!.types.map((notification_type) => ({
+    user_id: 1,
+    notification_type,
+    channel,
+    is_enabled: isEnabled,
+  }));
+}
+
+/** What the one recipient got: an inbox row (carrying the email or not), the email alone, or nothing. */
+function decisionOf(repository: ReturnType<typeof setup>['repository']): {
+  inApp: boolean;
+  email: boolean;
+} {
+  const createdRows = repository.create.mock.calls as unknown as [
+    { data: { channels: string[] } },
+  ][];
+  const created = createdRows[0]?.[0];
+  if (created !== undefined) return { inApp: true, email: created.data.channels.includes('email') };
+  return { inApp: false, email: recordOutboxEmailMock.mock.calls.length > 0 };
+}
+
+const NOTHING = { inApp: false, email: false };
+const EMAIL_ONLY = { inApp: false, email: true };
+const INBOX_ROW_WITHOUT_EMAIL = { inApp: true, email: false };
+const INBOX_ROW_WITH_EMAIL = { inApp: true, email: true };
+
+describe('NotificationDispatch — the organization’s rule decides each channel (D13, #31)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    isMailConfiguredMock.mockReturnValue(true);
+    recordOutboxEmailMock.mockResolvedValue(MAIL_OUTBOX_TOKEN);
+  });
+
+  it('reads the organization’s rules for the type in ONE query', async () => {
+    const { dispatch, repository } = setup();
+    await dispatch.createAndDispatchNotification({ input: input() });
+    expect(repository.listOrganizationNotificationRules).toHaveBeenCalledExactlyOnceWith({
+      organization_id: 7,
+      type: 'automation.stopped',
+    });
+  });
+
+  it('a notification with no organization reads no rule', async () => {
+    const { dispatch, repository } = setup();
+    const { organization_id: _organizationId, ...personal } = input({ type: 'security.alert' });
+    await dispatch.createAndDispatchNotification({ input: personal });
+    expect(repository.listOrganizationNotificationRules).not.toHaveBeenCalled();
+    expect(repository.create).toHaveBeenCalledTimes(2);
+  });
+
+  it.each<{
+    name: string;
+    type: NotificationType;
+    choices?: Choice[];
+    rules: Rule[];
+    expected: { inApp: boolean; email: boolean };
+  }>([
+    {
+      name: 'a live mute wins over a mandatory rule',
+      type: 'contact.details_left',
+      rules: [rule('EMAIL', { is_mandatory: true, is_muted: true })],
+      expected: NOTHING,
+    },
+    {
+      name: 'a live mute wins over a locked channel (billing email)',
+      type: 'billing.payment_failed',
+      rules: [rule('EMAIL', { is_muted: true })],
+      expected: NOTHING,
+    },
+    {
+      name: 'a mandatory rule beats a stored off',
+      type: 'contact.details_left',
+      choices: kindChoices({ type: 'contact.details_left', channel: 'EMAIL', isEnabled: false }),
+      rules: [rule('EMAIL', { is_mandatory: true })],
+      expected: EMAIL_ONLY,
+    },
+    {
+      name: 'a mandatory rule beats its own off default',
+      type: 'contact.details_left',
+      rules: [rule('EMAIL', { is_mandatory: true, default_enabled: false })],
+      expected: EMAIL_ONLY,
+    },
+    {
+      name: 'a mandatory in-app rule beats a stored in-app off (automation_problem)',
+      type: 'automation.stopped',
+      choices: kindChoices({ type: 'automation.stopped', channel: 'IN_APP', isEnabled: false }),
+      rules: [rule('IN_APP', { is_mandatory: true })],
+      expected: INBOX_ROW_WITH_EMAIL,
+    },
+    {
+      name: 'a stored on beats an off-by-default rule',
+      type: 'contact.details_left',
+      choices: kindChoices({ type: 'contact.details_left', channel: 'EMAIL', isEnabled: true }),
+      rules: [rule('EMAIL', { default_enabled: false })],
+      expected: EMAIL_ONLY,
+    },
+    {
+      name: 'a stored off stays off under an on-by-default rule',
+      type: 'contact.details_left',
+      choices: kindChoices({ type: 'contact.details_left', channel: 'EMAIL', isEnabled: false }),
+      rules: [rule('EMAIL', { default_enabled: true })],
+      expected: NOTHING,
+    },
+    {
+      name: 'no stored choice and an off-by-default rule: off',
+      type: 'contact.details_left',
+      rules: [rule('EMAIL', { default_enabled: false })],
+      expected: NOTHING,
+    },
+    {
+      name: 'an off-by-default in-app rule keeps automation_problem email only',
+      type: 'automation.stopped',
+      rules: [rule('IN_APP', { default_enabled: false })],
+      expected: EMAIL_ONLY,
+    },
+    {
+      name: 'an off-by-default email rule leaves the automation_problem inbox row without the email',
+      type: 'automation.stopped',
+      rules: [rule('EMAIL', { default_enabled: false })],
+      expected: INBOX_ROW_WITHOUT_EMAIL,
+    },
+    {
+      name: 'no rule: the kind’s default (contact details by email)',
+      type: 'contact.details_left',
+      rules: [],
+      expected: EMAIL_ONLY,
+    },
+    {
+      name: 'no rule: the kind’s default (automation_problem in-app and email)',
+      type: 'automation.stopped',
+      rules: [],
+      expected: INBOX_ROW_WITH_EMAIL,
+    },
+    {
+      name: 'an expired mute is no mute: the rule’s default applies',
+      type: 'contact.details_left',
+      rules: [rule('EMAIL', { is_muted: false, default_enabled: true })],
+      expected: EMAIL_ONLY,
+    },
+    {
+      name: 'a locked channel stays on under an off-by-default rule and a stored off',
+      type: 'billing.payment_failed',
+      choices: kindChoices({ type: 'billing.payment_failed', channel: 'EMAIL', isEnabled: false }),
+      rules: [rule('EMAIL', { default_enabled: false })],
+      expected: EMAIL_ONLY,
+    },
+    {
+      name: 'a mandatory rule never adds a channel the kind does not offer (in-app, email-only kind)',
+      type: 'broadcast.done',
+      rules: [rule('IN_APP', { is_mandatory: true })],
+      expected: EMAIL_ONLY,
+    },
+    {
+      name: 'a type outside the grid (security.alert) ignores an off-by-default rule',
+      type: 'security.alert',
+      rules: [
+        rule('IN_APP', { default_enabled: false }),
+        rule('EMAIL', { default_enabled: false }),
+      ],
+      expected: INBOX_ROW_WITH_EMAIL,
+    },
+    {
+      name: 'a type outside the grid (system.maintenance) is still silenced by a live mute',
+      type: 'system.maintenance',
+      rules: [rule('IN_APP', { is_muted: true })],
+      expected: EMAIL_ONLY,
+    },
+  ])('$name', async ({ type, choices = [], rules, expected }) => {
+    const { dispatch, repository } = setup({
+      choices,
+      rules,
+      recipients: [{ id: 1, publicId: 'usr_one', email: 'one@example.com' }],
+    });
+    await dispatch.createAndDispatchNotification({
+      input: input({ recipientUserIds: [1], type }),
+    });
+    expect(decisionOf(repository)).toEqual(expected);
+  });
+
+  it('each person decides under an off-by-default rule: the one who chose on gets it, the one who never chose does not', async () => {
+    const { dispatch } = setup({
+      choices: kindChoices({ type: 'contact.details_left', channel: 'EMAIL', isEnabled: true }),
+      rules: [rule('EMAIL', { default_enabled: false })],
+    });
+    const result = await dispatch.createAndDispatchNotification({
+      input: input({ type: 'contact.details_left' }),
+    });
+    expect(result).toMatchObject({ emailOnlyUserIds: [1], skippedCount: 1 });
+    expect(recordOutboxEmailMock).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ to: 'one@example.com' }),
+    );
   });
 });
 

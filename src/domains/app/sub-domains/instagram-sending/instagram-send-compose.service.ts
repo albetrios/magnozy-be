@@ -15,6 +15,7 @@ import { AutomationRunRepository } from '@/domains/app/sub-domains/automation/au
 import { buildAutomationButtonPayload } from '@/domains/app/sub-domains/automation/automation-run/automation-run-button-payload.util.js';
 import { MetaGraphApiError } from '@/domains/app/sub-domains/channel-connection/channel-connection-meta/meta-graph-error.util.js';
 import {
+  type InstagramCommentState,
   type InstagramMessageRecipient,
   type InstagramOutgoingMessage,
   type MetaGraphUsageRecorder,
@@ -42,6 +43,7 @@ import { withoutTrailingSlashes } from '@/shared/utils/text/trailing-slash.util.
 import type { InstagramOutgoingMessageRow } from './instagram-outgoing-message/instagram-outgoing-message.repository.js';
 import type { InstagramOutgoingMessageReason } from './instagram-outgoing-message/instagram-outgoing-message.constants.js';
 import type {
+  InstagramCommentGoneCheck,
   InstagramSendAccess,
   InstagramSendClaimStep,
   InstagramSendComposition,
@@ -75,10 +77,33 @@ export function isCommentMaybeGoneError(error: unknown): error is MetaGraphApiEr
 }
 
 /**
+ * Reads a comment Meta refused with a maybe-gone error once (plan §33.7 rule 1) — what
+ * {@link callWithCommentCheck} and the team's comment reply (route 176, fix-lane-two-edge-cases
+ * #41) both decide on: Meta's 100/33 also means "cannot be loaded due to missing permissions".
+ *
+ * @remarks
+ * Algorithm: runs `read` (`GET /{comment_id}?fields=id,hidden`) once — its answer is `shown` or
+ * `hidden`; its error is `gone` only when it is the gone comment's error too
+ * ({@link isCommentMaybeGoneError}), else `not_read`. Failure modes: none — every failure is an
+ * answer. Side effects: the read's one Meta call.
+ */
+export async function checkMaybeGoneComment(
+  read: () => Promise<InstagramCommentState>,
+): Promise<InstagramCommentGoneCheck> {
+  try {
+    const comment = await read();
+    return comment.isHidden ? 'hidden' : 'shown';
+  } catch (error) {
+    return isCommentMaybeGoneError(error) ? 'gone' : 'not_read';
+  }
+}
+
+/**
  * The comment check before a `deleted_comment` (plan §33.7, R42's carry-over): on 100/33 or
- * 100/2534025 the comment is read once — gone or hidden, the error stays (`comment_gone` →
- * `skipped` · `deleted_comment`, never "in a row"); still there, the error becomes Graph's plain
- * 100 (`bad_text`). Any other error, or a read that fails some other way, is the call's as is.
+ * 100/2534025 the comment is read once ({@link checkMaybeGoneComment}) — gone or hidden, the error
+ * stays (`comment_gone` → `skipped` · `deleted_comment`, never "in a row"); still there, the error
+ * becomes Graph's plain 100 (`bad_text`). Any other error, or a read that fails some other way, is
+ * the call's as is.
  *
  * @remarks
  * Algorithm: runs `call`; on a maybe-gone error one `GET /{comment_id}`. Failure modes: rethrows
@@ -99,19 +124,16 @@ export async function callWithCommentCheck<T>({
     return await call();
   } catch (error) {
     if (!isCommentMaybeGoneError(error)) throw error;
-    let isStillThere = false;
-    try {
-      const comment = await readInstagramComment({
+    const check = await checkMaybeGoneComment(() =>
+      readInstagramComment({
         encryptedAccessToken: access.encryptedAccessToken ?? '',
         instagramCommentId,
         requestId: SEND_REQUEST_ID,
         recordUsage,
-      });
-      isStillThere = !comment.isHidden;
-    } catch {
-      isStillThere = false;
-    }
-    if (!isStillThere) throw error;
+      }),
+    );
+    // Gone, hidden or not read: the call's error stays.
+    if (check !== 'shown') throw error;
     throw new MetaGraphApiError({
       errorClass: error.errorClass,
       category: error.category,

@@ -379,8 +379,16 @@ describe('AutomationRunService (database, recording sending port)', () => {
     expect((await directMessage('not an email')).outcome).toBe('answer_invalid');
     expect(port.last('email')).toMatchObject({ wordingNumber: 2 });
     await report('email', 'sent');
-    expect((await directMessage('jordan@example.com')).outcome).toBe('run_continued');
-    expect((await freshContact()).email).toBe('jordan@example.com');
+    expect((await directMessage('a..b@example.com')).outcome).toBe('answer_invalid');
+    expect(port.steps().at(-1)).toBe('email');
+    await report('email', 'sent');
+    expect((await directMessage(' Jordan.Lee+Shop@Example.COM ')).outcome).toBe('run_continued');
+    expect((await freshContact()).email).toBe('jordan.lee+shop@example.com');
+    // The report shows the email as it was saved, not as she typed it (bug #46).
+    expect((await readCommentLogRows(organization.id))[0]).toMatchObject({
+      email_status: 'done',
+      email_received: 'jordan.lee+shop@example.com',
+    });
 
     // The list: message 1, then the tags and `completed`; its open key goes in that commit.
     expect(port.last('messages')).toMatchObject({ messageNumber: 1, messageKind: 'text' });
@@ -402,10 +410,33 @@ describe('AutomationRunService (database, recording sending port)', () => {
       'status_changed:waiting',
       'status_changed:running',
       'status_changed:waiting',
+      'status_changed:running',
+      'status_changed:waiting',
       'email_received:-',
       'status_changed:running',
       'status_changed:completed',
     ]);
+  });
+
+  it('records her phone in the comment report as her contact saved it, not as typed (bug #46)', async () => {
+    const automation = await liveAutomation({
+      keywords: ['guide'],
+      steps: stepsWith({ phone: { on: true, wordings: ['Your phone?'] } }),
+    });
+    await comment();
+    const [run] = await readRunRows(organization.id);
+    await report('hello', 'sent');
+    await tap(run!.public_id, automation.public_id);
+    expect(port.steps().at(-1)).toBe('phone');
+    await report('phone', 'sent');
+
+    expect((await directMessage('+44 20 7946 0958')).outcome).toBe('run_continued');
+
+    expect((await freshContact()).phone).toBe('+442079460958');
+    expect((await readCommentLogRows(organization.id))[0]).toMatchObject({
+      phone_status: 'done',
+      phone_received: '+442079460958',
+    });
   });
 
   describe('a tap that overtakes its message’s send result (fix-loose-ends R5, P264)', () => {

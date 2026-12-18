@@ -12,13 +12,13 @@ describe('WebhookDeliveryAttemptRepository.tryMarkSending (database)', () => {
   async function createWebhookFixture(urlSuffix: string) {
     const owner = await createTestUser({ email: `mark-sending-${urlSuffix}@example.com` });
     const organization = await createTestOrganization({ ownerUserId: owner.id });
-    const webhook = await webhookRepository.create({
+    const webhook = (await webhookRepository.create({
       organization_id: organization.id,
       url: `https://example.com/hook-${urlSuffix}`,
       events: ['subscription.updated'],
       encrypted_secret: 'v1:test',
       created_by_user_id: owner.id,
-    });
+    }))!;
     return { owner, organization, webhook };
   }
 

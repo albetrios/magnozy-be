@@ -714,6 +714,33 @@ describe('Instagram conversation message routes (thread, reply, reaction, typing
     expect(used?.updated_at.toISOString()).toBe(savedReply.updated_at.toISOString());
   });
 
+  it("sends a saved reply with her name as written — `$'` in it stays plain text (165, fix-lane-two-edge-cases NM1, D15)", async () => {
+    await operatorQuery`
+      UPDATE app.contacts SET full_name = ${"$'$'$' Doe"} WHERE id = ${conversation.contact_id}`;
+    const savedReply = await insertSavedReply({
+      organizationId: team.organization.id,
+      title: 'Thanks',
+      text: 'hi {first_name}, thanks for writing! (@{username})',
+    });
+    const filled = "hi $'$'$', thanks for writing! (@jane.doe)";
+    const sent = nock(META_GRAPH_BASE_URL)
+      .post(
+        `/${META_GRAPH_VERSION}/${instagramUserId}/messages`,
+        (body: { message?: { text?: string } }) => body.message?.text === filled,
+      )
+      .query(true)
+      .reply(200, { message_id: 'mid.saved.dollar', recipient_id: contactInstagramUserId });
+    const response = await request({
+      method: 'POST',
+      url: conversationPath(conversation.public_id, 'messages'),
+      payload: { saved_reply_id: savedReply.public_id },
+      idempotencyKey: randomUUID(),
+    });
+    expect(response.statusCode).toBe(200);
+    expect(sent.isDone()).toBe(true);
+    expect(dataOf<MessageAnswer>(response)).toMatchObject({ text: filled, send_status: 'sent' });
+  });
+
   it("answers 404 saved_reply_not_found for another organization's saved reply and sends nothing (165)", async () => {
     const other = await createInstagramTeam();
     const foreign = await insertSavedReply({ organizationId: other.organization.id });

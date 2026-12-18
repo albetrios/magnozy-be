@@ -141,6 +141,27 @@ describe('error-handler.middleware', () => {
     expect(validation.json().error.errors).toBeDefined();
   });
 
+  // Bug #27: i18next answers a missing key with the key minus its namespace
+  // (`resources.<noun>`); the noun must then stay as given, not leak the key path.
+  it('keeps an unlisted resource noun as given when its translation is missing', async () => {
+    const application = Fastify({ logger: false });
+    application.decorateRequest('t', ((key: string, options?: Record<string, unknown>) =>
+      key === 'errors:notFound'
+        ? `${String(options?.resource)} not found`
+        : key.replace(/^errors:/, '')) as unknown as NonNullable<
+      Parameters<typeof application.decorateRequest>[1]
+    >);
+    await application.register(errorHandlerMiddleware);
+    application.get('/unlisted-noun', async () => {
+      throw new NotFoundError('Brand new thing');
+    });
+    await application.ready();
+    const response = await application.inject({ method: 'GET', url: '/unlisted-noun' });
+    expect(response.statusCode).toBe(404);
+    expect(response.json().error.detail).toBe('Brand new thing not found');
+    await application.close();
+  });
+
   it('formats ZodError and Fastify validation errors', async () => {
     application = await createErrorHandlerApp();
 

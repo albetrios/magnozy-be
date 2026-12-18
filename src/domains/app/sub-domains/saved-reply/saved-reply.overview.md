@@ -23,8 +23,9 @@ the table; R10 built routes 170–174 and route 165's `saved_reply_id`.
   organization's add lock (`409 resource_limit_reached`), the hard delete; `savedReplyNotFoundError` for route 165
 - `saved-reply.repository.ts` — the list (title or use count, keyset), one, add, change, delete, the add lock and the
   use count route 165 raises in its commit
-- `saved-reply-placeholder.util.ts` — fills `{first_name}` and `{username}` through the composer's `{name}` filler
-  (SR6)
+- `saved-reply-placeholder.util.ts` — fills `{username}` first, then `{first_name}` (and a literal `{name}`) through
+  the composer's `{name}` filler (SR6), so her name goes in as written and is never read as a placeholder
+  (fix-lane-two-edge-cases NM1)
 - `saved-reply.dto.ts` / `.validator.ts` / `.serializer.ts` / `.types.ts` — the bodies, query and the Saved reply object
 - `__tests__/unit/` — the table's database suite, the validator, serializer, service and placeholder suites;
   `__tests__/integration/` — routes 170–174 and route 165 with a saved reply

@@ -133,9 +133,14 @@ function translateDetail({
   fallback?: string | undefined;
 }): string {
   const options = params ?? {};
+  // A missing key comes back as itself — with or without its namespace (a missing resource noun
+  // comes back as `resources.<noun>`, bug #27) — never as a translation.
+  const keyWithoutNamespace = key.slice(key.indexOf(':') + 1);
+  const isTranslated = (value: string | undefined): value is string =>
+    Boolean(value) && value !== key && value !== keyWithoutNamespace;
   // Prefer the per-request translator (honours the caller's Accept-Language).
   const viaRequest = request.t?.(key, options);
-  if (viaRequest && viaRequest !== key) {
+  if (isTranslated(viaRequest)) {
     return viaRequest;
   }
   // request.t can be absent, or unable to resolve `key`, when the error is
@@ -145,7 +150,7 @@ function translateDetail({
   // a human string and never leaks a raw `errors:*` key to the client.
   if (i18next.isInitialized) {
     const viaSingleton = i18next.t(key, { lng: 'en', ...options });
-    if (viaSingleton && viaSingleton !== key) {
+    if (isTranslated(viaSingleton)) {
       return viaSingleton;
     }
   }

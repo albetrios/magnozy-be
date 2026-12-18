@@ -1,6 +1,9 @@
 import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import { env } from '@/shared/config/env.config.js';
-import { databaseNowTimestamp } from '@/shared/utils/infrastructure/database-timestamp.util.js';
+import {
+  databaseNowTimestamp,
+  databaseUpdatedAtTimestamp,
+} from '@/shared/utils/infrastructure/database-timestamp.util.js';
 import { generatePublicId } from '@/shared/utils/identity/public-id.util.js';
 import { getRequestDatabase } from '@/infrastructure/database/contexts/database-context-runtime.js';
 import { organization_notification_policies } from '@/domains/tenancy/sub-domains/organization/organization-notification-policy/organization-notification-policy.schema.js';
@@ -145,7 +148,7 @@ export class OrganizationNotificationPolicyRepository {
           default_enabled: data.default_enabled ?? true,
           is_mandatory: data.is_mandatory ?? false,
           muted_until: normalizedMutedUntil ?? undefined,
-          updated_at: databaseNowTimestamp,
+          updated_at: databaseUpdatedAtTimestamp(organization_notification_policies.created_at),
           updated_by_user_id: mutableCreatedBy,
         },
       })
@@ -172,7 +175,7 @@ export class OrganizationNotificationPolicyRepository {
       .update(organization_notification_policies)
       .set({
         ...normalizedData,
-        updated_at: databaseNowTimestamp,
+        updated_at: databaseUpdatedAtTimestamp(organization_notification_policies.created_at),
         updated_by_user_id: updated_by_user_id ?? undefined,
       })
       .where(
@@ -192,7 +195,10 @@ export class OrganizationNotificationPolicyRepository {
   ): Promise<OrganizationNotificationPolicyRow | null> {
     const rows = await getRequestDatabase()
       .update(organization_notification_policies)
-      .set({ deleted_at: databaseNowTimestamp, updated_at: databaseNowTimestamp })
+      .set({
+        deleted_at: databaseNowTimestamp,
+        updated_at: databaseUpdatedAtTimestamp(organization_notification_policies.created_at),
+      })
       .where(
         and(
           eq(organization_notification_policies.public_id, public_id),

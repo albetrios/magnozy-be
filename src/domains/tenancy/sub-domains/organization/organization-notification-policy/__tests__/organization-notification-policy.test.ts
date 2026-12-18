@@ -302,6 +302,40 @@ describe('Tenancy Organization Notification Policy Sub-Domain — Integration', 
       expect(body.data).toHaveProperty('notification_type', 'billing.usage_threshold');
       expect(body.data).toHaveProperty('channel', 'WEB_PUSH');
     });
+
+    it('four saves of the same rule at once all answer 200 and one rule is stored (bug #20)', async () => {
+      const { token } = await createAuthorizedOrganizationContext([
+        TENANCY_PERMISSIONS.NOTIFICATION_POLICY_READ,
+        TENANCY_PERMISSIONS.NOTIFICATION_POLICY_MANAGE,
+      ]);
+      const save = (defaultEnabled: boolean) =>
+        injectAuthenticated(app, {
+          method: 'POST',
+          url: NOTIFICATION_POLICIES_COLLECTION_PATH,
+          token,
+          payload: {
+            notification_type: 'billing.usage_threshold',
+            channel: 'EMAIL',
+            default_enabled: defaultEnabled,
+            is_mandatory: false,
+            muted_until: null,
+          },
+        });
+
+      const responses = await Promise.all([save(true), save(false), save(true), save(false)]);
+
+      expect(responses.map((response) => response.statusCode)).toEqual([200, 200, 200, 200]);
+      const list = await injectAuthenticated(app, {
+        url: NOTIFICATION_POLICIES_COLLECTION_PATH,
+        token,
+      });
+      const rules = (
+        list.json() as { data: Array<{ notification_type: string; channel: string }> }
+      ).data.filter(
+        (rule) => rule.notification_type === 'billing.usage_threshold' && rule.channel === 'EMAIL',
+      );
+      expect(rules).toHaveLength(1);
+    });
   });
 
   describe('PATCH /api/v1/tenancy/organization/notification-policies/:notification_policy_id', () => {

@@ -500,6 +500,32 @@ function byteLength(text: string): number {
 }
 
 /**
+ * `target_post_not_found` on `target_instagram_media_id`: the targeted post is not one of the
+ * account's stored posts — a `from_post` post with no stored publish time (AT7, T-D19) and a
+ * `specific` post (fix-lane-two D16, #51; one Instagram reported gone or a stored story counts as
+ * not stored) alike.
+ */
+export function targetPostNotFoundProblem(): AutomationProblem {
+  return problem({ field: 'target_instagram_media_id', reason: 'target_post_not_found' });
+}
+
+/**
+ * The post a `specific` target must find among the account's stored posts — still there, not a
+ * story (fix-lane-two D16, #51): the media id of a post or reel target; `null` for any other scope,
+ * for no id yet (go-live's `missing`) and for a `story_reply` story — a story lives 24 hours and is
+ * not kept as a post.
+ */
+export function specificTargetPostMediaId(
+  fields: Pick<
+    AutomationWritableFields,
+    'trigger_type' | 'target_scope' | 'target_instagram_media_id'
+  >,
+): string | null {
+  if (fields.target_scope !== 'specific' || fields.trigger_type === 'story_reply') return null;
+  return fields.target_instagram_media_id;
+}
+
+/**
  * Go-live check 6's target part — the scope the way to start allows, the specific post or story,
  * and both ends of "posts between" (plan §18.5); `null` when the target is complete.
  */
@@ -529,9 +555,7 @@ function targetScopeProblem(fields: AutomationWritableFields): AutomationProblem
     if (fields.target_instagram_media_id === null) {
       return problem({ field: 'target_instagram_media_id', reason: 'missing' });
     }
-    if (fields.target_starts_at === null) {
-      return problem({ field: 'target_instagram_media_id', reason: 'target_post_not_found' });
-    }
+    if (fields.target_starts_at === null) return targetPostNotFoundProblem();
   }
   return null;
 }
@@ -1056,11 +1080,19 @@ export function listAutomationContentProblems(
 /**
  * Throws route 30's `400` for a live or paused automation's content problems (AU12): one
  * `errors[]` item per problem, its `field` the body path (`body.steps.hello.versions.0.buttons`).
+ * A broadcast reuses it with its own top message (bug #44).
  *
  * @remarks
- * Failure modes: `ValidationError` (`errors:automationContentInvalid`) when any. Side effects: none.
+ * Failure modes: `ValidationError` (`messageKey`, default `errors:automationContentInvalid`) when
+ * any. Side effects: none.
  */
-export function assertNoContentProblems(problems: readonly AutomationProblem[]): void {
+export function assertNoContentProblems({
+  problems,
+  messageKey = 'errors:automationContentInvalid',
+}: {
+  problems: readonly AutomationProblem[];
+  messageKey?: 'errors:automationContentInvalid' | 'errors:broadcastContentInvalid' | undefined;
+}): void {
   if (problems.length === 0) return;
   const items: ValidationErrorItem[] = problems.map((item) => ({
     field: `body.${item.field}`,
@@ -1068,7 +1100,7 @@ export function assertNoContentProblems(problems: readonly AutomationProblem[]):
     messageKey: item.messageKey,
     ...(item.messageParams === undefined ? {} : { messageParams: item.messageParams }),
   }));
-  throw new ValidationError('errors:automationContentInvalid', undefined, undefined, items);
+  throw new ValidationError(messageKey, undefined, undefined, items);
 }
 
 /**

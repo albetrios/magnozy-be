@@ -123,6 +123,12 @@ const CONNECTED_INSTAGRAM_ACCOUNT = and(
   eq(channel_accounts.connection_status, 'connected'),
 );
 
+/**
+ * Not a stored story (the story picker's, fix-instagram-flow-tests S-TRIG-42) — a story is never a
+ * post; a row with no product type counts as a post.
+ */
+const NOT_A_STORY = sql`${instagram_media.media_product_type} IS DISTINCT FROM 'story'`;
+
 /** The one stored post of an account, by its Instagram media id — every statement names the organization. */
 function storedMediaWhere({
   organizationId,
@@ -206,17 +212,30 @@ export class InstagramMediaRepository {
 
   /**
    * The account's stored post with this Instagram media id, or `null` — event processing reads it
-   * from Instagram only when it is not stored yet (WH13).
+   * from Instagram only when it is not stored yet (WH13). With `isAvailablePostOnly`, only a post an
+   * automation can still target: not one Instagram reported gone (`unavailable_at`, IM8) and not a
+   * stored story — a `specific` post's go-live check (fix-lane-two D16, #51).
    */
   async findByInstagramMediaId({
     organizationId,
     channelAccountId,
     instagramMediaId,
-  }: ChannelAccountKey & { instagramMediaId: string }): Promise<InstagramMediaRow | null> {
+    isAvailablePostOnly = false,
+  }: ChannelAccountKey & {
+    instagramMediaId: string;
+    /** `true` leaves out a post Instagram reported gone and a stored story; `false` (default) reads any stored row. */
+    isAvailablePostOnly?: boolean;
+  }): Promise<InstagramMediaRow | null> {
     const rows = await this.db()
       .select()
       .from(instagram_media)
-      .where(storedMediaWhere({ organizationId, channelAccountId, instagramMediaId }))
+      .where(
+        and(
+          storedMediaWhere({ organizationId, channelAccountId, instagramMediaId }),
+          isAvailablePostOnly ? isNull(instagram_media.unavailable_at) : undefined,
+          isAvailablePostOnly ? NOT_A_STORY : undefined,
+        ),
+      )
       .limit(1);
     return rows[0] ?? null;
   }
@@ -237,7 +256,7 @@ export class InstagramMediaRepository {
         and(
           eq(instagram_media.organization_id, organizationId),
           eq(instagram_media.channel_account_id, channelAccountId),
-          sql`${instagram_media.media_product_type} IS DISTINCT FROM 'story'`,
+          NOT_A_STORY,
         ),
       )
       .orderBy(desc(instagram_media.published_at))

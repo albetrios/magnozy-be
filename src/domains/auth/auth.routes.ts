@@ -710,7 +710,7 @@ export const authRoutesPlugin: FastifyPluginAsync = async (app) => {
       schema: {
         summary: 'Add auth method',
         description:
-          "Links a new authentication method (e.g. OAuth provider) to the authenticated user's account.",
+          "Adds the email-code sign-in way to the authenticated user's account (`method_type` `EMAIL_CODE`, the only type this route accepts — OAuth is linked by the provider callback). A person holds one email-code way: adding it again answers 409 email_code_already_added. 409 also once the per-user limit of linked ways is reached.",
         tags: ['Auth Method'],
         body: CreateAuthMethodDto,
       },
@@ -730,7 +730,7 @@ export const authRoutesPlugin: FastifyPluginAsync = async (app) => {
       schema: {
         summary: 'Remove auth method',
         description:
-          "Removes an authentication method from the user's account. Requires a strong recent step-up on this session: the 2FA code (POST /auth/me/mfa/verify), a settled passkey (POST /auth/me/webauthn/step-up/verify), or the email code (POST /auth/step-up) for a person without settled 2FA. The email-code way can never be removed (409 email_code_always_on); the last sign-in way cannot be removed either.",
+          "Removes an authentication method from the user's account. Requires a strong recent step-up on this session: the 2FA code (POST /auth/me/mfa/verify), a settled passkey (POST /auth/me/webauthn/step-up/verify), or the email code (POST /auth/step-up) for a person without settled 2FA. The email-code way is always on: an extra email-code row can be removed while another remains, the last one cannot (409 email_code_always_on); the last sign-in way cannot be removed either.",
         tags: ['Auth Method'],
         params: authMethodPublicIdParamsDto,
       },

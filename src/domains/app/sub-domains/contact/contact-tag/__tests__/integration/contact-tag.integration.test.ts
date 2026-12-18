@@ -265,6 +265,7 @@ describe('Contact tag routes (list rows, rename, merge, delete)', () => {
 
   function errorOf(response: InjectHttpResult): {
     reason?: string;
+    detail?: string;
     errors?: Array<{ field: string; message?: string }>;
   } {
     return (response.json() as { error: Record<string, never> }).error;
@@ -498,6 +499,8 @@ describe('Contact tag routes (list rows, rename, merge, delete)', () => {
       });
       expect(foreign.statusCode).toBe(404);
       expect(errorOf(foreign).reason).toBe('contact_tag_not_found');
+      // Bug #27: the noun is translated, not "resources.Contact tag not found".
+      expect(errorOf(foreign).detail).toBe('Contact tag not found');
       const foreignDelete = await deleteTag(vip.id, otherTeam.ownerToken);
       expect(foreignDelete.statusCode).toBe(404);
       expect(errorOf(foreignDelete).reason).toBe('contact_tag_not_found');

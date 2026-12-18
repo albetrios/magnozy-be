@@ -130,6 +130,9 @@ describe('AuthMethodService', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(userService.requireUserRecordByPublicId).mockResolvedValue(user as never);
+    // clearAllMocks keeps implementations: reset the live-method list so one test's rows (an
+    // EMAIL_CODE row in particular — create refuses a second one, D17) never leak into the next.
+    vi.mocked(authMethodRepository.listByUserId).mockResolvedValue([] as never);
   });
 
   it('throws NotFoundError when user record is missing', async () => {
@@ -273,10 +276,10 @@ describe('AuthMethodService', () => {
   });
 
   it('lists and mutates auth methods for user', async () => {
-    // sec-A5 guard: `delete()` reads the target method then verifies that another
-    // login-capable method survives. Provide both so the happy-path mutation
-    // continues to exercise the create/delete/revokeAllForUser fan-out.
+    // sec-A5 guard: `delete()` reads the target method; the guarded revoke (mocked to succeed)
+    // verifies that another login-capable method survives.
     // sec-new-B4: delete() now accepts a publicId string and uses findByPublicIdForUser.
+    // D17: the person has no live EMAIL_CODE row yet, so the create below adds one.
     vi.mocked(authMethodRepository.findByPublicIdForUser).mockResolvedValue({
       id: 2,
       public_id: 'testpublicmid000000a',
@@ -285,7 +288,6 @@ describe('AuthMethodService', () => {
     } as never);
     vi.mocked(authMethodRepository.listByUserId).mockResolvedValue([
       { id: 2, public_id: 'testpublicmid000000a', user_id: 1, method_type: 'OAUTH' },
-      { id: 3, public_id: 'testpublicmid000000b', user_id: 1, method_type: 'EMAIL_CODE' },
     ] as never);
     await service.list('user_public');
     await service.create({
@@ -311,6 +313,95 @@ describe('AuthMethodService', () => {
       service.delete({ userPublicId: 'user_public', methodPublicId: 'testpublicmid000000c' }),
     ).rejects.toMatchObject({ statusCode: 409, reason: 'email_code_always_on' });
     expect(authMethodRepository.revokeUnlessLastLoginCapable).not.toHaveBeenCalled();
+  });
+
+  describe('the email-code way — one per person (D17, D18, #19)', () => {
+    const emailCodeRow = {
+      id: 4,
+      public_id: 'testpublicmid000000c',
+      user_id: 1,
+      method_type: 'EMAIL_CODE',
+    };
+    const extraEmailCodeRow = {
+      id: 5,
+      public_id: 'testpublicmid000000d',
+      user_id: 1,
+      method_type: 'EMAIL_CODE',
+    };
+    const oauthRow = { id: 6, public_id: 'testpublicmid000000e', user_id: 1, method_type: 'OAUTH' };
+
+    it('D17: a second add answers 409 email_code_already_added, checked under the lock, inserting nothing', async () => {
+      vi.mocked(authMethodRepository.listByUserId).mockResolvedValue([
+        oauthRow,
+        emailCodeRow,
+      ] as never);
+      await expect(
+        service.create({ userPublicId: 'user_public', body: { method_type: 'EMAIL_CODE' } }),
+      ).rejects.toMatchObject({
+        statusCode: 409,
+        reason: 'email_code_already_added',
+        messageKey: 'errors:emailCodeAlreadyAdded',
+      });
+      expect(authMethodRepository.acquireCredentialMutationLock).toHaveBeenCalledWith(user.id);
+      expect(
+        vi.mocked(authMethodRepository.acquireCredentialMutationLock).mock.invocationCallOrder[0],
+      ).toBeLessThan(vi.mocked(authMethodRepository.listByUserId).mock.invocationCallOrder[0]!);
+      expect(authMethodRepository.create).not.toHaveBeenCalled();
+    });
+
+    it('D17: a person without a live email-code row adds one', async () => {
+      vi.mocked(authMethodRepository.listByUserId).mockResolvedValue([oauthRow] as never);
+      await service.create({ userPublicId: 'user_public', body: { method_type: 'EMAIL_CODE' } });
+      expect(authMethodRepository.create).toHaveBeenCalledWith(
+        expect.objectContaining({ user_id: user.id, method_type: 'EMAIL_CODE' }),
+      );
+    });
+
+    it('D18: an extra email-code row is removed while another live one remains, under the lock', async () => {
+      vi.mocked(authMethodRepository.findByPublicIdForUser).mockResolvedValue(
+        extraEmailCodeRow as never,
+      );
+      vi.mocked(authMethodRepository.listByUserId).mockResolvedValue([
+        emailCodeRow,
+        extraEmailCodeRow,
+      ] as never);
+      await expect(
+        service.delete({
+          userPublicId: 'user_public',
+          methodPublicId: extraEmailCodeRow.public_id,
+        }),
+      ).resolves.toBeUndefined();
+      expect(authMethodRepository.revokeUnlessLastLoginCapable).toHaveBeenCalledWith(
+        extraEmailCodeRow.id,
+        user.id,
+        expect.arrayContaining(['EMAIL_CODE']),
+      );
+      // The lock is taken before the target and the email-code rows are read.
+      const lockOrder = vi.mocked(authMethodRepository.acquireCredentialMutationLock).mock
+        .invocationCallOrder[0]!;
+      expect(lockOrder).toBeLessThan(
+        vi.mocked(authMethodRepository.findByPublicIdForUser).mock.invocationCallOrder[0]!,
+      );
+      expect(lockOrder).toBeLessThan(
+        vi.mocked(authMethodRepository.listByUserId).mock.invocationCallOrder[0]!,
+      );
+    });
+
+    it('D18: the last live email-code row stays — 409 email_code_always_on, whatever else is live', async () => {
+      vi.mocked(authMethodRepository.findByPublicIdForUser).mockResolvedValue(
+        emailCodeRow as never,
+      );
+      // The row itself and an OAuth way are live: neither is another email-code row.
+      vi.mocked(authMethodRepository.listByUserId).mockResolvedValue([
+        oauthRow,
+        emailCodeRow,
+      ] as never);
+      await expect(
+        service.delete({ userPublicId: 'user_public', methodPublicId: emailCodeRow.public_id }),
+      ).rejects.toMatchObject({ statusCode: 409, reason: 'email_code_always_on' });
+      expect(authMethodRepository.acquireCredentialMutationLock).toHaveBeenCalledWith(user.id);
+      expect(authMethodRepository.revokeUnlessLastLoginCapable).not.toHaveBeenCalled();
+    });
   });
 
   it('does not persist user-supplied provider identity fields on manual create', async () => {

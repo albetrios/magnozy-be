@@ -41,7 +41,8 @@ const LOGIN_CAPABLE_METHOD_TYPES = new Set<string>([
  *   (OAUTH / EMAIL_CODE / MFA_TOTP) via `list` / `create` / `delete`. Passwords are off everywhere
  *   (P84): no password is set, checked or reset here, and the `PASSWORD` rows are revoked by the
  *   `auth_passwords_off` migration.
- * - **Failure modes:** unknown users surface `NotFoundError`; removing the email-code way is
+ * - **Failure modes:** unknown users surface `NotFoundError`; adding the email-code way a person
+ *   already has is `409 email_code_already_added`; removing their last email-code row is
  *   `409 email_code_always_on`; removing the last login-capable way is `403`.
  * - **Side effects:** revokes rows in `auth.auth_methods`; emits
  *   `AUTH_EVENT.ACCOUNT_SECURITY_NOTICE_REQUESTED` (mail enqueue happens in the auth-method event
@@ -132,6 +133,14 @@ export class AuthMethodService {
     });
   }
 
+  /**
+   * Adds the email-code sign-in way to the caller's account.
+   *
+   * @remarks
+   * D17 (#19): a person holds at most one live `EMAIL_CODE` row — a second add answers
+   * `409 email_code_already_added` (it used to insert another copy on every call). The check, the
+   * per-user cap and the insert run under the per-user credential-mutation lock.
+   */
   async create({ userPublicId, body }: { userPublicId: string; body: unknown }) {
     // route-#3: the DTO restricts method_type to EMAIL_CODE — the only type that is a functional
     // credential-less row. MFA_* (need a stored secret) and OAUTH (proves an external
@@ -143,10 +152,17 @@ export class AuthMethodService {
     return withAppDatabaseContext({
       scope: PRINCIPAL_SCOPE.VERIFIED({ userPublicId: userPublicId }),
       callback: async () => {
-        // Serialize the count + insert under the same per-user credential-mutation advisory lock the
-        // delete guard uses, so concurrent creates cannot both pass the cap check and overshoot
-        // MAX_LINKED_AUTH_METHODS_PER_USER. The xact lock auto-releases at commit.
+        // Serialize the checks + insert under the same per-user credential-mutation advisory lock the
+        // delete guard uses, so concurrent creates cannot both pass the email-code or the cap check
+        // (two live email-code rows, or overshooting MAX_LINKED_AUTH_METHODS_PER_USER). The xact
+        // lock auto-releases at commit.
         await this.authMethodRepository.acquireCredentialMutationLock(user.id);
+        const liveMethods = await this.authMethodRepository.listByUserId(user.id);
+        if (liveMethods.some((method) => method.method_type === AUTH_METHOD_TYPE.EMAIL_CODE)) {
+          throw new ConflictError('errors:emailCodeAlreadyAdded').withReason(
+            'email_code_already_added',
+          );
+        }
         const activeCount = await this.authMethodRepository.countActiveByUserId(user.id);
         if (activeCount >= MAX_LINKED_AUTH_METHODS_PER_USER) {
           throw new ConflictError('errors:authMethodMaxReached', {
@@ -169,10 +185,13 @@ export class AuthMethodService {
    * Revokes a user's auth method identified by its opaque `public_id` (sec-new-B4).
    *
    * @remarks
-   * AT13 (AC-13.4): the email-code way is always on — revoking an `EMAIL_CODE` row is refused with
-   * `409 email_code_always_on`. sec-A5: refuses to revoke the user's LAST login-capable credential.
-   * Login-capable types are `OAUTH` and `EMAIL_CODE` (server-issued auth methods of those
-   * kinds) — MFA factors (`MFA_TOTP`, `MFA_SMS`, `MFA_EMAIL`) are second factors and
+   * AT13 (AC-13.4): the email-code way is always on — revoking the user's last live `EMAIL_CODE`
+   * row is refused with `409 email_code_always_on`. D18 (#19): an extra copy (left by the old
+   * create, which added a row on every call) is removable while another live `EMAIL_CODE` row
+   * remains; the read and the revoke run under the per-user credential-mutation lock, so two
+   * parallel deletes cannot remove both.
+   * sec-A5: refuses to revoke the user's LAST login-capable credential. Login-capable types are
+   * `OAUTH` and `EMAIL_CODE` (server-issued auth methods of those kinds) — MFA factors (`MFA_TOTP`, `MFA_SMS`, `MFA_EMAIL`) are second factors and
    * never grant a session on their own, so revoking the last MFA method is permitted
    * here (the organization-policy guard on `MfaService.deleteMfa` covers the MFA-required-by-organization
    * case — sec-A4). Without this guard, a user could revoke their only OAUTH
@@ -184,13 +203,24 @@ export class AuthMethodService {
     await withAppDatabaseContext({
       scope: PRINCIPAL_SCOPE.VERIFIED({ userPublicId: userPublicId }),
       callback: async () => {
+        // Serialize with every other credential mutation of this user (create, the MFA and passkey
+        // changes take the same lock), so the email-code count below and the revoke cannot
+        // interleave with a parallel delete. The xact lock auto-releases at commit.
+        await this.authMethodRepository.acquireCredentialMutationLock(user.id);
         const existing = await this.authMethodRepository.findByPublicIdForUser(
           methodPublicId,
           user.id,
         );
         if (!existing) throw new NotFoundError('Auth method');
         if (existing.method_type === AUTH_METHOD_TYPE.EMAIL_CODE) {
-          throw new ConflictError('errors:emailCodeAlwaysOn').withReason('email_code_always_on');
+          const liveMethods = await this.authMethodRepository.listByUserId(user.id);
+          const anotherEmailCodeRemains = liveMethods.some(
+            (method) =>
+              method.method_type === AUTH_METHOD_TYPE.EMAIL_CODE && method.id !== existing.id,
+          );
+          if (!anotherEmailCodeRemains) {
+            throw new ConflictError('errors:emailCodeAlwaysOn').withReason('email_code_always_on');
+          }
         }
         const isLoginCapable = LOGIN_CAPABLE_METHOD_TYPES.has(existing.method_type);
         // Atomic count-aware revoke: the "is another login-capable method still active?" check and

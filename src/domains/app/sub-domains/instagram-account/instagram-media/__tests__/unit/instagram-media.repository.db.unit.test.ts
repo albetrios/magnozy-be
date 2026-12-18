@@ -220,6 +220,46 @@ describe('InstagramMediaRepository (database)', () => {
     expect(story?.published_at.toISOString()).toBe('2026-11-21T07:15:00.000Z');
   });
 
+  it('an available-post read leaves out a post read as gone and a stored story; the default read keeps both (fix-lane-two D16, #51)', async () => {
+    const gonePostId = '18030000000000001';
+    const storyId = '17900000000000001';
+    const livePostId = '18030000000000002';
+    await inOrganization(organization, () =>
+      repository.upsertForAccount(mediaValues(channelAccount)),
+    );
+    await inOrganization(organization, () =>
+      repository.markUnavailable({
+        ...channelAccount,
+        instagramMediaId: gonePostId,
+        now: new Date('2026-11-22T10:00:00.000Z'),
+      }),
+    );
+    await inOrganization(organization, () =>
+      repository.upsertForAccount(
+        mediaValues(channelAccount, { instagramMediaId: storyId, mediaProductType: 'story' }),
+      ),
+    );
+    await inOrganization(organization, () =>
+      repository.upsertForAccount(mediaValues(channelAccount, { instagramMediaId: livePostId })),
+    );
+
+    const read = (instagramMediaId: string, isAvailablePostOnly: boolean) =>
+      inOrganization(organization, () =>
+        repository.findByInstagramMediaId({
+          ...channelAccount,
+          instagramMediaId,
+          isAvailablePostOnly,
+        }),
+      );
+
+    expect(await read(gonePostId, true)).toBeNull();
+    expect(await read(storyId, true)).toBeNull();
+    expect((await read(livePostId, true))?.instagram_media_id).toBe(livePostId);
+    // Event processing and a story reply's `between` still read every stored row (WH13, AT5).
+    expect((await read(gonePostId, false))?.unavailable_at).toBeInstanceOf(Date);
+    expect((await read(storyId, false))?.media_product_type).toBe('story');
+  });
+
   it("never mixes accounts: a media id stored under the organization's other account is left untouched (IA17, AC-3.8)", async () => {
     await inOrganization(organization, () =>
       repository.upsertForAccount(mediaValues(channelAccount)),

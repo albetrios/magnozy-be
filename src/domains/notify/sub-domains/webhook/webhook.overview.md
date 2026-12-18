@@ -18,6 +18,7 @@ Customer-configured outbound webhook endpoints + the entire delivery pipeline: p
 - **One envelope for every delivery**: the body is `{ id, type, created_at, data }` — `id` an `evt_…` id shared by every endpoint the event reaches, `type` the catalog event (or `webhook.test` for the test ping), `data` the resource's public JSON as its API serializer returns it. Headers: `X-Webhook-Event`, `X-Webhook-Timestamp`, `X-Webhook-Signature` and `X-Webhook-Delivery-Id` (the attempt, stable across retries).
 - **Retry schedule**: eight attempts over about a day (1 min, 5 min, 30 min, 2 h, 5 h, 10 h, 10 h, plus up to 20% jitter); the final receiver failure reaches the dead-letter ledger at warn level, without a Sentry page. `410 Gone` stops retrying and turns the webhook off.
 - **Tenant-scoped**: webhook configurations belong to organizations; deliveries fire only to URLs that organization owns.
+- **One webhook per URL**: adding a URL a live webhook of the organization already has answers `409 webhook_url_in_use` and leaves that webhook — its secret, events and state — as it is; adding the URL of a deleted webhook brings that webhook back (same id) with the new secret, events and state — the secret it rotated out before the delete and its `secret_rotated_at` are cleared, so it signs with the new secret only. The database settles it (`ON CONFLICT … DO UPDATE … WHERE deleted_at IS NOT NULL`), under the per-organization cap's advisory lock (fix-lane-two-edge-cases D12).
 - **Secrets never logged in URLs**: structured logs and circuit-breaker events record origin, path, and a short hash of the full URL — never query strings, fragments, or embedded credentials.
 
 ## Lifecycle
@@ -28,6 +29,7 @@ stateDiagram-v2
   config_created --> config_active: secret issued, ready to receive deliveries
   config_active --> config_active: URL change, event-filter change
   config_active --> tombstoned: soft delete (in-flight deliveries continue)
+  tombstoned --> config_active: POST /webhooks with the same URL (revived, same id)
 
   [*] --> delivery_pending: outbox row written
   delivery_pending --> delivery_sending: worker claims (atomic UPDATE, any status but SENT)
