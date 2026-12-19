@@ -16,11 +16,15 @@ export const CONTACT_NOTE_MAX_CHARACTERS = 2000;
 /** The longest email a contact stores (CT9, `chk_contacts_email`; the plan's `EMAIL_MAX_LENGTH`). */
 export const CONTACT_EMAIL_MAX_LENGTH = 254;
 
+/** The longest name part (before the `@`) of a contact email (RFC 5321 § 4.5.3.1.1). */
+export const CONTACT_EMAIL_NAME_PART_MAX_LENGTH = 64;
+
 /**
- * The strict email shape `chk_contacts_email` holds (CT9, plan:L2976) — plus addresses accepted (P19).
- * A normalised (lower-case) email must match it.
+ * The coarse email shape `chk_contacts_email` holds (CT9, plan:L2976) — plus addresses accepted (P19)
+ * — ending in letters or a punycode ending `xn--…` (fix-lane-seven-edge-cases D9). A normalised
+ * (lower-case) email must match it; `normalizeContactEmail` holds the full rule, which is stricter.
  */
-export const CONTACT_EMAIL_PATTERN = '^[a-z0-9._%+-]+@[a-z0-9.-]+\\.[a-z]{2,}$';
+export const CONTACT_EMAIL_PATTERN = '^[a-z0-9._%+-]+@[a-z0-9.-]+\\.([a-z]{2,}|xn--[a-z0-9-]+)$';
 
 /** The shortest `q` the contact list searches (S6, P97) — a shorter one is a `400`. */
 export const CONTACT_SEARCH_MIN_LENGTH = 3;

@@ -2699,9 +2699,10 @@ export class ContactService implements ContactTagJobPort {
    * asks again; `null` once the contact is erased.
    *
    * @remarks
-   * Algorithm: the live contact first (`null` when erased); `trimmedEmail()` as is (trimmed, lower
-   * case, an email's shape, no Gmail plus address); a valid one saved with its time in one guarded
-   * update. Failure modes: none of its own. Side effects: one update.
+   * Algorithm: the live contact first (`null` when erased); `normalizeContactEmail` (trimmed, lower
+   * case, the real-world shape — labels, ending, lengths, no stray dot; plus addresses accepted); a
+   * valid one saved with its time in one guarded update. Failure modes: none of its own. Side
+   * effects: one update.
    */
   async recordContactEmail({
     databaseHandle,

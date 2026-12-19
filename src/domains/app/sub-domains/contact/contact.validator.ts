@@ -5,7 +5,7 @@ import {
   type ContactAssignee,
   CONTACT_ACTIVITY_LIMIT_DEFAULT,
   CONTACT_EMAIL_MAX_LENGTH,
-  CONTACT_EMAIL_PATTERN,
+  CONTACT_EMAIL_NAME_PART_MAX_LENGTH,
   CONTACT_TAG_LIST_MAX_COUNT,
   CONTACT_TAG_MAX_LENGTH,
   CONTACT_TAGS_MAX_COUNT,
@@ -27,8 +27,14 @@ import type {
   ContactUpdateInput,
 } from './contact.types.js';
 
-/** {@link CONTACT_EMAIL_PATTERN}, compiled once. */
-const CONTACT_EMAIL = new RegExp(CONTACT_EMAIL_PATTERN);
+/** The letters an email's name part may hold (P19): letters, digits and `._%+-`. */
+const CONTACT_EMAIL_NAME_PART = /^[a-z0-9._%+-]+$/;
+
+/** One label of an email's domain: 1–63 letters, digits or hyphens, a letter or digit at both ends. */
+const CONTACT_EMAIL_DOMAIN_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+
+/** The last label of an email's domain: letters (two or more), or a punycode ending `xn--…`. */
+const CONTACT_EMAIL_TOP_LEVEL_LABEL = /^(?:[a-z]{2,}|xn--[a-z0-9-]+)$/;
 
 /** The separators a typed phone number may carry: spaces, dashes, dots and brackets (CT10). */
 const PHONE_NUMBER_SEPARATORS = /[\s\-.()[\]]/g;
@@ -249,22 +255,47 @@ export function validateContactAutomationOutcomesQuery(data: unknown): {
 }
 
 /**
- * A typed email as a contact stores it (CT9): trimmed, lower case, at most 254 characters and the
- * strict shape `chk_contacts_email` holds — plus addresses accepted (P19) — with no two dots in a
- * row, no dot at either end of the name part and none right after the `@` (fix-lane-four-edge-cases
- * D13, bug #46); `null` when it is not one (the email step asks again).
+ * A typed email as a contact stores it (CT9): trimmed, lower case, at most 254 characters, in the
+ * real-world shape an address that can get mail has; `null` when it is not one (the email step asks
+ * again).
+ *
+ * @remarks
+ * - **Algorithm:** exactly one `@`; the name part 1–64 of `[a-z0-9._%+-]` (P19), no dot at either end
+ *   and no two in a row (fix-lane-four-edge-cases D13, bug #46); the domain two or more labels, each
+ *   1–63 letters, digits or hyphens with a letter or digit at both ends — so no empty label, no `_`
+ *   and no `-` at a label's edge (fix-lane-seven-edge-cases D8, Round 1 #46); the last label letters
+ *   (two or more) or punycode `xn--…`. Plain checks per part, no backtracking pattern.
+ * - **Notes:** every email it returns also matches `CONTACT_EMAIL_PATTERN`, the coarser shape
+ *   `chk_contacts_email` holds. Sign-up and invite emails follow their own rule (`trimmedEmail()`).
  */
 export function normalizeContactEmail(value: string): string | null {
   const normalized = value.trim().toLowerCase();
-  if (normalized.length > CONTACT_EMAIL_MAX_LENGTH || !CONTACT_EMAIL.test(normalized)) return null;
-  const at = normalized.lastIndexOf('@');
-  const namePart = normalized.slice(0, at);
-  const hasStrayDot =
-    normalized.includes('..') ||
-    namePart.startsWith('.') ||
-    namePart.endsWith('.') ||
-    normalized.slice(at + 1).startsWith('.');
-  return hasStrayDot ? null : normalized;
+  if (normalized.length > CONTACT_EMAIL_MAX_LENGTH) return null;
+  const parts = normalized.split('@');
+  if (parts.length !== 2) return null;
+  const [namePart = '', domain = ''] = parts;
+  return isContactEmailNamePart(namePart) && isContactEmailDomain(domain) ? normalized : null;
+}
+
+/** The name part of a contact email: 1–64 allowed letters, no dot at either end, none doubled. */
+function isContactEmailNamePart(namePart: string): boolean {
+  return (
+    namePart.length <= CONTACT_EMAIL_NAME_PART_MAX_LENGTH &&
+    CONTACT_EMAIL_NAME_PART.test(namePart) &&
+    !namePart.startsWith('.') &&
+    !namePart.endsWith('.') &&
+    !namePart.includes('..')
+  );
+}
+
+/** The domain of a contact email: two or more valid labels, the last one a top-level label. */
+function isContactEmailDomain(domain: string): boolean {
+  const labels = domain.split('.');
+  return (
+    labels.length >= 2 &&
+    labels.every((label) => CONTACT_EMAIL_DOMAIN_LABEL.test(label)) &&
+    CONTACT_EMAIL_TOP_LEVEL_LABEL.test(labels.at(-1) ?? '')
+  );
 }
 
 /**

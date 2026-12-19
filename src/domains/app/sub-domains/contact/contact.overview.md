@@ -209,7 +209,10 @@ in pages through `ContactService.readExportPage` (`ContactRepository.listExportP
   `BILLING_PERIOD_COUNTERS_ENABLED` a tag commit only appends a delta, and the fold moves deltas into
   the counts in one transaction (`DELETE … RETURNING`), so the one-snapshot read counts each change
   once, before or after the fold (P123).
-- **Field rules (CT9):** email the strict shape, ≤ 254, plus addresses accepted (P19); phone an
+- **Field rules (CT9):** email the real-world shape (`normalizeContactEmail`): ≤ 254, one `@`, a name part
+  of 1–64 with no stray dot, plus addresses accepted (P19), domain labels of 1–63 letters, digits or
+  inner hyphens, ending in letters or punycode `xn--…` (fix-lane-seven-edge-cases D8, Round 1 #46);
+  `chk_contacts_email` holds the coarser shape (D9); phone an
   optional `+` and 10–15 digits; tags 1–50 characters without a comma. A typed tag (route 20's lists, route 21's
   bulk tag, the tag create and rename — one schema, `contactTagNameSchema`) over 50 characters, or of only spaces and
   invisible characters, is refused with `400` "Write a tag name of 1 to 50 characters", never cut

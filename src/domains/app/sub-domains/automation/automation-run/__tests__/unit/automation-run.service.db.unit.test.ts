@@ -439,6 +439,34 @@ describe('AutomationRunService (database, recording sending port)', () => {
     });
   });
 
+  it('asks again for an email whose domain cannot get mail and saves a punycode one as the report shows it (Round 1 #46)', async () => {
+    const automation = await liveAutomation({
+      keywords: ['guide'],
+      steps: stepsWith({ email: { on: true, wordings: ['Your email?', 'Drop your email'] } }),
+    });
+    await comment();
+    const [run] = await readRunRows(organization.id);
+    await report('hello', 'sent');
+    await tap(run!.public_id, automation.public_id);
+    expect(port.steps().at(-1)).toBe('email');
+    await report('email', 'sent');
+
+    // A hyphen at a label's edge or an underscore in the domain: refused, asked again, nothing saved.
+    expect((await directMessage('qa@-example.com')).outcome).toBe('answer_invalid');
+    await report('email', 'sent');
+    expect((await directMessage('qa@exa_mple.com')).outcome).toBe('answer_invalid');
+    await report('email', 'sent');
+    expect((await freshContact()).email).toBeNull();
+
+    // A punycode ending passes the code and the database check alike; the report shows it as saved.
+    expect((await directMessage(' QA@Mail.My-Shop.XN--P1AI ')).outcome).toBe('run_continued');
+    expect((await freshContact()).email).toBe('qa@mail.my-shop.xn--p1ai');
+    expect((await readCommentLogRows(organization.id))[0]).toMatchObject({
+      email_status: 'done',
+      email_received: 'qa@mail.my-shop.xn--p1ai',
+    });
+  });
+
   describe('a tap that overtakes its message’s send result (fix-loose-ends R5, P264)', () => {
     /** A comment run with the follow step whose hello went and was tapped: the first check waits. */
     async function runAtFollowCheck() {
