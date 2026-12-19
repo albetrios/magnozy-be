@@ -102,6 +102,17 @@ export interface AutomationGoLiveBackfillStarter {
 }
 
 /**
+ * A read's already-delivered matched comments that may be handed to intake again
+ * (`listRecheckableComments`, feat-backfill-recheck-and-auto-on-publish, fix-lane-seven-edge-cases
+ * NA2): the ones whose every log is `nothing_matched`, and the ones with no log at all (the channel
+ * keeps those whose own event went through intake).
+ */
+export interface AutomationBackfillRecheckableComments {
+  nothingMatchedCommentIds: string[];
+  unloggedCommentIds: string[];
+}
+
+/**
  * A started past-comments read as the read job works it (WC-41, AU32): its keys, the start it
  * carries (every write is guarded by it, so a read started again by the watch stops the old job),
  * the days back and the automation's fields (`null` when the automation is deleted).

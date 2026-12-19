@@ -1658,14 +1658,17 @@ describe('AutomationRunService (database, recording sending port)', () => {
       {} as OrganizationService,
     );
     const recheckable = (commentIds: readonly string[]) =>
-      backfills.listRecheckableCommentIds({
+      backfills.listRecheckableComments({
         scope: scope(),
         organizationId: organization.id,
         commentIds,
         now: new Date(),
       });
-    expect(await recheckable([])).toEqual([]);
-    expect(await recheckable([commentId, 'never-seen'])).toEqual([commentId]);
+    expect(await recheckable([])).toEqual({ nothingMatchedCommentIds: [], unloggedCommentIds: [] });
+    expect(await recheckable([commentId, 'never-seen'])).toEqual({
+      nothingMatchedCommentIds: [commentId],
+      unloggedCommentIds: ['never-seen'],
+    });
     await liveAutomation({ keywords: ['guide'] });
     const recheck = () =>
       service.startCommentRun({
@@ -1682,7 +1685,46 @@ describe('AutomationRunService (database, recording sending port)', () => {
       });
     expect((await recheck()).outcome).toBe('run_started');
     expect((await recheck()).outcome).toBe('already_handled');
-    expect(await recheckable([commentId])).toEqual([]);
+    expect(await recheckable([commentId])).toEqual({
+      nothingMatchedCommentIds: [],
+      unloggedCommentIds: [],
+    });
+  });
+
+  it('a comment taken in while no comment automation was live has no log: listed unlogged, then matched by its re-check once one is live (#16, NA2)', async () => {
+    const { result: quiet, commentId } = await comment({ text: 'guide please' });
+    expect(quiet.outcome).toBe('nothing_matched');
+    expect(await readCommentLogRows(organization.id)).toEqual([]);
+    const backfills = new AutomationBackfillService(
+      new AutomationBackfillRepository(),
+      new AutomationRepository() as AutomationBackfillAutomationReader,
+      { canChannelAccountUseFeature: async () => ({ isAllowed: true }) },
+      {} as OrganizationService,
+    );
+    expect(
+      await backfills.listRecheckableComments({
+        scope: scope(),
+        organizationId: organization.id,
+        commentIds: [commentId],
+        now: new Date(),
+      }),
+    ).toEqual({ nothingMatchedCommentIds: [], unloggedCommentIds: [commentId] });
+
+    await liveAutomation({ keywords: ['guide'] });
+    const recheck = await service.startCommentRun({
+      scope: scope(),
+      channelAccountPublicId: account.public_id,
+      contact: contact,
+      event: event(`comment:${commentId}:recheck:9`, commentId),
+      kind: 'comment',
+      commentId,
+      mediaId: POST,
+      parentCommentId: null,
+      text: 'guide please',
+      commenterUsername: 'jordan.lee',
+    });
+    expect(recheck.outcome).toBe('run_started');
+    expect(port.steps()).toEqual(['hello']);
   });
 
   it('the once key: a second comment on the same post is ignored once_per_post, open or done (AU22)', async () => {

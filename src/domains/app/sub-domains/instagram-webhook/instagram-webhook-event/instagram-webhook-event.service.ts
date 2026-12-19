@@ -589,6 +589,33 @@ export class InstagramWebhookEventService {
   }
 
   /**
+   * Of these event keys of the account, the ones whose event intake took in and marked `processed`
+   * since `since` — a past-comments read's check that a comment with no automation log went through
+   * the engine while no comment automation was live (fix-lane-seven-edge-cases NA2, #16).
+   *
+   * @remarks
+   * Algorithm: one read on the account's events since `since` (the day parts the read reaches) in
+   * the caller's scope. Failure modes: none of its own. Side effects: none. Notes: an event still
+   * waiting, `skipped` or `failed` is left out.
+   */
+  async listProcessedEventKeys({
+    scope,
+    channelAccount,
+    eventKeys,
+    since,
+  }: InstagramWebhookEventAccountTarget & {
+    eventKeys: readonly string[];
+    since: Date;
+  }): Promise<string[]> {
+    if (eventKeys.length === 0) return [];
+    return withAppDatabaseContext({
+      scope,
+      callback: () =>
+        this.eventRepository.listProcessedEventKeys({ ...channelAccount, eventKeys, since }),
+    });
+  }
+
+  /**
    * How many events of one kind group still wait, counted up to `cap` (WH11 — a flooded account's
    * comment intake runs at the lowest priority).
    *

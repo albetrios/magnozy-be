@@ -492,6 +492,57 @@ describe('InstagramWebhookEventRepository (database)', () => {
       expect((await claimGroup('comments', 'oldest_free'))?.event.id).toBe(second.id);
     });
 
+    it('lists only the asked keys intake marked processed on this account since the given time (fix-lane-seven-edge-cases NA2, #16)', async () => {
+      const since = new Date(Date.now() - 2 * 60 * 60 * 1000);
+      await insertTestInstagramWebhookEvent({
+        organizationId: organization.id,
+        account,
+        eventKey: 'comment:processed',
+        status: 'processed',
+      });
+      await insertTestInstagramWebhookEvent({
+        organizationId: organization.id,
+        account,
+        eventKey: 'comment:waiting',
+      });
+      await insertTestInstagramWebhookEvent({
+        organizationId: organization.id,
+        account,
+        eventKey: 'comment:skipped',
+        status: 'skipped',
+      });
+      await insertTestInstagramWebhookEvent({
+        organizationId: organization.id,
+        account,
+        eventKey: 'comment:too-old',
+        status: 'processed',
+        receivedAt: new Date(since.getTime() - 60_000),
+      });
+      await insertTestInstagramWebhookEvent({
+        organizationId: otherOrganization.id,
+        account: otherAccount,
+        eventKey: 'comment:elsewhere',
+        status: 'processed',
+      });
+
+      const listed = await inOrganization(organization, () =>
+        repository.listProcessedEventKeys({
+          organizationId: organization.id,
+          channelAccountId: account.channelAccountId,
+          eventKeys: [
+            'comment:processed',
+            'comment:waiting',
+            'comment:skipped',
+            'comment:too-old',
+            'comment:elsewhere',
+          ],
+          since,
+        }),
+      );
+
+      expect(listed).toEqual(['comment:processed']);
+    });
+
     /** fix-dm-engine-hardening WH2, F12, WHC8: one head per (account, contact). */
     describe('conversation_head (WH2)', () => {
       const her = '17841400000000101';

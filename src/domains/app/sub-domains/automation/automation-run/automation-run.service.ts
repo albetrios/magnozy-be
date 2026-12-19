@@ -409,7 +409,7 @@ function isChatOpen({ contact, now }: { contact: ContactRow; now: Date }): boole
  *
  * @remarks
  * Notes: also the window a past-comments read checks before handing a comment to intake again
- * (`AutomationBackfillService.listRecheckableCommentIds`).
+ * (`AutomationBackfillService.listRecheckableComments`).
  */
 export function lastTwoMonthsStart(now: Date): Date {
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1));

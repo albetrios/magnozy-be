@@ -203,10 +203,12 @@ export class AutomationCommentLogRepository {
   }
 
   /**
-   * Of these comments, the ones whose every log since `since` is `nothing_matched` — taken in while
-   * no live automation wanted them, so a past-comments read may hand them to intake again.
+   * Of these comments, the ones with a log since `since`, each with whether every such log is
+   * `nothing_matched` (taken in while no live automation wanted it). A comment missing from the
+   * answer has no log since `since` — a past-comments read tells those apart by their own event
+   * (fix-lane-seven-edge-cases NA2).
    */
-  async listUnmatchedOnlyCommentIds({
+  async listLoggedComments({
     organizationId,
     commentIds,
     since,
@@ -214,10 +216,13 @@ export class AutomationCommentLogRepository {
     organizationId: number;
     commentIds: readonly string[];
     since: Date;
-  }): Promise<string[]> {
+  }): Promise<{ commentId: string; isNothingMatchedOnly: boolean }[]> {
     if (commentIds.length === 0) return [];
-    const rows = await this.db()
-      .select({ commentId: automation_comment_logs.instagram_comment_id })
+    return this.db()
+      .select({
+        commentId: automation_comment_logs.instagram_comment_id,
+        isNothingMatchedOnly: sql<boolean>`bool_and(${automation_comment_logs.overall_status} = 'nothing_matched')`,
+      })
       .from(automation_comment_logs)
       .where(
         and(
@@ -226,9 +231,7 @@ export class AutomationCommentLogRepository {
           gte(automation_comment_logs.created_at, since),
         ),
       )
-      .groupBy(automation_comment_logs.instagram_comment_id)
-      .having(sql`bool_and(${automation_comment_logs.overall_status} = 'nothing_matched')`);
-    return rows.map((row) => row.commentId);
+      .groupBy(automation_comment_logs.instagram_comment_id);
   }
 
   /** The log a run writes its steps to; `null` off a comment run. */

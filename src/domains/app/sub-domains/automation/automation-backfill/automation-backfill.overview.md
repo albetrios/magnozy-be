@@ -55,9 +55,12 @@ in-app on and email off by default (AC-8.8, R53).
   with a read open. Go-live holds the automation `FOR UPDATE`, so it cannot race route 38.
 - **Re-check of missed comments**: a matched comment whose event already exists, and whose every
   comment log (last two months) is `nothing_matched` — it came in while no live automation wanted it —
-  is saved again as a re-check event `<event key>:recheck:<read id>` and counted queued
-  (`listRecheckableCommentIds`); the run engine matches such a comment again (`startCommentRun`), and
-  any other log keeps it `already_handled`, so it is answered at most once.
+  or that has no comment log at all while its own event is `processed` — it came in while no comment
+  automation was live, so the engine wrote no log (fix-lane-seven-edge-cases NA2, #16) — is saved
+  again as a re-check event `<event key>:recheck:<read id>` and counted queued
+  (`listRecheckableComments`, then the processed-event read); the run engine matches such a comment
+  again (`startCommentRun`), and any other log keeps it `already_handled`, so it is answered at most
+  once. A comment with no log whose event still waits is left to that event.
 
 - **One open read per automation** — the partial unique `idx_automation_backfills_open` over
   `(organization_id, automation_id) WHERE status IN ('queued', 'reading')`; a second start answers

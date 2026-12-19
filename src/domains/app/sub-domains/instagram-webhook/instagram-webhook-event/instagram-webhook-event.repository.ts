@@ -697,6 +697,36 @@ export class InstagramWebhookEventRepository {
   }
 
   /**
+   * Of these event keys, the ones whose event of the account was taken in and `processed` since
+   * `since` (fix-lane-seven-edge-cases NA2) — a past-comments read hands such a comment with no
+   * automation log to intake again.
+   */
+  async listProcessedEventKeys({
+    organizationId,
+    channelAccountId,
+    eventKeys,
+    since,
+  }: InstagramWebhookEventAccountKey & {
+    eventKeys: readonly string[];
+    since: Date;
+  }): Promise<string[]> {
+    if (eventKeys.length === 0) return [];
+    const rows = await this.db()
+      .selectDistinct({ event_key: instagram_webhook_events.event_key })
+      .from(instagram_webhook_events)
+      .where(
+        and(
+          eq(instagram_webhook_events.organization_id, organizationId),
+          eq(instagram_webhook_events.channel_account_id, channelAccountId),
+          inArray(instagram_webhook_events.event_key, [...eventKeys]),
+          eq(instagram_webhook_events.status, 'processed'),
+          gte(instagram_webhook_events.created_at, since),
+        ),
+      );
+    return rows.map((row) => row.event_key);
+  }
+
+  /**
    * How many events of one kind group of the account still wait, counted up to `cap` (WH11: over
    * `INSTAGRAM_INTAKE_ACCOUNT_SOFT_LIMIT` waiting comments, the comment intake runs at the lowest
    * priority).
