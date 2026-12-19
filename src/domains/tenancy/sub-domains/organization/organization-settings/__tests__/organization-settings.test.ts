@@ -7,7 +7,11 @@ import {
 import { cleanupDatabase } from '@/tests/helpers/test-database.js';
 import { createTestUser } from '@/tests/factories/user.factory.js';
 import { createTestOrganization } from '@/tests/factories/organization.factory.js';
-import { generateTestToken } from '@/tests/helpers/test-auth.js';
+import { generateTestToken, generateTestTokenAndSession } from '@/tests/helpers/test-auth.js';
+import { seedRecentStepUpForTestUser } from '@/tests/helpers/test-step-up.helper.js';
+import { getOperatorDatabase } from '@/tests/helpers/operator-database.js';
+import { users } from '@/domains/user/user.schema.js';
+import { eq } from 'drizzle-orm';
 import { MFA_AUTHENTICATION_METHOD } from '@/shared/utils/security/jwt.util.js';
 import { omitUndefined } from '@/shared/utils/validation/omit-undefined.util.js';
 import {
@@ -43,6 +47,10 @@ describe('Tenancy Organization Settings Sub-Domain — Integration', () => {
     options: { authenticationMethods?: string[]; stepUp?: boolean } = {},
   ) {
     const user = await createTestUser();
+    // A session that proved 2FA belongs to a person who holds it (#28 review: the account is read).
+    if (options.authenticationMethods?.includes(MFA_AUTHENTICATION_METHOD)) {
+      await setAccountTwoFactor({ userId: user.id, isMfaEnabled: true });
+    }
     const organization = await createTestOrganization({ ownerUserId: user.id });
     const role = await createRoleWithPermissions({
       organizationId: organization.id,
@@ -63,6 +71,20 @@ describe('Tenancy Organization Settings Sub-Domain — Integration', () => {
       }),
     });
     return { user, organization, role, token };
+  }
+
+  /** Sets the account's own 2FA flag (`auth.users.is_mfa_enabled`). */
+  async function setAccountTwoFactor({
+    userId,
+    isMfaEnabled,
+  }: {
+    userId: number;
+    isMfaEnabled: boolean;
+  }): Promise<void> {
+    await getOperatorDatabase()
+      .update(users)
+      .set({ is_mfa_enabled: isMfaEnabled })
+      .where(eq(users.id, userId));
   }
 
   const ORGANIZATION_SETTINGS_PATH = '/api/v1/tenancy/organization/settings';
@@ -297,6 +319,90 @@ describe('Tenancy Organization Settings Sub-Domain — Integration', () => {
         expect(errorOf(response)?.reason).toBe('mfa_required');
         // The Owner is not locked out: the team still answers this session.
         expect(await readPolicy(token)).not.toHaveProperty('mfa_required');
+      });
+
+      it('refuses the Owner whose token says 2FA but whose account no longer holds it (403 mfa_required)', async () => {
+        const { user, token } = await createAuthorizedOrganizationContext(
+          [TENANCY_PERMISSIONS.ORGANIZATION_READ, TENANCY_PERMISSIONS.ORGANIZATION_UPDATE],
+          { authenticationMethods: [MFA_AUTHENTICATION_METHOD], stepUp: true },
+        );
+        // The last 2FA method was removed after this token was minted.
+        await setAccountTwoFactor({ userId: user.id, isMfaEnabled: false });
+
+        const response = await injectAuthenticated(app, {
+          method: 'PATCH',
+          url: ORGANIZATION_SETTINGS_PATH,
+          token,
+          payload: { security_policy: { mfa_required: true } },
+        });
+        expect(response.statusCode, response.body).toBe(403);
+        expect(errorOf(response)?.reason).toBe('mfa_required');
+        expect(await readPolicy(token)).not.toHaveProperty('mfa_required');
+      });
+
+      it('refuses an API key holding organization:update with 403 strong_step_up_required and saves nothing', async () => {
+        const { token } = await createAuthorizedOrganizationContext(
+          [
+            TENANCY_PERMISSIONS.ORGANIZATION_READ,
+            TENANCY_PERMISSIONS.ORGANIZATION_UPDATE,
+            TENANCY_PERMISSIONS.API_KEY_MANAGE,
+          ],
+          { authenticationMethods: [MFA_AUTHENTICATION_METHOD], stepUp: true },
+        );
+        const created = await injectAuthenticated(app, {
+          method: 'POST',
+          url: '/api/v1/tenancy/organization/api-keys',
+          token,
+          payload: {
+            name: 'Settings Key',
+            scopes: [
+              TENANCY_PERMISSIONS.ORGANIZATION_READ,
+              TENANCY_PERMISSIONS.ORGANIZATION_UPDATE,
+            ],
+          },
+        });
+        expect(created.statusCode, created.body).toBe(200);
+        const rawKey = (created.json() as { data: { raw_key: string } }).data.raw_key;
+
+        const routine = await app.inject({
+          method: 'PATCH',
+          url: ORGANIZATION_SETTINGS_PATH,
+          headers: { 'x-api-key': rawKey },
+          payload: { default_locale: 'es' },
+        });
+        expect(routine.statusCode, routine.body).toBe(200);
+
+        const response = await app.inject({
+          method: 'PATCH',
+          url: ORGANIZATION_SETTINGS_PATH,
+          headers: { 'x-api-key': rawKey },
+          payload: { security_policy: { mfa_required: true } },
+        });
+        expect(response.statusCode, response.body).toBe(403);
+        expect(errorOf(response)?.reason).toBe('strong_step_up_required');
+        expect(await readPolicy(token)).not.toHaveProperty('mfa_required');
+      });
+
+      it('asks for the email code after a provisional 2FA step-up (403 email_code_step_up_required)', async () => {
+        const { user, organization } = await createAuthorizedOrganizationContext([
+          TENANCY_PERMISSIONS.ORGANIZATION_READ,
+          TENANCY_PERMISSIONS.ORGANIZATION_UPDATE,
+        ]);
+        const { token, sessionPublicId } = await generateTestTokenAndSession({
+          userId: user.public_id,
+          organizationPublicId: organization.public_id,
+        });
+        await seedRecentStepUpForTestUser(user.public_id, sessionPublicId, 'provisional_mfa');
+
+        const response = await injectAuthenticated(app, {
+          method: 'PATCH',
+          url: ORGANIZATION_SETTINGS_PATH,
+          token,
+          payload: { security_policy: { session_timeout_minutes: 30 } },
+        });
+        expect(response.statusCode, response.body).toBe(403);
+        expect(errorOf(response)?.reason).toBe('email_code_step_up_required');
+        expect(await readPolicy(token)).not.toHaveProperty('session_timeout_minutes');
       });
 
       it('lets the Owner without 2FA change another key of the policy', async () => {

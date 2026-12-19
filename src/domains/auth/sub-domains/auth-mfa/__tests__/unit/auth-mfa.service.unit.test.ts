@@ -118,6 +118,7 @@ describe('MfaService', () => {
 
   const authSessionService = {
     createSessionForUser: vi.fn().mockResolvedValue({ public_id: 'session_public' }),
+    clearSessionsMfaVerified: vi.fn().mockResolvedValue(undefined),
   } as unknown as AuthSessionService;
 
   const redis = {
@@ -668,6 +669,8 @@ describe('MfaService', () => {
       public_id: 'user_public',
       enabled: false,
     });
+    // #28 review: no session keeps a 2FA mark once no 2FA method is left.
+    expect(authSessionService.clearSessionsMfaVerified).toHaveBeenCalledTimes(1);
   });
 
   it('listMfaMethods returns enrolled methods with the opaque public id (route-#10)', async () => {

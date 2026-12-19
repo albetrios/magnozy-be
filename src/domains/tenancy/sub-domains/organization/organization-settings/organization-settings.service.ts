@@ -6,6 +6,7 @@ import {
   type OrganizationPrincipalDatabaseScope,
 } from '@/infrastructure/database/contexts/database-context.js';
 import type { OrganizationRepository } from '@/domains/tenancy/sub-domains/organization/organization.repository.js';
+import type { UserService } from '@/domains/user/user.service.js';
 import type { OrganizationSettingsRepository } from './organization-settings.repository.js';
 import type {
   OrganizationDefaultLocale,
@@ -47,6 +48,8 @@ export class OrganizationSettingsService {
   constructor(
     private readonly organizationRepository: OrganizationRepository,
     private readonly settingsRepository: OrganizationSettingsRepository,
+    /** Reads whether the caller holds 2FA now (#28 review) — the token's mark can outlive it. */
+    private readonly userService: Pick<UserService, 'requireUserRecordByPublicId'>,
   ) {}
 
   async get(scope: OrganizationPrincipalDatabaseScope): Promise<OrganizationSettingsOutput> {
@@ -79,8 +82,10 @@ export class OrganizationSettingsService {
    * @remarks
    * - **Algorithm:** validates the body, then inside the caller's RLS scope finds the organization
    *   and, when the body carries `security_policy` (#28 ACC-4), checks that the caller is its Owner
-   *   and that a caller turning `mfa_required` on has proved 2FA on this session — so the Owner can
-   *   never lock themself out with their own rule. Then one upsert of the sent fields.
+   *   and that a caller turning `mfa_required` on has proved 2FA on this session AND still holds it
+   *   (their user row's `is_mfa_enabled`, read before the unit: a token's `amr` outlives a removed
+   *   last factor until it expires) — so the Owner can never lock themself out with their own rule.
+   *   Then one upsert of the sent fields.
    * - **Failure modes:** `ValidationError` on a bad body; `NotFoundError('Organization')`;
    *   `ForbiddenError('errors:onlyOwnerCanChangeSecurityPolicy')` reason `owner_only`;
    *   `ForbiddenError('errors:organizationMfaRuleNeedsOwnMfa')` reason `mfa_required`. The route's
@@ -100,6 +105,11 @@ export class OrganizationSettingsService {
     caller: { userPublicId: string | undefined; isMfaVerified: boolean };
   }): Promise<OrganizationSettingsOutput> {
     const parsed = validateUpdateOrganizationSettings(body);
+    const turnsMfaRuleOn = parsed.security_policy?.mfa_required === true;
+    const holdsOwnMfa =
+      turnsMfaRuleOn && caller.isMfaVerified && caller.userPublicId !== undefined
+        ? (await this.userService.requireUserRecordByPublicId(caller.userPublicId)).is_mfa_enabled
+        : false;
     const result = await withAppDatabaseContext({
       scope,
       callback: async () => {
@@ -115,7 +125,7 @@ export class OrganizationSettingsService {
             callerUserPublicId: caller.userPublicId,
             messageKey: 'errors:onlyOwnerCanChangeSecurityPolicy',
           });
-          if (parsed.security_policy.mfa_required === true && !caller.isMfaVerified) {
+          if (turnsMfaRuleOn && !holdsOwnMfa) {
             throw new ForbiddenError('errors:organizationMfaRuleNeedsOwnMfa').withReason(
               'mfa_required',
             );

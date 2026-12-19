@@ -82,7 +82,16 @@ describe('OrganizationSettingsService', () => {
     userHasOrganizationRequiringMfa: vi.fn().mockResolvedValue(false),
   } as unknown as OrganizationSettingsRepository;
 
-  const service = new OrganizationSettingsService(organizationRepository, settingsRepository);
+  /** The caller's user row: whether they hold 2FA right now (#28 review). */
+  const userService = {
+    requireUserRecordByPublicId: vi.fn().mockResolvedValue({ is_mfa_enabled: true }),
+  };
+
+  const service = new OrganizationSettingsService(
+    organizationRepository,
+    settingsRepository,
+    userService,
+  );
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -92,6 +101,7 @@ describe('OrganizationSettingsService', () => {
     vi.mocked(settingsRepository.findDefaultLocaleByOrganizationPublicId).mockResolvedValue('en');
     vi.mocked(settingsRepository.userHasOrganizationRequiringMfa).mockResolvedValue(false);
     vi.mocked(organizationRepository.resolveUserIdByPublicId).mockResolvedValue(10);
+    userService.requireUserRecordByPublicId.mockResolvedValue({ is_mfa_enabled: true });
   });
 
   describe('get', () => {
@@ -201,6 +211,24 @@ describe('OrganizationSettingsService', () => {
         expect.objectContaining({ security_policy: { mfa_required: true } }),
       );
       expect(invalidateOrganizationMfaPolicySpy).toHaveBeenCalledWith('org_public_abc');
+    });
+
+    // Review of #28: the token's 2FA mark outlives a removed last factor until it expires.
+    it('refuses the Owner whose token says 2FA but who no longer holds it (403 mfa_required)', async () => {
+      userService.requireUserRecordByPublicId.mockResolvedValue({ is_mfa_enabled: false });
+      const error = await service
+        .update({
+          scope,
+          body: { security_policy: { mfa_required: true } },
+          caller: { ...caller, isMfaVerified: true },
+        })
+        .catch((caught: unknown) => caught);
+      expect(error).toMatchObject({
+        messageKey: 'errors:organizationMfaRuleNeedsOwnMfa',
+        reason: 'mfa_required',
+      });
+      expect(userService.requireUserRecordByPublicId).toHaveBeenCalledWith('user_public');
+      expect(settingsRepository.upsert).not.toHaveBeenCalled();
     });
 
     it('lets the Owner turn mfa_required off without 2FA on this session', async () => {

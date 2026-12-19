@@ -75,6 +75,7 @@ export function createTenancyContainer({
   const organizationSettingsService = new OrganizationSettingsService(
     organizationRepository,
     organizationSettingsRepository,
+    userService,
   );
   const organizationNotificationPolicyService = new OrganizationNotificationPolicyService(
     organizationRepository,

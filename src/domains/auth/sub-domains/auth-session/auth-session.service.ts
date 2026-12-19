@@ -465,6 +465,25 @@ export class AuthSessionService {
     });
   }
 
+  /**
+   * Clears the "proved a second factor" mark on every session of the person — called when their
+   * last 2FA factor is removed (fix-lane-seven-edge-cases review of #28).
+   *
+   * @remarks
+   * - **Algorithm:** one user-scoped `UPDATE` of `auth.sessions`; inside the caller's open user
+   *   scope it joins that transaction.
+   * - **Failure modes:** a database error propagates (the caller's removal rolls back with it).
+   * - **Side effects:** writes `auth.sessions`. The live access token keeps its `amr` until it
+   *   expires; refresh and organization switch read the cleared mark, so the next token has none —
+   *   and an organization requiring 2FA stops admitting those sessions.
+   */
+  async clearSessionsMfaVerified(owner: { id: number; public_id: string }): Promise<number> {
+    return withAppDatabaseContext({
+      scope: PRINCIPAL_SCOPE.VERIFIED({ userPublicId: owner.public_id }),
+      callback: (_databaseHandle) => this.sessionRepository.clearMfaVerifiedByUserId(owner.id),
+    });
+  }
+
   async findActiveSessionByPublicId(sessionPublicId: string) {
     return withAppDatabaseContext({
       scope: SESSION_SCOPE.ARTIFACT({ sessionPublicId: sessionPublicId }),

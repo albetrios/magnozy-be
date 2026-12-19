@@ -27,6 +27,16 @@ import type { StepUpFactor } from '@/shared/utils/auth/recent-step-up.util.js';
 import { and, eq, isNull } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { randomBytes, randomUUID } from 'node:crypto';
+import { sessions } from '@/domains/auth/sub-domains/auth-session/auth-session.schema.js';
+
+/** The session's "proved a second factor" mark, read past RLS. */
+async function sessionMfaVerifiedAt(sessionPublicId: string): Promise<Date | null | undefined> {
+  const [row] = await getOperatorDatabase()
+    .select({ mfa_verified_at: sessions.mfa_verified_at })
+    .from(sessions)
+    .where(eq(sessions.public_id, sessionPublicId));
+  return row?.mfa_verified_at;
+}
 
 /** Codes each TOTP secret has already spent in this file — the server refuses a replayed code. */
 const spentTotpCodesBySecret = new Map<string, Set<string>>();
@@ -271,6 +281,8 @@ describe('MFA Sub-Domain — Integration', () => {
         payload: { code: await generateTotpCode({ secret }) },
       });
       expect(confirm.statusCode, confirm.body).toBe(200);
+      // Confirming marked the session as having proved 2FA.
+      expect((await sessionMfaVerifiedAt(sessionPublicId)) instanceof Date).toBe(true);
 
       const enrolled = await injectAuthenticated(app, {
         method: 'GET',
@@ -288,6 +300,9 @@ describe('MFA Sub-Domain — Integration', () => {
       });
       expect(response.statusCode, response.body).toBe(204);
       expect(response.body).toBe('');
+      // Review of fix-lane-seven #28: with the last factor gone, no session keeps the 2FA mark
+      // (refresh and switch mint `amr` from it; a team requiring 2FA would still admit it).
+      expect(await sessionMfaVerifiedAt(sessionPublicId)).toBeNull();
 
       const afterDelete = await injectAuthenticated(app, {
         method: 'GET',

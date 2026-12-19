@@ -966,6 +966,12 @@ export class MfaService {
         // The nested withAppDatabaseContext (user scope) call reuses the already-pinned handle.
         if (remaining.length === 0) {
           await this.userService.updateMfaEnabled({ public_id: user.public_id, enabled: false });
+          // fix-lane-seven review of #28: with no factor left, no session of theirs may keep
+          // passing as 2FA-verified (refresh and switch mint `amr` from this mark) — same transaction.
+          await this.authSessionService.clearSessionsMfaVerified({
+            id: user.id,
+            public_id: user.public_id,
+          });
           // AT17: 2FA turned off ends every trusted device — in the same transaction, so a crash
           // cannot leave a trusted device that would skip a 2FA turned back on later.
           if (this.trustedDeviceService) {

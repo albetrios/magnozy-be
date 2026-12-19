@@ -274,8 +274,10 @@ The recovery is the same in every case:
 `security_policy` needs, after `organization:update`: a recent **strong** step-up on this session
 (`403 strong_step_up_required` / `email_code_step_up_required`, as for API keys), the organization
 **Owner** (`403 owner_only`, detail `errors:onlyOwnerCanChangeSecurityPolicy`), and, to set
-`mfa_required: true`, a token with `amr: ["mfa"]` (`403 mfa_required`, detail
-`errors:organizationMfaRuleNeedsOwnMfa` — set up 2FA, or verify it and refresh, then retry). A body
+`mfa_required: true`, a token with `amr: ["mfa"]` from an account that still holds 2FA (`403
+mfa_required`, detail `errors:organizationMfaRuleNeedsOwnMfa` — set up 2FA, or verify it and refresh,
+then retry). Removing the last 2FA method clears the 2FA mark of every session of the person, so
+later refreshes and switches mint no `amr: ["mfa"]`. A body
 without `security_policy` (locale, email notifications) needs none of these.
 
 ---

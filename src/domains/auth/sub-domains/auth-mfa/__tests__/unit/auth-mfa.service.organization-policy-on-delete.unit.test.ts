@@ -47,7 +47,9 @@ describe('MfaService.deleteMfa — organization MFA policy guard (sec-A4)', () =
     acquireCredentialMutationLock: vi.fn().mockResolvedValue(undefined),
   } as unknown as AuthMethodService;
 
-  const authSessionService = {} as AuthSessionService;
+  const authSessionService = {
+    clearSessionsMfaVerified: vi.fn().mockResolvedValue(1),
+  } as unknown as AuthSessionService;
   const redis = {} as Redis;
 
   const organizationSettingsService = {
@@ -116,6 +118,11 @@ describe('MfaService.deleteMfa — organization MFA policy guard (sec-A4)', () =
       public_id: 'user_pub',
       enabled: false,
     });
+    // Review of #28: no session keeps passing as 2FA-verified once the last factor is gone.
+    expect(authSessionService.clearSessionsMfaVerified).toHaveBeenCalledWith({
+      id: user.id,
+      public_id: 'user_pub',
+    });
   });
 
   it('allows deleting a non-last MFA method even when organization policy requires MFA (another factor remains)', async () => {
@@ -137,7 +144,8 @@ describe('MfaService.deleteMfa — organization MFA policy guard (sec-A4)', () =
       methodId: 42,
       userId: user.id,
     });
-    // Not the last method → is_mfa_enabled stays true.
+    // Not the last method → is_mfa_enabled stays true and the sessions keep their 2FA mark.
+    expect(authSessionService.clearSessionsMfaVerified).not.toHaveBeenCalled();
     expect(userService.updateMfaEnabled).not.toHaveBeenCalled();
   });
 });
