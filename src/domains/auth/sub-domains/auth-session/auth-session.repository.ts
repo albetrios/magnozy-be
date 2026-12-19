@@ -156,16 +156,17 @@ export class AuthSessionRepository {
 
   /**
    * Record that the session just proved a second factor (MFA step-up or enrollment), so
-   * organizations requiring MFA admit it. Only a live session (not revoked, not expired) is
-   * marked; returns whether a row was updated.
+   * organizations requiring MFA admit it. Only a live session (not revoked, not expired) of the
+   * person is marked; returns whether a row was updated.
    */
-  async markMfaVerified(publicId: string): Promise<boolean> {
+  async markMfaVerified(publicId: string, userId: number): Promise<boolean> {
     const rows = await getRequestDatabase()
       .update(sessions)
       .set({ mfa_verified_at: databaseNowTimestamp })
       .where(
         and(
           eq(sessions.public_id, publicId),
+          eq(sessions.user_id, userId),
           eq(sessions.is_revoked, false),
           gt(sessions.expires_at, databaseNowTimestamp),
         ),

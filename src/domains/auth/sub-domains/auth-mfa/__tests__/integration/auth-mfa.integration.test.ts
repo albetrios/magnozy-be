@@ -303,6 +303,15 @@ describe('MFA Sub-Domain — Integration', () => {
       // Review of fix-lane-seven #28: with the last factor gone, no session keeps the 2FA mark
       // (refresh and switch mint `amr` from it; a team requiring 2FA would still admit it).
       expect(await sessionMfaVerifiedAt(sessionPublicId)).toBeNull();
+      // Re-review of #28 (MINOR C): a step-up that passed in another tab before the removal and
+      // marks only now finds no 2FA method under the credential lock — the session stays unmarked.
+      expect(
+        await app.authDomain.mfaService.markSessionSecondFactorProved({
+          userPublicId: user.public_id,
+          sessionPublicId,
+        }),
+      ).toBe(false);
+      expect(await sessionMfaVerifiedAt(sessionPublicId)).toBeNull();
 
       const afterDelete = await injectAuthenticated(app, {
         method: 'GET',

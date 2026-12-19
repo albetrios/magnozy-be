@@ -132,6 +132,7 @@ describe('createAuthController', () => {
 
   const mfaService = {
     verify: vi.fn().mockResolvedValue({ verified: true, factor: 'mfa' }),
+    markSessionSecondFactorProved: vi.fn().mockResolvedValue(true),
     // sec-A finding #3: two-phase enrollment. `enrollInit` stages the secret in Redis and
     // returns only `{ secret, provisioning_uri }`; `enrollConfirm` verifies a code and
     // returns the freshly minted plaintext recovery codes plus the method_id.
@@ -301,8 +302,10 @@ describe('createAuthController', () => {
     expect(mfaService.enrollConfirm).toHaveBeenCalled();
     expect(mfaService.verifyLoginMfa).toHaveBeenCalled();
     expect(deleteReply.code).toHaveBeenCalledWith(204);
-    // MFA step-up and enrollment prove a second factor on the current session.
-    expect(authSessionService.markSessionMfaVerified).toHaveBeenCalled();
+    // MFA step-up and enrollment prove a second factor on the current session — marked through
+    // the MFA service, under the credential lock and only while 2FA remains (re-review of #28).
+    expect(mfaService.markSessionSecondFactorProved).toHaveBeenCalledTimes(2);
+    expect(authSessionService.markSessionMfaVerified).not.toHaveBeenCalled();
   });
 
   it('regenerateRecoveryCodes (change-sign-in route 12) answers the codes, audits WARNING without a code and emails the notice', async () => {

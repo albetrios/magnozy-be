@@ -455,13 +455,23 @@ export class AuthSessionService {
    * organizations whose security policy requires MFA admit it on the next switch or refresh.
    *
    * @remarks
-   * Only a live session (not revoked, not expired) is marked; returns whether one was. The
+   * Only a live session (not revoked, not expired) of the owner is marked; returns whether one
+   * was. Runs in the owner's user scope, so inside the caller's open user scope it joins that
+   * transaction — `MfaService.markSessionSecondFactorProved` calls it under the credential lock,
+   * only while the person still holds 2FA (fix-lane-seven-edge-cases re-review of #28). The
    * current access token is unchanged — the next switch or refresh mints one with `amr: ['mfa']`.
    */
-  async markSessionMfaVerified(sessionPublicId: string): Promise<boolean> {
+  async markSessionMfaVerified({
+    sessionPublicId,
+    owner,
+  }: {
+    sessionPublicId: string;
+    owner: { id: number; public_id: string };
+  }): Promise<boolean> {
     return withAppDatabaseContext({
-      scope: SESSION_SCOPE.ARTIFACT({ sessionPublicId: sessionPublicId }),
-      callback: (_databaseHandle) => this.sessionRepository.markMfaVerified(sessionPublicId),
+      scope: PRINCIPAL_SCOPE.VERIFIED({ userPublicId: owner.public_id }),
+      callback: (_databaseHandle) =>
+        this.sessionRepository.markMfaVerified(sessionPublicId, owner.id),
     });
   }
 

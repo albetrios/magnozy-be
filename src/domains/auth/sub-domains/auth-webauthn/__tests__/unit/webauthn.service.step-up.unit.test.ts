@@ -465,5 +465,7 @@ describe('passkey re-sign-in handler (PK10)', () => {
     );
     expect(source).toContain('webauthnStepUpVerify');
     expect(source).not.toMatch(/markSessionMfaVerified\s*\(/);
+    // Re-review of #28: the step-up handlers now mark through the MFA service.
+    expect(source).not.toMatch(/markSessionSecondFactorProved\s*\(/);
   });
 });
