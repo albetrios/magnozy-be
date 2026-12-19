@@ -1,4 +1,4 @@
-import { contactChatWindow } from '@/domains/app/sub-domains/contact/contact-chat-window.util.js';
+import { contactRowChatWindow } from '@/domains/app/sub-domains/contact/contact-chat-window.util.js';
 import type {
   InstagramConversationSenderType,
   InstagramConversationState,
@@ -19,7 +19,7 @@ function isoOrNull(value: Date | null): string | null {
 /**
  * The messaging window at `now` (I-D12): open while her last DM, story reply or tap plus 23 h 45 m
  * is ahead, or her ad-started first message plus 7 days less 15 minutes — the contact's one rule
- * (`contactChatWindow`, feat-automation-health AW3); `kind` names the window that sets `ends_at` —
+ * (`contactRowChatWindow`, feat-automation-health AW3); `kind` names the window that sets `ends_at` —
  * `ad` while her ad-started 7-day window ends later, else `standard`, also with no window
  * (fix-lane-seven-edge-cases TIM-1, #21).
  */
@@ -33,9 +33,9 @@ export function serializeInstagramConversationWindow({
   ad_conversation_started_at?: Date | null;
   now: Date;
 }): InstagramConversationWindowOutput {
-  const window = contactChatWindow({
-    lastDirectMessageReceivedAt: last_direct_message_received_at,
-    adConversationStartedAt: ad_conversation_started_at,
+  const window = contactRowChatWindow({
+    last_direct_message_received_at,
+    ad_conversation_started_at,
   });
   if (window === null) return { is_open: false, ends_at: null, kind: 'standard' };
   return {

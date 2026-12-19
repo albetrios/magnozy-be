@@ -81,9 +81,12 @@ export interface ContactChatWindowRow {
   ad_conversation_started_at?: Date | null | undefined;
 }
 
-/** {@link contactChatWindowEndsAt} over an activity row (the serializers' form). */
-export function contactRowChatWindowEndsAt(row: ContactChatWindowRow): Date | null {
-  return contactChatWindowEndsAt({
+/**
+ * {@link contactChatWindow} over an activity row (the serializers' form): its end, the window that
+ * sets it and its start, or `null` with no window.
+ */
+export function contactRowChatWindow(row: ContactChatWindowRow): ContactChatWindow | null {
+  return contactChatWindow({
     lastDirectMessageReceivedAt: row.last_direct_message_received_at,
     adConversationStartedAt: row.ad_conversation_started_at ?? null,
   });
