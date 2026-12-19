@@ -58,6 +58,8 @@ interface FakeEvent {
   created_at?: Date;
   occurred_at?: Date | null;
   attempt_count?: number;
+  /** Its key; defaults to `<kind>:<index>`. */
+  event_key?: string;
 }
 
 let queue: FakeEvent[];
@@ -81,7 +83,7 @@ function stored(event: FakeEvent, index: number) {
     id: index + 1,
     public_id: `iwe_${index}`,
     event_kind: event.event_kind,
-    event_key: `${event.event_kind}:${index}`,
+    event_key: event.event_key ?? `${event.event_kind}:${index}`,
     payload: event.payload,
     contact_instagram_user_id: SENDER,
     attempt_count: event.attempt_count ?? 1,
@@ -371,6 +373,27 @@ describe('processInstagramWebhookIntakeJob — the entry point of each kind (WH2
       expect.objectContaining({ instagramCommentId: '18000004', contactId: CONTACT.id }),
     );
     expect(Object.values(engine).every((call) => call.mock.calls.length === 0)).toBe(true);
+  });
+
+  it('a past-comments re-check event tells the contact it is a re-check, so her comment is counted once (fix-lane-seven-edge-cases NA3, #19)', async () => {
+    queue.push({
+      event_kind: 'comment',
+      event_key: 'comment:18000011',
+      payload: { field: 'comments', value: { id: '18000011', media: { id: '17900009' } } },
+    });
+    await run({ intakeKind: 'comments' });
+    queue.push({
+      event_kind: 'comment',
+      event_key: 'comment:18000011:recheck:7',
+      payload: { field: 'comments', value: { id: '18000011', media: { id: '17900009' } } },
+    });
+    await run({ intakeKind: 'comments' });
+
+    const calls = vi.mocked(services.contactService.recordInboundContactEvent).mock.calls;
+    expect(calls.map(([input]) => [input.kind, input.isRecheck])).toEqual([
+      ['comment', false],
+      ['comment', true],
+    ]);
   });
 
   it('a reaction refreshes her window only — no engine call', async () => {

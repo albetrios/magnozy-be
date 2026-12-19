@@ -51,7 +51,7 @@ No screen features (backend only). Flow features:
 | R1 | Contact: the real-world email check; widen `chk_contacts_email` ([routes-final § 1](plans/routes-final.md), CE1–CE2) | sub-domain | none | `/be-build-requirement` (CHANGE) + `be-db-migration-maintainer` | AC8 | Claude | done |
 | R2 | Automation run: a comment at or before STOP is passed over ([routes-final § 2](plans/routes-final.md), NA1) | background work | none | `/be-build-requirement` (CHANGE) | AC1 | Claude | done |
 | R3 | Backfill + past-comment read: re-check unlogged comments whose event was processed ([routes-final § 2](plans/routes-final.md), NA2) | background work | R2 (same engine tests file) | `/be-worker-complete` | AC2 | Claude | done |
-| R4 | Intake + contact: a re-check adds no comment count ([routes-final § 2](plans/routes-final.md), NA3) | background work | R3 (same read processor) | `/be-worker-complete` | AC3 | Claude | todo |
+| R4 | Intake + contact: a re-check adds no comment count ([routes-final § 2](plans/routes-final.md), NA3) | background work | R3 (same read processor) | `/be-worker-complete` | AC3 | Claude | done |
 | R5 | Step-up: the refusal's reason and text (C1) ([routes-final § 3](plans/routes-final.md), SU1) | sub-domain | none | `/be-build-requirement` (CHANGE) | AC5 | Claude | todo |
 | R6 | API key: an expired key refuses rotation (C3) ([routes-final § 4](plans/routes-final.md), AK3) | sub-domain | R5 (route descriptions in `organization.routes.ts`) | `/be-route-complete` | AC4 | Claude | todo |
 | R7 | API key: `can_manage` and the creator refusal (C2) ([routes-final § 4](plans/routes-final.md), AK1–AK2) | sub-domain | R6 (same service) | `/be-route-complete` | AC6 | Claude | todo |

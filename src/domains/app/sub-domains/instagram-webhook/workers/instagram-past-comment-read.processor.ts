@@ -50,6 +50,7 @@ import {
   INSTAGRAM_MISSED_COMMENT_ROUND_USAGE_STOP_PERCENT,
 } from '@/domains/app/sub-domains/instagram-webhook/instagram-webhook.constants.js';
 import type { InstagramWebhookIntakeEnqueue } from '@/domains/app/sub-domains/instagram-webhook/instagram-webhook.types.js';
+import { INSTAGRAM_WEBHOOK_RECHECK_KEY_MARKER } from '@/domains/app/sub-domains/instagram-webhook/instagram-webhook-event/instagram-webhook-event.constants.js';
 import type { NewInstagramWebhookEvent } from '@/domains/app/sub-domains/instagram-webhook/instagram-webhook-event/instagram-webhook-event.repository.js';
 import type { InstagramWebhookEventService } from '@/domains/app/sub-domains/instagram-webhook/instagram-webhook-event/instagram-webhook-event.service.js';
 import { enqueueInstagramWebhookIntake } from '@/domains/app/sub-domains/instagram-webhook/queues/instagram-webhook.queue.js';
@@ -553,7 +554,7 @@ async function saveRecheckEvents({
   ];
   if (originals.length === 0) return new Set();
   const recheckKeyOf = (eventKey: string) =>
-    `${eventKey}:recheck:${context.read.key.automationBackfillId}`;
+    `${eventKey}${INSTAGRAM_WEBHOOK_RECHECK_KEY_MARKER}${context.read.key.automationBackfillId}`;
   const saved = await context.services.instagramWebhookEventService.recordReceivedEvents({
     scope: context.scope,
     channelAccount: context.access.channelAccount,

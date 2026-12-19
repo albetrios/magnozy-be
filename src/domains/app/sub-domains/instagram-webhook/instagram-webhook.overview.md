@@ -121,7 +121,11 @@ service.
   through `recordReceivedEvents` and handed to `intake-comments` at the low priority; 1 call a
   second, a 15-minute wait at 80 % Meta usage, Meta retried after 1, 5, 15, 60 minutes; the read's
   row through `AutomationBackfillService` (one read at a time per account); also the read queue
-  `INSTAGRAM_PAST_COMMENT_READ_QUEUE` route 38 and the watch wake it with
+  `INSTAGRAM_PAST_COMMENT_READ_QUEUE` route 38 and the watch wake it with; a comment already taken
+  in that is still unanswered (every log `nothing_matched`, or no log while its event is `processed`
+  — fix-lane-seven-edge-cases NA2) is saved again under `<event key>:recheck:<read id>`
+  (`INSTAGRAM_WEBHOOK_RECHECK_KEY_MARKER`), which intake passes to the contact as a re-check, so
+  her `comment_count` does not move again (NA3)
 - `workers/instagram-next-post-linking.processor.ts` — the `next-post-linking` task (WC-43, R41):
   one account's posts since its oldest waiting go-live, stored and offered to its waiting "my next
   post" automations oldest first, a linked post's missed-comment watch started; the enqueue the

@@ -557,6 +557,12 @@ export interface RecordInboundContactEventInput extends ContactWorkerTarget {
   occurredAt: Date;
   /** The username the event carried, when it carried one. */
   username: string | null;
+  /**
+   * `true` for a past-comments re-check of a comment intake already took in (its key carries
+   * `INSTAGRAM_WEBHOOK_RECHECK_KEY_MARKER`): her comment was counted then, so `comment_count` stays
+   * as it is (fix-lane-seven-edge-cases NA3, #19). Default `false`.
+   */
+  isRecheck?: boolean;
 }
 
 /** The result of `recordInboundContactEvent`. */

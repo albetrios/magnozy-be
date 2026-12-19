@@ -67,7 +67,9 @@ in pages through `ContactService.readExportPage` (`ContactRepository.listExportP
   `findLiveContact`, `lockLiveContact`, and the inbound seam's front door `recordInboundContactEvent` (one
   saved event of a person from any channel's intake: find or create her, her interaction, then the kind's own
   counter — a `comment` / `live_comment` / `mention` moves only her last message time and opens no window, a
-  `mention` adds no comment count, change-instagram-ux-polish MN2; the follow answer of a follow check or profile
+  `mention` adds no comment count, change-instagram-ux-polish MN2; a past-comments re-check (`isRecheck`, its
+  event key carries `INSTAGRAM_WEBHOOK_RECHECK_KEY_MARKER`) adds none either unless it creates her,
+  fix-lane-seven-edge-cases NA3; the follow answer of a follow check or profile
   read saved through `recordContactProfile`, fix-instagram-automation-test-run ARC5)
 - `contact.types.ts` — the objects, the queries and bodies, and the hooks: `ContactErasureStep`,
   `ContactPauseStep` (CTC4), `ContactAutomationFilterResolver`, the tag-event port

@@ -792,6 +792,38 @@ describe('ContactService (database)', () => {
       expect(sendState).toMatchObject({ isErased: false, isOptedOut: false });
     });
 
+    it('a past-comments re-check of a comment already counted leaves comment_count as it was; one that makes her counts once (fix-lane-seven-edge-cases NA3, #19)', async () => {
+      const inbound = ({
+        isRecheck,
+        instagramUserId = '17841455500000001',
+      }: {
+        isRecheck?: boolean;
+        instagramUserId?: string;
+      }) =>
+        inJob((databaseHandle) =>
+          service.recordInboundContactEvent({
+            databaseHandle,
+            organizationId: organization.id,
+            channelAccountId: account.channel_account_id,
+            providerUserId: instagramUserId,
+            kind: 'comment',
+            occurredAt: minutesAgo(10),
+            username: 'jordan.lee',
+            ...(isRecheck === undefined ? {} : { isRecheck }),
+          }),
+        );
+
+      const first = await inbound({});
+      expect(first.contact.comment_count).toBe(1);
+      const recheck = await inbound({ isRecheck: true });
+      expect(recheck.contact.comment_count).toBe(1);
+      expect((await inbound({ isRecheck: true })).contact.comment_count).toBe(1);
+      // A re-check that creates her (an erased contact starts afresh) counts the comment it saw.
+      const fresh = await inbound({ isRecheck: true, instagramUserId: '17841455500000002' });
+      expect(fresh.isNewContact).toBe(true);
+      expect(fresh.contact.comment_count).toBe(1);
+    });
+
     it("a new event does not move updated_at, so the owner's expected_updated_at stays true (S5)", async () => {
       const contact = (await interact()).contact;
       const again = await interact({ occurredAt: minutesAgo(1), username: 'jordan.lee' });

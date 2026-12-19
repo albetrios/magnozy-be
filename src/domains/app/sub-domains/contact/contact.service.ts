@@ -2597,7 +2597,8 @@ export class ContactService implements ContactTagJobPort {
    * ({@link recordContactInteraction}: a `comment` / `live_comment` / `mention` moves only the last
    * message time, every other kind also opens her window, a `reaction` only refreshes it); then a
    * comment adds to her comment count (a `mention` adds nothing more — change-instagram-ux-polish
-   * MN2), a story reply or story mention moves `last_story_activity_at`, and a chat
+   * MN2; a past-comments re-check (`isRecheck`) of a contact who already existed adds nothing either
+   * — fix-lane-seven-edge-cases NA3, #19), a story reply or story mention moves `last_story_activity_at`, and a chat
    * message kind (`message`, `story_reply`, `story_mention`, `shared_post`, `referral`,
    * `starter_question`) sets `first_message_at` once. Failure modes: throws on a person id that is
    * not digits (a caller bug). Side effects: the contact and its activity row. Contacts import no
@@ -2627,7 +2628,10 @@ export class ContactService implements ContactTagJobPort {
       occurredAt: input.occurredAt,
     };
     let contact: ContactRow | null = recorded.contact;
-    if (isComment) contact = await this.recordContactComment(key);
+    // A re-check of a comment already counted adds nothing — unless it is the event that made her
+    // (an erased contact starts afresh, CT9) (fix-lane-seven-edge-cases NA3, #19).
+    const isCountedComment = isComment && (input.isRecheck !== true || recorded.isNewContact);
+    if (isCountedComment) contact = await this.recordContactComment(key);
     if (input.kind === 'story_reply' || input.kind === 'story_mention') {
       contact = await this.recordContactStoryActivity(key);
     }
