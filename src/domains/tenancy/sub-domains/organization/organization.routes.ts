@@ -355,7 +355,7 @@ export function organizationRoutes(deps: OrganizationRoutesDeps): FastifyPluginA
         schema: {
           summary: 'Update API key',
           description:
-            "Updates an API key (name or status). Requires API_KEY_MANAGE permission. Reactivating a revoked key (status REVOKED → ACTIVE) is a fresh grant of its scopes: the caller must be a user holding every scope on the key (403 otherwise; API-key principals are refused). A key another member created is changed, rotated or deleted only by a caller holding every code its creator holds (403 otherwise) — a lower-ranked manager cannot touch the owner's or an Admin's keys.",
+            "Updates an API key (name or status). Requires API_KEY_MANAGE permission. Reactivating a revoked key (status REVOKED → ACTIVE) is a fresh grant of its scopes: the caller must be a user holding every scope on the key (403 otherwise; API-key principals are refused). A key another member created is changed, rotated or deleted only by a caller holding every code its creator holds (403 otherwise) — a lower-ranked manager cannot touch the owner's or an Admin's keys. A key whose `expires_at` has passed is not rotated: 409 `errors:apiKeyExpired`, reason `api_key_expired` — nothing is deleted; create a new key instead (it can still be revoked).",
           tags: ['API Key'],
           params: apiKeyIdParamsDto,
           body: updateOrganizationApiKeyDto,

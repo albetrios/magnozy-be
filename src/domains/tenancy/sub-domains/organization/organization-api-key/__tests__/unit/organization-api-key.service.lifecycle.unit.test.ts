@@ -531,7 +531,8 @@ describe('OrganizationApiKeyService lifecycle', () => {
 
     it('carries the replaced key expiry forward so a time-boxed key stays time-boxed', async () => {
       const { service, apiKeyRepository } = buildService();
-      const originalExpiry = new Date('2027-01-31T00:00:00.000Z');
+      // Still in the future whenever the suite runs: an expired key is not rotated (AK3).
+      const originalExpiry = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
       apiKeyRepository.findByPublicId.mockResolvedValueOnce({
         ...KEY_ROW,
         expires_at: originalExpiry,
@@ -545,6 +546,28 @@ describe('OrganizationApiKeyService lifecycle', () => {
 
       const createArg = apiKeyRepository.create.mock.calls[0]![0] as { expires_at: Date | null };
       expect(createArg.expires_at).toEqual(originalExpiry);
+    });
+
+    it('refuses an expired key with 409 api_key_expired after the role ordering and retires nothing (#22, AK3)', async () => {
+      const { service, apiKeyRepository } = buildService();
+      apiKeyRepository.findByPublicId.mockResolvedValueOnce({
+        ...KEY_ROW,
+        expires_at: new Date(Date.now() - 1000),
+      });
+
+      await expect(
+        service.rotate({
+          scope: asScope('org_public'),
+          api_key_public_id: 'apikey_public',
+          created_by_user_public_id: 'user_public',
+        }),
+      ).rejects.toMatchObject({
+        statusCode: 409,
+        messageKey: 'errors:apiKeyExpired',
+        reason: 'api_key_expired',
+      });
+      expect(apiKeyRepository.softDelete).not.toHaveBeenCalled();
+      expect(apiKeyRepository.create).not.toHaveBeenCalled();
     });
 
     it('rotates a non-expiring key into another non-expiring key', async () => {

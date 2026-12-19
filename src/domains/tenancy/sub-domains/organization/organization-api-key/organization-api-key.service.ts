@@ -422,6 +422,19 @@ export class OrganizationApiKeyService {
     return null;
   }
 
+  /**
+   * Rotates a key: retires it and mints its replacement with the same name, scopes and expiry.
+   *
+   * @remarks
+   * - **Algorithm:** inside the organization context — the live key, role ordering over its creator
+   *   ({@link OrganizationApiKeyService.assertCallerOutranksKeyCreator}), the expiry check, then
+   *   the guarded retire and {@link OrganizationApiKeyService.create}.
+   * - **Failure modes:** `NotFoundError('Organization' | 'API key')`; `ForbiddenError` when the
+   *   key's creator holds a code the caller does not (B2-11); `ConflictError('errors:apiKeyExpired')`
+   *   reason `api_key_expired` when `expires_at` has passed — nothing is retired
+   *   (fix-lane-seven-edge-cases AK3); `ConflictError('errors:apiKeyRotationConflict')` when a
+   *   concurrent rotate or revoke retired it first.
+   */
   async rotate({
     scope,
     api_key_public_id,
@@ -450,6 +463,12 @@ export class OrganizationApiKeyService {
           callerUserPublicId: created_by_user_public_id,
           callerApiKeyScopes: undefined,
         });
+        // An expired key is past rotating: its replacement would keep the same past expiry and be
+        // dead on arrival. Refused before the retire, so the key stays listed and can still be
+        // revoked (fix-lane-seven-edge-cases AK3, C3).
+        if (existing.expires_at !== null && existing.expires_at <= new Date()) {
+          throw new ConflictError('errors:apiKeyExpired').withReason('api_key_expired');
+        }
         // Atomic guard against a concurrent-rotation race: softDelete only retires a not-yet-deleted
         // key (WHERE deleted_at IS NULL) and returns null if another rotate/revoke already won. Only
         // the rotation that wins the retire mints the single replacement; the loser conflicts rather

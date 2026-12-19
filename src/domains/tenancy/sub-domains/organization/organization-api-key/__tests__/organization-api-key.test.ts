@@ -664,6 +664,50 @@ describe('Tenancy Organization API Key Sub-Domain — Integration', () => {
       await expectApiKeyNotFound(storedKeyPublicId, token);
     });
 
+    it('refuses to rotate an expired key (409 api_key_expired) and deletes nothing; it can still be revoked (#22, AK3)', async () => {
+      const { token } = await createAuthorizedOrganizationContext([
+        TENANCY_PERMISSIONS.API_KEY_READ,
+        TENANCY_PERMISSIONS.API_KEY_MANAGE,
+      ]);
+      const createResponse = await injectAuthenticated(app, {
+        method: 'POST',
+        url: API_KEYS_COLLECTION_PATH,
+        token,
+        payload: { name: 'Expired Source', scopes: ['api-key:read'] },
+      });
+      expect(createResponse.statusCode).toBe(200);
+      const expiredKeyPublicId = (createResponse.json() as { data: { api_key: { id: string } } })
+        .data.api_key.id;
+      // The key as it stands once its expiry date has passed.
+      await getOperatorDatabase()
+        .update(api_keys)
+        .set({ expires_at: new Date(Date.now() - 60_000) })
+        .where(eq(api_keys.public_id, expiredKeyPublicId));
+
+      const rotateResponse = await injectAuthenticated(app, {
+        method: 'POST',
+        url: `${apiKeysResourcePath(expiredKeyPublicId)}/rotate`,
+        token,
+      });
+      expect(rotateResponse.statusCode, rotateResponse.body).toBe(409);
+      const error = (rotateResponse.json() as ErrorBody).error;
+      expect(error.reason).toBe('api_key_expired');
+      expect(['errors:apiKeyExpired', enErrors.apiKeyExpired]).toContain(error.detail);
+
+      const listed = await injectAuthenticated(app, { url: API_KEYS_COLLECTION_PATH, token });
+      const listedIds = (listed.json() as { data: Array<{ id: string }> }).data.map(
+        (row) => row.id,
+      );
+      expect(listedIds).toEqual([expiredKeyPublicId]);
+
+      const revokeResponse = await injectAuthenticated(app, {
+        method: 'DELETE',
+        url: apiKeysResourcePath(expiredKeyPublicId),
+        token,
+      });
+      expect(revokeResponse.statusCode).toBe(204);
+    });
+
     it('rejects concurrent rotations of the same key: one replacement, rest 4xx, no 5xx', async () => {
       const { token } = await createAuthorizedOrganizationContext([
         TENANCY_PERMISSIONS.API_KEY_READ,
