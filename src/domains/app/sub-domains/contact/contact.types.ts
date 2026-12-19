@@ -49,6 +49,7 @@ export interface ContactOutput {
   tags: string[];
   /** She wrote a stop word (CT6). */
   is_opted_out: boolean;
+  /** Her latest stop word's time while she is opted out (a later stop word moves it forward). */
   opted_out_at: string | null;
   /** The team paused automations for her (CT5). */
   is_automations_paused: boolean;

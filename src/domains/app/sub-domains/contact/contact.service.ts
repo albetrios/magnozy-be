@@ -2949,7 +2949,7 @@ export class ContactService implements ContactTagJobPort {
   }
 
   /**
-   * Her stop word (CT6, D49): `opted_out_at` set (an earlier one kept) and, in the same unit, every
+   * Her stop word (CT6, D49): `opted_out_at` set (her latest stop word kept) and, in the same unit, every
    * pause step with reason `opted_out` — her waiting messages `skipped`, her open runs `cancelled`.
    * Called by intake (sub-domain 5) on the job's handle. Returns the contact, or `null` once erased.
    *

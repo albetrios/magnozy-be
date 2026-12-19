@@ -153,7 +153,9 @@ in pages through `ContactService.readExportPage` (`ContactRepository.listExportP
   contact_property_value_invalid` (feat-audience CT16). `expected_updated_at` older → `409 record_changed`. Her
   opt-out is never a route
   field (AC-5.10): intake sets it through `recordContactOptOut`, which runs the same steps with
-  `opted_out`.
+  `opted_out`. `opted_out_at` keeps her LATEST stop word (`greatest`), so a keyword comment written
+  between two stop words — read again by the past-comments re-check — never restarts her
+  (fix-lane-seven-edge-cases review of #15).
 - **The bulk action (route 21, CT7):** ids (1–500) or a filter (stored and queued as sent; each
   piece re-reads it strictly and fails the action rather than widen it — feat-audience CB1, CBC3),
   the matches counted up to 100,000

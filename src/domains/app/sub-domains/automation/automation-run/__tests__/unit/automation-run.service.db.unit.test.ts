@@ -1790,6 +1790,58 @@ describe('AutomationRunService (database, recording sending port)', () => {
     expect((await freshContact()).opted_out_at).toEqual(expect.any(Date));
   });
 
+  // Review of #15: STOP, a keyword comment while no comment automation was live (unlogged), STOP
+  // again, then go-live — the re-check reads the comment again. Her last word was STOP.
+  it('a keyword comment between two stop words leaves her opted out at the re-check (#15 review)', async () => {
+    const at = (minutesAgo: number) => new Date(Date.now() - minutesAgo * 60_000);
+    const stop = (optedOutAt: Date) =>
+      withAppDatabaseContext({
+        scope: scope(),
+        callback: (databaseHandle) =>
+          contactService.recordContactOptOut({
+            databaseHandle,
+            organizationId: organization.id,
+            contactId: contact.id,
+            optedOutAt,
+          }),
+      });
+    const contactService = new ContactService(
+      new ContactRepository(),
+      {} as OrganizationService,
+      [],
+      async () => null,
+    );
+    await stop(at(120));
+    const commentId = nextInstagramObjectId();
+    const commentAt = at(60);
+    const secondStop = at(30);
+    await stop(secondStop);
+    await liveAutomation({ keywords: ['guide'] });
+
+    const recheck = await service.startCommentRun({
+      scope: scope(),
+      channelAccountPublicId: account.public_id,
+      contact: await freshContact(),
+      event: {
+        eventKey: `comment:${commentId}:recheck:9`,
+        eventId: commentId,
+        occurredAt: commentAt,
+        isLastAttempt: false,
+      },
+      kind: 'comment',
+      commentId,
+      mediaId: POST,
+      parentCommentId: null,
+      text: 'guide please',
+      commenterUsername: 'jordan.lee',
+    });
+
+    expect(recheck).toMatchObject({ outcome: 'ignored', ignoredReason: 'opted_out' });
+    expect(await readRunRows(organization.id)).toEqual([]);
+    expect(port.steps()).toEqual([]);
+    expect((await freshContact()).opted_out_at).toEqual(secondStop);
+  });
+
   it('a keyword comment written after her stop word still restarts her (D49, #15)', async () => {
     await liveAutomation({ keywords: ['guide'] });
     await getOperatorDatabase().execute(

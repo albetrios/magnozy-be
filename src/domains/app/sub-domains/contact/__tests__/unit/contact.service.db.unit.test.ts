@@ -273,6 +273,28 @@ describe('ContactService (database)', () => {
       return (await interact()).contact;
     }
 
+    it('recordContactOptOut keeps her latest stop word; a replayed earlier one changes nothing (#15 review)', async () => {
+      const contact = await liveContact();
+      const stopAt = async (optedOutAt: Date) =>
+        inJob((databaseHandle) =>
+          service.recordContactOptOut({
+            databaseHandle,
+            organizationId: organization.id,
+            contactId: contact.id,
+            optedOutAt,
+          }),
+        );
+      const firstStop = minutesAgo(120);
+      const secondStop = minutesAgo(30);
+
+      await stopAt(firstStop);
+      expect((await readContactRow(contact.id))?.opted_out_at).toEqual(firstStop);
+      await stopAt(secondStop);
+      expect((await readContactRow(contact.id))?.opted_out_at).toEqual(secondStop);
+      await stopAt(firstStop);
+      expect((await readContactRow(contact.id))?.opted_out_at).toEqual(secondStop);
+    });
+
     it('recordContactProfile sets only the fields given; a follow answer stamps its check time', async () => {
       const contact = await liveContact();
       const checkedAt = minutesAgo(2);
