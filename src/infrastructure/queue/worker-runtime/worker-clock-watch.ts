@@ -1,5 +1,6 @@
 import { sql as drizzleSql } from 'drizzle-orm';
 import { database } from '@/infrastructure/database/connection.js';
+import { MILLISECONDS_PER_HOUR } from '@/shared/constants/ttl.constants.js';
 import { logger } from '@/shared/utils/infrastructure/logger.util.js';
 import { anchorServerClock } from '@/shared/utils/infrastructure/server-clock.util.js';
 
@@ -40,7 +41,7 @@ let lastReading: WorkerClockReading = {
 };
 
 /** A drifted clock is anchored, so its warning is logged at most once an hour, not every minute. */
-const CLOCK_SKEW_WARN_EVERY_MILLISECONDS = 60 * 60 * 1000;
+const CLOCK_SKEW_WARN_EVERY_MILLISECONDS = MILLISECONDS_PER_HOUR;
 
 /** Clock samples per reading; the one with the shortest round trip is kept (the least error). */
 const CLOCK_SAMPLES_PER_READING = 3;
