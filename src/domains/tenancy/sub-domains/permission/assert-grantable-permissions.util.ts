@@ -91,6 +91,49 @@ export async function resolveGrantablePermissionCodes(options: {
 }
 
 /**
+ * The permission codes a caller holds for the role ordering over another member or another
+ * member's API key: an API key's scopes, a user's codes read from the database, none for neither.
+ *
+ * @remarks
+ * - **Algorithm:** an API key's held set is its scopes (`callerApiKeyScopes`); a user caller's is
+ *   read from the database, not the permission cache (a just-revoked permission must not still
+ *   count); a caller with neither holds nothing.
+ * - **Failure modes:** database errors surface to the caller.
+ * - **Notes:** read once per request by the API-key list's `can_manage` (fix-lane-seven-edge-cases
+ *   AK1) and by {@link assertCallerHoldsMemberPermissionCodes}.
+ */
+export async function resolveCallerHeldPermissionCodes(options: {
+  authorizationService: AuthorizationService;
+  callerUserPublicId: string | undefined;
+  callerApiKeyScopes: readonly string[] | undefined;
+  organizationPublicId: string;
+}): Promise<ReadonlySet<string>> {
+  if (options.callerApiKeyScopes !== undefined) return new Set(options.callerApiKeyScopes);
+  if (!options.callerUserPublicId) return new Set();
+  return new Set(
+    await options.authorizationService.resolveUserOrganizationPermissionsFromDatabase({
+      userPublicId: options.callerUserPublicId,
+      organizationPublicId: options.organizationPublicId,
+    }),
+  );
+}
+
+/**
+ * Whether `held` covers every code of `required` — the one role-ordering rule: a caller acts on a
+ * member, or on a member's API key, only when it holds every code that member holds. An empty
+ * `required` is always covered.
+ */
+export function holdsEveryPermissionCode({
+  held,
+  required,
+}: {
+  held: ReadonlySet<string>;
+  required: readonly string[];
+}): boolean {
+  return required.every((permissionCode) => held.has(permissionCode));
+}
+
+/**
  * Ensures the caller holds every permission of the member it is about to suspend, reactivate,
  * re-role or remove — a membership manager acts only on members whose role is a subset of its own.
  *
@@ -98,9 +141,8 @@ export async function resolveGrantablePermissionCodes(options: {
  * - **Why:** without it a `membership:manage` holder could suspend or remove an Admin (or anyone
  *   holding permissions they lack), locking out the people above them. The owner is protected
  *   separately and is never reachable here.
- * - **Algorithm:** a user caller's held set is read from the database, not the permission cache
- *   (a just-revoked permission must not still count); an API key's held set is its scopes. A
- *   member with no permissions is reachable by any manager.
+ * - **Algorithm:** {@link resolveCallerHeldPermissionCodes}, then {@link holdsEveryPermissionCode}.
+ *   A member with no permissions is reachable by any manager (nothing is read).
  * - **Failure modes:** `ForbiddenError('errors:cannotManageMemberWithPermissionsNotHeld')` when
  *   the member holds a permission the caller does not.
  */
@@ -112,15 +154,8 @@ export async function assertCallerHoldsMemberPermissionCodes(options: {
   memberPermissionCodes: readonly string[];
 }): Promise<void> {
   if (options.memberPermissionCodes.length === 0) return;
-  let held: readonly string[] = options.callerApiKeyScopes ?? [];
-  if (options.callerApiKeyScopes === undefined && options.callerUserPublicId) {
-    held = await options.authorizationService.resolveUserOrganizationPermissionsFromDatabase({
-      userPublicId: options.callerUserPublicId,
-      organizationPublicId: options.organizationPublicId,
-    });
-  }
-  const heldSet = new Set(held);
-  if (options.memberPermissionCodes.some((permissionCode) => !heldSet.has(permissionCode))) {
+  const held = await resolveCallerHeldPermissionCodes(options);
+  if (!holdsEveryPermissionCode({ held, required: options.memberPermissionCodes })) {
     throw new ForbiddenError('errors:cannotManageMemberWithPermissionsNotHeld');
   }
 }

@@ -102,9 +102,11 @@ describe('organization serializers', () => {
           updated_by_user_id: null,
         },
         organization_public_id: 'org-public',
+        can_manage: false,
       }),
     ).toMatchObject({
       id: 'key-public',
+      can_manage: false,
       organization_id: 'org-public',
       name: 'CI',
       key_prefix: 'cb_',

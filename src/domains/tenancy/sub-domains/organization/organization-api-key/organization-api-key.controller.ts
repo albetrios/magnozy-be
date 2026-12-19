@@ -45,8 +45,13 @@ function apiKeyActionOptions(auth: AuthContext): OrganizationApiKeyActionOptions
 export function createOrganizationApiKeyController(service: OrganizationApiKeyService) {
   return {
     listApiKeys: async (request: FastifyRequest, _reply: FastifyReply) => {
+      const auth = requirePrincipal(request);
       const scope = requireOrganizationScope(request);
-      const result = await service.list({ scope, query: request.query });
+      const result = await service.list({
+        scope,
+        query: request.query,
+        options: apiKeyActionOptions(auth),
+      });
       return paginatedResponse({
         data: result.items,
         request_id: getRequestIdentifier(request),
@@ -59,9 +64,14 @@ export function createOrganizationApiKeyController(service: OrganizationApiKeySe
       });
     },
     getApiKey: async (request: FastifyRequest, _reply: FastifyReply) => {
+      const auth = requirePrincipal(request);
       const scope = requireOrganizationScope(request);
       const apiKeyId = readApiKeyIdParam(request);
-      const data = await service.getByPublicId({ scope, api_key_public_id: apiKeyId });
+      const data = await service.getByPublicId({
+        scope,
+        api_key_public_id: apiKeyId,
+        options: apiKeyActionOptions(auth),
+      });
       return successResponse({ data, request_id: getRequestIdentifier(request) });
     },
     createApiKey: async (request: FastifyRequest, _reply: FastifyReply) => {

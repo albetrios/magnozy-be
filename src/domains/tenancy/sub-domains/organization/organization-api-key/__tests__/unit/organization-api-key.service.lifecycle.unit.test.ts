@@ -2,20 +2,23 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { ConflictError, ForbiddenError, NotFoundError } from '@/shared/errors/index.js';
 import {
   assertCallerCanGrantPermissionCodes,
-  assertCallerHoldsMemberPermissionCodes,
   resolveGrantablePermissionCodes,
 } from '@/domains/tenancy/sub-domains/permission/assert-grantable-permissions.util.js';
 
 /** What the creator may grant now — the default a create without `scopes` gets (AK4). */
 const GRANTABLE_CODES = ['api-key:manage', 'api-key:read', 'organization:read'];
 
-// The grant-permission and role-ordering guards have their own tests; here they are no-ops so we
-// focus on lifecycle flow (and on which guard runs with what).
-vi.mock('@/domains/tenancy/sub-domains/permission/assert-grantable-permissions.util.js', () => ({
-  assertCallerCanGrantPermissionCodes: vi.fn().mockResolvedValue(undefined),
-  assertCallerHoldsMemberPermissionCodes: vi.fn().mockResolvedValue(undefined),
-  resolveGrantablePermissionCodes: vi.fn(),
-}));
+// The grant guard has its own tests; here it is a no-op so we focus on lifecycle flow (and on
+// which guard runs with what). The role-ordering predicate runs for real — it is the rule behind
+// both the 403 and `can_manage` (fix-lane-seven-edge-cases AK1–AK2).
+vi.mock(
+  '@/domains/tenancy/sub-domains/permission/assert-grantable-permissions.util.js',
+  async (importOriginal) => ({
+    ...(await importOriginal<Record<string, unknown>>()),
+    assertCallerCanGrantPermissionCodes: vi.fn().mockResolvedValue(undefined),
+    resolveGrantablePermissionCodes: vi.fn(),
+  }),
+);
 
 vi.mock('@/infrastructure/database/contexts/database-context.js', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
@@ -39,9 +42,16 @@ vi.mock('@/infrastructure/database/contexts/database-context.js', async (importO
 vi.mock(
   '@/domains/tenancy/sub-domains/organization/organization-api-key/organization-api-key.serializer.js',
   () => ({
-    serializeOrganizationApiKey: ({ row }: { row: { public_id: string } }) => ({
+    serializeOrganizationApiKey: ({
+      row,
+      can_manage,
+    }: {
+      row: { public_id: string };
+      can_manage: boolean;
+    }) => ({
       id: row.public_id,
       ...row,
+      can_manage,
     }),
   }),
 );
@@ -84,16 +94,17 @@ function buildService() {
     update: vi.fn().mockResolvedValue({ ...KEY_ROW, name: 'Renamed' }),
     softDelete: vi.fn().mockResolvedValue(KEY_ROW),
   };
+  const authorizationService = {
+    resolveUserOrganizationPermissions: vi.fn().mockResolvedValue([]),
+    resolveUserOrganizationPermissionsFromDatabase: vi.fn().mockResolvedValue(CREATOR_CODES),
+  };
   const service = new OrganizationApiKeyService(
     organizationRepository as never,
     apiKeyRepository as never,
-    {
-      resolveUserOrganizationPermissions: vi.fn().mockResolvedValue([]),
-      resolveUserOrganizationPermissionsFromDatabase: vi.fn().mockResolvedValue(CREATOR_CODES),
-    } as never,
+    authorizationService as never,
     { findAll: vi.fn().mockResolvedValue([]) } as never,
   );
-  return { service, organizationRepository, apiKeyRepository };
+  return { service, organizationRepository, apiKeyRepository, authorizationService };
 }
 
 const asScope = (organizationPublicId: string) =>
@@ -123,6 +134,48 @@ describe('OrganizationApiKeyService lifecycle', () => {
       expect(result.items).toHaveLength(1);
       expect(result.items[0]).toMatchObject({ id: 'apikey_public' });
     });
+
+    it("sets can_manage per key from the role ordering, reading each creator and the caller's codes once (AK1)", async () => {
+      const { service, apiKeyRepository, organizationRepository, authorizationService } =
+        buildService();
+      apiKeyRepository.findByOrganizationId.mockResolvedValueOnce({
+        items: [
+          { ...KEY_ROW, public_id: 'owner_key_one', created_by_user_id: 7 },
+          { ...KEY_ROW, public_id: 'owner_key_two', created_by_user_id: 7 },
+          { ...KEY_ROW, public_id: 'own_key', created_by_user_id: 8 },
+          { ...KEY_ROW, public_id: 'orphan_key', created_by_user_id: null },
+        ],
+        next_cursor: null,
+      });
+      organizationRepository.resolveUserPublicIdByInternalId.mockImplementation(
+        async (userId: number) => (userId === 7 ? 'creator_public' : 'caller_public'),
+      );
+      // The creator holds CREATOR_CODES; the caller (a manager) only the two key codes.
+      authorizationService.resolveUserOrganizationPermissionsFromDatabase.mockImplementation(
+        async ({ userPublicId }: { userPublicId: string }) =>
+          userPublicId === 'creator_public' ? CREATOR_CODES : ['api-key:read', 'api-key:manage'],
+      );
+
+      const result = await service.list({
+        scope: PRINCIPAL_SCOPE.REQUEST({
+          organizationPublicId: 'org_public',
+          userPublicId: 'caller_public',
+        }) as OrganizationPrincipalDatabaseScope,
+        query: {},
+      });
+
+      expect(result.items.map((item) => [(item as { id: string }).id, item.can_manage])).toEqual([
+        ['owner_key_one', false],
+        ['owner_key_two', false],
+        ['own_key', true],
+        ['orphan_key', true],
+      ]);
+      // Creator 7 once, creator 8 once; the caller's own codes once.
+      expect(organizationRepository.resolveUserPublicIdByInternalId).toHaveBeenCalledTimes(2);
+      expect(
+        authorizationService.resolveUserOrganizationPermissionsFromDatabase,
+      ).toHaveBeenCalledTimes(2);
+    });
   });
 
   describe('getByPublicId', () => {
@@ -149,6 +202,18 @@ describe('OrganizationApiKeyService lifecycle', () => {
         api_key_public_id: 'apikey_public',
       });
       expect(result).toMatchObject({ id: 'apikey_public' });
+    });
+
+    it("answers can_manage true for an API key caller whose scopes hold every code of the key's creator, false otherwise (AK1)", async () => {
+      const { service } = buildService();
+      const read = (callerApiKeyScopes: readonly string[]) =>
+        service.getByPublicId({
+          scope: asScope('org_public'),
+          api_key_public_id: 'apikey_public',
+          options: { callerApiKeyScopes },
+        });
+      expect((await read(CREATOR_CODES)).can_manage).toBe(true);
+      expect((await read(['api-key:manage'])).can_manage).toBe(false);
     });
   });
 
@@ -321,7 +386,8 @@ describe('OrganizationApiKeyService lifecycle', () => {
         body: { name: 'X' },
         updated_by_user_public_id: 'user_pub',
       });
-      expect(result).toMatchObject({ name: 'Renamed' });
+      // It passed the role ordering, so the caller may manage it (AK1).
+      expect(result).toMatchObject({ name: 'Renamed', can_manage: true });
     });
 
     describe('reactivating a revoked key is a fresh grant of its scopes', () => {
@@ -377,6 +443,8 @@ describe('OrganizationApiKeyService lifecycle', () => {
           api_key_public_id: 'apikey_public',
           body: { status: 'ACTIVE' },
           updated_by_user_public_id: undefined,
+          // Its scopes cover the key's creator, so the role ordering lets it reach the grant guard.
+          options: { callerApiKeyScopes: CREATOR_CODES },
         });
 
         expect(assertCallerCanGrantPermissionCodes).toHaveBeenCalledWith(
@@ -428,48 +496,66 @@ describe('OrganizationApiKeyService lifecycle', () => {
       const { service, apiKeyRepository } = buildService();
       apiKeyRepository.softDelete.mockResolvedValueOnce(null);
       await expect(
-        service.delete({ scope: asScope('org_public'), api_key_public_id: 'apikey_public' }),
+        service.delete({
+          scope: asScope('org_public'),
+          api_key_public_id: 'apikey_public',
+          options: { callerApiKeyScopes: CREATOR_CODES },
+        }),
       ).rejects.toBeInstanceOf(NotFoundError);
     });
 
     it('soft-deletes the key', async () => {
       const { service, apiKeyRepository } = buildService();
       await expect(
-        service.delete({ scope: asScope('org_public'), api_key_public_id: 'apikey_public' }),
+        service.delete({
+          scope: asScope('org_public'),
+          api_key_public_id: 'apikey_public',
+          options: { callerApiKeyScopes: CREATOR_CODES },
+        }),
       ).resolves.toBeUndefined();
       expect(apiKeyRepository.softDelete).toHaveBeenCalledWith('apikey_public', ORG.id);
     });
 
-    it("holds the caller to role ordering over the key's creator before deleting (B2-11)", async () => {
-      const { service, apiKeyRepository } = buildService();
-      vi.mocked(assertCallerHoldsMemberPermissionCodes).mockRejectedValueOnce(
-        new ForbiddenError('errors:cannotManageMemberWithPermissionsNotHeld'),
-      );
+    it("holds the caller to role ordering over the key's creator before deleting: 403 api_key_creator_outranks_caller (B2-11, AK2)", async () => {
+      const { service, apiKeyRepository, authorizationService } = buildService();
       await expect(
         service.delete({
           scope: asScope('org_public'),
           api_key_public_id: 'apikey_public',
           options: { callerApiKeyScopes: ['api-key:manage'] },
         }),
-      ).rejects.toBeInstanceOf(ForbiddenError);
-      expect(assertCallerHoldsMemberPermissionCodes).toHaveBeenCalledWith(
-        expect.objectContaining({
-          memberPermissionCodes: CREATOR_CODES,
-          callerApiKeyScopes: ['api-key:manage'],
-          organizationPublicId: 'org_public',
-        }),
-      );
+      ).rejects.toMatchObject({
+        statusCode: 403,
+        messageKey: 'errors:apiKeyCreatorOutranksCaller',
+        reason: 'api_key_creator_outranks_caller',
+      });
+      expect(
+        authorizationService.resolveUserOrganizationPermissionsFromDatabase,
+      ).toHaveBeenCalledWith({
+        userPublicId: 'creator_public',
+        organizationPublicId: 'org_public',
+      });
       expect(apiKeyRepository.softDelete).not.toHaveBeenCalled();
     });
 
-    it('skips role ordering for a key whose creator is gone', async () => {
+    it("deletes when the caller's scopes hold every code of the key's creator (B2-11)", async () => {
       const { service, apiKeyRepository } = buildService();
+      await service.delete({
+        scope: asScope('org_public'),
+        api_key_public_id: 'apikey_public',
+        options: { callerApiKeyScopes: CREATOR_CODES },
+      });
+      expect(apiKeyRepository.softDelete).toHaveBeenCalled();
+    });
+
+    it('skips role ordering for a key whose creator is gone', async () => {
+      const { service, apiKeyRepository, organizationRepository } = buildService();
       apiKeyRepository.findByPublicId.mockResolvedValueOnce({
         ...KEY_ROW,
         created_by_user_id: null,
       });
       await service.delete({ scope: asScope('org_public'), api_key_public_id: 'apikey_public' });
-      expect(assertCallerHoldsMemberPermissionCodes).not.toHaveBeenCalled();
+      expect(organizationRepository.resolveUserPublicIdByInternalId).not.toHaveBeenCalled();
       expect(apiKeyRepository.softDelete).toHaveBeenCalled();
     });
   });

@@ -54,7 +54,7 @@ No screen features (backend only). Flow features:
 | R4 | Intake + contact: a re-check adds no comment count ([routes-final § 2](plans/routes-final.md), NA3) | background work | R3 (same read processor) | `/be-worker-complete` | AC3 | Claude | done |
 | R5 | Step-up: the refusal's reason and text (C1) ([routes-final § 3](plans/routes-final.md), SU1) | sub-domain | none | `/be-build-requirement` (CHANGE) | AC5 | Claude | done |
 | R6 | API key: an expired key refuses rotation (C3) ([routes-final § 4](plans/routes-final.md), AK3) | sub-domain | R5 (route descriptions in `organization.routes.ts`) | `/be-route-complete` | AC4 | Claude | done |
-| R7 | API key: `can_manage` and the creator refusal (C2) ([routes-final § 4](plans/routes-final.md), AK1–AK2) | sub-domain | R6 (same service) | `/be-route-complete` | AC6 | Claude | todo |
+| R7 | API key: `can_manage` and the creator refusal (C2) ([routes-final § 4](plans/routes-final.md), AK1–AK2) | sub-domain | R6 (same service) | `/be-route-complete` | AC6 | Claude | done |
 | R8 | Settings + sign-in: the 2FA rule needs the Owner and locks nobody out (C4) ([routes-final § 5](plans/routes-final.md), OS1–OS2) | sub-domain | R5, R7 (`organization.routes.ts`) | `/be-route-complete` | AC7 | Claude | todo |
 | R9 | Acceptance: `plans/acceptance.md`, the relevant tests across R1–R8 | flow | R1–R8 | be-kickoff-iteration › Close | AC1–AC8 | Claude | todo |
 

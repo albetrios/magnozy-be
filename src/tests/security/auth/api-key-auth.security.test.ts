@@ -34,7 +34,7 @@ import { users } from '@/domains/user/user.schema.js';
 import { organizations } from '@/domains/tenancy/sub-domains/organization/organization.schema.js';
 import { getOperatorDatabase } from '@/tests/helpers/operator-database.js';
 type ApiKeyCreateResponse = {
-  data: { api_key: { id: string }; raw_key: string };
+  data: { api_key: { id: string; can_manage: boolean }; raw_key: string };
 };
 
 describe('Security: Organization API key authentication', () => {
@@ -457,6 +457,38 @@ describe('Security: Organization API key authentication', () => {
         token: managerToken,
       });
       expect(deleteSenior.statusCode, deleteSenior.body).toBe(403);
+      // The refusal names the key rule, and the list said so first (fix-lane-seven-edge-cases AK1–AK2).
+      expect((deleteSenior.json() as { error: { reason?: string } }).error.reason).toBe(
+        'api_key_creator_outranks_caller',
+      );
+      const canManageBy = async (token: string) => {
+        const listed = await injectAuthenticated(app, {
+          url: testApiPath('/tenancy/organization/api-keys'),
+          token,
+        });
+        expect(listed.statusCode, listed.body).toBe(200);
+        return Object.fromEntries(
+          (listed.json() as { data: Array<{ id: string; can_manage: boolean }> }).data.map(
+            (key) => [key.id, key.can_manage],
+          ),
+        );
+      };
+      expect(await canManageBy(managerToken)).toEqual({
+        [seniorKey.data.api_key.id]: false,
+        [managerKey.data.api_key.id]: true,
+      });
+      expect(await canManageBy(seniorToken)).toEqual({
+        [seniorKey.data.api_key.id]: true,
+        [managerKey.data.api_key.id]: true,
+      });
+      const seniorKeyByManager = await injectAuthenticated(app, {
+        url: keyPath(seniorKey.data.api_key.id),
+        token: managerToken,
+      });
+      expect((seniorKeyByManager.json() as { data: { can_manage: boolean } }).data.can_manage).toBe(
+        false,
+      );
+      expect(seniorKey.data.api_key.can_manage).toBe(true);
       const revokeSenior = await injectAuthenticated(app, {
         method: 'PATCH',
         url: keyPath(seniorKey.data.api_key.id),

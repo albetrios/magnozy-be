@@ -291,7 +291,7 @@ export function organizationRoutes(deps: OrganizationRoutesDeps): FastifyPluginA
         schema: {
           summary: 'List API keys',
           description:
-            'Returns all API keys for the organization. The key value is masked after creation. Requires API_KEY_READ permission.',
+            'Returns all API keys for the organization. The key value is masked after creation. Each key carries `can_manage`: whether the caller may change, rotate or revoke it (it made the key, the creator is gone, or the caller holds every permission the creator holds now). Requires API_KEY_READ permission.',
           tags: ['API Key'],
           querystring: listOrganizationApiKeysQueryDto,
         },
@@ -307,7 +307,8 @@ export function organizationRoutes(deps: OrganizationRoutesDeps): FastifyPluginA
         preHandler: [requireOrganizationPermission(TENANCY_PERMISSIONS.API_KEY_READ)],
         schema: {
           summary: 'Get API key',
-          description: 'Returns a single API key by ID. Requires API_KEY_READ permission.',
+          description:
+            'Returns a single API key by ID, with `can_manage` for the caller (see the list). Requires API_KEY_READ permission.',
           tags: ['API Key'],
           params: apiKeyIdParamsDto,
         },
@@ -355,7 +356,7 @@ export function organizationRoutes(deps: OrganizationRoutesDeps): FastifyPluginA
         schema: {
           summary: 'Update API key',
           description:
-            "Updates an API key (name or status). Requires API_KEY_MANAGE permission. Reactivating a revoked key (status REVOKED → ACTIVE) is a fresh grant of its scopes: the caller must be a user holding every scope on the key (403 otherwise; API-key principals are refused). A key another member created is changed, rotated or deleted only by a caller holding every code its creator holds (403 otherwise) — a lower-ranked manager cannot touch the owner's or an Admin's keys. A key whose `expires_at` has passed is not rotated: 409 `errors:apiKeyExpired`, reason `api_key_expired` — nothing is deleted; create a new key instead (it can still be revoked).",
+            "Updates an API key (name or status). Requires API_KEY_MANAGE permission. Reactivating a revoked key (status REVOKED → ACTIVE) is a fresh grant of its scopes: the caller must be a user holding every scope on the key (403 otherwise; API-key principals are refused). A key another member created is changed, rotated or deleted only by a caller holding every code its creator holds (403 `errors:apiKeyCreatorOutranksCaller`, reason `api_key_creator_outranks_caller`, otherwise) — a lower-ranked manager cannot touch the owner's or an Admin's keys; the key's `can_manage` says so beforehand.",
           tags: ['API Key'],
           params: apiKeyIdParamsDto,
           body: updateOrganizationApiKeyDto,
@@ -378,7 +379,7 @@ export function organizationRoutes(deps: OrganizationRoutesDeps): FastifyPluginA
         schema: {
           summary: 'Delete API key',
           description:
-            "Deletes an API key: it stops authenticating at once and the row is hard-deleted after TOMBSTONE_RETENTION_DAYS (default 90). Requires API_KEY_MANAGE permission. A key another member created is changed, rotated or deleted only by a caller holding every code its creator holds (403 otherwise) — a lower-ranked manager cannot touch the owner's or an Admin's keys.",
+            "Deletes an API key: it stops authenticating at once and the row is hard-deleted after TOMBSTONE_RETENTION_DAYS (default 90). Requires API_KEY_MANAGE permission. A key another member created is changed, rotated or deleted only by a caller holding every code its creator holds (403 `errors:apiKeyCreatorOutranksCaller`, reason `api_key_creator_outranks_caller`, otherwise) — a lower-ranked manager cannot touch the owner's or an Admin's keys; the key's `can_manage` says so beforehand.",
           tags: ['API Key'],
           params: apiKeyIdParamsDto,
         },
@@ -401,7 +402,7 @@ export function organizationRoutes(deps: OrganizationRoutesDeps): FastifyPluginA
         schema: {
           summary: 'Rotate API key',
           description:
-            "Regenerates the API key secret. The old key is immediately invalidated; the new one keeps its name, scopes and expiry. Requires a user principal with API_KEY_MANAGE permission (an API key gets 401) and a strong re-sign-in on this session within 10 minutes — else 403 `errors:strongStepUpRequired` with reason `strong_step_up_required` (`email_code_step_up_required` after a 2FA code added under 3 days ago). A key another member created is changed, rotated or deleted only by a caller holding every code its creator holds (403 otherwise) — a lower-ranked manager cannot touch the owner's or an Admin's keys.",
+            "Regenerates the API key secret. The old key is immediately invalidated; the new one keeps its name, scopes and expiry. Requires a user principal with API_KEY_MANAGE permission (an API key gets 401) and a strong re-sign-in on this session within 10 minutes — else 403 `errors:strongStepUpRequired` with reason `strong_step_up_required` (`email_code_step_up_required` after a 2FA code added under 3 days ago). A key another member created is changed, rotated or deleted only by a caller holding every code its creator holds (403 `errors:apiKeyCreatorOutranksCaller`, reason `api_key_creator_outranks_caller`, otherwise) — a lower-ranked manager cannot touch the owner's or an Admin's keys; the key's `can_manage` says so beforehand. A key whose `expires_at` has passed is not rotated: 409 `errors:apiKeyExpired`, reason `api_key_expired` — nothing is deleted; create a new key instead (it can still be revoked).",
           tags: ['API Key'],
           params: apiKeyIdParamsDto,
         },

@@ -14,7 +14,8 @@ import type { AuthorizationService } from '@/domains/tenancy/sub-domains/permiss
 import type { PermissionRepository } from '@/domains/tenancy/sub-domains/permission/permission.repository.js';
 import {
   assertCallerCanGrantPermissionCodes,
-  assertCallerHoldsMemberPermissionCodes,
+  holdsEveryPermissionCode,
+  resolveCallerHeldPermissionCodes,
   resolveGrantablePermissionCodes,
 } from '@/domains/tenancy/sub-domains/permission/assert-grantable-permissions.util.js';
 import type {
@@ -43,6 +44,18 @@ import {
 export interface OrganizationApiKeyActionOptions {
   callerApiKeyScopes?: readonly string[] | undefined;
 }
+
+/** Who acts on the organization's keys — what the role ordering and `can_manage` are read for. */
+interface OrganizationApiKeyCaller {
+  organizationPublicId: string;
+  /** The acting user; `undefined` for an API key. */
+  callerUserPublicId: string | undefined;
+  /** An API key caller's scopes — its held set; `undefined` for a user. */
+  callerApiKeyScopes: readonly string[] | undefined;
+}
+
+/** Answers, per key creator's internal id, whether the caller may change, rotate or revoke the key. */
+type OrganizationApiKeyManageCheck = (createdByUserId: number | null) => Promise<boolean>;
 
 function generateApiKey(): string {
   return `ak_${randomBytes(ORGANIZATION_API_KEY_RAW_SECRET_BYTE_LENGTH).toString('hex')}`;
@@ -86,7 +99,24 @@ export class OrganizationApiKeyService {
     private readonly permissionRepository: PermissionRepository,
   ) {}
 
-  async list({ scope, query }: { scope: OrganizationPrincipalDatabaseScope; query: unknown }) {
+  /**
+   * One page of the organization's live keys, each with `can_manage` for this caller.
+   *
+   * @remarks
+   * - **Algorithm:** inside the organization context — the keyset page, then each key's
+   *   `can_manage` from {@link OrganizationApiKeyService.createManageCheck} (the caller's held set
+   *   and each creator's codes read once per request — fix-lane-seven-edge-cases AK1).
+   * - **Failure modes:** `ValidationError` for a bad query; `NotFoundError('Organization')`.
+   */
+  async list({
+    scope,
+    query,
+    options,
+  }: {
+    scope: OrganizationPrincipalDatabaseScope;
+    query: unknown;
+    options?: OrganizationApiKeyActionOptions | undefined;
+  }) {
     const organization_public_id = scope.organizationPublicId;
     const parsed = validateListOrganizationApiKeysQuery(query);
     return withAppDatabaseContext({
@@ -105,22 +135,37 @@ export class OrganizationApiKeyService {
             order: parsed.order,
           }),
         );
-        return {
-          ...result,
-          items: result.items.map((row) =>
-            serializeOrganizationApiKey({ row, organization_public_id }),
-          ),
-        };
+        const canManage = this.createManageCheck({
+          organizationPublicId: organization_public_id,
+          callerUserPublicId: scope.userPublicId,
+          callerApiKeyScopes: options?.callerApiKeyScopes,
+        });
+        const items: OrganizationApiKeyOutput[] = [];
+        // One at a time on the unit's connection; the check reads each creator once.
+        for (const row of result.items) {
+          const can_manage = await canManage(row.created_by_user_id);
+          items.push(serializeOrganizationApiKey({ row, organization_public_id, can_manage }));
+        }
+        return { ...result, items };
       },
     });
   }
 
+  /**
+   * One live key of the organization, with `can_manage` for this caller (fix-lane-seven-edge-cases
+   * AK1).
+   *
+   * @remarks
+   * - **Failure modes:** `NotFoundError('Organization' | 'API key')`.
+   */
   async getByPublicId({
     scope,
     api_key_public_id,
+    options,
   }: {
     scope: OrganizationPrincipalDatabaseScope;
     api_key_public_id: string;
+    options?: OrganizationApiKeyActionOptions | undefined;
   }): Promise<OrganizationApiKeyOutput> {
     const organization_public_id = scope.organizationPublicId;
     return withAppDatabaseContext({
@@ -131,7 +176,12 @@ export class OrganizationApiKeyService {
         if (!organization) throw new NotFoundError('Organization');
         const row = await this.apiKeyRepository.findByPublicId(api_key_public_id, organization.id);
         if (!row) throw new NotFoundError('API key');
-        return serializeOrganizationApiKey({ row, organization_public_id });
+        const can_manage = await this.createManageCheck({
+          organizationPublicId: organization_public_id,
+          callerUserPublicId: scope.userPublicId,
+          callerApiKeyScopes: options?.callerApiKeyScopes,
+        })(row.created_by_user_id);
+        return serializeOrganizationApiKey({ row, organization_public_id, can_manage });
       },
     });
   }
@@ -226,7 +276,12 @@ export class OrganizationApiKeyService {
           expires_at: expiresAt,
           created_by_user_id: userId,
         });
-        const apiKey = serializeOrganizationApiKey({ row, organization_public_id });
+        // The caller made it, so the caller may manage it (AK1).
+        const apiKey = serializeOrganizationApiKey({
+          row,
+          organization_public_id,
+          can_manage: true,
+        });
         return { api_key: apiKey, raw_key: rawKey, scopes_defaulted: scopesDefaulted };
       },
     });
@@ -277,7 +332,12 @@ export class OrganizationApiKeyService {
           userId ?? null,
         );
         if (!updated) throw new NotFoundError('API key');
-        return serializeOrganizationApiKey({ row: updated, organization_public_id });
+        // The change passed the role ordering, so the caller may manage it (AK1).
+        return serializeOrganizationApiKey({
+          row: updated,
+          organization_public_id,
+          can_manage: true,
+        });
       },
     });
   }
@@ -315,33 +375,67 @@ export class OrganizationApiKeyService {
    * (it no longer authenticates), are not checked. MUST run inside the organization's context.
    *
    * @remarks
-   * - **Failure modes:** `ForbiddenError('errors:cannotManageMemberWithPermissionsNotHeld')`.
+   * - **Algorithm:** {@link OrganizationApiKeyService.createManageCheck} — the same rule that sets
+   *   `can_manage` on every answer, so the website never offers what this refuses.
+   * - **Failure modes:** `ForbiddenError('errors:apiKeyCreatorOutranksCaller')` with reason
+   *   `api_key_creator_outranks_caller` (fix-lane-seven-edge-cases AK2).
    * - **Notes:** the creator's codes are read from the database, never the permission cache; an API
    *   key caller's held set is its scopes.
    */
-  private async assertCallerOutranksKeyCreator(options: {
-    organizationPublicId: string;
-    createdByUserId: number | null;
-    callerUserPublicId: string | undefined;
-    callerApiKeyScopes: readonly string[] | undefined;
-  }): Promise<void> {
-    if (options.createdByUserId === null) return;
-    const creatorUserPublicId = await this.organizationRepository.resolveUserPublicIdByInternalId(
-      options.createdByUserId,
+  private async assertCallerOutranksKeyCreator(
+    options: OrganizationApiKeyCaller & { createdByUserId: number | null },
+  ): Promise<void> {
+    if (await this.createManageCheck(options)(options.createdByUserId)) return;
+    throw new ForbiddenError('errors:apiKeyCreatorOutranksCaller').withReason(
+      'api_key_creator_outranks_caller',
     );
-    if (creatorUserPublicId === null || creatorUserPublicId === options.callerUserPublicId) return;
-    const creatorPermissionCodes =
-      await this.authorizationService.resolveUserOrganizationPermissionsFromDatabase({
-        userPublicId: creatorUserPublicId,
-        organizationPublicId: options.organizationPublicId,
+  }
+
+  /**
+   * The key rule for one caller (B2-11, fix-lane-seven-edge-cases AK1): the caller may change,
+   * rotate or revoke a key when the key has no creator any more, the caller made it, its creator
+   * holds no code, or the caller holds every code its creator holds now. MUST be called inside the
+   * organization's context.
+   *
+   * @remarks
+   * - **Algorithm:** the creator's public id (`resolveUserPublicIdByInternalId` — `null` once the
+   *   user is gone) and codes (`resolveUserOrganizationPermissionsFromDatabase`, never the cache)
+   *   are read once per creator; the caller's held set
+   *   ({@link resolveCallerHeldPermissionCodes}) once, and only when a creator holds a code; the
+   *   answer is {@link holdsEveryPermissionCode}.
+   * - **Failure modes:** database errors surface to the caller.
+   * - **Notes:** call the returned check one key at a time — its reads run on the unit's
+   *   connection.
+   */
+  private createManageCheck(caller: OrganizationApiKeyCaller): OrganizationApiKeyManageCheck {
+    let heldCodes: ReadonlySet<string> | undefined;
+    const answers = new Map<number, boolean>();
+    const decide = async (createdByUserId: number): Promise<boolean> => {
+      const creatorUserPublicId =
+        await this.organizationRepository.resolveUserPublicIdByInternalId(createdByUserId);
+      if (creatorUserPublicId === null || creatorUserPublicId === caller.callerUserPublicId) {
+        return true;
+      }
+      const creatorPermissionCodes =
+        await this.authorizationService.resolveUserOrganizationPermissionsFromDatabase({
+          userPublicId: creatorUserPublicId,
+          organizationPublicId: caller.organizationPublicId,
+        });
+      if (creatorPermissionCodes.length === 0) return true;
+      heldCodes ??= await resolveCallerHeldPermissionCodes({
+        authorizationService: this.authorizationService,
+        ...caller,
       });
-    await assertCallerHoldsMemberPermissionCodes({
-      authorizationService: this.authorizationService,
-      callerUserPublicId: options.callerUserPublicId,
-      callerApiKeyScopes: options.callerApiKeyScopes,
-      organizationPublicId: options.organizationPublicId,
-      memberPermissionCodes: creatorPermissionCodes,
-    });
+      return holdsEveryPermissionCode({ held: heldCodes, required: creatorPermissionCodes });
+    };
+    return async (createdByUserId) => {
+      if (createdByUserId === null) return true;
+      const known = answers.get(createdByUserId);
+      if (known !== undefined) return known;
+      const answer = await decide(createdByUserId);
+      answers.set(createdByUserId, answer);
+      return answer;
+    };
   }
 
   /**

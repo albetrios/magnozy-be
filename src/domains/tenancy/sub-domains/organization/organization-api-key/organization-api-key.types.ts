@@ -34,6 +34,12 @@ export interface OrganizationApiKeyOutput {
   status: string;
   created_at: string;
   updated_at: string;
+  /**
+   * Whether this caller may change, rotate or revoke the key: it made the key, the key's creator is
+   * gone, or it holds every permission the creator holds now — the rule PATCH, rotate and DELETE
+   * enforce (403 `api_key_creator_outranks_caller` otherwise; fix-lane-seven-edge-cases AK1).
+   */
+  can_manage: boolean;
 }
 
 /**

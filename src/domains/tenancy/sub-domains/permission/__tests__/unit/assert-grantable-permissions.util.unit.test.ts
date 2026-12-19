@@ -2,6 +2,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { ForbiddenError } from '@/shared/errors/index.js';
 import {
   assertCallerCanGrantPermissionCodes,
+  assertCallerHoldsMemberPermissionCodes,
+  holdsEveryPermissionCode,
+  resolveCallerHeldPermissionCodes,
   resolveGrantablePermissionCodes,
 } from '@/domains/tenancy/sub-domains/permission/assert-grantable-permissions.util.js';
 
@@ -106,5 +109,51 @@ describe('assertCallerCanGrantPermissionCodes over the grantable set', () => {
       }),
     ).rejects.toBeInstanceOf(ForbiddenError);
     expect(permissionRepository.findAll).not.toHaveBeenCalled();
+  });
+});
+
+describe('the role-ordering rule (B2-11; one predicate for members and API keys — fix-lane-seven-edge-cases AK1)', () => {
+  it('holdsEveryPermissionCode: every required code held, an empty requirement always met', () => {
+    const held = new Set(['api-key:manage', 'api-key:read']);
+    expect(holdsEveryPermissionCode({ held, required: ['api-key:read'] })).toBe(true);
+    expect(
+      holdsEveryPermissionCode({ held, required: ['api-key:read', 'organization:delete'] }),
+    ).toBe(false);
+    expect(holdsEveryPermissionCode({ held: new Set(), required: [] })).toBe(true);
+  });
+
+  it("resolveCallerHeldPermissionCodes: an API key's scopes without a read, a user's codes from the database, nothing for neither", async () => {
+    const { collaborators, authorizationService } = buildCollaborators(['organization:read']);
+    const read = (caller: { callerUserPublicId?: string; callerApiKeyScopes?: string[] }) =>
+      resolveCallerHeldPermissionCodes({
+        authorizationService: collaborators.authorizationService,
+        callerUserPublicId: caller.callerUserPublicId,
+        callerApiKeyScopes: caller.callerApiKeyScopes,
+        organizationPublicId: 'org_active',
+      });
+
+    expect([...(await read({ callerApiKeyScopes: ['api-key:read'] }))]).toEqual(['api-key:read']);
+    expect(
+      authorizationService.resolveUserOrganizationPermissionsFromDatabase,
+    ).not.toHaveBeenCalled();
+    expect([...(await read({ callerUserPublicId: 'usr_caller' }))]).toEqual(['organization:read']);
+    expect([...(await read({}))]).toEqual([]);
+  });
+
+  it('assertCallerHoldsMemberPermissionCodes refuses a member who holds a code the caller lacks', async () => {
+    const { collaborators } = buildCollaborators(['api-key:read']);
+    const assertOver = (memberPermissionCodes: string[]) =>
+      assertCallerHoldsMemberPermissionCodes({
+        authorizationService: collaborators.authorizationService,
+        callerUserPublicId: 'usr_caller',
+        callerApiKeyScopes: undefined,
+        organizationPublicId: 'org_active',
+        memberPermissionCodes,
+      });
+
+    await expect(assertOver(['api-key:read'])).resolves.toBeUndefined();
+    await expect(assertOver(['api-key:read', 'organization:delete'])).rejects.toMatchObject({
+      messageKey: 'errors:cannotManageMemberWithPermissionsNotHeld',
+    });
   });
 });

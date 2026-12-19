@@ -9,14 +9,18 @@ import type {
  * columns; exposes the displayable `key_prefix`, the stored `scopes`
  * (change-sign-in AK5 — permission codes are not secrets), ISO timestamps,
  * and the organization's public id. The one API-key shape: create, rotate,
- * update, list and get all return it.
+ * update, list and get all return it, with `can_manage` — whether this caller
+ * may change, rotate or revoke the key, worked out by the service
+ * (fix-lane-seven-edge-cases AK1).
  */
 export function serializeOrganizationApiKey({
   row,
   organization_public_id,
+  can_manage,
 }: {
   row: OrganizationApiKeyRow;
   organization_public_id: string;
+  can_manage: boolean;
 }): OrganizationApiKeyOutput {
   return {
     id: row.public_id,
@@ -29,5 +33,6 @@ export function serializeOrganizationApiKey({
     status: row.status,
     created_at: row.created_at.toISOString(),
     updated_at: row.updated_at.toISOString(),
+    can_manage,
   };
 }

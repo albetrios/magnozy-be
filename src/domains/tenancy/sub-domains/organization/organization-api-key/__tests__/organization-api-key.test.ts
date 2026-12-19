@@ -603,9 +603,11 @@ describe('Tenancy Organization API Key Sub-Domain — Integration', () => {
       });
       expect(rotateResponse.statusCode).toBe(200);
       const rotateBody = rotateResponse.json() as {
-        data: { raw_key: string; api_key: { id: string; name: string } };
+        data: { raw_key: string; api_key: { id: string; name: string; can_manage: boolean } };
       };
       expect(rotateBody.data.raw_key).toMatch(/^ak_/);
+      // The rotator may manage the new key (fix-lane-seven-edge-cases AK1).
+      expect(rotateBody.data.api_key.can_manage).toBe(true);
       expect(rotateBody.data.raw_key).not.toBe(firstRawKey);
       expect(rotateBody.data.api_key.name).toBe('Rotation Source');
 
@@ -629,6 +631,9 @@ describe('Tenancy Organization API Key Sub-Domain — Integration', () => {
         token,
       });
       expect(rotatedKeyLookup.statusCode).toBe(200);
+      expect((rotatedKeyLookup.json() as { data: { can_manage: boolean } }).data.can_manage).toBe(
+        true,
+      );
     });
 
     it('rotates a key stored with a scope listed twice (before #21): the replacement lists it once (#21)', async () => {

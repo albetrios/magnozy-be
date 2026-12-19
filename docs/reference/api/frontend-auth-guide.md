@@ -301,7 +301,11 @@ Minting an organization API key — `POST /tenancy/organization/api-keys` and
 permission answers first, as `403` with `reason: missing_permission`: do not offer a step-up for that
 one. After the step-up, retry with the same `X-Idempotency-Key` — the refused call was not recorded.
 `scopes` is optional on create: left out, the key gets every permission the person can grant right
-now. Every API-key answer returns the key's `scopes`.
+now. Every API-key answer returns the key's `scopes` and `can_manage`: `false` when someone with a
+higher role made the key — hide Rotate and Revoke for it; PATCH, DELETE and rotate answer
+`403 errors:apiKeyCreatorOutranksCaller` (`reason: api_key_creator_outranks_caller`) there. Rotating
+a key whose `expires_at` has passed answers `409 errors:apiKeyExpired` (`reason: api_key_expired`):
+offer a new key instead; the expired one can still be revoked.
 
 A **passkey** re-signs in anyone who has one, with or without 2FA, and a settled passkey is strong.
 A passkey added under an email-code step-up (or under a weak one) is not settled: for 72 hours —
