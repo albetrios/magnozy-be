@@ -73,10 +73,13 @@ function errorOf(response: InjectHttpResult) {
   return (response.json() as { error?: { reason?: string; detail?: string } }).error;
 }
 
-/** The strong gate's refusal (K3): 403 `errors:strongStepUpRequired`, with no `reason` field. */
+/**
+ * The strong gate's refusal (K3): 403 `errors:strongStepUpRequired`, reason
+ * `strong_step_up_required` — no window, or a provisional passkey's (fix-lane-seven C1).
+ */
 function expectStrongStepUpRequired(response: InjectHttpResult): void {
   expect(response.statusCode, response.body).toBe(403);
-  expect(errorOf(response)?.reason).toBeUndefined();
+  expect(errorOf(response)?.reason).toBe('strong_step_up_required');
   expect(['errors:strongStepUpRequired', enErrors.strongStepUpRequired]).toContain(
     errorOf(response)?.detail,
   );

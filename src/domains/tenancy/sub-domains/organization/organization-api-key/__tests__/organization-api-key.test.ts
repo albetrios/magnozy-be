@@ -712,17 +712,23 @@ describe('Tenancy Organization API Key Sub-Domain — Integration', () => {
 
   // change-sign-in § 6 (AC-9): creating or rotating a key needs a strong re-sign-in on this session.
   describe('strong re-sign-in on create and rotate (AK1–AK3)', () => {
-    /** The refusal every strong route gives: the strongStepUpRequired detail and no `reason`. */
-    function expectStrongStepUpRefusal(response: { statusCode: number; body: string }) {
+    /**
+     * The refusal every strong route gives: the strongStepUpRequired detail and a `reason` naming
+     * what works — `email_code_step_up_required` after a provisional 2FA code (fix-lane-seven C1).
+     */
+    function expectStrongStepUpRefusal(
+      response: { statusCode: number; body: string },
+      reason = 'strong_step_up_required',
+    ) {
       expect(response.statusCode, response.body).toBe(403);
       const error = (JSON.parse(response.body) as ErrorBody).error;
       expect(['errors:strongStepUpRequired', enErrors.strongStepUpRequired]).toContain(
         error.detail,
       );
-      expect(error.reason).toBeUndefined();
+      expect(error.reason).toBe(reason);
     }
 
-    it('refuses a create without any re-sign-in (403 strongStepUpRequired, no reason)', async () => {
+    it('refuses a create without any re-sign-in (403 strongStepUpRequired, strong_step_up_required)', async () => {
       const { token } = await createOrganizationContext({
         permissionCodes: [TENANCY_PERMISSIONS.API_KEY_MANAGE],
         stepUpFactor: undefined,
@@ -751,7 +757,12 @@ describe('Tenancy Organization API Key Sub-Domain — Integration', () => {
           token,
           payload: { name: 'Weak Re-sign-in', scopes: ['api-key:manage'] },
         });
-        expectStrongStepUpRefusal(response);
+        expectStrongStepUpRefusal(
+          response,
+          stepUpFactor === 'provisional_mfa'
+            ? 'email_code_step_up_required'
+            : 'strong_step_up_required',
+        );
       },
     );
 

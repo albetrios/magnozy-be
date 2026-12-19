@@ -21,7 +21,7 @@
   "cannotModifySystemRole": "Un rol del sistema conserva su nombre; su color y su propósito pueden cambiar.",
   "roleHasActiveMembers": "No se puede eliminar un rol que está actualmente asignado a uno o más miembros activos. Primero reasigna esos miembros a otro rol.",
   "recentStepUpRequired": "Se requiere una autenticación de confirmación reciente para esta acción",
-  "strongStepUpRequired": "Esta acción necesita una confirmación reciente: una llave de acceso, tu código 2FA, o un código por correo si el acceso en dos pasos está desactivado.",
+  "strongStepUpRequired": "Esta acción necesita una confirmación reciente: una llave de acceso, tu código 2FA, o un código por correo si no tienes una app de 2FA o la añadiste hace menos de 3 días.",
   "originNotAllowed": "Origen de la solicitud no permitido para esta operación.",
   "invalidRefererOrigin": "El encabezado Referer falta o no es válido para esta operación.",
   "invalidCsrfToken": "El token CSRF falta o no es válido para esta operación.",

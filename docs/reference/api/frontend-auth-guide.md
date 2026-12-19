@@ -289,11 +289,15 @@ sign them in, so it gives no new power — and the 2FA code is strong for everyo
 enrolled in the last 72 hours under an email-code step-up, or under a weak one (a 2FA code or a
 passkey not settled yet), is not settled yet — and never on the session that enrolled it: until then
 the email code still opens a strong step-up, and the new factor's own code opens only a weak one
-(enough to enroll another factor).
+(enough to enroll another factor). The refusal's `reason` says which to offer
+(fix-lane-seven-edge-cases SU1): `email_code_step_up_required` when this session's window came from
+such a new 2FA code — offer the email code (`POST /auth/email/send-code`, then `POST /auth/step-up`)
+or a settled passkey; `strong_step_up_required` otherwise — offer a passkey, the 2FA code, or the
+email code for a person without 2FA.
 
 Minting an organization API key — `POST /tenancy/organization/api-keys` and
 `POST /tenancy/organization/api-keys/{api_key_id}/rotate` — needs a **strong** step-up too
-(`403 errors:strongStepUpRequired`, with no `reason`, otherwise). A missing `api-key:manage`
+(`403 errors:strongStepUpRequired`, reason `strong_step_up_required`, otherwise). A missing `api-key:manage`
 permission answers first, as `403` with `reason: missing_permission`: do not offer a step-up for that
 one. After the step-up, retry with the same `X-Idempotency-Key` — the refused call was not recorded.
 `scopes` is optional on create: left out, the key gets every permission the person can grant right
@@ -326,7 +330,8 @@ passkey step-up is **not** 2FA: it does not admit the session into an organizati
      passkey_challenge_invalid` (older than 5 minutes, already used, or asked for on another session)
      → ask for new options; `401 passkey_failed` → the assertion did not verify, offer another way.
      After a `provisional_passkey` step-up a strong action still answers
-     `403 errors:strongStepUpRequired`: offer the email code or the 2FA code.
+     `403 errors:strongStepUpRequired` (`reason: strong_step_up_required`): offer the email code or
+     the 2FA code.
 3. Retry the original request once. The window lasts 10 minutes on this session only — a token
    refresh keeps the session, a new login does not — so a second action inside it needs no prompt.
 
