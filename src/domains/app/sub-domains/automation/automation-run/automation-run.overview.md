@@ -58,8 +58,10 @@ reader (the contact's "what happened").
   comment gates, and the tap / tag / mention cases); the webhook intake stores it as the event's
   `ignored_reason`. `nothing_matched` and a started or moved run carry `null`. An opted-out person's
   message that no automation takes is `ignored` · `opted_out` (fix-instagram-flow-tests S-PDM-15), not
-  `nothing_matched`. The comment log keeps its own list: a held comment is logged `once_per_post` (or
-  `run_in_progress`).
+  `nothing_matched`. An opted-out person is restarted only by a keyword comment written after her stop
+  word (D49); one written at or before it — the past-comments re-check reads it again — is `ignored` ·
+  `opted_out` and her opt-out stays (fix-lane-seven-edge-cases NA1, #15). The comment log keeps its own
+  list: a held comment is logged `once_per_post` (or `run_in_progress`).
 - **The account's automation switch** (fix-instagram-flow-tests S-OFF-08): off, the webhook intake skips
   comments and DMs `automation_disabled`, and `startTagRun` starts no tag run (`nothing_matched`, logged
   `app.automation_run.tag_start_skipped` · `automation_disabled`).

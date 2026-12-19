@@ -1732,6 +1732,11 @@ export class AutomationRunService {
   /**
    * The comment's gates before a run may start (AU28; plan §4.4): `null` when it may; an ignored
    * reason to log; `opted_out` — nothing is written.
+   *
+   * @remarks
+   * An opted-out contact is restarted (her opt-out cleared) only by a keyword comment written after
+   * her stop word (D49, fix-lane-seven-edge-cases NA1): a comment's `occurredAt` at or before
+   * `opted_out_at` — her stop word's own time — is `opted_out`.
    */
   private async commentGate({
     unit,
@@ -1749,8 +1754,15 @@ export class AutomationRunService {
     if (isThreadReply && !unit.account.is_comment_reply_trigger_enabled) return 'thread_reply_off';
     if (unit.contact.automations_off_at !== null) return 'contact_excluded';
     if (unit.contact.opted_out_at !== null) {
-      // Only a keyword comment restarts her (D49).
-      if (match.automation.keywords.length === 0) return 'opted_out';
+      // Only a keyword comment she wrote after her stop word restarts her (D49). One written at or
+      // before it — the past-comments re-check reads it again — leaves her opted out
+      // (fix-lane-seven-edge-cases NA1, #15).
+      if (
+        match.automation.keywords.length === 0 ||
+        input.event.occurredAt <= unit.contact.opted_out_at
+      ) {
+        return 'opted_out';
+      }
       await this.dependencies.contactService.clearContactOptOut({
         databaseHandle: unit.databaseHandle,
         organizationId: unit.organizationId,

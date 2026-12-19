@@ -1733,6 +1733,32 @@ describe('AutomationRunService (database, recording sending port)', () => {
     expect((await freshContact()).opted_out_at).toEqual(expect.any(Date));
   });
 
+  it('a keyword comment written before her stop word leaves her opted out and starts no run (#15, NA1)', async () => {
+    await liveAutomation({ keywords: ['guide'] });
+    // Her stop word came after the comment the re-check now reads again.
+    await getOperatorDatabase().execute(
+      sql`UPDATE app.contacts SET opted_out_at = now() + interval '1 hour' WHERE id = ${contact.id}`,
+    );
+
+    const { result } = await comment();
+
+    expect(result).toMatchObject({ outcome: 'ignored', ignoredReason: 'opted_out' });
+    expect(await readRunRows(organization.id)).toEqual([]);
+    expect(port.steps()).toEqual([]);
+    expect((await freshContact()).opted_out_at).toEqual(expect.any(Date));
+  });
+
+  it('a keyword comment written after her stop word still restarts her (D49, #15)', async () => {
+    await liveAutomation({ keywords: ['guide'] });
+    await getOperatorDatabase().execute(
+      sql`UPDATE app.contacts SET opted_out_at = now() - interval '1 hour' WHERE id = ${contact.id}`,
+    );
+
+    expect((await comment()).result.outcome).toBe('run_started');
+    expect((await freshContact()).opted_out_at).toBeNull();
+    expect(port.steps()).toEqual(['hello']);
+  });
+
   it('any other start while her run is open is ignored run_in_progress (AU23)', async () => {
     await liveAutomation({ trigger_type: 'story_reply', keywords: [] });
     expect((await directMessage('love it', 'story_reply', '17910000000000001')).outcome).toBe(
