@@ -5,6 +5,8 @@ import {
   wrapSuccess,
   wrapUncountedPaginated,
 } from '@tooling/openapi/response-map/building-blocks.js';
+import { instagramConversationSchema } from '@tooling/openapi/response-map/schemas/app.js';
+import type { ContactChatWindowKind } from '@/domains/app/sub-domains/contact/contact-chat-window.util.js';
 
 /** The `meta.pagination` a paginated response documents — its schema and its example. */
 type PaginatedShape = {
@@ -61,5 +63,16 @@ describe('response-map', () => {
     const memberships = paginatedResponse('GET /api/v1/tenancy/organization/memberships').properties
       .meta.properties.pagination;
     expect(memberships.properties).toHaveProperty('estimated_total');
+  });
+
+  // fix-lane-seven-edge-cases TIM-1 (#21): the documented window kinds are every kind the API answers.
+  it('documents both conversation window kinds, standard and ad', () => {
+    const answered: Record<ContactChatWindowKind, true> = { standard: true, ad: true };
+    const kind = (
+      instagramConversationSchema as unknown as {
+        properties: { window: { properties: { kind: { enum: string[] } } } };
+      }
+    ).properties.window.properties.kind;
+    expect([...kind.enum].sort()).toEqual(Object.keys(answered).sort());
   });
 });

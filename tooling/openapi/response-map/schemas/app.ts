@@ -2505,7 +2505,12 @@ export const instagramConversationSchema = {
       properties: {
         is_open: { type: 'boolean' },
         ends_at: { type: 'string', format: 'date-time', nullable: true },
-        kind: { type: 'string', enum: ['standard'] },
+        kind: {
+          type: 'string',
+          enum: ['standard', 'ad'],
+          description:
+            'Which window sets `ends_at`: `ad` while her ad-started 7-day window ends later than her 24-hour one, else `standard` (also with no window) — fix-lane-seven-edge-cases TIM-1, #21.',
+        },
       },
     },
     first_response_at: { type: 'string', format: 'date-time', nullable: true },
