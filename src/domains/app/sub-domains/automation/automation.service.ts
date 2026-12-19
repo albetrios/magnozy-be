@@ -124,6 +124,7 @@ import {
   specificTargetPostMediaId,
   targetPostNotFoundProblem,
 } from './automation.validator.js';
+import { serverDate } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /**
  * The channel account reads and the one feature check the automations use (1B, CA11, AU34).
@@ -939,7 +940,7 @@ export class AutomationService {
             status: 'live',
             nextPost:
               isNextTargetScope(stored) && stored.next_post_status === null
-                ? { targetStartsAt: new Date() }
+                ? { targetStartsAt: serverDate() }
                 : undefined,
           },
           updatedByUserId,
@@ -1445,7 +1446,7 @@ export class AutomationService {
       // Only the ones whose active window holds now (feat-automation-triggers AT5): an upcoming one is
       // watched once it starts, an ended one never again.
       callback: () =>
-        this.automationRepository.listRunCandidates({ ...channelAccount, at: new Date() }),
+        this.automationRepository.listRunCandidates({ ...channelAccount, at: serverDate() }),
     });
     return candidates.filter(
       (candidate) =>
@@ -2390,5 +2391,5 @@ function nextTargetStartsAt({
   isStillNext: boolean;
 }): Date | null {
   if (isStillNext) return stored.target_starts_at;
-  return stored.status === 'draft' ? null : new Date();
+  return stored.status === 'draft' ? null : serverDate();
 }

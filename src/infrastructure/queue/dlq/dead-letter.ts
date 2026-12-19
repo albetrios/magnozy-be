@@ -19,6 +19,7 @@ import {
   redactSensitive,
   sanitizeDatabaseError,
 } from '@/shared/utils/security/sensitive-redaction.util.js';
+import { serverDate } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /**
  * The failure as it may be stored or reported: an `Error` (a thrown non-error is wrapped) with
@@ -282,7 +283,7 @@ export async function enqueueDeadLetter({
     error_stack: errorObject.stack,
     attempts_made: job.attemptsMade,
     max_attempts: maxAttempts,
-    failed_at: new Date().toISOString(),
+    failed_at: serverDate().toISOString(),
   });
 
   const safeOriginalJobIdentifier = job.id ?? job.opts.jobId ?? 'unknown';
@@ -340,7 +341,7 @@ async function persistDeadLetterFailureToPostgres({
       error_stack: errorObject.stack ?? null,
       attempts_made: job.attemptsMade,
       max_attempts: maxAttempts,
-      failed_at: new Date(),
+      failed_at: serverDate(),
       replay_depth: readReplayDepth(job.data),
     });
 

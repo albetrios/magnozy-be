@@ -89,6 +89,7 @@ import type {
   ChannelFeatureCheckResult,
   ChannelFeatureProblem,
 } from './channel-account.types.js';
+import { serverNow } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /**
  * The organization's week as {@link ChannelAccountService.readWeeklySummary} answers it — the shape
@@ -1826,10 +1827,10 @@ export class ChannelAccountService
                 settings,
                 channel_account: account,
                 updated_by_user_public_id: publicIdOf(settings.updated_by_user_id),
-                now: new Date(Date.now()),
+                now: new Date(serverNow()),
               }),
             }),
-      now: new Date(Date.now()),
+      now: new Date(serverNow()),
     });
   }
 

@@ -39,6 +39,7 @@ import type {
   InstagramSendLaneStopInput,
   InstagramSendLaneTarget,
 } from './instagram-sending.types.js';
+import { serverDate, serverNow } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /**
  * The lanes of an Instagram channel account and their stops (feat-instagram-dm-sending routes-final
@@ -234,7 +235,7 @@ export class InstagramSendLaneService
     dueAt: Date;
     enqueueLaneTurn?: typeof enqueueInstagramSendLaneTurn;
   }): Promise<void> {
-    if (dueAt.getTime() > Date.now()) return;
+    if (dueAt.getTime() > serverNow()) return;
     try {
       const marked = await withAppDatabaseContext({
         scope,
@@ -246,7 +247,7 @@ export class InstagramSendLaneService
             dueAt,
           }),
       });
-      const now = Date.now();
+      const now = serverNow();
       for (const row of marked) {
         await enqueueLaneTurn({
           organizationPublicId: scope.organizationPublicId,
@@ -308,7 +309,7 @@ export class InstagramSendLaneService
             organizationId,
             channelAccountId,
             lanes: INSTAGRAM_SLOW_QUEUE_LANES,
-            dueAt: new Date(),
+            dueAt: serverDate(),
           }),
       }),
     );
@@ -317,7 +318,7 @@ export class InstagramSendLaneService
     const lanes = await runInDatabaseSlot(() =>
       this.listLanes({ scope, organizationId, channelAccountId }),
     );
-    const now = Date.now();
+    const now = serverNow();
     for (const row of lanes) {
       const lane = INSTAGRAM_SLOW_QUEUE_LANES.find((name) => name === row.lane);
       if (lane === undefined || (row.state !== 'ready' && row.state !== 'sleeping')) continue;
@@ -398,7 +399,7 @@ export class InstagramSendLaneService
               organizationId,
               channelAccountId,
               contactId,
-              dueBy: contactId === undefined ? new Date() : undefined,
+              dueBy: contactId === undefined ? serverDate() : undefined,
               limit: FAST_LANE_SETTINGS.contactHeldWakeMax,
             }),
         }),

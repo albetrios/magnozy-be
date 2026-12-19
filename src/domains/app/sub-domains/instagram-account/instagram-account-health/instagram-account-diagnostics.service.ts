@@ -16,6 +16,7 @@ import type {
   InstagramAccountDiagnosticsCommentTrace,
   InstagramAccountDiagnosticsOutput,
 } from './instagram-account-health.types.js';
+import { serverDate } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /** The organization's day `days` before `today` (`YYYY-MM-DD`). */
 function dayBefore({ today, days }: { today: string; days: number }): string {
@@ -76,7 +77,7 @@ export class InstagramAccountDiagnosticsService {
     scope,
     channelAccountPublicId,
     commentPublicId,
-    now = new Date(),
+    now = serverDate(),
   }: {
     scope: OrganizationPrincipalDatabaseScope;
     channelAccountPublicId: string;

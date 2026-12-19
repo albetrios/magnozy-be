@@ -23,6 +23,7 @@ import {
 import { omitUndefined } from '@/shared/utils/validation/omit-undefined.util.js';
 import { logger } from '@/shared/utils/infrastructure/logger.util.js';
 import { generatePublicId } from '@/shared/utils/identity/public-id.util.js';
+import { serverDate } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /**
  * Source queues whose DLQ payloads {@link buildReplayJobPayload} knows how to reconstruct.
@@ -110,7 +111,7 @@ export function buildReplayJobPayloadFromLedger(
     failed_reason: 'auto-retry',
     attempts_made: 0,
     max_attempts: 0,
-    failed_at: new Date().toISOString(),
+    failed_at: serverDate().toISOString(),
     replay_depth: record.replay_depth,
   });
   return buildReplayJobPayload(data);

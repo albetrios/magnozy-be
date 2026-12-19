@@ -32,6 +32,7 @@ import {
   instagramUnavailableError,
   metaGraphCircuitOpenError,
 } from './instagram-account-error.util.js';
+import { serverNow } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /**
  * The `access_off` stop's end for a probe or a re-check that found "Allow access to messages" off
@@ -42,7 +43,7 @@ import {
  * Algorithm: `now` + the ladder's first `access_off` step (`stopDurationOf`). Failure modes: none.
  * Side effects: none — a pure computation.
  */
-export function messageAccessOffStopUntil(now: Date = new Date(Date.now())): Date {
+export function messageAccessOffStopUntil(now: Date = new Date(serverNow())): Date {
   const durationMilliseconds =
     stopDurationOf({ reason: 'access_off', stopCount: 0, lane: 'slow' }) ?? 0;
   return new Date(now.getTime() + durationMilliseconds);
@@ -214,7 +215,7 @@ export class InstagramAccountMessageAccessService {
     const lastCheckedAt = access.account.message_access_checked_at;
     if (
       lastCheckedAt !== null &&
-      Date.now() - lastCheckedAt.getTime() < MESSAGE_ACCESS_RECHECK_MIN_SECONDS * 1000
+      serverNow() - lastCheckedAt.getTime() < MESSAGE_ACCESS_RECHECK_MIN_SECONDS * 1000
     ) {
       // The stop follows the stored answer again — a stop start that failed after the write is
       // put right by the next check, without a Meta call.

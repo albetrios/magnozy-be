@@ -24,6 +24,7 @@ import {
   metaUsageBandOf,
 } from './instagram-account-health.serializer.js';
 import type { InstagramAccountHealthOutput } from './instagram-account-health.types.js';
+import { serverDate } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /**
  * One Instagram account's health in one read (feat-automation-health routes-final § 3, AH1–AH6,
@@ -60,7 +61,7 @@ export class InstagramAccountHealthService {
   async getAccountHealth({
     scope,
     channelAccountPublicId,
-    now = new Date(),
+    now = serverDate(),
   }: {
     scope: OrganizationPrincipalDatabaseScope;
     channelAccountPublicId: string;

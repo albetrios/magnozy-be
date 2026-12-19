@@ -269,7 +269,7 @@ export class InstagramSendLaneRepository {
    * @remarks
    * Postgres does the time-zone arithmetic: the local wall clock's day plus 08:00, read back in the
    * zone, so a daylight-saving night ends at the right instant. The instant is the turn's `now`, so
-   * one turn reads one clock (the clock watch holds the server within 2 s of Postgres, WC-23).
+   * one turn reads one clock (the corrected clock, `serverNow`, is Postgres's time — WC-23).
    */
   async readQuietHours({
     organizationId,

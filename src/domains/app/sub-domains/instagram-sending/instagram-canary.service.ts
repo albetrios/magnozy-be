@@ -17,6 +17,7 @@ import {
   type InstagramCanaryTarget,
 } from './instagram-canary.repository.js';
 import { INSTAGRAM_CANARY_SETTINGS, isInstagramCanaryMessageId } from './instagram-canary.util.js';
+import { serverDate } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /**
  * How the previous canary message did: `passed` — `sent` with a synthetic `mid.canary.` id on the
@@ -157,7 +158,7 @@ export class InstagramCanaryService {
    * Algorithm, failure modes and side effects: as the class says.
    */
   async runCanaryPass({
-    now = new Date(),
+    now = serverDate(),
   }: {
     now?: Date;
   } = {}): Promise<InstagramCanaryPassResult> {

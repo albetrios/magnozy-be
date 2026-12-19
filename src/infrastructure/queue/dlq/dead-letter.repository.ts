@@ -1,6 +1,7 @@
 import { and, asc, eq, inArray, isNull, lte } from 'drizzle-orm';
 import { database } from '@/infrastructure/database/connection.js';
 import { dead_letter_jobs } from '@/infrastructure/queue/dlq/dead-letter.schema.js';
+import { serverDate } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /**
  * Values inserted into `audit.dead_letter_jobs` for one terminal job failure. Mirrors
@@ -130,6 +131,6 @@ export async function findDeadLetterJobsForAutoRetry(input: {
 export async function markDeadLetterJobAutoRetryResolved(id: number): Promise<void> {
   await database
     .update(dead_letter_jobs)
-    .set({ auto_retry_resolved_at: new Date() })
+    .set({ auto_retry_resolved_at: serverDate() })
     .where(and(eq(dead_letter_jobs.id, id), isNull(dead_letter_jobs.auto_retry_resolved_at)));
 }

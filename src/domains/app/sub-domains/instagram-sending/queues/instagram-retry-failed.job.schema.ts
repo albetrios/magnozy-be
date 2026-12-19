@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { serverNow } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /**
  * Job name of the owner's failed-message retry (WC-42, SN18 — ROUTE row R46) on the database-heavy
@@ -33,7 +34,7 @@ export type InstagramRetryFailedTaskInput = z.infer<typeof instagramRetryFailedT
  */
 export function instagramRetryFailedJobId({
   ownerPublicId,
-  now = Date.now(),
+  now = serverNow(),
 }: Pick<InstagramRetryFailedTaskInput, 'ownerPublicId'> & { now?: number }): string {
   return `retry-failed-${ownerPublicId}-${String(Math.floor(now / RETRY_FAILED_JOB_WINDOW_MILLISECONDS))}`;
 }

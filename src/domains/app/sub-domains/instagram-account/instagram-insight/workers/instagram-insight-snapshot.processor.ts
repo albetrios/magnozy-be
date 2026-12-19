@@ -62,6 +62,7 @@ import {
   INSTAGRAM_INSIGHT_SNAPSHOT_SWEEP_MAX_PAGES,
   INSTAGRAM_INSIGHT_SNAPSHOT_SWEEP_PAGE_SIZE,
 } from './instagram-insight-snapshot.constants.js';
+import { serverDate } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /**
  * Input of one account's snapshot task.
@@ -679,7 +680,7 @@ export async function takeInstagramInsightSnapshot({
   runInDatabaseSlot,
   services,
   readers = META_READERS,
-  now = new Date(),
+  now = serverDate(),
 }: {
   organizationPublicId: string;
   channelAccountPublicId: string;
@@ -764,7 +765,7 @@ export async function takeInstagramInsightSnapshot({
 export function createInstagramInsightSnapshotTaskHandler({
   services,
   readers = META_READERS,
-  readNow = () => new Date(),
+  readNow = () => serverDate(),
 }: {
   services: InstagramInsightSnapshotServices;
   readers?: InstagramInsightSnapshotReaders | undefined;
@@ -863,7 +864,7 @@ async function enqueueSnapshotTasks({
  *   (the missed-comment sweep's pattern). A task whose account already has its day makes no Meta call.
  */
 export async function runInstagramInsightSnapshotSweepJob({
-  now = new Date(),
+  now = serverDate(),
   enqueue = enqueueInstagramTask,
 }: {
   now?: Date | undefined;

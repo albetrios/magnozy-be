@@ -38,7 +38,7 @@ export type HealthSendingSnapshot = {
   server_settings_version: string;
   /**
    * This server's clock minus Postgres's, in ms (WC-23); `null` when it could not be read. A worker
-   * over 2 s off takes no tickets — each worker checks its own clock.
+   * over 5 minutes off takes no tickets (under it, the clock is corrected) — each worker checks its own clock.
    */
   clock_skew_milliseconds: number | null;
   /** When a repair duty last finished (the repair queue's heartbeat — the "repair age"), or `null`. */

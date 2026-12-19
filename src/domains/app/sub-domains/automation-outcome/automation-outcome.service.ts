@@ -22,6 +22,7 @@ import {
   serializeAutomationOutcomes,
 } from './automation-outcome.serializer.js';
 import type { AutomationOutcomeCount, AutomationOutcomeEntry } from './automation-outcome.types.js';
+import { serverDate } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /** Whether `reason` is one its outcome takes (AO2) — `''` exactly for an outcome that takes none. */
 function isAllowedReason({ outcome, reason }: AutomationOutcomeCount): boolean {
@@ -142,7 +143,7 @@ export class AutomationOutcomeService {
   async lookup({
     organizationId,
     target,
-    now = new Date(),
+    now = serverDate(),
   }: {
     organizationId: number;
     target: AutomationOutcomeLookupTarget;

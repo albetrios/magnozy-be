@@ -15,6 +15,7 @@ import type { InstagramAccountService } from '@/domains/app/sub-domains/instagra
 import type { InstagramTaskHandler } from '@/domains/app/sub-domains/instagram-sending/instagram-sending.types.js';
 import { enqueueInstagramTask } from '@/domains/app/sub-domains/instagram-sending/queues/instagram-tasks.queue.js';
 import { INSTAGRAM_INTAKE_LOW_PRIORITY } from '@/domains/app/sub-domains/instagram-webhook/instagram-webhook.constants.js';
+import { serverDate } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /**
  * The job name of a new contact's profile read on `instagram-tasks` (scale review S11, P97): one per
@@ -168,7 +169,7 @@ export function createInstagramContactProfileReadTaskHandler({
               organizationId: account.instagramAccount.organizationId,
               contactId: contact.id,
               profile: toContactProfile(profile),
-              checkedAt: new Date(),
+              checkedAt: serverDate(),
             }),
         }),
       );

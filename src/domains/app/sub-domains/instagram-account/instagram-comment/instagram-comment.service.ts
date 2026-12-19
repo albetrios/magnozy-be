@@ -73,6 +73,7 @@ import type {
   InstagramCommentTarget,
   InstagramWebhookCommentInput,
 } from './instagram-comment.types.js';
+import { serverDate, serverNow } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /**
  * Meta's answers that mean "Meta is down, busy or refused for a reason of its own": `503
@@ -448,7 +449,7 @@ export class InstagramCommentService implements InstagramCommentRecorder, Channe
       },
       change: () => ({
         reply_state: 'team',
-        replied_at: new Date(),
+        replied_at: serverDate(),
         replied_by_user_id: repliedByUserId,
       }),
     });
@@ -473,7 +474,7 @@ export class InstagramCommentService implements InstagramCommentRecorder, Channe
       target,
       isAlreadyDone: (comment) => comment.is_hidden,
       write: { channel: 'comment_hide', call: (options) => this.metaClient.hide(options) },
-      change: () => ({ is_hidden: true, hidden_at: new Date() }),
+      change: () => ({ is_hidden: true, hidden_at: serverDate() }),
     });
   }
 
@@ -521,7 +522,7 @@ export class InstagramCommentService implements InstagramCommentRecorder, Channe
       isAlreadyDone: () => false,
       write: { channel: 'comment_reply', call: (options) => this.metaClient.delete(options) },
       // A delete clears an unconfirmed reply with the row (CM4).
-      change: () => ({ deleted_at: new Date(), ...UNCONFIRMED_REPLY_CLEARED }),
+      change: () => ({ deleted_at: serverDate(), ...UNCONFIRMED_REPLY_CLEARED }),
       goneIsDone: true,
     });
   }
@@ -769,7 +770,7 @@ export class InstagramCommentService implements InstagramCommentRecorder, Channe
       comment,
       change:
         outcome.kind === 'gone'
-          ? { deleted_at: new Date(), ...UNCONFIRMED_REPLY_CLEARED }
+          ? { deleted_at: serverDate(), ...UNCONFIRMED_REPLY_CLEARED }
           : change(),
     });
     if (outcome.kind === 'gone' && !goneIsDone) throw instagramCommentNotFoundError();
@@ -1042,7 +1043,7 @@ export class InstagramCommentService implements InstagramCommentRecorder, Channe
       throw instagramUnavailableError(
         pace.waitUntil === null
           ? undefined
-          : Math.max(1, Math.ceil((pace.waitUntil.getTime() - Date.now()) / 1000)),
+          : Math.max(1, Math.ceil((pace.waitUntil.getTime() - serverNow()) / 1000)),
       );
     }
     return access.encryptedAccessToken;

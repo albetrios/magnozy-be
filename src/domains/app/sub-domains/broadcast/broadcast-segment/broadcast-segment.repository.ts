@@ -35,6 +35,7 @@ import type {
   SegmentAudienceCount,
   SegmentRepositoryListQuery,
 } from './broadcast-segment.types.js';
+import { serverDate } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /** `updated_at` for every change of a segment — never before the row's `created_at`. */
 const segmentUpdatedAtTimestamp = databaseUpdatedAtTimestamp(segments.created_at);
@@ -347,7 +348,7 @@ export class BroadcastSegmentRepository {
       matched: row?.matched ?? 0,
       canReceiveNow: row?.can_receive_now ?? 0,
       skippedInAutomation: row?.skipped_in_automation ?? 0,
-      countedAt: row === undefined ? new Date() : new Date(row.counted_at),
+      countedAt: row === undefined ? serverDate() : new Date(row.counted_at),
     };
   }
 

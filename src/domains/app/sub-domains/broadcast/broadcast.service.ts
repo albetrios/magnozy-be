@@ -52,6 +52,7 @@ import type {
   BroadcastUpdateInput,
   BroadcastWritableInput,
 } from './broadcast.types.js';
+import { serverNow } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /** The day in milliseconds — `ends_at` of a "when her chat opens" broadcast (BC10). */
 
@@ -541,7 +542,7 @@ export class BroadcastService {
         if (locked.status !== 'draft') throw transitionNotAllowedError();
         if (!isAccountUsable(account)) throw accountNotConnectedConflict();
         const conditions = await this.requireCompleteDraft({ scope: caller.scope, locked });
-        const now = Date.now();
+        const now = serverNow();
         const isUpdated = await this.broadcastRepository.markSent({
           organizationId,
           broadcastId: locked.id,

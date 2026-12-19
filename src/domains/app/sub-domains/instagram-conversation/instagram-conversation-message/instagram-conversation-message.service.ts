@@ -97,6 +97,7 @@ import {
   type InstagramInboundFileDownload,
 } from './instagram-inbound-file.util.js';
 import type { InstagramConversationMessageAttachment } from './instagram-conversation-message.schema.js';
+import { serverDate, serverNow } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /** The account stops a team reply refuses on (I-D10): the login, the access, the shared account. */
 const TEAM_REPLY_STOP_REASONS: ReadonlySet<string> = new Set([
@@ -318,7 +319,7 @@ function sendingStoppedError(stopReason: string): ConflictError {
 /** `429 meta_usage_wait` with `Retry-After` (2.B.9, I-D10). */
 function metaUsageWaitError(waitUntil: Date | null): RateLimitedError {
   const seconds =
-    waitUntil === null ? 60 : Math.max(1, Math.ceil((waitUntil.getTime() - Date.now()) / 1000));
+    waitUntil === null ? 60 : Math.max(1, Math.ceil((waitUntil.getTime() - serverNow()) / 1000));
   return new RateLimitedError('errors:metaUsageWait')
     .withReason('meta_usage_wait')
     .withRetryAfter(seconds);
@@ -414,7 +415,7 @@ export class InstagramConversationMessageService implements InstagramConversatio
             after: query.after,
           },
         });
-        const now = new Date();
+        const now = serverDate();
         const copyLinks = await this.readCopyLinks({
           organizationId,
           organizationPublicId: scope.organizationPublicId,
@@ -497,7 +498,7 @@ export class InstagramConversationMessageService implements InstagramConversatio
       input.uploadPublicId === undefined
         ? null
         : await this.resolveFile({ scope, access, uploadPublicId: input.uploadPublicId });
-    const sentAt = new Date();
+    const sentAt = serverDate();
     const saved = await withAppDatabaseContext({
       scope,
       callback: async (databaseHandle) => {
@@ -837,7 +838,7 @@ export class InstagramConversationMessageService implements InstagramConversatio
             const [named] = await this.nameSenders([row]);
             return serializeInstagramConversationMessage({
               row: named ?? { ...row, sent_by_first_name: null, sent_by_last_name: null },
-              now: new Date(),
+              now: serverDate(),
             });
           },
         });
@@ -867,7 +868,7 @@ export class InstagramConversationMessageService implements InstagramConversatio
         sent_by_first_name: null,
         sent_by_last_name: null,
       },
-      now: new Date(),
+      now: serverDate(),
     });
   }
 
@@ -937,7 +938,7 @@ export class InstagramConversationMessageService implements InstagramConversatio
     const isHandOverEnabled = await this.readHandOverSwitch({ scope, conversation });
     const access = await this.readGuardedAccess({ scope, conversation });
     const file = await this.resolveRetryFile({ scope, access, message });
-    const retryAt = new Date();
+    const retryAt = serverDate();
     const claimed = await withAppDatabaseContext({
       scope,
       callback: () =>
@@ -1098,7 +1099,7 @@ export class InstagramConversationMessageService implements InstagramConversatio
       row: named
         ? { ...named, attachments: withoutLinks.attachments }
         : { ...withoutLinks, sent_by_first_name: null, sent_by_last_name: null },
-      now: new Date(),
+      now: serverDate(),
       tap_names: tapNames,
     });
   }
@@ -1715,7 +1716,7 @@ export class InstagramConversationMessageService implements InstagramConversatio
     attachments: readonly InstagramConversationMessageAttachment[];
     runInDatabaseSlot: <T>(callback: () => Promise<T>) => Promise<T>;
   }): Promise<{ copies: Map<number, string>; refused: Set<number>; isPartial: boolean }> {
-    const now = new Date();
+    const now = serverDate();
     const copies = new Map<number, string>();
     const refused = new Set<number>();
     let isPartial = false;
@@ -1777,7 +1778,7 @@ export class InstagramConversationMessageService implements InstagramConversatio
             ...attachment,
             upload_id: attachment.upload_id ?? copies.get(index) ?? null,
             ...(refused.has(index) && attachment.upload_id === null
-              ? { copy_refused_at: new Date().toISOString() }
+              ? { copy_refused_at: serverDate().toISOString() }
               : {}),
           }),
         );
@@ -2292,7 +2293,7 @@ export class InstagramConversationMessageService implements InstagramConversatio
       await routingPort.recordRoutingOwnedElsewhere({
         scope,
         channelAccount: access.channelAccount,
-        at: new Date(),
+        at: serverDate(),
       });
     } catch (error) {
       logger.warn(
@@ -2362,7 +2363,7 @@ function isWindowOpen(conversation: InstagramConversationViewRow): boolean {
   return isInstagramChatWindowOpen({
     lastDirectMessageReceivedAt: conversation.last_direct_message_received_at,
     adConversationStartedAt: conversation.ad_conversation_started_at,
-    now: new Date(),
+    now: serverDate(),
   });
 }
 

@@ -35,6 +35,7 @@ import type {
   InstagramMediaInsightDetailOutput,
   InstagramMediaInsightOutput,
 } from './instagram-insight.types.js';
+import { serverDate } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /**
  * `404 instagram_media_not_found` — not one of the account's stored posts (route 187, § 2.9).
@@ -414,7 +415,7 @@ export class InstagramInsightService {
       snapshot_date: snapshot.snapshotDate,
       metrics: snapshot.metrics,
       demographics: snapshot.demographics,
-      taken_at: new Date(),
+      taken_at: serverDate(),
     });
   }
 }

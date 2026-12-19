@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { segmentConditionsSchema } from '@/domains/app/sub-domains/broadcast/broadcast-segment/broadcast-segment-condition.dto.js';
 import { SEGMENT_COUNT_CACHE_TTL_SECONDS } from '@/shared/constants/ttl.constants.js';
+import { serverNow } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /**
  * Job name of the background segment count (BC14, BC10, WC-39 — ROUTE row R46) on the
@@ -43,7 +44,7 @@ export type SegmentCountTaskInput = z.infer<typeof segmentCountTaskInputSchema>;
  */
 export function segmentCountJobId({
   input,
-  now = Date.now(),
+  now = serverNow(),
 }: {
   input: SegmentCountTaskInput;
   now?: number;

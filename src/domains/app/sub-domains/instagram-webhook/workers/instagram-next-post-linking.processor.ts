@@ -28,6 +28,7 @@ import {
   INSTAGRAM_MISSED_COMMENT_CALL_GAP_MILLISECONDS,
   INSTAGRAM_MISSED_COMMENT_ROUND_USAGE_STOP_PERCENT,
 } from '@/domains/app/sub-domains/instagram-webhook/instagram-webhook.constants.js';
+import { serverDate, serverNow } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /**
  * Job name of one account's "next post" linking on `instagram-tasks` (feat-instagram-dm-sending § 4
@@ -64,7 +65,7 @@ const nextPostLinkingInputSchema = z.object({
  */
 export function createInstagramNextPostLinkingEnqueue({
   enqueue = enqueueInstagramTask,
-  readNow = () => new Date(),
+  readNow = () => serverDate(),
 }: {
   enqueue?: typeof enqueueInstagramTask;
   readNow?: () => Date;
@@ -211,10 +212,10 @@ function createCallPace(wait: (milliseconds: number) => Promise<unknown>): () =>
   let lastCallAt: number | null = null;
   return async () => {
     if (lastCallAt !== null) {
-      const gap = INSTAGRAM_MISSED_COMMENT_CALL_GAP_MILLISECONDS - (Date.now() - lastCallAt);
+      const gap = INSTAGRAM_MISSED_COMMENT_CALL_GAP_MILLISECONDS - (serverNow() - lastCallAt);
       if (gap > 0) await wait(gap);
     }
-    lastCallAt = Date.now();
+    lastCallAt = serverNow();
   };
 }
 
@@ -335,7 +336,7 @@ async function storeAndLink({
       scope,
       channelAccount,
       instagramMediaId: item.id,
-      watch: { commentsNextCheckAt: new Date() },
+      watch: { commentsNextCheckAt: serverDate() },
     });
   }
   return { isNew, linkedPublicIds };

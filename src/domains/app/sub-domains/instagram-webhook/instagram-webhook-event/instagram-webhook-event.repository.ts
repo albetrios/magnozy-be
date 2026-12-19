@@ -51,6 +51,7 @@ import {
 import type { InstagramWebhookEventListFilters } from './instagram-webhook-event.types.js';
 import type { ChannelInboundBacklogPort } from '@/domains/app/app.channel-ports.js';
 import { INSTAGRAM_WEBHOOK_EVENT_MASKED_PAYLOAD_KEEP_HOURS } from '@/domains/app/sub-domains/instagram-webhook/instagram-webhook.constants.js';
+import { serverDate } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /** One `app.instagram_webhook_events` row as Drizzle reads it. */
 export type InstagramWebhookEventRow = typeof instagram_webhook_events.$inferSelect;
@@ -1031,7 +1032,7 @@ export class InstagramWebhookEventRepository {
   async readDatabaseNow(): Promise<Date> {
     const result = await this.db().execute(sql`SELECT now() AS now`);
     const [row] = rowsOf<{ now: Date | string }>(result);
-    return row === undefined ? new Date() : new Date(row.now);
+    return row === undefined ? serverDate() : new Date(row.now);
   }
 
   /**

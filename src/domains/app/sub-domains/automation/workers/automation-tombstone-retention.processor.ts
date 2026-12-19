@@ -7,6 +7,7 @@ import { MILLISECONDS_PER_DAY } from '@/shared/constants/ttl.constants.js';
 import { AUTOMATION_TOMBSTONE_RETENTION_DAYS } from '@/shared/constants/instagram.constants.js';
 import { createRetentionAutomationRepository } from '@/domains/app/sub-domains/automation/automation.repository.js';
 import { AUTOMATION_TOMBSTONE_RETENTION_MAX_ROWS_PER_RUN } from './automation-tombstone-retention.constants.js';
+import { serverDate } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /**
  * Removes for good every automation deleted more than {@link AUTOMATION_TOMBSTONE_RETENTION_DAYS}
@@ -34,7 +35,7 @@ import { AUTOMATION_TOMBSTONE_RETENTION_MAX_ROWS_PER_RUN } from './automation-to
  *   is injectable for tests.
  */
 export async function runAutomationTombstoneRetentionJob({
-  now = new Date(),
+  now = serverDate(),
 }: {
   now?: Date | undefined;
 } = {}): Promise<TimeBudgetedCleanUpReport[]> {

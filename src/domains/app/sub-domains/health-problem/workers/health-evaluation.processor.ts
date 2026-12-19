@@ -10,6 +10,7 @@ import {
   healthEvaluationJobId,
   healthEvaluationTaskInputSchema,
 } from '@/domains/app/sub-domains/health-problem/queues/health-evaluation.job.schema.js';
+import { serverDate } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /**
  * The health evaluation's sweep (feat-automation-health HPC3): lists the organizations to evaluate
@@ -24,7 +25,7 @@ import {
  * - **Notes:** no payload; the tasks run in the organization's job scope.
  */
 export async function runHealthEvaluationSweepJob({
-  now = new Date(),
+  now = serverDate(),
   enqueue = enqueueInstagramDatabaseTask,
 }: {
   now?: Date;

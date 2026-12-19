@@ -72,6 +72,7 @@ import {
   type InstagramWebhookSubscriptionCheck,
   NO_OWN_SENT_MESSAGES,
 } from './instagram-webhook.types.js';
+import { serverDate } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /**
  * What storing one account's batch of entries came to (the delivery's counts add these up): its
@@ -989,7 +990,7 @@ export class InstagramWebhookService {
     await this.accountService.recordRoutingOwnedElsewhere({
       scope,
       channelAccount,
-      at: latest.occurredAt ?? new Date(),
+      at: latest.occurredAt ?? serverDate(),
       handoffReason: latest.handoffReason,
     });
   }
@@ -1014,7 +1015,7 @@ export class InstagramWebhookService {
     const shouldRecord = shouldRecordInstagramMessagesWebhookSeen({
       messagesWebhookSeenAt: account.messagesWebhookSeenAt,
       isMessagesWebhookMissing: account.isMessagesWebhookMissing,
-      now: new Date(),
+      now: serverDate(),
     });
     if (!shouldRecord) return;
     await this.accountService.recordMessagesWebhookSeen({

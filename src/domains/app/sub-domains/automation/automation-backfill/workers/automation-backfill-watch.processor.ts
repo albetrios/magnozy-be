@@ -8,6 +8,7 @@ import {
 } from '@/domains/app/sub-domains/automation/automation-backfill/automation-backfill.constants.js';
 import { createRetentionAutomationBackfillRepository } from '@/domains/app/sub-domains/automation/automation-backfill/automation-backfill.repository.js';
 import type { AutomationBackfillReadQueue } from '@/domains/app/sub-domains/automation/automation-backfill/automation-backfill.types.js';
+import { serverDate } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /**
  * What one watch round did: the accounts with a stuck read and the wake-ups Redis refused.
@@ -41,7 +42,7 @@ export interface AutomationBackfillWatchResult {
  */
 export async function runAutomationBackfillWatchJob({
   readQueue,
-  now = new Date(),
+  now = serverDate(),
 }: {
   readQueue: AutomationBackfillReadQueue;
   now?: Date | undefined;

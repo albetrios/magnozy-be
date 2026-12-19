@@ -683,8 +683,15 @@ export const INSTAGRAM_SENDING_WATCH_SETTINGS = {
   estimateUrgentOldShare: 2 / 5,
   /** A waiting DM with under this many hours left turns the urgent mix on (plan §28). */
   estimateUrgentHours: 12,
-  /** A server clock this far from Postgres's takes no tickets (`CLOCK_SKEW_MAX_MS`, WC-23). */
-  clockSkewMaxMilliseconds: 2_000,
+  /**
+   * A server clock this far from Postgres's takes no tickets (WC-23). Below it the worker corrects
+   * its clock by the measured gap (`serverNow`, fix-worker-clock-drift), so a drifting machine clock
+   * keeps sending; this far off (about 230 days of the drift measured on Railway) the clock is too
+   * broken to trust, and jobs the API delays by its own clock would wake that far off.
+   */
+  clockSkewMaxMilliseconds: 300_000,
+  /** A server clock this far from Postgres's is logged (`worker.clock.skew`, at most once an hour). */
+  clockSkewWarnMilliseconds: 2_000,
   /** The clock check's cadence in each server process (helper rule 15: every minute). */
   clockCheckMilliseconds: 60_000,
   /** The "Redis lost" watch's cadence in each server process (P7: a 10-second Redis-down check). */

@@ -68,6 +68,7 @@ import {
   CHANNEL_CONNECTION_TOKEN_EXPIRY_WARNING_DAYS,
   CHANNEL_CONNECTION_UNPICKED_KEEP_DAYS,
 } from './channel-connection-token-check.constants.js';
+import { serverDate, serverNow } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /**
  * What a failed Meta call of the token check means (MC10, MC11): `break` — Meta refused the token
@@ -310,7 +311,7 @@ async function readTarget({
       const tokenRepository = createWorkerChannelConnectionTokenRepository(databaseHandle);
       // CN9: a login nobody picked from within the keep days is revoked, its token deleted.
       const unpickedBefore = new Date(
-        Date.now() - CHANNEL_CONNECTION_UNPICKED_KEEP_DAYS * MILLISECONDS_PER_DAY,
+        serverNow() - CHANNEL_CONNECTION_UNPICKED_KEEP_DAYS * MILLISECONDS_PER_DAY,
       );
       if (connection.connected_at < unpickedBefore) {
         const connectionRepository = createWorkerChannelConnectionRepository(databaseHandle);
@@ -919,7 +920,7 @@ export async function processChannelConnectionTokenCheckJob({
 
   const accounts = await checkAccounts({ target, assigned });
   if ('outcome' in accounts) return accounts;
-  const expiryFlag = readExpiryFlag({ target, now: new Date() });
+  const expiryFlag = readExpiryFlag({ target, now: serverDate() });
   const businessName = await readBusinessNameBestEffort(target);
   const isStamped = await recordCheck({ target, lastCheckError: expiryFlag, businessName });
   if (!isStamped) return supersededResult({ target, step: 'stamp' });
@@ -983,7 +984,7 @@ export interface ChannelConnectionTokenCheckSweepResult {
 export async function runChannelConnectionTokenCheckSweep(
   options: { now?: Date } = {},
 ): Promise<ChannelConnectionTokenCheckSweepResult> {
-  const sweptAt = options.now ?? new Date();
+  const sweptAt = options.now ?? serverDate();
   const dueBefore = new Date(sweptAt.getTime() - CHANNEL_CONNECTION_TOKEN_CHECK_INTERVAL_MS);
   let afterId = 0;
   let listedCount = 0;
@@ -1200,7 +1201,7 @@ async function noticeOwners({
   services: ChannelConnectionTokenCheckServices;
 }): Promise<void> {
   const notify = services.notifyOrganization ?? notifyOrganizationKind;
-  const day = new Date().toISOString().slice(0, 10);
+  const day = serverDate().toISOString().slice(0, 10);
   const problem =
     outcome === 'invalid'
       ? 'meta_app_removed_connection_revoked'

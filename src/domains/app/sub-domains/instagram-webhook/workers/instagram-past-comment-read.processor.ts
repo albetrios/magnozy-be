@@ -53,6 +53,7 @@ import {
   readInstagramCommentTimeOf,
   toInstagramCommentEvents,
 } from './instagram-missed-comment-check.processor.js';
+import { serverDate, serverNow } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /**
  * Job name of one account's past-comments read on `instagram-tasks` (feat-instagram-dm-sending
@@ -770,7 +771,7 @@ export function createInstagramPastCommentReadTaskHandler({
   services,
   client = META_CLIENT,
   wait = (milliseconds: number) => sleep(milliseconds),
-  readNow = () => new Date(),
+  readNow = () => serverDate(),
   enqueueTask = enqueueInstagramTask,
   enqueueIntake = enqueueInstagramWebhookIntake,
 }: {
@@ -903,10 +904,10 @@ async function runPastCommentRead({
   let lastCallAt: number | null = null;
   const pace = async () => {
     if (lastCallAt !== null) {
-      const gap = INSTAGRAM_MISSED_COMMENT_CALL_GAP_MILLISECONDS - (Date.now() - lastCallAt);
+      const gap = INSTAGRAM_MISSED_COMMENT_CALL_GAP_MILLISECONDS - (serverNow() - lastCallAt);
       if (gap > 0) await wait(gap);
     }
-    lastCallAt = Date.now();
+    lastCallAt = serverNow();
   };
   return readFromPost({
     context: {

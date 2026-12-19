@@ -115,6 +115,7 @@ import type {
   ChannelConnectionTrialPort,
   ChannelSharedAssetListOutput,
 } from './channel-connection.types.js';
+import { serverNow } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /**
  * The caller of a channel connection route: its organization scope and user.
@@ -1757,7 +1758,7 @@ export class ChannelConnectionService {
     return {
       login_url: buildMetaLoginUrl({ state, configId }),
       state_expires_at: new Date(
-        Date.now() + CONNECT_STATE_MINUTES * MILLISECONDS_PER_MINUTE,
+        serverNow() + CONNECT_STATE_MINUTES * MILLISECONDS_PER_MINUTE,
       ).toISOString(),
     };
   }

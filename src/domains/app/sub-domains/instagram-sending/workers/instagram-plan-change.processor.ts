@@ -21,6 +21,7 @@ import type {
   InstagramPlanChangeReason,
   InstagramPlanChangeTaskInput,
 } from '@/domains/app/sub-domains/instagram-sending/queues/instagram-plan-change.job.schema.js';
+import { serverDate } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /** The changes that turn off the plan switches the new plan lacks (a move down, P83). */
 const MOVE_DOWN_CHANGES: ReadonlySet<InstagramPlanChangeReason> = new Set([
@@ -218,7 +219,7 @@ async function tellQuestionStepsOff({
     scope,
     type: 'subscription.updated',
     copy: { key: 'planMovedDownQuestionStepsOff', values: { planName: planName ?? '', count } },
-    dedupeKey: `plan-moved-down:${planName ?? 'none'}:${new Date().toISOString().slice(0, 10)}`,
+    dedupeKey: `plan-moved-down:${planName ?? 'none'}:${serverDate().toISOString().slice(0, 10)}`,
     actionPath: BILLING_FRONTEND_PATH,
     data: { automations_count: count, plan_name: planName },
   });

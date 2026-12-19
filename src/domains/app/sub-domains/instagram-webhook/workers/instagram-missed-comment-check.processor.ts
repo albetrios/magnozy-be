@@ -77,6 +77,7 @@ import type { InstagramWebhookIntakeEnqueue } from '@/domains/app/sub-domains/in
 import { enqueueInstagramWebhookIntake } from '@/domains/app/sub-domains/instagram-webhook/queues/instagram-webhook.queue.js';
 import { INSTAGRAM_MISSED_COMMENT_CHECK_JOB_NAME } from './instagram-missed-comment-check.constants.js';
 import type { InstagramLateCommentTimeReader } from './instagram-webhook-intake.processor.js';
+import { serverDate, serverNow } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /** A late comment's time read gives up after this long and intake keeps the received time (WH12 step 2). */
 const LATE_COMMENT_TIME_READ_TIMEOUT_MILLISECONDS = 3000;
@@ -188,7 +189,7 @@ export async function enqueueInstagramMissedCommentCheck({
   channelAccountPublicId,
   spreadKey,
   mode,
-  now = new Date(),
+  now = serverDate(),
   enqueue = enqueueInstagramTask,
   isDueDate = false,
 }: {
@@ -288,7 +289,7 @@ export function chooseInstagramMissedCommentLookMode({
  *   (the watched posts' read times), so a Redis loss that dropped looks shows as missed rounds too.
  */
 export async function runInstagramMissedCommentSweepJob({
-  now = new Date(),
+  now = serverDate(),
   enqueueLook = enqueueInstagramMissedCommentCheck,
 }: {
   now?: Date | undefined;
@@ -428,7 +429,7 @@ export async function runInstagramMissedCommentSweepDuty({
           }),
         ),
       );
-      const now = new Date();
+      const now = serverDate();
       let connectedClaimedCount = 0;
       for (const row of rows) {
         // A not-connected account is only moved on by the claim — no look (L-D9).
@@ -931,7 +932,7 @@ export function createInstagramMissedCommentCheckTaskHandler({
   services,
   listComments = listInstagramMediaComments,
   wait = (milliseconds: number) => sleep(milliseconds),
-  readNow = () => new Date(),
+  readNow = () => serverDate(),
   enqueueIntake = enqueueInstagramWebhookIntake,
 }: {
   services: InstagramMissedCommentCheckServices;
@@ -1341,10 +1342,10 @@ async function runMissedCommentLook({
   let lastCallAt: number | null = null;
   const pace = async () => {
     if (lastCallAt !== null) {
-      const gap = INSTAGRAM_MISSED_COMMENT_CALL_GAP_MILLISECONDS - (Date.now() - lastCallAt);
+      const gap = INSTAGRAM_MISSED_COMMENT_CALL_GAP_MILLISECONDS - (serverNow() - lastCallAt);
       if (gap > 0) await wait(gap);
     }
-    lastCallAt = Date.now();
+    lastCallAt = serverNow();
   };
   for (const post of posts) {
     const step = await lookAtPost({

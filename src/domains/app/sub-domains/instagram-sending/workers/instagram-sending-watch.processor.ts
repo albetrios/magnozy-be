@@ -20,6 +20,7 @@ import {
   INSTAGRAM_WATCH_OUTAGE_CHECK_JOB_NAME,
 } from './instagram-sending-watch.constants.js';
 import type { InstagramSendingRepairResult } from './instagram-sending-repair.processor.js';
+import { serverDate, serverNow } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 const SETTINGS = INSTAGRAM_SENDING_WATCH_SETTINGS;
 
@@ -91,7 +92,7 @@ export async function readInstagramLateLaneGauge(): Promise<{
 export async function runInstagramSendingWatchDuty({
   duty,
   dependencies,
-  now = () => Date.now(),
+  now = () => serverNow(),
 }: {
   duty: string;
   dependencies: InstagramSendingWatchDependencies;
@@ -269,7 +270,7 @@ async function runForAccount({
 export async function rebuildInstagramGateOneFromPostgres({
   gateService,
   runInDatabaseSlot,
-  now = new Date(),
+  now = serverDate(),
 }: {
   gateService: Pick<InstagramSendGateService, 'rebuildGateOne'>;
   runInDatabaseSlot: <T>(callback: () => Promise<T>) => Promise<T>;

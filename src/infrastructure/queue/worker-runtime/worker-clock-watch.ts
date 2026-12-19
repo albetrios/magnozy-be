@@ -1,6 +1,7 @@
 import { sql as drizzleSql } from 'drizzle-orm';
 import { database } from '@/infrastructure/database/connection.js';
 import { logger } from '@/shared/utils/infrastructure/logger.util.js';
+import { setServerClockCorrection } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /**
  * This process's last clock reading against Postgres (feat-instagram-dm-sending WC-23, helper rule
@@ -17,31 +18,62 @@ export interface WorkerClockReading {
 
 let lastReading: WorkerClockReading = { skewMilliseconds: null, checkedAt: null };
 
-/**
- * Reads how far this server's clock is from Postgres's (`select now()`), corrected by half the
- * round trip.
- *
- * @remarks
- * - **Algorithm:** local time before and after one `select now()` on the shared pool (the
- *   readiness probe's way — no tenant data, no context); skew = the midpoint minus Postgres's time.
- * - **Failure modes:** a database error propagates.
- * - **Side effects:** one short query.
- */
-export async function measurePostgresClockSkewMilliseconds({
-  now = () => Date.now(),
-}: {
-  now?: () => number;
-} = {}): Promise<number> {
-  const before = now();
+/** A drifted clock is corrected, so its warning is logged at most once an hour, not every minute. */
+const CLOCK_SKEW_WARN_EVERY_MILLISECONDS = 60 * 60 * 1000;
+
+let lastWarnedAt: number | null = null;
+
+/** Clock samples per reading; the one with the shortest round trip is kept (the least error). */
+const CLOCK_SAMPLES_PER_READING = 3;
+
+/** Postgres's clock now, in milliseconds since the epoch — one short query on the shared pool. */
+async function readPostgresMilliseconds(): Promise<number> {
   const result = await database.execute<{ now_milliseconds: string }>(
     drizzleSql`select (extract(epoch from clock_timestamp()) * 1000)::bigint::text as now_milliseconds`,
   );
-  const after = now();
-  const postgresMilliseconds = Number(result.rows[0]?.now_milliseconds);
-  if (!Number.isFinite(postgresMilliseconds)) {
-    throw new Error('postgres clock read returned no time');
+  return Number(result.rows[0]?.now_milliseconds);
+}
+
+/**
+ * Reads how far this server's clock is from Postgres's (`clock_timestamp()`), corrected by half the
+ * round trip — Cristian's algorithm (the client side of NTP), Postgres being the one time authority.
+ *
+ * @remarks
+ * - **Algorithm:** {@link CLOCK_SAMPLES_PER_READING} samples, each the local time before and after
+ *   one read of Postgres's clock on the shared pool (the readiness probe's way — no tenant data, no
+ *   context); skew = the midpoint minus Postgres's time, from the sample with the shortest round
+ *   trip (its error is at most half that round trip, so a slow or queued read never sets the gap).
+ * - **Failure modes:** a database error, or a read with no time, propagates.
+ * - **Side effects:** three short queries.
+ * - **Notes:** reads the machine clock (`Date.now`), never the corrected one — it measures the gap.
+ */
+export async function measurePostgresClockSkewMilliseconds({
+  now = () => Date.now(),
+  readPostgres = readPostgresMilliseconds,
+  samples = CLOCK_SAMPLES_PER_READING,
+}: {
+  now?: () => number;
+  readPostgres?: () => Promise<number>;
+  samples?: number;
+} = {}): Promise<number> {
+  let best: { roundTripMilliseconds: number; skewMilliseconds: number } | null = null;
+  for (let sample = 0; sample < samples; sample += 1) {
+    const before = now();
+    const postgresMilliseconds = await readPostgres();
+    const after = now();
+    if (!Number.isFinite(postgresMilliseconds)) {
+      throw new Error('postgres clock read returned no time');
+    }
+    const roundTripMilliseconds = after - before;
+    if (best === null || roundTripMilliseconds < best.roundTripMilliseconds) {
+      best = {
+        roundTripMilliseconds,
+        skewMilliseconds: Math.round((before + after) / 2 - postgresMilliseconds),
+      };
+    }
   }
-  return Math.round((before + after) / 2 - postgresMilliseconds);
+  if (best === null) throw new Error('postgres clock read took no sample');
+  return best.skewMilliseconds;
 }
 
 /**
@@ -49,11 +81,12 @@ export async function measurePostgresClockSkewMilliseconds({
  * one step (WC-23).
  *
  * @remarks
- * - **Algorithm:** {@link measurePostgresClockSkewMilliseconds}; logs `worker.clock.skew` (warn)
- *   when the skew is over `warnAboveMilliseconds`.
+ * - **Algorithm:** {@link measurePostgresClockSkewMilliseconds}; keeps it as the corrected clock's
+ *   gap (`setServerClockCorrection` — `serverNow` is then Postgres's time); logs `worker.clock.skew`
+ *   (warn, at most once an hour) when the skew is over `warnAboveMilliseconds`.
  * - **Failure modes:** a failed read keeps `skewMilliseconds: null` (the sending check then refuses
- *   — fail closed) and logs it; never throws.
- * - **Side effects:** the kept reading; the log.
+ *   — fail closed) and the last good correction; logs it; never throws.
+ * - **Side effects:** the kept reading; the corrected clock's gap; the log.
  */
 export async function checkWorkerClock({
   warnAboveMilliseconds,
@@ -65,9 +98,21 @@ export async function checkWorkerClock({
   try {
     const skewMilliseconds = await measure();
     lastReading = { skewMilliseconds, checkedAt: new Date() };
-    if (Math.abs(skewMilliseconds) > warnAboveMilliseconds) {
+    // The corrected clock (`serverNow`) takes this gap off from now on: a drifting machine clock no
+    // longer stops sending (fix-worker-clock-drift).
+    setServerClockCorrection(skewMilliseconds);
+    const now = Date.now();
+    if (
+      Math.abs(skewMilliseconds) > warnAboveMilliseconds &&
+      (lastWarnedAt === null || now - lastWarnedAt >= CLOCK_SKEW_WARN_EVERY_MILLISECONDS)
+    ) {
+      lastWarnedAt = now;
       logger.warn(
-        { skew_milliseconds: skewMilliseconds, max_milliseconds: warnAboveMilliseconds },
+        {
+          skew_milliseconds: skewMilliseconds,
+          max_milliseconds: warnAboveMilliseconds,
+          is_corrected: true,
+        },
         'worker.clock.skew',
       );
     }
@@ -96,6 +141,7 @@ export function readWorkerClockReading(): WorkerClockReading {
  */
 export function setWorkerClockReadingForTests(reading: WorkerClockReading): void {
   lastReading = reading;
+  lastWarnedAt = null;
 }
 
 /**

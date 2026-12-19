@@ -6,6 +6,7 @@ import {
   TRACKED_LINK_CLICK_RECORD_COUNTER_KEY_PREFIX,
   TRACKED_LINK_CLICK_RECORD_LIMIT_PER_MINUTE,
 } from './tracked-link-click.constants.js';
+import { serverNow } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /** Decides whether one more open from a client address may be stored this minute (TL7). */
 export interface TrackedLinkClickRecordLimiter {
@@ -27,7 +28,7 @@ export interface TrackedLinkClickRecordLimiter {
 export function createRedisTrackedLinkClickRecordLimiter(): TrackedLinkClickRecordLimiter {
   return {
     async mayRecord(ipAddress) {
-      const minute = Math.floor(Date.now() / MILLISECONDS_PER_MINUTE);
+      const minute = Math.floor(serverNow() / MILLISECONDS_PER_MINUTE);
       const key = `${TRACKED_LINK_CLICK_RECORD_COUNTER_KEY_PREFIX}:${rateLimitIpKey(ipAddress)}:${minute}`;
       try {
         const count = await redisConnection.incr(key);

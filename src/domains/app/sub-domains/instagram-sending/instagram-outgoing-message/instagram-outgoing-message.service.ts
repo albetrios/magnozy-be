@@ -93,6 +93,7 @@ import {
   isTextPictureCandidate,
   textPictureUploadIdOf,
 } from './instagram-outgoing-message.util.js';
+import { serverDate, serverNow } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /** The conversation message kind of each ledger `message_kind` (feat-instagram-inbox CVC2). */
 const CONVERSATION_KIND_OF_MESSAGE_KIND: Readonly<
@@ -121,7 +122,7 @@ function messageReasonOf(reason: string): InstagramOutgoingMessageReason {
  * now when the echo carries no time.
  */
 function echoWindowEndOf(echoOccurredAt: Date | null | undefined): Date {
-  const now = Date.now();
+  const now = serverNow();
   if (echoOccurredAt == null) return new Date(now);
   return new Date(Math.min(echoOccurredAt.getTime(), now));
 }
@@ -272,7 +273,7 @@ export class InstagramOutgoingMessageService implements ChannelSendingPort {
       throw new Error(`instagram message: unknown message kind "${input.messageKind}"`);
     }
     const repository = new InstagramOutgoingMessageRepository(input.databaseHandle);
-    const now = new Date();
+    const now = serverDate();
     const isRun = 'automationRunId' in input.source;
     const triggerType =
       'automationRunId' in input.source
@@ -640,7 +641,7 @@ export class InstagramOutgoingMessageService implements ChannelSendingPort {
           automationRunStartedAt: ticket.automationRunStartedAt.toISOString(),
           tries: ticket.tries,
           ...(ticket.reopenCount === undefined ? {} : { reopenCount: ticket.reopenCount }),
-          delayMilliseconds: Math.max(notBefore.getTime() - Date.now(), 0),
+          delayMilliseconds: Math.max(notBefore.getTime() - serverNow(), 0),
         });
       } catch (error) {
         logger.warn(
@@ -971,7 +972,7 @@ export class InstagramOutgoingMessageService implements ChannelSendingPort {
   }: InstagramOutgoingMessageRetryOptions & {
     target: ChannelFailedMessagesTarget;
   }): Promise<number> {
-    const retriedAt = new Date();
+    const retriedAt = serverDate();
     const runInSlot = options.runInDatabaseSlot ?? (<T>(callback: () => Promise<T>) => callback());
     let total = 0;
     for (;;) {
@@ -1362,7 +1363,7 @@ export class InstagramOutgoingMessageService implements ChannelSendingPort {
         const earlier = await attempts.findLatestUnconfirmedCall({
           organizationId: message.organization_id,
           messageId: message.id,
-          since: new Date(Date.now() - INSTAGRAM_ECHO_HOLD_MINUTES * MILLISECONDS_PER_MINUTE),
+          since: new Date(serverNow() - INSTAGRAM_ECHO_HOLD_MINUTES * MILLISECONDS_PER_MINUTE),
         });
         if (earlier === null) return false;
         const echoes = new InstagramUnmatchedEchoRepository(databaseHandle);
@@ -1447,7 +1448,7 @@ export class InstagramOutgoingMessageService implements ChannelSendingPort {
           payloadFingerprint: echo.payload_fingerprint,
           since: new Date(echo.received_at.getTime() - holdMilliseconds),
         });
-        const isExpired = echo.received_at.getTime() + holdMilliseconds <= Date.now();
+        const isExpired = echo.received_at.getTime() + holdMilliseconds <= serverNow();
         if (reconciled.outcome === 'open' && !isExpired) return 'held';
         await echoes.deleteById({ organizationId, id: echo.id });
         if (reconciled.outcome === 'duplicate') {
@@ -1544,7 +1545,7 @@ export class InstagramOutgoingMessageService implements ChannelSendingPort {
     databaseHandle: RequestScopedPostgresDatabase;
     message: InstagramOutgoingMessageRow;
   }): Promise<void> {
-    const occurredAt = new Date();
+    const occurredAt = serverDate();
     // A text's picture (AS8): only the text's result moves the run or the broadcast.
     const isPicture = await this.isTextPicture({ message, databaseHandle });
     if (!isPicture && message.automation_run_id !== null) {
@@ -1707,7 +1708,7 @@ export class InstagramOutgoingMessageService implements ChannelSendingPort {
             ? await repository.putBackWaiting({
                 key: input.key,
                 isTryUsed: input.isTryUsed ?? false,
-                notBefore: input.notBefore ?? new Date(),
+                notBefore: input.notBefore ?? serverDate(),
                 errorCode: input.errorCode,
                 errorSubcode: input.errorSubcode,
                 fence,
@@ -1842,7 +1843,7 @@ export class InstagramOutgoingMessageService implements ChannelSendingPort {
         message.automation_run_id === null ? null : message.automation_run_started_at,
       broadcastId: message.broadcast_id,
       instagramOutgoingMessageId: message.id,
-      sentAt: message.sent_at ?? new Date(),
+      sentAt: message.sent_at ?? serverDate(),
     });
   }
 
@@ -1951,7 +1952,7 @@ export class InstagramOutgoingMessageService implements ChannelSendingPort {
     message: InstagramOutgoingMessageRow;
     databaseHandle: RequestScopedPostgresDatabase;
   }): Promise<void> {
-    const occurredAt = new Date();
+    const occurredAt = serverDate();
     await this.countAutomationOutcome({ input, status, message, databaseHandle });
     const dayCounts = dayCountsOf({ status, reason: input.reason });
     if (dayCounts !== null) {
@@ -2126,7 +2127,7 @@ export class InstagramOutgoingMessageService implements ChannelSendingPort {
               messageNumber: message.message_number,
               result: 'skipped',
               reason,
-              occurredAt: new Date(),
+              occurredAt: serverDate(),
             });
           }
           return true;

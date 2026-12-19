@@ -76,19 +76,14 @@ function pushWorkerWithRuntimeHooks({
 }
 
 /**
- * The two watches each server process runs for itself (feat-instagram-dm-sending WC-21, WC-23 —
- * not on the shared schedule; worker-changes note 6: they need no slot): the clock against
- * Postgres every minute (a server over 2 s off takes no tickets — the sending check reads it) and
- * the "Redis lost" watch every 10 seconds (P7), which re-registers this process's schedules and
- * runs the registered rebuild steps under one lock. Started where the `instagram` family runs.
+ * The sending process's own watch (feat-instagram-dm-sending WC-21 — not on the shared schedule;
+ * worker-changes note 6: it needs no slot): the "Redis lost" watch every 10 seconds (P7), which
+ * re-registers this process's schedules and runs the registered rebuild steps under one lock.
+ * Started where the `instagram` family runs; the clock watch (WC-23) runs in every worker process.
  */
 async function startSendingProcessWatches(
   activeQueueNames: ReadonlySet<string>,
 ): Promise<WorkerHandle[]> {
-  const clockWatch = await startWorkerClockWatch({
-    intervalMilliseconds: INSTAGRAM_SENDING_WATCH_SETTINGS.clockCheckMilliseconds,
-    warnAboveMilliseconds: INSTAGRAM_SENDING_WATCH_SETTINGS.clockSkewMaxMilliseconds,
-  });
   const clients = usesSeparateBullMqRedisEndpoint({
     cacheRedisUrl: env.REDIS_URL,
     bullMqRedisUrl: resolveBullMqRedisUrl(),
@@ -103,7 +98,7 @@ async function startSendingProcessWatches(
       await handle.close();
     },
   });
-  return [clockWatch, redisWatch];
+  return [redisWatch];
 }
 
 /**
@@ -166,6 +161,14 @@ export async function registerDomainWorkers(
   const schedulerHandle = await registerScheduledJobs({ activeQueueNames });
   workers.push(schedulerHandle);
 
+  // Every worker process corrects its clock to Postgres's (fix-worker-clock-drift): app-domain
+  // jobs in any family read the corrected clock (`serverNow`), and the sending check reads it.
+  workers.push(
+    await startWorkerClockWatch({
+      intervalMilliseconds: INSTAGRAM_SENDING_WATCH_SETTINGS.clockCheckMilliseconds,
+      warnAboveMilliseconds: INSTAGRAM_SENDING_WATCH_SETTINGS.clockSkewWarnMilliseconds,
+    }),
+  );
   if (selectedFamilies.includes('instagram')) {
     workers.push(...(await startSendingProcessWatches(activeQueueNames)));
   }

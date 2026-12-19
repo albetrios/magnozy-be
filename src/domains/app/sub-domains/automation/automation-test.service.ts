@@ -33,6 +33,7 @@ import {
   byKeywordThenNewest,
   isKeywordSpecific,
 } from './automation-run/automation-run-matching.util.js';
+import { serverDate } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /** Whether an automation's active window holds at a time — `true` without a window (AT5). */
 function isInsideActiveWindow({
@@ -148,7 +149,7 @@ export class AutomationTestService {
     commentPublicId,
     mediaId: givenMediaId,
     contactPublicId: givenContactPublicId,
-    now = new Date(),
+    now = serverDate(),
   }: AutomationKeywordTestInput & { now?: Date }): Promise<AutomationKeywordTestOutput> {
     return withAppDatabaseContext({
       scope,
@@ -261,7 +262,7 @@ export class AutomationTestService {
     keywordMatch,
     text,
     source,
-    now = new Date(),
+    now = serverDate(),
   }: AutomationDraftKeywordTestInput & {
     scope: AutomationKeywordTestInput['scope'];
     now?: Date;
