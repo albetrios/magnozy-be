@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  contactChatWindow,
   contactChatWindowEndsAt,
   contactChatWindowStartedAt,
   isContactChatWindowOpen,
@@ -85,6 +86,28 @@ describe('the contact chat window rule', () => {
         lastDirectMessageReceivedAt: null,
         adConversationStartedAt: null,
       }),
+    ).toBeNull();
+  });
+
+  // fix-lane-seven-edge-cases TIM-1 (#21): the rule names the window that sets the end.
+  it('names the window that sets the end — ad only while the ad window ends later; a tie is standard', () => {
+    expect(
+      contactChatWindow({ lastDirectMessageReceivedAt: null, adConversationStartedAt: START }),
+    ).toEqual({ endsAt: at(7 * DAY - 15 * MINUTE), kind: 'ad', startedAt: START });
+    expect(
+      contactChatWindow({
+        lastDirectMessageReceivedAt: at(7 * DAY),
+        adConversationStartedAt: START,
+      })?.kind,
+    ).toBe('standard');
+    expect(
+      contactChatWindow({
+        lastDirectMessageReceivedAt: at(6 * DAY),
+        adConversationStartedAt: START,
+      }),
+    ).toEqual({ endsAt: at(7 * DAY - 15 * MINUTE), kind: 'standard', startedAt: at(6 * DAY) });
+    expect(
+      contactChatWindow({ lastDirectMessageReceivedAt: null, adConversationStartedAt: undefined }),
     ).toBeNull();
   });
 });
