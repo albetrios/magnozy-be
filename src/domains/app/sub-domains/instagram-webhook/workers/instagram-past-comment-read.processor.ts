@@ -183,7 +183,7 @@ export interface InstagramPastCommentReadServices {
   >;
   instagramWebhookEventService: Pick<
     InstagramWebhookEventService,
-    'recordReceivedEvents' | 'listProcessedEventKeys'
+    'recordReceivedEvents' | 'listRecheckableEventKeys'
   >;
 }
 
@@ -525,8 +525,10 @@ function commentIdOf(payload: unknown): string | null {
 
 /**
  * Hands already-delivered matched comments to intake again (see {@link saveComments}): every log
- * `nothing_matched`, or no log while the comment's own event was `processed`; answers the original
- * keys handed in.
+ * `nothing_matched`, or no log while the comment's own event was `processed` with no ignored reason
+ * — never one the engine already decided on a re-check or whose re-check still waits
+ * ({@link InstagramWebhookEventService.listRecheckableEventKeys}); answers the original keys handed
+ * in.
  */
 async function saveRecheckEvents({
   context,
@@ -548,10 +550,20 @@ async function saveRecheckEvents({
   });
   const eventsOf = (commentIds: readonly string[]) =>
     commentIds.flatMap((commentId) => byCommentId.get(commentId) ?? []);
-  const originals = [
-    ...eventsOf(recheckable.nothingMatchedCommentIds),
-    ...(await processedOnly({ context, events: eventsOf(recheckable.unloggedCommentIds) })),
-  ];
+  const nothingMatched = eventsOf(recheckable.nothingMatchedCommentIds);
+  const unlogged = eventsOf(recheckable.unloggedCommentIds);
+  const candidates = [...nothingMatched, ...unlogged];
+  if (candidates.length === 0) return new Set();
+  const handInKeys = new Set(
+    await context.services.instagramWebhookEventService.listRecheckableEventKeys({
+      scope: context.scope,
+      channelAccount: context.access.channelAccount,
+      nothingMatchedEventKeys: nothingMatched.map((event) => event.eventKey),
+      unloggedEventKeys: unlogged.map((event) => event.eventKey),
+      since: processedEventsSince({ events: candidates, now: context.now }),
+    }),
+  );
+  const originals = candidates.filter((event) => handInKeys.has(event.eventKey));
   if (originals.length === 0) return new Set();
   const recheckKeyOf = (eventKey: string) =>
     `${eventKey}${INSTAGRAM_WEBHOOK_RECHECK_KEY_MARKER}${context.read.key.automationBackfillId}`;
@@ -568,30 +580,6 @@ async function saveRecheckEvents({
       .filter((event) => savedKeys.has(recheckKeyOf(event.eventKey)))
       .map((event) => event.eventKey),
   );
-}
-
-/**
- * Of comments with no automation log, the ones whose own event intake took in and marked
- * `processed` — answered by the engine while no comment automation was live (NA2). One still
- * waiting is left to its own event; a skipped or failed one is not handed in again.
- */
-async function processedOnly({
-  context,
-  events,
-}: {
-  context: ReadContext;
-  events: readonly NewInstagramWebhookEvent[];
-}): Promise<NewInstagramWebhookEvent[]> {
-  if (events.length === 0) return [];
-  const processedKeys = new Set(
-    await context.services.instagramWebhookEventService.listProcessedEventKeys({
-      scope: context.scope,
-      channelAccount: context.access.channelAccount,
-      eventKeys: events.map((event) => event.eventKey),
-      since: processedEventsSince({ events, now: context.now }),
-    }),
-  );
-  return events.filter((event) => processedKeys.has(event.eventKey));
 }
 
 /**

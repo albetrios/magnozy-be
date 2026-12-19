@@ -123,6 +123,7 @@ function harness({
   recheckableCommentIds = [],
   unloggedCommentIds = [],
   processedEventKeys = [],
+  decidedEventKeys = [],
   isStillReading = true,
 }: {
   target?: Target;
@@ -134,8 +135,10 @@ function harness({
   recheckableCommentIds?: string[];
   /** Already-delivered comments with no automation log at all (#16). */
   unloggedCommentIds?: string[];
-  /** The event keys whose event intake marked `processed` (#16). */
+  /** The event keys whose event intake marked `processed` with no ignored reason (#16). */
   processedEventKeys?: string[];
+  /** Own event keys of comments a re-check already decided or still waits on (#16 review). */
+  decidedEventKeys?: string[];
   isStillReading?: boolean;
 }): Harness {
   const saved: NewInstagramWebhookEvent[][] = [];
@@ -199,8 +202,18 @@ function harness({
           .filter((event) => !alreadySavedKeys.includes(event.eventKey))
           .map((event) => ({ event_key: event.eventKey }));
       }),
-      listProcessedEventKeys: vi.fn(async ({ eventKeys }: { eventKeys: string[] }) =>
-        eventKeys.filter((eventKey) => processedEventKeys.includes(eventKey)),
+      listRecheckableEventKeys: vi.fn(
+        async ({
+          nothingMatchedEventKeys,
+          unloggedEventKeys,
+        }: {
+          nothingMatchedEventKeys: string[];
+          unloggedEventKeys: string[];
+        }) =>
+          [
+            ...nothingMatchedEventKeys,
+            ...unloggedEventKeys.filter((eventKey) => processedEventKeys.includes(eventKey)),
+          ].filter((eventKey) => !decidedEventKeys.includes(eventKey)),
       ),
     },
   } as unknown as InstagramPastCommentReadServices;
@@ -366,13 +379,43 @@ describe('the past-comments read (WC-41)', () => {
     expect(testHarness.progress).toEqual([{ postsRead: 1, found: 2, matched: 2, queuedCount: 1 }]);
     // Read from an hour before the earliest of those comments, never the whole kept range.
     expect(
-      testHarness.services.instagramWebhookEventService.listProcessedEventKeys,
+      testHarness.services.instagramWebhookEventService.listRecheckableEventKeys,
     ).toHaveBeenCalledWith(
       expect.objectContaining({
-        eventKeys: ['comment:1702', 'comment:1703'],
+        nothingMatchedEventKeys: [],
+        unloggedEventKeys: ['comment:1702', 'comment:1703'],
         since: new Date(NOW.getTime() - 2 * DAY - 60 * 60 * 1000),
       }),
     );
+  });
+
+  it('never hands in again a comment a re-check already decided — another read adds no second count (#16 review)', async () => {
+    const testHarness = harness({
+      alreadySavedKeys: ['comment:1702', 'comment:1704'],
+      unloggedCommentIds: ['1702'],
+      recheckableCommentIds: ['1704'],
+      processedEventKeys: ['comment:1702'],
+      // An earlier read's re-checks of both were answered `opted_out`.
+      decidedEventKeys: ['comment:1702', 'comment:1704'],
+    });
+    mediaPage().reply(200, {
+      data: [
+        { id: '1801', timestamp: new Date(NOW.getTime() - DAY).toISOString(), comments_count: 2 },
+      ],
+    });
+    commentsOf('1801').reply(200, {
+      data: [
+        comment({ id: '1702', ageMilliseconds: 2 * DAY }),
+        comment({ id: '1704', ageMilliseconds: DAY }),
+      ],
+    });
+
+    await runRead(testHarness);
+
+    expect(testHarness.saved.map((events) => events.map((event) => event.eventKey))).toEqual([
+      ['comment:1702', 'comment:1704'],
+    ]);
+    expect(testHarness.progress).toEqual([{ postsRead: 1, found: 2, matched: 2, queuedCount: 0 }]);
   });
 
   it('counts as matched only the comments inside the active window, by their own time (feat-automation-triggers AT5)', async () => {

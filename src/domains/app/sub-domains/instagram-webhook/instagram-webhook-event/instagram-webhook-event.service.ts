@@ -16,6 +16,7 @@ import type { AutomationRunIgnoredReason } from '@/domains/app/sub-domains/autom
 import { INSTAGRAM_WEBHOOK_UNSEND_MARKER_HOURS } from '@/domains/app/sub-domains/instagram-webhook/instagram-webhook.constants.js';
 import {
   INSTAGRAM_WEBHOOK_ERASED_KEY_PREFIX,
+  INSTAGRAM_WEBHOOK_EVENT_WAITING_STATUSES,
   INSTAGRAM_WEBHOOK_UNSEND_KEY_PREFIX,
   type InstagramWebhookEventIntakeGroup,
   type InstagramWebhookEventSkipReason,
@@ -589,30 +590,58 @@ export class InstagramWebhookEventService {
   }
 
   /**
-   * Of these event keys of the account, the ones whose event intake took in and marked `processed`
-   * since `since` — a past-comments read's check that a comment with no automation log went through
-   * the engine while no comment automation was live (fix-lane-seven-edge-cases NA2, #16).
+   * Of the comments a past-comments read found already delivered, the event keys to hand to intake
+   * again (fix-lane-seven-edge-cases NA2, #16 and its review): a comment logged `nothing_matched`,
+   * and a comment with no automation log whose own event intake marked `processed` with no ignored
+   * reason (no comment automation was live then) — each only while none of its re-check events is
+   * still waiting or was answered with an ignored reason.
    *
    * @remarks
-   * Algorithm: one read on the account's events since `since` (the day parts the read reaches) in
-   * the caller's scope. Failure modes: none of its own. Side effects: none. Notes: an event still
-   * waiting, `skipped` or `failed` is left out.
+   * Algorithm: one read of the account's events of these comments since `since` (their own events
+   * and their `:recheck:` events, the day parts the read reaches) in the caller's scope. Failure
+   * modes: none of its own. Side effects: none. Notes: a comment the engine already decided —
+   * ignored with a reason (opted out, paused, once per post, …) on its own event or on a re-check —
+   * is never handed in again, so another read cannot count that outcome a second time; one whose
+   * re-check still waits is left to that re-check.
    */
-  async listProcessedEventKeys({
+  async listRecheckableEventKeys({
     scope,
     channelAccount,
-    eventKeys,
+    nothingMatchedEventKeys,
+    unloggedEventKeys,
     since,
   }: InstagramWebhookEventAccountTarget & {
-    eventKeys: readonly string[];
+    /** Own event keys of comments whose every automation log is `nothing_matched`. */
+    nothingMatchedEventKeys: readonly string[];
+    /** Own event keys of comments with no automation log. */
+    unloggedEventKeys: readonly string[];
     since: Date;
   }): Promise<string[]> {
+    const eventKeys = [...nothingMatchedEventKeys, ...unloggedEventKeys];
     if (eventKeys.length === 0) return [];
-    return withAppDatabaseContext({
+    const outcomes = await withAppDatabaseContext({
       scope,
       callback: () =>
-        this.eventRepository.listProcessedEventKeys({ ...channelAccount, eventKeys, since }),
+        this.eventRepository.listCommentEventOutcomes({ ...channelAccount, eventKeys, since }),
     });
+    const decidedOrWaiting = new Set<string>();
+    const processedWithoutReason = new Set<string>();
+    for (const outcome of outcomes) {
+      if (outcome.event_key === outcome.original_event_key) {
+        if (outcome.status === 'processed' && outcome.ignored_reason === null) {
+          processedWithoutReason.add(outcome.event_key);
+        }
+      } else if (
+        outcome.ignored_reason !== null ||
+        (INSTAGRAM_WEBHOOK_EVENT_WAITING_STATUSES as readonly string[]).includes(outcome.status)
+      ) {
+        decidedOrWaiting.add(outcome.original_event_key);
+      }
+    }
+    return [
+      ...nothingMatchedEventKeys,
+      ...unloggedEventKeys.filter((eventKey) => processedWithoutReason.has(eventKey)),
+    ].filter((eventKey) => !decidedOrWaiting.has(eventKey));
   }
 
   /**
