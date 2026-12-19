@@ -145,6 +145,11 @@ export const apiKeySchema = {
     },
     created_at: { type: 'string', format: 'date-time' },
     updated_at: { type: 'string', format: 'date-time' },
+    can_manage: {
+      type: 'boolean',
+      description:
+        'Whether the caller may change, rotate or revoke this key (made it, the creator is gone, or holds every code its creator holds) — fix-lane-seven-edge-cases AK1, #29.',
+    },
   },
 };
 
@@ -165,6 +170,7 @@ export const apiKeyExample = {
   status: 'ACTIVE',
   created_at: '2026-01-15T10:30:00.000Z',
   updated_at: '2026-02-10T14:20:00.000Z',
+  can_manage: true,
 };
 
 /** Create and rotate answer the key beside its raw secret, which is shown this once. */
