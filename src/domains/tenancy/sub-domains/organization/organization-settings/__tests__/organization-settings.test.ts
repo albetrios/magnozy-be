@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import { createTestApp } from '@/tests/helpers/test-app.js';
+import { testApiPath } from '@/tests/helpers/test-api-prefix.helper.js';
 import {
   injectAuthenticated,
   injectUnauthenticated,
@@ -351,7 +352,7 @@ describe('Tenancy Organization Settings Sub-Domain — Integration', () => {
         );
         const created = await injectAuthenticated(app, {
           method: 'POST',
-          url: '/api/v1/tenancy/organization/api-keys',
+          url: testApiPath('/tenancy/organization/api-keys'),
           token,
           payload: {
             name: 'Settings Key',
