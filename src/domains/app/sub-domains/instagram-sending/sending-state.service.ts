@@ -15,7 +15,7 @@ import {
 } from './instagram-sending.constants.js';
 import { ladderStep } from './instagram-send-error.util.js';
 import { MILLISECONDS_PER_MINUTE } from '@/shared/constants/ttl.constants.js';
-import { readWorkerClockReading } from '@/infrastructure/queue/worker-runtime/worker-clock-watch.js';
+import { readFreshClockSkewMilliseconds } from '@/infrastructure/queue/worker-runtime/worker-clock-watch.js';
 import { serverDate, serverNow } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /** How long one server trusts its last sending check before reading the row again (SN7: per minute). */
@@ -39,8 +39,10 @@ export type SendingRefusalReason =
  * Whether this server's clock is in line with Postgres's (WC-23, AC-17.23): a reading within
  * `INSTAGRAM_SENDING_WATCH_SETTINGS.clockSkewMaxMilliseconds`. Every worker-side time is read through
  * the corrected clock (`serverNow`, which takes the measured gap off), so the time decisions use is
- * Postgres's however far the machine clock drifted; the limit only refuses a clock too far off to
- * trust. No reading (never read, or the last read failed) is not in line — fail closed.
+ * Postgres's however far the machine clock drifted or jumped (it is anchored to Postgres's time and
+ * advances on the monotonic clock); the limit only refuses a clock too far off to trust. No fresh
+ * reading (never read, the last read failed, or none for `clockReadingMaxAgeMilliseconds` — the
+ * watch stopped) is not in line — fail closed.
  *
  * @remarks
  * Algorithm: `|skew| ≤ max`. Failure modes: none. Side effects: none.
@@ -272,7 +274,11 @@ export class SendingStateService implements MetaAppUsageStore {
 
   private readClockSkewMilliseconds(): number | null {
     return (
-      this.options.readClockSkewMilliseconds ?? (() => readWorkerClockReading().skewMilliseconds)
+      this.options.readClockSkewMilliseconds ??
+      (() =>
+        readFreshClockSkewMilliseconds({
+          maxAgeMilliseconds: INSTAGRAM_SENDING_WATCH_SETTINGS.clockReadingMaxAgeMilliseconds,
+        }))
     )();
   }
 

@@ -1,33 +1,48 @@
 /**
- * This process's clock, corrected to Postgres's: the time every worker-side decision compares with
- * the times stored in the database (not-before, stops, waits, leases).
+ * This process's clock, anchored to Postgres's: the one time every decision compares with the times
+ * stored in the database (not-before, stops, waits, leases, windows).
  *
- * Why: a hosted worker's clock drifts from Postgres's (measured at about 1.3 s a day on Railway,
- * starting from zero at each deploy). The clock watch (`worker-clock-watch.ts`) measures the gap
- * every minute and sets it here, so {@link serverNow} is Postgres's time to within a few
- * milliseconds however far the machine clock has drifted. In a process with no clock watch (the API,
- * tests) the correction stays 0 and {@link serverNow} is `Date.now()`.
+ * Why: a hosted machine's clock drifts from Postgres's (measured at about 1.3 s a day on Railway,
+ * from zero at each deploy) and can jump (a host time sync, a manual change). Postgres is the one
+ * source of truth, so it is the one time authority too. The clock watch (`worker-clock-watch.ts`)
+ * reads Postgres's clock every minute (Cristian's algorithm) and anchors it here; between readings
+ * the time advances by the process's MONOTONIC clock (`performance.now()`), which never jumps. So
+ * {@link serverNow} is Postgres's time to within the read's error plus a minute of oscillator drift
+ * (~1 ms), whatever the machine's wall clock does.
  *
- * No imports on purpose: job-schema and pure utility files can read the clock without pulling in a
- * database connection.
+ * Before the first anchor (the API before its first reading, scripts, tests) it is `Date.now()`, so
+ * fake timers keep working. No imports on purpose: job-schema and pure utility files can read the
+ * clock without pulling in a database connection.
  */
 
-let correctionMilliseconds = 0;
+interface ServerClockAnchor {
+  /** Postgres's time at the anchor, in milliseconds since the epoch. */
+  postgresMilliseconds: number;
+  /** `performance.now()` at the same instant. */
+  monotonicMilliseconds: number;
+  /** The machine clock minus Postgres's at the anchor (for reports and the gate's limit). */
+  gapMilliseconds: number;
+}
+
+let anchor: ServerClockAnchor | null = null;
 
 /**
- * Milliseconds since the epoch on the corrected clock: `Date.now()` minus the last measured gap
- * to Postgres's clock.
+ * Milliseconds since the epoch on Postgres's timeline: the last anchor plus the monotonic time since
+ * it; `Date.now()` before the first anchor.
  *
  * @remarks
- * Algorithm: one subtraction. Failure modes: none. Side effects: none. Notes: fake timers still
- * work — it reads `Date.now()` each call.
+ * Algorithm: `anchor.postgres + (performance.now() − anchor.monotonic)`, rounded. Failure modes:
+ * none. Side effects: none. Notes: immune to wall-clock jumps once anchored.
  */
 export function serverNow(): number {
-  return Date.now() - correctionMilliseconds;
+  if (anchor === null) return Date.now();
+  return Math.round(
+    anchor.postgresMilliseconds + (performance.now() - anchor.monotonicMilliseconds),
+  );
 }
 
 /**
- * A `Date` at {@link serverNow} — the corrected replacement for `new Date()`.
+ * A `Date` at {@link serverNow} — the anchored replacement for `new Date()`.
  *
  * @remarks
  * Algorithm: `new Date(serverNow())`. Failure modes: none. Side effects: none.
@@ -37,23 +52,47 @@ export function serverDate(): Date {
 }
 
 /**
- * Sets the gap {@link serverNow} takes off: this clock minus Postgres's, as the clock watch measured
- * it. Called by the clock watch only (and tests).
+ * Anchors {@link serverNow} to one reading of Postgres's clock. Called by the clock watch only (and
+ * tests).
  *
  * @remarks
- * Algorithm: keeps the value; a non-finite value is ignored (the last good correction stays).
- * Failure modes: none. Side effects: every later {@link serverNow} in this process.
+ * Algorithm: keeps Postgres's time, the monotonic time of the same instant and the machine clock's
+ * gap; a non-finite value is ignored (the last good anchor stays). Failure modes: none. Side
+ * effects: every later {@link serverNow} in this process.
  */
-export function setServerClockCorrection(milliseconds: number): void {
-  if (Number.isFinite(milliseconds)) correctionMilliseconds = milliseconds;
+export function anchorServerClock({
+  postgresMilliseconds,
+  monotonicMilliseconds,
+  gapMilliseconds,
+}: ServerClockAnchor): void {
+  if (
+    !(
+      Number.isFinite(postgresMilliseconds) &&
+      Number.isFinite(monotonicMilliseconds) &&
+      Number.isFinite(gapMilliseconds)
+    )
+  ) {
+    return;
+  }
+  anchor = { postgresMilliseconds, monotonicMilliseconds, gapMilliseconds };
 }
 
 /**
- * The gap {@link serverNow} takes off now (0 until the clock watch's first reading).
+ * Drops the anchor — {@link serverNow} is `Date.now()` again. For tests.
+ *
+ * @remarks
+ * Algorithm: clears the kept value. Failure modes: none. Side effects: later reads.
+ */
+export function resetServerClockForTests(): void {
+  anchor = null;
+}
+
+/**
+ * The machine clock minus Postgres's at the last anchor (0 before the first).
  *
  * @remarks
  * Algorithm: none — the kept value. Failure modes: none. Side effects: none.
  */
-export function readServerClockCorrection(): number {
-  return correctionMilliseconds;
+export function readServerClockGap(): number {
+  return anchor?.gapMilliseconds ?? 0;
 }

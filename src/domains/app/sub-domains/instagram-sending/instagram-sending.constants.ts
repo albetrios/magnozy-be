@@ -692,6 +692,11 @@ export const INSTAGRAM_SENDING_WATCH_SETTINGS = {
   clockSkewMaxMilliseconds: 300_000,
   /** A server clock this far from Postgres's is logged (`worker.clock.skew`, at most once an hour). */
   clockSkewWarnMilliseconds: 2_000,
+  /**
+   * A clock reading older than this (the watch stopped, or five reads in a row failed) no longer
+   * counts: the server takes no tickets until a fresh one (fail closed, fix-worker-clock-drift).
+   */
+  clockReadingMaxAgeMilliseconds: 5 * 60_000,
   /** The clock check's cadence in each server process (helper rule 15: every minute). */
   clockCheckMilliseconds: 60_000,
   /** The "Redis lost" watch's cadence in each server process (P7: a 10-second Redis-down check). */

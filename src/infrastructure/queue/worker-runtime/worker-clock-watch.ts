@@ -1,30 +1,51 @@
 import { sql as drizzleSql } from 'drizzle-orm';
 import { database } from '@/infrastructure/database/connection.js';
 import { logger } from '@/shared/utils/infrastructure/logger.util.js';
-import { setServerClockCorrection } from '@/shared/utils/infrastructure/server-clock.util.js';
+import { anchorServerClock } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /**
  * This process's last clock reading against Postgres (feat-instagram-dm-sending WC-23, helper rule
- * 15): how far this server's clock is from Postgres's `now()`, and when it was read.
+ * 15; fix-worker-clock-drift): how far this machine's clock is from Postgres's, and when it was read.
  *
  * @remarks
- * Notes: `skewMilliseconds` is this clock minus Postgres's, corrected by half the round trip; `null`
- * before the first reading or after a failed one.
+ * Notes: `skewMilliseconds` is this machine's clock minus Postgres's, corrected by half the round
+ * trip; `null` before the first reading or after a failed one. `checkedMonotonicMilliseconds` is
+ * `performance.now()` at the reading — its age is measured on the clock that never jumps.
  */
 export interface WorkerClockReading {
   skewMilliseconds: number | null;
   checkedAt: Date | null;
+  checkedMonotonicMilliseconds?: number | null;
 }
 
-let lastReading: WorkerClockReading = { skewMilliseconds: null, checkedAt: null };
+/**
+ * One measurement of Postgres's clock: Postgres's time, the monotonic time of the same instant, the
+ * machine clock's gap and the round trip it was read in.
+ *
+ * @remarks
+ * Notes: the instant is the midpoint of the read's round trip (Cristian's algorithm); the error is at
+ * most half `roundTripMilliseconds`.
+ */
+export interface PostgresClockMeasurement {
+  skewMilliseconds: number;
+  postgresMilliseconds: number;
+  monotonicMilliseconds: number;
+  roundTripMilliseconds: number;
+}
 
-/** A drifted clock is corrected, so its warning is logged at most once an hour, not every minute. */
+let lastReading: WorkerClockReading = {
+  skewMilliseconds: null,
+  checkedAt: null,
+  checkedMonotonicMilliseconds: null,
+};
+
+/** A drifted clock is anchored, so its warning is logged at most once an hour, not every minute. */
 const CLOCK_SKEW_WARN_EVERY_MILLISECONDS = 60 * 60 * 1000;
-
-let lastWarnedAt: number | null = null;
 
 /** Clock samples per reading; the one with the shortest round trip is kept (the least error). */
 const CLOCK_SAMPLES_PER_READING = 3;
+
+let lastWarnedMonotonicMilliseconds: number | null = null;
 
 /** Postgres's clock now, in milliseconds since the epoch — one short query on the shared pool. */
 async function readPostgresMilliseconds(): Promise<number> {
@@ -35,96 +56,118 @@ async function readPostgresMilliseconds(): Promise<number> {
 }
 
 /**
- * Reads how far this server's clock is from Postgres's (`clock_timestamp()`), corrected by half the
- * round trip — Cristian's algorithm (the client side of NTP), Postgres being the one time authority.
+ * Reads Postgres's clock the way NTP's client does (Cristian's algorithm), Postgres being the one
+ * time authority: {@link CLOCK_SAMPLES_PER_READING} samples, the shortest round trip kept.
  *
  * @remarks
- * - **Algorithm:** {@link CLOCK_SAMPLES_PER_READING} samples, each the local time before and after
- *   one read of Postgres's clock on the shared pool (the readiness probe's way — no tenant data, no
- *   context); skew = the midpoint minus Postgres's time, from the sample with the shortest round
- *   trip (its error is at most half that round trip, so a slow or queued read never sets the gap).
+ * - **Algorithm:** per sample, the machine clock (`wallNow`) and the monotonic clock
+ *   (`monotonicNow`) before and after one read of `clock_timestamp()` (the readiness probe's way —
+ *   no tenant data, no context); the sample's instant is the midpoint, its error at most half the
+ *   round trip, so a slow or queued read never sets the anchor.
  * - **Failure modes:** a database error, or a read with no time, propagates.
  * - **Side effects:** three short queries.
- * - **Notes:** reads the machine clock (`Date.now`), never the corrected one — it measures the gap.
+ * - **Notes:** reads the machine and monotonic clocks, never `serverNow` — it measures the gap.
  */
-export async function measurePostgresClockSkewMilliseconds({
-  now = () => Date.now(),
+export async function measurePostgresClock({
+  wallNow = () => Date.now(),
+  monotonicNow = () => performance.now(),
   readPostgres = readPostgresMilliseconds,
   samples = CLOCK_SAMPLES_PER_READING,
 }: {
-  now?: () => number;
+  wallNow?: () => number;
+  monotonicNow?: () => number;
   readPostgres?: () => Promise<number>;
   samples?: number;
-} = {}): Promise<number> {
-  let best: { roundTripMilliseconds: number; skewMilliseconds: number } | null = null;
+} = {}): Promise<PostgresClockMeasurement> {
+  let best: PostgresClockMeasurement | null = null;
   for (let sample = 0; sample < samples; sample += 1) {
-    const before = now();
+    const wallBefore = wallNow();
+    const monotonicBefore = monotonicNow();
     const postgresMilliseconds = await readPostgres();
-    const after = now();
+    const monotonicAfter = monotonicNow();
+    const wallAfter = wallNow();
     if (!Number.isFinite(postgresMilliseconds)) {
       throw new Error('postgres clock read returned no time');
     }
-    const roundTripMilliseconds = after - before;
+    const roundTripMilliseconds = monotonicAfter - monotonicBefore;
     if (best === null || roundTripMilliseconds < best.roundTripMilliseconds) {
       best = {
+        skewMilliseconds: Math.round((wallBefore + wallAfter) / 2 - postgresMilliseconds),
+        postgresMilliseconds,
+        monotonicMilliseconds: (monotonicBefore + monotonicAfter) / 2,
         roundTripMilliseconds,
-        skewMilliseconds: Math.round((before + after) / 2 - postgresMilliseconds),
       };
     }
   }
   if (best === null) throw new Error('postgres clock read took no sample');
-  return best.skewMilliseconds;
+  return best;
 }
 
 /**
- * Reads the clock once and keeps the answer for {@link readWorkerClockReading} — the clock check's
- * one step (WC-23).
+ * Reads the clock once, anchors this process's `serverNow` to it and keeps the answer for
+ * {@link readWorkerClockReading} — the clock check's one step (WC-23).
  *
  * @remarks
- * - **Algorithm:** {@link measurePostgresClockSkewMilliseconds}; keeps it as the corrected clock's
- *   gap (`setServerClockCorrection` — `serverNow` is then Postgres's time); logs `worker.clock.skew`
- *   (warn, at most once an hour) when the skew is over `warnAboveMilliseconds`.
+ * - **Algorithm:** {@link measurePostgresClock}; anchors `serverNow` to Postgres's time at the
+ *   monotonic instant (`anchorServerClock` — from then on the machine's wall clock reaches no time
+ *   decision); logs `worker.clock.skew` (warn, at most once an hour) when the machine clock is over
+ *   `warnAboveMilliseconds` off.
  * - **Failure modes:** a failed read keeps `skewMilliseconds: null` (the sending check then refuses
- *   — fail closed) and the last good correction; logs it; never throws.
- * - **Side effects:** the kept reading; the corrected clock's gap; the log.
+ *   — fail closed) and the last good anchor; logs it; never throws.
+ * - **Side effects:** the kept reading; the anchor; the log.
  */
 export async function checkWorkerClock({
   warnAboveMilliseconds,
-  measure = () => measurePostgresClockSkewMilliseconds(),
+  measure = () => measurePostgresClock(),
+  monotonicNow = () => performance.now(),
 }: {
   warnAboveMilliseconds: number;
-  measure?: () => Promise<number>;
+  measure?: () => Promise<PostgresClockMeasurement>;
+  monotonicNow?: () => number;
 }): Promise<WorkerClockReading> {
   try {
-    const skewMilliseconds = await measure();
-    lastReading = { skewMilliseconds, checkedAt: new Date() };
-    // The corrected clock (`serverNow`) takes this gap off from now on: a drifting machine clock no
-    // longer stops sending (fix-worker-clock-drift).
-    setServerClockCorrection(skewMilliseconds);
-    const now = Date.now();
+    const measurement = await measure();
+    anchorServerClock({
+      postgresMilliseconds: measurement.postgresMilliseconds,
+      monotonicMilliseconds: measurement.monotonicMilliseconds,
+      gapMilliseconds: measurement.skewMilliseconds,
+    });
+    const checkedMonotonicMilliseconds = monotonicNow();
+    lastReading = {
+      skewMilliseconds: measurement.skewMilliseconds,
+      checkedAt: new Date(measurement.postgresMilliseconds),
+      checkedMonotonicMilliseconds,
+    };
     if (
-      Math.abs(skewMilliseconds) > warnAboveMilliseconds &&
-      (lastWarnedAt === null || now - lastWarnedAt >= CLOCK_SKEW_WARN_EVERY_MILLISECONDS)
+      Math.abs(measurement.skewMilliseconds) > warnAboveMilliseconds &&
+      (lastWarnedMonotonicMilliseconds === null ||
+        checkedMonotonicMilliseconds - lastWarnedMonotonicMilliseconds >=
+          CLOCK_SKEW_WARN_EVERY_MILLISECONDS)
     ) {
-      lastWarnedAt = now;
+      lastWarnedMonotonicMilliseconds = checkedMonotonicMilliseconds;
       logger.warn(
         {
-          skew_milliseconds: skewMilliseconds,
+          skew_milliseconds: measurement.skewMilliseconds,
           max_milliseconds: warnAboveMilliseconds,
-          is_corrected: true,
+          round_trip_milliseconds: Math.round(measurement.roundTripMilliseconds),
+          is_anchored: true,
         },
         'worker.clock.skew',
       );
     }
   } catch (error) {
-    lastReading = { skewMilliseconds: null, checkedAt: new Date() };
+    lastReading = {
+      skewMilliseconds: null,
+      checkedAt: lastReading.checkedAt,
+      checkedMonotonicMilliseconds: lastReading.checkedMonotonicMilliseconds ?? null,
+    };
     logger.warn({ error_name: (error as Error | null)?.name }, 'worker.clock.check_failed');
   }
   return lastReading;
 }
 
 /**
- * This process's last clock reading (WC-23) — the sending check reads it before every ticket.
+ * This process's last clock reading (WC-23).
  *
  * @remarks
  * Algorithm: none — the kept value. Failure modes: none. Side effects: none.
@@ -134,27 +177,56 @@ export function readWorkerClockReading(): WorkerClockReading {
 }
 
 /**
- * Sets the kept reading — for tests only (the clock watch is a process singleton).
+ * The last reading's skew while it is fresh — the sending check reads it before every ticket. A
+ * reading older than `maxAgeMilliseconds` (the watch stopped, or kept failing) answers `null`, so
+ * the check fails closed instead of trusting an anchor that has gone stale.
  *
  * @remarks
- * Algorithm: replaces the kept value. Failure modes: none. Side effects: the kept value.
+ * Algorithm: the age on the monotonic clock (`monotonicNow` minus the reading's); no reading or too
+ * old → `null`. Failure modes: none. Side effects: none.
  */
-export function setWorkerClockReadingForTests(reading: WorkerClockReading): void {
-  lastReading = reading;
-  lastWarnedAt = null;
+export function readFreshClockSkewMilliseconds({
+  maxAgeMilliseconds,
+  monotonicNow = () => performance.now(),
+}: {
+  maxAgeMilliseconds: number;
+  monotonicNow?: () => number;
+}): number | null {
+  const { skewMilliseconds, checkedMonotonicMilliseconds } = lastReading;
+  if (skewMilliseconds === null || checkedMonotonicMilliseconds == null) return null;
+  if (monotonicNow() - checkedMonotonicMilliseconds > maxAgeMilliseconds) return null;
+  return skewMilliseconds;
 }
 
 /**
- * Starts the clock check in this process (feat-instagram-dm-sending WC-23): one reading now, then
- * one every `intervalMilliseconds`. Each server process checks its own clock — not a shared
- * schedule (BullMQ wakes delayed tickets by the server clock).
+ * Sets the kept reading — for tests only (the clock watch is a process singleton).
  *
  * @remarks
- * - **Algorithm:** awaits the first {@link checkWorkerClock} (so no ticket is taken before the
- *   clock is known), then an unref'd interval.
+ * Algorithm: replaces the kept value; an absent monotonic stamp reads as "now". Failure modes:
+ * none. Side effects: the kept value.
+ */
+export function setWorkerClockReadingForTests(reading: WorkerClockReading): void {
+  lastReading = {
+    ...reading,
+    checkedMonotonicMilliseconds:
+      reading.checkedMonotonicMilliseconds === undefined
+        ? performance.now()
+        : reading.checkedMonotonicMilliseconds,
+  };
+  lastWarnedMonotonicMilliseconds = null;
+}
+
+/**
+ * Starts the clock check in this process (feat-instagram-dm-sending WC-23; fix-worker-clock-drift):
+ * one reading now, then one every `intervalMilliseconds`. Each process anchors its own clock — every
+ * worker process and the API — not a shared schedule.
+ *
+ * @remarks
+ * - **Algorithm:** awaits the first {@link checkWorkerClock} (so no ticket is taken and no time
+ *   written before the clock is anchored), then an unref'd interval.
  * - **Failure modes:** none — each check logs its own failure.
- * - **Side effects:** a timer; one short query a minute (outside the queues' Postgres budget, within
- *   its 25 % headroom).
+ * - **Side effects:** a timer; three short queries a minute (outside the queues' Postgres budget,
+ *   within its 25 % headroom).
  * - **Notes:** `close()` clears the timer (the shutdown drains it like a worker handle).
  */
 export async function startWorkerClockWatch({

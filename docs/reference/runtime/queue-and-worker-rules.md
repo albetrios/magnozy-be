@@ -133,6 +133,32 @@ what to do, why, and what enforces it. The mechanisms behind the rules are expla
 6. **No external call inside a database context**: read in one short context, close it, call
    Stripe / S3 / Resend / HTTP, then write in another — a checkout held across a network call starves
    the pool under load. **(test)** `rls-context-network-isolation.global.test.ts`
+7. **Time comes from Postgres** — see [Time](#time) below.
+
+### Time
+
+Postgres is the one clock. A machine clock drifts (the Railway worker gained about 1.3 s a day from
+each deploy and stopped every DM once it passed the old 2 s limit), and two processes on two clocks
+disagree about when a wait ends. So every process reads the time one way:
+
+1. **`serverNow()` / `serverDate()`** (`src/shared/utils/infrastructure/server-clock.util.ts`) in
+   every time read under `src/domains/app` and `src/infrastructure/queue` — never `Date.now()` or
+   `new Date()`. A time read elsewhere that is compared with one the worker writes follows the same rule.
+2. **The anchor**: the clock watch (`worker-clock-watch.ts`, started in every worker process and in
+   the API) reads `clock_timestamp()` every minute — three samples, the shortest round trip kept
+   (Cristian's algorithm, the client step of NTP) — and anchors Postgres's time to the process's
+   monotonic clock (`performance.now()`). `serverNow()` = anchor + monotonic time since, so it does not
+   drift with the machine clock and does not jump when the machine clock is set. A failed read keeps
+   the last anchor; before the first anchor (and in tests with fake timers) it is `Date.now()`.
+3. **Durations** may use `performance.now()` directly — a difference of two monotonic reads needs no
+   anchor.
+4. **The gate still checks**: `mayTakeTickets` refuses without a reading, with one older than 5 minutes,
+   or with a gap over 5 minutes (`clockSkewMaxMilliseconds`); a gap over 2 s logs a warning at most once
+   an hour. Better still, a condition that only compares times can stay in SQL (`now()`), where it
+   needs no clock of ours at all.
+
+**(test)** `server-clock.global.test.ts` (no raw clock read in app and queue code),
+`server-clock.util.unit.test.ts`, `sending-state.clock.unit.test.ts`
 
 ## 6. Failures and third-party outages
 
@@ -235,6 +261,8 @@ and the pinned counts in `worker-registration.registry.unit.test.ts` and `schedu
 - Don't add a rate limiter as a substitute for the provider pause, or pause a queue whose jobs call
   different endpoints.
 - Don't turn `SCHEDULER_ENABLED` off on a worker service that runs cron queues.
+- Don't read `Date.now()` or `new Date()` in app or queue code — `serverNow()` / `serverDate()`; don't
+  fix clock drift by redeploying on a schedule or by raising the gate's limit.
 
 ## Related
 
