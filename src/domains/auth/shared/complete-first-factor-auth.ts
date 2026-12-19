@@ -93,25 +93,31 @@ export async function completeFirstFactorAuth(options: {
 
   // Default active organization for this login: personal (when enabled) else most-recent team,
   // else undefined (team-only mode with no team yet → the frontend redirects to onboarding).
-  let organizationPublicId = await resolveDefaultActiveOrganizationPublicId(options.user.id);
+  // #28 ACC-4: this session has not proved a second factor, so a team that requires 2FA stays
+  // out of its token (a person with 2FA reaches here only by skipping on a trusted device, which
+  // happens only when none of their organizations requires it).
+  let organizationPublicId = await withoutUnmetOrganizationMfa({
+    userId: options.user.id,
+    organizationPublicId: await resolveDefaultActiveOrganizationPublicId(options.user.id),
+    sessionMfaVerified: false,
+  });
   // Item #5: a personal-organization user who resolves to nothing (a signup-time provisioning miss) would be
   // stranded on the onboarding wizard. Self-heal on the opted-in non-pinned paths so the token
-  // carries their personal organization. Best-effort + idempotent — never fails the login.
+  // carries their personal organization. Best-effort + idempotent — never fails the login. After
+  // the 2FA filter (review of #28): a person whose only resolved organization was a 2FA team gets
+  // their personal one; filtered again, so a personal organization that itself requires 2FA
+  // stays out too.
   if (
     !organizationPublicId &&
     options.ensurePersonalOrganizationOnMiss &&
     env.PERSONAL_ORGANIZATION_ENABLED
   ) {
-    organizationPublicId = await ensurePersonalOrganizationPublicId(options.user);
+    organizationPublicId = await withoutUnmetOrganizationMfa({
+      userId: options.user.id,
+      organizationPublicId: await ensurePersonalOrganizationPublicId(options.user),
+      sessionMfaVerified: false,
+    });
   }
-  // #28 ACC-4: this session has not proved a second factor, so a team that requires 2FA stays
-  // out of its token (a person with 2FA reaches here only by skipping on a trusted device, which
-  // happens only when none of their organizations requires it).
-  organizationPublicId = await withoutUnmetOrganizationMfa({
-    userId: options.user.id,
-    organizationPublicId,
-    sessionMfaVerified: false,
-  });
 
   const jsonWebToken = await signAccessToken({
     userId: options.user.public_id,

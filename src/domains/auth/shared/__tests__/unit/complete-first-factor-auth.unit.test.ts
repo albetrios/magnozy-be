@@ -152,6 +152,53 @@ describe('completeFirstFactorAuth — a team that requires 2FA (#28 ACC-4)', () 
     );
   });
 
+  it('leaves the token without an organization when their personal organization requires 2FA too', async () => {
+    vi.mocked(resolvePersonalOrganizationPublicId).mockResolvedValue('org_personalmfa');
+    vi.mocked(organizationRequiresMfa).mockResolvedValue(true);
+
+    await completeFirstFactorAuth({ user, ipAddress: '127.0.0.1', ...buildServices() });
+
+    expect(signAccessToken).toHaveBeenCalledWith(
+      expect.objectContaining({ organizationPublicId: undefined }),
+    );
+  });
+
+  // Review of #28: the self-heal runs after the 2FA filter, so a person whose personal
+  // organization was never made, and whose only organization is a 2FA team, gets the personal one.
+  it('self-heals the personal organization when the 2FA filter left none (a passkey sign-in)', async () => {
+    vi.mocked(resolvePersonalOrganizationPublicId).mockResolvedValue(undefined);
+    vi.mocked(ensurePersonalOrganizationPublicId).mockResolvedValue('org_personalnew');
+
+    await completeFirstFactorAuth({
+      user,
+      ipAddress: '127.0.0.1',
+      ...buildServices(),
+      ensurePersonalOrganizationOnMiss: true,
+    });
+
+    expect(ensurePersonalOrganizationPublicId).toHaveBeenCalledTimes(1);
+    expect(signAccessToken).toHaveBeenCalledWith(
+      expect.objectContaining({ organizationPublicId: 'org_personalnew' }),
+    );
+  });
+
+  it('keeps a self-healed personal organization that itself requires 2FA out of the token', async () => {
+    vi.mocked(resolvePersonalOrganizationPublicId).mockResolvedValue(undefined);
+    vi.mocked(ensurePersonalOrganizationPublicId).mockResolvedValue('org_personalmfa');
+    vi.mocked(organizationRequiresMfa).mockResolvedValue(true);
+
+    await completeFirstFactorAuth({
+      user,
+      ipAddress: '127.0.0.1',
+      ...buildServices(),
+      ensurePersonalOrganizationOnMiss: true,
+    });
+
+    expect(signAccessToken).toHaveBeenCalledWith(
+      expect.objectContaining({ organizationPublicId: undefined }),
+    );
+  });
+
   it('still asks a person with 2FA for the code, even on a trusted device', async () => {
     const services = buildServices({ organizationRequiringMfa: true });
 

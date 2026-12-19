@@ -22,6 +22,15 @@ import {
 } from '@/tests/helpers/webauthn-authenticator.helper.js';
 import { webauthn_credentials } from '@/domains/auth/sub-domains/auth-webauthn/webauthn-credential.schema.js';
 import { users } from '@/domains/user/user.schema.js';
+import { createTestOrganization } from '@/tests/factories/organization.factory.js';
+import {
+  createMembership,
+  createRoleWithPermissions,
+  seedPermissions,
+} from '@/domains/tenancy/__tests__/factories/permission.factory.js';
+import { TENANCY_PERMISSIONS } from '@/domains/tenancy/tenancy.permissions.js';
+import { organization_settings } from '@/domains/tenancy/sub-domains/organization/organization-settings/organization-settings.schema.js';
+import { resolvePersonalOrganizationPublicId } from '@/domains/tenancy/sub-domains/organization/resolve-active-organization.js';
 import { eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 
@@ -339,5 +348,59 @@ describe('Auth e2e: WebAuthn passkey enrolment and sign-in', () => {
     expect(read.statusCode, read.body).toBe(200);
     // A passkey is the first factor here, never a second-step method.
     expect((read.json() as { data: { methods: string[] } }).data.methods).not.toContain('passkey');
+  });
+
+  // fix-lane-seven-edge-cases #28 (OS2, C4): the 2FA step a person without 2FA cannot pass locked
+  // them out; a passkey sign-in now lets them in, with the team that requires 2FA left out.
+  it('signs a person without 2FA in by passkey while a team of theirs requires 2FA, leaving that team out', async () => {
+    await seedPermissions(Object.values(TENANCY_PERMISSIONS));
+    const { user, token, sessionPublicId } = await createSignedInUser(
+      'webauthn-passkey-team-two-factor@example.com',
+    );
+    await seedRecentStepUpForTestUser(user.public_id, sessionPublicId);
+    const credential = createSoftwareWebauthnCredential();
+    const registration = await registerPasskey({ token, credential });
+    expect(registration.response.statusCode).toBe(200);
+
+    const owner = await createTestUser({ email: 'webauthn-passkey-team-owner@example.com' });
+    const team = await createTestOrganization({ ownerUserId: owner.id });
+    await getOperatorDatabase()
+      .insert(organization_settings)
+      .values({
+        organization_id: team.id,
+        security_policy: { mfa_required: true },
+        default_locale: 'en',
+      });
+    const role = await createRoleWithPermissions({
+      organizationId: team.id,
+      permissionCodes: [TENANCY_PERMISSIONS.MEMBERSHIP_READ],
+    });
+    await createMembership({ userId: user.id, organizationId: team.id, roleId: role.id });
+
+    const authenticationOptions = await requestAuthenticationOptions(user.email);
+    const signInResponse = await submitAssertion({
+      challenge_token: authenticationOptions.challenge_token,
+      response: createSoftwareAuthenticationResponse({
+        credential,
+        requestOptions: authenticationOptions.options,
+        origin: BROWSER_ORIGIN,
+        userHandle: registration.userHandle,
+      }),
+    });
+
+    expect(signInResponse.statusCode, signInResponse.body).toBe(200);
+    const body = signInResponse.json() as {
+      data: { mfa_required?: boolean; access_token?: string };
+    };
+    expect(body.data.mfa_required).toBeUndefined();
+    expect(body.data.access_token).toEqual(expect.any(String));
+    const claims = JSON.parse(
+      Buffer.from(String(body.data.access_token).split('.')[1]!, 'base64url').toString('utf8'),
+    ) as { org?: string };
+    expect(claims.org).not.toBe(team.public_id);
+    // The passkey sign-in self-heals the personal organization and signs into it.
+    expect(claims.org).toBe(
+      await resolvePersonalOrganizationPublicId({ ownerUserInternalId: user.id }),
+    );
   });
 });
