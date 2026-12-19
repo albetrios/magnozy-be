@@ -61,10 +61,13 @@ in-app on and email off by default (AC-8.8, R53).
   (`listRecheckableComments`, then `listRecheckableEventKeys` over the comments' events); the run
   engine matches such a comment again (`startCommentRun`), and any other log keeps it
   `already_handled`, so it is answered at most once. A comment with no log whose event still waits,
-  or whose own event was ignored with a reason, is left alone; so is any comment one of whose
-  re-check events still waits or was ignored with a reason (opted out, …) — the engine decided it
-  and writes no log for that, so without this every later read would hand it in again and count
-  its `ignored` outcome once more (#16 review).
+  or whose own event was ignored for good (she opted out before it, or was erased —
+  `AUTOMATION_RUN_FINAL_COMMENT_IGNORED_REASONS`), is left alone; so is any comment one of whose
+  re-check events still waits or was ignored for good — the engine decided it and writes no log for
+  that, so without this every later read would hand it in again and count its `ignored` outcome
+  once more (#16 review). `automation_not_live` (the chosen automation stopped being live between
+  its pick and its lock, also answered with no log) is a race, not a decision: the comment stays a
+  candidate for the next read (lead re-review, MINOR B).
 
 - **One open read per automation** — the partial unique `idx_automation_backfills_open` over
   `(organization_id, automation_id) WHERE status IN ('queued', 'reading')`; a second start answers
