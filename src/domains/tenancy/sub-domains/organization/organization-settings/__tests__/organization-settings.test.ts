@@ -40,7 +40,7 @@ describe('Tenancy Organization Settings Sub-Domain — Integration', () => {
 
   async function createAuthorizedOrganizationContext(
     permissionCodes: string[],
-    options: { authenticationMethods?: string[] } = {},
+    options: { authenticationMethods?: string[]; stepUp?: boolean } = {},
   ) {
     const user = await createTestUser();
     const organization = await createTestOrganization({ ownerUserId: user.id });
@@ -57,7 +57,10 @@ describe('Tenancy Organization Settings Sub-Domain — Integration', () => {
     const token = await generateTestToken({
       userId: user.public_id,
       organizationPublicId: organization.public_id,
-      ...omitUndefined({ authenticationMethods: options.authenticationMethods }),
+      ...omitUndefined({
+        authenticationMethods: options.authenticationMethods,
+        stepUp: options.stepUp,
+      }),
     });
     return { user, organization, role, token };
   }
@@ -178,7 +181,7 @@ describe('Tenancy Organization Settings Sub-Domain — Integration', () => {
       expect(response.statusCode).toBe(400);
     });
 
-    it('should update settings with organization update permission', async () => {
+    it('should update settings with organization update permission (no step-up without security_policy)', async () => {
       const { token } = await createAuthorizedOrganizationContext([
         TENANCY_PERMISSIONS.ORGANIZATION_READ,
         TENANCY_PERMISSIONS.ORGANIZATION_UPDATE,
@@ -188,12 +191,29 @@ describe('Tenancy Organization Settings Sub-Domain — Integration', () => {
         method: 'PATCH',
         url: ORGANIZATION_SETTINGS_PATH,
         token,
-        payload: {
-          is_email_notifications_enabled: false,
-          security_policy: { mfa_required: true },
-        },
+        payload: { is_email_notifications_enabled: false, default_locale: 'es' },
       });
-      expect(response.statusCode).toBe(200);
+      expect(response.statusCode, response.body).toBe(200);
+      const body = response.json() as {
+        data: { is_email_notifications_enabled: boolean; default_locale: string };
+      };
+      expect(body.data.is_email_notifications_enabled).toBe(false);
+      expect(body.data.default_locale).toBe('es');
+    });
+
+    it('lets the Owner with a strong step-up and 2FA on this session turn mfa_required on', async () => {
+      const { token } = await createAuthorizedOrganizationContext(
+        [TENANCY_PERMISSIONS.ORGANIZATION_READ, TENANCY_PERMISSIONS.ORGANIZATION_UPDATE],
+        { authenticationMethods: [MFA_AUTHENTICATION_METHOD], stepUp: true },
+      );
+
+      const response = await injectAuthenticated(app, {
+        method: 'PATCH',
+        url: ORGANIZATION_SETTINGS_PATH,
+        token,
+        payload: { is_email_notifications_enabled: false, security_policy: { mfa_required: true } },
+      });
+      expect(response.statusCode, response.body).toBe(200);
       const body = response.json() as {
         data: {
           is_email_notifications_enabled: boolean;
@@ -204,6 +224,97 @@ describe('Tenancy Organization Settings Sub-Domain — Integration', () => {
       expect(body.data.security_policy).toMatchObject({ mfa_required: true });
     });
 
+    describe('security_policy — the Owner only, never locking anyone out (#28 ACC-4)', () => {
+      function errorOf(response: { json: () => unknown }) {
+        return (response.json() as { error?: { reason?: string } }).error;
+      }
+
+      async function readPolicy(token: string): Promise<Record<string, unknown>> {
+        const response = await injectAuthenticated(app, { url: ORGANIZATION_SETTINGS_PATH, token });
+        return (response.json() as { data: { security_policy: Record<string, unknown> } }).data
+          .security_policy;
+      }
+
+      it('asks for a recent strong step-up first (403 strong_step_up_required) and saves nothing', async () => {
+        const { token } = await createAuthorizedOrganizationContext(
+          [TENANCY_PERMISSIONS.ORGANIZATION_READ, TENANCY_PERMISSIONS.ORGANIZATION_UPDATE],
+          { authenticationMethods: [MFA_AUTHENTICATION_METHOD] },
+        );
+
+        const response = await injectAuthenticated(app, {
+          method: 'PATCH',
+          url: ORGANIZATION_SETTINGS_PATH,
+          token,
+          payload: { security_policy: { mfa_required: true } },
+        });
+        expect(response.statusCode).toBe(403);
+        expect(errorOf(response)?.reason).toBe('strong_step_up_required');
+        expect(await readPolicy(token)).not.toHaveProperty('mfa_required');
+      });
+
+      it('refuses an Admin who is not the Owner with 403 owner_only and saves nothing', async () => {
+        const ownerContext = await createAuthorizedOrganizationContext([
+          TENANCY_PERMISSIONS.ORGANIZATION_READ,
+          TENANCY_PERMISSIONS.ORGANIZATION_UPDATE,
+        ]);
+        const admin = await createTestUser({ email: 'organization-settings-admin@test.com' });
+        await createMembership({
+          userId: admin.id,
+          organizationId: ownerContext.organization.id,
+          roleId: ownerContext.role.id,
+        });
+        const adminToken = await generateTestToken({
+          userId: admin.public_id,
+          organizationPublicId: ownerContext.organization.public_id,
+          authenticationMethods: [MFA_AUTHENTICATION_METHOD],
+          stepUp: true,
+        });
+
+        const response = await injectAuthenticated(app, {
+          method: 'PATCH',
+          url: ORGANIZATION_SETTINGS_PATH,
+          token: adminToken,
+          payload: { security_policy: { mfa_required: true } },
+        });
+        expect(response.statusCode, response.body).toBe(403);
+        expect(errorOf(response)?.reason).toBe('owner_only');
+        expect(await readPolicy(ownerContext.token)).not.toHaveProperty('mfa_required');
+      });
+
+      it('refuses the Owner turning mfa_required on without 2FA on this session (403 mfa_required)', async () => {
+        const { token } = await createAuthorizedOrganizationContext(
+          [TENANCY_PERMISSIONS.ORGANIZATION_READ, TENANCY_PERMISSIONS.ORGANIZATION_UPDATE],
+          { stepUp: true },
+        );
+
+        const response = await injectAuthenticated(app, {
+          method: 'PATCH',
+          url: ORGANIZATION_SETTINGS_PATH,
+          token,
+          payload: { security_policy: { mfa_required: true } },
+        });
+        expect(response.statusCode, response.body).toBe(403);
+        expect(errorOf(response)?.reason).toBe('mfa_required');
+        // The Owner is not locked out: the team still answers this session.
+        expect(await readPolicy(token)).not.toHaveProperty('mfa_required');
+      });
+
+      it('lets the Owner without 2FA change another key of the policy', async () => {
+        const { token } = await createAuthorizedOrganizationContext(
+          [TENANCY_PERMISSIONS.ORGANIZATION_READ, TENANCY_PERMISSIONS.ORGANIZATION_UPDATE],
+          { stepUp: true },
+        );
+
+        const response = await injectAuthenticated(app, {
+          method: 'PATCH',
+          url: ORGANIZATION_SETTINGS_PATH,
+          token,
+          payload: { security_policy: { session_timeout_minutes: 30 } },
+        });
+        expect(response.statusCode, response.body).toBe(200);
+      });
+    });
+
     // audit #11: security_policy is MERGED, not whole-object replaced — so a second PATCH editing a
     // different key cannot silently revert the first (e.g. an admin enabling organization-mandated MFA).
     // The admin's session has proved MFA: once the first PATCH turns `mfa_required` on, organization
@@ -211,7 +322,7 @@ describe('Tenancy Organization Settings Sub-Domain — Integration', () => {
     it('merges security_policy keys across sequential PATCHes (no lost update)', async () => {
       const { token } = await createAuthorizedOrganizationContext(
         [TENANCY_PERMISSIONS.ORGANIZATION_READ, TENANCY_PERMISSIONS.ORGANIZATION_UPDATE],
-        { authenticationMethods: [MFA_AUTHENTICATION_METHOD] },
+        { authenticationMethods: [MFA_AUTHENTICATION_METHOD], stepUp: true },
       );
 
       const first = await injectAuthenticated(app, {
@@ -243,7 +354,7 @@ describe('Tenancy Organization Settings Sub-Domain — Integration', () => {
     it('refuses a non-boolean security_policy.mfa_required with 400 and saves nothing; true saves (#23)', async () => {
       const { token } = await createAuthorizedOrganizationContext(
         [TENANCY_PERMISSIONS.ORGANIZATION_READ, TENANCY_PERMISSIONS.ORGANIZATION_UPDATE],
-        { authenticationMethods: [MFA_AUTHENTICATION_METHOD] },
+        { authenticationMethods: [MFA_AUTHENTICATION_METHOD], stepUp: true },
       );
 
       const refused = await injectAuthenticated(app, {

@@ -2311,6 +2311,7 @@ src/
     │   │   │   │   │   ├── organization-settings.bulk.seed.ts
     │   │   │   │   │   └── organization-settings.faker.ts
     │   │   │   │   ├── i18n-locale.cache.ts
+    │   │   │   │   ├── organization-mfa-active-organization.ts
     │   │   │   │   ├── organization-mfa-policy.ts
     │   │   │   │   ├── organization-settings.controller.ts
     │   │   │   │   ├── organization-settings.dto.ts
@@ -2329,6 +2330,7 @@ src/
     │   │   │   │   ├── organization-tombstone-retention.processor.ts
     │   │   │   │   └── organization-tombstone-retention.worker.ts
     │   │   │   ├── organization-capability.ts
+    │   │   │   ├── organization-owner.ts
     │   │   │   ├── organization-provisioning.ts
     │   │   │   ├── organization.constants.ts
     │   │   │   ├── organization.controller.ts

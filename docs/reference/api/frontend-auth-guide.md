@@ -249,7 +249,10 @@ read it.
 When the session hasn't proved MFA, you get `403` with `error.reason: "mfa_required"` from:
 
 - `POST /auth/switch-to-organization` — e.g. right after accepting an invitation into a team that
-  requires MFA, when the user logged in without it;
+  requires MFA, when the user logged in without it, or after a person **without 2FA** signed in
+  while one of their teams requires it (fix-lane-seven-edge-cases #28: sign-in no longer asks them
+  for a 2FA code they cannot give — it signs them in and leaves that team out of the token, their
+  personal organization or none instead);
 - any organization route — e.g. the organization turned MFA on after the user logged in.
 
 And `POST /auth/refresh` will not keep that organization in the new token — it falls back to the
@@ -266,6 +269,14 @@ The recovery is the same in every case:
 2. Call `POST /auth/switch-to-organization { organization_id }` again. The new token carries
    `amr: ["mfa"]`, and the same session keeps it for later switches and refreshes.
 3. Retry the request that failed.
+
+**Who may turn the rule on** (#28). `PATCH /tenancy/organization/settings` with a body that carries
+`security_policy` needs, after `organization:update`: a recent **strong** step-up on this session
+(`403 strong_step_up_required` / `email_code_step_up_required`, as for API keys), the organization
+**Owner** (`403 owner_only`, detail `errors:onlyOwnerCanChangeSecurityPolicy`), and, to set
+`mfa_required: true`, a token with `amr: ["mfa"]` (`403 mfa_required`, detail
+`errors:organizationMfaRuleNeedsOwnMfa` — set up 2FA, or verify it and refresh, then retry). A body
+without `security_policy` (locale, email notifications) needs none of these.
 
 ---
 
@@ -495,7 +506,7 @@ sequenceDiagram
 The first-factor entry points (`email/login`, `oauth/.../callback`, `webauthn/authenticate/verify`) all return the **same discriminated body** — branch on the field, **not** the HTTP status (every POST here is `200`):
 
 - `{ access_token, session_id }` → logged in; store the token and call `GET /auth/me/context`.
-- `{ mfa_required: true, mfa_session_token }` → collect a TOTP or recovery code and call `POST /auth/mfa/login`, which then returns `{ access_token, session_id }`.
+- `{ mfa_required: true, mfa_session_token }` → collect a TOTP or recovery code and call `POST /auth/mfa/login`, which then returns `{ access_token, session_id }`. Only a person **with** 2FA gets this; a person without 2FA in a team that requires it is signed in, without that team in the token ([Organizations that require MFA](#organizations-that-require-mfa)).
 
 **A reload in the middle of the 2FA step** (feat-launch-ui-api-gaps § 4). The same answer also sets
 the httpOnly `mfa_challenge` cookie (path `/api/v1/auth/mfa`, 5 minutes — the ticket's own life;

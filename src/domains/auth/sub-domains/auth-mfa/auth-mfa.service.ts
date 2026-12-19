@@ -278,8 +278,9 @@ export class MfaService {
    * - **Side effects:** none — the ticket's 5 minutes stand (reading never extends them) and nothing
    *   is written.
    * - **Notes:** no passkey (at sign-in a passkey is a first factor). `methods` is `[]` only for a
-   *   person in an organization requiring 2FA who has none — their sign-in answers
-   *   `401 errors:mfaNotEnabled`.
+   *   ticket whose person holds neither an authenticator app nor an unused recovery code — their
+   *   sign-in answers `401 errors:mfaNotEnabled`. A team's 2FA rule no longer gives a ticket to a
+   *   person without 2FA: sign-in leaves that team out of their token instead (#28 ACC-4).
    */
   async readChallenge({
     mfaSessionToken,

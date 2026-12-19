@@ -1,4 +1,4 @@
-import { NotFoundError } from '@/shared/errors/index.js';
+import { ForbiddenError, NotFoundError } from '@/shared/errors/index.js';
 import { omitUndefined } from '@/shared/utils/validation/omit-undefined.util.js';
 import {
   PRINCIPAL_SCOPE,
@@ -19,6 +19,7 @@ import {
   setCachedOrganizationDefaultLocale,
 } from './i18n-locale.cache.js';
 import { invalidateOrganizationMfaPolicy } from './organization-mfa-policy.js';
+import { assertCallerOwnsOrganization } from '@/domains/tenancy/sub-domains/organization/organization-owner.js';
 
 /**
  * Read/write service for the per-organization settings row plus two
@@ -72,12 +73,31 @@ export class OrganizationSettingsService {
     });
   }
 
+  /**
+   * Upserts the organization's settings (PATCH semantics) and drops the caches a change outdates.
+   *
+   * @remarks
+   * - **Algorithm:** validates the body, then inside the caller's RLS scope finds the organization
+   *   and, when the body carries `security_policy` (#28 ACC-4), checks that the caller is its Owner
+   *   and that a caller turning `mfa_required` on has proved 2FA on this session — so the Owner can
+   *   never lock themself out with their own rule. Then one upsert of the sent fields.
+   * - **Failure modes:** `ValidationError` on a bad body; `NotFoundError('Organization')`;
+   *   `ForbiddenError('errors:onlyOwnerCanChangeSecurityPolicy')` reason `owner_only`;
+   *   `ForbiddenError('errors:organizationMfaRuleNeedsOwnMfa')` reason `mfa_required`. The route's
+   *   preHandlers already asked for `organization:update` and, for `security_policy`, a recent
+   *   strong step-up.
+   * - **Side effects:** writes `tenancy.organization_settings`; after the commit drops the locale
+   *   cache (a `default_locale` change) and the MFA-policy cache (a `security_policy` change).
+   */
   async update({
     scope,
     body,
+    caller,
   }: {
     scope: OrganizationPrincipalDatabaseScope;
     body: unknown;
+    /** Who is writing: their user public id (none for an API key) and whether this session proved 2FA. */
+    caller: { userPublicId: string | undefined; isMfaVerified: boolean };
   }): Promise<OrganizationSettingsOutput> {
     const parsed = validateUpdateOrganizationSettings(body);
     const result = await withAppDatabaseContext({
@@ -87,6 +107,20 @@ export class OrganizationSettingsService {
           scope.organizationPublicId,
         );
         if (!organization) throw new NotFoundError('Organization');
+        if (parsed.security_policy !== undefined) {
+          // #28 ACC-4: the policy decides who may use the team — the Owner's call alone.
+          await assertCallerOwnsOrganization({
+            organizationRepository: this.organizationRepository,
+            organization,
+            callerUserPublicId: caller.userPublicId,
+            messageKey: 'errors:onlyOwnerCanChangeSecurityPolicy',
+          });
+          if (parsed.security_policy.mfa_required === true && !caller.isMfaVerified) {
+            throw new ForbiddenError('errors:organizationMfaRuleNeedsOwnMfa').withReason(
+              'mfa_required',
+            );
+          }
+        }
         const updated = await this.settingsRepository.upsert(
           organization.id,
           omitUndefined({

@@ -681,19 +681,20 @@ describe('MFA Sub-Domain — Integration', () => {
       expect(response.statusCode, response.body).toBe(403);
       const { error } = response.json() as ErrorEnvelope;
       expect(error.detail).toBeTypeOf('string');
-      expect(error.reason).toBeUndefined();
+      // fix-lane-seven C1 (#27): the refusal names the re-sign-in it needs.
+      expect(error.reason).toBe('strong_step_up_required');
     });
 
-    it.each(['provisional_mfa', 'provisional_passkey'] as const)(
-      'returns 403 on a weak %s window (K3)',
-      async (window) => {
-        const { user, sessionPublicId, token } = await personWithApp();
-        await seedRecentStepUpForTestUser(user.public_id, sessionPublicId, window);
-        const response = await replaceCodes({ token });
-        expect(response.statusCode, response.body).toBe(403);
-        expect((response.json() as ErrorEnvelope).error.reason).toBeUndefined();
-      },
-    );
+    it.each([
+      ['provisional_mfa', 'email_code_step_up_required'],
+      ['provisional_passkey', 'strong_step_up_required'],
+    ] as const)('returns 403 on a weak %s window (K3) with reason %s', async (window, reason) => {
+      const { user, sessionPublicId, token } = await personWithApp();
+      await seedRecentStepUpForTestUser(user.public_id, sessionPublicId, window);
+      const response = await replaceCodes({ token });
+      expect(response.statusCode, response.body).toBe(403);
+      expect((response.json() as ErrorEnvelope).error.reason).toBe(reason);
+    });
 
     it('returns 409 mfa_not_enabled without an authenticator app — a passkey alone does not count', async () => {
       const { user, token } = await signedInPerson('email_code');

@@ -13,9 +13,9 @@ import {
   findUserActiveOrganizationByPublicId,
   findUserActiveOrganizationPublicIdByInternalId,
   ensurePersonalOrganization,
-  resolvePersonalOrganizationPublicId,
 } from '@/domains/tenancy/sub-domains/organization/resolve-active-organization.js';
 import { organizationRequiresMfa } from '@/domains/tenancy/sub-domains/organization/organization-settings/organization-mfa-policy.js';
+import { withoutUnmetOrganizationMfa } from '@/domains/tenancy/sub-domains/organization/organization-settings/organization-mfa-active-organization.js';
 import type { UserAuthRecord } from '@/domains/user/user.types.js';
 import {
   PRINCIPAL_SCOPE,
@@ -127,7 +127,7 @@ export class AuthService {
               organizationInternalId,
             })
           : undefined;
-      const organizationPublicId = await this.withoutUnmetOrganizationMfa({
+      const organizationPublicId = await withoutUnmetOrganizationMfa({
         userId: user.id,
         organizationPublicId:
           persistedOrganizationPublicId ??
@@ -262,39 +262,6 @@ export class AuthService {
     const personal = await ensurePersonalOrganization(user);
     if (!personal) throw new NotFoundError('Personal organization');
     return this.mintForActiveOrganization({ user, sessionPublicId, organization: personal });
-  }
-
-  /**
-   * Refresh must never mint authority over an organization whose security policy requires MFA
-   * for a session that has not proved a second factor — the case of an invitation accepted after
-   * a first-factor login, or a policy turned on later. Such an organization is replaced by the
-   * user's personal organization when that one does not require MFA, otherwise by none; once the
-   * session completes MFA (step-up), the next refresh returns to the persisted organization.
-   */
-  private async withoutUnmetOrganizationMfa(options: {
-    userId: number;
-    organizationPublicId: string | undefined;
-    sessionMfaVerified: boolean;
-  }): Promise<string | undefined> {
-    const { organizationPublicId } = options;
-    if (
-      !organizationPublicId ||
-      options.sessionMfaVerified ||
-      !(await organizationRequiresMfa(organizationPublicId))
-    ) {
-      return organizationPublicId;
-    }
-    const personalOrganizationPublicId = await resolvePersonalOrganizationPublicId({
-      ownerUserInternalId: options.userId,
-    });
-    if (
-      personalOrganizationPublicId &&
-      personalOrganizationPublicId !== organizationPublicId &&
-      !(await organizationRequiresMfa(personalOrganizationPublicId))
-    ) {
-      return personalOrganizationPublicId;
-    }
-    return undefined;
   }
 
   /**

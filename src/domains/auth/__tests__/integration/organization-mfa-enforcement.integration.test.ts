@@ -174,6 +174,26 @@ describe('organization MFA policy is enforced after login', () => {
     expect((await listMembers(accessToken)).statusCode).toBe(200);
   });
 
+  // #28 ACC-4: a 2FA step the person cannot pass (no 2FA set up) locked them out of their account.
+  it('signs a person without 2FA into a team that requires it, leaving that team out of the token (#28)', async () => {
+    const user = await createTestUser({ isEmailVerified: true });
+    const organization = await organizationWithMember({ userId: user.id, mfaRequired: true });
+
+    const login = await signInWithEmailCode(application, { email: user.email });
+
+    expect(login.statusCode, login.body).toBe(200);
+    const data = (login.json() as { data: { access_token?: string; mfa_required?: boolean } }).data;
+    expect(data.mfa_required).toBeUndefined();
+    expect(data.access_token).toEqual(expect.any(String));
+    const loginToken = data.access_token as string;
+    expect(tokenClaims(loginToken).org).not.toBe(organization.public_id);
+
+    // The team stays closed until the person sets up 2FA.
+    const refused = await switchTo(loginToken, organization.public_id);
+    expect(refused.statusCode).toBe(403);
+    expect(errorReason(refused)).toBe('mfa_required');
+  });
+
   it('an organization turning MFA on refuses existing sessions — and refresh stops minting it', async () => {
     const user = await createTestUser({ isEmailVerified: true });
     const organization = await organizationWithMember({ userId: user.id, mfaRequired: false });

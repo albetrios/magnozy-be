@@ -3,6 +3,7 @@ import {
   requireRecentStepUpPreHandler,
   requireRecentStepUpWhenBodyHas,
   requireStrongRecentStepUpPreHandler,
+  requireStrongRecentStepUpWhenBodyHas,
 } from '@/shared/middlewares/core/recent-step-up.middleware.js';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import {
@@ -274,12 +275,17 @@ export function organizationRoutes(deps: OrganizationRoutesDeps): FastifyPluginA
         schema: {
           summary: 'Update organization settings',
           description:
-            'Updates organization settings — notifications, locale and security policy. Requires ORGANIZATION_UPDATE permission.',
+            'Updates organization settings — notifications, locale and security policy. Requires ORGANIZATION_UPDATE permission. A body that carries `security_policy` also needs a user with a recent strong step-up on this session (403 `strong_step_up_required` or `email_code_step_up_required`; an API key is refused), the organization Owner (403 `owner_only`), and, to set `mfa_required: true`, a session that proved 2FA (403 `mfa_required`) so the Owner never locks themself out.',
           tags: ['Organization Settings'],
           body: updateOrganizationSettingsDto,
         },
         onRequest: [app.authenticate],
-        preHandler: [requireOrganizationPermission(TENANCY_PERMISSIONS.ORGANIZATION_UPDATE)],
+        preHandler: [
+          requireOrganizationPermission(TENANCY_PERMISSIONS.ORGANIZATION_UPDATE),
+          // #28 ACC-4: the security policy decides who may use the team (its 2FA rule among
+          // others) — a stolen token alone must not change it.
+          requireStrongRecentStepUpWhenBodyHas('security_policy'),
+        ],
       },
       settingsController.updateSettings,
     );

@@ -515,12 +515,14 @@ describe('trusted devices and the 2FA sign-in step (routes 126, 144, 145)', () =
 
       const none = await revokeDevice({ token, id: device.public_id });
       expect(none.statusCode, none.body).toBe(403);
-      expect(errorOf(none)?.reason).toBeUndefined();
+      // fix-lane-seven C1 (#27): the refusal names the re-sign-in it needs.
+      expect(errorOf(none)?.reason).toBe('strong_step_up_required');
 
       await seedRecentStepUpForTestUser(user.public_id, sessionPublicId, 'provisional_mfa');
       const weak = await revokeDevice({ token, id: device.public_id });
       expect(weak.statusCode, weak.body).toBe(403);
-      expect(errorOf(weak)?.reason).toBeUndefined();
+      // 2FA added under an email-code window: an email code confirms the change (C1).
+      expect(errorOf(weak)?.reason).toBe('email_code_step_up_required');
 
       expect((await liveTrustedDevices(user.id)).map((row) => row.public_id)).toEqual([
         device.public_id,

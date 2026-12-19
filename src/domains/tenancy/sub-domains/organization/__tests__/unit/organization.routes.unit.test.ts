@@ -133,6 +133,25 @@ describe('organizationRoutes — route configuration (sec-new-M1)', () => {
     },
   );
 
+  // #28 ACC-4: the security policy decides who may use the team — writing it needs a strong
+  // re-sign-in after the permission check; a body without it does not.
+  it('PATCH /organization/settings asks a strong re-sign-in only for security_policy, after the permission', async () => {
+    const { app: testApp, capturedRoutes } = await buildTestApp();
+    app = testApp;
+
+    const preHandlers = capturedRoutes.get('PATCH /organization/settings')?.preHandler;
+    expect(Array.isArray(preHandlers)).toBe(true);
+    const handlers = preHandlers as Array<(request: unknown, reply: unknown) => Promise<void>>;
+    expect(handlers).toHaveLength(2);
+    const stepUp = handlers[1]!;
+    await expect(
+      stepUp({ body: { security_policy: { mfa_required: true } }, auth: undefined }, {}),
+    ).rejects.toMatchObject({ reason: 'strong_step_up_required' });
+    await expect(stepUp({ body: { default_locale: 'es' }, auth: undefined }, {})).resolves.toBe(
+      undefined,
+    );
+  });
+
   it('POST /organization/api-keys keeps idempotencyRequired beside its rate limit', async () => {
     const { app: testApp, capturedRoutes } = await buildTestApp();
     app = testApp;
