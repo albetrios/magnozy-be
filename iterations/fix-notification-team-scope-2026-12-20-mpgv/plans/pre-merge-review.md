@@ -19,3 +19,13 @@ PASS — wiring end to end, other callers (only invalidation, user-keyed), cache
 
 - RLS — the open team comes only from the signed `org` claim; every path inside `withAppDatabaseContext`; the subselect is visible to the app role for the GUC's organization; the filter only narrows; cache key user-only, value per team, `NX` can only cause misses.
 - Idempotency — `idempotencyRequired` set unchanged; mark-all-read stays a safe retry; the replay key carries the organization, so no team's answer is replayed for another; no Stripe path touched.
+
+## Re-review of the fix round (`03c615a..ee3480b`)
+
+- be-rls-reviewer: no findings — the lookup fails closed in the query; at most one row (unique `public_id`); all three callers share it; contexts unchanged.
+- be-verifier: PASS (unit-db 16/16, integration 12/12), two nits, both fixed:
+  - **nit** · `notification.integration.test.ts:274` · test strength — no status check before reading Team A's count → fixed: `expect(teamACount.statusCode, teamACount.body).toBe(200)`.
+  - **nit** · `notification.repository.db.unit.test.ts:83` · test coverage — mark-all-read after the soft-delete not asserted → fixed: `markAllReadForUser(…)` on the soft-deleted team marks only the no-team row (1).
+- The selection reran green on the fixes (804 files, EXIT 0).
+
+Final: no critical, major, minor or nit finding open.

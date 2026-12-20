@@ -89,6 +89,7 @@ describe('NotificationRepository (database)', () => {
     expect(await repository.countUnreadForUser(user.id, organization.public_id)).toBe(1);
     const listed = await repository.findByUser(user.id, { limit: 10 }, organization.public_id);
     expect(listed.items.map((item) => item.title)).toEqual(['No-team notice']);
+    expect(await repository.markAllReadForUser(user.id, organization.public_id)).toBe(1);
   });
   it('findByPublicIdForDispatch returns row scoped to organization', async () => {
     const user = await createTestUser({ email: 'dispatch@example.com' });

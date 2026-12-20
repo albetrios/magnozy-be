@@ -276,6 +276,7 @@ describe('Notification Sub-Domain — Integration', () => {
         url: testApiPath('/notify/notifications/unread-count'),
         token: tokenA,
       });
+      expect(teamACount.statusCode, teamACount.body).toBe(200);
       expect((teamACount.json() as { data: { count: number } }).data.count).toBe(3);
     });
 

@@ -26,7 +26,7 @@ Baseline: none · KICKOFF.md approved 2026-12-20
 
 ### Close — pre-merge review fix round
 
-- [plans/pre-merge-review.md](plans/pre-merge-review.md): no critical or major finding; two minor test gaps fixed — a no-open-team HTTP test, and an unknown / soft-deleted team test; the team lookup now also requires `deleted_at IS NULL` (fails closed in the query, not only through RLS). Selection rerun on the fix.
+- [plans/pre-merge-review.md](plans/pre-merge-review.md): no critical or major finding; two minor test gaps fixed — a no-open-team HTTP test, and an unknown / soft-deleted team test; the team lookup now also requires `deleted_at IS NULL` (fails closed in the query, not only through RLS). Selection rerun on the fix; the re-review's two test nits fixed and the selection rerun green again.
 
 ## Revisions to upcoming rows
 
@@ -34,9 +34,9 @@ None.
 
 ## Summary
 
-- Planned, not built (deferred — user OK): …
-- Built, not planned: …
-- Follow-ups for the next iteration: …
+- Planned, not built (deferred — user OK): none — R1, R2, R3 done.
+- Built, not planned: from the pre-merge review — the team lookup also requires `deleted_at IS NULL` (an unknown or soft-deleted team fails closed in the query, not only through the organizations RLS policy), a no-open-team HTTP test and an unknown / soft-deleted team repository test ([plans/pre-merge-review.md](plans/pre-merge-review.md)). Same files, same rule (NT1); no scope change.
+- Follow-ups for the next iteration: none required. The by-id routes stay keyed by user on purpose (D9).
 
 ## Standing deviations
 
