@@ -1,6 +1,7 @@
 import { INSTAGRAM_OPAQUE_ID_MAX_LENGTH } from '@/shared/constants/instagram.constants.js';
 import {
   INSTAGRAM_CONVERSATION_MESSAGE_ATTACHMENTS_MAX,
+  INSTAGRAM_CONVERSATION_MESSAGE_CAPTION_MAX_CHARACTERS,
   INSTAGRAM_CONVERSATION_MESSAGE_TAP_PAYLOAD_MAX_LENGTH,
   INSTAGRAM_CONVERSATION_MESSAGE_TEXT_MAX_CHARACTERS,
   type InstagramConversationMessageKind,
@@ -81,19 +82,46 @@ function readMessagingItem(payload: MetaObject): MetaObject {
   return changeValue ?? payload;
 }
 
-/** A message's files: Meta's type and link (at most the column's 10; links over 2 KB dropped). */
+/**
+ * A shared post's or reel's caption (`payload.title`, Meta's `ig_post` share), cut to whole
+ * characters; `null` for any other file or an empty title.
+ */
+function readCaption({
+  type,
+  payload,
+}: {
+  type: string;
+  payload: MetaObject | null;
+}): string | null {
+  if (KIND_OF_ATTACHMENT_TYPE[type] !== 'shared_post') return null;
+  const title = payload?.title;
+  if (typeof title !== 'string' || title.length === 0) return null;
+  const characters = Array.from(title);
+  return characters.length <= INSTAGRAM_CONVERSATION_MESSAGE_CAPTION_MAX_CHARACTERS
+    ? title
+    : characters.slice(0, INSTAGRAM_CONVERSATION_MESSAGE_CAPTION_MAX_CHARACTERS).join('');
+}
+
+/**
+ * A message's files: Meta's type and link (at most the column's 10; links over 2 KB dropped), and
+ * a shared post's caption.
+ */
 function readAttachments(message: MetaObject): InstagramConversationMessageAttachment[] {
   const attachments = Array.isArray(message.attachments) ? message.attachments : [];
   return attachments.slice(0, INSTAGRAM_CONVERSATION_MESSAGE_ATTACHMENTS_MAX).flatMap((value) => {
     const attachment = asMetaObject(value);
     if (attachment === null || typeof attachment.type !== 'string') return [];
-    const url = asMetaObject(attachment.payload)?.url;
+    const payload = asMetaObject(attachment.payload);
+    const url = payload?.url;
+    const type = attachment.type.slice(0, 32);
+    const caption = readCaption({ type, payload });
     return [
       {
-        type: attachment.type.slice(0, 32),
+        type,
         upload_id: null,
         meta_url: typeof url === 'string' && url.length <= META_URL_MAX_LENGTH ? url : null,
         meta_url_expires_at: null,
+        ...(caption === null ? {} : { caption }),
       },
     ];
   });
