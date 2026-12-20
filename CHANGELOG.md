@@ -2,6 +2,29 @@
 
 All notable changes to this project will be documented in this file.
 
+## [9.7.0](https://github.com/albetrios/magnozy-be/compare/v9.6.1...v9.7.0) (2026-12-20)
+
+
+### Added
+
+* **automation:** answer comments that came in before an automation went live ([#65](https://github.com/albetrios/magnozy-be/issues/65)) ([7b0d0c7](https://github.com/albetrios/magnozy-be/commit/7b0d0c756a7074b56253806e31591ebddc67db72))
+* **automation:** list rows name the post they listen to ([#60](https://github.com/albetrios/magnozy-be/issues/60)) ([9d9ade2](https://github.com/albetrios/magnozy-be/commit/9d9ade20c9bdbe79254551b90c337efef2543822))
+* **mail:** v4 look for every outgoing email ([#61](https://github.com/albetrios/magnozy-be/issues/61)) ([7604071](https://github.com/albetrios/magnozy-be/commit/760407128baaf542f9808f27350c1f5df02835b6))
+
+
+### Fixed
+
+* **app:** anchor every process to the Postgres clock ([#71](https://github.com/albetrios/magnozy-be/issues/71)) ([852abe5](https://github.com/albetrios/magnozy-be/commit/852abe5964f429789c6c6fdb77d9aa81fbe089d8))
+* **iterations:** map iteration types to pushable branch types ([#62](https://github.com/albetrios/magnozy-be/issues/62)) ([f8545ab](https://github.com/albetrios/magnozy-be/commit/f8545ab45e3ab9cf5ac6e88d28d04061ba044ca4))
+* **k6:** expect 409 email_code_already_added on a second email-code way ([#74](https://github.com/albetrios/magnozy-be/issues/74)) ([e84b4ca](https://github.com/albetrios/magnozy-be/commit/e84b4caa0710221432532241fa602daab811ab5d)), closes [#69](https://github.com/albetrios/magnozy-be/issues/69)
+* Lane 6 edge cases ([#10](https://github.com/albetrios/magnozy-be/issues/10) [#21](https://github.com/albetrios/magnozy-be/issues/21) [#32](https://github.com/albetrios/magnozy-be/issues/32) [#45](https://github.com/albetrios/magnozy-be/issues/45) [#47](https://github.com/albetrios/magnozy-be/issues/47) [#53](https://github.com/albetrios/magnozy-be/issues/53)) ([#67](https://github.com/albetrios/magnozy-be/issues/67)) ([e6f5249](https://github.com/albetrios/magnozy-be/commit/e6f52499916edb9d8f4389087bbf36cf4859c3a4))
+* **lane-four:** eight server edge cases (bugs 9, 20, 24, 25, 26, 27, 44, 46) ([#66](https://github.com/albetrios/magnozy-be/issues/66)) ([8b142a6](https://github.com/albetrios/magnozy-be/commit/8b142a652a13329883ba7a3077cf3dbe71451bc1))
+* **lane-one:** clear 400 for bad text, one team reply, safe upload confirm and delete ([#63](https://github.com/albetrios/magnozy-be/issues/63)) ([c14774a](https://github.com/albetrios/magnozy-be/commit/c14774a8b3cfa412cf31da74ce49682bf7e483f0))
+* **lane-seven:** real email domains, STOP holds, missed comments answered once, step-up reasons, key rights, the team 2FA rule locks nobody out ([#72](https://github.com/albetrios/magnozy-be/issues/72)) ([4413118](https://github.com/albetrios/magnozy-be/commit/4413118a318ab529cec3c31fe7eae0ba49bec5ff))
+* **lane-three-and-five:** clear router errors, go-live checks, one tag per spelling, 2FA stays in ([#70](https://github.com/albetrios/magnozy-be/issues/70)) ([ba0c4f4](https://github.com/albetrios/magnozy-be/commit/ba0c4f461c62b60614a69a07682e5c03ff3d3870))
+* **lane-two:** eight server edge cases (bugs 8, 19, 23, 30, 31, 41, 43, 51) ([#68](https://github.com/albetrios/magnozy-be/issues/68)) ([d092bf3](https://github.com/albetrios/magnozy-be/commit/d092bf3c7ca53e4c2e029039da31703b0ee1615c))
+* **mail:** make Resend tag values safe so notification emails send ([#64](https://github.com/albetrios/magnozy-be/issues/64)) ([1c7a6a3](https://github.com/albetrios/magnozy-be/commit/1c7a6a393d640ddf979f8b876702c5a1bbec2ab5))
+
 ## [9.6.1](https://github.com/albetrios/magnozy-be/compare/v9.6.0...v9.6.1) (2026-12-17)
 
 
