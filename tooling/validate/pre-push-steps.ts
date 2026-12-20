@@ -102,9 +102,11 @@ export type BranchType = (typeof BRANCH_TYPES)[number];
  * Why `branch` breaks the branch-naming policy, or `''`.
  *
  * @remarks
- * Working branches are `<type>/<short-description>`; the trunk is the only long-lived branch;
- * Claude Code web session branches (`claude/*`) are allowed (the cloud git proxy pins a session
- * to its own). A detached HEAD and the trunk itself are not checked. Failure modes: none.
+ * Working branches are `<type>/<short-description>`; the trunk is the only long-lived branch.
+ * Agent session branches (`claude/*`, `codex/*`) are refused with their own message: a cloud
+ * session starts on `claude/<slug>` and renames it before the first push (the guard hook
+ * `_be-guard-rules.mjs` and the GitHub ruleset `.github/rulesets/agent-branch-names.json` refuse
+ * them too). A detached HEAD and the trunk itself are not checked. Failure modes: none.
  */
 export function branchNameProblem(options: {
   readonly branch: string;
@@ -112,13 +114,19 @@ export function branchNameProblem(options: {
 }): string {
   const { branch, trunk } = options;
   if (branch === 'HEAD' || branch === trunk) return '';
-  const pattern = new RegExp(`^(claude/.+|(${BRANCH_TYPES.join('|')})/.+)$`);
+  if (/^(claude|codex)\//.test(branch)) {
+    return [
+      `✗ Branch "${branch}" is an agent session branch.`,
+      '  Agent session branches (claude/*, codex/*) are not pushed: rename it with `git branch -m <type>/<short-description>` before the first push.',
+    ].join('\n');
+  }
+  const pattern = new RegExp(`^(${BRANCH_TYPES.join('|')})/.+$`);
   if (pattern.test(branch)) return '';
   return [
     `✗ Branch "${branch}" does not follow the naming policy.`,
     '  Use <type>/<short-description>, e.g. feature/ai-stream-response or fix/login-error.',
     `  Allowed types: ${BRANCH_TYPES.join('|')}`,
-    `  Long-lived: ${trunk} (only).  Hotfixes: fix/* or hotfix/* → ${trunk}.  AI web sessions: claude/*.`,
+    `  Long-lived: ${trunk} (only).  Hotfixes: fix/* or hotfix/* → ${trunk}.`,
     '  Rename it: git branch -m <type>/<short-description>.  See docs/process/trunk-based-workflow.md',
     '  (a release-tag hotfix follows docs/deployment/runbooks/hotfix-release.md).',
   ].join('\n');

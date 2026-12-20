@@ -321,6 +321,49 @@ const cases: GuardCase[] = [
     }),
   ),
 
+  // agentSessionBranchReason (_be-guard-rules.mjs): no claude/* or codex/* branch is created,
+  // renamed to or pushed; renaming away, checking one out and reading one stay allowed.
+  ...[
+    'git checkout -b claude/x',
+    'git checkout -B codex/x',
+    'git switch -c claude/x',
+    'git switch -C codex/x',
+    'git switch --create claude/x',
+    'git switch --force-create=codex/x',
+    'git branch claude/x',
+    'git branch -m claude/x',
+    'git branch -M fix/y codex/x',
+    'git branch --copy main claude/x',
+    'git worktree add ../tree -b claude/x',
+    'git push origin HEAD:claude/x',
+    'git push origin fix/y:refs/heads/codex/x',
+    'git push -u origin claude/x',
+    'git -C ../other checkout -b codex/x',
+  ].map(
+    (command): GuardCase => ({
+      name: `an agent session branch is not created or pushed: ${command}`,
+      script: 'be-guardrails.mjs',
+      payload: { tool_name: 'Bash', tool_input: { command } },
+      expect: 'deny',
+    }),
+  ),
+  ...[
+    'git branch -m claude/x fix/y',
+    'git checkout claude/x',
+    'git switch claude/x',
+    'git branch --list',
+    'git log claude/x',
+    'git checkout -b fix/y',
+    'git commit -m "git checkout -b claude/x"',
+  ].map(
+    (command): GuardCase => ({
+      name: `an agent session branch command that creates nothing stays allowed: ${command}`,
+      script: 'be-guardrails.mjs',
+      payload: { tool_name: 'Bash', tool_input: { command } },
+      expect: 'silent',
+    }),
+  ),
+
   // ── reminders: PostToolUse additionalContext, once per turn ──
   {
     name: 'subagent-verify reminds through additionalContext after a subagent returns',
@@ -410,6 +453,18 @@ const cases: GuardCase[] = [
     script: 'be-cursor-shell-guard.mjs',
     payload: { command: 'git commit --no-verify -m wip' },
     expect: 'deny',
+  },
+  {
+    name: 'cursor: creating an agent session branch is denied',
+    script: 'be-cursor-shell-guard.mjs',
+    payload: { command: 'git checkout -b claude/x' },
+    expect: 'deny',
+  },
+  {
+    name: 'cursor: renaming away from an agent session branch is allowed',
+    script: 'be-cursor-shell-guard.mjs',
+    payload: { command: 'git branch -m claude/x fix/y' },
+    expect: 'allow',
   },
   {
     name: 'cursor: benign shell is allowed',
@@ -592,4 +647,22 @@ describe('every manifest hook fails open', () => {
       HOOK_TIMEOUT_MILLISECONDS * 2,
     );
   }
+});
+
+/** The session-start rename reminder (be-session-start.mjs reads it from _be-guard-rules.mjs). */
+describe('agent session branch note', () => {
+  it('names the rename on claude/* and codex/*, and nothing on a working branch', async () => {
+    const { agentSessionBranchNote } = (await import(
+      join(hooksDirectory, '_be-guard-rules.mjs')
+    )) as {
+      agentSessionBranchNote: (branch: string) => string;
+    };
+    for (const branch of ['claude/abc', 'codex/abc']) {
+      expect(agentSessionBranchNote(branch), branch).toContain(
+        `This session is on ${branch}: rename it with \`git branch -m <type>/<short-description>\``,
+      );
+    }
+    expect(agentSessionBranchNote('fix/login-error')).toBe('');
+    expect(agentSessionBranchNote('main')).toBe('');
+  });
 });
