@@ -212,7 +212,11 @@ export class NotificationService {
    *   request: a transaction, a `set_config`, an id resolve and a `COUNT`, to return one integer.
    */
   async getUnreadCount(scope: UserPrincipalDatabaseScope) {
-    const cached = await getCachedUnreadNotificationCount(scope.userPublicId);
+    const organizationPublicId = scope.organizationPublicId ?? null;
+    const cached = await getCachedUnreadNotificationCount({
+      userPublicId: scope.userPublicId,
+      organizationPublicId,
+    });
     if (cached !== null) return cached;
 
     const count = await withAppDatabaseContext({
@@ -220,10 +224,14 @@ export class NotificationService {
       callback: async () =>
         this.repository.countUnreadForUser(
           await this.resolveUserIdInContext(scope.userPublicId),
-          scope.organizationPublicId ?? null,
+          organizationPublicId,
         ),
     });
-    await setCachedUnreadNotificationCount({ userPublicId: scope.userPublicId, count });
+    await setCachedUnreadNotificationCount({
+      userPublicId: scope.userPublicId,
+      organizationPublicId,
+      count,
+    });
     return count;
   }
 

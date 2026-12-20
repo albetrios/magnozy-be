@@ -221,6 +221,24 @@ describe('Notification Sub-Domain — Integration', () => {
       expect((response.json() as { data: { count: number } }).data.count).toBe(2);
     });
 
+    it('never serves the count cached in one team to another team', async () => {
+      // Team A's count (3 + the no-team one) is read first and cached for the user; switching to
+      // Team B must recount, not hand Team B the cached 4.
+      const { tokenA, tokenB } = await createTwoTeamContext();
+      const readCount = async (token: string) => {
+        const response = await injectAuthenticated(app, {
+          method: 'GET',
+          url: testApiPath('/notify/notifications/unread-count'),
+          token,
+        });
+        expect(response.statusCode, response.body).toBe(200);
+        return (response.json() as { data: { count: number } }).data.count;
+      };
+
+      expect(await readCount(tokenA)).toBe(4);
+      expect(await readCount(tokenB)).toBe(2);
+    });
+
     it('marks only the open team and the no-team notices read, leaving the other team unread', async () => {
       const { tokenA, tokenB } = await createTwoTeamContext();
 

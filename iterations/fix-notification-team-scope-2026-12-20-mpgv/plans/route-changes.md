@@ -11,7 +11,7 @@ Mode initial · Intake hash `45b7f8ec019c` · 2026-12-20
 | # | Change | Method | Path | Access | Operation | Source | Built |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | RC-1 | CHANGED (behaviour) | GET | `/api/v1/notify/notifications` | signed in (AUTH) | list notifications | [intake-files/BRIEF.md:38](../intake-files/BRIEF.md) | GET `/api/v1/notify/notifications` — [AS-BUILT R1](../AS-BUILT.md) (R1) |
-| RC-2 | CHANGED (behaviour) | GET | `/api/v1/notify/notifications/unread-count` | signed in (AUTH) | unread count | [intake-files/BRIEF.md:38](../intake-files/BRIEF.md) | GET `/api/v1/notify/notifications/unread-count` — [AS-BUILT R1](../AS-BUILT.md) (R1 — cache per team in R2) |
+| RC-2 | CHANGED (behaviour) | GET | `/api/v1/notify/notifications/unread-count` | signed in (AUTH) | unread count | [intake-files/BRIEF.md:38](../intake-files/BRIEF.md) | GET `/api/v1/notify/notifications/unread-count` — [AS-BUILT R1](../AS-BUILT.md) (R1; cache per team — [AS-BUILT R2](../AS-BUILT.md)) |
 | RC-3 | CHANGED (behaviour) | POST | `/api/v1/notify/notifications/mark-all-read` | signed in (AUTH) | mark all read | [intake-files/BRIEF.md:38](../intake-files/BRIEF.md) | POST `/api/v1/notify/notifications/mark-all-read` — [AS-BUILT R1](../AS-BUILT.md) (R1) |
 
 ## Before → after
