@@ -124,14 +124,27 @@ function verifyEmailCodeAlwaysOn({ token }) {
     'credential material omitted',
   );
   const emailCodes = methods.filter((row) => row.method_type === 'EMAIL_CODE');
-  if (emailCodes.length < 2) {
-    // Add an email-code way (the only type this route creates). It can never be removed again
-    // (AT13), so a pool user gains at most this one extra row across runs.
+  if (emailCodes.length === 0) {
+    // Add the email-code way (the only type this route creates). It can never be removed again
+    // (AT13), so a pool user gains at most this one row across runs.
     const added = requireData(
       request('POST', '/auth/me/auth-methods', token, { method_type: 'EMAIL_CODE' }),
       'added email-code way',
     );
     emailCodes.push(added);
+  } else {
+    // One email-code way per person: adding it again answers 409 email_code_already_added (#68).
+    const duplicate = request(
+      'POST',
+      '/auth/me/auth-methods',
+      token,
+      { method_type: 'EMAIL_CODE' },
+      409,
+    );
+    assertCondition(
+      duplicate.json('error.reason') === 'email_code_already_added',
+      'second email-code way refused: email_code_already_added',
+    );
   }
   const emailCode = emailCodes[0];
   if (emailCode) {
