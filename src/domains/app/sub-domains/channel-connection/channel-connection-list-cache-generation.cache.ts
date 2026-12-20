@@ -2,6 +2,7 @@ import { runEnqueueAfterCommit } from '@/core/events/event-bus.js';
 import { redisConnection } from '@/infrastructure/cache/redis.client.js';
 import { CHANNEL_CONNECTION_LIST_CACHE_GENERATION_TTL_SECONDS } from '@/shared/constants/ttl.constants.js';
 import { logger } from '@/shared/utils/infrastructure/logger.util.js';
+import { serverNow } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /** Logical key prefix. ioredis prepends the deployment prefix; never include it here. */
 const LIST_CACHE_GENERATION_PREFIX = 'app:list_cache_generation';
@@ -102,7 +103,7 @@ export async function bumpChannelConnectionListCacheGenerationAfterCommit(
         BUMP_GENERATION_LUA,
         1,
         buildListCacheGenerationKey(key),
-        String(Date.now()),
+        String(serverNow()),
         String(CHANNEL_CONNECTION_LIST_CACHE_GENERATION_TTL_SECONDS),
       );
     } catch (error) {

@@ -1,5 +1,6 @@
 import { redisConnection } from '@/infrastructure/cache/redis.client.js';
 import { WORKER_QUEUE_HEARTBEAT_TTL_SECONDS } from '@/shared/constants/index.js';
+import { serverDate, serverNow } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 const WORKER_QUEUE_LAST_JOB_KEY_PREFIX = 'worker:queue:';
 const WORKER_QUEUE_LAST_JOB_KEY_SUFFIX = ':last_job_at';
@@ -14,7 +15,7 @@ function buildQueueHeartbeatKey(queueName: string): string {
 export async function recordWorkerQueueJobCompleted(queueName: string): Promise<void> {
   await redisConnection.set(
     buildQueueHeartbeatKey(queueName),
-    new Date().toISOString(),
+    serverDate().toISOString(),
     'EX',
     WORKER_QUEUE_HEARTBEAT_TTL_SECONDS,
   );
@@ -38,7 +39,7 @@ export type WorkerQueueHeartbeat = {
 export function isWorkerThroughputStalled({
   heartbeats,
   stallTimeoutMs,
-  nowMilliseconds = Date.now(),
+  nowMilliseconds = serverNow(),
 }: {
   heartbeats: readonly WorkerQueueHeartbeat[];
   stallTimeoutMs: number;

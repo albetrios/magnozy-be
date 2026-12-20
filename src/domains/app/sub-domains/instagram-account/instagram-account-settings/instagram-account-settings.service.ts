@@ -22,6 +22,7 @@ import type {
   InstagramAccountSettingsUpdateResult,
 } from './instagram-account-settings.types.js';
 import { assertMergedSettingsValid } from './instagram-account-settings.validator.js';
+import { serverNow } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /**
  * The settings columns whose change gives the account's lanes a new turn after commit: the limits
@@ -302,7 +303,7 @@ export class InstagramAccountSettingsService {
             channel_account: switched,
             updated_by_user_public_id:
               updatedByUserId === null ? null : (updatedByUserPublicId ?? null),
-            now: new Date(Date.now()),
+            now: new Date(serverNow()),
           }),
           channelAccountPublicId: account.public_id,
           changes: fieldChanges,

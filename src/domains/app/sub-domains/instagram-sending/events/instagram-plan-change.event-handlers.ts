@@ -10,6 +10,7 @@ import {
   INSTAGRAM_PLAN_CHANGE_JOB_NAME,
   instagramPlanChangeJobId,
 } from '@/domains/app/sub-domains/instagram-sending/queues/instagram-plan-change.job.schema.js';
+import { serverNow } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 let instagramPlanChangeEventHandlersRegistered = false;
 
@@ -39,7 +40,7 @@ export async function onPlanStateChangedEvent(
       jobId: instagramPlanChangeJobId({
         organizationPublicId: payload.organizationPublicId,
         change: payload.change,
-        changeKey: payload.change_key ?? `${Date.now()}_${randomBytes(4).toString('hex')}`,
+        changeKey: payload.change_key ?? `${serverNow()}_${randomBytes(4).toString('hex')}`,
       }),
       organizationPublicId: payload.organizationPublicId,
       taskInput: { change: payload.change, keptChannelAccountPublicIds: null },

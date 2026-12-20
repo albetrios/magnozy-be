@@ -6,7 +6,7 @@ import {
   InstagramSendingWatchService,
   probeInstagramAccountReadOnly,
 } from './sub-domains/instagram-sending/instagram-sending-watch.service.js';
-import { measurePostgresClockSkewMilliseconds } from '@/infrastructure/queue/worker-runtime/worker-clock-watch.js';
+import { measurePostgresClock } from '@/infrastructure/queue/worker-runtime/worker-clock-watch.js';
 import { readWorkerQueueHeartbeats } from '@/infrastructure/queue/worker-runtime/worker-queue-heartbeat.js';
 import { INSTAGRAM_SENDING_REPAIR_QUEUE_NAME } from './sub-domains/instagram-sending/workers/instagram-sending-repair.constants.js';
 import { readInstagramLateLaneGauge } from './sub-domains/instagram-sending/workers/instagram-sending-watch.processor.js';
@@ -542,7 +542,9 @@ function createInstagramSendingServices({
   registerHealthSendingProbe(async () => {
     const [check, clockSkewMilliseconds, heartbeats, lateLanes] = await Promise.all([
       sendingStateService.checkSending(),
-      measurePostgresClockSkewMilliseconds().catch(() => null),
+      measurePostgresClock()
+        .then((measurement) => measurement.skewMilliseconds)
+        .catch(() => null),
       readWorkerQueueHeartbeats([INSTAGRAM_SENDING_REPAIR_QUEUE_NAME]).catch(() => []),
       readInstagramLateLaneGauge(),
     ]);

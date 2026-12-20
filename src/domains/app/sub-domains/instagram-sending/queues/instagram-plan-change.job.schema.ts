@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { PLAN_STATE_CHANGE } from '@/domains/billing/sub-domains/subscription/events/subscription.events.js';
 import { MILLISECONDS_PER_MINUTE } from '@/shared/constants/ttl.constants.js';
 import { INSTAGRAM_PLAN_STOP_BACKUP_MINUTES } from '@/domains/app/sub-domains/instagram-sending/instagram-sending.constants.js';
+import { serverNow } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /**
  * Job name of the plan change (routes-final § 8 BL8, § 6 SNC7 — WC-38, ROUTE row R52) on the
@@ -83,7 +84,7 @@ export function instagramPlanChangeJobId({
  */
 export function instagramPlanStopBackupJobId({
   organizationPublicId,
-  now = Date.now(),
+  now = serverNow(),
 }: {
   organizationPublicId: string;
   now?: number;

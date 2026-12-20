@@ -4,6 +4,7 @@ import {
   startRepairDutyRound,
 } from '@/infrastructure/observability/metrics/prometheus-metrics.js';
 import { logger } from '@/shared/utils/infrastructure/logger.util.js';
+import { serverNow } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /**
  * How long one round of a scheduled repair duty may work (feat-instagram-dm-sending P94): pieces
@@ -82,7 +83,7 @@ export async function runRepairDutyRound({
   run,
   gate = null,
   budgetMilliseconds = REPAIR_DUTY_BUDGET_MILLISECONDS,
-  clock = () => Date.now(),
+  clock = () => serverNow(),
 }: {
   duty: string;
   run: (context: RepairDutyContext) => Promise<RepairDutyOutcome>;

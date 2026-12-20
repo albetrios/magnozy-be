@@ -23,6 +23,7 @@ import {
   MILLISECONDS_PER_MINUTE,
   MILLISECONDS_PER_SECOND,
 } from '@/shared/constants/ttl.constants.js';
+import { serverNow } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /** A third-party provider a queue pauses for — each is guarded by its managed circuit breaker. */
 export type QueueProvider = Exclude<ManagedCircuitBreakerName, 'turnstile'>;
@@ -201,7 +202,7 @@ export function createProviderPausableWorker<TData, TResult = unknown>(options: 
         if (outage === null || token === undefined) throw error;
         const parkMs = outage.retryAfterMs ?? pauseMs;
         await extendQueuePause({ backend: worker.getBackend(), pauseMs: parkMs });
-        await job.moveToDelayed(Date.now() + parkMs, token);
+        await job.moveToDelayed(serverNow() + parkMs, token);
         const reason = outage.retryAfterMs === null ? 'outage' : 'throttle';
         recordProviderOutageParkedJob({ queue: queueName, provider, reason });
         const logFields = {

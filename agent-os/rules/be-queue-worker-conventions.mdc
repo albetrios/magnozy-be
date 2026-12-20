@@ -18,5 +18,6 @@ Owner: **[be-workers-events](../skills/be-workers-events/SKILL.md)**. Every rule
 - **Provider-dependent queue** → `createProviderPausableWorker({ provider })`; a queue calling customer endpoints does not pause.
 - **Failures on purpose**: return a skip (nothing to do), `UnrecoverableError` (our fault), `expectedFinalFailure` (theirs), throw (transient). No Sentry capture in a worker's `failed` handler.
 - **Database**: context runners and `createWorker*Repository(databaseHandle)`, never `getRequestDatabase()`; no Stripe / S3 / Resend / HTTP call inside a database context.
+- **Time from Postgres**: `serverNow()` / `serverDate()` (`server-clock.util.ts`, anchored to Postgres on the monotonic clock by `worker-clock-watch.ts`), never `Date.now()` / `new Date()` in `src/domains/app` or `src/infrastructure/queue`; durations may use `performance.now()`. Enforced by `server-clock.global.test.ts`.
 - **Crons and sweeps**: `retentionDefinition`, bounded batches, idempotent; `SCHEDULER_ENABLED=true` on every worker service.
 - **A new worker changes shared numbers**: the runbook counts (resource-limits, worker-scaling, redis-topology, bull-board, workers-and-events) and the pinned registry and scheduler tests.

@@ -24,6 +24,7 @@ import type {
   AutomationOutput,
   AutomationSuggestionOutput,
 } from './automation.types.js';
+import { serverDate } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /** The `app.automations` columns the automation object reads. */
 interface AutomationSerializableRow {
@@ -165,7 +166,7 @@ export function serializeAutomation({
   pro_parts_off,
   username,
   open_backfill = null,
-  now = new Date(),
+  now = serverDate(),
 }: {
   automation: AutomationSerializableRow;
   channel_account_public_id: string;
@@ -248,7 +249,7 @@ export function serializeAutomationListRow({
   channel_account_public_id,
   counts,
   totals,
-  now = new Date(),
+  now = serverDate(),
 }: {
   automation: AutomationListSerializableRow;
   channel_account_public_id: string;

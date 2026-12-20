@@ -49,6 +49,7 @@ import {
   APP_TABLE_CLEAN_UP_FILE_LINK_LEAD_DAYS,
   APP_TABLE_CLEAN_UP_MAX_ROWS_PER_RUN,
 } from './app-table-clean-up.constants.js';
+import { serverDate } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /** `now` minus whole days. */
 function daysBefore({ now, days }: { now: Date; days: number }): Date {
@@ -413,7 +414,7 @@ export function buildAppTableCleanUpTables({
  *   files' store, WC-7) are injectable for tests.
  */
 export async function runAppTableCleanUpJob({
-  now = new Date(),
+  now = serverDate(),
   objectStorage = getDefaultS3ObjectStorageAdapter(),
 }: {
   now?: Date | undefined;

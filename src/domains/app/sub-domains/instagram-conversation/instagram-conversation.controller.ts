@@ -22,6 +22,7 @@ import {
   validateMarkInstagramConversationReadBody,
   validateUpdateInstagramConversationBody,
 } from './instagram-conversation.validator.js';
+import { serverDate } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /** A request on one conversation (routes 158–162, mark unread). */
 type InstagramConversationRequest = FastifyRequest<{
@@ -124,7 +125,7 @@ function createInstagramConversationWriteHandlers(service: InstagramConversation
       const result = await service.updateConversation({
         caller: conversationCallerOf(request),
         conversationPublicId: conversationPublicIdOf(request),
-        input: validateUpdateInstagramConversationBody({ data: request.body, now: new Date() }),
+        input: validateUpdateInstagramConversationBody({ data: request.body, now: serverDate() }),
       });
       if (result.changedFields.length > 0) {
         await recordConversationAudit({

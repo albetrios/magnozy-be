@@ -7,6 +7,7 @@ import {
   type InstagramAttachmentUploadTaskInput,
   instagramAttachmentUploadTaskInputSchema,
 } from '@/domains/app/sub-domains/instagram-sending/queues/instagram-attachment-upload.job.schema.js';
+import { serverNow } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /** How long an upload waits, no try used, when Meta's usage gives no time (SN23). */
 const ATTACHMENT_UPLOAD_USAGE_WAIT_MILLISECONDS = 15 * 60_000;
@@ -62,7 +63,7 @@ export function createInstagramAttachmentUploadTaskHandler({
         const waitMilliseconds =
           outcome.waitUntil === null
             ? ATTACHMENT_UPLOAD_USAGE_WAIT_MILLISECONDS
-            : Math.max(outcome.waitUntil.getTime() - Date.now(), 1000);
+            : Math.max(outcome.waitUntil.getTime() - serverNow(), 1000);
         await context.returnTicket(waitMilliseconds);
       }
       logger.info(

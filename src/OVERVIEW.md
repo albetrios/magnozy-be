@@ -94,6 +94,7 @@ These patterns are implemented identically across the codebase. See [src/PATTERN
 - **`transactional-outbox`** — outbound side effects (mail, webhook delivery) are written to an outbox table inside the originating transaction and dispatched by a separate worker with at-least-once semantics.
 - **`read-caching`** — a polled read may be served from Redis, keyed on the verified scope, invalidated after commit by writing a short-lived tombstone rather than deleting. Most reads do not qualify; the bar and the reasoning are in the pattern.
 - **`due-date-queue`** — every row whose stored due time has passed, oldest first, across organizations, worked in pieces inside a repair duty's budget and claimed `FOR UPDATE SKIP LOCKED` in each organization's own context (the run expiry, the missed-comment sweep, the mention text re-read, the reply settle).
+- **`server-clock`** — Postgres is the one clock: every worker and the API anchor `clock_timestamp()` to their monotonic clock every minute and read time through `serverNow()` / `serverDate()`, so a drifting or jumping host clock never stops sending.
 - **`be-import-paths`** — `@/` alias for all cross-folder imports inside `src/` (`@tooling/` in tooling); same-folder `./` only, never `../` traversal.
 
 ## End-to-end flows

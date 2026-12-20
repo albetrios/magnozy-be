@@ -146,6 +146,7 @@ import type {
   AutomationTagRunInput,
   AutomationRunHandOverInput,
 } from './automation-run.types.js';
+import { serverDate } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /**
  * What the run engine is built from (4.B — wired by `app.container.ts`).
@@ -804,7 +805,7 @@ export class AutomationRunService {
           status: 'running',
           failed_at: null,
           error_message: null,
-          last_step_at: new Date(),
+          last_step_at: serverDate(),
         },
       });
       await repositories.runEvents.insertMany([
@@ -950,7 +951,7 @@ export class AutomationRunService {
   }: AutomationOpenRunCancelInput): Promise<number> {
     const repositories = this.bindRouteRepositories();
     const cancelled = await this.endRun({
-      unit: { ...repositories, databaseHandle, scope, organizationId, now: new Date() },
+      unit: { ...repositories, databaseHandle, scope, organizationId, now: serverDate() },
       selection: { kind: 'automation', automationId, reason },
       end: { status: 'cancelled', reason },
     });
@@ -1074,7 +1075,7 @@ export class AutomationRunService {
   }): Promise<number> {
     const repositories = this.bindRepositories(databaseHandle);
     const cancelled = await this.endRun({
-      unit: { ...repositories, scope, organizationId, now: new Date() },
+      unit: { ...repositories, scope, organizationId, now: serverDate() },
       selection: { kind: 'expired', runIds, waitingSinceBefore },
       end: { status: 'cancelled', reason: 'wait_expired' },
     });
@@ -1233,7 +1234,7 @@ export class AutomationRunService {
         contactId,
       }),
     });
-    const now = new Date();
+    const now = serverDate();
     const runs = await repositories.runs.lockOpenRunsMovedByEvent({
       organizationId,
       contactId,
@@ -1364,7 +1365,7 @@ export class AutomationRunService {
         scope,
         organizationId,
         channelAccountId: automation?.channel_account_id,
-        now: new Date(),
+        now: serverDate(),
       },
       selection: { kind: 'run', run },
       end: { status: 'cancelled', reason: 'wait_expired' },
@@ -1517,7 +1518,7 @@ export class AutomationRunService {
           entitlement,
           port,
           contact,
-          now: new Date(),
+          now: serverDate(),
           account,
           event: input.event,
         });
@@ -4180,7 +4181,7 @@ export class AutomationRunService {
       }),
     });
     const cancelled = await this.endRun({
-      unit: { ...repositories, organizationId, now: new Date() },
+      unit: { ...repositories, organizationId, now: serverDate() },
       selection: { kind: 'contact', contactId, reason },
       end: { status: 'cancelled', reason },
     });

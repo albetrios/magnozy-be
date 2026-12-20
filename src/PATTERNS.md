@@ -411,3 +411,31 @@ Work every row whose stored due time has passed — across every organization, o
 
 - A new "do this later, at a time stored on the row" job: store the due time on the row with a partial index on it, write the duty's `listDue` / claim SQL in its repository, run it through `runDueDateQueue` from a repair duty, and list the duty in `INSTAGRAM_SEND_REPAIR_DUTY_JOB_NAMES` (its scheduler, its job place — `INSTAGRAM_SENDING_REPAIR_CONCURRENCY` — and `enqueue-recovery.global.test.ts` follow).
 - Never cap the listing at a fixed count: the budget bounds a round, the cursor keeps it moving.
+
+## server-clock
+
+### Purpose
+
+Give every process one clock — Postgres's — so a host clock that drifts or jumps cannot stop sending, and the API and every worker agree on when a wait ends (fix-worker-clock-drift). The incident behind it: the Railway worker's clock gained about 1.3 s a day from each deploy, and once it was 2 s off the sending gate refused every DM.
+
+### Where it lives
+
+- Clock: [`shared/utils/infrastructure/server-clock.util.ts`](shared/utils/infrastructure/server-clock.util.ts) (`serverNow`, `serverDate`, `anchorServerClock`)
+- Watch: [`infrastructure/queue/worker-runtime/worker-clock-watch.ts`](infrastructure/queue/worker-runtime/worker-clock-watch.ts) (`measurePostgresClock`, `checkWorkerClock`, `readFreshClockSkewMilliseconds`, `startWorkerClockWatch`), started in [`infrastructure/queue/bootstrap.ts`](infrastructure/queue/bootstrap.ts) for every worker process and in [`server.ts`](server.ts) for the API
+- Gate: `SendingStateService.mayTakeTickets` ([`sending-state.service.ts`](domains/app/sub-domains/instagram-sending/sending-state.service.ts))
+- Rule: [`docs/reference/runtime/queue-and-worker-rules.md`](../docs/reference/runtime/queue-and-worker-rules.md) › Time
+
+### Implementation
+
+- Every minute the watch reads `clock_timestamp()` three times and keeps the sample with the shortest round trip (Cristian's algorithm, the client step of NTP); the server time is taken as the reply plus half that round trip.
+- The sample anchors Postgres's time to the process's monotonic clock (`performance.now()`); `serverNow()` is the anchor plus monotonic time since. The monotonic clock never jumps, and the anchor is refreshed every minute, so the error stays within half a round trip plus a minute of oscillator drift (milliseconds).
+- A failed read keeps the last anchor. Before the first anchor `serverNow()` is `Date.now()`, so a test's fake timers still steer it.
+- The gate refuses with no reading, a reading older than 5 minutes, or a gap over 5 minutes; a gap over 2 s logs a warning at most once an hour.
+- Postgres is one server for all three logins (no read replicas), so every process anchors to the same clock. Redis's clock is never read; BullMQ delays are relative.
+
+### How to apply
+
+- Read time with `serverNow()` / `serverDate()` in `src/domains/app` and `src/infrastructure/queue` — never `Date.now()` / `new Date()` (`server-clock.global.test.ts` fails on a new one). Durations may use `performance.now()`.
+- A new long-running process that compares times with another process starts the watch (`startWorkerClockWatch`) and closes it on shutdown.
+- A condition that only compares stored times is best kept in SQL (`now()`), where no clock of ours is involved.
+- Never answer drift with a scheduled redeploy or a wider gate limit.

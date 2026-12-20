@@ -350,8 +350,13 @@ instagram_not_connected` for another organization's, a revoked or a non-Instagra
   first); a good test sets `all_release_started_at` and each lane goes back at its own place in the next 5 minutes
   (`allAccountsReleaseAt`) at half speed for an hour; a bad test starts the stop again one step longer, an unclear one
   the same step. Two watches run in each worker process, not on the
-  schedule (worker-changes note 6): the clock against Postgres every minute (`worker-clock-watch.ts` — over 2 s and
-  `mayTakeTickets` refuses, WC-23) and the "Redis lost" watch every 10 s (`worker-redis-watch.ts` — schedules
+  schedule (worker-changes note 6): the clock against Postgres every minute (`worker-clock-watch.ts`, WC-23 — three samples, the
+  shortest round trip kept; it runs in every worker process and in the API). Each reading anchors Postgres's
+  time to the process's monotonic clock, and every time is read through `serverNow` / `serverDate`
+  (`server-clock.util.ts`: anchor + monotonic time since), so a machine clock that drifts (Railway: about 1.3 s a
+  day from each deploy, which stopped all DMs once past the old 2 s limit) or jumps keeps sending on Postgres's
+  time; `mayTakeTickets` refuses only without a reading, with one older than 5 minutes, or over 5 minutes off —
+  fix-worker-clock-drift, rule: queue-and-worker-rules.md › Time) and the "Redis lost" watch every 10 s (`worker-redis-watch.ts` — schedules
   re-registered and gate 1 rebuilt from the minute counts under one lock, WC-21). Readiness's `sending` part adds the
   clock skew, the repair queue's last round and the late lanes (SNC9).
 - **The synthetic DM canary (fix-dm-engine-hardening R8b, D36, WC-2)** — `instagram-canary.util.ts` holds the one

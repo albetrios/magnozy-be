@@ -35,6 +35,7 @@ import { logger } from '@/shared/utils/infrastructure/logger.util.js';
 import { decryptFieldSecret } from '@/shared/utils/security/field-secret-encryption.util.js';
 import { cleanStorableText } from '@/shared/utils/text/storable-text.util.js';
 import { withoutTrailingSlashes } from '@/shared/utils/text/trailing-slash.util.js';
+import { serverDate } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /**
  * The pinned Graph API version (routes-final § 1 MC2) — a code constant like Stripe's API version,
@@ -287,7 +288,7 @@ async function reportMetaGraphUsage({
   recordUsage: MetaGraphUsageRecorder | undefined;
 }): Promise<void> {
   if (recordUsage === undefined || headers === null) return;
-  const reading = parseMetaGraphUsage({ headers, readAt: new Date() });
+  const reading = parseMetaGraphUsage({ headers, readAt: serverDate() });
   if (reading === null) return;
   try {
     await recordUsage(reading);

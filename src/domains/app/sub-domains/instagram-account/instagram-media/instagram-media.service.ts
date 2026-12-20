@@ -72,6 +72,7 @@ import type {
   InstagramStoredMediaTarget,
   InstagramStoryOutput,
 } from './instagram-media.types.js';
+import { serverNow } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /**
  * What one live Meta read needs: the account's Instagram user id, its connection's encrypted token
@@ -959,7 +960,7 @@ export class InstagramMediaService {
     throw instagramUnavailableError(
       usage.waitUntil === null
         ? undefined
-        : Math.max(1, Math.ceil((usage.waitUntil.getTime() - Date.now()) / 1000)),
+        : Math.max(1, Math.ceil((usage.waitUntil.getTime() - serverNow()) / 1000)),
     );
   }
 

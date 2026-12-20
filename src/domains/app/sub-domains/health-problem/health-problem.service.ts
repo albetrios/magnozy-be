@@ -47,6 +47,7 @@ import type {
   HealthProblemListQuery,
   HealthProblemPageOutput,
 } from './health-problem.types.js';
+import { serverDate } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /** The notice type and copy key of each kind a health notice tells (HP7). */
 const NOTICE_OF_KIND: Partial<Record<HealthProblemKind, { type: NotificationType; key: string }>> =
@@ -129,7 +130,7 @@ export class HealthProblemService {
    */
   async evaluateOrganization({
     scope,
-    now = new Date(),
+    now = serverDate(),
   }: {
     scope: OrganizationPrincipalDatabaseScope;
     now?: Date;
@@ -420,7 +421,7 @@ export class HealthProblemService {
         });
         if (automation === null) throw automationNotFoundError();
         const day = await new InstagramAnalyticsRepository().readOrganizationDay(organization.id);
-        const today = day?.today ?? new Date().toISOString().slice(0, 10);
+        const today = day?.today ?? serverDate().toISOString().slice(0, 10);
         const outcomes = new AutomationOutcomeRepository();
         const funnelFrom = async (days: number) =>
           serializeAutomationHealthFunnel(

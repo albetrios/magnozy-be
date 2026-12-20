@@ -62,6 +62,7 @@ import type {
   BroadcastRecipientReportRow,
   BroadcastRecipientSkipInput,
 } from './broadcast-recipient.types.js';
+import { serverDate } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /** The broadcast number a recipient's settled status adds 1 to (`unknown` counts in none, BC8). */
 const NUMBER_OF_STATUS: Readonly<
@@ -284,7 +285,7 @@ export class BroadcastRecipientService {
     recipients: readonly BroadcastRecipientRow[];
   }): Promise<number> {
     const repository = new BroadcastRecipientRepository(databaseHandle);
-    const now = new Date();
+    const now = serverDate();
     let skippedCount = 0;
     for (const recipient of recipients) {
       const skipReason = await this.saveMessage({

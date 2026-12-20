@@ -41,6 +41,7 @@ import type {
   InstagramWebhookEventListResult,
   InstagramWebhookEventRepeatWindow,
 } from './instagram-webhook-event.types.js';
+import { serverDate } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /**
  * The organization scope and the account an event write acts on.
@@ -270,7 +271,7 @@ export class InstagramWebhookEventService {
       scope,
       callback: async () => {
         const now =
-          givenNow ?? (isScaled ? await this.eventRepository.readDatabaseNow() : new Date());
+          givenNow ?? (isScaled ? await this.eventRepository.readDatabaseNow() : serverDate());
         const fresh = events.filter(
           (event) => !isInstagramWebhookEventReplay({ occurredAt: event.occurredAt, now }),
         );

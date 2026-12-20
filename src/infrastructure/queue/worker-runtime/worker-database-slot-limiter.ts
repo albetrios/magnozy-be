@@ -6,6 +6,7 @@ import {
 import { getEnv } from '@/shared/config/env.config.js';
 import { MILLISECONDS_PER_SECOND } from '@/shared/constants/ttl.constants.js';
 import { logger } from '@/shared/utils/infrastructure/logger.util.js';
+import { serverNow } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /**
  * How long a unit of work waits for a database slot before its ticket goes back (P91, SN24): 2 s.
@@ -492,7 +493,7 @@ export async function returnTicketWithoutTry({
   logFields: Record<string, unknown>;
   logMessage: string;
 }): Promise<never> {
-  await job.moveToDelayed(Date.now() + delayMilliseconds, token);
+  await job.moveToDelayed(serverNow() + delayMilliseconds, token);
   logger.info({ ...logFields, jobId: job.id, delayMilliseconds }, logMessage);
   throw new DelayedError();
 }

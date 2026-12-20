@@ -23,6 +23,7 @@ import {
   type InstagramConversationNoticeSubject,
   InstagramConversationNoticeRepository,
 } from './instagram-conversation-notice.repository.js';
+import { serverDate } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /** The copy key of a notice about one contact: a named one, or the fallback without a username. */
 function noticeCopy({
@@ -80,7 +81,7 @@ export class InstagramConversationNoticeService {
     organizationId,
     conversationId,
     messagePublicId,
-    now = new Date(),
+    now = serverDate(),
   }: {
     scope: OrganizationPrincipalDatabaseScope;
     databaseHandle: RequestScopedPostgresDatabase;
@@ -134,7 +135,7 @@ export class InstagramConversationNoticeService {
    */
   async tellClosingWindows({
     scope,
-    now = new Date(),
+    now = serverDate(),
   }: {
     scope: OrganizationPrincipalDatabaseScope;
     now?: Date;

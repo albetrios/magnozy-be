@@ -48,6 +48,7 @@ import {
   INSTAGRAM_SEND_FAST_SENDING_MAX,
   type InstagramSendLane,
 } from './instagram-sending.constants.js';
+import { serverNow } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /** Logical key prefix of gate 1's per-account, per-group sorted set (SN3). */
 const GATE_ONE_KEY_PREFIX = 'app:instagram_send_gate';
@@ -189,7 +190,7 @@ export class InstagramSendGateService {
   /** Runs one gate-1 Redis step within its timeout; a timeout or error answers `null`. */
   private async withGateOneTimeout<T>(step: (redis: Redis) => Promise<T>): Promise<T | null> {
     const redis = this.redis();
-    if (redis === null || Date.now() < this.gateOneSkippedUntil) return null;
+    if (redis === null || serverNow() < this.gateOneSkippedUntil) return null;
     let timer: NodeJS.Timeout | undefined;
     try {
       const answer = await Promise.race([
@@ -205,7 +206,7 @@ export class InstagramSendGateService {
         this.gateOneTimeoutsInARow += 1;
         if (this.gateOneTimeoutsInARow >= INSTAGRAM_SEND_CORE_SETTINGS.gateOneTimeoutsBeforeSkip) {
           this.gateOneSkippedUntil =
-            Date.now() + INSTAGRAM_SEND_CORE_SETTINGS.gateOneSkipMilliseconds;
+            serverNow() + INSTAGRAM_SEND_CORE_SETTINGS.gateOneSkipMilliseconds;
           this.gateOneTimeoutsInARow = 0;
           logger.warn({}, 'app.instagram_send.gate_one_skipped');
         }
@@ -250,7 +251,7 @@ export class InstagramSendGateService {
       countGroup,
     });
     const count = await this.withGateOneTimeout(async (redis) => {
-      await redis.zremrangebyscore(key, 0, Date.now() - MILLISECONDS_PER_HOUR);
+      await redis.zremrangebyscore(key, 0, serverNow() - MILLISECONDS_PER_HOUR);
       return redis.zcard(key);
     });
     return count === null || count < hourLimit;
@@ -278,7 +279,7 @@ export class InstagramSendGateService {
       channelAccountPublicId,
       countGroup,
     });
-    const now = Date.now();
+    const now = serverNow();
     await this.withGateOneTimeout(async (redis) => {
       await redis.zadd(key, now, `${String(now)}-${randomUUID()}`);
       await redis.pexpire(key, MILLISECONDS_PER_HOUR);
@@ -420,7 +421,7 @@ export class InstagramSendGateService {
       return this.withGateOneTimeout((redis) => countRedisSemaphoreSlots({ key, client: redis }));
     }
     return this.withGateOneTimeout((redis) =>
-      redis.zcount(key, Date.now() - MILLISECONDS_PER_HOUR, '+inf'),
+      redis.zcount(key, serverNow() - MILLISECONDS_PER_HOUR, '+inf'),
     );
   }
 

@@ -26,6 +26,7 @@ import {
   OWNER_PROBLEM_UNTOLD_STOP_REASONS,
   type OwnerProblemKind,
 } from './instagram-owner-problem-email.constants.js';
+import { serverDate, serverNow } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /** The copy key of each problem kind (`common:notifications.<key>Title` / `…Message`). */
 const OWNER_PROBLEM_COPY_KEY: Readonly<Record<OwnerProblemKind, string>> = {
@@ -205,13 +206,13 @@ export interface OwnerProblemEmailRunResult {
  *   not stops and are told by their own rows; missed comments are told by the look (WC-26).
  */
 export async function runInstagramOwnerProblemEmailJob({
-  now = new Date(),
+  now = serverDate(),
   budgetMilliseconds = OWNER_PROBLEM_EMAIL_BUDGET_MILLISECONDS,
 }: {
   now?: Date;
   budgetMilliseconds?: number;
 } = {}): Promise<OwnerProblemEmailRunResult> {
-  const startedAt = Date.now();
+  const startedAt = serverNow();
   const since = new Date(
     now.getTime() -
       (2 * OWNER_PROBLEM_EMAIL_EVERY_HOURS * MILLISECONDS_PER_HOUR +
@@ -230,7 +231,7 @@ export async function runInstagramOwnerProblemEmailJob({
     isBudgetSpent: false,
   };
   for (const problem of problems) {
-    if (Date.now() - startedAt > budgetMilliseconds) {
+    if (serverNow() - startedAt > budgetMilliseconds) {
       result.isBudgetSpent = true;
       break;
     }

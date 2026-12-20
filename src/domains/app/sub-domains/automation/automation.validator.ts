@@ -77,6 +77,7 @@ import type {
   AutomationUpdateChanges,
   AutomationWritableFields,
 } from './automation.types.js';
+import { serverDate } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /** The writable fields of either body, as the DTOs parse them (every one optional here). */
 type ParsedWritableFields = Omit<UpdateAutomationInput, 'expected_updated_at'>;
@@ -1142,7 +1143,7 @@ export function listAutomationContentProblems(
   return [
     ...problems,
     ...listTriggerProblems(fields),
-    ...listAutomationWindowProblems({ fields, now: new Date() }),
+    ...listAutomationWindowProblems({ fields, now: serverDate() }),
     ...listWordProblems(fields),
     ...listHelloProblems(fields),
     ...listAskProblems(fields),

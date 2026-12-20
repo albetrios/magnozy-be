@@ -20,6 +20,7 @@ import {
   type InstagramSendResultGroup,
   type InstagramSendStopReason,
 } from './instagram-sending.constants.js';
+import { serverNow } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /** What one Meta answer (or its absence) was, read once (SN5): its group, status and codes. */
 export interface InstagramSendErrorReading {
@@ -424,7 +425,7 @@ export function decideInstagramSendOutcome({
   tries,
   connectionFailures = 0,
   retryDeadlineAt = null,
-  now = Date.now(),
+  now = serverNow(),
 }: {
   reading: InstagramSendErrorReading;
   lane: InstagramSendLane;

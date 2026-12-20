@@ -7,6 +7,7 @@ import {
   instagramConversationClosingWindowLookback,
 } from '@/domains/app/sub-domains/instagram-conversation/instagram-conversation-notice.service.js';
 import { INSTAGRAM_CONVERSATION_WINDOW_CHECK_BUDGET_MILLISECONDS } from './instagram-conversation-window-check.constants.js';
+import { serverDate, serverNow } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /**
  * What one window-closing check did.
@@ -43,14 +44,14 @@ export interface InstagramConversationWindowCheckResult {
  */
 export async function runInstagramConversationWindowCheckJob({
   notice,
-  now = new Date(),
+  now = serverDate(),
   budgetMilliseconds = INSTAGRAM_CONVERSATION_WINDOW_CHECK_BUDGET_MILLISECONDS,
 }: {
   notice: Pick<InstagramConversationNoticeService, 'tellClosingWindows'>;
   now?: Date;
   budgetMilliseconds?: number;
 }): Promise<InstagramConversationWindowCheckResult> {
-  const startedAt = Date.now();
+  const startedAt = serverNow();
   const startedAfter = instagramConversationClosingWindowLookback(now);
   const organizationPublicIds = await runGlobalRetentionWorkerJob((databaseHandle) =>
     createRetentionInstagramConversationNoticeRepository(
@@ -65,7 +66,7 @@ export async function runInstagramConversationWindowCheckJob({
     isBudgetSpent: false,
   };
   for (const organizationPublicId of organizationPublicIds) {
-    if (Date.now() - startedAt > budgetMilliseconds) {
+    if (serverNow() - startedAt > budgetMilliseconds) {
       result.isBudgetSpent = true;
       break;
     }

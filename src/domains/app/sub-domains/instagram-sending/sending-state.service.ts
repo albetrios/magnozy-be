@@ -15,7 +15,8 @@ import {
 } from './instagram-sending.constants.js';
 import { ladderStep } from './instagram-send-error.util.js';
 import { MILLISECONDS_PER_MINUTE } from '@/shared/constants/ttl.constants.js';
-import { readWorkerClockReading } from '@/infrastructure/queue/worker-runtime/worker-clock-watch.js';
+import { readFreshClockSkewMilliseconds } from '@/infrastructure/queue/worker-runtime/worker-clock-watch.js';
+import { serverDate, serverNow } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /** How long one server trusts its last sending check before reading the row again (SN7: per minute). */
 const SENDING_CHECK_REFRESH_MILLISECONDS = 60_000;
@@ -36,8 +37,12 @@ export type SendingRefusalReason =
 
 /**
  * Whether this server's clock is in line with Postgres's (WC-23, AC-17.23): a reading within
- * `INSTAGRAM_SENDING_WATCH_SETTINGS.clockSkewMaxMilliseconds`. No reading (never read, or the last
- * read failed) is not in line — fail closed.
+ * `INSTAGRAM_SENDING_WATCH_SETTINGS.clockSkewMaxMilliseconds`. Every worker-side time is read through
+ * the corrected clock (`serverNow`, which takes the measured gap off), so the time decisions use is
+ * Postgres's however far the machine clock drifted or jumped (it is anchored to Postgres's time and
+ * advances on the monotonic clock); the limit only refuses a clock too far off to trust. No fresh
+ * reading (never read, the last read failed, or none for `clockReadingMaxAgeMilliseconds` — the
+ * watch stopped) is not in line — fail closed.
  *
  * @remarks
  * Algorithm: `|skew| ≤ max`. Failure modes: none. Side effects: none.
@@ -269,7 +274,11 @@ export class SendingStateService implements MetaAppUsageStore {
 
   private readClockSkewMilliseconds(): number | null {
     return (
-      this.options.readClockSkewMilliseconds ?? (() => readWorkerClockReading().skewMilliseconds)
+      this.options.readClockSkewMilliseconds ??
+      (() =>
+        readFreshClockSkewMilliseconds({
+          maxAgeMilliseconds: INSTAGRAM_SENDING_WATCH_SETTINGS.clockReadingMaxAgeMilliseconds,
+        }))
     )();
   }
 
@@ -319,7 +328,7 @@ export class SendingStateService implements MetaAppUsageStore {
    * {@link decideSending}. Failure modes: a database failure propagates. Side effects: none.
    */
   async checkSending(): Promise<SendingCheck> {
-    const checkedAt = new Date(Date.now());
+    const checkedAt = new Date(serverNow());
     const state = env.SENDING_ENABLED ? await this.readSendingState() : null;
     const serverSettingsVersion = readSendingSettingsVersions().settingsVersion;
     const decision = decideSending({
@@ -342,7 +351,7 @@ export class SendingStateService implements MetaAppUsageStore {
    * and repair duty asks before it works (SN7; the workers are ROUTE rows R37, R42, R47).
    *
    * @remarks
-   * Algorithm: this server's clock first — over 2 s from Postgres's (or never read) answers
+   * Algorithm: this server's clock first — over the limit from Postgres's (or never read) answers
    * `false` until the clock watch sees it in line (WC-23, AC-17.23; read live, never kept); then the
    * last {@link checkSending} answer while under a minute old, else a fresh one.
    * Failure modes: a failed read answers `false` (fail closed) and is logged. Side effects: a
@@ -361,7 +370,7 @@ export class SendingStateService implements MetaAppUsageStore {
       return false;
     }
     this.isClockRefusalLogged = false;
-    const now = Date.now();
+    const now = serverNow();
     if (
       this.lastCheck !== null &&
       now - this.lastCheck.checkedAt.getTime() < SENDING_CHECK_REFRESH_MILLISECONDS
@@ -459,7 +468,7 @@ export class SendingStateService implements MetaAppUsageStore {
   async recordAppLimit({
     channelAccountId,
     organizationId,
-    now = new Date(),
+    now = serverDate(),
   }: {
     channelAccountId: number;
     /** The account's organization — the scope of the stop with the flag on. */
@@ -512,7 +521,11 @@ export class SendingStateService implements MetaAppUsageStore {
    * overwritten, a down stop is not lengthened: the lanes test after it). Failure modes:
    * propagates. Side effects: the row.
    */
-  async startAllAccountsDownStop({ now = new Date() }: { now?: Date } = {}): Promise<Date | null> {
+  async startAllAccountsDownStop({
+    now = serverDate(),
+  }: {
+    now?: Date;
+  } = {}): Promise<Date | null> {
     return withMaintenanceDatabaseContext({
       scope: MAINTENANCE_SCOPE.SENDING_STATE,
       callback: async (databaseHandle) => {
@@ -540,7 +553,7 @@ export class SendingStateService implements MetaAppUsageStore {
    * @remarks
    * Algorithm: one guarded maintenance update. Failure modes: propagates. Side effects: the row.
    */
-  async resetQuietAllStop({ now = new Date() }: { now?: Date } = {}): Promise<boolean> {
+  async resetQuietAllStop({ now = serverDate() }: { now?: Date } = {}): Promise<boolean> {
     const endedBefore = new Date(
       now.getTime() -
         INSTAGRAM_SENDING_WATCH_SETTINGS.allStopCountResetHours * 60 * MILLISECONDS_PER_MINUTE,
@@ -559,7 +572,7 @@ export class SendingStateService implements MetaAppUsageStore {
    * Algorithm: one maintenance read. Failure modes: propagates. Side effects: none.
    */
   async readAllAccountsStop(
-    now: Date = new Date(),
+    now: Date = serverDate(),
   ): Promise<{ reason: string; until: Date } | null> {
     const row = await this.readSendingState();
     if (row?.all_stop_until == null || row.all_stop_reason === null) return null;
@@ -574,7 +587,7 @@ export class SendingStateService implements MetaAppUsageStore {
    * @remarks
    * Algorithm: one maintenance read. Failure modes: propagates. Side effects: none.
    */
-  async readAllAccountsGate(now: Date = new Date()): Promise<AllAccountsGate> {
+  async readAllAccountsGate(now: Date = serverDate()): Promise<AllAccountsGate> {
     return decideAllAccountsGate({ state: await this.readSendingState(), now });
   }
 
@@ -589,7 +602,7 @@ export class SendingStateService implements MetaAppUsageStore {
    */
   async claimAllAccountsTest({
     lane,
-    now = new Date(),
+    now = serverDate(),
   }: {
     lane: string;
     now?: Date;
@@ -623,7 +636,7 @@ export class SendingStateService implements MetaAppUsageStore {
    */
   async finishAllAccountsTest({
     outcome,
-    now = new Date(),
+    now = serverDate(),
   }: {
     outcome: AllAccountsTestOutcome;
     now?: Date;

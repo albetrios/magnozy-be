@@ -33,6 +33,7 @@ import {
   INSTAGRAM_WEBHOOK_RECLAIM_BATCH_SIZE,
   INSTAGRAM_WEBHOOK_RECLAIM_JOB_NAME,
 } from './instagram-webhook-reclaim.constants.js';
+import { serverNow } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /**
  * What one stuck-event pick-up did.
@@ -88,7 +89,7 @@ async function retryDueFailedEvents(
     byOrganization.set(event.organizationPublicId, events);
   }
   const retryUntilAfter = new Date(
-    Date.now() - INSTAGRAM_WEBHOOK_EVENT_RETRY_MAX_AGE_DAYS * MILLISECONDS_PER_DAY,
+    serverNow() - INSTAGRAM_WEBHOOK_EVENT_RETRY_MAX_AGE_DAYS * MILLISECONDS_PER_DAY,
   );
   const targets = new Map<string, IntakeTarget>();
   for (const [organizationPublicId, events] of byOrganization) {

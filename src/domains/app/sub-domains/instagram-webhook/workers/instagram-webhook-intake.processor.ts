@@ -108,6 +108,7 @@ import {
   InstagramWebhookEventPermanentError,
 } from '@/domains/app/sub-domains/instagram-webhook/instagram-webhook.types.js';
 import { enqueueInstagramWebhookIntake } from '@/domains/app/sub-domains/instagram-webhook/queues/instagram-webhook.queue.js';
+import { serverNow } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /** One minute, in milliseconds (the flood window, WH16). */
 const ONE_MINUTE_MILLISECONDS = 60_000;
@@ -500,7 +501,7 @@ async function readIsOwnerChatting({
     scope,
     channelAccount,
     contactInstagramUserId,
-    since: new Date(Date.now() - INSTAGRAM_OWNER_CHAT_QUIET_HOURS * 60 * ONE_MINUTE_MILLISECONDS),
+    since: new Date(serverNow() - INSTAGRAM_OWNER_CHAT_QUIET_HOURS * 60 * ONE_MINUTE_MILLISECONDS),
   });
   if (echoMessageIds.length === 0) return false;
   const ours = await services.instagramOutgoingMessageService.findOwnSentMessageIds({
@@ -790,7 +791,7 @@ async function startCommentWatch({
         instagramMediaId: storedPost.instagram_media_id,
         watch: {
           commentsNextCheckAt: new Date(
-            Date.now() + INSTAGRAM_MISSED_COMMENT_ROUND_MINUTES * ONE_MINUTE_MILLISECONDS,
+            serverNow() + INSTAGRAM_MISSED_COMMENT_ROUND_MINUTES * ONE_MINUTE_MILLISECONDS,
           ),
           lastCommentAt: occurredAt,
         },

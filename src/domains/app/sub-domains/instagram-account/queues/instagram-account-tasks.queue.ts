@@ -5,6 +5,7 @@ import {
 } from '@/shared/constants/ttl.constants.js';
 import { logger } from '@/shared/utils/infrastructure/logger.util.js';
 import { enqueueInstagramTask } from '@/domains/app/sub-domains/instagram-sending/queues/instagram-tasks.queue.js';
+import { serverNow } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /**
  * Job name of the account set-up on `instagram-tasks` (feat-instagram-dm-sending WC-30, IA6): the six
@@ -167,7 +168,7 @@ export async function startInstagramAccountChainBestEffort({
       organizationPublicId,
       input: {
         channelAccountPublicId,
-        chainKey: `${prefix}-${channelAccountPublicId}-${Date.now()}`,
+        chainKey: `${prefix}-${channelAccountPublicId}-${serverNow()}`,
         tryNumber: 0,
       },
       ...(delayMilliseconds === undefined ? {} : { delayMilliseconds }),

@@ -18,6 +18,7 @@ import {
   settleCachedMessageMonthCountAfterWrite,
   setCachedMessageMonthCount,
 } from './message-month-count.cache.js';
+import { serverNow } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /**
  * Billing's quota-period read, the one the month count follows (fix-dm-engine-hardening BP1).
@@ -109,7 +110,7 @@ export class MessageMonthCountService {
       return undefined;
     }
     const key = scope.organizationPublicId;
-    const nowMilliseconds = Date.now();
+    const nowMilliseconds = serverNow();
     const cached = this.periodCache.get(key);
     if (cached !== undefined && cached.expiresAt > nowMilliseconds) return cached.period;
     const read = await this.quotaPeriodReader.readQuotaPeriod(scope);

@@ -13,6 +13,7 @@ import {
   MAINTENANCE_SCOPE,
   withMaintenanceDatabaseContext,
 } from '@/infrastructure/database/contexts/database-context.js';
+import { serverNow } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /**
  * Outcome counters for one DLQ auto-retry sweeper pass.
@@ -86,7 +87,7 @@ async function runDlqAutoRetryJobInner(): Promise<DlqAutoRetryJobResult> {
 
   const ledgerRows = await findDeadLetterJobsForAutoRetry({
     sourceQueues: replayableSourceQueues,
-    failedBefore: new Date(Date.now() - cooldownMs),
+    failedBefore: new Date(serverNow() - cooldownMs),
     limit: env.DLQ_AUTO_RETRY_BATCH_SIZE,
   });
 

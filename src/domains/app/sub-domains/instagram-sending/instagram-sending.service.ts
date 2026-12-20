@@ -23,6 +23,7 @@ import type {
   InstagramSendingStatusOutput,
   InstagramSendingStatusSources,
 } from './instagram-sending.types.js';
+import { serverNow } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /**
  * The two reads of the sending sub-domain (feat-instagram-dm-sending routes-final § 6.A — SN14,
@@ -132,7 +133,7 @@ export class InstagramSendingService {
     return serializeInstagramSendingStatus({
       ...read,
       sendingState,
-      now: new Date(Date.now()),
+      now: new Date(serverNow()),
     });
   }
 
@@ -175,7 +176,7 @@ export class InstagramSendingService {
       accounts: { used: accountsUsed },
       planAccess: entitlement,
       hasLiveAccount: liveAccounts > 0,
-      now: new Date(Date.now()),
+      now: new Date(serverNow()),
     });
   }
 

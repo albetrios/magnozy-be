@@ -38,6 +38,11 @@ vi.mock('@/infrastructure/queue/worker-runtime/worker-connection-budget.js', () 
   }),
   resolveActiveWorkerQueueNames: () => ['test-queue-one', 'test-queue-two'],
 }));
+const clockWatchClose = vi.fn(async () => undefined);
+const startWorkerClockWatch = vi.fn(async () => ({ close: clockWatchClose }));
+vi.mock('@/infrastructure/queue/worker-runtime/worker-clock-watch.js', () => ({
+  startWorkerClockWatch: (...args: unknown[]) => startWorkerClockWatch(...(args as [])),
+}));
 vi.mock('@/infrastructure/queue/worker-runtime/worker-queue-family.util.js', () => ({
   getSelectedWorkerQueueFamilies: () => ['mail'],
 }));
@@ -64,8 +69,10 @@ describe('registerDomainWorkers', () => {
 
     const handles = await registerDomainWorkers({} as never);
 
-    // The scheduler handle plus the two workers.
-    expect(handles).toHaveLength(3);
+    // The scheduler handle, the clock watch (every worker process corrects its clock, even with no
+    // `instagram` family — fix-worker-clock-drift) and the two workers.
+    expect(handles).toHaveLength(4);
+    expect(startWorkerClockWatch).toHaveBeenCalledTimes(1);
     for (const queueName of ['test-queue-one', 'test-queue-two']) {
       const worker = { name: queueName };
       expect(hooks.deadLetter).toHaveBeenCalledWith({ worker, queueName });

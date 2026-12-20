@@ -5,6 +5,7 @@ import {
   commitDispatchTaskSchema,
   type CommitDispatchTask,
 } from '@/infrastructure/queue/commit-dispatch/commit-dispatch.types.js';
+import { serverNow } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 const COMMIT_DISPATCH_PENDING_KEY_PREFIX = 'commit-dispatch:pending:';
 const COMMIT_DISPATCH_RECOVERY_ZSET = 'commit-dispatch:recovery';
@@ -40,7 +41,7 @@ export async function appendCommitDispatchTask({
   const client = resolveRedis(redis);
   const serializedTask = JSON.stringify(task);
   const listKey = pendingListKey(requestId);
-  const nowMs = Date.now();
+  const nowMs = serverNow();
 
   await client
     .multi()
@@ -157,6 +158,6 @@ export async function listStaleCommitDispatchRequestIds({
   redis?: Redis;
 }): Promise<string[]> {
   const client = resolveRedis(redis);
-  const maxScore = Date.now() - olderThanMs;
+  const maxScore = serverNow() - olderThanMs;
   return client.zrangebyscore(COMMIT_DISPATCH_RECOVERY_ZSET, 0, maxScore, 'LIMIT', 0, limit);
 }

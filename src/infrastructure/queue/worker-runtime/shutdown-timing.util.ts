@@ -1,5 +1,6 @@
 import { FIFTEEN_SECONDS_MS, FIVE_SECONDS_MS } from '@/shared/constants/index.js';
 import { env } from '@/shared/config/env.config.js';
+import { serverNow } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /** Default drain budget for worker.close() and API shutdown when SHUTDOWN_TIMEOUT_MS is unset. */
 export const DEFAULT_SHUTDOWN_TIMEOUT_MS = FIFTEEN_SECONDS_MS;
@@ -29,7 +30,7 @@ let shutdownDeadlineAt: number | undefined;
  * Idempotent: a second signal keeps the first deadline.
  */
 export function startShutdownBudget(): void {
-  shutdownDeadlineAt ??= Date.now() + getShutdownTimeoutMs();
+  shutdownDeadlineAt ??= serverNow() + getShutdownTimeoutMs();
 }
 
 /**
@@ -38,7 +39,7 @@ export function startShutdownBudget(): void {
  */
 export function getRemainingShutdownBudgetMs(): number {
   if (shutdownDeadlineAt === undefined) return getShutdownTimeoutMs();
-  return Math.max(0, shutdownDeadlineAt - Date.now());
+  return Math.max(0, shutdownDeadlineAt - serverNow());
 }
 
 /**

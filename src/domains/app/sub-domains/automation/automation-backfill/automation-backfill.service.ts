@@ -47,6 +47,7 @@ import type {
   AutomationGoLiveBackfillStarter,
   AutomationOpenBackfillReader,
 } from './automation-backfill.types.js';
+import { serverDate } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /**
  * The one feature check the past-comments start asks (1B, CA11 — `past_comments`).
@@ -387,7 +388,7 @@ export class AutomationBackfillService
     scope,
     channelAccount,
     resume,
-    now = new Date(),
+    now = serverDate(),
   }: {
     scope: OrganizationPrincipalDatabaseScope;
     channelAccount: { organizationId: number; channelAccountId: number };

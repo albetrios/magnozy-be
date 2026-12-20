@@ -7,6 +7,7 @@ import {
 import { buildMetaGraphMalformedAnswerError } from '@/domains/app/sub-domains/channel-connection/channel-connection-meta/meta-graph-error.util.js';
 import { MILLISECONDS_PER_SECOND } from '@/shared/constants/ttl.constants.js';
 import { encryptFieldSecret } from '@/shared/utils/security/field-secret-encryption.util.js';
+import { serverNow } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /** Meta's login dialog (Unified Login, routes-final § 1 MC4). */
 export const META_LOGIN_DIALOG_URL = 'https://www.facebook.com/dialog/oauth';
@@ -105,6 +106,6 @@ export async function exchangeMetaLoginCode({
     expiresAt:
       expiresInSeconds === null
         ? null
-        : new Date(Date.now() + expiresInSeconds * MILLISECONDS_PER_SECOND),
+        : new Date(serverNow() + expiresInSeconds * MILLISECONDS_PER_SECOND),
   };
 }

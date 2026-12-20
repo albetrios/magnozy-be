@@ -41,6 +41,7 @@ import type {
   InstagramConversationUpdateInput,
   InstagramConversationUpdateResult,
 } from './instagram-conversation.types.js';
+import { serverDate } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /** One hour in milliseconds. */
 const HOUR_MILLISECONDS = 60 * 60 * 1000;
@@ -248,7 +249,7 @@ export class InstagramConversationService {
           channelAccountPublicId: query.channelAccountPublicId,
         });
         if (channelAccountId === null) return empty;
-        const now = new Date();
+        const now = serverDate();
         const page = await this.conversationRepository.list({
           organizationId,
           query: {
@@ -349,7 +350,7 @@ export class InstagramConversationService {
           scope: caller.scope,
           isWrite: false,
         });
-        const now = new Date();
+        const now = serverDate();
         const oldest =
           now.getTime() - INSTAGRAM_CONVERSATION_CHANGES_MAX_AGE_HOURS * HOUR_MILLISECONDS;
         if (new Date(cursor.changedAfter).getTime() < oldest) {
@@ -407,7 +408,7 @@ export class InstagramConversationService {
           conversationPublicId,
         });
         if (row === null) throw conversationNotFoundError();
-        return serializeInstagramConversation({ row, now: new Date() });
+        return serializeInstagramConversation({ row, now: serverDate() });
       },
     });
   }
@@ -446,7 +447,7 @@ export class InstagramConversationService {
           resolveUserPublicId: (userInternalId) =>
             this.organizationService.resolveUserPublicIdByInternalId(userInternalId),
         });
-        const now = new Date();
+        const now = serverDate();
         const change: InstagramConversationChange = {};
         const changedFields: string[] = [];
         if (input.state !== undefined && input.state !== locked.state) {
@@ -543,7 +544,7 @@ export class InstagramConversationService {
         const membershipId = await this.findCallerMembershipId({ organizationId, caller });
         if (membershipId === null) throw membershipRequiredError();
         const locked = await this.lockConversation({ organizationId, conversationPublicId });
-        const now = new Date();
+        const now = serverDate();
         if (locked.taken_by === 'team_member' && locked.taken_by_membership_id === membershipId) {
           return {
             conversation: serializeInstagramConversation({ row: locked, now }),
@@ -604,7 +605,7 @@ export class InstagramConversationService {
           change: { taken_by: null, taken_by_membership_id: null, taken_at: null },
         });
         await this.wakeHeldMessagesAfterCommit({ scope: caller.scope, conversation: locked });
-        return this.readConversation({ organizationId, conversationPublicId, now: new Date() });
+        return this.readConversation({ organizationId, conversationPublicId, now: serverDate() });
       },
     });
   }
@@ -652,7 +653,7 @@ export class InstagramConversationService {
             upTo,
           });
         }
-        const now = new Date();
+        const now = serverDate();
         await this.conversationRepository.update({
           organizationId,
           conversationId: locked.id,
@@ -713,7 +714,7 @@ export class InstagramConversationService {
           conversationId: locked.id,
           change: { unread_count: Math.max(locked.unread_count, 1) },
         });
-        return this.readConversation({ organizationId, conversationPublicId, now: new Date() });
+        return this.readConversation({ organizationId, conversationPublicId, now: serverDate() });
       },
     });
   }

@@ -25,6 +25,7 @@ import {
   runInstagramSendRepairDuty,
 } from './instagram-send-repair-duties.processor.js';
 import type { RepairDutyRound } from '@/infrastructure/queue/worker-runtime/repair-duty.util.js';
+import { serverDate, serverNow } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /**
  * What one repair duty did.
@@ -75,7 +76,7 @@ type RepairTarget = { organizationPublicId: string; month: string };
  */
 export async function runInstagramSendingRepairDuty({
   duty,
-  now = () => Date.now(),
+  now = () => serverNow(),
   runInDatabaseSlot,
   sendRepairDuties,
 }: {
@@ -187,7 +188,7 @@ async function addRepairTask({
             // that failed is tried again the next hour, not the next month).
             jobId: instagramMonthWakeJobId({
               organizationPublicId,
-              month: `${target.month}_${new Date().toISOString().slice(0, 13)}`,
+              month: `${target.month}_${serverDate().toISOString().slice(0, 13)}`,
             }),
             organizationPublicId,
             taskInput: { change: 'month_wake', keptChannelAccountPublicIds: null },

@@ -22,6 +22,7 @@ import {
 import type { AutomationRunService } from '@/domains/app/sub-domains/automation/automation-run/automation-run.service.js';
 import { createRetentionAutomationRunRepository } from '@/domains/app/sub-domains/automation/automation-run/automation-run.repository.js';
 import { AUTOMATION_RUN_WAIT_EXPIRY_BATCH } from './automation-run-wait-expiry.constants.js';
+import { serverDate } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /**
  * The one run-service step the check drives — `AutomationRunService.cancelExpiredWaitingRuns`.
@@ -155,7 +156,7 @@ export async function runAutomationRunWaitExpiryDuty({
  */
 export async function runAutomationRunWaitExpiryJob({
   runService,
-  now = new Date(),
+  now = serverDate(),
 }: {
   runService: AutomationRunWaitExpiryService;
   now?: Date | undefined;

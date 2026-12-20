@@ -76,6 +76,7 @@ import { classifyChannelConnectionTokenCheckFailure } from '@/domains/app/sub-do
 import type { ChannelAccountService } from '@/domains/app/sub-domains/channel-account/channel-account.service.js';
 import { messageAccessOffStopUntil } from '@/domains/app/sub-domains/instagram-account/instagram-account-message-access.service.js';
 import type { InstagramSendLaneService } from '@/domains/app/sub-domains/instagram-sending/instagram-send-lane.service.js';
+import { serverDate } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /**
  * The notification type of the account jobs' owner notices — the set-up failure and the missing
@@ -1100,7 +1101,7 @@ export async function processInstagramWebhookSubscriptionCheckTask({
       target,
       services,
       context,
-      now: now ?? new Date(),
+      now: now ?? serverDate(),
     });
     if (typeof messagesWebhook !== 'string') return messagesWebhook;
     return { outcome: 'subscribed', recovered: false, messagesWebhook };
@@ -1222,7 +1223,7 @@ export async function runInstagramWebhookSubscriptionCheckSweep(
   options: { now?: Date } = {},
 ): Promise<InstagramWebhookSubscriptionSweepResult> {
   if (!env.SENDING_ENABLED) return { outcome: 'skipped', reason: 'sending_disabled' };
-  const now = options.now ?? new Date();
+  const now = options.now ?? serverDate();
   const windowMilliseconds = INSTAGRAM_WEBHOOK_SUBSCRIPTION_CHECK_MINUTES * MILLISECONDS_PER_MINUTE;
   const windowStart = new Date(now.getTime() - (now.getTime() % windowMilliseconds));
   let afterId = 0;

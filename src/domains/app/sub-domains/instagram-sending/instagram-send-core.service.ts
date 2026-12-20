@@ -120,6 +120,7 @@ import {
   type SendingStateService,
 } from './sending-state.service.js';
 import type { InstagramAccountExtensionService } from '@/domains/app/sub-domains/instagram-account/instagram-account-extension.service.js';
+import { serverDate, serverNow } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 const SETTINGS = INSTAGRAM_SEND_CORE_SETTINGS;
 
@@ -465,7 +466,7 @@ export class InstagramSendCoreService implements InstagramLaneTurnWork, Instagra
       await context.returnTicket(TEST_BUSY_RETRY_MILLISECONDS);
     }
     if (turn === null || turn === 'test_busy') return;
-    let end: TurnEnd = { nextRunAt: new Date(), isHeld: false, waitReason: null };
+    let end: TurnEnd = { nextRunAt: serverDate(), isHeld: false, waitReason: null };
     try {
       end = await this.workClaimedTurn({ target, access, rules, turn, context });
     } finally {
@@ -545,7 +546,7 @@ export class InstagramSendCoreService implements InstagramLaneTurnWork, Instagra
           row.turn_number === turnNumber &&
           TESTABLE_STOP_REASONS.includes(row.stop_reason as InstagramSendStopReason) &&
           row.stop_until !== null &&
-          row.stop_until.getTime() <= Date.now();
+          row.stop_until.getTime() <= serverNow();
         if (!isTestDue) return null;
         const isTestHeld = await lanes.claimAccountTest({
           ...key,
@@ -630,7 +631,7 @@ export class InstagramSendCoreService implements InstagramLaneTurnWork, Instagra
     context: InstagramSendTicketContext;
   }): Promise<TurnEnd> {
     const lane = turn.row.lane as InstagramSendLane;
-    const now = new Date();
+    const now = serverDate();
     const held = await this.takeTurnHold({ target, access, lane, turn, now, context });
     if (held.end !== null) return held.end;
     const { allTest } = held;
@@ -758,7 +759,7 @@ export class InstagramSendCoreService implements InstagramLaneTurnWork, Instagra
     pace: MetaUsagePace;
     limits: InstagramSendLimits;
   }): TurnEnd {
-    const now = new Date();
+    const now = serverDate();
     if (result.kind === 'refused' && result.reason === 'draining') {
       // K6: this worker is shutting down — the next turn goes at once, on another server.
       return { nextRunAt: now, isHeld: false, waitReason: 'box' };
@@ -915,7 +916,7 @@ export class InstagramSendCoreService implements InstagramLaneTurnWork, Instagra
       publicId: ticket.instagramMessagePublicId,
       automationRunStartedAt: new Date(ticket.automationRunStartedAt),
     };
-    const now = new Date();
+    const now = serverDate();
     const ready = await context.runInDatabaseSlot(() =>
       this.readFastReadiness({ target, key, now }),
     );
@@ -1110,13 +1111,13 @@ export class InstagramSendCoreService implements InstagramLaneTurnWork, Instagra
           automationRunStartedAt: ticket.automationRunStartedAt,
           tries: result.tries,
           reopenCount: ticket.reopenCount,
-          delayMilliseconds: Math.max(retryAt.getTime() - Date.now(), 0),
+          delayMilliseconds: Math.max(retryAt.getTime() - serverNow(), 0),
         }),
       );
       return;
     }
     if (result.group === 'never_connected') {
-      await context.returnTicket(Math.max(retryAt.getTime() - Date.now(), 0));
+      await context.returnTicket(Math.max(retryAt.getTime() - serverNow(), 0));
     }
   }
 
@@ -1910,7 +1911,7 @@ export class InstagramSendCoreService implements InstagramLaneTurnWork, Instagra
     callError: unknown;
     durationMilliseconds: number;
   }> {
-    const startedAt = Date.now();
+    const startedAt = serverNow();
     try {
       // R8b (D36): the canary organization's dry-run sender — no Meta call, no usage, a synthetic id.
       const answer: Awaited<ReturnType<typeof call>> = isInstagramCanaryOrganization(
@@ -1928,7 +1929,7 @@ export class InstagramSendCoreService implements InstagramLaneTurnWork, Instagra
         answerReason: answer.reason ?? null,
         sentText: answer.sentText ?? null,
         callError: null,
-        durationMilliseconds: Date.now() - startedAt,
+        durationMilliseconds: serverNow() - startedAt,
       };
     } catch (error) {
       return {
@@ -1937,7 +1938,7 @@ export class InstagramSendCoreService implements InstagramLaneTurnWork, Instagra
         answerReason: null,
         sentText: null,
         callError: error,
-        durationMilliseconds: Date.now() - startedAt,
+        durationMilliseconds: serverNow() - startedAt,
       };
     }
   }
@@ -2023,7 +2024,7 @@ export class InstagramSendCoreService implements InstagramLaneTurnWork, Instagra
   }): Promise<InstagramSendResult> {
     const retryAt =
       outcome.status === 'waiting'
-        ? new Date(Date.now() + outcome.notBeforeDelayMilliseconds)
+        ? new Date(serverNow() + outcome.notBeforeDelayMilliseconds)
         : null;
     const saved = await this.saveResult({
       context,
@@ -2152,7 +2153,7 @@ export class InstagramSendCoreService implements InstagramLaneTurnWork, Instagra
       default: {
         const waitMilliseconds =
           found.status === 'usage_wait' && found.waitUntil !== null
-            ? Math.max(found.waitUntil.getTime() - Date.now(), 0)
+            ? Math.max(found.waitUntil.getTime() - serverNow(), 0)
             : 0;
         return {
           kind: 'not_ready',
@@ -2267,13 +2268,13 @@ export class InstagramSendCoreService implements InstagramLaneTurnWork, Instagra
     callback: () => Promise<T>;
     isThrowing?: boolean;
   }): Promise<T | null> {
-    const deadline = Date.now() + SETTINGS.leaseSeconds * MILLISECONDS_PER_SECOND;
+    const deadline = serverNow() + SETTINGS.leaseSeconds * MILLISECONDS_PER_SECOND;
     for (;;) {
       try {
         // K5: a step after the claim holds the message's outcome — the `result` class.
         return await (context.runInResultSlot ?? context.runInDatabaseSlot)(callback);
       } catch (error) {
-        if (error instanceof WorkerDatabaseSlotUnavailableError && Date.now() < deadline) continue;
+        if (error instanceof WorkerDatabaseSlotUnavailableError && serverNow() < deadline) continue;
         if (isThrowing) throw error;
         logger.error(
           {
@@ -2374,7 +2375,7 @@ export class InstagramSendCoreService implements InstagramLaneTurnWork, Instagra
             organizationId: target.organizationId,
             channelAccountId: target.channelAccountId,
           },
-          at: new Date(),
+          at: serverDate(),
         }),
     });
   }
@@ -2469,7 +2470,7 @@ export class InstagramSendCoreService implements InstagramLaneTurnWork, Instagra
         const stopUntil =
           stop.durationMilliseconds === null
             ? null
-            : new Date(Date.now() + stop.durationMilliseconds(stopCount));
+            : new Date(serverNow() + stop.durationMilliseconds(stopCount));
         return this.dependencies.laneService.startLaneStop({
           ...target,
           lanes: stop.lanes,
@@ -2542,7 +2543,7 @@ export class InstagramSendCoreService implements InstagramLaneTurnWork, Instagra
                 organizationId: target.organizationId,
                 channelAccountId: target.channelAccountId,
                 lanes: freed,
-                until: new Date(Date.now() + hours * MILLISECONDS_PER_HOUR),
+                until: new Date(serverNow() + hours * MILLISECONDS_PER_HOUR),
               });
             },
           }),
@@ -2622,7 +2623,7 @@ export class InstagramSendCoreService implements InstagramLaneTurnWork, Instagra
                 organizationId: target.organizationId,
                 channelAccountId: target.channelAccountId,
                 reason,
-                stopUntil: new Date(Date.now() + again),
+                stopUntil: new Date(serverNow() + again),
               }),
           }),
       });
@@ -2684,7 +2685,7 @@ export class InstagramSendCoreService implements InstagramLaneTurnWork, Instagra
     access: InstagramSendAccess;
     context: InstagramSendTicketContext;
   }): Promise<void> {
-    const now = new Date();
+    const now = serverDate();
     const held = await this.untilSaved({
       context,
       what: 'held lanes',
@@ -2756,7 +2757,7 @@ export class InstagramSendCoreService implements InstagramLaneTurnWork, Instagra
           callback: () =>
             new InstagramOutgoingMessageRepository().listParkedFastMessages({
               organizationId: target.organizationId,
-              now: new Date(),
+              now: serverDate(),
               limit: FAIR_SENDING_SETTINGS.parkedWakeBatch,
             }),
         }),
@@ -2803,7 +2804,7 @@ export class InstagramSendCoreService implements InstagramLaneTurnWork, Instagra
         // A stopped lane starts no call and its test waits for the stop's time, so a code 4 while
         // the stop holds answers a call started before it: the stop stays. The test after it, or a
         // code 4 after the stop ended, takes the next step as before.
-        const now = Date.now();
+        const now = serverNow();
         const isAppLimitStopLive = lanes.some(
           (row) =>
             row.stop_reason === 'too_fast' &&
@@ -2823,7 +2824,7 @@ export class InstagramSendCoreService implements InstagramLaneTurnWork, Instagra
           scope: target.scope,
           organizationId: target.organizationId,
           reason: 'too_fast',
-          stopUntil: new Date(Date.now() + minutes * MILLISECONDS_PER_MINUTE),
+          stopUntil: new Date(serverNow() + minutes * MILLISECONDS_PER_MINUTE),
           errorCode: reading.errorCode,
           errorSubcode: reading.errorCode === null ? null : reading.errorSubcode,
         });
@@ -2950,7 +2951,7 @@ export class InstagramSendCoreService implements InstagramLaneTurnWork, Instagra
     });
     // The one window rule (feat-automation-health AW3): 24 h after her last DM, or 7 days after an
     // ad-started first message, whichever is later.
-    return (windowFacts == null ? null : contactChatWindowEndsAt(windowFacts)) ?? new Date();
+    return (windowFacts == null ? null : contactChatWindowEndsAt(windowFacts)) ?? serverDate();
   }
 
   /**
@@ -2972,7 +2973,7 @@ export class InstagramSendCoreService implements InstagramLaneTurnWork, Instagra
       what: 'lane read',
       callback: () => this.dependencies.laneService.listLanes(target),
     });
-    const now = Date.now();
+    const now = serverNow();
     for (const row of lanes ?? []) {
       if (!isSlowQueueLane(row.lane) || row.state === 'working') continue;
       const dueAt = row.state === 'stopped' ? row.stop_until : row.next_run_at;

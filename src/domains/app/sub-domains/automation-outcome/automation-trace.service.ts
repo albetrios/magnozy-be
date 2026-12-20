@@ -15,6 +15,7 @@ import {
   automationTraceOutcomeOf,
   buildAutomationCommentTraceSteps,
 } from './automation-trace.util.js';
+import { serverDate } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /**
  * How many entries a contact trace returns (TR5).
@@ -83,7 +84,7 @@ export class AutomationTraceService {
   async traceComment({
     organizationId,
     comment,
-    now = new Date(),
+    now = serverDate(),
   }: {
     organizationId: number;
     comment: AutomationTraceComment;
@@ -128,7 +129,7 @@ export class AutomationTraceService {
     contactPublicId,
     automationId,
     limit = AUTOMATION_CONTACT_TRACE_LIMIT,
-    now = new Date(),
+    now = serverDate(),
   }: {
     organizationId: number;
     contactId: number;

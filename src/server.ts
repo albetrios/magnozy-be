@@ -23,6 +23,8 @@ import {
 import { assertDatabaseTlsVerification } from '@/infrastructure/database/safety/assert-database-tls-safety.js';
 import { assertRedisTlsVerification } from '@/infrastructure/cache/assert-redis-tls-safety.js';
 import { registerPostgresPoolMetrics } from '@/infrastructure/observability/metrics/db-pool-metrics.js';
+import { startWorkerClockWatch } from '@/infrastructure/queue/worker-runtime/worker-clock-watch.js';
+import { INSTAGRAM_SENDING_WATCH_SETTINGS } from '@/domains/app/sub-domains/instagram-sending/instagram-sending.constants.js';
 import { startProcessMemoryMonitoring } from '@/shared/utils/infrastructure/process-memory-monitor.util.js';
 import { env } from '@/shared/config/env.config.js';
 import { logger } from '@/shared/utils/infrastructure/logger.util.js';
@@ -87,6 +89,13 @@ async function main() {
   // Open the pool before listening, so the first burst does not pay every connection handshake.
   await primeDatabasePool();
   registerPostgresPoolMetrics();
+  // The API corrects its clock to Postgres's too (fix-worker-clock-drift): the times it writes and
+  // compares (a DM's not-before, a run's wait, a job's delay) are then on the same clock as the
+  // worker's, however far this machine's clock drifts. Here it refuses nothing — it only corrects.
+  await startWorkerClockWatch({
+    intervalMilliseconds: INSTAGRAM_SENDING_WATCH_SETTINGS.clockCheckMilliseconds,
+    warnAboveMilliseconds: INSTAGRAM_SENDING_WATCH_SETTINGS.clockSkewWarnMilliseconds,
+  });
   startProcessMemoryMonitoring({
     processLabel: 'api',
     thresholdMegabytes: env.PROCESS_RSS_WARN_THRESHOLD_MB,

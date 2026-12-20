@@ -19,6 +19,7 @@ import {
   BROADCAST_SORT_FIELDS,
   BROADCAST_STATUSES,
 } from './broadcast.constants.js';
+import { serverNow } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /** A well-formed `cha_…` id (the channel account, BC5). */
 const channelAccountIdSchema = z
@@ -188,8 +189,8 @@ export const sendBroadcastBodyDto = z
     }
     if (value.scheduled_at !== undefined) {
       const at = new Date(value.scheduled_at).getTime();
-      const latest = Date.now() + BROADCAST_SCHEDULE_MAX_DAYS_AHEAD * 24 * 60 * 60 * 1000;
-      if (at <= Date.now() || at > latest) {
+      const latest = serverNow() + BROADCAST_SCHEDULE_MAX_DAYS_AHEAD * 24 * 60 * 60 * 1000;
+      if (at <= serverNow() || at > latest) {
         context.addIssue({
           code: 'custom',
           path: ['scheduled_at'],

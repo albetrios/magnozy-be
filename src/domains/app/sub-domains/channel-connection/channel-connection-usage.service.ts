@@ -22,6 +22,7 @@ import { logger } from '@/shared/utils/infrastructure/logger.util.js';
 import { recordMetaUsageReading } from '@/infrastructure/observability/metrics/prometheus-metrics.js';
 import { withAppDatabaseContext } from '@/infrastructure/database/contexts/database-context.js';
 import type { ChannelConnectionUsageRepository } from '@/domains/app/sub-domains/channel-connection/channel-connection-usage.repository.js';
+import { serverDate } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /**
  * Which entries of a connection a pace is read from: one asset and/or type, else all of them.
@@ -281,7 +282,7 @@ export function createChannelConnectionUsageService({
   }
 
   return {
-    async readConnectionUsage({ assetIds, type, now = new Date(), ...target }) {
+    async readConnectionUsage({ assetIds, type, now = serverDate(), ...target }) {
       const isMetered = env.BILLING_PERIOD_COUNTERS_ENABLED;
       const stored = await readEntries(target);
       const local = isMetered ? (localEntries.get(connectionKeyOf(target)) ?? []) : [];
@@ -316,7 +317,7 @@ export function createChannelConnectionUsageService({
       };
     },
 
-    isSweepShareSpent({ now = new Date(), ...target }) {
+    isSweepShareSpent({ now = serverDate(), ...target }) {
       return (
         env.SCALED_SWEEPS_ENABLED &&
         usageMeter.isSweepShareSpent({

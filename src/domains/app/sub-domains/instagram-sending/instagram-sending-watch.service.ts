@@ -31,6 +31,7 @@ import {
   NEW_ACCOUNT_HOUR_LIMIT,
   OPENING_HOUR_LIMIT_DEFAULT,
 } from './instagram-sending.constants.js';
+import { serverDate } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 const SETTINGS = INSTAGRAM_SENDING_WATCH_SETTINGS;
 
@@ -173,7 +174,7 @@ export class InstagramSendingWatchService {
    */
   async applyOutageReadings({
     readings,
-    now = new Date(),
+    now = serverDate(),
   }: {
     readings: InstagramOutageReadings;
     now?: Date;
@@ -211,7 +212,7 @@ export class InstagramSendingWatchService {
   async checkLiveReplies({
     scope,
     account,
-    now = new Date(),
+    now = serverDate(),
   }: {
     scope: OrganizationPrincipalDatabaseScope;
     account: InstagramSendingWatchAccount;
@@ -303,7 +304,7 @@ export class InstagramSendingWatchService {
   async refreshWaitingEstimate({
     scope,
     account,
-    now = new Date(),
+    now = serverDate(),
   }: {
     scope: OrganizationPrincipalDatabaseScope;
     account: InstagramSendingWatchAccount;

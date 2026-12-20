@@ -48,6 +48,7 @@ import type {
   ContactExportReadResult,
   ContactExportRequestResult,
 } from './contact-export.types.js';
+import { serverDate, serverNow } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /**
  * `404 contact_export_not_found` — absent, purged, another organization's or another member's
@@ -537,11 +538,11 @@ export class ContactExportService {
     if (
       row.status !== 'completed' ||
       row.file_name === null ||
-      row.expires_at.getTime() <= Date.now()
+      row.expires_at.getTime() <= serverNow()
     ) {
       return undefined;
     }
-    const expiresAt = new Date(Date.now() + CONTACT_EXPORT_DOWNLOAD_LINK_SECONDS * 1000);
+    const expiresAt = new Date(serverNow() + CONTACT_EXPORT_DOWNLOAD_LINK_SECONDS * 1000);
     const url = await this.dependencies.objectStorage.createPresignedDownloadUrl({
       key: row.s3_key,
       expiresInSeconds: CONTACT_EXPORT_DOWNLOAD_LINK_SECONDS,
@@ -770,7 +771,7 @@ export class ContactExportService {
               attemptCount: claim.row.attempt_count,
               rowCount: file.rowCount,
               isTruncated: file.isTruncated,
-              fileName: contactExportFileName({ account: claim.account, builtAt: new Date() }),
+              fileName: contactExportFileName({ account: claim.account, builtAt: serverDate() }),
               byteSize,
             }),
         }),

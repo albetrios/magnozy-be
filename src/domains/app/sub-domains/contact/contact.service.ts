@@ -141,6 +141,7 @@ import {
   serializeContactTagListEntry,
 } from './contact-tag/contact-tag.serializer.js';
 import { INSTAGRAM_ID_REGEX } from '@/shared/constants/instagram.constants.js';
+import { serverDate } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /**
  * The normalized kinds that are a message in her chat — the first one sets `first_message_at`
@@ -608,7 +609,7 @@ export class ContactService implements ContactTagJobPort {
           organizationId: organization.id,
           contactIds,
         });
-        const now = new Date();
+        const now = serverDate();
         return {
           ...page,
           items: page.items.map((row) =>
@@ -1045,7 +1046,7 @@ export class ContactService implements ContactTagJobPort {
         let pauseChange: ContactUpdateResult['pauseChange'] = null;
         const isPaused = contact.automations_off_at !== null;
         if (input.isAutomationsPaused === true && !isPaused) {
-          values.automations_off_at = new Date();
+          values.automations_off_at = serverDate();
           values.automations_off_by_user_id =
             await this.organizationService.resolveUserInternalIdByPublicId(caller.userPublicId);
           pauseChange = 'pause';
@@ -1982,7 +1983,7 @@ export class ContactService implements ContactTagJobPort {
         organizationId,
         contactId: contact.id,
         values: isPause
-          ? { automations_off_at: new Date(), automations_off_by_user_id: actorUserId }
+          ? { automations_off_at: serverDate(), automations_off_by_user_id: actorUserId }
           : { automations_off_at: null, automations_off_by_user_id: null },
       });
       if (isPause) {
@@ -2293,7 +2294,7 @@ export class ContactService implements ContactTagJobPort {
       },
       automations_paused_by_user_public_id:
         pausedBy === null ? null : (userPublicIds.get(pausedBy) ?? null),
-      now: new Date(),
+      now: serverDate(),
       link_clicks: linkClicks.get(row.id) ?? 0,
       properties: propertyValues.get(row.id),
     });

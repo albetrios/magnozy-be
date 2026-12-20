@@ -2,6 +2,7 @@ import { MILLISECONDS_PER_MINUTE } from '@/shared/constants/ttl.constants.js';
 import { INSTAGRAM_COMMENT_REPLY_CHECK_CAP_MINUTES } from './instagram-comment.constants.js';
 import type { InstagramCommentViewRow } from './instagram-comment.repository.js';
 import type { InstagramCommentOutput } from './instagram-comment.types.js';
+import { serverNow } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /** A comment row with its replier's `usr_…` id resolved (`null` for none, an API key or a purged user). */
 export type InstagramCommentNamedRow = InstagramCommentViewRow & {
@@ -20,7 +21,7 @@ export function openUnconfirmedReplyAt(
   if (sentAt === null) return null;
   const capEndsAt =
     sentAt.getTime() + INSTAGRAM_COMMENT_REPLY_CHECK_CAP_MINUTES * MILLISECONDS_PER_MINUTE;
-  return Date.now() < capEndsAt ? sentAt : null;
+  return serverNow() < capEndsAt ? sentAt : null;
 }
 
 /**

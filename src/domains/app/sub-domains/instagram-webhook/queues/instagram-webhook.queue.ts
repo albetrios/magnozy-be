@@ -34,6 +34,7 @@ import {
   instagramTagEventIntakeJobDataSchema,
   instagramWebhookIntakeJobDataSchema,
 } from './instagram-webhook.job.schema.js';
+import { serverNow } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /**
  * BullMQ queue of Instagram intake (feat-instagram-dm-sending § 5 WH5, WHC4): four job names —
@@ -469,7 +470,7 @@ async function raiseOneIntakeJob({
  *   log's job id names the kind.
  */
 export async function raiseAgedInstagramCommentIntakeJobs({
-  now = Date.now(),
+  now = serverNow(),
 }: {
   /** The clock, in epoch milliseconds (tests pin it). */
   now?: number;

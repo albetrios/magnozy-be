@@ -3186,6 +3186,7 @@ src/
     │   │   ├── readiness-probe-timeout.util.ts
     │   │   ├── readiness-probes.util.ts
     │   │   ├── redis-counter.util.ts
+    │   │   ├── server-clock.util.ts
     │   │   └── timeout-error.util.ts
     │   ├── security/
     │   │   ├── __tests__/
@@ -3448,6 +3449,7 @@ src/
     │   ├── schema-rls-parity.global.test.ts
     │   ├── seed-public-id-entity.global.test.ts
     │   ├── serializer-response-leak.global.test.ts
+    │   ├── server-clock.global.test.ts
     │   ├── service-cross-domain-boundary.global.test.ts
     │   ├── stryker-mutate-paths.global.test.ts
     │   ├── system-validation.global.test.ts
@@ -4155,6 +4157,7 @@ src/
     │   │   │   ├── process-memory-monitor.util.unit.test.ts
     │   │   │   ├── readiness-probe-timeout.util.unit.test.ts
     │   │   │   ├── readiness-probes.util.unit.test.ts
+    │   │   │   ├── server-clock.util.unit.test.ts
     │   │   │   └── timeout-error.util.unit.test.ts
     │   │   ├── security/
     │   │   │   ├── allowed-origins.util.unit.test.ts
