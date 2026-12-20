@@ -46,6 +46,8 @@ export interface InstagramConversationMessageAttachmentOutput {
   type: string;
   /** A short-lived link to our copy, or Meta's link while it lives; `null` when neither. */
   url: string | null;
+  /** A shared post's or reel's caption as Meta sent it; `null` for every other file. */
+  caption: string | null;
 }
 
 /** Where a tap came from (A4 IX5): a button, a quick reply or a starter question. */

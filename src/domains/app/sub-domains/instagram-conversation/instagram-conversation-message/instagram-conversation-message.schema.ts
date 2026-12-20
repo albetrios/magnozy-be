@@ -36,6 +36,8 @@ export interface InstagramConversationMessageAttachment {
   upload_id: string | null;
   meta_url: string | null;
   meta_url_expires_at: string | null;
+  /** A shared post's or reel's caption (Meta's `payload.title`); absent on every other file. */
+  caption?: string | null;
   /** When its copy was refused for good (host, size, type, content) — the upkeep never re-adds it. */
   copy_refused_at?: string | null;
 }

@@ -93,14 +93,35 @@ describe('instagram-conversation-message.serializer', () => {
       now: NOW,
     });
     expect(output.attachments).toEqual([
-      { type: 'image', url: 'https://cdn.example.test/a.jpg' },
-      { type: 'image', url: null },
+      { type: 'image', url: 'https://cdn.example.test/a.jpg', caption: null },
+      { type: 'image', url: null, caption: null },
     ]);
     const unsent = serializeInstagramConversationMessage({
       row: rowOf({ is_unsent: true, attachments: [live] }),
       now: NOW,
     });
     expect(unsent).toMatchObject({ text: null, attachments: [], is_unsent: true });
+  });
+
+  it('returns a shared post’s caption with its link', () => {
+    const output = serializeInstagramConversationMessage({
+      row: rowOf({
+        kind: 'shared_post',
+        attachments: [
+          {
+            type: 'ig_post',
+            upload_id: null,
+            meta_url: 'https://cdn.example.test/post.jpg',
+            meta_url_expires_at: null,
+            caption: 'Summer drop',
+          },
+        ],
+      }),
+      now: NOW,
+    });
+    expect(output.attachments).toEqual([
+      { type: 'ig_post', url: 'https://cdn.example.test/post.jpg', caption: 'Summer drop' },
+    ]);
   });
 
   it('names the automation or broadcast that sent it, and a reaction’s emoji', () => {

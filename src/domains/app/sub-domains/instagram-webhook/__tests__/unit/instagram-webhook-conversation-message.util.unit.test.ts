@@ -45,6 +45,61 @@ describe('instagram-webhook-conversation-message.util', () => {
     });
   });
 
+  it('keeps a shared post’s caption (Meta’s payload.title), cut to 2,200 characters', () => {
+    const read = readInstagramWebhookConversationMessage({
+      eventKind: 'shared_post',
+      payload: {
+        message: {
+          mid: 'mid.3',
+          attachments: [
+            {
+              type: 'ig_post',
+              payload: {
+                url: 'https://cdn.example.test/post.jpg',
+                title: 'Summer drop',
+                ig_post_media_id: '17900000000000001',
+              },
+            },
+          ],
+        },
+      },
+    });
+    expect(read?.attachments).toEqual([
+      {
+        type: 'ig_post',
+        upload_id: null,
+        meta_url: 'https://cdn.example.test/post.jpg',
+        meta_url_expires_at: null,
+        caption: 'Summer drop',
+      },
+    ]);
+    const long = readInstagramWebhookConversationMessage({
+      eventKind: 'shared_post',
+      payload: {
+        message: {
+          mid: 'mid.4',
+          attachments: [{ type: 'ig_post', payload: { title: 'é'.repeat(2300) } }],
+        },
+      },
+    });
+    expect(Array.from(long?.attachments[0]?.caption ?? '')).toHaveLength(2200);
+  });
+
+  it('keeps no caption on a file that is not a shared post', () => {
+    const read = readInstagramWebhookConversationMessage({
+      eventKind: 'message',
+      payload: {
+        message: {
+          mid: 'mid.5',
+          attachments: [
+            { type: 'image', payload: { url: 'https://cdn.example.test/a.jpg', title: 'x' } },
+          ],
+        },
+      },
+    });
+    expect(read?.attachments[0]).not.toHaveProperty('caption');
+  });
+
   it('keeps the saved kind of a story reply and a referral', () => {
     for (const eventKind of ['story_reply', 'referral'] as const) {
       expect(
