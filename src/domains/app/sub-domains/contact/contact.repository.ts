@@ -1219,7 +1219,9 @@ export class ContactRepository {
 
   /**
    * Sets (`at`) or clears (`null`) her opt-out on a live contact (CT6); `null` once erased. Setting
-   * keeps an earlier opt-out time (`coalesce`).
+   * keeps her LATEST stop word (`greatest`, which skips a null): the comment gate compares a
+   * comment's time with it, so a keyword comment between two stop words never restarts her
+   * (fix-lane-seven-edge-cases review, #15). A replayed or late stop word changes nothing.
    */
   async setOptedOut({
     organizationId,
@@ -1233,7 +1235,7 @@ export class ContactRepository {
         opted_out_at:
           at === null
             ? null
-            : sql`coalesce(${contacts.opted_out_at}, ${at.toISOString()}::timestamptz)`,
+            : sql`greatest(${contacts.opted_out_at}, ${at.toISOString()}::timestamptz)`,
       },
     });
   }

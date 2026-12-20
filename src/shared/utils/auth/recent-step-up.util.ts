@@ -34,6 +34,17 @@ export type StepUpFactor = (typeof STEP_UP_FACTORS)[number];
 /** Factors strong enough to authorize destructive credential/session mutations (AT15, K1 — never `provisional_mfa` or `provisional_passkey`). */
 const STRONG_STEP_UP_FACTORS: readonly StepUpFactor[] = ['mfa', 'email_code', 'passkey'];
 
+/**
+ * Whether a step-up window's factor is strong enough for a destructive credential/session mutation
+ * (`mfa`, `email_code`, a settled `passkey`); `undefined` (no window) is not.
+ *
+ * @remarks The one rule behind {@link hasRecentStrongStepUp} and the strong gate's refusal reason
+ * (fix-lane-seven-edge-cases SU1), so the two never disagree.
+ */
+export function isStrongStepUpFactor(factor: StepUpFactor | undefined): boolean {
+  return factor !== undefined && STRONG_STEP_UP_FACTORS.includes(factor);
+}
+
 const RECENT_STEP_UP_KEY_PREFIX = 'step-up:';
 
 /**
@@ -152,9 +163,7 @@ export async function hasRecentStrongStepUp({
   userPublicId: string;
   sessionPublicId: string | undefined;
 }): Promise<boolean> {
-  if (!sessionPublicId) {
-    return false;
-  }
-  const value = await redis.get(buildRecentStepUpKey({ userPublicId, sessionPublicId }));
-  return value !== null && STRONG_STEP_UP_FACTORS.includes(value as StepUpFactor);
+  return isStrongStepUpFactor(
+    await findRecentStepUpFactor({ redis, userPublicId, sessionPublicId }),
+  );
 }

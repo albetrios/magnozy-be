@@ -1,3 +1,4 @@
+import type { ContactChatWindowKind } from '@/domains/app/sub-domains/contact/contact-chat-window.util.js';
 import type { OrganizationPrincipalDatabaseScope } from '@/infrastructure/database/contexts/database-context.js';
 import type {
   InstagramConversationSenderType,
@@ -67,12 +68,16 @@ export interface InstagramConversationLastMessageOutput {
   at: string;
 }
 
-/** The 24-hour messaging window (2.A.6, I-D12): read from the contact's last DM, never stored. */
+/** The messaging window (2.A.6, I-D12): read from the contact's last DM and ad-started message, never stored. */
 export interface InstagramConversationWindowOutput {
   is_open: boolean;
   /** When the window shuts, or `null` before her first DM. */
   ends_at: string | null;
-  kind: 'standard';
+  /**
+   * Which window sets `ends_at`: `ad` while her ad-started 7-day window ends later than her 24-hour
+   * one, else `standard` (also with no window) — fix-lane-seven-edge-cases TIM-1, #21.
+   */
+  kind: ContactChatWindowKind;
 }
 
 /** The Instagram conversation object (routes 155, 157–162; routes-final § 2.A.6). */

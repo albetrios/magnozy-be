@@ -35,7 +35,16 @@ vi.mock(
   }),
 );
 
-import { NotFoundError } from '@/shared/errors/index.js';
+const { invalidateOrganizationMfaPolicySpy } = vi.hoisted(() => ({
+  invalidateOrganizationMfaPolicySpy: vi.fn(),
+}));
+
+vi.mock(
+  '@/domains/tenancy/sub-domains/organization/organization-settings/organization-mfa-policy.js',
+  () => ({ invalidateOrganizationMfaPolicy: invalidateOrganizationMfaPolicySpy }),
+);
+
+import { ForbiddenError, NotFoundError } from '@/shared/errors/index.js';
 import {
   PRINCIPAL_SCOPE,
   type OrganizationPrincipalDatabaseScope,
@@ -45,7 +54,9 @@ import type { OrganizationRepository } from '@/domains/tenancy/sub-domains/organ
 import type { OrganizationSettingsRepository } from '@/domains/tenancy/sub-domains/organization/organization-settings/organization-settings.repository.js';
 
 const now = new Date('2026-01-01T00:00:00.000Z');
-const organization = { id: 1, public_id: 'org_public_abc', name: 'Test Org' };
+const organization = { id: 1, public_id: 'org_public_abc', name: 'Test Org', owner_user_id: 10 };
+/** The Owner (user id 10) on a session that has not proved 2FA. */
+const caller = { userPublicId: 'user_public', isMfaVerified: false };
 const scope = PRINCIPAL_SCOPE.REQUEST({
   userPublicId: 'user_public',
   organizationPublicId: 'org_public_abc',
@@ -71,7 +82,16 @@ describe('OrganizationSettingsService', () => {
     userHasOrganizationRequiringMfa: vi.fn().mockResolvedValue(false),
   } as unknown as OrganizationSettingsRepository;
 
-  const service = new OrganizationSettingsService(organizationRepository, settingsRepository);
+  /** The caller's user row: whether they hold 2FA right now (#28 review). */
+  const userService = {
+    requireUserRecordByPublicId: vi.fn().mockResolvedValue({ is_mfa_enabled: true }),
+  };
+
+  const service = new OrganizationSettingsService(
+    organizationRepository,
+    settingsRepository,
+    userService,
+  );
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -80,6 +100,8 @@ describe('OrganizationSettingsService', () => {
     vi.mocked(settingsRepository.upsert).mockResolvedValue(settingsRow as never);
     vi.mocked(settingsRepository.findDefaultLocaleByOrganizationPublicId).mockResolvedValue('en');
     vi.mocked(settingsRepository.userHasOrganizationRequiringMfa).mockResolvedValue(false);
+    vi.mocked(organizationRepository.resolveUserIdByPublicId).mockResolvedValue(10);
+    userService.requireUserRecordByPublicId.mockResolvedValue({ is_mfa_enabled: true });
   });
 
   describe('get', () => {
@@ -116,6 +138,7 @@ describe('OrganizationSettingsService', () => {
       const result = await service.update({
         scope,
         body: { is_email_notifications_enabled: false },
+        caller,
       });
       expect(settingsRepository.upsert).toHaveBeenCalledWith(
         organization.id,
@@ -126,12 +149,101 @@ describe('OrganizationSettingsService', () => {
 
     it('throws NotFoundError when organization is missing', async () => {
       vi.mocked(organizationRepository.findByPublicId).mockResolvedValue(null);
-      await expect(service.update({ scope, body: {} })).rejects.toBeInstanceOf(NotFoundError);
+      await expect(service.update({ scope, body: {}, caller })).rejects.toBeInstanceOf(
+        NotFoundError,
+      );
     });
 
     it('propagates upsert errors', async () => {
       vi.mocked(settingsRepository.upsert).mockRejectedValue(new Error('Upsert failed'));
-      await expect(service.update({ scope, body: {} })).rejects.toThrow('Upsert failed');
+      await expect(service.update({ scope, body: {}, caller })).rejects.toThrow('Upsert failed');
+    });
+  });
+
+  describe('update — security_policy needs the Owner and, for mfa_required, their own 2FA (#28 ACC-4)', () => {
+    it('refuses a caller who is not the Owner with 403 owner_only and writes nothing', async () => {
+      vi.mocked(organizationRepository.resolveUserIdByPublicId).mockResolvedValue(11);
+      const error = await service
+        .update({ scope, body: { security_policy: { mfa_required: false } }, caller })
+        .catch((caught: unknown) => caught);
+      expect(error).toBeInstanceOf(ForbiddenError);
+      expect(error).toMatchObject({
+        messageKey: 'errors:onlyOwnerCanChangeSecurityPolicy',
+        reason: 'owner_only',
+      });
+      expect(settingsRepository.upsert).not.toHaveBeenCalled();
+      expect(invalidateOrganizationMfaPolicySpy).not.toHaveBeenCalled();
+    });
+
+    it('refuses an API key (no user) with 403 owner_only', async () => {
+      // The repository resolves no user id for an API key (no user public id).
+      vi.mocked(organizationRepository.resolveUserIdByPublicId).mockResolvedValue(null);
+      await expect(
+        service.update({
+          scope,
+          body: { security_policy: {} },
+          caller: { userPublicId: undefined, isMfaVerified: false },
+        }),
+      ).rejects.toMatchObject({ reason: 'owner_only' });
+      expect(settingsRepository.upsert).not.toHaveBeenCalled();
+    });
+
+    it('refuses the Owner turning mfa_required on without 2FA on this session (403 mfa_required)', async () => {
+      const error = await service
+        .update({ scope, body: { security_policy: { mfa_required: true } }, caller })
+        .catch((caught: unknown) => caught);
+      expect(error).toBeInstanceOf(ForbiddenError);
+      expect(error).toMatchObject({
+        messageKey: 'errors:organizationMfaRuleNeedsOwnMfa',
+        reason: 'mfa_required',
+      });
+      expect(settingsRepository.upsert).not.toHaveBeenCalled();
+    });
+
+    it('lets the Owner with 2FA on this session turn mfa_required on and drops the policy cache', async () => {
+      await service.update({
+        scope,
+        body: { security_policy: { mfa_required: true } },
+        caller: { ...caller, isMfaVerified: true },
+      });
+      expect(settingsRepository.upsert).toHaveBeenCalledWith(
+        organization.id,
+        expect.objectContaining({ security_policy: { mfa_required: true } }),
+      );
+      expect(invalidateOrganizationMfaPolicySpy).toHaveBeenCalledWith('org_public_abc');
+    });
+
+    // Review of #28: the token's 2FA mark outlives a removed last factor until it expires.
+    it('refuses the Owner whose token says 2FA but who no longer holds it (403 mfa_required)', async () => {
+      userService.requireUserRecordByPublicId.mockResolvedValue({ is_mfa_enabled: false });
+      const error = await service
+        .update({
+          scope,
+          body: { security_policy: { mfa_required: true } },
+          caller: { ...caller, isMfaVerified: true },
+        })
+        .catch((caught: unknown) => caught);
+      expect(error).toMatchObject({
+        messageKey: 'errors:organizationMfaRuleNeedsOwnMfa',
+        reason: 'mfa_required',
+      });
+      expect(userService.requireUserRecordByPublicId).toHaveBeenCalledWith('user_public');
+      expect(settingsRepository.upsert).not.toHaveBeenCalled();
+    });
+
+    it('lets the Owner turn mfa_required off without 2FA on this session', async () => {
+      await service.update({ scope, body: { security_policy: { mfa_required: false } }, caller });
+      expect(settingsRepository.upsert).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not ask who the caller is for a body without security_policy', async () => {
+      await service.update({
+        scope,
+        body: { default_locale: 'es' },
+        caller: { userPublicId: undefined, isMfaVerified: false },
+      });
+      expect(organizationRepository.resolveUserIdByPublicId).not.toHaveBeenCalled();
+      expect(settingsRepository.upsert).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -202,13 +314,13 @@ describe('OrganizationSettingsService', () => {
 
   describe('update — sec-M1 cache invalidation', () => {
     it('invalidates the i18n locale cache when default_locale is changed', async () => {
-      await service.update({ scope, body: { default_locale: 'es' } });
+      await service.update({ scope, body: { default_locale: 'es' }, caller });
       expect(i18nLocaleCacheSpies.invalidate).toHaveBeenCalledWith('org_public_abc');
     });
 
     it('does NOT invalidate when default_locale is absent from the patch', async () => {
       i18nLocaleCacheSpies.invalidate.mockClear();
-      await service.update({ scope, body: { is_email_notifications_enabled: false } });
+      await service.update({ scope, body: { is_email_notifications_enabled: false }, caller });
       expect(i18nLocaleCacheSpies.invalidate).not.toHaveBeenCalled();
     });
   });

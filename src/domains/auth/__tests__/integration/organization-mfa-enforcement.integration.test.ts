@@ -23,6 +23,7 @@ import {
 import { TENANCY_PERMISSIONS } from '@/domains/tenancy/tenancy.permissions.js';
 import { organization_settings } from '@/domains/tenancy/sub-domains/organization/organization-settings/organization-settings.schema.js';
 import { invalidateOrganizationMfaPolicy } from '@/domains/tenancy/sub-domains/organization/organization-settings/organization-mfa-policy.js';
+import { ensurePersonalOrganization } from '@/domains/tenancy/sub-domains/organization/resolve-active-organization.js';
 
 const ALLOWED_ORIGIN = 'http://localhost:3000';
 
@@ -172,6 +173,30 @@ describe('organization MFA policy is enforced after login', () => {
     const accessToken = (switched.json() as { data: { access_token: string } }).data.access_token;
     expect(tokenClaims(accessToken)).toMatchObject({ org: organization.public_id, amr: ['mfa'] });
     expect((await listMembers(accessToken)).statusCode).toBe(200);
+  });
+
+  // #28 ACC-4: a 2FA step the person cannot pass (no 2FA set up) locked them out of their account.
+  it('signs a person without 2FA into a team that requires it, leaving that team out of the token (#28)', async () => {
+    const user = await createTestUser({ isEmailVerified: true });
+    const personal = await ensurePersonalOrganization({ id: user.id, public_id: user.public_id });
+    expect(personal).toBeDefined();
+    // The team is the login default (teams first), so the rule has to swap it out.
+    const organization = await organizationWithMember({ userId: user.id, mfaRequired: true });
+
+    const login = await signInWithEmailCode(application, { email: user.email });
+
+    expect(login.statusCode, login.body).toBe(200);
+    const data = (login.json() as { data: { access_token?: string; mfa_required?: boolean } }).data;
+    expect(data.mfa_required).toBeUndefined();
+    expect(data.access_token).toEqual(expect.any(String));
+    const loginToken = data.access_token as string;
+    // Signed into the person's own (personal) organization — never the team that needs 2FA.
+    expect(tokenClaims(loginToken).org).toBe(personal?.public_id);
+
+    // The team stays closed until the person sets up 2FA.
+    const refused = await switchTo(loginToken, organization.public_id);
+    expect(refused.statusCode).toBe(403);
+    expect(errorReason(refused)).toBe('mfa_required');
   });
 
   it('an organization turning MFA on refuses existing sessions — and refresh stops minting it', async () => {

@@ -63,6 +63,7 @@ import type { InstagramOutgoingMessageService } from '@/domains/app/sub-domains/
 import { STOP_WORDS } from '@/domains/app/sub-domains/instagram-sending/instagram-sending.constants.js';
 import {
   INSTAGRAM_SWITCH_OFF_TAKEN_IN_EVENT_KINDS,
+  INSTAGRAM_WEBHOOK_RECHECK_KEY_MARKER,
   type InstagramWebhookEventIntakeGroup,
   type InstagramWebhookEventKind,
   type InstagramWebhookEventSkipReason,
@@ -1449,6 +1450,8 @@ async function runEventTransaction({
           kind: dispatch.inboundKind,
           occurredAt: prepared.occurredAt,
           username: isComment ? dispatch.username : null,
+          // A past-comments re-check of a comment already taken in counts it once (NA3, #19).
+          isRecheck: context.event.event_key.includes(INSTAGRAM_WEBHOOK_RECHECK_KEY_MARKER),
         });
         await recordAdConversationStart({
           context,

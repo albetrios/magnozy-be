@@ -133,13 +133,22 @@ function materializePath(path: string): string {
   );
 }
 
-/** The refusal of the strong gate: 403 `errors:strongStepUpRequired`, with no `reason` field. */
-function expectStrongStepUpRefusal(response: InjectHttpResult): void {
+/**
+ * The refusal of the strong gate: 403 `errors:strongStepUpRequired` with a `reason` naming what
+ * works (fix-lane-seven-edge-cases SU1, C1) — `email_code_step_up_required` after a provisional
+ * 2FA code's window, `strong_step_up_required` otherwise.
+ */
+function expectStrongStepUpRefusal(
+  response: InjectHttpResult,
+  factor: StepUpFactor | undefined,
+): void {
   expect(response.statusCode, response.body).toBe(403);
   const error = (response.json() as ErrorEnvelope).error;
   expect(error?.code).toBe('forbidden');
   expect(['errors:strongStepUpRequired', enErrors.strongStepUpRequired]).toContain(error?.detail);
-  expect(error).not.toHaveProperty('reason');
+  expect(error?.reason).toBe(
+    factor === 'provisional_mfa' ? 'email_code_step_up_required' : 'strong_step_up_required',
+  );
 }
 
 /** The gate let the request through: not its refusal, and an answer of the route's own. */
@@ -239,13 +248,16 @@ describe('Security: strong re-sign-in gate matrix', () => {
   });
 
   describe.each(STRONG_STEP_UP_ROUTES)('$method $path', (route) => {
-    it('refuses a session without a re-sign-in window (403 strongStepUpRequired, no reason)', async () => {
-      expectStrongStepUpRefusal(await callRoute({ route, factor: undefined }));
+    it('refuses a session without a re-sign-in window (403 strongStepUpRequired, strong_step_up_required)', async () => {
+      expectStrongStepUpRefusal(await callRoute({ route, factor: undefined }), undefined);
     });
 
-    it.each(WEAK_STEP_UP_FACTORS)('refuses a weak %s window the same way', async (factor) => {
-      expectStrongStepUpRefusal(await callRoute({ route, factor }));
-    });
+    it.each(WEAK_STEP_UP_FACTORS)(
+      'refuses a weak %s window, naming the email code after a provisional 2FA code',
+      async (factor) => {
+        expectStrongStepUpRefusal(await callRoute({ route, factor }), factor);
+      },
+    );
 
     it.each(STRONG_STEP_UP_FACTORS)('lets a strong %s window through', async (factor) => {
       expectPastTheGate(await callRoute({ route, factor }));

@@ -283,6 +283,7 @@ describe('Instagram reconnect notice (IA9)', () => {
     await containers.tenancyDomain.organizationSettingsService.update({
       scope: scope(),
       body: { default_locale: 'es' },
+      caller: { userPublicId: undefined, isMfaVerified: false },
     });
     const { key } = await connectAccount();
     await breakConnection(key, 'expired');

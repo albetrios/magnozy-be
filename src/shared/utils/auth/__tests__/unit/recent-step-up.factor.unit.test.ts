@@ -6,6 +6,7 @@ import {
   recordRecentStepUp,
   hasRecentStepUp,
   hasRecentStrongStepUp,
+  isStrongStepUpFactor,
 } from '@/shared/utils/auth/recent-step-up.util.js';
 
 /**
@@ -90,6 +91,15 @@ describe('recent-step-up util — factor gating', () => {
       ).resolves.toBe(factor);
     },
   );
+
+  it('isStrongStepUpFactor: mfa, email_code and passkey are strong; the provisional ones and no window are not (SU1)', () => {
+    expect(STEP_UP_FACTORS.filter((factor) => isStrongStepUpFactor(factor))).toEqual([
+      'mfa',
+      'email_code',
+      'passkey',
+    ]);
+    expect(isStrongStepUpFactor(undefined)).toBe(false);
+  });
 
   it('hasRecentStrongStepUp fails closed with no session id', async () => {
     await recordRecentStepUp({

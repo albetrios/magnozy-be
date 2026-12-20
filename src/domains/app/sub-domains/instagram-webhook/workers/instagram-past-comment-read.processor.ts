@@ -5,7 +5,12 @@ import {
   type OrganizationPrincipalDatabaseScope,
   PRINCIPAL_SCOPE,
 } from '@/infrastructure/database/contexts/database-context.js';
-import { MILLISECONDS_PER_DAY, MILLISECONDS_PER_MINUTE } from '@/shared/constants/ttl.constants.js';
+import {
+  MILLISECONDS_PER_DAY,
+  MILLISECONDS_PER_HOUR,
+  MILLISECONDS_PER_MINUTE,
+} from '@/shared/constants/ttl.constants.js';
+import { INSTAGRAM_WEBHOOK_EVENT_KEEP_DAYS } from '@/shared/constants/instagram.constants.js';
 import { NotFoundError } from '@/shared/errors/index.js';
 import { logger } from '@/shared/utils/infrastructure/logger.util.js';
 import {
@@ -45,6 +50,7 @@ import {
   INSTAGRAM_MISSED_COMMENT_ROUND_USAGE_STOP_PERCENT,
 } from '@/domains/app/sub-domains/instagram-webhook/instagram-webhook.constants.js';
 import type { InstagramWebhookIntakeEnqueue } from '@/domains/app/sub-domains/instagram-webhook/instagram-webhook.types.js';
+import { INSTAGRAM_WEBHOOK_RECHECK_KEY_MARKER } from '@/domains/app/sub-domains/instagram-webhook/instagram-webhook-event/instagram-webhook-event.constants.js';
 import type { NewInstagramWebhookEvent } from '@/domains/app/sub-domains/instagram-webhook/instagram-webhook-event/instagram-webhook-event.repository.js';
 import type { InstagramWebhookEventService } from '@/domains/app/sub-domains/instagram-webhook/instagram-webhook-event/instagram-webhook-event.service.js';
 import { enqueueInstagramWebhookIntake } from '@/domains/app/sub-domains/instagram-webhook/queues/instagram-webhook.queue.js';
@@ -170,12 +176,15 @@ export interface InstagramPastCommentReadServices {
   instagramAccountSettingsService: Pick<InstagramAccountSettingsService, 'findSettings'>;
   automationBackfillService: Pick<
     AutomationBackfillService,
-    | 'listRecheckableCommentIds'
+    | 'listRecheckableComments'
     | 'beginAutomationBackfillRead'
     | 'recordAutomationBackfillProgress'
     | 'finishAutomationBackfillRead'
   >;
-  instagramWebhookEventService: Pick<InstagramWebhookEventService, 'recordReceivedEvents'>;
+  instagramWebhookEventService: Pick<
+    InstagramWebhookEventService,
+    'recordReceivedEvents' | 'listRecheckableEventKeys'
+  >;
 }
 
 /**
@@ -435,8 +444,10 @@ async function readPostComments({
  * automation's keywords match (no keywords: every one); `queued` — the matched ones saved as new
  * events, i.e. handed to intake (a comment Meta already delivered keeps its one event — the key).
  * A matched comment already delivered whose every log is `nothing_matched` (it came in while no
- * live automation wanted it) is handed in again as a re-check event, under its own key
- * `<event key>:recheck:<read id>`, and counted queued — feat-backfill-recheck-and-auto-on-publish.
+ * live automation wanted it), or that has no log at all while its own event was `processed` (it came
+ * in while no comment automation was live — fix-lane-seven-edge-cases NA2, #16), is handed in again
+ * as a re-check event, under its own key `<event key>:recheck:<read id>`, and counted queued —
+ * feat-backfill-recheck-and-auto-on-publish.
  */
 async function saveComments({
   context,
@@ -513,8 +524,11 @@ function commentIdOf(payload: unknown): string | null {
 }
 
 /**
- * Hands already-delivered matched comments to intake again when their every log is
- * `nothing_matched` (see {@link saveComments}); answers the original keys handed in.
+ * Hands already-delivered matched comments to intake again (see {@link saveComments}): every log
+ * `nothing_matched`, or no log while the comment's own event was `processed` with no ignored reason
+ * — never one the engine already decided on a re-check or whose re-check still waits
+ * ({@link InstagramWebhookEventService.listRecheckableEventKeys}); answers the original keys handed
+ * in.
  */
 async function saveRecheckEvents({
   context,
@@ -528,16 +542,31 @@ async function saveRecheckEvents({
     const commentId = commentIdOf(event.payload);
     if (commentId !== null) byCommentId.set(commentId, event);
   }
-  const recheckable = await context.services.automationBackfillService.listRecheckableCommentIds({
+  const recheckable = await context.services.automationBackfillService.listRecheckableComments({
     scope: context.scope,
     organizationId: context.read.key.organizationId,
     commentIds: [...byCommentId.keys()],
     now: context.now,
   });
-  const originals = recheckable.flatMap((commentId) => byCommentId.get(commentId) ?? []);
+  const eventsOf = (commentIds: readonly string[]) =>
+    commentIds.flatMap((commentId) => byCommentId.get(commentId) ?? []);
+  const nothingMatched = eventsOf(recheckable.nothingMatchedCommentIds);
+  const unlogged = eventsOf(recheckable.unloggedCommentIds);
+  const candidates = [...nothingMatched, ...unlogged];
+  if (candidates.length === 0) return new Set();
+  const handInKeys = new Set(
+    await context.services.instagramWebhookEventService.listRecheckableEventKeys({
+      scope: context.scope,
+      channelAccount: context.access.channelAccount,
+      nothingMatchedEventKeys: nothingMatched.map((event) => event.eventKey),
+      unloggedEventKeys: unlogged.map((event) => event.eventKey),
+      since: processedEventsSince({ events: candidates, now: context.now }),
+    }),
+  );
+  const originals = candidates.filter((event) => handInKeys.has(event.eventKey));
   if (originals.length === 0) return new Set();
   const recheckKeyOf = (eventKey: string) =>
-    `${eventKey}:recheck:${context.read.key.automationBackfillId}`;
+    `${eventKey}${INSTAGRAM_WEBHOOK_RECHECK_KEY_MARKER}${context.read.key.automationBackfillId}`;
   const saved = await context.services.instagramWebhookEventService.recordReceivedEvents({
     scope: context.scope,
     channelAccount: context.access.channelAccount,
@@ -551,6 +580,27 @@ async function saveRecheckEvents({
       .filter((event) => savedKeys.has(recheckKeyOf(event.eventKey)))
       .map((event) => event.eventKey),
   );
+}
+
+/**
+ * The earliest save time these comments' own events can have: an hour before the earliest comment
+ * (an event is saved after Meta's time for it; the hour covers clock drift), never before the
+ * events still kept — the whole kept range when a comment has no time.
+ */
+function processedEventsSince({
+  events,
+  now,
+}: {
+  events: readonly NewInstagramWebhookEvent[];
+  now: Date;
+}): Date {
+  const keptSince = now.getTime() - INSTAGRAM_WEBHOOK_EVENT_KEEP_DAYS * MILLISECONDS_PER_DAY;
+  let earliest = now.getTime();
+  for (const event of events) {
+    if (event.occurredAt === null) return new Date(keptSince);
+    earliest = Math.min(earliest, event.occurredAt.getTime());
+  }
+  return new Date(Math.max(keptSince, earliest - MILLISECONDS_PER_HOUR));
 }
 
 /** Hands the saved comments to comment intake at the low priority (AC-8.6) — failing open. */

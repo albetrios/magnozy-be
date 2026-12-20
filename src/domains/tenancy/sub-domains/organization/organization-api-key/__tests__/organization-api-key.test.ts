@@ -603,9 +603,11 @@ describe('Tenancy Organization API Key Sub-Domain — Integration', () => {
       });
       expect(rotateResponse.statusCode).toBe(200);
       const rotateBody = rotateResponse.json() as {
-        data: { raw_key: string; api_key: { id: string; name: string } };
+        data: { raw_key: string; api_key: { id: string; name: string; can_manage: boolean } };
       };
       expect(rotateBody.data.raw_key).toMatch(/^ak_/);
+      // The rotator may manage the new key (fix-lane-seven-edge-cases AK1).
+      expect(rotateBody.data.api_key.can_manage).toBe(true);
       expect(rotateBody.data.raw_key).not.toBe(firstRawKey);
       expect(rotateBody.data.api_key.name).toBe('Rotation Source');
 
@@ -629,6 +631,9 @@ describe('Tenancy Organization API Key Sub-Domain — Integration', () => {
         token,
       });
       expect(rotatedKeyLookup.statusCode).toBe(200);
+      expect((rotatedKeyLookup.json() as { data: { can_manage: boolean } }).data.can_manage).toBe(
+        true,
+      );
     });
 
     it('rotates a key stored with a scope listed twice (before #21): the replacement lists it once (#21)', async () => {
@@ -662,6 +667,50 @@ describe('Tenancy Organization API Key Sub-Domain — Integration', () => {
       };
       expect(rotated.data.api_key.scopes).toEqual(['api-key:read']);
       await expectApiKeyNotFound(storedKeyPublicId, token);
+    });
+
+    it('refuses to rotate an expired key (409 api_key_expired) and deletes nothing; it can still be revoked (#22, AK3)', async () => {
+      const { token } = await createAuthorizedOrganizationContext([
+        TENANCY_PERMISSIONS.API_KEY_READ,
+        TENANCY_PERMISSIONS.API_KEY_MANAGE,
+      ]);
+      const createResponse = await injectAuthenticated(app, {
+        method: 'POST',
+        url: API_KEYS_COLLECTION_PATH,
+        token,
+        payload: { name: 'Expired Source', scopes: ['api-key:read'] },
+      });
+      expect(createResponse.statusCode).toBe(200);
+      const expiredKeyPublicId = (createResponse.json() as { data: { api_key: { id: string } } })
+        .data.api_key.id;
+      // The key as it stands once its expiry date has passed.
+      await getOperatorDatabase()
+        .update(api_keys)
+        .set({ expires_at: new Date(Date.now() - 60_000) })
+        .where(eq(api_keys.public_id, expiredKeyPublicId));
+
+      const rotateResponse = await injectAuthenticated(app, {
+        method: 'POST',
+        url: `${apiKeysResourcePath(expiredKeyPublicId)}/rotate`,
+        token,
+      });
+      expect(rotateResponse.statusCode, rotateResponse.body).toBe(409);
+      const error = (rotateResponse.json() as ErrorBody).error;
+      expect(error.reason).toBe('api_key_expired');
+      expect(['errors:apiKeyExpired', enErrors.apiKeyExpired]).toContain(error.detail);
+
+      const listed = await injectAuthenticated(app, { url: API_KEYS_COLLECTION_PATH, token });
+      const listedIds = (listed.json() as { data: Array<{ id: string }> }).data.map(
+        (row) => row.id,
+      );
+      expect(listedIds).toEqual([expiredKeyPublicId]);
+
+      const revokeResponse = await injectAuthenticated(app, {
+        method: 'DELETE',
+        url: apiKeysResourcePath(expiredKeyPublicId),
+        token,
+      });
+      expect(revokeResponse.statusCode).toBe(204);
     });
 
     it('rejects concurrent rotations of the same key: one replacement, rest 4xx, no 5xx', async () => {
@@ -712,17 +761,23 @@ describe('Tenancy Organization API Key Sub-Domain — Integration', () => {
 
   // change-sign-in § 6 (AC-9): creating or rotating a key needs a strong re-sign-in on this session.
   describe('strong re-sign-in on create and rotate (AK1–AK3)', () => {
-    /** The refusal every strong route gives: the strongStepUpRequired detail and no `reason`. */
-    function expectStrongStepUpRefusal(response: { statusCode: number; body: string }) {
+    /**
+     * The refusal every strong route gives: the strongStepUpRequired detail and a `reason` naming
+     * what works — `email_code_step_up_required` after a provisional 2FA code (fix-lane-seven C1).
+     */
+    function expectStrongStepUpRefusal(
+      response: { statusCode: number; body: string },
+      reason = 'strong_step_up_required',
+    ) {
       expect(response.statusCode, response.body).toBe(403);
       const error = (JSON.parse(response.body) as ErrorBody).error;
       expect(['errors:strongStepUpRequired', enErrors.strongStepUpRequired]).toContain(
         error.detail,
       );
-      expect(error.reason).toBeUndefined();
+      expect(error.reason).toBe(reason);
     }
 
-    it('refuses a create without any re-sign-in (403 strongStepUpRequired, no reason)', async () => {
+    it('refuses a create without any re-sign-in (403 strongStepUpRequired, strong_step_up_required)', async () => {
       const { token } = await createOrganizationContext({
         permissionCodes: [TENANCY_PERMISSIONS.API_KEY_MANAGE],
         stepUpFactor: undefined,
@@ -751,7 +806,12 @@ describe('Tenancy Organization API Key Sub-Domain — Integration', () => {
           token,
           payload: { name: 'Weak Re-sign-in', scopes: ['api-key:manage'] },
         });
-        expectStrongStepUpRefusal(response);
+        expectStrongStepUpRefusal(
+          response,
+          stepUpFactor === 'provisional_mfa'
+            ? 'email_code_step_up_required'
+            : 'strong_step_up_required',
+        );
       },
     );
 

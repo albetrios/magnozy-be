@@ -5,6 +5,10 @@ import {
   wrapSuccess,
   wrapUncountedPaginated,
 } from '@tooling/openapi/response-map/building-blocks.js';
+import { instagramConversationSchema } from '@tooling/openapi/response-map/schemas/app.js';
+import { apiKeyExample, apiKeySchema } from '@tooling/openapi/response-map/schemas/tenancy.js';
+import type { ContactChatWindowKind } from '@/domains/app/sub-domains/contact/contact-chat-window.util.js';
+import { serializeOrganizationApiKey } from '@/domains/tenancy/sub-domains/organization/organization-api-key/organization-api-key.serializer.js';
 
 /** The `meta.pagination` a paginated response documents — its schema and its example. */
 type PaginatedShape = {
@@ -61,5 +65,47 @@ describe('response-map', () => {
     const memberships = paginatedResponse('GET /api/v1/tenancy/organization/memberships').properties
       .meta.properties.pagination;
     expect(memberships.properties).toHaveProperty('estimated_total');
+  });
+
+  // fix-lane-seven-edge-cases TIM-1 (#21): the documented window kinds are every kind the API answers.
+  it('documents both conversation window kinds, standard and ad', () => {
+    const answered: Record<ContactChatWindowKind, true> = { standard: true, ad: true };
+    const kind = (
+      instagramConversationSchema as unknown as {
+        properties: { window: { properties: { kind: { enum: string[] } } } };
+      }
+    ).properties.window.properties.kind;
+    expect([...kind.enum].sort()).toEqual(Object.keys(answered).sort());
+  });
+
+  // Lead finding MINOR D (#29, C2): the schema left out `can_manage`, so a client generated from
+  // the spec had no field for it. Every key the serializer answers is documented, and the example
+  // carries each of them — list, get, update, and create / rotate (which nest the same schema).
+  it('documents every API key field the serializer answers, can_manage included', () => {
+    const answered = serializeOrganizationApiKey({
+      row: {
+        id: 1,
+        public_id: 'key_x9k3m7n2p5q8w1r4a1b2c',
+        organization_id: 1,
+        name: 'Production API Key',
+        key_hash: 'hash',
+        key_prefix: 'ak_redacted',
+        scopes: ['api-key:read'],
+        last_used_at: null,
+        expires_at: null,
+        status: 'ACTIVE',
+        deleted_at: null,
+        created_at: new Date('2026-01-15T10:30:00.000Z'),
+        updated_at: new Date('2026-02-10T14:20:00.000Z'),
+        created_by_user_id: 1,
+        updated_by_user_id: null,
+      },
+      organization_public_id: 'org_k7x9m2pqr4w8n1v3a1b2c',
+      can_manage: true,
+    });
+    const answeredKeys = Object.keys(answered).sort();
+    expect(Object.keys(apiKeySchema.properties).sort()).toEqual(answeredKeys);
+    expect(Object.keys(apiKeyExample).sort()).toEqual(answeredKeys);
+    expect(apiKeySchema.properties.can_manage.type).toBe('boolean');
   });
 });

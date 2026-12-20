@@ -273,6 +273,28 @@ describe('ContactService (database)', () => {
       return (await interact()).contact;
     }
 
+    it('recordContactOptOut keeps her latest stop word; a replayed earlier one changes nothing (#15 review)', async () => {
+      const contact = await liveContact();
+      const stopAt = async (optedOutAt: Date) =>
+        inJob((databaseHandle) =>
+          service.recordContactOptOut({
+            databaseHandle,
+            organizationId: organization.id,
+            contactId: contact.id,
+            optedOutAt,
+          }),
+        );
+      const firstStop = minutesAgo(120);
+      const secondStop = minutesAgo(30);
+
+      await stopAt(firstStop);
+      expect((await readContactRow(contact.id))?.opted_out_at).toEqual(firstStop);
+      await stopAt(secondStop);
+      expect((await readContactRow(contact.id))?.opted_out_at).toEqual(secondStop);
+      await stopAt(firstStop);
+      expect((await readContactRow(contact.id))?.opted_out_at).toEqual(secondStop);
+    });
+
     it('recordContactProfile sets only the fields given; a follow answer stamps its check time', async () => {
       const contact = await liveContact();
       const checkedAt = minutesAgo(2);
@@ -790,6 +812,38 @@ describe('ContactService (database)', () => {
         service.findContactSendState({ databaseHandle, ...key }),
       );
       expect(sendState).toMatchObject({ isErased: false, isOptedOut: false });
+    });
+
+    it('a past-comments re-check of a comment already counted leaves comment_count as it was; one that makes her counts once (fix-lane-seven-edge-cases NA3, #19)', async () => {
+      const inbound = ({
+        isRecheck,
+        instagramUserId = '17841455500000001',
+      }: {
+        isRecheck?: boolean;
+        instagramUserId?: string;
+      }) =>
+        inJob((databaseHandle) =>
+          service.recordInboundContactEvent({
+            databaseHandle,
+            organizationId: organization.id,
+            channelAccountId: account.channel_account_id,
+            providerUserId: instagramUserId,
+            kind: 'comment',
+            occurredAt: minutesAgo(10),
+            username: 'jordan.lee',
+            ...(isRecheck === undefined ? {} : { isRecheck }),
+          }),
+        );
+
+      const first = await inbound({});
+      expect(first.contact.comment_count).toBe(1);
+      const recheck = await inbound({ isRecheck: true });
+      expect(recheck.contact.comment_count).toBe(1);
+      expect((await inbound({ isRecheck: true })).contact.comment_count).toBe(1);
+      // A re-check that creates her (an erased contact starts afresh) counts the comment it saw.
+      const fresh = await inbound({ isRecheck: true, instagramUserId: '17841455500000002' });
+      expect(fresh.isNewContact).toBe(true);
+      expect(fresh.contact.comment_count).toBe(1);
     });
 
     it("a new event does not move updated_at, so the owner's expected_updated_at stays true (S5)", async () => {

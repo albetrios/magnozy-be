@@ -7,6 +7,7 @@ import {
   ValidationError,
 } from '@/shared/errors/index.js';
 import { assertTeamOrganization } from './organization-capability.js';
+import { assertCallerOwnsOrganization } from './organization-owner.js';
 import { env } from '@/shared/config/env.config.js';
 import {
   PRINCIPAL_SCOPE,
@@ -418,21 +419,6 @@ export class OrganizationService {
       callback: () => this.repository.update(public_id, { logo_url: null }, null),
     });
     if (!updated) throw new NotFoundError('Organization');
-  }
-
-  /**
-   * Refuses a caller who is not the organization's owner (`owner_user_id`) — an API key, which has
-   * no user, included. MUST run inside the organization's database context.
-   */
-  private async assertCallerOwnsOrganization(options: {
-    organization: Pick<Organization, 'owner_user_id'>;
-    callerUserPublicId: string | undefined;
-    messageKey: string;
-  }): Promise<void> {
-    const callerUserId = await this.repository.resolveUserIdByPublicId(options.callerUserPublicId);
-    if (callerUserId === null || callerUserId !== options.organization.owner_user_id) {
-      throw new ForbiddenError(options.messageKey).withReason('owner_only');
-    }
   }
 
   async requireOrganizationByPublicId(public_id: string): Promise<OrganizationBillingContext> {
@@ -944,7 +930,8 @@ export class OrganizationService {
         if (changes.status !== undefined) {
           // B2-3: suspending or archiving decides whether anyone can use the organization — the owner's
           // call alone, never an Admin's (who could otherwise lock the owner out).
-          await this.assertCallerOwnsOrganization({
+          await assertCallerOwnsOrganization({
+            organizationRepository: this.repository,
             organization,
             callerUserPublicId: updated_by_user_public_id,
             messageKey: 'errors:onlyOwnerCanChangeOrganizationStatus',
@@ -1056,7 +1043,8 @@ export class OrganizationService {
         const found = await this.repository.findByPublicId(public_id);
         if (!found) throw new NotFoundError('Organization');
         if (options.ownerOnly) {
-          await this.assertCallerOwnsOrganization({
+          await assertCallerOwnsOrganization({
+            organizationRepository: this.repository,
             organization: found,
             callerUserPublicId: scope.userPublicId,
             messageKey: 'errors:onlyOwnerCanDeleteOrganization',

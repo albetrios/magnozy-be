@@ -41,6 +41,7 @@ import type {
   AutomationBackfillRead,
   AutomationBackfillReadBegin,
   AutomationBackfillReadQueue,
+  AutomationBackfillRecheckableComments,
   AutomationBackfillStartInput,
   AutomationGoLiveBackfillInput,
   AutomationGoLiveBackfillStarter,
@@ -109,7 +110,7 @@ export class AutomationBackfillService
     private readonly readQueue?: AutomationBackfillReadQueue | undefined,
     private readonly commentLogReader: Pick<
       AutomationCommentLogRepository,
-      'listUnmatchedOnlyCommentIds'
+      'listLoggedComments'
     > = new AutomationCommentLogRepository(),
   ) {}
 
@@ -177,14 +178,18 @@ export class AutomationBackfillService
 
   /**
    * Of a read's matched comments whose events already exist, the ones intake may take in again:
-   * every log of the comment (the last two months) is `nothing_matched`.
+   * every log of the comment (the last two months) is `nothing_matched` — and, apart, the ones with
+   * no log at all, which the channel may hand in again when their own event went through intake
+   * while no comment automation was live (fix-lane-seven-edge-cases NA2, #16).
    *
    * @remarks
    * Algorithm: one read in the organization scope. Failure modes: database errors propagate.
-   * Side effects: none. Notes: a comment with no log yet (its event still waiting) is left to its
-   * own event; the run engine's own check (`startCommentRun`) is the same rule.
+   * Side effects: none. Notes: a comment with any other log (answered, held, ignored) is in neither
+   * list; the run engine's own check (`startCommentRun`) is the same rule. Whether an unlogged
+   * comment's event was taken in (or still waits) is the channel's to read — the engine stays
+   * channel-neutral (AUC13).
    */
-  async listRecheckableCommentIds({
+  async listRecheckableComments({
     scope,
     organizationId,
     commentIds,
@@ -194,17 +199,26 @@ export class AutomationBackfillService
     organizationId: number;
     commentIds: readonly string[];
     now: Date;
-  }): Promise<string[]> {
-    if (commentIds.length === 0) return [];
-    return withAppDatabaseContext({
+  }): Promise<AutomationBackfillRecheckableComments> {
+    if (commentIds.length === 0) return { nothingMatchedCommentIds: [], unloggedCommentIds: [] };
+    const logged = await withAppDatabaseContext({
       scope,
       callback: () =>
-        this.commentLogReader.listUnmatchedOnlyCommentIds({
+        this.commentLogReader.listLoggedComments({
           organizationId,
           commentIds,
           since: lastTwoMonthsStart(now),
         }),
     });
+    const loggedCommentIds = new Set(logged.map((comment) => comment.commentId));
+    return {
+      nothingMatchedCommentIds: logged
+        .filter((comment) => comment.isNothingMatchedOnly)
+        .map((comment) => comment.commentId),
+      unloggedCommentIds: [...new Set(commentIds)].filter(
+        (commentId) => !loggedCommentIds.has(commentId),
+      ),
+    };
   }
 
   /**

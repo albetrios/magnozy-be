@@ -37,6 +37,14 @@ export const INSTAGRAM_WEBHOOK_EVENT_KINDS = [
 export type InstagramWebhookEventKind = (typeof INSTAGRAM_WEBHOOK_EVENT_KINDS)[number];
 
 /**
+ * The marker in a past-comments re-check event's key, `<event key>:recheck:<read id>`
+ * (feat-backfill-recheck-and-auto-on-publish): the read builds the key with it and intake reads it,
+ * so a re-check of a comment already taken in adds nothing to her `comment_count`
+ * (fix-lane-seven-edge-cases NA3, #19).
+ */
+export const INSTAGRAM_WEBHOOK_RECHECK_KEY_MARKER = ':recheck:';
+
+/**
  * The event kinds that only arrive with `instagram_manage_messages` (Meta's `messages`,
  * `messaging_postbacks`, `messaging_referral` and `message_reactions` fields) — what Meta's
  * Unified Login limit withholds from an account shared without its Facebook Page (P358). Comments,

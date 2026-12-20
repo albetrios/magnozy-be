@@ -67,7 +67,9 @@ in pages through `ContactService.readExportPage` (`ContactRepository.listExportP
   `findLiveContact`, `lockLiveContact`, and the inbound seam's front door `recordInboundContactEvent` (one
   saved event of a person from any channel's intake: find or create her, her interaction, then the kind's own
   counter — a `comment` / `live_comment` / `mention` moves only her last message time and opens no window, a
-  `mention` adds no comment count, change-instagram-ux-polish MN2; the follow answer of a follow check or profile
+  `mention` adds no comment count, change-instagram-ux-polish MN2; a past-comments re-check (`isRecheck`, its
+  event key carries `INSTAGRAM_WEBHOOK_RECHECK_KEY_MARKER`) adds none either unless it creates her,
+  fix-lane-seven-edge-cases NA3; the follow answer of a follow check or profile
   read saved through `recordContactProfile`, fix-instagram-automation-test-run ARC5)
 - `contact.types.ts` — the objects, the queries and bodies, and the hooks: `ContactErasureStep`,
   `ContactPauseStep` (CTC4), `ContactAutomationFilterResolver`, the tag-event port
@@ -151,7 +153,9 @@ in pages through `ContactService.readExportPage` (`ContactRepository.listExportP
   contact_property_value_invalid` (feat-audience CT16). `expected_updated_at` older → `409 record_changed`. Her
   opt-out is never a route
   field (AC-5.10): intake sets it through `recordContactOptOut`, which runs the same steps with
-  `opted_out`.
+  `opted_out`. `opted_out_at` keeps her LATEST stop word (`greatest`), so a keyword comment written
+  between two stop words — read again by the past-comments re-check — never restarts her
+  (fix-lane-seven-edge-cases review of #15).
 - **The bulk action (route 21, CT7):** ids (1–500) or a filter (stored and queued as sent; each
   piece re-reads it strictly and fails the action rather than widen it — feat-audience CB1, CBC3),
   the matches counted up to 100,000
@@ -209,7 +213,10 @@ in pages through `ContactService.readExportPage` (`ContactRepository.listExportP
   `BILLING_PERIOD_COUNTERS_ENABLED` a tag commit only appends a delta, and the fold moves deltas into
   the counts in one transaction (`DELETE … RETURNING`), so the one-snapshot read counts each change
   once, before or after the fold (P123).
-- **Field rules (CT9):** email the strict shape, ≤ 254, plus addresses accepted (P19); phone an
+- **Field rules (CT9):** email the real-world shape (`normalizeContactEmail`): ≤ 254, one `@`, a name part
+  of 1–64 with no stray dot, plus addresses accepted (P19), domain labels of 1–63 letters, digits or
+  inner hyphens, ending in letters or punycode `xn--…` (fix-lane-seven-edge-cases D8, Round 1 #46);
+  `chk_contacts_email` holds the coarser shape (D9); phone an
   optional `+` and 10–15 digits; tags 1–50 characters without a comma. A typed tag (route 20's lists, route 21's
   bulk tag, the tag create and rename — one schema, `contactTagNameSchema`) over 50 characters, or of only spaces and
   invisible characters, is refused with `400` "Write a tag name of 1 to 50 characters", never cut

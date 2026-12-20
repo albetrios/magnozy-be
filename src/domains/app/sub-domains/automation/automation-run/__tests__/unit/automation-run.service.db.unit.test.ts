@@ -439,6 +439,34 @@ describe('AutomationRunService (database, recording sending port)', () => {
     });
   });
 
+  it('asks again for an email whose domain cannot get mail and saves a punycode one as the report shows it (Round 1 #46)', async () => {
+    const automation = await liveAutomation({
+      keywords: ['guide'],
+      steps: stepsWith({ email: { on: true, wordings: ['Your email?', 'Drop your email'] } }),
+    });
+    await comment();
+    const [run] = await readRunRows(organization.id);
+    await report('hello', 'sent');
+    await tap(run!.public_id, automation.public_id);
+    expect(port.steps().at(-1)).toBe('email');
+    await report('email', 'sent');
+
+    // A hyphen at a label's edge or an underscore in the domain: refused, asked again, nothing saved.
+    expect((await directMessage('qa@-example.com')).outcome).toBe('answer_invalid');
+    await report('email', 'sent');
+    expect((await directMessage('qa@exa_mple.com')).outcome).toBe('answer_invalid');
+    await report('email', 'sent');
+    expect((await freshContact()).email).toBeNull();
+
+    // A punycode ending passes the code and the database check alike; the report shows it as saved.
+    expect((await directMessage(' QA@Mail.My-Shop.XN--P1AI ')).outcome).toBe('run_continued');
+    expect((await freshContact()).email).toBe('qa@mail.my-shop.xn--p1ai');
+    expect((await readCommentLogRows(organization.id))[0]).toMatchObject({
+      email_status: 'done',
+      email_received: 'qa@mail.my-shop.xn--p1ai',
+    });
+  });
+
   describe('a tap that overtakes its message’s send result (fix-loose-ends R5, P264)', () => {
     /** A comment run with the follow step whose hello went and was tapped: the first check waits. */
     async function runAtFollowCheck() {
@@ -1630,14 +1658,17 @@ describe('AutomationRunService (database, recording sending port)', () => {
       {} as OrganizationService,
     );
     const recheckable = (commentIds: readonly string[]) =>
-      backfills.listRecheckableCommentIds({
+      backfills.listRecheckableComments({
         scope: scope(),
         organizationId: organization.id,
         commentIds,
         now: new Date(),
       });
-    expect(await recheckable([])).toEqual([]);
-    expect(await recheckable([commentId, 'never-seen'])).toEqual([commentId]);
+    expect(await recheckable([])).toEqual({ nothingMatchedCommentIds: [], unloggedCommentIds: [] });
+    expect(await recheckable([commentId, 'never-seen'])).toEqual({
+      nothingMatchedCommentIds: [commentId],
+      unloggedCommentIds: ['never-seen'],
+    });
     await liveAutomation({ keywords: ['guide'] });
     const recheck = () =>
       service.startCommentRun({
@@ -1654,7 +1685,46 @@ describe('AutomationRunService (database, recording sending port)', () => {
       });
     expect((await recheck()).outcome).toBe('run_started');
     expect((await recheck()).outcome).toBe('already_handled');
-    expect(await recheckable([commentId])).toEqual([]);
+    expect(await recheckable([commentId])).toEqual({
+      nothingMatchedCommentIds: [],
+      unloggedCommentIds: [],
+    });
+  });
+
+  it('a comment taken in while no comment automation was live has no log: listed unlogged, then matched by its re-check once one is live (#16, NA2)', async () => {
+    const { result: quiet, commentId } = await comment({ text: 'guide please' });
+    expect(quiet.outcome).toBe('nothing_matched');
+    expect(await readCommentLogRows(organization.id)).toEqual([]);
+    const backfills = new AutomationBackfillService(
+      new AutomationBackfillRepository(),
+      new AutomationRepository() as AutomationBackfillAutomationReader,
+      { canChannelAccountUseFeature: async () => ({ isAllowed: true }) },
+      {} as OrganizationService,
+    );
+    expect(
+      await backfills.listRecheckableComments({
+        scope: scope(),
+        organizationId: organization.id,
+        commentIds: [commentId],
+        now: new Date(),
+      }),
+    ).toEqual({ nothingMatchedCommentIds: [], unloggedCommentIds: [commentId] });
+
+    await liveAutomation({ keywords: ['guide'] });
+    const recheck = await service.startCommentRun({
+      scope: scope(),
+      channelAccountPublicId: account.public_id,
+      contact: contact,
+      event: event(`comment:${commentId}:recheck:9`, commentId),
+      kind: 'comment',
+      commentId,
+      mediaId: POST,
+      parentCommentId: null,
+      text: 'guide please',
+      commenterUsername: 'jordan.lee',
+    });
+    expect(recheck.outcome).toBe('run_started');
+    expect(port.steps()).toEqual(['hello']);
   });
 
   it('the once key: a second comment on the same post is ignored once_per_post, open or done (AU22)', async () => {
@@ -1703,6 +1773,84 @@ describe('AutomationRunService (database, recording sending port)', () => {
     });
     expect(await readRunRows(organization.id)).toEqual([]);
     expect((await freshContact()).opted_out_at).toEqual(expect.any(Date));
+  });
+
+  it('a keyword comment written before her stop word leaves her opted out and starts no run (#15, NA1)', async () => {
+    await liveAutomation({ keywords: ['guide'] });
+    // Her stop word came after the comment the re-check now reads again.
+    await getOperatorDatabase().execute(
+      sql`UPDATE app.contacts SET opted_out_at = now() + interval '1 hour' WHERE id = ${contact.id}`,
+    );
+
+    const { result } = await comment();
+
+    expect(result).toMatchObject({ outcome: 'ignored', ignoredReason: 'opted_out' });
+    expect(await readRunRows(organization.id)).toEqual([]);
+    expect(port.steps()).toEqual([]);
+    expect((await freshContact()).opted_out_at).toEqual(expect.any(Date));
+  });
+
+  // Review of #15: STOP, a keyword comment while no comment automation was live (unlogged), STOP
+  // again, then go-live — the re-check reads the comment again. Her last word was STOP.
+  it('a keyword comment between two stop words leaves her opted out at the re-check (#15 review)', async () => {
+    const at = (minutesAgo: number) => new Date(Date.now() - minutesAgo * 60_000);
+    const stop = (optedOutAt: Date) =>
+      withAppDatabaseContext({
+        scope: scope(),
+        callback: (databaseHandle) =>
+          contactService.recordContactOptOut({
+            databaseHandle,
+            organizationId: organization.id,
+            contactId: contact.id,
+            optedOutAt,
+          }),
+      });
+    const contactService = new ContactService(
+      new ContactRepository(),
+      {} as OrganizationService,
+      [],
+      async () => null,
+    );
+    await stop(at(120));
+    const commentId = nextInstagramObjectId();
+    const commentAt = at(60);
+    const secondStop = at(30);
+    await stop(secondStop);
+    await liveAutomation({ keywords: ['guide'] });
+
+    const recheck = await service.startCommentRun({
+      scope: scope(),
+      channelAccountPublicId: account.public_id,
+      contact: await freshContact(),
+      event: {
+        eventKey: `comment:${commentId}:recheck:9`,
+        eventId: commentId,
+        occurredAt: commentAt,
+        isLastAttempt: false,
+      },
+      kind: 'comment',
+      commentId,
+      mediaId: POST,
+      parentCommentId: null,
+      text: 'guide please',
+      commenterUsername: 'jordan.lee',
+    });
+
+    expect(recheck).toMatchObject({ outcome: 'ignored', ignoredReason: 'opted_out' });
+    expect(await readRunRows(organization.id)).toEqual([]);
+    expect(port.steps()).toEqual([]);
+    expect((await freshContact()).opted_out_at).toEqual(secondStop);
+  });
+
+  it('a keyword comment written after her stop word still restarts her (D49, #15)', async () => {
+    await liveAutomation({ keywords: ['guide'] });
+    await getOperatorDatabase().execute(
+      sql`UPDATE app.contacts SET opted_out_at = now() - interval '1 hour' WHERE id = ${contact.id}`,
+    );
+
+    expect((await comment()).result.outcome).toBe('run_started');
+    expect((await freshContact()).opted_out_at).toBeNull();
+    expect(port.steps()).toEqual(['hello']);
   });
 
   it('any other start while her run is open is ignored run_in_progress (AU23)', async () => {

@@ -9,6 +9,9 @@ import {
   withAppDatabaseContext,
 } from '@/infrastructure/database/contexts/database-context.js';
 import { publicIdPatternFor } from '@/shared/utils/identity/public-id.util.js';
+import type { OrganizationService } from '@/domains/tenancy/sub-domains/organization/organization.service.js';
+import { InstagramWebhookEventKeyRepository } from '@/domains/app/sub-domains/instagram-webhook/instagram-webhook-event/instagram-webhook-event-key.repository.js';
+import { InstagramWebhookEventService } from '@/domains/app/sub-domains/instagram-webhook/instagram-webhook-event/instagram-webhook-event.service.js';
 import {
   INSTAGRAM_WEBHOOK_EVENT_ATTEMPTS_EXHAUSTED_ERROR,
   InstagramWebhookEventRepository,
@@ -490,6 +493,224 @@ describe('InstagramWebhookEventRepository (database)', () => {
       // The head is leased now: strict order waits, SKIP LOCKED goes on with the next one.
       expect(await claimGroup('comments', 'account_head')).toBeNull();
       expect((await claimGroup('comments', 'oldest_free'))?.event.id).toBe(second.id);
+    });
+
+    it("lists the asked comments' own and re-check events on this account since the given time, with what intake did (fix-lane-seven-edge-cases NA2, #16)", async () => {
+      const since = new Date(Date.now() - 2 * 60 * 60 * 1000);
+      await insertTestInstagramWebhookEvent({
+        organizationId: organization.id,
+        account,
+        eventKey: 'comment:processed',
+        status: 'processed',
+      });
+      await insertTestInstagramWebhookEvent({
+        organizationId: organization.id,
+        account,
+        eventKey: 'comment:processed:recheck:7',
+        status: 'processed',
+        ignoredReason: 'opted_out',
+      });
+      await insertTestInstagramWebhookEvent({
+        organizationId: organization.id,
+        account,
+        eventKey: 'comment:waiting',
+      });
+      await insertTestInstagramWebhookEvent({
+        organizationId: organization.id,
+        account,
+        eventKey: 'comment:not-asked',
+        status: 'processed',
+      });
+      await insertTestInstagramWebhookEvent({
+        organizationId: organization.id,
+        account,
+        eventKey: 'comment:too-old',
+        status: 'processed',
+        receivedAt: new Date(since.getTime() - 60_000),
+      });
+      await insertTestInstagramWebhookEvent({
+        organizationId: otherOrganization.id,
+        account: otherAccount,
+        eventKey: 'comment:elsewhere',
+        status: 'processed',
+      });
+
+      const listed = await inOrganization(organization, () =>
+        repository.listCommentEventOutcomes({
+          organizationId: organization.id,
+          channelAccountId: account.channelAccountId,
+          eventKeys: [
+            'comment:processed',
+            'comment:waiting',
+            'comment:too-old',
+            'comment:elsewhere',
+          ],
+          since,
+        }),
+      );
+
+      expect(
+        [...listed].sort((left, right) => left.event_key.localeCompare(right.event_key)),
+      ).toEqual([
+        {
+          event_key: 'comment:processed',
+          original_event_key: 'comment:processed',
+          status: 'processed',
+          ignored_reason: null,
+        },
+        {
+          event_key: 'comment:processed:recheck:7',
+          original_event_key: 'comment:processed',
+          status: 'processed',
+          ignored_reason: 'opted_out',
+        },
+        {
+          event_key: 'comment:waiting',
+          original_event_key: 'comment:waiting',
+          status: 'received',
+          ignored_reason: null,
+        },
+      ]);
+    });
+
+    // Review of #16: an opted-out person's comment is answered `opted_out` and writes no comment
+    // log, so it stays "unlogged" — without this rule every later read handed it in again and
+    // counted `ignored · opted_out` once more.
+    it('hands a comment in again only until a re-check decides it, and never while one waits (#16 review)', async () => {
+      const service = new InstagramWebhookEventService(
+        repository,
+        {} as OrganizationService,
+        new InstagramWebhookEventKeyRepository(),
+      );
+      const since = new Date(Date.now() - 2 * 60 * 60 * 1000);
+      const recheckable = (input: { nothingMatched?: string[]; unlogged?: string[] }) =>
+        service.listRecheckableEventKeys({
+          scope: PRINCIPAL_SCOPE.JOB({ organizationPublicId: organization.public_id }),
+          channelAccount: {
+            organizationId: organization.id,
+            channelAccountId: account.channelAccountId,
+          },
+          nothingMatchedEventKeys: input.nothingMatched ?? [],
+          unloggedEventKeys: input.unlogged ?? [],
+          since,
+        });
+      for (const eventKey of ['comment:opted-out', 'comment:nothing-matched']) {
+        await insertTestInstagramWebhookEvent({
+          organizationId: organization.id,
+          account,
+          eventKey,
+          status: 'processed',
+        });
+      }
+      await insertTestInstagramWebhookEvent({
+        organizationId: organization.id,
+        account,
+        eventKey: 'comment:decided-on-its-own-event',
+        status: 'processed',
+        ignoredReason: 'contact_deleted',
+      });
+
+      // The first read hands both in; a comment the engine decided on its own event is not.
+      expect(
+        await recheckable({
+          nothingMatched: ['comment:nothing-matched'],
+          unlogged: ['comment:opted-out', 'comment:decided-on-its-own-event'],
+        }),
+      ).toEqual(['comment:nothing-matched', 'comment:opted-out']);
+
+      // Its re-checks were saved and wait: a second read leaves them to those.
+      await insertTestInstagramWebhookEvent({
+        organizationId: organization.id,
+        account,
+        eventKey: 'comment:opted-out:recheck:7',
+      });
+      await insertTestInstagramWebhookEvent({
+        organizationId: organization.id,
+        account,
+        eventKey: 'comment:nothing-matched:recheck:7',
+        status: 'processed',
+      });
+      expect(
+        await recheckable({
+          nothingMatched: ['comment:nothing-matched'],
+          unlogged: ['comment:opted-out'],
+        }),
+      ).toEqual(['comment:nothing-matched']);
+
+      // Answered `opted_out`: decided — no later read hands it in again (so it is counted once).
+      await operatorQuery`
+        DELETE FROM app.instagram_webhook_events WHERE event_key = 'comment:opted-out:recheck:7'`;
+      await insertTestInstagramWebhookEvent({
+        organizationId: organization.id,
+        account,
+        eventKey: 'comment:opted-out:recheck:7',
+        status: 'processed',
+        ignoredReason: 'opted_out',
+      });
+      expect(await recheckable({ unlogged: ['comment:opted-out'] })).toEqual([]);
+    });
+
+    // Lead re-review of #16 (MINOR B): `automation_not_live` is answered with no comment log when the
+    // chosen automation stops being live between its pick and its lock — a race, not a decision, so
+    // the comment stays a candidate on its own event and after a re-check answered so; only
+    // `opted_out` and `contact_deleted` decide it for good.
+    it('keeps a comment answered automation_not_live a candidate, on its own event and after a re-check (#16 race)', async () => {
+      const service = new InstagramWebhookEventService(
+        repository,
+        {} as OrganizationService,
+        new InstagramWebhookEventKeyRepository(),
+      );
+      const since = new Date(Date.now() - 2 * 60 * 60 * 1000);
+      const recheckable = (unlogged: string[]) =>
+        service.listRecheckableEventKeys({
+          scope: PRINCIPAL_SCOPE.JOB({ organizationPublicId: organization.public_id }),
+          channelAccount: {
+            organizationId: organization.id,
+            channelAccountId: account.channelAccountId,
+          },
+          nothingMatchedEventKeys: [],
+          unloggedEventKeys: unlogged,
+          since,
+        });
+      await insertTestInstagramWebhookEvent({
+        organizationId: organization.id,
+        account,
+        eventKey: 'comment:raced',
+        status: 'processed',
+        ignoredReason: 'automation_not_live',
+      });
+      await insertTestInstagramWebhookEvent({
+        organizationId: organization.id,
+        account,
+        eventKey: 'comment:opted-out-first',
+        status: 'processed',
+        ignoredReason: 'opted_out',
+      });
+
+      // Its own event lost the race: handed in; one she opted out before is not.
+      expect(await recheckable(['comment:raced', 'comment:opted-out-first'])).toEqual([
+        'comment:raced',
+      ]);
+
+      // A re-check lost the race again: still a candidate for the next read.
+      await insertTestInstagramWebhookEvent({
+        organizationId: organization.id,
+        account,
+        eventKey: 'comment:raced:recheck:7',
+        status: 'processed',
+        ignoredReason: 'automation_not_live',
+      });
+      expect(await recheckable(['comment:raced'])).toEqual(['comment:raced']);
+
+      // A later re-check found her erased: decided for good.
+      await insertTestInstagramWebhookEvent({
+        organizationId: organization.id,
+        account,
+        eventKey: 'comment:raced:recheck:8',
+        status: 'processed',
+        ignoredReason: 'contact_deleted',
+      });
+      expect(await recheckable(['comment:raced'])).toEqual([]);
     });
 
     /** fix-dm-engine-hardening WH2, F12, WHC8: one head per (account, contact). */

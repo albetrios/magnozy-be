@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, inArray, ne, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNotNull, ne, or, sql } from 'drizzle-orm';
 import { getRequestDatabase } from '@/infrastructure/database/contexts/database-context-runtime.js';
 import {
   RESOURCE_QUOTA_LOCK_NAMESPACE,
@@ -156,16 +156,17 @@ export class AuthSessionRepository {
 
   /**
    * Record that the session just proved a second factor (MFA step-up or enrollment), so
-   * organizations requiring MFA admit it. Only a live session (not revoked, not expired) is
-   * marked; returns whether a row was updated.
+   * organizations requiring MFA admit it. Only a live session (not revoked, not expired) of the
+   * person is marked; returns whether a row was updated.
    */
-  async markMfaVerified(publicId: string): Promise<boolean> {
+  async markMfaVerified(publicId: string, userId: number): Promise<boolean> {
     const rows = await getRequestDatabase()
       .update(sessions)
       .set({ mfa_verified_at: databaseNowTimestamp })
       .where(
         and(
           eq(sessions.public_id, publicId),
+          eq(sessions.user_id, userId),
           eq(sessions.is_revoked, false),
           gt(sessions.expires_at, databaseNowTimestamp),
         ),
@@ -260,6 +261,20 @@ export class AuthSessionRepository {
       .where(eq(sessions.token_hash, sessionTokenHash))
       .returning();
     return rows[0] ?? null;
+  }
+
+  /**
+   * Clears the "proved a second factor" mark (`mfa_verified_at`) on every session of the person —
+   * their last 2FA factor is gone, so no session may keep passing as 2FA-verified. Returns how many
+   * were cleared.
+   */
+  async clearMfaVerifiedByUserId(userId: number): Promise<number> {
+    const rows = await getRequestDatabase()
+      .update(sessions)
+      .set({ mfa_verified_at: null })
+      .where(and(eq(sessions.user_id, userId), isNotNull(sessions.mfa_verified_at)))
+      .returning({ public_id: sessions.public_id });
+    return rows.length;
   }
 
   async revokeAllByUserId(userId: number) {

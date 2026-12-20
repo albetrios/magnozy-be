@@ -50,11 +50,12 @@ async function run(env: NodeJS.ProcessEnv): Promise<void> {
   // Export one deterministic organization per distinct user. Reusing a user
   // across VUs can rebind its session and invalidate another VU's scoped token.
   //
-  // MFA accounts are excluded, and the two exclusions below mirror `completeFirstFactorAuth`'s
-  // gate exactly (`user.is_mfa_enabled || organizationRequiresMfa`). For such an account the
-  // first factor succeeds with HTTP 200 but the body is an `mfa_required` envelope carrying an
-  // `mfa_session_token` instead of an `access_token` — so a k6 VU that draws one reads no token
-  // and silently abandons its journey partway. That does not fail loudly; it just removes VUs
+  // MFA accounts are excluded, and so are organizations that require MFA. For an account with
+  // 2FA the first factor succeeds with HTTP 200 but the body is an `mfa_required` envelope
+  // carrying an `mfa_session_token` instead of an `access_token`; an account without 2FA in an
+  // organization that requires it signs in, but its token leaves that organization out
+  // (`completeFirstFactorAuth`, #28 ACC-4) — either way a k6 VU that draws one has no token for
+  // its organization and silently abandons its journey partway. That does not fail loudly; it just removes VUs
   // from every route after login, quietly understating concurrency and skewing every number in
   // the run. The bulk seeder sets `security_policy.mfa_required` on a share of its organizations,
   // so without this filter a third of the pool is unusable.

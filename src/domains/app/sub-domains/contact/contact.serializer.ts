@@ -1,4 +1,4 @@
-import { contactRowChatWindowEndsAt } from './contact-chat-window.util.js';
+import { contactRowChatWindow } from './contact-chat-window.util.js';
 import type {
   ContactBulkDeletionRestoredOutput,
   ContactDetailOutput,
@@ -140,7 +140,7 @@ export function serializeContact({
     comment_count: contact.comment_count,
     last_story_activity_at: isoOrNull(contact.last_story_activity_at),
     last_broadcast_at: isoOrNull(contact.last_broadcast_at),
-    is_chat_open: (contactRowChatWindowEndsAt(contact)?.getTime() ?? 0) > now.getTime(),
+    is_chat_open: (contactRowChatWindow(contact)?.endsAt.getTime() ?? 0) > now.getTime(),
     counts: { link_clicks },
     current_automation:
       contact.current_automation_public_id === null || contact.current_automation_name === null

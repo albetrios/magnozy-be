@@ -3,6 +3,7 @@ import {
   requireRecentStepUpPreHandler,
   requireRecentStepUpWhenBodyHas,
   requireStrongRecentStepUpPreHandler,
+  requireStrongRecentStepUpWhenBodyHas,
 } from '@/shared/middlewares/core/recent-step-up.middleware.js';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import {
@@ -274,12 +275,17 @@ export function organizationRoutes(deps: OrganizationRoutesDeps): FastifyPluginA
         schema: {
           summary: 'Update organization settings',
           description:
-            'Updates organization settings — notifications, locale and security policy. Requires ORGANIZATION_UPDATE permission.',
+            'Updates organization settings — notifications, locale and security policy. Requires ORGANIZATION_UPDATE permission. A body that carries `security_policy` also needs a user with a recent strong step-up on this session (403 `strong_step_up_required` or `email_code_step_up_required`; an API key is refused), the organization Owner (403 `owner_only`), and, to set `mfa_required: true`, a session that proved 2FA, by an account that still holds it (403 `mfa_required`), so the Owner never locks themself out.',
           tags: ['Organization Settings'],
           body: updateOrganizationSettingsDto,
         },
         onRequest: [app.authenticate],
-        preHandler: [requireOrganizationPermission(TENANCY_PERMISSIONS.ORGANIZATION_UPDATE)],
+        preHandler: [
+          requireOrganizationPermission(TENANCY_PERMISSIONS.ORGANIZATION_UPDATE),
+          // #28 ACC-4: the security policy decides who may use the team (its 2FA rule among
+          // others) — a stolen token alone must not change it.
+          requireStrongRecentStepUpWhenBodyHas('security_policy'),
+        ],
       },
       settingsController.updateSettings,
     );
@@ -291,7 +297,7 @@ export function organizationRoutes(deps: OrganizationRoutesDeps): FastifyPluginA
         schema: {
           summary: 'List API keys',
           description:
-            'Returns all API keys for the organization. The key value is masked after creation. Requires API_KEY_READ permission.',
+            'Returns all API keys for the organization. The key value is masked after creation. Each key carries `can_manage`: whether the caller may change, rotate or revoke it (it made the key, the creator is gone, or the caller holds every permission the creator holds now). Requires API_KEY_READ permission.',
           tags: ['API Key'],
           querystring: listOrganizationApiKeysQueryDto,
         },
@@ -307,7 +313,8 @@ export function organizationRoutes(deps: OrganizationRoutesDeps): FastifyPluginA
         preHandler: [requireOrganizationPermission(TENANCY_PERMISSIONS.API_KEY_READ)],
         schema: {
           summary: 'Get API key',
-          description: 'Returns a single API key by ID. Requires API_KEY_READ permission.',
+          description:
+            'Returns a single API key by ID, with `can_manage` for the caller (see the list). Requires API_KEY_READ permission.',
           tags: ['API Key'],
           params: apiKeyIdParamsDto,
         },
@@ -329,7 +336,7 @@ export function organizationRoutes(deps: OrganizationRoutesDeps): FastifyPluginA
         schema: {
           summary: 'Create API key',
           description:
-            'Creates a new API key. The full key value is only returned once in the creation response, beside the key and its `scopes`. Requires a user principal with API_KEY_MANAGE permission (an API key gets 401) and a strong re-sign-in on this session within 10 minutes — the 2FA code, a settled passkey, or the email code for a person without settled 2FA — else 403 `errors:strongStepUpRequired` with no `reason` (a member without API_KEY_MANAGE gets 403 `missing_permission` first). A refused re-sign-in comes before the `X-Idempotency-Key` check, so the same key works after re-signing in. `scopes` (1–50 codes, each once) is optional: left out, the key gets every permission the creator may grant now (the catalog limited to what the creator holds); `[]`, `null` and a code listed twice (compared after trimming) are 400 on `scopes`. A scope the creator does not hold, or a default that comes out empty, is 403 `errors:cannotGrantPermissionNotHeld`.',
+            'Creates a new API key. The full key value is only returned once in the creation response, beside the key and its `scopes`. Requires a user principal with API_KEY_MANAGE permission (an API key gets 401) and a strong re-sign-in on this session within 10 minutes — the 2FA code, a settled passkey, or the email code for a person without settled 2FA — else 403 `errors:strongStepUpRequired` with reason `strong_step_up_required`, or `email_code_step_up_required` when the window on this session is a 2FA code added under 3 days ago (a member without API_KEY_MANAGE gets 403 `missing_permission` first). A refused re-sign-in comes before the `X-Idempotency-Key` check, so the same key works after re-signing in. `scopes` (1–50 codes, each once) is optional: left out, the key gets every permission the creator may grant now (the catalog limited to what the creator holds); `[]`, `null` and a code listed twice (compared after trimming) are 400 on `scopes`. A scope the creator does not hold, or a default that comes out empty, is 403 `errors:cannotGrantPermissionNotHeld`.',
           tags: ['API Key'],
           body: createOrganizationApiKeyDto,
         },
@@ -355,7 +362,7 @@ export function organizationRoutes(deps: OrganizationRoutesDeps): FastifyPluginA
         schema: {
           summary: 'Update API key',
           description:
-            "Updates an API key (name or status). Requires API_KEY_MANAGE permission. Reactivating a revoked key (status REVOKED → ACTIVE) is a fresh grant of its scopes: the caller must be a user holding every scope on the key (403 otherwise; API-key principals are refused). A key another member created is changed, rotated or deleted only by a caller holding every code its creator holds (403 otherwise) — a lower-ranked manager cannot touch the owner's or an Admin's keys.",
+            "Updates an API key (name or status). Requires API_KEY_MANAGE permission. Reactivating a revoked key (status REVOKED → ACTIVE) is a fresh grant of its scopes: the caller must be a user holding every scope on the key (403 otherwise; API-key principals are refused). A key another member created is changed, rotated or deleted only by a caller holding every code its creator holds (403 `errors:apiKeyCreatorOutranksCaller`, reason `api_key_creator_outranks_caller`, otherwise) — a lower-ranked manager cannot touch the owner's or an Admin's keys; the key's `can_manage` says so beforehand.",
           tags: ['API Key'],
           params: apiKeyIdParamsDto,
           body: updateOrganizationApiKeyDto,
@@ -378,7 +385,7 @@ export function organizationRoutes(deps: OrganizationRoutesDeps): FastifyPluginA
         schema: {
           summary: 'Delete API key',
           description:
-            "Deletes an API key: it stops authenticating at once and the row is hard-deleted after TOMBSTONE_RETENTION_DAYS (default 90). Requires API_KEY_MANAGE permission. A key another member created is changed, rotated or deleted only by a caller holding every code its creator holds (403 otherwise) — a lower-ranked manager cannot touch the owner's or an Admin's keys.",
+            "Deletes an API key: it stops authenticating at once and the row is hard-deleted after TOMBSTONE_RETENTION_DAYS (default 90). Requires API_KEY_MANAGE permission. A key another member created is changed, rotated or deleted only by a caller holding every code its creator holds (403 `errors:apiKeyCreatorOutranksCaller`, reason `api_key_creator_outranks_caller`, otherwise) — a lower-ranked manager cannot touch the owner's or an Admin's keys; the key's `can_manage` says so beforehand.",
           tags: ['API Key'],
           params: apiKeyIdParamsDto,
         },
@@ -401,7 +408,7 @@ export function organizationRoutes(deps: OrganizationRoutesDeps): FastifyPluginA
         schema: {
           summary: 'Rotate API key',
           description:
-            "Regenerates the API key secret. The old key is immediately invalidated; the new one keeps its name, scopes and expiry. Requires a user principal with API_KEY_MANAGE permission (an API key gets 401) and a strong re-sign-in on this session within 10 minutes — else 403 `errors:strongStepUpRequired` with no `reason`. A key another member created is changed, rotated or deleted only by a caller holding every code its creator holds (403 otherwise) — a lower-ranked manager cannot touch the owner's or an Admin's keys.",
+            "Regenerates the API key secret. The old key is immediately invalidated; the new one keeps its name, scopes and expiry. Requires a user principal with API_KEY_MANAGE permission (an API key gets 401) and a strong re-sign-in on this session within 10 minutes — else 403 `errors:strongStepUpRequired` with reason `strong_step_up_required` (`email_code_step_up_required` after a 2FA code added under 3 days ago). A key another member created is changed, rotated or deleted only by a caller holding every code its creator holds (403 `errors:apiKeyCreatorOutranksCaller`, reason `api_key_creator_outranks_caller`, otherwise) — a lower-ranked manager cannot touch the owner's or an Admin's keys; the key's `can_manage` says so beforehand. A key whose `expires_at` has passed is not rotated: 409 `errors:apiKeyExpired`, reason `api_key_expired` — nothing is deleted; create a new key instead (it can still be revoked).",
           tags: ['API Key'],
           params: apiKeyIdParamsDto,
         },

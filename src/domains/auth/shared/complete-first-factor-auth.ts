@@ -11,6 +11,7 @@ import {
   resolveDefaultActiveOrganizationPublicId,
 } from '@/domains/tenancy/sub-domains/organization/resolve-active-organization.js';
 import type { OrganizationSettingsService } from '@/domains/tenancy/sub-domains/organization/organization-settings/organization-settings.service.js';
+import { withoutUnmetOrganizationMfa } from '@/domains/tenancy/sub-domains/organization/organization-settings/organization-mfa-active-organization.js';
 import type { MfaService } from '@/domains/auth/sub-domains/auth-mfa/auth-mfa.service.js';
 import type { AuthSessionService } from '@/domains/auth/sub-domains/auth-session/auth-session.service.js';
 import { sessionExpiresAtFromNow } from '@/domains/auth/sub-domains/auth-session/session-lifetime.js';
@@ -33,9 +34,9 @@ export type FirstFactorAuthResult =
 /**
  * Whether a person with 2FA may skip the code on this sign-in: a trusted device (AT17) — a live,
  * unexpired `auth.trusted_devices` row of this person matching the browser's cookie — and never for
- * a `super_admin` (any email on the global-admin list). The caller has already ruled out an
- * organization that requires 2FA. A skipped sign-in opens a session whose `mfa_verified_at` stays
- * empty, so it never counts as a proved second factor (D56).
+ * a `super_admin` (any email on the global-admin list). The caller asks only when none of the
+ * person's organizations requires 2FA. A skipped sign-in opens a session whose `mfa_verified_at`
+ * stays empty, so it never counts as a proved second factor (D56).
  */
 async function skipsSecondFactor(options: {
   user: FirstFactorAuthUser;
@@ -55,8 +56,12 @@ async function skipsSecondFactor(options: {
  *
  * @remarks
  * Email code, OAuth, and WebAuthn must all call this helper so tenant-required MFA cannot be
- * bypassed by alternate authentication methods. A person with 2FA skips the code only on a trusted
- * device (AT17) — never when one of their organizations requires 2FA, never as a `super_admin`.
+ * bypassed by alternate authentication methods. A person with 2FA gets the 2FA step, and skips
+ * the code only on a trusted device (AT17) — never when one of their organizations requires 2FA,
+ * never as a `super_admin`. A person WITHOUT 2FA has no second factor to give, so they are signed
+ * in (#28 ACC-4: a step they could not pass locked them out of their own account), and the token
+ * leaves out an organization that requires 2FA ({@link withoutUnmetOrganizationMfa}, the rule
+ * refresh applies): that team stays closed (`403 mfa_required`) until they set up 2FA.
  *
  * `ensurePersonalOrganizationOnMiss` (item #5) opts a caller into self-healing: when the user
  * resolves to NO active organization but personal organizations are enabled, provision their personal organization so
@@ -77,28 +82,41 @@ export async function completeFirstFactorAuth(options: {
   /** The browser's `trusted_device` cookie, when it sent one (AT17). */
   trustedDeviceToken?: string | undefined;
 }): Promise<FirstFactorAuthResult> {
-  const organizationRequiresMfa =
-    await options.organizationSettingsService.userHasOrganizationRequiringMfa(options.user.id);
-  if (
-    organizationRequiresMfa ||
-    (options.user.is_mfa_enabled && !(await skipsSecondFactor(options)))
-  ) {
-    const mfaSessionToken = await options.mfaService.createMfaSession(options.user.public_id);
-    return { mfa_required: true, mfa_session_token: mfaSessionToken };
+  if (options.user.is_mfa_enabled) {
+    const organizationRequiresMfa =
+      await options.organizationSettingsService.userHasOrganizationRequiringMfa(options.user.id);
+    if (organizationRequiresMfa || !(await skipsSecondFactor(options))) {
+      const mfaSessionToken = await options.mfaService.createMfaSession(options.user.public_id);
+      return { mfa_required: true, mfa_session_token: mfaSessionToken };
+    }
   }
 
   // Default active organization for this login: personal (when enabled) else most-recent team,
   // else undefined (team-only mode with no team yet → the frontend redirects to onboarding).
-  let organizationPublicId = await resolveDefaultActiveOrganizationPublicId(options.user.id);
+  // #28 ACC-4: this session has not proved a second factor, so a team that requires 2FA stays
+  // out of its token (a person with 2FA reaches here only by skipping on a trusted device, which
+  // happens only when none of their organizations requires it).
+  let organizationPublicId = await withoutUnmetOrganizationMfa({
+    userId: options.user.id,
+    organizationPublicId: await resolveDefaultActiveOrganizationPublicId(options.user.id),
+    sessionMfaVerified: false,
+  });
   // Item #5: a personal-organization user who resolves to nothing (a signup-time provisioning miss) would be
   // stranded on the onboarding wizard. Self-heal on the opted-in non-pinned paths so the token
-  // carries their personal organization. Best-effort + idempotent — never fails the login.
+  // carries their personal organization. Best-effort + idempotent — never fails the login. After
+  // the 2FA filter (review of #28): a person whose only resolved organization was a 2FA team gets
+  // their personal one; filtered again, so a personal organization that itself requires 2FA
+  // stays out too.
   if (
     !organizationPublicId &&
     options.ensurePersonalOrganizationOnMiss &&
     env.PERSONAL_ORGANIZATION_ENABLED
   ) {
-    organizationPublicId = await ensurePersonalOrganizationPublicId(options.user);
+    organizationPublicId = await withoutUnmetOrganizationMfa({
+      userId: options.user.id,
+      organizationPublicId: await ensurePersonalOrganizationPublicId(options.user),
+      sessionMfaVerified: false,
+    });
   }
 
   const jsonWebToken = await signAccessToken({

@@ -226,6 +226,18 @@ export const AUTOMATION_RUN_IGNORED_REASONS = [
 export type AutomationRunIgnoredReason = (typeof AUTOMATION_RUN_IGNORED_REASONS)[number];
 
 /**
+ * The ignored reasons that decide a comment for good when the engine answers it with no comment log
+ * (fix-lane-seven-edge-cases NA2, #16): she opted out before it (`opted_out`) or was erased
+ * (`contact_deleted`). `automation_not_live` — the chosen automation stopped being live between its
+ * pick and its lock — is not final, so a later past-comments read hands the comment in again; every
+ * other reason comes with a comment log.
+ */
+export const AUTOMATION_RUN_FINAL_COMMENT_IGNORED_REASONS = [
+  'opted_out',
+  'contact_deleted',
+] as const satisfies readonly AutomationRunIgnoredReason[];
+
+/**
  * How a step failed: the channel refused it (`instagram_api` — the as-built name, any channel's
  * refusal), the token is dead, the network, or our own code. Mirrors
  * `chk_automation_comment_logs_error_type`.

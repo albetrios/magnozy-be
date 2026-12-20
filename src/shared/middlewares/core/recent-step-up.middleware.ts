@@ -2,7 +2,12 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import { ForbiddenError } from '@/shared/errors/index.js';
 import { redisConnection } from '@/infrastructure/cache/redis.client.js';
 import { requireAuth } from '@/shared/utils/http/request.util.js';
-import { hasRecentStepUp, hasRecentStrongStepUp } from '@/shared/utils/auth/recent-step-up.util.js';
+import {
+  type StepUpFactor,
+  findRecentStepUpFactor,
+  hasRecentStepUp,
+  isStrongStepUpFactor,
+} from '@/shared/utils/auth/recent-step-up.util.js';
 
 /**
  * PreHandler that requires the caller to have completed step-up authentication (e.g. MFA verify)
@@ -88,13 +93,17 @@ export function requireRecentStepUpWhenQueryIs({
 
 /**
  * PreHandler factory: {@link requireStrongRecentStepUpPreHandler}, but only when the request body
- * carries `field` — for an admin edit whose `status` alone suspends an account (A-2) while the
- * rest of the body is routine.
+ * carries `field` — for an admin edit whose `status` alone suspends an account (A-2), or an
+ * organization's `security_policy` (fix-lane-seven-edge-cases OS1), while the rest of the body is
+ * routine.
  *
  * @remarks
  * - **Algorithm:** a body without `field` (or with it `undefined`) passes; otherwise a user must
- *   hold a recent strong step-up on this session (MFA, or the email code without settled 2FA). An API key can never step up.
- * - **Failure modes:** `ForbiddenError('errors:strongStepUpRequired')`.
+ *   hold a recent strong step-up on this session (MFA, a settled passkey, or the email code without
+ *   settled 2FA). An API key can never step up.
+ * - **Failure modes:** `ForbiddenError('errors:strongStepUpRequired')` with reason
+ *   `strong_step_up_required`, or `email_code_step_up_required` (see
+ *   {@link requireStrongRecentStepUpPreHandler}).
  */
 export function requireStrongRecentStepUpWhenBodyHas(
   field: string,
@@ -102,7 +111,7 @@ export function requireStrongRecentStepUpWhenBodyHas(
   return async (request: FastifyRequest, reply: FastifyReply): Promise<void> => {
     if (!bodyCarries({ request, field })) return;
     if (request.auth?.kind !== 'user') {
-      throw new ForbiddenError('errors:strongStepUpRequired');
+      throw strongStepUpRefusal(undefined);
     }
     await requireStrongRecentStepUpPreHandler(request, reply);
   };
@@ -118,26 +127,40 @@ function bodyCarries({ request, field }: { request: FastifyRequest; field: strin
 /**
  * PreHandler for DESTRUCTIVE credential/session mutations (revoke sessions, delete an MFA method,
  * passkey, or auth-method) — requires a recent step-up completed via a STRONG factor
- * (MFA, or the email code without settled 2FA), on THIS session, within the last ten minutes.
+ * (MFA, a settled passkey, or the email code without settled 2FA), on THIS session, within the
+ * last ten minutes.
  *
  * @remarks
- * Stricter than {@link requireRecentStepUpPreHandler}: it admits an `mfa` window, or an
- * `email_code` window — which `POST /auth/step-up` opens only for a person WITHOUT settled 2FA
+ * Stricter than {@link requireRecentStepUpPreHandler}: it admits an `mfa` or `passkey` window, or
+ * an `email_code` window — which `POST /auth/step-up` opens only for a person WITHOUT settled 2FA
  * (AT15; their mailbox can already sign them in, so it gives no new power) — but not a
- * `provisional_mfa` window. A person with settled 2FA must step up with the 2FA code. Fails closed
- * when `sessionPublicId` is absent on `request.auth`.
+ * `provisional_mfa` or `provisional_passkey` window. A person with settled 2FA must step up with
+ * the 2FA code or a settled passkey. Fails closed when `sessionPublicId` is absent on
+ * `request.auth`. The refusal names what works (fix-lane-seven-edge-cases SU1, C1): reason
+ * `email_code_step_up_required` after a `provisional_mfa` window — only the email code (or a
+ * settled passkey) opens a strong one then — else `strong_step_up_required`.
  */
 export async function requireStrongRecentStepUpPreHandler(
   request: FastifyRequest,
   _reply: FastifyReply,
 ): Promise<void> {
   const auth = requireAuth(request);
-  const steppedUp = await hasRecentStrongStepUp({
+  const factor = await findRecentStepUpFactor({
     redis: redisConnection,
     userPublicId: auth.userId,
     sessionPublicId: auth.sessionPublicId,
   });
-  if (!steppedUp) {
-    throw new ForbiddenError('errors:strongStepUpRequired');
+  if (!isStrongStepUpFactor(factor)) {
+    throw strongStepUpRefusal(factor);
   }
+}
+
+/**
+ * The strong gate's refusal: 403 `errors:strongStepUpRequired`, reason `email_code_step_up_required`
+ * when the session's window is a provisional 2FA code's, else `strong_step_up_required`.
+ */
+function strongStepUpRefusal(factor: StepUpFactor | undefined): ForbiddenError {
+  return new ForbiddenError('errors:strongStepUpRequired').withReason(
+    factor === 'provisional_mfa' ? 'email_code_step_up_required' : 'strong_step_up_required',
+  );
 }

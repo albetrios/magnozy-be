@@ -1,4 +1,4 @@
-import { contactRowChatWindowEndsAt } from '@/domains/app/sub-domains/contact/contact-chat-window.util.js';
+import { contactRowChatWindow } from '@/domains/app/sub-domains/contact/contact-chat-window.util.js';
 import type {
   InstagramConversationSenderType,
   InstagramConversationState,
@@ -17,9 +17,11 @@ function isoOrNull(value: Date | null): string | null {
 }
 
 /**
- * The 24-hour messaging window at `now` (I-D12): open while her last DM, story reply or tap plus
- * 23 h 45 m is ahead, or her ad-started first message plus 7 days less 15 minutes — the contact's one
- * rule (`contactChatWindowEndsAt`, feat-automation-health AW3).
+ * The messaging window at `now` (I-D12): open while her last DM, story reply or tap plus 23 h 45 m
+ * is ahead, or her ad-started first message plus 7 days less 15 minutes — the contact's one rule
+ * (`contactRowChatWindow`, feat-automation-health AW3); `kind` names the window that sets `ends_at` —
+ * `ad` while her ad-started 7-day window ends later, else `standard`, also with no window
+ * (fix-lane-seven-edge-cases TIM-1, #21).
  */
 export function serializeInstagramConversationWindow({
   last_direct_message_received_at,
@@ -31,15 +33,15 @@ export function serializeInstagramConversationWindow({
   ad_conversation_started_at?: Date | null;
   now: Date;
 }): InstagramConversationWindowOutput {
-  const endsAt = contactRowChatWindowEndsAt({
+  const window = contactRowChatWindow({
     last_direct_message_received_at,
     ad_conversation_started_at,
   });
-  if (endsAt === null) return { is_open: false, ends_at: null, kind: 'standard' };
+  if (window === null) return { is_open: false, ends_at: null, kind: 'standard' };
   return {
-    is_open: endsAt.getTime() > now.getTime(),
-    ends_at: endsAt.toISOString(),
-    kind: 'standard',
+    is_open: window.endsAt.getTime() > now.getTime(),
+    ends_at: window.endsAt.toISOString(),
+    kind: window.kind,
   };
 }
 

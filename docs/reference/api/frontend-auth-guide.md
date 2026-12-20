@@ -249,7 +249,10 @@ read it.
 When the session hasn't proved MFA, you get `403` with `error.reason: "mfa_required"` from:
 
 - `POST /auth/switch-to-organization` — e.g. right after accepting an invitation into a team that
-  requires MFA, when the user logged in without it;
+  requires MFA, when the user logged in without it, or after a person **without 2FA** signed in
+  while one of their teams requires it (fix-lane-seven-edge-cases #28: sign-in no longer asks them
+  for a 2FA code they cannot give — it signs them in and leaves that team out of the token, their
+  personal organization or none instead);
 - any organization route — e.g. the organization turned MFA on after the user logged in.
 
 And `POST /auth/refresh` will not keep that organization in the new token — it falls back to the
@@ -266,6 +269,16 @@ The recovery is the same in every case:
 2. Call `POST /auth/switch-to-organization { organization_id }` again. The new token carries
    `amr: ["mfa"]`, and the same session keeps it for later switches and refreshes.
 3. Retry the request that failed.
+
+**Who may turn the rule on** (#28). `PATCH /tenancy/organization/settings` with a body that carries
+`security_policy` needs, after `organization:update`: a recent **strong** step-up on this session
+(`403 strong_step_up_required` / `email_code_step_up_required`, as for API keys), the organization
+**Owner** (`403 owner_only`, detail `errors:onlyOwnerCanChangeSecurityPolicy`), and, to set
+`mfa_required: true`, a token with `amr: ["mfa"]` from an account that still holds 2FA (`403
+mfa_required`, detail `errors:organizationMfaRuleNeedsOwnMfa` — set up 2FA, or verify it and refresh,
+then retry). Removing the last 2FA method clears the 2FA mark of every session of the person, so
+later refreshes and switches mint no `amr: ["mfa"]`. A body
+without `security_policy` (locale, email notifications) needs none of these.
 
 ---
 
@@ -289,15 +302,23 @@ sign them in, so it gives no new power — and the 2FA code is strong for everyo
 enrolled in the last 72 hours under an email-code step-up, or under a weak one (a 2FA code or a
 passkey not settled yet), is not settled yet — and never on the session that enrolled it: until then
 the email code still opens a strong step-up, and the new factor's own code opens only a weak one
-(enough to enroll another factor).
+(enough to enroll another factor). The refusal's `reason` says which to offer
+(fix-lane-seven-edge-cases SU1): `email_code_step_up_required` when this session's window came from
+such a new 2FA code — offer the email code (`POST /auth/email/send-code`, then `POST /auth/step-up`)
+or a settled passkey; `strong_step_up_required` otherwise — offer a passkey, the 2FA code, or the
+email code for a person without 2FA.
 
 Minting an organization API key — `POST /tenancy/organization/api-keys` and
 `POST /tenancy/organization/api-keys/{api_key_id}/rotate` — needs a **strong** step-up too
-(`403 errors:strongStepUpRequired`, with no `reason`, otherwise). A missing `api-key:manage`
+(`403 errors:strongStepUpRequired`, reason `strong_step_up_required`, otherwise). A missing `api-key:manage`
 permission answers first, as `403` with `reason: missing_permission`: do not offer a step-up for that
 one. After the step-up, retry with the same `X-Idempotency-Key` — the refused call was not recorded.
 `scopes` is optional on create: left out, the key gets every permission the person can grant right
-now. Every API-key answer returns the key's `scopes`.
+now. Every API-key answer returns the key's `scopes` and `can_manage`: `false` when someone with a
+higher role made the key — hide Rotate and Revoke for it; PATCH, DELETE and rotate answer
+`403 errors:apiKeyCreatorOutranksCaller` (`reason: api_key_creator_outranks_caller`) there. Rotating
+a key whose `expires_at` has passed answers `409 errors:apiKeyExpired` (`reason: api_key_expired`):
+offer a new key instead; the expired one can still be revoked.
 
 A **passkey** re-signs in anyone who has one, with or without 2FA, and a settled passkey is strong.
 A passkey added under an email-code step-up (or under a weak one) is not settled: for 72 hours —
@@ -326,7 +347,8 @@ passkey step-up is **not** 2FA: it does not admit the session into an organizati
      passkey_challenge_invalid` (older than 5 minutes, already used, or asked for on another session)
      → ask for new options; `401 passkey_failed` → the assertion did not verify, offer another way.
      After a `provisional_passkey` step-up a strong action still answers
-     `403 errors:strongStepUpRequired`: offer the email code or the 2FA code.
+     `403 errors:strongStepUpRequired` (`reason: strong_step_up_required`): offer the email code or
+     the 2FA code.
 3. Retry the original request once. The window lasts 10 minutes on this session only — a token
    refresh keeps the session, a new login does not — so a second action inside it needs no prompt.
 
@@ -486,7 +508,7 @@ sequenceDiagram
 The first-factor entry points (`email/login`, `oauth/.../callback`, `webauthn/authenticate/verify`) all return the **same discriminated body** — branch on the field, **not** the HTTP status (every POST here is `200`):
 
 - `{ access_token, session_id }` → logged in; store the token and call `GET /auth/me/context`.
-- `{ mfa_required: true, mfa_session_token }` → collect a TOTP or recovery code and call `POST /auth/mfa/login`, which then returns `{ access_token, session_id }`.
+- `{ mfa_required: true, mfa_session_token }` → collect a TOTP or recovery code and call `POST /auth/mfa/login`, which then returns `{ access_token, session_id }`. Only a person **with** 2FA gets this; a person without 2FA in a team that requires it is signed in, without that team in the token ([Organizations that require MFA](#organizations-that-require-mfa)).
 
 **A reload in the middle of the 2FA step** (feat-launch-ui-api-gaps § 4). The same answer also sets
 the httpOnly `mfa_challenge` cookie (path `/api/v1/auth/mfa`, 5 minutes — the ticket's own life;

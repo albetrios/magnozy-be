@@ -44,6 +44,7 @@ import { instagram_webhook_events } from './instagram-webhook-event.schema.js';
 import {
   INSTAGRAM_WEBHOOK_EVENT_FINAL_SKIP_REASONS,
   INSTAGRAM_WEBHOOK_EVENT_WAITING_STATUSES,
+  INSTAGRAM_WEBHOOK_RECHECK_KEY_MARKER,
   type InstagramWebhookEventIntakeGroup,
   type InstagramWebhookEventKind,
   type InstagramWebhookEventSkipReason,
@@ -694,6 +695,48 @@ export class InstagramWebhookEventRepository {
     return rows.flatMap((row) =>
       row.event_key.startsWith('echo:') ? [row.event_key.slice('echo:'.length)] : [],
     );
+  }
+
+  /**
+   * The account's events since `since` of these comments — each comment's own event (`<event key>`)
+   * and its past-comments re-check events (`<event key>:recheck:<read id>`) — with what intake did
+   * with each (fix-lane-seven-edge-cases NA2, #16 and its review): a read hands a comment to intake
+   * again only on these facts.
+   */
+  async listCommentEventOutcomes({
+    organizationId,
+    channelAccountId,
+    eventKeys,
+    since,
+  }: InstagramWebhookEventAccountKey & {
+    eventKeys: readonly string[];
+    since: Date;
+  }): Promise<
+    {
+      event_key: string;
+      original_event_key: string;
+      status: string;
+      ignored_reason: string | null;
+    }[]
+  > {
+    if (eventKeys.length === 0) return [];
+    const originalEventKey = sql<string>`split_part(${instagram_webhook_events.event_key}, ${INSTAGRAM_WEBHOOK_RECHECK_KEY_MARKER}, 1)`;
+    return this.db()
+      .select({
+        event_key: instagram_webhook_events.event_key,
+        original_event_key: originalEventKey,
+        status: instagram_webhook_events.status,
+        ignored_reason: instagram_webhook_events.ignored_reason,
+      })
+      .from(instagram_webhook_events)
+      .where(
+        and(
+          eq(instagram_webhook_events.organization_id, organizationId),
+          eq(instagram_webhook_events.channel_account_id, channelAccountId),
+          inArray(originalEventKey, [...eventKeys]),
+          gte(instagram_webhook_events.created_at, since),
+        ),
+      );
   }
 
   /**

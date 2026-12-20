@@ -88,8 +88,30 @@ describe('createOrganizationSettingsController', () => {
         source: 'request',
       }),
       body,
+      caller: { userPublicId: userId, isMfaVerified: false },
     });
     expect(response).toMatchObject({ data: settingsRow });
+  });
+
+  it('updateSettings tells the service whether this session proved 2FA (#28 ACC-4)', async () => {
+    const userId = generatePublicId('user');
+    await controller.updateSettings(
+      mockRequest({
+        params: {},
+        body: { security_policy: { mfa_required: true } },
+        auth: {
+          kind: 'user',
+          userId,
+          role: 'user',
+          organizationPublicId,
+          mfaVerified: true,
+        } as never,
+      }),
+      mockReply(),
+    );
+    expect(service.update).toHaveBeenLastCalledWith(
+      expect.objectContaining({ caller: { userPublicId: userId, isMfaVerified: true } }),
+    );
   });
 
   it('updateSettings throws UnauthorizedError when auth is missing', async () => {

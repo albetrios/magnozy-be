@@ -79,6 +79,9 @@ R8) — live in the nested [messages](instagram-conversation-message/instagram-c
 ## Key invariants
 
 - **One per contact** (CV2): unique `(organization_id, contact_id)` — the lazy upsert's target.
+- **The window names its kind** (fix-lane-seven-edge-cases TIM-1, #21): `window.kind` is `ad` while her
+  ad-started 7-day window sets `ends_at` (it ends strictly later than her 24-hour one), else `standard` —
+  also with no window; read from the contact's one rule (`contactChatWindow`), never stored.
 - **One unread rule** (fix-mark-read-reactions): a kind in `INSTAGRAM_CONVERSATION_UNCOUNTED_MESSAGE_KINDS`
   (a reaction) never counts as unread — the intake adds nothing for it, and route 162's recount with
   `up_to_message_id` leaves it out, so the badge means the same however it was set.

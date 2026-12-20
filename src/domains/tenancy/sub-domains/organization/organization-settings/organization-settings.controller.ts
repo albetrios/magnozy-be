@@ -1,6 +1,7 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { successResponse } from '@/shared/utils/http/response.util.js';
 import {
+  getActingUserPublicId,
   getRequestIdentifier,
   requireOrganizationScope,
   requirePrincipal,
@@ -28,7 +29,14 @@ export function createOrganizationSettingsController(service: OrganizationSettin
     updateSettings: async (request: FastifyRequest, _reply: FastifyReply) => {
       const auth = requirePrincipal(request);
       const scope = requireOrganizationScope(request);
-      const data = await service.update({ scope, body: request.body });
+      const data = await service.update({
+        scope,
+        body: request.body,
+        caller: {
+          userPublicId: getActingUserPublicId(auth),
+          isMfaVerified: auth.kind === 'user' && auth.mfaVerified === true,
+        },
+      });
       const changedFields = listBodyFieldNames(request.body);
       await recordScopedAuditEvent({
         request,

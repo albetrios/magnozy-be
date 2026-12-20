@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { CONTACT_CHAT_WINDOW_MS } from '@/domains/app/sub-domains/contact/contact.constants.js';
+import {
+  CONTACT_AD_CHAT_WINDOW_MS,
+  CONTACT_CHAT_WINDOW_MS,
+} from '@/domains/app/sub-domains/contact/contact.constants.js';
 import type { InstagramConversationViewRow } from '@/domains/app/sub-domains/instagram-conversation/instagram-conversation.repository.js';
 import {
   serializeInstagramConversation,
@@ -7,6 +10,8 @@ import {
 } from '@/domains/app/sub-domains/instagram-conversation/instagram-conversation.serializer.js';
 
 const NOW = new Date('2026-11-27T09:00:00.000Z');
+const HOUR = 60 * 60 * 1000;
+const DAY = 24 * HOUR;
 
 /** A conversation view row, any column overridden. */
 function buildRow(
@@ -101,6 +106,68 @@ describe('instagram-conversation.serializer', () => {
       is_open: false,
       ends_at: null,
       kind: 'standard',
+    });
+  });
+
+  // fix-lane-seven-edge-cases TIM-1 (#21): the window names which window sets ends_at.
+  describe('window.kind', () => {
+    it('is ad while her ad-started 7-day window sets ends_at', () => {
+      const adStartedAt = new Date(NOW.getTime() - 2 * DAY);
+      expect(
+        serializeInstagramConversationWindow({
+          last_direct_message_received_at: adStartedAt,
+          ad_conversation_started_at: adStartedAt,
+          now: NOW,
+        }),
+      ).toEqual({
+        is_open: true,
+        ends_at: new Date(adStartedAt.getTime() + CONTACT_AD_CHAT_WINDOW_MS).toISOString(),
+        kind: 'ad',
+      });
+    });
+
+    it('is standard once a later DM of hers makes the 24-hour window end later', () => {
+      const adStartedAt = new Date(NOW.getTime() - 7 * DAY);
+      const lastDirectMessageReceivedAt = new Date(NOW.getTime() - HOUR);
+      expect(
+        serializeInstagramConversationWindow({
+          last_direct_message_received_at: lastDirectMessageReceivedAt,
+          ad_conversation_started_at: adStartedAt,
+          now: NOW,
+        }),
+      ).toEqual({
+        is_open: true,
+        ends_at: new Date(
+          lastDirectMessageReceivedAt.getTime() + CONTACT_CHAT_WINDOW_MS,
+        ).toISOString(),
+        kind: 'standard',
+      });
+    });
+
+    it('is standard with no window at all', () => {
+      expect(
+        serializeInstagramConversationWindow({
+          last_direct_message_received_at: null,
+          ad_conversation_started_at: null,
+          now: NOW,
+        }),
+      ).toEqual({ is_open: false, ends_at: null, kind: 'standard' });
+    });
+
+    it('is standard when both windows end at the same moment', () => {
+      const adStartedAt = new Date(NOW.getTime() - 2 * DAY);
+      const lastDirectMessageReceivedAt = new Date(
+        adStartedAt.getTime() + CONTACT_AD_CHAT_WINDOW_MS - CONTACT_CHAT_WINDOW_MS,
+      );
+      const window = serializeInstagramConversationWindow({
+        last_direct_message_received_at: lastDirectMessageReceivedAt,
+        ad_conversation_started_at: adStartedAt,
+        now: NOW,
+      });
+      expect(window.ends_at).toBe(
+        new Date(adStartedAt.getTime() + CONTACT_AD_CHAT_WINDOW_MS).toISOString(),
+      );
+      expect(window.kind).toBe('standard');
     });
   });
 });

@@ -73,6 +73,7 @@ sequenceDiagram
 - **Code replay** → atomic `UPDATE ... RETURNING` consumes the code on the first login; the post-consume `invalidateAllForUser` invalidates any other live code, keeping login single-use. Two concurrent `/email/login` requests yield exactly one session.
 - **Wrong code, unknown email, used code** → 401 `code_wrong` + `tries_left`; **this email's newest code over 15 minutes old** → 401 `code_expired`; **the code's 5th wrong try** → 401 `code_used_up`; **20 wrong tries for the email in 24 hours** → 429 `code_day_limit` + `retry_after_seconds` (cleared by a success).
 - **MFA enrolled** → login returns `mfa_required` + `mfa_session_token` and sets the same ticket as the httpOnly `mfa_challenge` cookie (path `/api/v1/auth/mfa`, 300 s — feat-launch-ui-api-gaps § 4); the client completes via `POST /auth/mfa/login` — unless the browser's `trusted_device` cookie is a live trusted device of this person and none of their organizations requires 2FA and they are not a `super_admin` (AT17): then the session opens without the code (`mfa_verified_at` empty).
+- **No 2FA, in a team that requires it** (fix-lane-seven-edge-cases #28) → the session opens (no 2FA step they could not pass); the token leaves that team out — the personal organization when it does not require 2FA, else none — and the team answers 403 `mfa_required` until they set up 2FA.
 
 ## login-flow
 

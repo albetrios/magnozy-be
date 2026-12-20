@@ -17,6 +17,7 @@ import {
   contactBulkActionBodyDto,
   updateContactBodyDto,
 } from '@/domains/app/sub-domains/contact/contact.dto.js';
+import { CONTACT_EMAIL_PATTERN } from '@/domains/app/sub-domains/contact/contact.constants.js';
 
 /** "Write a tag name of 1 to 50 characters" — the message of a blank or too-long typed tag. */
 const TAG_NAME_KEY = 'errors:validation.contactTagName';
@@ -582,6 +583,57 @@ describe('normalizeContactEmail (CT9 — the strict shape, plus addresses accept
 
   it('keeps single dots and a plus address, trimmed and lower-cased (bug #46)', () => {
     expect(normalizeContactEmail(' A.B+Tag@Example.COM ')).toBe('a.b+tag@example.com');
+  });
+
+  /** A label of `length` letters. */
+  const label = (length: number) => 'a'.repeat(length);
+
+  it.each([
+    ['qa@my-shop.com', 'a hyphen inside a label'],
+    ['qa@mail.my-shop.co.in', 'subdomains and a hyphen'],
+    ['qa@example.com', 'a plain address'],
+    ['first.last+tag@example.com', 'a dotted name and a plus tag'],
+    ['first_last%shop@example.org', 'an underscore and a percent in the name part'],
+    ['qa@xn--bcher-kva.example', 'a punycode label'],
+    ['qa@xn--80ak6aa92e.xn--p1ai', 'a punycode ending'],
+    ['qa@a1-b2.c3.io', 'digits inside labels'],
+    ['qa@1example.com', 'a label starting with a digit'],
+    ['qa@x.co', 'a one-letter label'],
+    [`qa@${label(63)}.com`, 'a 63-letter label'],
+    [`${label(64)}@example.com`, 'a 64-letter name part'],
+    [`qa@${label(63)}.${label(63)}.${label(63)}.${label(55)}.com`, 'exactly 254 characters'],
+  ])('keeps %j (%s — Round 1 #46)', (email) => {
+    expect(normalizeContactEmail(email)).toBe(email);
+    // The code's rule is stricter than the database check: whatever it keeps, the check takes.
+    expect(email).toMatch(new RegExp(CONTACT_EMAIL_PATTERN));
+  });
+
+  it.each([
+    ['qa@-example.com', 'a hyphen at the start of a label'],
+    ['qa@shop.-example.com', 'a hyphen at the start of an inner label'],
+    ['qa@-.com', 'a label of one hyphen'],
+    ['qa@example-.com', 'a hyphen at the end of a label'],
+    ['qa@shop-.example.com', 'a hyphen at the end of an inner label'],
+    ['qa@example.com-', 'a hyphen at the end of the ending'],
+    ['qa@exa_mple.com', 'an underscore in the domain'],
+    [`qa@${label(64)}.com`, 'a 64-letter label'],
+    [`qa@${label(70)}.com`, 'a 70-letter label'],
+    ['a..b@x.com', 'two dots in a row in the name part'],
+    ['.a@x.com', 'a dot at the start of the name part'],
+    ['a.@x.com', 'a dot at the end of the name part'],
+    ['a@.x.com', 'a dot right after the @'],
+    ['a@x..com', 'an empty label'],
+    ['a@x.com.', 'a dot at the end of the domain'],
+    ['a@x.c', 'a one-letter ending'],
+    ['a@x.123', 'a digit ending'],
+    ['a@x.c0m', 'a digit in a letters ending'],
+    ['a@localhost', 'a domain of one label'],
+    ['a@b@example.com', 'two @'],
+    ['qa@exämple.com', 'a letter outside a–z (not punycode)'],
+    [`${label(65)}@example.com`, 'a 65-letter name part'],
+    [`qa@${label(63)}.${label(63)}.${label(63)}.${label(56)}.com`, '255 characters'],
+  ])('answers null for %j (%s — Round 1 #46)', (email) => {
+    expect(normalizeContactEmail(email)).toBeNull();
   });
 });
 

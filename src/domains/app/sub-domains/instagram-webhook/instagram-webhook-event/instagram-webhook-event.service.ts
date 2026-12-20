@@ -12,10 +12,14 @@ import {
 } from '@/shared/constants/instagram.constants.js';
 import { MILLISECONDS_PER_DAY } from '@/shared/constants/ttl.constants.js';
 import type { ContactErasureStepInput } from '@/domains/app/sub-domains/contact/contact.types.js';
-import type { AutomationRunIgnoredReason } from '@/domains/app/sub-domains/automation/automation-run/automation-run.constants.js';
+import {
+  AUTOMATION_RUN_FINAL_COMMENT_IGNORED_REASONS,
+  type AutomationRunIgnoredReason,
+} from '@/domains/app/sub-domains/automation/automation-run/automation-run.constants.js';
 import { INSTAGRAM_WEBHOOK_UNSEND_MARKER_HOURS } from '@/domains/app/sub-domains/instagram-webhook/instagram-webhook.constants.js';
 import {
   INSTAGRAM_WEBHOOK_ERASED_KEY_PREFIX,
+  INSTAGRAM_WEBHOOK_EVENT_WAITING_STATUSES,
   INSTAGRAM_WEBHOOK_UNSEND_KEY_PREFIX,
   type InstagramWebhookEventIntakeGroup,
   type InstagramWebhookEventSkipReason,
@@ -586,6 +590,66 @@ export class InstagramWebhookEventService {
           since,
         }),
     });
+  }
+
+  /**
+   * Of the comments a past-comments read found already delivered, the event keys to hand to intake
+   * again (fix-lane-seven-edge-cases NA2, #16 and its review): a comment logged `nothing_matched`,
+   * and a comment with no automation log whose own event intake marked `processed` without a final
+   * ignored reason (no comment automation was live then, or the chosen one stopped being live before
+   * its lock — `automation_not_live`) — each only while none of its re-check events is still waiting
+   * or was answered with a final ignored reason.
+   *
+   * @remarks
+   * Algorithm: one read of the account's events of these comments since `since` (their own events
+   * and their `:recheck:` events, the day parts the read reaches) in the caller's scope. Failure
+   * modes: none of its own. Side effects: none. Notes: a comment the engine decided for good — she
+   * opted out before it or was erased ({@link AUTOMATION_RUN_FINAL_COMMENT_IGNORED_REASONS}), on its
+   * own event or on a re-check — is never handed in again, so another read cannot count that outcome
+   * a second time; `automation_not_live` is a race, not a decision, so the comment stays a candidate;
+   * one whose re-check still waits is left to that re-check.
+   */
+  async listRecheckableEventKeys({
+    scope,
+    channelAccount,
+    nothingMatchedEventKeys,
+    unloggedEventKeys,
+    since,
+  }: InstagramWebhookEventAccountTarget & {
+    /** Own event keys of comments whose every automation log is `nothing_matched`. */
+    nothingMatchedEventKeys: readonly string[];
+    /** Own event keys of comments with no automation log. */
+    unloggedEventKeys: readonly string[];
+    since: Date;
+  }): Promise<string[]> {
+    const eventKeys = [...nothingMatchedEventKeys, ...unloggedEventKeys];
+    if (eventKeys.length === 0) return [];
+    const outcomes = await withAppDatabaseContext({
+      scope,
+      callback: () =>
+        this.eventRepository.listCommentEventOutcomes({ ...channelAccount, eventKeys, since }),
+    });
+    const isFinalReason = (reason: string | null): boolean =>
+      reason !== null &&
+      (AUTOMATION_RUN_FINAL_COMMENT_IGNORED_REASONS as readonly string[]).includes(reason);
+    const decidedOrWaiting = new Set<string>();
+    const processedUndecided = new Set<string>();
+    for (const outcome of outcomes) {
+      if (outcome.event_key === outcome.original_event_key) {
+        if (outcome.status === 'processed' && !isFinalReason(outcome.ignored_reason)) {
+          processedUndecided.add(outcome.event_key);
+        }
+      } else if (
+        isFinalReason(outcome.ignored_reason) ||
+        (INSTAGRAM_WEBHOOK_EVENT_WAITING_STATUSES as readonly string[]).includes(outcome.status)
+      ) {
+        decidedOrWaiting.add(outcome.original_event_key);
+      }
+    }
+    return [
+      ...nothingMatchedEventKeys,
+      ...unloggedEventKeys.filter((eventKey) => processedUndecided.has(eventKey)),
+    ].filter((eventKey) => !decidedOrWaiting.has(eventKey));
   }
 
   /**
