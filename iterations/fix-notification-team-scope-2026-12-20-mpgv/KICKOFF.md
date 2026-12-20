@@ -40,7 +40,7 @@ No screen features (backend only). Flow feature:
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | R1 | Notification: list, unread count and mark-all-read filtered to the open team + no-team notices ([routes-final § 1](plans/routes-final.md), NT1) | sub-domain | none | `/be-route-complete` | AC1, AC2, AC4, AC5 | Claude | done |
 | R2 | Notification: the unread-count cache serves a count only to the team it was counted in ([routes-final § 1](plans/routes-final.md), NT2) | sub-domain | R1 (same service) | `/be-build-requirement` (CHANGE) + `be-read-cache-guard` | AC3, AC5 | Claude | done |
-| R3 | Acceptance: `plans/acceptance.md`, the live repro after the fix | flow | R1, R2 | be-kickoff-iteration › Close | AC1–AC6 | Claude | open |
+| R3 | Acceptance: `plans/acceptance.md`, the live repro after the fix | flow | R1, R2 | be-kickoff-iteration › Close | AC1–AC6 | Claude | done |
 
 ## 6. Requirements index
 
