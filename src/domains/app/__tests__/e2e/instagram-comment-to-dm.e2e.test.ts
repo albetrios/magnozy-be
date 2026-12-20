@@ -621,10 +621,16 @@ describe('Flow — a comment becomes a DM (e2e)', () => {
       await driver.drain({ passTime: true });
       expect(driver.directMessages).toHaveLength(0);
 
-      // A week later her keyword comment starts her again.
+      // A week later her keyword comment starts her again. Her stop word moves a week back too: a
+      // comment webhook carries Meta's entry time in whole seconds and her stop word a millisecond
+      // timestamp, so a comment sent in the same second would read as written before it (D49 keeps
+      // her opted out then) — the race the release run hit on a fast runner.
       await flow.updateContact({
         person: riya,
-        values: { last_direct_message_received_at: new Date(Date.now() - 7 * 24 * HOUR) },
+        values: {
+          last_direct_message_received_at: new Date(Date.now() - 7 * 24 * HOUR),
+          opted_out_at: new Date(Date.now() - 7 * 24 * HOUR),
+        },
       });
       await riyaComments('GUIDE', nextInstagramObjectId());
       expect((await flow.contactOf(riya)).opted_out_at).toBeNull();
