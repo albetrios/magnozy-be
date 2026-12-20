@@ -8,7 +8,9 @@ import { describe, expect, it } from 'vitest';
  * - a `SECURITY DEFINER` resolver (`<schema>.resolve_*(` or the two tenancy MFA policy resolvers) run through `.execute`, which reads as
  *   its owner whatever the caller's GUCs are; or
  * - the `tenancy.permissions` reference catalog read in `permission.repository.ts`, whose policy
- *   is unconditional.
+ *   is unconditional; or
+ * - the `billing.plans` / `billing.plan_prices` catalog reads in `plan.repository.ts`, whose app-role
+ *   policies are `USING (true)` as well.
  *
  * Anything else must use `getRequestDatabase()` (which counts) or a context wrapper — otherwise the
  * accessor becomes a way to silence the counter, and a non-zero `database_unscoped_query_total`
@@ -49,7 +51,7 @@ function callSites(): { location: string; following: string; file: string }[] {
 }
 
 describe('context-free database usage', () => {
-  it('fronts only SECURITY DEFINER resolvers and the permission catalog read', () => {
+  it('fronts only SECURITY DEFINER resolvers and the permission and plan catalog reads', () => {
     const sites = callSites();
     // Guard against a vacuous pass (e.g. the accessor renamed and this scan finding nothing).
     expect(sites.length).toBeGreaterThanOrEqual(10);
@@ -63,13 +65,16 @@ describe('context-free database usage', () => {
         const permissionCatalogRead =
           file.endsWith('permission/permission.repository.ts') &&
           /^\s*\.select\(\)\s*\.from\(permissions\)/.test(following);
-        return !(securityDefinerResolver || permissionCatalogRead);
+        const planCatalogRead =
+          file.endsWith('plan/plan.repository.ts') &&
+          /^\s*\.select\([^)]*\)\s*\.from\((?:plans|plan_prices)\)/.test(following);
+        return !(securityDefinerResolver || permissionCatalogRead || planCatalogRead);
       })
       .map((site) => site.location);
 
     expect(
       offenders,
-      'getContextFreeDatabase() is only for queries that cannot depend on a context (SECURITY DEFINER resolvers, the permission catalog). Use getRequestDatabase() or a context wrapper instead.',
+      'getContextFreeDatabase() is only for queries that cannot depend on a context (SECURITY DEFINER resolvers, the permission and plan catalogs). Use getRequestDatabase() or a context wrapper instead.',
     ).toEqual([]);
   });
 });
