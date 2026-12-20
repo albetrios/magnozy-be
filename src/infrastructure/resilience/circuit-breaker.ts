@@ -3,7 +3,10 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Redis } from 'ioredis';
 import { redisConnection } from '@/infrastructure/cache/redis.client.js';
-import { captureMessage } from '@/infrastructure/observability/sentry/sentry.js';
+import {
+  addSentryBreadcrumb,
+  captureMessage,
+} from '@/infrastructure/observability/sentry/sentry.js';
 import { logger } from '@/shared/utils/infrastructure/logger.util.js';
 import {
   FIFTEEN_SECONDS_MS,
@@ -340,8 +343,21 @@ export class CircuitBreaker {
     level: 'warning' | 'info';
     extra?: Record<string, unknown> | undefined;
   }): void {
+    const message = `Circuit breaker "${this.name}" state: ${state}`;
+    // Only OPEN is an alert. HALF_OPEN and CLOSED are the recovery trail: as Sentry messages they
+    // became issues of their own on every probe (Sentry MAGNOZY-BE-5, -6, -7), so they ride as
+    // breadcrumbs on the next captured event instead; the logger line above each call keeps them.
+    if (level === 'info') {
+      addSentryBreadcrumb({
+        category: 'circuit-breaker',
+        message,
+        level,
+        data: { circuit: this.name, state, ...extra },
+      });
+      return;
+    }
     captureMessage({
-      message: `Circuit breaker "${this.name}" state: ${state}`,
+      message,
       options: {
         level,
         extra: { circuit: this.name, state, ...extra },
