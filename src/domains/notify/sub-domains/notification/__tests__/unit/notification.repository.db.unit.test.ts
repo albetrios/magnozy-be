@@ -2,6 +2,9 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { cleanupDatabase } from '@/tests/helpers/test-database.js';
 import { createTestUser } from '@/tests/factories/user.factory.js';
 import { createTestOrganization } from '@/tests/factories/organization.factory.js';
+import { getOperatorDatabase } from '@/tests/helpers/operator-database.js';
+import { organizations } from '@/domains/tenancy/sub-domains/organization/organization.schema.js';
+import { eq } from 'drizzle-orm';
 import { NotificationRepository } from '@/domains/notify/sub-domains/notification/notification.repository.js';
 
 describe('NotificationRepository (database)', () => {
@@ -59,6 +62,34 @@ describe('NotificationRepository (database)', () => {
     expect(byPublicId).toBeNull();
   });
 
+  it('counts only the no-team rows for an unknown or soft-deleted open team (bug 31)', async () => {
+    const user = await createTestUser();
+    const organization = await createTestOrganization({ ownerUserId: user.id });
+    await repository.create({
+      user_id: user.id,
+      organization_id: organization.id,
+      type: 'SYSTEM',
+      title: 'Team notice',
+      message: 'In the team',
+    });
+    await repository.create({
+      user_id: user.id,
+      type: 'SYSTEM',
+      title: 'No-team notice',
+      message: 'In no team',
+    });
+
+    expect(await repository.countUnreadForUser(user.id, organization.public_id)).toBe(2);
+    expect(await repository.countUnreadForUser(user.id, 'org_aaaaaaaaaaaaaaaaaaaaa')).toBe(1);
+
+    await getOperatorDatabase()
+      .update(organizations)
+      .set({ deleted_at: new Date('2026-12-20T00:00:00Z') })
+      .where(eq(organizations.id, organization.id));
+    expect(await repository.countUnreadForUser(user.id, organization.public_id)).toBe(1);
+    const listed = await repository.findByUser(user.id, { limit: 10 }, organization.public_id);
+    expect(listed.items.map((item) => item.title)).toEqual(['No-team notice']);
+  });
   it('findByPublicIdForDispatch returns row scoped to organization', async () => {
     const user = await createTestUser({ email: 'dispatch@example.com' });
     const organization = await createTestOrganization({ ownerUserId: user.id });

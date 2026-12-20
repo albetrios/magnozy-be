@@ -24,6 +24,10 @@ Baseline: none · KICKOFF.md approved 2026-12-20
 - `pnpm test:select --run` (803 files): fast 4205, unit-db 1048, e2e 371, integration 2164, security 1813, performance 17 — all passed, EXIT 0.
 - `pnpm validate`: green.
 
+### Close — pre-merge review fix round
+
+- [plans/pre-merge-review.md](plans/pre-merge-review.md): no critical or major finding; two minor test gaps fixed — a no-open-team HTTP test, and an unknown / soft-deleted team test; the team lookup now also requires `deleted_at IS NULL` (fails closed in the query, not only through RLS). Selection rerun on the fix.
+
 ## Revisions to upcoming rows
 
 None.

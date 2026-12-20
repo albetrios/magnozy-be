@@ -40,7 +40,9 @@ import {
  * keyed by the user alone answered for all of them — the bell in one team listed, counted and
  * marked read another team's notices (bug 31, INS-3). The open team is resolved from its public id
  * inside the same statement, which the request's organization context can read. With no open
- * team (`null`), only the rows with no organization match.
+ * team (`null`), only the rows with no organization match. An unknown or soft-deleted team finds
+ * no organization, so it fails closed to the no-team rows too — in the query itself, not only
+ * through the organizations RLS policy.
  */
 function openTeamCondition({
   organizationIdColumn,
@@ -54,7 +56,7 @@ function openTeamCondition({
     isNull(organizationIdColumn),
     eq(
       organizationIdColumn,
-      sql`(SELECT ${organizations.id} FROM ${organizations} WHERE ${organizations.public_id} = ${organizationPublicId})`,
+      sql`(SELECT ${organizations.id} FROM ${organizations} WHERE ${organizations.public_id} = ${organizationPublicId} AND ${organizations.deleted_at} IS NULL)`,
     ),
   ) as SQL;
 }

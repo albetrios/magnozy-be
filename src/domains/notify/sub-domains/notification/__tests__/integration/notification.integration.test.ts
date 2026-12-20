@@ -189,7 +189,8 @@ describe('Notification Sub-Domain — Integration', () => {
       }
       await createTestNotification({ userId: user.id, organizationId: teamB.id, title: 'Team B' });
       await createTestNotification({ userId: user.id, organizationId: null, title: 'No team' });
-      return { tokenA, tokenB };
+      const tokenNoTeam = await generateTestToken({ userId: user.public_id });
+      return { tokenA, tokenB, tokenNoTeam };
     }
 
     it('lists only the open team and the no-team notices', async () => {
@@ -237,6 +238,45 @@ describe('Notification Sub-Domain — Integration', () => {
 
       expect(await readCount(tokenA)).toBe(4);
       expect(await readCount(tokenB)).toBe(2);
+    });
+
+    it('answers only for the no-team notices when no team is open', async () => {
+      const { tokenA, tokenNoTeam } = await createTwoTeamContext();
+
+      const list = await injectAuthenticated(app, {
+        method: 'GET',
+        url: testApiPath('/notify/notifications'),
+        token: tokenNoTeam,
+      });
+      expect(list.statusCode, list.body).toBe(200);
+      expect(
+        (list.json() as { data: { title: string }[] }).data.map(
+          (notification) => notification.title,
+        ),
+      ).toEqual(['No team']);
+
+      const count = await injectAuthenticated(app, {
+        method: 'GET',
+        url: testApiPath('/notify/notifications/unread-count'),
+        token: tokenNoTeam,
+      });
+      expect(count.statusCode, count.body).toBe(200);
+      expect((count.json() as { data: { count: number } }).data.count).toBe(1);
+
+      const markAll = await injectAuthenticated(app, {
+        method: 'POST',
+        url: testApiPath('/notify/notifications/mark-all-read'),
+        token: tokenNoTeam,
+      });
+      expect(markAll.statusCode, markAll.body).toBe(200);
+      expect((markAll.json() as { data: { updated_count: number } }).data.updated_count).toBe(1);
+
+      const teamACount = await injectAuthenticated(app, {
+        method: 'GET',
+        url: testApiPath('/notify/notifications/unread-count'),
+        token: tokenA,
+      });
+      expect((teamACount.json() as { data: { count: number } }).data.count).toBe(3);
     });
 
     it('marks only the open team and the no-team notices read, leaving the other team unread', async () => {
