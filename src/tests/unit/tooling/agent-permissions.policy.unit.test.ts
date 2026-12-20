@@ -24,6 +24,8 @@ describe('Claude Code permission rules', () => {
       'Bash(git commit *)',
       'Bash(git switch *)',
       'Bash(gh run *)',
+      // REST is the one gh form a cloud session can use; a merge through it still asks.
+      'Bash(gh api *)',
       // The project's own server (`.mcp.json`) and the user-level one (`headroom mcp install`).
       'mcp__be-headroom__*',
       'mcp__headroom__*',
@@ -65,11 +67,12 @@ describe('Claude Code permission rules', () => {
 
   it('asks before a push or a merge, the same as magnozy-fe (H-6)', () => {
     // One policy for both repositories: a session that holds both merges their rules, and an ask
-    // outranks every allow (`Bash(gh pr*)` reads PRs without a prompt; a merge asks).
+    // outranks every allow (`Bash(gh pr*)` and `Bash(gh api *)` run without a prompt; a merge asks).
     expect(permissions.ask).toEqual([
       'Bash(git push)',
       'Bash(git push *)',
       'Bash(gh pr merge*)',
+      'Bash(gh api *merge*)',
       'mcp__github__merge_pull_request',
     ]);
     expect(permissions.allow.filter((rule) => rule.startsWith('Bash(git push'))).toEqual([]);
