@@ -44,6 +44,9 @@ export type InstagramConversationMessageSendStatus =
 /** A message's text: at most this many characters (Meta's DM limit, 2.B.3). */
 export const INSTAGRAM_CONVERSATION_MESSAGE_TEXT_MAX_CHARACTERS = INSTAGRAM_TEXT_MAX_CHARACTERS;
 
+/** A shared post's caption as kept: at most this many characters (Instagram's caption limit). */
+export const INSTAGRAM_CONVERSATION_MESSAGE_CAPTION_MAX_CHARACTERS = 2200;
+
 /** A message's files: at most this many (2.B.3). */
 export const INSTAGRAM_CONVERSATION_MESSAGE_ATTACHMENTS_MAX = 10;
 

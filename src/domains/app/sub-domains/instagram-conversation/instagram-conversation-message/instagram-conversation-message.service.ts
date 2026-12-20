@@ -489,11 +489,11 @@ export class InstagramConversationMessageService implements InstagramConversatio
         return { organizationId, conversation, membershipId, ...reply };
       },
     });
-    const isHandOverEnabled = await this.readHandOverSwitch({
-      scope,
-      conversation: prepared.conversation,
-    });
-    const access = await this.readGuardedAccess({ scope, conversation: prepared.conversation });
+    // Two independent reads, side by side: a reply waits for the slower one, not for both.
+    const [isHandOverEnabled, access] = await Promise.all([
+      this.readHandOverSwitch({ scope, conversation: prepared.conversation }),
+      this.readGuardedAccess({ scope, conversation: prepared.conversation }),
+    ]);
     const file =
       input.uploadPublicId === undefined
         ? null
@@ -935,8 +935,10 @@ export class InstagramConversationMessageService implements InstagramConversatio
       },
     });
     const { organizationId, conversation, message } = prepared;
-    const isHandOverEnabled = await this.readHandOverSwitch({ scope, conversation });
-    const access = await this.readGuardedAccess({ scope, conversation });
+    const [isHandOverEnabled, access] = await Promise.all([
+      this.readHandOverSwitch({ scope, conversation }),
+      this.readGuardedAccess({ scope, conversation }),
+    ]);
     const file = await this.resolveRetryFile({ scope, access, message });
     const retryAt = serverDate();
     const claimed = await withAppDatabaseContext({
@@ -1903,15 +1905,18 @@ export class InstagramConversationMessageService implements InstagramConversatio
     scope: OrganizationPrincipalDatabaseScope;
     conversation: InstagramConversationViewRow;
   }): Promise<InstagramSendAccess> {
-    const access = await this.dependencies.sendAccessService.readSendAccess({
-      scope,
-      channelAccountPublicId: conversation.channel_account_public_id,
-    });
-    const stop = await this.dependencies.laneService.readActiveStop({
-      scope,
-      organizationId: conversation.organization_id,
-      channelAccountId: conversation.channel_account_id,
-    });
+    // The account's access and its stop are independent reads: read side by side, checked in order.
+    const [access, stop] = await Promise.all([
+      this.dependencies.sendAccessService.readSendAccess({
+        scope,
+        channelAccountPublicId: conversation.channel_account_public_id,
+      }),
+      this.dependencies.laneService.readActiveStop({
+        scope,
+        organizationId: conversation.organization_id,
+        channelAccountId: conversation.channel_account_id,
+      }),
+    ]);
     if (stop !== null && TEAM_REPLY_STOP_REASONS.has(stop.reason)) {
       throw sendingStoppedError(stop.reason);
     }

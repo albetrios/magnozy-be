@@ -61,7 +61,8 @@ function isoOrNull(value: Date | null): string | null {
 
 /**
  * A file's link at `now` (2.B.6): our copy's short-lived link once the copy job stored it (ROUTE
- * row R11), else Meta's link while it lives; an unsent message shows none.
+ * row R11), else Meta's link while it lives; an unsent message shows none. A shared post keeps its
+ * caption.
  */
 function attachmentOutputs({
   row,
@@ -76,13 +77,14 @@ function attachmentOutputs({
   return row.attachments.map((attachment) => {
     const copyLink =
       attachment.upload_id === null ? undefined : copy_links.get(attachment.upload_id);
-    if (copyLink !== undefined) return { type: attachment.type, url: copyLink };
+    const caption = attachment.caption ?? null;
+    if (copyLink !== undefined) return { type: attachment.type, url: copyLink, caption };
     const expiresAt =
       attachment.meta_url_expires_at === null ? null : new Date(attachment.meta_url_expires_at);
     const isMetaLinkLive =
       attachment.meta_url !== null &&
       (expiresAt === null || Number.isNaN(expiresAt.getTime()) || expiresAt > now);
-    return { type: attachment.type, url: isMetaLinkLive ? attachment.meta_url : null };
+    return { type: attachment.type, url: isMetaLinkLive ? attachment.meta_url : null, caption };
   });
 }
 
