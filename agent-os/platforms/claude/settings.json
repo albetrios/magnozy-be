@@ -48,6 +48,7 @@
       "Bash(git commit *)",
       "Bash(git switch *)",
       "Bash(gh run *)",
+      "Bash(gh api *)",
       "mcp__headroom__*",
       "mcp__be-headroom__*",
       "mcp__github__get_*",
@@ -62,6 +63,7 @@
       "Bash(git push)",
       "Bash(git push *)",
       "Bash(gh pr merge*)",
+      "Bash(gh api *merge*)",
       "mcp__github__merge_pull_request"
     ],
     "deny": [
