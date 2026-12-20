@@ -92,8 +92,9 @@ The session-start and guardrail follow-up is implemented — see
 
 - **SessionStart** (`agent-os/hooks/be-session-start.mjs`) — on Claude Code on the web,
   verifies Node/deps/codegraph, installs deps, and prints the skill-trigger map.
-- **Guardrails** — block destructive shell, secret writes and skipping the git hooks
-  (`--no-verify`, `git commit -n`, `HUSKY=0`); warn on protected paths
+- **Guardrails** — block destructive shell, secret writes, skipping the git hooks
+  (`--no-verify`, `git commit -n`, `HUSKY=0`) and creating or pushing a `claude/*` or
+  `codex/*` branch; warn on protected paths
   and cross-domain imports. Claude: `PreToolUse` (`be-guardrails.mjs`); Cursor:
   `beforeShellExecution` (`be-cursor-shell-guard.mjs`) + advisory rule; Codex: AGENTS.md
   policy + sandbox/approvals.

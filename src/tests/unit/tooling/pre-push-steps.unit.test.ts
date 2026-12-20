@@ -132,14 +132,25 @@ describe('the pre-push steps', () => {
     expect(shouldRunSonarScan(['docs/README.md'])).toBe(false);
   });
 
-  it('holds working branches to <type>/<description>, allowing the trunk and claude/*', () => {
+  it('holds working branches to <type>/<description>, allowing the trunk', () => {
     expect(branchNameProblem({ branch: 'chore/agent-ci-all-waves', trunk: 'main' })).toBe('');
-    expect(branchNameProblem({ branch: 'claude/session-x', trunk: 'main' })).toBe('');
+    expect(branchNameProblem({ branch: 'fix/x', trunk: 'main' })).toBe('');
     expect(branchNameProblem({ branch: 'main', trunk: 'main' })).toBe('');
     expect(branchNameProblem({ branch: 'HEAD', trunk: 'main' })).toBe('');
     expect(branchNameProblem({ branch: 'my-branch', trunk: 'main' })).toContain(
       `Allowed types: ${BRANCH_TYPES.join('|')}`,
     );
+  });
+
+  it('refuses agent session branches (claude/*, codex/*) with the rename message', () => {
+    for (const branch of ['claude/x', 'codex/x']) {
+      const problem = branchNameProblem({ branch, trunk: 'main' });
+      expect(problem, branch).toContain(
+        'Agent session branches (claude/*, codex/*) are not pushed',
+      );
+      expect(problem, branch).toContain('git branch -m <type>/<short-description>');
+    }
+    expect(branchNameProblem({ branch: 'my-branch', trunk: 'main' })).not.toContain('claude/*');
   });
 
   it('accepts the branch every iteration type is built on (iterations/CLAUDE.md step 1)', () => {

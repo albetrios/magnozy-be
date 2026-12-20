@@ -1,12 +1,12 @@
 ---
-description: Git branch naming policy — working branches use <type>/<short-description>; main is the only long-lived branch; hotfixes are ordinary fix/* branches (fix-forward, no protected release/*); claude/* is reserved for AI web sessions. Enforced by .husky/pre-push.
+description: Git branch naming policy — working branches use <type>/<short-description>; main is the only long-lived branch; hotfixes are ordinary fix branches (fix-forward, no protected release/*); agent session branches (claude/*, codex/*) are refused (pre-push, guard hook, GitHub ruleset) — rename before the first push. Enforced by .husky/pre-push.
 globs:
 alwaysApply: true
 ---
 
 # Git branch naming
 
-Working branches: `<type>/<short-description>`, `<type>` one of `BRANCH_TYPES` in [`tooling/validate/pre-push-steps.ts`](../../tooling/validate/pre-push-steps.ts) (the one list). Single trunk: `main` is the only long-lived branch. Hotfixes are ordinary short-lived `fix/*` (or `hotfix/*`) branches that fix-forward to `main` — there is no protected `release/*` branch. `claude/*` is reserved for AI web sessions. Enforced by `.husky/pre-push` (owner: **[be-code-quality-guard](../skills/be-code-quality-guard/SKILL.md)**).
+Working branches: `<type>/<short-description>`, `<type>` one of `BRANCH_TYPES` in [`tooling/validate/pre-push-steps.ts`](../../tooling/validate/pre-push-steps.ts) (the one list). Single trunk: `main` is the only long-lived branch. Hotfixes are ordinary short-lived `fix/*` (or `hotfix/*`) branches that fix-forward to `main` — there is no protected `release/*` branch. Agent session branches (`claude/*`, `codex/*`) are never created or pushed — refused at three points: the pre-push hook, the agent guard hook (`agent-os/hooks/_be-guard-rules.mjs`, on create, rename and push) and the GitHub ruleset [`.github/rulesets/agent-branch-names.json`](../../.github/rulesets/agent-branch-names.json). Enforced by `.husky/pre-push` (owner: **[be-code-quality-guard](../skills/be-code-quality-guard/SKILL.md)**).
 
 ## Deriving the name
 
@@ -21,7 +21,7 @@ Working branches: `<type>/<short-description>`, `<type>` one of `BRANCH_TYPES` i
 
 ## AI web sessions: rename before the first push
 
-Claude Code web assigns `claude/<platform-slug>` (e.g. `claude/session-request-wx3euu`) before the container boots. That slug is generated platform-side and **cannot be configured from this repo** — no file here changes it.
+Claude Code web assigns `claude/<platform-slug>` (e.g. `claude/session-request-wx3euu`) before the container boots. That slug is generated platform-side and **cannot be configured from this repo** — no file here changes it. The session-start hook names the rename when the session is on `claude/*` or `codex/*`.
 
 The cloud git proxy accepts a push to *any* branch name, but **rejects every form of delete** (`git push --delete`, `git push :ref`, and `DELETE /git/refs/...` → 403). So a `claude/*` branch that has already been pushed cannot be cleaned up from inside the session. Rename before the first push and the throwaway name never reaches the remote:
 
@@ -30,4 +30,4 @@ git branch -m <type>/<short-description>      # rename in place, BEFORE any push
 git push -u origin <type>/<short-description>
 ```
 
-If it is already pushed as `claude/*`, leave it — it auto-deletes when the PR squash-merges. Never open a second PR just to correct a branch name.
+A new `claude/*` or `codex/*` push is refused (pre-push and the GitHub ruleset). A branch pushed as `claude/*` before that rule: leave it — it auto-deletes when the PR squash-merges. Never open a second PR just to correct a branch name.

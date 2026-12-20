@@ -82,3 +82,30 @@ describe('main branch ruleset policy (no bypass, checks absolute)', () => {
     expect(ruleset.rules.map((rule) => rule.type)).not.toContain('required_signatures');
   });
 });
+
+/**
+ * The server half of the agent-branch rule: no `claude/*` or `codex/*` branch is created on
+ * GitHub (pre-push and the guard hook refuse them locally; a bypassed local check still meets
+ * this). `pnpm github:sync` pushes every `.github/rulesets/*.json`.
+ */
+const agentBranchRuleset = JSON.parse(
+  readFileSync(join(process.cwd(), '.github/rulesets/agent-branch-names.json'), 'utf8'),
+) as Ruleset & {
+  readonly enforcement: string;
+  readonly conditions: { readonly ref_name: { readonly exclude: readonly string[] } };
+};
+
+describe('agent session branch ruleset (no claude/* or codex/* branch is created)', () => {
+  it('refuses creating claude/** and codex/** for everyone', () => {
+    expect(agentBranchRuleset.name).toBe('No agent session branches');
+    expect(agentBranchRuleset.target).toBe('branch');
+    expect(agentBranchRuleset.enforcement).toBe('active');
+    expect(agentBranchRuleset.bypass_actors).toEqual([]);
+    expect(agentBranchRuleset.conditions.ref_name.include).toEqual([
+      'refs/heads/claude/**',
+      'refs/heads/codex/**',
+    ]);
+    expect(agentBranchRuleset.conditions.ref_name.exclude).toEqual([]);
+    expect(agentBranchRuleset.rules).toEqual([{ type: 'creation' }]);
+  });
+});
