@@ -9,7 +9,7 @@
 | Opened | 2026-12-20 |
 | Branch | fix/notification-team-scope |
 | Baseline | none |
-| Status | done |
+| Status | frozen |
 | Summary | Bug 31 (QA round 2, INS-3): the bell list, the unread badge and Mark all read cover only the active team (the signed `org` claim) plus notices that belong to no team, so a member of two teams no longer sees, counts or clears the other team's notices |
 | Drop placed | 2026-12-20 |
 | Drop source | /tmp/claude-0/s/863218888919/scratchpad/brief/BRIEF.md |
@@ -24,3 +24,4 @@
 - 2026-12-20 · ready-for-approval → approved · — · Claude
 - 2026-12-20 · approved → implementing · — · Claude
 - 2026-12-20 · implementing → done · — · Claude
+- 2026-12-20 · done → frozen · — · Claude
