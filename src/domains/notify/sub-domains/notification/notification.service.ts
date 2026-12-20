@@ -146,6 +146,7 @@ export class NotificationService {
             limit,
             include_total: options.include_total,
           }),
+          scope.organizationPublicId ?? null,
         ),
     });
   }
@@ -189,7 +190,10 @@ export class NotificationService {
     const result = await withAppDatabaseContext({
       scope,
       callback: async () =>
-        this.repository.markAllReadForUser(await this.resolveUserIdInContext(scope.userPublicId)),
+        this.repository.markAllReadForUser(
+          await this.resolveUserIdInContext(scope.userPublicId),
+          scope.organizationPublicId ?? null,
+        ),
     });
     await invalidateCachedUnreadNotificationCount(scope.userPublicId);
     return result;
@@ -214,7 +218,10 @@ export class NotificationService {
     const count = await withAppDatabaseContext({
       scope,
       callback: async () =>
-        this.repository.countUnreadForUser(await this.resolveUserIdInContext(scope.userPublicId)),
+        this.repository.countUnreadForUser(
+          await this.resolveUserIdInContext(scope.userPublicId),
+          scope.organizationPublicId ?? null,
+        ),
     });
     await setCachedUnreadNotificationCount({ userPublicId: scope.userPublicId, count });
     return count;

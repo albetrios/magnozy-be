@@ -165,4 +165,83 @@ describe('Notification Sub-Domain — Integration', () => {
       expect(response.statusCode).toBe(401);
     });
   });
+
+  /**
+   * Bug 31 (QA round 2, INS-3): the bell answered for the person in every team. The list, the
+   * unread count and mark-all-read now take the open team from the signed `org` claim and keep
+   * only that team's notices plus the person's notices with no team.
+   */
+  describe('the bell answers only for the open team (bug 31)', () => {
+    async function createTwoTeamContext() {
+      const { user, organization: teamA, token: tokenA } = await createAuthorizedContext();
+      const teamB = await createTestOrganization({ ownerUserId: user.id });
+      const roleB = await createRoleWithPermissions({
+        organizationId: teamB.id,
+        permissionCodes: PERMISSIONS,
+      });
+      await createMembership({ userId: user.id, organizationId: teamB.id, roleId: roleB.id });
+      const tokenB = await generateTestToken({
+        userId: user.public_id,
+        organizationPublicId: teamB.public_id,
+      });
+      for (const title of ['Team A one', 'Team A two', 'Team A three']) {
+        await createTestNotification({ userId: user.id, organizationId: teamA.id, title });
+      }
+      await createTestNotification({ userId: user.id, organizationId: teamB.id, title: 'Team B' });
+      await createTestNotification({ userId: user.id, organizationId: null, title: 'No team' });
+      return { tokenA, tokenB };
+    }
+
+    it('lists only the open team and the no-team notices', async () => {
+      const { tokenB } = await createTwoTeamContext();
+
+      const response = await injectAuthenticated(app, {
+        method: 'GET',
+        url: testApiPath('/notify/notifications'),
+        token: tokenB,
+      });
+
+      expect(response.statusCode, response.body).toBe(200);
+      const titles = (response.json() as { data: { title: string }[] }).data.map(
+        (notification) => notification.title,
+      );
+      expect(titles.sort()).toEqual(['No team', 'Team B']);
+    });
+
+    it('counts only the open team and the no-team unread notices', async () => {
+      const { tokenB } = await createTwoTeamContext();
+
+      const response = await injectAuthenticated(app, {
+        method: 'GET',
+        url: testApiPath('/notify/notifications/unread-count'),
+        token: tokenB,
+      });
+
+      expect(response.statusCode, response.body).toBe(200);
+      expect((response.json() as { data: { count: number } }).data.count).toBe(2);
+    });
+
+    it('marks only the open team and the no-team notices read, leaving the other team unread', async () => {
+      const { tokenA, tokenB } = await createTwoTeamContext();
+
+      const markAll = await injectAuthenticated(app, {
+        method: 'POST',
+        url: testApiPath('/notify/notifications/mark-all-read'),
+        token: tokenB,
+      });
+      expect(markAll.statusCode, markAll.body).toBe(200);
+      expect((markAll.json() as { data: { updated_count: number } }).data.updated_count).toBe(2);
+
+      const teamAList = await injectAuthenticated(app, {
+        method: 'GET',
+        url: testApiPath('/notify/notifications'),
+        token: tokenA,
+      });
+      const teamANotifications = (
+        teamAList.json() as { data: { title: string; is_read: boolean }[] }
+      ).data.filter((notification) => notification.title.startsWith('Team A'));
+      expect(teamANotifications).toHaveLength(3);
+      expect(teamANotifications.every((notification) => !notification.is_read)).toBe(true);
+    });
+  });
 });
