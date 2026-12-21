@@ -45,13 +45,15 @@ undo a bulk delete inside its 10-second grace window (10-D2, 10-D4): the row end
   clock; flags a delete past its start deadline);
   `createWorkerContactBulkActionRepository` / `createRetentionContactBulkActionRepository`
 - `contact-bulk-action.types.ts` — the statuses, the 2-minute resume cutoff, the selection's shape
-  (`ContactSelection`: the named ids, or the request's `filter` as sent — the wire shape, snake_case,
-  `conditions` included; feat-audience CB1, CBC2 — and a delete's click time `selectedAt`, when its
-  snapshot was taken, CB5), the stalled row
-- The writers live in the parent: `ContactService.startBulkAction` / `applyBulkActionPiece`, and
-  `workers/contact-bulk-action-resume.processor.ts` (the `repair-bulk-action-resume` duty — it resumes
-  a stalled `delete` too, with its click time; its registration in the sending folder is unchanged,
-  WC-4)
+  (`ContactBulkActionSelection`, a `ContactSelection`: the named ids, or the request's `filter` as
+  sent — the wire shape, snake_case, `conditions` included; feat-audience CB1, CBC2 — a delete's
+  click time `selectedAt`, when its snapshot was taken, CB5, and a tag route's `isTagRoute: true`,
+  fix-lane-nine-edge-cases D13 — optional jsonb keys, no migration), the stalled row
+- The writers live in the parent: `ContactService.startBulkAction` / `recordTagJob` /
+  `applyBulkActionPiece`, and `workers/contact-bulk-action-resume.processor.ts` (the
+  `repair-bulk-action-resume` duty — it resumes a stalled `delete` too, with its click time, and a
+  tag route's job with its `isTagRoute` marker, so the resumed pieces still match and remove the tag
+  as stored; its registration in the sending folder is unchanged, WC-4)
 
 ## Key invariants
 

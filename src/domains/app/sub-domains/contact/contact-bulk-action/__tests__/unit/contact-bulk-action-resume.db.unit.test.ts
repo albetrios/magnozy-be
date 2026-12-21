@@ -38,7 +38,10 @@ import {
   insertInstagramAccount,
   readContactRow,
 } from '@/domains/app/sub-domains/contact/__tests__/factories/contact.factory.js';
-import { PRINCIPAL_SCOPE } from '@/infrastructure/database/contexts/database-context.js';
+import {
+  PRINCIPAL_SCOPE,
+  withAppDatabaseContext,
+} from '@/infrastructure/database/contexts/database-context.js';
 import { createTestOrganization } from '@/tests/factories/organization.factory.js';
 import { createTestUser } from '@/tests/factories/user.factory.js';
 import { getOperatorDatabase } from '@/tests/helpers/operator-database.js';
@@ -179,6 +182,7 @@ describe('contact bulk action row and resume (database, AC-8)', () => {
       contactPublicIds: input.contactPublicIds,
       filter: input.filter,
       ...(input.selectedAt === undefined ? {} : { selectedAt: input.selectedAt }),
+      ...(input.isTagRoute === undefined ? {} : { isTagRoute: input.isTagRoute }),
       actorUserPublicId: input.actorUserPublicId,
       afterContactPublicId: null,
     });
@@ -351,6 +355,75 @@ describe('contact bulk action row and resume (database, AC-8)', () => {
     const eventsAfter = events.length;
     expect(await runPiece(first)).toBeNull();
     expect(events.length).toBe(eventsAfter);
+  });
+
+  it('keeps a tag route’s isTagRoute marker in its row and through the resume: the resumed delete of `sale 2026` keeps a held `sale  2026` (fix-lane-nine-edge-cases D13, #56)', async () => {
+    const contacts = [];
+    for (let index = 0; index < 3; index += 1) {
+      contacts.push(
+        await insertContact({
+          organizationId: organization.id,
+          instagramAccountId: account.id,
+          tags: ['sale 2026', 'sale  2026'],
+        }),
+      );
+    }
+    // Route 5's job on the canonical `sale 2026`, as the tag service records and enqueues it.
+    const job = await withAppDatabaseContext({
+      scope: caller().scope,
+      callback: () =>
+        service.recordTagJob({
+          organizationId: organization.id,
+          organizationPublicId: organization.public_id,
+          channelAccountId: account.channel_account_id,
+          channelAccountPublicId: account.public_id,
+          action: 'remove_tag',
+          tag: 'sale 2026',
+          targetTag: null,
+          actorUserPublicId: owner.public_id,
+        }),
+    });
+    expect(job).toMatchObject({ action: 'remove_tag', tag: 'sale 2026', matchedCount: 3 });
+    await service.enqueueTagJob(job!);
+    expect(queued).toHaveLength(1);
+    expect(queued[0]).toMatchObject({ action: 'remove_tag', tag: 'sale 2026', isTagRoute: true });
+    let [row] = await readActions();
+    expect(row!.selection).toEqual({
+      contactPublicIds: null,
+      filter: { tags: 'sale 2026' },
+      isTagRoute: true,
+    });
+
+    // Piece 1 commits two contacts; the chain's next piece keeps the marker. Then it stalls.
+    const second = await runPiece(firstPieceOf(queued[0]!));
+    expect(second).toMatchObject({
+      isTagRoute: true,
+      afterContactPublicId: contacts[1]!.public_id,
+    });
+    await backdateLastPiece(3);
+    await runContactBulkActionResumeDuty({ context: context(), queue, runInDatabaseSlot: slot });
+    expect(resumed).toHaveLength(1);
+    expect(resumed[0]).toMatchObject({
+      action: 'remove_tag',
+      tag: 'sale 2026',
+      isTagRoute: true,
+      afterContactPublicId: contacts[1]!.public_id,
+    });
+
+    // The resumed chain still removes `sale 2026` as stored: the look-alike stays on every contact.
+    let next: ContactBulkActionTaskInput | null = contactBulkActionTaskInputSchema.parse({
+      ...firstPieceOf(resumed[0]!),
+      afterContactPublicId: resumed[0]!.afterContactPublicId,
+    });
+    while (next !== null) next = await runPiece(next);
+    [row] = await readActions();
+    expect(row).toMatchObject({ status: 'done', done_count: 3 });
+    for (const contact of contacts) {
+      expect((await readContactRow(contact.id))?.tags).toEqual(['sale  2026']);
+    }
+    expect(events.map((event) => [event.contactId, event.tag, event.kind])).toEqual(
+      contacts.map((contact) => [contact.id, 'sale 2026', 'removed']),
+    );
   });
 
   it('reads the cursor from the row: a repeated first piece after the row moved on starts at the row (no redo)', async () => {
