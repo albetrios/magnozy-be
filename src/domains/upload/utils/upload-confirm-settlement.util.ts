@@ -18,12 +18,7 @@ export type UploadConfirmVerdict = 'verified' | 'rejected' | 'errored';
  * - `gone` — deleted while this confirm ran: remove what it published, answer not found.
  */
 export type UploadConfirmSettlement =
-  | 'confirm'
-  | 'fail'
-  | 'already_confirmed'
-  | 'left_pending'
-  | 'not_pending'
-  | 'gone';
+  'confirm' | 'fail' | 'already_confirmed' | 'left_pending' | 'not_pending' | 'gone';
 
 /**
  * Decides a confirm's {@link UploadConfirmSettlement} from the row as the row lock shows it and the

@@ -195,8 +195,7 @@ export async function outboundFetchJson<T>(options: OutboundFetchOptions): Promi
 
 /** What {@link outboundFetchBytes} read: the body and its headers, or `too_large` past the cap. */
 export type OutboundBytesAnswer =
-  | { kind: 'read'; body: Buffer; headers: Headers }
-  | { kind: 'too_large'; headers: Headers };
+  { kind: 'read'; body: Buffer; headers: Headers } | { kind: 'too_large'; headers: Headers };
 
 /**
  * {@link outboundFetch} that reads the body as bytes inside the outbound call, at most `maxBytes`.

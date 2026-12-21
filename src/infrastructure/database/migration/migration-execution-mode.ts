@@ -74,9 +74,7 @@ export function parseMigrationExecutionMode(fileContent: string): MigrationExecu
 }
 
 type MigrationHeaderLineResult =
-  | { kind: 'skip' }
-  | { kind: 'error'; error: string }
-  | { kind: 'directive'; reason: string };
+  { kind: 'skip' } | { kind: 'error'; error: string } | { kind: 'directive'; reason: string };
 
 /** Classifies one trimmed migration header line as skip / error / a valid `none` directive. */
 function parseMigrationHeaderLine({

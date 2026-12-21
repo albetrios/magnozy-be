@@ -76,10 +76,7 @@ export interface ChannelConnectAccountOutput {
  * cancel, or a reconnect whose login shares no Instagram account (CN4).
  */
 export type ChannelConnectOutcome =
-  | 'connected'
-  | 'reconnected'
-  | 'cancelled'
-  | 'no_accounts_shared';
+  'connected' | 'reconnected' | 'cancelled' | 'no_accounts_shared';
 
 /** Route 2's answer to Meta's cancel (CN1): the state was spent, nothing saved. */
 export interface ChannelConnectCancelledOutput {

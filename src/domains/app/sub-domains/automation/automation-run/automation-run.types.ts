@@ -106,10 +106,7 @@ export interface AutomationCommentRunInput extends AutomationRunTriggerInput {
 
 /** The message kinds `handleDirectMessage` takes (normalized — 4.B.10). */
 export type AutomationMessageEventKind =
-  | 'message'
-  | 'story_reply'
-  | 'story_mention'
-  | 'shared_post';
+  'message' | 'story_reply' | 'story_mention' | 'shared_post';
 
 /** Input of `handleDirectMessage` — a DM, a story reply or mention, a shared post (plan §4.3). */
 export interface AutomationDirectMessageInput extends AutomationRunTriggerInput {
@@ -139,11 +136,7 @@ export interface AutomationDirectMessageInput extends AutomationRunTriggerInput 
 
 /** The tap kinds `handleButtonClick` takes (normalized — 4.B.10). */
 export type AutomationTapKind =
-  | 'postback'
-  | 'starter_question'
-  | 'ref_link'
-  | 'ad_message'
-  | 'broadcast_tap';
+  'postback' | 'starter_question' | 'ref_link' | 'ad_message' | 'broadcast_tap';
 
 /** Input of `handleButtonClick` — a tap on our button, a starter question, an ig.me link, an ad. */
 export interface AutomationButtonClickInput extends AutomationRunTriggerInput {

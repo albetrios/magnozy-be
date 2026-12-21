@@ -13,8 +13,7 @@ export const PLAN_STATE_CHANGED_AUDIT_ACTION = 'billing.plan_state.changed';
  * 15-minute plan-state check (`system`).
  */
 export type PlanStateSystemActor =
-  | { source: 'stripe'; stripeEventId: string }
-  | { source: 'system' };
+  { source: 'stripe'; stripeEventId: string } | { source: 'system' };
 
 /** The two audit steps the plan-state audit needs — the audit domain's service, late-wired. */
 export type PlanStateAuditPort = Pick<AuditService, 'record' | 'hasOrganizationChange'>;

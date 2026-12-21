@@ -177,9 +177,7 @@ function resolveRowInserts({
 
 /** Outcome of draining a single outbox row, tallied by {@link runAuditOutboxDrainJob}. */
 type DrainOutboxRowOutcome =
-  | { kind: 'success'; id: number }
-  | { kind: 'transient' }
-  | { kind: 'permanent' };
+  { kind: 'success'; id: number } | { kind: 'transient' } | { kind: 'permanent' };
 
 /**
  * Drains one claimed `audit.outbox` row into `audit.logs`: resolves the row, sets the per-row

@@ -241,10 +241,7 @@ type CommentChange = Parameters<InstagramCommentRepository['update']>[0]['change
 
 /** A Meta call's outcome: done, the comment gone on Instagram, maybe done, or a route error. */
 type MetaCallOutcome =
-  | { kind: 'done' }
-  | { kind: 'gone' }
-  | { kind: 'maybe' }
-  | { kind: 'error'; error: Error };
+  { kind: 'done' } | { kind: 'gone' } | { kind: 'maybe' } | { kind: 'error'; error: Error };
 
 /**
  * The comment inbox (feat-instagram-engage routes-final § 1 — ROUTE row R3): the list (175) and the

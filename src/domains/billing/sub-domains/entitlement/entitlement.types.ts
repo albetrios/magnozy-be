@@ -20,8 +20,7 @@ export type PlanGate = 'read_only' | `feature:${EntitlementSwitchKey}`;
  * of the two.
  */
 export type PlanGateDeclaration =
-  | { gates: readonly [PlanGate, ...PlanGate[]]; open?: never }
-  | { open: string; gates?: never };
+  { gates: readonly [PlanGate, ...PlanGate[]]; open?: never } | { open: string; gates?: never };
 
 /**
  * Where a resolved entitlement value came from (change-plan-gates EN2, P19) — the merge order:
