@@ -2,7 +2,11 @@ import { z } from 'zod';
 import { cursorPaginationSchema } from '@/shared/utils/http/pagination.util.js';
 import { publicIdPatternFor } from '@/shared/utils/identity/public-id.util.js';
 import { expectedUpdatedAtSchema } from '@/shared/utils/validation/record-fields.util.js';
-import { trimmedString, trimmedStringMinMax } from '@/shared/utils/validation/validation.util.js';
+import {
+  dropLeadingAt,
+  trimmedString,
+  trimmedStringMinMax,
+} from '@/shared/utils/validation/validation.util.js';
 import { CONTACT_TAG_MAX_LENGTH } from '@/domains/app/sub-domains/contact/contact.constants.js';
 import {
   INSTAGRAM_CONVERSATION_ASSIGNEE_KEYWORDS,
@@ -30,7 +34,8 @@ const channelAccountIdSchema = z
 /**
  * Query of `GET /app/social/instagram/conversations` (route 155, 2.A.8): cursor paging (`limit`
  * 1–100, `after`), `state`, `assignee` (`me`, `none` or a `mem_…` id), `is_unread`,
- * `is_window_closing`, `channel_account_id`, `tag` and `q` (a username, 2–64). Strict.
+ * `is_window_closing`, `channel_account_id`, `tag` and `q` (a username, 2–64 as typed; then one
+ * leading `@` dropped — {@link dropLeadingAt}, fix-lane-nine-edge-cases C2). Strict.
  */
 export const listInstagramConversationsQueryDto = cursorPaginationSchema
   .extend({
@@ -42,9 +47,11 @@ export const listInstagramConversationsQueryDto = cursorPaginationSchema
     is_window_closing: queryFlagSchema.optional(),
     channel_account_id: channelAccountIdSchema.optional(),
     tag: trimmedString().min(1).max(CONTACT_TAG_MAX_LENGTH).optional(),
+    // The length rule reads the typed text, so `@` alone still answers 400 (C2).
     q: trimmedString()
       .min(INSTAGRAM_CONVERSATION_SEARCH_MIN_CHARACTERS)
       .max(INSTAGRAM_CONVERSATION_SEARCH_MAX_CHARACTERS)
+      .overwrite(dropLeadingAt)
       .optional(),
   })
   .strict();
