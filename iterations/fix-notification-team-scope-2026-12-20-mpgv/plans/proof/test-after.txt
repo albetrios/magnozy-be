@@ -1,0 +1,25 @@
+
+ RUN  v5.1.2 /home/user/magnozy-be
+
+◇ injected env (182) from .env.local
+stderr | src/domains/notify/sub-domains/notification/__tests__/integration/notification.integration.test.ts
+◇ injected env (182) from .env.local
+
+<claude-code-hint v="1" type="plugin" value="stripe@claude-plugins-official" />
+ ↓ |integration| src/domains/notify/sub-domains/notification/__tests__/integration/notification.integration.test.ts > Notification Sub-Domain — Integration > returns 401 without authentication
+ ↓ |integration| src/domains/notify/sub-domains/notification/__tests__/integration/notification.integration.test.ts > Notification Sub-Domain — Integration > returns 200 for authorized notification list
+ ↓ |integration| src/domains/notify/sub-domains/notification/__tests__/integration/notification.integration.test.ts > Notification Sub-Domain — Integration > POST /api/v1/notify/notifications/mark-all-read > returns 200 with updated_count matching the rows marked
+ ↓ |integration| src/domains/notify/sub-domains/notification/__tests__/integration/notification.integration.test.ts > Notification Sub-Domain — Integration > POST /api/v1/notify/notifications/mark-all-read > returns 200 with updated_count 0 when nothing is unread
+ ↓ |integration| src/domains/notify/sub-domains/notification/__tests__/integration/notification.integration.test.ts > Notification Sub-Domain — Integration > POST /api/v1/notify/notifications/mark-all-read > counts only the caller-owned notifications
+ ↓ |integration| src/domains/notify/sub-domains/notification/__tests__/integration/notification.integration.test.ts > Notification Sub-Domain — Integration > POST /api/v1/notify/notifications/mark-all-read > is effectively idempotent — a second call reports nothing left to mark
+ ↓ |integration| src/domains/notify/sub-domains/notification/__tests__/integration/notification.integration.test.ts > Notification Sub-Domain — Integration > POST /api/v1/notify/notifications/mark-all-read > returns 401 without authentication
+ ✓ |integration| src/domains/notify/sub-domains/notification/__tests__/integration/notification.integration.test.ts > Notification Sub-Domain — Integration > the bell answers only for the open team (bug 31) > lists only the open team and the no-team notices 918ms
+ ✓ |integration| src/domains/notify/sub-domains/notification/__tests__/integration/notification.integration.test.ts > Notification Sub-Domain — Integration > the bell answers only for the open team (bug 31) > counts only the open team and the no-team unread notices 731ms
+ ✓ |integration| src/domains/notify/sub-domains/notification/__tests__/integration/notification.integration.test.ts > Notification Sub-Domain — Integration > the bell answers only for the open team (bug 31) > never serves the count cached in one team to another team 753ms
+ ✓ |integration| src/domains/notify/sub-domains/notification/__tests__/integration/notification.integration.test.ts > Notification Sub-Domain — Integration > the bell answers only for the open team (bug 31) > marks only the open team and the no-team notices read, leaving the other team unread 705ms
+
+ Test Files  1 passed (1)
+      Tests  4 passed | 7 skipped (11)
+   Start at  08:59:32
+   Duration  11.33s (tests 49%, import 29%, transform 18%, setup 4%)
+

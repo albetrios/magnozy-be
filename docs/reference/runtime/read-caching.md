@@ -100,7 +100,7 @@ Postgres refuses a cross-tenant read. Redis hands over whatever key it is asked 
 
 Never from `request.params`, `request.query`, or a header. And the cached read happens **after** `authenticate` and the permission preHandler — a cache read in an `onRequest` hook would hand a warm entry to a caller who has not been authorized yet.
 
-Choosing the scope is a claim about row visibility and should be argued in the cache module's TSDoc. The unread count is keyed on the user with no organization segment because `notify.notifications` OR's an owner policy with a tenant policy while the query also filters `user_id = <me>` — so the tenant arm can only add rows the app predicate removes, the visible set is the same in every organization, and an organization segment would fragment one answer into N identical entries with a cold miss on every switch.
+Choosing the scope is a claim about row visibility and should be argued in the cache module's TSDoc. The unread count is keyed on the user with no organization segment, but the count itself belongs to the open team (the person's notices of the team in the signed `org` claim plus the ones with no team), so the value carries that team — `<team public id>:<count>` — and a count read for any other team is a miss. One key per user keeps every invalidation site a single tombstone by user id; a team segment in the key would need every writer to know every team the user is in.
 
 ### 3. Fail open, and say which kind of failure it is
 

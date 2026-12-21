@@ -2,6 +2,9 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { cleanupDatabase } from '@/tests/helpers/test-database.js';
 import { createTestUser } from '@/tests/factories/user.factory.js';
 import { createTestOrganization } from '@/tests/factories/organization.factory.js';
+import { getOperatorDatabase } from '@/tests/helpers/operator-database.js';
+import { organizations } from '@/domains/tenancy/sub-domains/organization/organization.schema.js';
+import { eq } from 'drizzle-orm';
 import { NotificationRepository } from '@/domains/notify/sub-domains/notification/notification.repository.js';
 
 describe('NotificationRepository (database)', () => {
@@ -26,19 +29,19 @@ describe('NotificationRepository (database)', () => {
     // The public id is the only handle the creator returns — the job and the dispatch carry it.
     expect(notification).toEqual({ publicId: expect.stringMatching(/^ntf_[a-z0-9]{21}$/) });
 
-    const listed = await repository.findByUser(user.id, { limit: 10 });
+    const listed = await repository.findByUser(user.id, { limit: 10 }, organization.public_id);
     expect(listed.items).toHaveLength(1);
     expect(listed.items[0]!.read_at).toBeNull();
     expect(listed.total).toBeNull();
     expect(listed.has_more).toBe(false);
 
-    const unreadBefore = await repository.countUnreadForUser(user.id);
+    const unreadBefore = await repository.countUnreadForUser(user.id, organization.public_id);
     expect(unreadBefore).toBe(1);
 
     const marked = await repository.markRead(listed.items[0]!.public_id, user.id);
     expect(marked?.read_at).not.toBeNull();
 
-    const unreadAfterMark = await repository.countUnreadForUser(user.id);
+    const unreadAfterMark = await repository.countUnreadForUser(user.id, organization.public_id);
     expect(unreadAfterMark).toBe(0);
 
     const second = await repository.create({
@@ -49,7 +52,7 @@ describe('NotificationRepository (database)', () => {
     });
     expect(second.publicId).not.toBe(notification.publicId);
 
-    const markedAll = await repository.markAllReadForUser(user.id);
+    const markedAll = await repository.markAllReadForUser(user.id, organization.public_id);
     expect(markedAll).toBeGreaterThanOrEqual(1);
 
     const deleted = await repository.deleteByPublicIdForUser(listed.items[0]!.public_id, user.id);
@@ -59,6 +62,35 @@ describe('NotificationRepository (database)', () => {
     expect(byPublicId).toBeNull();
   });
 
+  it('counts only the no-team rows for an unknown or soft-deleted open team (bug 31)', async () => {
+    const user = await createTestUser();
+    const organization = await createTestOrganization({ ownerUserId: user.id });
+    await repository.create({
+      user_id: user.id,
+      organization_id: organization.id,
+      type: 'SYSTEM',
+      title: 'Team notice',
+      message: 'In the team',
+    });
+    await repository.create({
+      user_id: user.id,
+      type: 'SYSTEM',
+      title: 'No-team notice',
+      message: 'In no team',
+    });
+
+    expect(await repository.countUnreadForUser(user.id, organization.public_id)).toBe(2);
+    expect(await repository.countUnreadForUser(user.id, 'org_aaaaaaaaaaaaaaaaaaaaa')).toBe(1);
+
+    await getOperatorDatabase()
+      .update(organizations)
+      .set({ deleted_at: new Date('2026-12-20T00:00:00Z') })
+      .where(eq(organizations.id, organization.id));
+    expect(await repository.countUnreadForUser(user.id, organization.public_id)).toBe(1);
+    const listed = await repository.findByUser(user.id, { limit: 10 }, organization.public_id);
+    expect(listed.items.map((item) => item.title)).toEqual(['No-team notice']);
+    expect(await repository.markAllReadForUser(user.id, organization.public_id)).toBe(1);
+  });
   it('findByPublicIdForDispatch returns row scoped to organization', async () => {
     const user = await createTestUser({ email: 'dispatch@example.com' });
     const organization = await createTestOrganization({ ownerUserId: user.id });
@@ -125,7 +157,7 @@ describe('NotificationRepository (database)', () => {
 
   it('countUnreadForUser returns zero when the user has no notifications', async () => {
     const user = await createTestUser({ email: 'notify-empty@example.com' });
-    expect(await repository.countUnreadForUser(user.id)).toBe(0);
+    expect(await repository.countUnreadForUser(user.id, null)).toBe(0);
   });
 
   it('markRead and delete return null for unknown public ids', async () => {
@@ -136,8 +168,8 @@ describe('NotificationRepository (database)', () => {
 
   it('markAllReadForUser returns zero when nothing is unread', async () => {
     const user = await createTestUser({ email: 'notify-read-all@example.com' });
-    expect(await repository.markAllReadForUser(user.id)).toBe(0);
-    expect(await repository.countUnreadForUser(user.id)).toBe(0);
+    expect(await repository.markAllReadForUser(user.id, null)).toBe(0);
+    expect(await repository.countUnreadForUser(user.id, null)).toBe(0);
   });
 
   // sec-D10: previously implemented as SELECT-unreadCount-then-UPDATE, returning
@@ -167,11 +199,11 @@ describe('NotificationRepository (database)', () => {
       message: 'C',
     });
 
-    const marked = await repository.markAllReadForUser(user.id);
+    const marked = await repository.markAllReadForUser(user.id, null);
     // Three rows updated atomically; result is sourced from RETURNING, not from
     // a separate pre-update SELECT.
     expect(marked).toBe(3);
-    expect(await repository.countUnreadForUser(user.id)).toBe(0);
+    expect(await repository.countUnreadForUser(user.id, null)).toBe(0);
   });
 
   // audit #39: the batched `WHERE id IN (SELECT ... LIMIT N)` loop must drain the
@@ -189,12 +221,12 @@ describe('NotificationRepository (database)', () => {
       });
     }
 
-    const marked = await repository.markAllReadForUser(user.id);
+    const marked = await repository.markAllReadForUser(user.id, null);
     expect(marked).toBe(unreadCount);
-    expect(await repository.countUnreadForUser(user.id)).toBe(0);
+    expect(await repository.countUnreadForUser(user.id, null)).toBe(0);
 
     // A second call has nothing left to mark — the loop exits on the empty batch.
-    expect(await repository.markAllReadForUser(user.id)).toBe(0);
+    expect(await repository.markAllReadForUser(user.id, null)).toBe(0);
   });
 
   it('findOrganizationPublicIdByOrganizationId resolves public id by internal id', async () => {
@@ -237,15 +269,16 @@ describe('NotificationRepository (database)', () => {
       });
     }
 
-    const firstPage = await repository.findByUser(user.id, { limit: 2 });
+    const firstPage = await repository.findByUser(user.id, { limit: 2 }, null);
     expect(firstPage.items).toHaveLength(2);
     expect(firstPage.has_more).toBe(true);
     expect(firstPage.next_cursor).toEqual(expect.any(String));
 
-    const nextPage = await repository.findByUser(user.id, {
-      limit: 2,
-      after: firstPage.next_cursor!,
-    });
+    const nextPage = await repository.findByUser(
+      user.id,
+      { limit: 2, after: firstPage.next_cursor! },
+      null,
+    );
     expect(nextPage.items).toHaveLength(1);
     expect(nextPage.has_more).toBe(false);
     expect(nextPage.next_cursor).toBeNull();
@@ -269,9 +302,9 @@ describe('NotificationRepository (database)', () => {
       });
     }
 
-    expect((await repository.findByUser(user.id, { limit: 2 })).total).toBeNull();
+    expect((await repository.findByUser(user.id, { limit: 2 }, null)).total).toBeNull();
 
-    const withTotal = await repository.findByUser(user.id, { limit: 2, include_total: true });
+    const withTotal = await repository.findByUser(user.id, { limit: 2, include_total: true }, null);
     expect(withTotal.total).toBe(3);
     expect(withTotal.items).toHaveLength(2);
     expect(withTotal.has_more).toBe(true);

@@ -90,16 +90,10 @@ const ORGANIZATION_FILTER_EXCEPTIONS: Readonly<Record<string, string>> = {
     'no caller under src/domains today; a platform-wide recent-rows read. Add an organization filter before it is wired to an organization request',
   'src/domains/audit/audit.repository.ts#listActivityForUserDataExport#audit.logs':
     'the caller own activity across organizations for the GDPR export (audit_logs_user_export_select); keyed by actor, not by organization, by design',
-  'src/domains/notify/sub-domains/notification/notification.repository.ts#findByUser#notify.notifications':
-    'the caller own notifications (notifications_owner_select); keyed by user, by design',
   'src/domains/notify/sub-domains/notification/notification.repository.ts#listForUserDataExport#notify.notifications':
     'the caller own notifications for the GDPR export (notifications_owner_select); keyed by user, by design',
   'src/domains/notify/sub-domains/notification/notification.repository.ts#findByPublicIdForUser#notify.notifications':
     'the caller own notification, by its public id and user id (notifications_owner_select)',
-  'src/domains/notify/sub-domains/notification/notification.repository.ts#markAllReadForUser#notify.notifications':
-    'marks the caller own notifications read (notifications_owner_select); keyed by user, by design',
-  'src/domains/notify/sub-domains/notification/notification.repository.ts#countUnreadForUser#notify.notifications':
-    'counts the caller own unread notifications (notifications_owner_select); keyed by user, by design',
   'src/domains/tenancy/sub-domains/organization/organization.repository.ts#findBySlug#tenancy.organizations':
     'the lookup answers which organization owns a slug; there is no organization to filter by before it is found',
   'src/domains/tenancy/sub-domains/organization/organization.repository.ts#countActiveOwnedByUser#tenancy.organizations':
