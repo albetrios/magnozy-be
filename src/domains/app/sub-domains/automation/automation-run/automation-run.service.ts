@@ -2238,8 +2238,12 @@ export class AutomationRunService {
    * Her text answers her waiting run (plan §4.3 level 1): an email, a phone, the hello's tap as
    * typed text, or `any` — at a question first read as its answer ({@link takeAnswerAfterUnknownAsk}),
    * else the step once more (D17); with none waiting, an email or phone answer that overtakes its
-   * question's send result is kept ({@link keepEarlyQuestionAnswer}). `null` when no run of hers
-   * takes it.
+   * question's send result is kept ({@link keepEarlyQuestionAnswer}). A run of a deleted automation
+   * or of another account never takes it; nor does a wait that reads any text of hers (the hello's
+   * tap typed, `any`) while its automation is not `live` (a pause that keeps its follow-ups): that
+   * run stays as it is and her DM goes on to the normal matching (fix-lane-eight-edge-cases AR1,
+   * #36), while a paused automation's question still takes her answer so its open run finishes
+   * (AU14). `null` when no run of hers takes it.
    */
   private async answerWaitingRun({
     unit,
@@ -2259,6 +2263,8 @@ export class AutomationRunService {
         automationId: candidate.automation_id,
       });
       if (automation === null || automation.deleted_at !== null) continue;
+      const isQuestionWait = candidate.waiting_for === 'email' || candidate.waiting_for === 'phone';
+      if (automation.status !== 'live' && !isQuestionWait) continue;
       if (automation.channel_account_id !== unit.channelAccountId) continue;
       const run = await this.markMovedByEvent({ unit, run: candidate });
       switch (run.waiting_for as AutomationRunWaitingFor) {

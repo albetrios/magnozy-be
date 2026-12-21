@@ -44,7 +44,7 @@ No screen features (server only). Flow features:
 
 | # | Work item | Kind | Depends on | Skill/driver | Acceptance | Assignee | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| R1 | Automation run: a paused automation's waiting run passes her DM on ([routes-final § 1](plans/routes-final.md), AR1) | background work | none | `/be-worker-complete` | AC1 | Claude | todo |
+| R1 | Automation run: a paused automation's waiting run passes her DM on ([routes-final § 1](plans/routes-final.md), AR1) | background work | none | `/be-worker-complete` | AC1 | Claude | done |
 | R2 | Automation run: story reply / mention / shared post reach levels 4 and 5 ([routes-final § 1](plans/routes-final.md), AR2) | background work | none | `/be-worker-complete` | AC2 | Claude | todo |
 | R3 | Automation run: once key per event when no story id ([routes-final § 1](plans/routes-final.md), AR3) | background work | none | `/be-worker-complete` | AC3 | Claude | todo |
 | R4 | Instagram webhook: an automation quick-reply payload is a button tap ([routes-final § 2](plans/routes-final.md), WH1) | background work | R1 (same run-engine tests) | `/be-worker-complete` | AC4 | Claude | todo |

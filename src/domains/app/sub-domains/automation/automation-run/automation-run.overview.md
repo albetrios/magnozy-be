@@ -147,6 +147,11 @@ reader (the contact's "what happened").
   the waiting path takes it (her contact, `email_received` / `phone_received`, the day count, the log), and the
   run goes on — the question is not asked again (TB-39). Invalid text keeps the D17 re-ask; the question's late
   `sent` then finds the run past that step and changes nothing.
+- **A paused automation leaves her DM to the live ones** (fix-lane-eight-edge-cases AR1, #36): a run
+  waiting for the hello's tap or for `any` — waits that read any text of hers — takes her typed DM only
+  while its automation is `live`. Paused with "keep follow-ups", the run stays waiting (her taps on its
+  buttons still answer it) and her DM goes on to the normal matching; a paused automation's email or
+  phone question still takes her answer, so its open run finishes (AU14).
 - **PRO at run time** (AU26, D57): without the plan's switch the email and phone asks are skipped,
   "Reply like a person" works as off, only version 1 is picked.
 - **List message versions** (feat-automation-messages AMC7, M-D6): at the run's start each list message

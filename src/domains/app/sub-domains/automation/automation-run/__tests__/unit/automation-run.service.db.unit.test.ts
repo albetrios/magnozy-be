@@ -1880,6 +1880,27 @@ describe('AutomationRunService (database, recording sending port)', () => {
     expect((await readRunRow(run!.id))?.status).toBe('running');
   });
 
+  it('a run waiting on a paused automation (keep) leaves her DM to the live ones; the run stays waiting (fix-lane-eight-edge-cases AR1, #36)', async () => {
+    const paused = await liveAutomation({ trigger_type: 'dm_keyword', keywords: ['alpha'] });
+    expect((await directMessage('alpha')).outcome).toBe('run_started');
+    const [heldRun] = await readRunRows(organization.id);
+    await report('hello', 'sent');
+    await getOperatorDatabase().execute(
+      sql`UPDATE app.automations SET status = 'paused' WHERE id = ${paused.id}`,
+    );
+    const live = await liveAutomation({ trigger_type: 'dm_keyword', keywords: ['beta'] });
+
+    expect((await directMessage('beta')).outcome).toBe('run_started');
+    expect(port.steps()).toEqual(['hello', 'hello']);
+    const runs = await readRunRows(organization.id);
+    expect(runs.find((run) => run.automation_id === live.id)).toMatchObject({ status: 'running' });
+    expect(await readRunRow(heldRun!.id)).toMatchObject({
+      status: 'waiting',
+      waiting_for: 'opening_message_button',
+    });
+    expect(await readRunEventTrail(heldRun!.id)).not.toContain('hello_tapped:-');
+  });
+
   describe('an email or phone answer that overtakes its question’s send result (fix-early-question-answer)', () => {
     /** A DM run whose first step is the email ask (and, when asked, the phone ask): its result pending. */
     async function runAtEmailQuestion(extra: Partial<AutomationSteps> = {}) {
