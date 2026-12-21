@@ -63,6 +63,15 @@ function membershipRequiredError(): ForbiddenError {
   return new ForbiddenError('errors:forbidden').withReason('membership_required');
 }
 
+/**
+ * What a held-message wake reads of a released conversation: its organization, account and contact
+ * — a locked row of a route's release, or the keys an ended membership's release returned (C5).
+ */
+type HeldMessageWakeKeys = Pick<
+  InstagramConversationViewRow,
+  'organization_id' | 'channel_account_id' | 'channel_account_public_id' | 'contact_id'
+>;
+
 /** The parsed route 157 cursor: the change time (microsecond text) and the id after it. */
 interface ChangesCursor {
   changedAfter: string;
@@ -163,7 +172,8 @@ function nextChangesCursor({
 /**
  * The team inbox's conversations (feat-instagram-inbox routes-final § 2.A, routes 155–162; mark
  * unread and the counts' account filter — feat-launch-ui-api-gaps § 8): the list, the badge counts,
- * the changes poll, one conversation, its change, take, release, read and unread.
+ * the changes poll, one conversation, its change, take, release, read and unread; and the release of
+ * an ended membership's conversations (tenancy's leave step — fix-lane-nine-edge-cases C5).
  *
  * @remarks
  * - **Algorithm:** each route is one `withAppDatabaseContext` unit: the team check (a read's
@@ -179,8 +189,9 @@ function nextChangesCursor({
  *   157's poll reads it). Mark unread (8-R1) sends nothing to Meta (D23). Route 162's mark seen
  *   on open reaches Meta through the message service
  *   ({@link InstagramConversationMarkSeenSender}); typing is the message routes' (ROUTE row R8).
- *   A release — route 161, or route 159 unassigning or closing a held one — wakes her held
- *   messages after the commit ({@link InstagramConversationHeldMessageWaker}, IA2).
+ *   A release — route 161, route 159 unassigning or closing a held one, or the holder's
+ *   membership ending ({@link InstagramConversationService.releaseEndedMembership}, C5) — wakes
+ *   her held messages after the commit ({@link InstagramConversationHeldMessageWaker}, IA2).
  * - **Notes:** a conversation held by the Instagram app (CV4) may be taken by a member — it is not
  *   another member's.
  */
@@ -611,6 +622,52 @@ export class InstagramConversationService {
   }
 
   /**
+   * Releases every conversation an ended membership holds (fix-lane-nine-edge-cases C5, #58) —
+   * tenancy's leave step (`MembershipLeavePort`), wired in both composition roots, so a removed,
+   * departed or deleted member's chats become unassigned and the messages they held go out.
+   *
+   * @remarks
+   * - **Algorithm:** one `withAppDatabaseContext` in the ending organization's `scope` — the same
+   *   organization as the ending's own unit, so it joins that transaction and commits or rolls
+   *   back with it; one write clears the holder, its membership and the taken time of every
+   *   conversation the membership holds and moves their change time; each released
+   *   conversation's held messages woken after the commit (IA2's after-commit wake).
+   * - **Failure modes:** a database error propagates and rolls the whole ending back (the port's
+   *   contract); a failed wake is logged, never the ending's error.
+   * - **Side effects:** the held conversations' rows (route 157's poll reports them, the counts
+   *   read them unassigned); after the commit, her held fast tickets promoted and the account's
+   *   lanes woken — never on a rollback.
+   * - **Notes:** no team check — an ending in any organization runs it, and an invited membership
+   *   or a personal organization holds nothing, so nothing changes. The Instagram app's holds and
+   *   other members' stay; `take` keeps its rule (D18).
+   */
+  async releaseEndedMembership({
+    scope,
+    organizationId,
+    membershipId,
+  }: {
+    scope: OrganizationPrincipalDatabaseScope;
+    organizationId: number;
+    membershipId: number;
+  }): Promise<void> {
+    await withAppDatabaseContext({
+      scope,
+      callback: async () => {
+        const released = await this.conversationRepository.releaseHeldByMembership({
+          organizationId,
+          membershipId,
+        });
+        for (const keys of released) {
+          await this.wakeHeldMessagesAfterCommit({
+            scope,
+            conversation: { organization_id: organizationId, ...keys },
+          });
+        }
+      },
+    });
+  }
+
+  /**
    * Marks a conversation read (route 162): unread 0, or the contact's messages after
    * `up_to_message_id` stay unread.
    *
@@ -731,7 +788,7 @@ export class InstagramConversationService {
     conversation,
   }: {
     scope: OrganizationPrincipalDatabaseScope;
-    conversation: InstagramConversationViewRow;
+    conversation: HeldMessageWakeKeys;
   }): Promise<void> {
     if (this.heldMessageWaker === undefined) return;
     await runEnqueueAfterCommit(() => this.wakeHeldMessages({ scope, conversation }));
@@ -743,7 +800,7 @@ export class InstagramConversationService {
     conversation,
   }: {
     scope: OrganizationPrincipalDatabaseScope;
-    conversation: InstagramConversationViewRow;
+    conversation: HeldMessageWakeKeys;
   }): Promise<void> {
     await this.heldMessageWaker
       ?.wakeContactHeldMessages({

@@ -101,8 +101,10 @@ from the row; other rows have `invitation: null`. Status values are lowercase (T
   (`cannotGrantPermissionNotHeld`).
 - **One leave step (launch K4)**: a removal (the manager's reason), revoking the invite
   (`not_needed`), leaving (`left`) and a deleted account (`account_deleted`, every membership of the
-  login) all end a membership the same way — the guarded soft delete, the person's API keys revoked —
-  in one organization transaction.
+  login) all end a membership the same way — the guarded soft delete, the person's API keys revoked,
+  then the app's part through the late-wired `MembershipLeavePort` (wired in both composition roots:
+  the Instagram conversations the membership holds released, their held messages woken after the
+  commit — fix-lane-nine-edge-cases C5) — in one organization transaction.
 - **The organization keeps the name (launch K3)**: `display_name` is copied from the login when the
   membership is created or comes back (`trg_memberships_display_name`, on insert and on restore) and
   follows every profile name change while the membership is live

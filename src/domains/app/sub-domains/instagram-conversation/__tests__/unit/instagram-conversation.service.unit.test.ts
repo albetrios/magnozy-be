@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { PRINCIPAL_SCOPE } from '@/infrastructure/database/contexts/database-context.js';
+import {
+  PRINCIPAL_SCOPE,
+  withAppDatabaseContext,
+} from '@/infrastructure/database/contexts/database-context.js';
 import type { OrganizationService } from '@/domains/tenancy/sub-domains/organization/organization.service.js';
 import {
   ConflictError,
@@ -155,6 +158,7 @@ describe('InstagramConversationService', () => {
       findMessageSentAt: vi.fn(async () => at),
       countContactMessagesAfter: vi.fn(async () => 1),
       update: vi.fn(async () => true),
+      releaseHeldByMembership: vi.fn(async () => []),
     };
   });
 
@@ -413,6 +417,92 @@ describe('InstagramConversationService', () => {
           service().releaseConversation({ caller, conversationPublicId: CONVERSATION_PUBLIC_ID }),
         ),
       ).toBe('instagram_conversation_not_taken');
+    });
+  });
+
+  describe("a membership's ending — its holds released (fix-lane-nine-edge-cases C5, #58)", () => {
+    const wakeContactHeldMessages = vi.fn(async () => undefined);
+    const endingInput = { scope, organizationId: 7, membershipId: 11 };
+
+    function serviceWithWaker() {
+      return new InstagramConversationService(
+        repository as unknown as InstagramConversationRepository,
+        organizationService,
+        { sendMarkSeenOnOpen: markSeen },
+        { wakeContactHeldMessages },
+      );
+    }
+
+    beforeEach(() => {
+      wakeContactHeldMessages.mockClear();
+      vi.mocked(withAppDatabaseContext).mockClear();
+      vi.mocked(organizationService.requireOrganizationByPublicId).mockClear();
+    });
+
+    it('releases every conversation the membership holds in the ending scope and wakes each one', async () => {
+      repository.releaseHeldByMembership?.mockResolvedValueOnce([
+        {
+          channel_account_id: 3,
+          channel_account_public_id: 'cha_abcdefghij0123456789k',
+          contact_id: 9,
+        },
+        {
+          channel_account_id: 5,
+          channel_account_public_id: 'cha_bcdefghij0123456789kl',
+          contact_id: 10,
+        },
+      ]);
+
+      await serviceWithWaker().releaseEndedMembership(endingInput);
+
+      expect(withAppDatabaseContext).toHaveBeenCalledWith(expect.objectContaining({ scope }));
+      expect(repository.releaseHeldByMembership).toHaveBeenCalledWith({
+        organizationId: 7,
+        membershipId: 11,
+      });
+      expect(wakeContactHeldMessages).toHaveBeenCalledTimes(2);
+      expect(wakeContactHeldMessages).toHaveBeenCalledWith({
+        scope,
+        organizationId: 7,
+        channelAccountId: 3,
+        channelAccountPublicId: 'cha_abcdefghij0123456789k',
+        contactId: 9,
+      });
+      expect(wakeContactHeldMessages).toHaveBeenCalledWith({
+        scope,
+        organizationId: 7,
+        channelAccountId: 5,
+        channelAccountPublicId: 'cha_bcdefghij0123456789kl',
+        contactId: 10,
+      });
+      // No team check: an ending in any organization runs it.
+      expect(organizationService.requireOrganizationByPublicId).not.toHaveBeenCalled();
+    });
+
+    it('wakes nothing when the membership holds no conversation (an invited member)', async () => {
+      await serviceWithWaker().releaseEndedMembership(endingInput);
+      expect(repository.releaseHeldByMembership).toHaveBeenCalledTimes(1);
+      expect(wakeContactHeldMessages).not.toHaveBeenCalled();
+    });
+
+    it('lets a failed release reject, so the ending rolls back', async () => {
+      repository.releaseHeldByMembership?.mockRejectedValueOnce(new Error('connection lost'));
+      await expect(serviceWithWaker().releaseEndedMembership(endingInput)).rejects.toThrow(
+        'connection lost',
+      );
+      expect(wakeContactHeldMessages).not.toHaveBeenCalled();
+    });
+
+    it('logs a failed wake and never fails the ending', async () => {
+      repository.releaseHeldByMembership?.mockResolvedValueOnce([
+        {
+          channel_account_id: 3,
+          channel_account_public_id: 'cha_abcdefghij0123456789k',
+          contact_id: 9,
+        },
+      ]);
+      wakeContactHeldMessages.mockRejectedValueOnce(new Error('redis down'));
+      await expect(serviceWithWaker().releaseEndedMembership(endingInput)).resolves.toBeUndefined();
     });
   });
 

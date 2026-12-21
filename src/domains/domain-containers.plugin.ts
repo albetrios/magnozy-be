@@ -40,6 +40,13 @@ async function registerDomainContainers(application: FastifyInstance): Promise<v
     webhookPayloadErasure: application.notifyDomain.webhookService,
   });
 
+  // fix-lane-nine-edge-cases C5: a membership's ending releases the conversations it holds — the
+  // app's part of tenancy's leave step, wired here because the app is built after tenancy.
+  application.tenancyDomain.membershipService.wireLeaveStep({
+    releaseEndedMembership: (input) =>
+      application.appDomain.instagramConversationService.releaseEndedMembership(input),
+  });
+
   // feat-instagram-dm-sending § 8.10: billing never reads app tables — its accounts port is the app's
   // channel account service, built after billing, so it is wired here (no container cycle).
   application.billingDomain.subscriptionService.wireChannelAccounts(

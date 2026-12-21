@@ -91,6 +91,11 @@ R8) — live in the nested [messages](instagram-conversation-message/instagram-c
 - **The holder in step** (CV4): no take time without a holder; the Instagram app never names a member.
 - **Take is not a steal**: another member's conversation answers `409 instagram_conversation_taken` (reassign
   through route 159); the Instagram app's is taken over; a repeat take changes nothing.
+- **A membership's ending releases its holds** (fix-lane-nine-edge-cases C5, #58): tenancy's leave step
+  (`MembershipLeavePort`, wired in both composition roots) calls the service's `releaseEndedMembership` inside
+  the ending's own transaction — a removal, leaving, a cancelled, declined or expired invitation, an account
+  deletion — so every conversation that membership holds is unassigned with it (`releaseHeldByMembership`) and
+  its held messages are woken after the commit; the Instagram app's holds and other members' stay.
 - **Every change bumps `updated_at`** — route 157's poll reads `(updated_at, id)` over
   `idx_instagram_conversations_changes`; every later writer (the intake, the senders, R8–R13) must bump it too.
 - **An erased contact's conversation reads as absent** — every read joins the live contact; the contact erase
@@ -103,7 +108,8 @@ R8) — live in the nested [messages](instagram-conversation-message/instagram-c
 - **The hand-off hold (R11, CV4):** while a conversation is taken — by a member or by the Instagram app (an echo
   we did not send) — no automation or broadcast DM goes to her: the slow and broadcast picks skip her, the claim
   refuses `conversation_taken`, a fast ticket comes back in 5 minutes. A release — route 161, the PATCH that
-  unassigns or closes a held one, or the 24-hour idle release — wakes her held messages right after its commit
+  unassigns or closes a held one, the holder's membership ending (C5) or the 24-hour idle release — wakes her
+  held messages right after its commit
   (fix-instagram-automation-test-run IA2; the routes register it as an after-commit task, run after the response;
   the upkeep runs it outside its database slot, in the release unit's scope): the service's
   `InstagramConversationHeldMessageWaker` port and the

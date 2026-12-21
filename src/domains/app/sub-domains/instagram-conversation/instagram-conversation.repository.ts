@@ -39,6 +39,7 @@ import { INSTAGRAM_CONVERSATION_UNCOUNTED_MESSAGE_KINDS } from './instagram-conv
 import { instagram_conversations } from './instagram-conversation.schema.js';
 import { INSTAGRAM_CONVERSATION_WINDOW_CLOSING_LEAD_MILLISECONDS } from './instagram-conversation-notice.constants.js';
 import type { InstagramConversationRepositoryListQuery } from './instagram-conversation.types.js';
+import type { InstagramConversationReleasedKeys } from './instagram-conversation-upkeep.repository.js';
 
 /**
  * `updated_at` for every change of a conversation: `clock_timestamp()` — the moment of the write,
@@ -642,6 +643,43 @@ export class InstagramConversationRepository {
       )
       .returning({ id: instagram_conversations.id });
     return rows.length > 0;
+  }
+
+  /**
+   * Releases every conversation an ended membership holds (fix-lane-nine-edge-cases C5): the
+   * holder, its membership and the taken time cleared, the change time moved (route 157's poll
+   * reports them); the released conversations' account and contact keys, for the held-message wake.
+   * The Instagram app's holds and other members' are untouched; served by
+   * `idx_instagram_conversations_taken_by_membership`.
+   */
+  async releaseHeldByMembership({
+    organizationId,
+    membershipId,
+  }: {
+    organizationId: number;
+    membershipId: number;
+  }): Promise<InstagramConversationReleasedKeys[]> {
+    return this.db()
+      .update(instagram_conversations)
+      .set({
+        taken_by: null,
+        taken_by_membership_id: null,
+        taken_at: null,
+        updated_at: conversationChangeTimestamp,
+      })
+      .from(channel_accounts)
+      .where(
+        and(
+          eq(instagram_conversations.organization_id, organizationId),
+          eq(instagram_conversations.taken_by_membership_id, membershipId),
+          CHANNEL_ACCOUNT_JOIN,
+        ),
+      )
+      .returning({
+        channel_account_id: instagram_conversations.channel_account_id,
+        channel_account_public_id: channel_accounts.public_id,
+        contact_id: instagram_conversations.contact_id,
+      });
   }
 
   /**

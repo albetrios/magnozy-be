@@ -36,7 +36,8 @@ import {
  *   CV11); the account a copy for the list's filter, `ON DELETE RESTRICT` (an account is revoked, never
  *   deleted); the holder `(organization_id, taken_by_membership_id)` → `tenancy.memberships`, `ON DELETE SET NULL
  *   (taken_by_membership_id)` (a membership goes only with its user's purge; the hold then stays
- *   `team_member` with no member). The unique `(organization_id, id)` index is the parent
+ *   `team_member` with no member — but a membership's ending, the leave step, has already released
+ *   its holds in its own transaction, fix-lane-nine-edge-cases C5). The unique `(organization_id, id)` index is the parent
  *   key of the conversation's messages and notes (2.B, 2.C).
  * - **Hand-off (CV4):** `taken_by` names who holds it — a member or the Instagram app — and the checks
  *   keep it in step with `taken_by_membership_id` and `taken_at`.
