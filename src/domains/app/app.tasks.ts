@@ -120,8 +120,9 @@ async function enqueueContactBulkActionPiece({
 }
 
 /**
- * A bulk piece's task input from route 21's or the bulk-deletions route's job input: the selection
- * copied (the filter as sent, a delete's click time — feat-audience CB5), the given cursor.
+ * A bulk piece's task input from route 21's, the bulk-deletions route's or a tag route's job input:
+ * the selection copied (the filter as sent, a delete's click time — feat-audience CB5, a tag
+ * route's marker — fix-lane-nine-edge-cases D13), the given cursor.
  */
 function contactBulkActionTaskInputOf({
   input,
@@ -142,6 +143,7 @@ function contactBulkActionTaskInputOf({
     contactPublicIds: input.contactPublicIds === null ? null : [...input.contactPublicIds],
     filter: input.filter === null ? null : { ...input.filter },
     ...(input.selectedAt === undefined ? {} : { selectedAt: input.selectedAt }),
+    ...(input.isTagRoute === undefined ? {} : { isTagRoute: input.isTagRoute }),
     actorUserPublicId: input.actorUserPublicId,
     afterContactPublicId,
   };

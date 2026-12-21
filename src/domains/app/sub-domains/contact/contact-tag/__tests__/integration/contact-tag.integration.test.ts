@@ -1051,5 +1051,48 @@ describe('Contact tag routes (list rows, rename, merge, delete)', () => {
       expect((await readContactRow(spaced.id))?.tags).toEqual(['sale 2026', 'lead']);
       expect(await tagNamed('sale 2026')).toMatchObject({ contact_count: 1 });
     });
+
+    it('deleting `sale 2026` strips only that name: a held look-alike `sale  2026` stays, with no removed event, and keeps its row (D13, #56)', async () => {
+      const both = await contactOfTeam(['sale 2026', 'sale  2026', 'lead']);
+      const legacy = await contactOfTeam(['sale  2026']);
+      const spaced = await contactOfTeam(['sale 2026']);
+      const canonical = await tagNamed('sale 2026');
+      expect(await tagRowNames()).toEqual(['lead', 'sale  2026', 'sale 2026']);
+
+      const response = await deleteTag(canonical.id);
+
+      expect(response.statusCode, response.body).toBe(204);
+      await runQueuedPieces();
+      expect((await readContactRow(both.id))?.tags).toEqual(['sale  2026', 'lead']);
+      expect((await readContactRow(legacy.id))?.tags).toEqual(['sale  2026']);
+      expect((await readContactRow(spaced.id))?.tags).toEqual([]);
+      expect(await tagEventsOf(both.id)).toEqual([{ tag: 'sale 2026', kind: 'removed' }]);
+      expect(await tagEventsOf(spaced.id)).toEqual([{ tag: 'sale 2026', kind: 'removed' }]);
+      expect(await tagEventsOf(legacy.id)).toEqual([]);
+      expect(await tagRowNames()).toEqual(['lead', 'sale  2026']);
+      expect(await tagNamed('sale  2026')).toMatchObject({ contact_count: 2 });
+    });
+
+    it('renaming `sale 2026` counts and renames its holders only — a held look-alike `sale  2026` stays as it is (D13, #56)', async () => {
+      const both = await contactOfTeam(['sale 2026', 'sale  2026']);
+      const legacy = await contactOfTeam(['sale  2026', 'lead']);
+      const spaced = await contactOfTeam(['sale 2026']);
+      const canonical = await tagNamed('sale 2026');
+
+      const response = await patchTag({
+        contactTagPublicId: canonical.id,
+        payload: { name: 'Spring sale' },
+      });
+
+      expect(response.statusCode, response.body).toBe(200);
+      expect(response.json()).toMatchObject({
+        data: { id: canonical.id, name: 'Spring sale', job: { is_queued: true, matched_count: 2 } },
+      });
+      await runQueuedPieces();
+      expect((await readContactRow(both.id))?.tags).toEqual(['Spring sale', 'sale  2026']);
+      expect((await readContactRow(spaced.id))?.tags).toEqual(['Spring sale']);
+      expect((await readContactRow(legacy.id))?.tags).toEqual(['sale  2026', 'lead']);
+      expect(await tagNamed('sale  2026')).toMatchObject({ contact_count: 2 });
+    });
   });
 });

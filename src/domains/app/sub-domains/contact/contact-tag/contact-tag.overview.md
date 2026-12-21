@@ -54,10 +54,12 @@ contact holds, and gave the contact sub-domain's tag adds the account's spelling
   contact_tag_name_taken` where that name is taken) and the ends are trimmed; a longer name, or one of only spaces and
   invisible characters (Lane 1's `isBlankText`, through `trimmedString`), answers `400` at the field with "Write a tag
   name of 1 to 50 characters" and nothing is saved. A look-alike her contacts hold from before the one-space rule still
-  gets its row on demand, so the owners see it and merge it (D13). A rename, merge or delete of a look-alike reads
-  that name as stored (`isContactTagLookAlike` → the job's filter `tagsAsStored`, and the removal compares the name
-  itself, any case): its holders only are counted, renamed or stripped — never the holders of `sale 2026`, who get no
-  `removed` event.
+  gets its row on demand, so the owners see it and merge it (D13). Every rename, merge or delete reads its name as
+  stored: the job is marked `isTagRoute` (its queued input and its row's `selection`, carried by the resume duty), so
+  its filter matches `tags` as stored (`tagsAsStored`) and its removal compares the name itself, any case, never by
+  its key — deleting `sale 2026` never strips a held `sale  2026` (no `removed` event for it), and a look-alike's
+  rename, merge or delete never touches the holders of `sale 2026`. A job queued before the marker counts as one when
+  its tag is a look-alike (`isContactTagLookAlike`).
 - **Every tag is listed** (9-D4): the list reads the account's rows left-joined to the counts, so a tag no contact
   holds shows with 0 (last), and a created tag shows at once.
 - **No `tag_added` from a rename or merge** (CG1): the `rename_tag` piece writes no tag events; a delete's `remove_tag`

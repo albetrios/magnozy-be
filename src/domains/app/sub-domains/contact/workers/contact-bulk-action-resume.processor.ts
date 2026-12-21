@@ -103,6 +103,8 @@ async function settleStalledRow({
     contactPublicIds: row.selection.contactPublicIds,
     filter: row.selection.filter,
     ...(row.selection.selectedAt === undefined ? {} : { selectedAt: row.selection.selectedAt }),
+    // A tag route's row: its resumed pieces still select and remove the tag as stored (D13, #56).
+    ...(row.selection.isTagRoute === true ? { isTagRoute: true } : {}),
     actorUserPublicId: row.actor_user_public_id ?? '',
     bulkActionToken: row.token,
     afterContactPublicId: row.cursor,
@@ -131,7 +133,8 @@ async function settleStalledRow({
  *   the owner was told was not erased; the fail is guarded on no cursor and nothing done, so a
  *   piece that commits first keeps it running. Every other row, after the read's context closed, is
  *   handed to the queue port's `resumeContactBulkAction` with its token, kind, selection (a
- *   delete's click time included) and committed cursor — a job id unique to the round,
+ *   delete's click time and a tag route's `isTagRoute` marker included — fix-lane-nine-edge-cases
+ *   D13) and committed cursor — a job id unique to the round,
  *   deduplicated per action. A resumed delete piece erases from its row's snapshot; one without a
  *   snapshot fails.
  * - **Failure modes:** one row's failure is logged and skipped (it stays stalled for the next

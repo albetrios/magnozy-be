@@ -252,8 +252,8 @@ export interface ContactFilter {
   /**
    * Internal only, never read from the wire (fix-lane-nine-edge-cases D13, #56): `true` matches
    * `tags` exactly as stored (`tags @> …`), without their single-spaced spellings — a tag route's
-   * job on a look-alike name (delete, rename, merge) selects that name's holders only. Absent: each
-   * value in both spellings (`contactTagSpellings`).
+   * job (delete, rename, merge) selects that name's holders only, a look-alike's never the holders
+   * of its single-spaced twin. Absent: each value in both spellings (`contactTagSpellings`).
    */
   tagsAsStored?: true | undefined;
   hasEmail: boolean | undefined;
@@ -701,6 +701,12 @@ export interface ContactBulkActionJobInput {
    */
   bulkActionToken?: string;
   /**
+   * `true` for a tag route's job (fix-lane-nine-edge-cases D13, #56 — route 3, 4 or 5's `rename_tag`
+   * / `remove_tag`): its pieces select and remove the tag exactly as stored, white space included,
+   * never by its key; absent for route 21 and the bulk delete.
+   */
+  isTagRoute?: boolean;
+  /**
    * How long the queue holds the first piece before a worker may take it (feat-launch-ui-api-gaps
    * 10-D2): a bulk delete's grace, `CONTACT_BULK_DELETE_GRACE_SECONDS` in milliseconds; absent for
    * every other action and for every later or resumed piece. Never part of the job's data.
@@ -742,6 +748,12 @@ export interface ContactBulkActionPieceInput {
   actorUserPublicId: string;
   /** The contact the previous piece ended on (`con_…`); `null` for the first piece. */
   afterContactPublicId: string | null;
+  /**
+   * `true` for a tag route's job (fix-lane-nine-edge-cases D13, #56): the tag is selected and
+   * removed exactly as stored; absent for route 21, the bulk delete and a job queued before the
+   * marker.
+   */
+  isTagRoute?: boolean;
   /**
    * The action row's token (fix-dm-engine-hardening R11): with `RESUME_SWEEPS_ENABLED` and a row —
    * for a delete always, its row holding its snapshot (feat-audience AU-D34) — the piece reads its

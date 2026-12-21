@@ -992,7 +992,7 @@ function contactActivityTwinConditions(filter: ContactFilter): SegmentCondition[
  * {@link contactFilterTwinConditions} built by the same field builder as the tree, the twins
  * AND-ed at the top level and unwrapped (a NULL reads as no match in a `WHERE`), so the contact
  * indexes (`tags` GIN, `first_seen_at`) still serve them. The internal `tagsAsStored` (a tag route's
- * job on a look-alike name, fix-lane-nine-edge-cases D13) builds the `tags` twin as stored.
+ * job, fix-lane-nine-edge-cases D13) builds the `tags` twin as stored.
  *
  * @remarks
  * Failure modes: an automation `references` does not hold throws — the condition service answers an
@@ -1011,7 +1011,7 @@ export function contactFilterConditionsSql({
 }): SQL | undefined {
   return and(
     ...contactFilterTwinConditions(filter).map((condition) =>
-      // A tag route's job on a look-alike name selects its holders as stored (D13, #56).
+      // A tag route's job selects its name's holders as stored (D13, #56).
       condition.field === 'tags' && filter.tagsAsStored === true
         ? tagsCondition(condition, tagAsStored)
         : conditionBodySql({ condition, references, inbox }),

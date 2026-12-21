@@ -417,23 +417,24 @@ function tagHoldersFilter(tag: string): ContactFilterBody {
 }
 
 /**
- * A tag route's job on a look-alike name (fix-lane-nine-edge-cases D13, #56): a rename, merge or
- * delete of `sale  2026` — a name only a stored catalog row holds, since every typed name is
- * single-spaced (route 21's `tag` is). Its filter matches `tags` as stored and its removal compares
- * the name as stored, so the holders of `sale 2026` are never selected or stripped.
+ * A tag route's job (fix-lane-nine-edge-cases D13, #56): a rename, merge or delete of a catalog row
+ * — marked `isTagRoute` by {@link ContactService.recordTagJob} and its enqueue, or, for a job queued
+ * before the marker, one on a look-alike name (`sale  2026`, which only a stored catalog row holds:
+ * every typed name is single-spaced, route 21's `tag` too). Its filter matches `tags` as stored and
+ * its removal compares the name as stored (any case), so deleting `sale 2026` never strips
+ * `sale  2026` and deleting `sale  2026` never strips `sale 2026`.
  */
-function isLookAlikeTagJob({
+function isTagRouteJob({
   action,
   tag,
+  isTagRoute,
 }: {
   action: ContactBulkActionPieceInput['action'];
   tag: string | null;
+  isTagRoute?: boolean | undefined;
 }): boolean {
-  return (
-    (action === 'rename_tag' || action === 'remove_tag') &&
-    tag !== null &&
-    isContactTagLookAlike(tag)
-  );
+  if (action !== 'rename_tag' && action !== 'remove_tag') return false;
+  return isTagRoute === true || (tag !== null && isContactTagLookAlike(tag));
 }
 
 /** What one worked bulk piece did before its row commit: the count, its last contact, whether last. */
@@ -1574,7 +1575,7 @@ export class ContactService implements ContactTagJobPort {
       channelAccountId,
       filter: input.filter,
       actorUserPublicId: input.actorUserPublicId,
-      tagsAsStored: isLookAlikeTagJob(input),
+      tagsAsStored: isTagRouteJob(input),
     });
     if (filter === 'unreadable') return { refusal: 'filter_unreadable' };
     const afterContactId = await this.resolveBulkCursorContactId({
@@ -1735,7 +1736,7 @@ export class ContactService implements ContactTagJobPort {
     filter: ContactBulkActionPieceInput['filter'];
     /** `usr_…` of the user who started the action; empty for an API key. */
     actorUserPublicId: string;
-    /** A tag route's job on a look-alike name ({@link isLookAlikeTagJob}): `tags` as stored. */
+    /** A tag route's job ({@link isTagRouteJob}): `tags` as stored. */
     tagsAsStored?: boolean;
   }): Promise<ContactBulkFilterSql | null | 'unreadable'> {
     if (filter === null) return null;
@@ -1771,7 +1772,14 @@ export class ContactService implements ContactTagJobPort {
     }
     if (action === 'add_tag' || action === 'remove_tag') {
       if (tag === null) return 0;
-      return this.applyBulkTagChanges({ organizationId, channelAccountId, action, tag, piece });
+      return this.applyBulkTagChanges({
+        organizationId,
+        channelAccountId,
+        action,
+        tag,
+        isAsStored: isTagRouteJob(input),
+        piece,
+      });
     }
     return this.applyBulkPauseChanges({ organizationId, input, piece });
   }
@@ -1780,21 +1788,25 @@ export class ContactService implements ContactTagJobPort {
    * A bulk piece's tag add or removal (WC-36): the tags, their counts and the tag events. The add's
    * tag is spelled again under the account's tag add lock, so a save of another spelling made since
    * the click wins (fix-lane-three-and-five-edge-cases CT1, D11), and goes only to a contact that
-   * holds it in no case; the removal takes off every held tag equal to it ignoring case (CT2, D12)
-   * and its spaces (C4), each spelling counted and recorded as it was held — a look-alike's (a tag
-   * route's delete of `sale  2026`, D13) only that name as stored, never `sale 2026`.
+   * holds it in no case; route 21's removal takes off every held tag equal to it ignoring case (CT2,
+   * D12) and its spaces (C4), each spelling counted and recorded as it was held — a tag route's
+   * delete (`isAsStored`, D13) only that name as stored, in any case: deleting `sale 2026` never
+   * strips `sale  2026`, deleting `sale  2026` never strips `sale 2026`.
    */
   private async applyBulkTagChanges({
     organizationId,
     channelAccountId,
     action,
     tag,
+    isAsStored,
     piece,
   }: {
     organizationId: number;
     channelAccountId: number;
     action: 'add_tag' | 'remove_tag';
     tag: string;
+    /** A tag route's delete ({@link isTagRouteJob}): the removal compares the name as stored. */
+    isAsStored: boolean;
     piece: BulkActionPiece;
   }): Promise<number> {
     const isAdd = action === 'add_tag';
@@ -1803,11 +1815,12 @@ export class ContactService implements ContactTagJobPort {
         tag)
       : tag;
     const key = contactTagKey(spelledTag);
-    // A tag route's delete of a look-alike (`sale  2026`, D13) takes off that name as stored, in
-    // any case — never `sale 2026`; every other removal goes by the one key (CT2, D12, C4).
-    const isLookAlikeRemoval = !isAdd && isContactTagLookAlike(tag);
+    // A tag route's delete takes off that catalog name as stored, in any case — `sale 2026` and
+    // its look-alike `sale  2026` are two rows, each deleted alone (D13); route 21's removal goes
+    // by the one key (CT2, D12, C4).
+    const isStoredRemoval = !isAdd && isAsStored;
     const isThisTag = (held: string) =>
-      isLookAlikeRemoval ? held.toLowerCase() === tag.toLowerCase() : contactTagKey(held) === key;
+      isStoredRemoval ? held.toLowerCase() === tag.toLowerCase() : contactTagKey(held) === key;
     const changes = piece.flatMap((contact) => {
       const heldTags = contact.tags.filter(isThisTag);
       if (isAdd) {
@@ -1866,7 +1879,11 @@ export class ContactService implements ContactTagJobPort {
    * holding `tag` gets `targetTag` in its place — or just loses `tag` when she already holds
    * `targetTag`, so a tag is held once and a contact at 50 tags never goes over. The counts move by
    * the piece (`tag` down by every changed contact, `targetTag` up by those that did not hold it).
-   * No tag event is written: a rename or merge must not start a `tag_added` automation (CG1).
+   * No tag event is written: a rename or merge must not start a `tag_added` automation (CG1). Only
+   * a tag route queues it, so `tag` is compared exactly as stored, never by its key
+   * (fix-lane-nine-edge-cases D13): renaming `sale 2026` leaves a held `sale  2026` as it is, and
+   * the other way round. The case is exact too, so a new case of its own name (9-D6) on a contact
+   * holding both cases renames the one and keeps the other.
    */
   private async applyBulkTagRenames({
     organizationId,
@@ -1908,9 +1925,10 @@ export class ContactService implements ContactTagJobPort {
 
   /**
    * The tag routes' job (feat-notifications-links-tags-and-inbox CG3–CG6, {@link ContactTagJobPort}),
-   * inside the tag change's unit: counts the account's live contacts holding `tag` — no cap (L-D27)
-   * — and, when any does, writes the job's action row under a fresh token (always row-backed,
-   * L-D41); `null` when no contact holds it.
+   * inside the tag change's unit: counts the account's live contacts holding `tag` exactly as
+   * stored — no cap (L-D27) — and, when any does, writes the job's action row under a fresh token
+   * (always row-backed, L-D41), its selection marked `isTagRoute` (fix-lane-nine-edge-cases D13,
+   * {@link isTagRouteJob}); `null` when no contact holds it.
    */
   async recordTagJob(input: {
     organizationId: number;
@@ -1928,7 +1946,7 @@ export class ContactService implements ContactTagJobPort {
       channelAccountId: input.channelAccountId,
       filter,
       actorUserPublicId: input.actorUserPublicId,
-      tagsAsStored: isLookAlikeTagJob(input),
+      tagsAsStored: true,
     });
     if (filterSql === 'unreadable' || filterSql === null) return null;
     const matchedCount = await this.contactRepository.countBulkSelection({
@@ -1948,7 +1966,7 @@ export class ContactService implements ContactTagJobPort {
       action: input.action,
       tag: input.tag,
       targetTag: input.targetTag,
-      selection: { contactPublicIds: null, filter },
+      selection: { contactPublicIds: null, filter, isTagRoute: true },
       selectedContactIds: null,
       actorUserPublicId: input.actorUserPublicId === '' ? null : input.actorUserPublicId,
     });
@@ -1965,9 +1983,10 @@ export class ContactService implements ContactTagJobPort {
   }
 
   /**
-   * After the tag change's commit: enqueues its job's first piece under the row's token
-   * ({@link ContactTagJobPort}). A failure is logged, not thrown — the row is the outbox (L-D41):
-   * the resume duty re-adds it when it is on, and the row stops blocking changes after 10 minutes.
+   * After the tag change's commit: enqueues its job's first piece under the row's token, marked
+   * `isTagRoute` (D13, {@link ContactTagJobPort}). A failure is logged, not thrown — the row is the
+   * outbox (L-D41): the resume duty re-adds it when it is on, and the row stops blocking changes
+   * after 10 minutes.
    */
   async enqueueTagJob(job: ContactTagPreparedJob): Promise<void> {
     const queue = this.ports.bulkActionQueue;
@@ -1981,6 +2000,7 @@ export class ContactService implements ContactTagJobPort {
         targetTag: job.targetTag,
         contactPublicIds: null,
         filter: tagHoldersFilter(job.tag),
+        isTagRoute: true,
         actorUserPublicId: job.actorUserPublicId,
         bulkActionToken: job.token,
       });
