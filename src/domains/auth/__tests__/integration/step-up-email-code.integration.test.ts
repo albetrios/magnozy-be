@@ -17,6 +17,7 @@ import { generatePublicId } from '@/shared/utils/identity/public-id.util.js';
 import { auth_methods } from '@/domains/auth/sub-domains/auth-method/auth-method.schema.js';
 import { webauthn_credentials } from '@/domains/auth/sub-domains/auth-webauthn/webauthn-credential.schema.js';
 import { emailCodeSendCooldownKey } from '@/domains/auth/sub-domains/auth-method/email-login.service.js';
+import { getUnscopedDatabaseAccessCount } from '@/infrastructure/database/pool/unscoped-query-counter.js';
 
 /** The error envelope's `reason` and extra fields. */
 function errorOf(response: { json: () => unknown }) {
@@ -43,16 +44,21 @@ describe('POST /auth/step-up by email code (route 127)', () => {
     await cleanupDatabase();
   });
 
-  /** Sends a code to `email` (the TEST_MODE echo) and steps up with it on `token`'s session. */
-  async function stepUpByEmailCode(options: { token: string; email: string; code?: string }) {
-    await redisConnection.del(emailCodeSendCooldownKey(options.email));
+  /** Sends a code to `email` and returns it (the TEST_MODE echo). */
+  async function sendCode(email: string): Promise<string> {
+    await redisConnection.del(emailCodeSendCooldownKey(email));
     const sent = await injectUnauthenticated(app, {
       method: 'POST',
       url: testApiPath('/auth/email/send-code'),
-      payload: { email: options.email },
+      payload: { email },
     });
-    const echoed = (sent.json() as { data: { debug_verification_code: string } }).data
+    return (sent.json() as { data: { debug_verification_code: string } }).data
       .debug_verification_code;
+  }
+
+  /** Sends a code to `email` (the TEST_MODE echo) and steps up with it on `token`'s session. */
+  async function stepUpByEmailCode(options: { token: string; email: string; code?: string }) {
+    const echoed = await sendCode(options.email);
     return injectAuthenticated(app, {
       method: 'POST',
       url: testApiPath('/auth/step-up'),
@@ -183,11 +189,36 @@ describe('POST /auth/step-up by email code (route 127)', () => {
     expect(signedOutElsewhere.statusCode, signedOutElsewhere.body).toBe(204);
   });
 
+  it('MAGNOZY-BE-18/19: redeeming the code queries the database only inside a database context', async () => {
+    const { user, token } = await personWithoutTwoFactor();
+    const code = await sendCode(user.email);
+    const unscopedBefore = getUnscopedDatabaseAccessCount();
+
+    const steppedUp = await injectAuthenticated(app, {
+      method: 'POST',
+      url: testApiPath('/auth/step-up'),
+      token,
+      payload: { code },
+    });
+
+    expect(steppedUp.statusCode, steppedUp.body).toBe(200);
+    expect(getUnscopedDatabaseAccessCount() - unscopedBefore).toBe(0);
+  });
+
   it('a wrong code answers 401 code_wrong with the tries left; a password field is a 400', async () => {
     const { user, token } = await personWithoutTwoFactor();
-    const wrong = await stepUpByEmailCode({ token, email: user.email, code: '000000' });
+    await sendCode(user.email);
+    const unscopedBefore = getUnscopedDatabaseAccessCount();
+    const wrong = await injectAuthenticated(app, {
+      method: 'POST',
+      url: testApiPath('/auth/step-up'),
+      token,
+      payload: { code: '000000' },
+    });
     expect(wrong.statusCode, wrong.body).toBe(401);
     expect(errorOf(wrong)).toMatchObject({ reason: 'code_wrong', tries_left: 4 });
+    // MAGNOZY-BE-18/19: classifying the miss reads the database inside a context too.
+    expect(getUnscopedDatabaseAccessCount() - unscopedBefore).toBe(0);
 
     const password = await injectAuthenticated(app, {
       method: 'POST',

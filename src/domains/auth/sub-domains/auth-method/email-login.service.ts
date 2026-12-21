@@ -845,24 +845,48 @@ export class EmailLoginService {
     if (attempts > VERIFICATION_CODE_MAX_VERIFY_ATTEMPTS) {
       throw codeUsedUpError();
     }
-    const record = await this.verificationTokenRepository.consumeOtpForUser(
-      user.id,
-      EMAIL_CODE_TOKEN_TYPE,
-      hashVerificationCode({
-        tokenType: EMAIL_CODE_TOKEN_TYPE,
-        userId: user.id,
-        code: options.code,
-      }),
-    );
-    if (!record) {
-      throw await classifyCodeNotRedeemed({
-        verificationTokenRepository: this.verificationTokenRepository,
-        userId: user.id,
-        tokenType: EMAIL_CODE_TOKEN_TYPE,
-        attempts,
+    // MAGNOZY-BE-18/19: consume the code and invalidate the user's other codes in one pinned
+    // transaction, as the sign-in does — outside it the two writes ran on the context-free request
+    // handle (`database.query.unscoped`), and a failure between them left the other codes live.
+    const isRedeemed = await withTransaction({
+      callback: (transaction) =>
+        runWithPinnedDatabaseHandle({
+          databaseHandle: transaction as RequestScopedPostgresDatabase,
+          callback: async () => {
+            const record = await this.verificationTokenRepository.consumeOtpForUser(
+              user.id,
+              EMAIL_CODE_TOKEN_TYPE,
+              hashVerificationCode({
+                tokenType: EMAIL_CODE_TOKEN_TYPE,
+                userId: user.id,
+                code: options.code,
+              }),
+            );
+            if (!record) return false;
+            await this.verificationTokenRepository.invalidateAllForUser(
+              user.id,
+              EMAIL_CODE_TOKEN_TYPE,
+            );
+            return true;
+          },
+        }),
+    });
+    if (!isRedeemed) {
+      // Its read of the newest code needs the caller's database context too.
+      throw await withTransaction({
+        callback: (transaction) =>
+          runWithPinnedDatabaseHandle({
+            databaseHandle: transaction as RequestScopedPostgresDatabase,
+            callback: () =>
+              classifyCodeNotRedeemed({
+                verificationTokenRepository: this.verificationTokenRepository,
+                userId: user.id,
+                tokenType: EMAIL_CODE_TOKEN_TYPE,
+                attempts,
+              }),
+          }),
       });
     }
-    await this.verificationTokenRepository.invalidateAllForUser(user.id, EMAIL_CODE_TOKEN_TYPE);
     // Clear the step-up attempt counter so a later legitimate step-up is not pre-throttled.
     await this.clearRedisKeys([attemptKey]);
   }
