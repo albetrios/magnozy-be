@@ -1,21 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import {
-  buildNotificationThrottleSlotKey,
   findNotificationKindForType,
   NOTIFICATION_KINDS,
-  NOTIFICATION_THROTTLE_SLOT_MINUTES,
   resolveNotificationKindChannel,
 } from '@/shared/constants/notification.constants.js';
 
 /**
- * The kinds' channels (feat-notifications-links-tags-and-inbox NT1, NT4, NT5;
+ * The kinds' channels (feat-notifications-links-tags-and-inbox NT1, NT4;
  * fix-instagram-flow-tests S-INTAKE-26): `automation_problem` offers email and in-app, both on by
- * default; the other seven kinds are email only and email on by default; a not-offered channel reads
- * off whatever is stored; and the inbox notice's 15-minute slot.
+ * default; the other six kinds are email only and email on by default; and a not-offered channel
+ * reads off whatever is stored.
  */
 describe('notification kinds — offered channels and defaults (NT1, NT4)', () => {
-  it('the seven kinds other than automation_problem offer email only, with email on by default', () => {
-    expect(NOTIFICATION_KINDS).toHaveLength(8);
+  it('the six kinds other than automation_problem offer email only, with email on by default', () => {
+    expect(NOTIFICATION_KINDS).toHaveLength(7);
     for (const definition of NOTIFICATION_KINDS) {
       if (definition.kind === 'automation_problem') continue;
       expect(definition.offeredChannels).toEqual(['EMAIL']);
@@ -40,6 +38,13 @@ describe('notification kinds — offered channels and defaults (NT1, NT4)', () =
     ).toEqual({ isEnabled: false, isDefault: true, isLocked: false, isOffered: false });
   });
 
+  it('the retired new-message email is in no kind and no type any more', () => {
+    expect(NOTIFICATION_KINDS.map((definition) => definition.kind)).not.toContain(
+      'instagram_conversation_new_message',
+    );
+    expect(findNotificationKindForType('instagram.conversation_new_message')).toBeUndefined();
+  });
+
   it('a type in no kind (security.alert, system.*, webhook.delivery_failed) stays outside the grid', () => {
     expect(findNotificationKindForType('security.alert')).toBeUndefined();
     expect(findNotificationKindForType('system.welcome')).toBeUndefined();
@@ -57,7 +62,7 @@ describe('notification kinds — offered channels and defaults (NT1, NT4)', () =
   });
 
   it('an offered channel keeps the stored-row rule: a stored off wins over the new default', () => {
-    const definition = findNotificationKindForType('instagram.conversation_new_message')!;
+    const definition = findNotificationKindForType('instagram.conversation_window_closing')!;
     expect(
       resolveNotificationKindChannel({ definition, channel: 'EMAIL', storedValues: [] }),
     ).toEqual({ isEnabled: true, isDefault: true, isLocked: false, isOffered: true });
@@ -71,28 +76,5 @@ describe('notification kinds — offered channels and defaults (NT1, NT4)', () =
     expect(
       resolveNotificationKindChannel({ definition, channel: 'EMAIL', storedValues: [false] }),
     ).toEqual({ isEnabled: true, isDefault: false, isLocked: true, isOffered: true });
-  });
-});
-
-describe('buildNotificationThrottleSlotKey (NT5)', () => {
-  it('floors a time to its 15-minute slot', () => {
-    expect(NOTIFICATION_THROTTLE_SLOT_MINUTES).toBe(15);
-    expect(buildNotificationThrottleSlotKey(new Date('2026-12-11T10:00:00.000Z'))).toBe(
-      '2026-12-11T10:00:00.000Z',
-    );
-    expect(buildNotificationThrottleSlotKey(new Date('2026-12-11T10:14:59.999Z'))).toBe(
-      '2026-12-11T10:00:00.000Z',
-    );
-    expect(buildNotificationThrottleSlotKey(new Date('2026-12-11T10:15:00.000Z'))).toBe(
-      '2026-12-11T10:15:00.000Z',
-    );
-  });
-
-  it('two messages in one slot share the key; the next slot gets a new one', () => {
-    const first = buildNotificationThrottleSlotKey(new Date('2026-12-11T10:31:00.000Z'));
-    const second = buildNotificationThrottleSlotKey(new Date('2026-12-11T10:44:30.000Z'));
-    const next = buildNotificationThrottleSlotKey(new Date('2026-12-11T10:45:01.000Z'));
-    expect(first).toBe(second);
-    expect(next).not.toBe(first);
   });
 });

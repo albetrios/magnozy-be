@@ -24,6 +24,7 @@ import { omitUndefined } from '@/shared/utils/validation/omit-undefined.util.js'
 import { logger } from '@/shared/utils/infrastructure/logger.util.js';
 import { generatePublicId } from '@/shared/utils/identity/public-id.util.js';
 import { serverDate } from '@/shared/utils/infrastructure/server-clock.util.js';
+import { WORKER_QUEUE_NAMES } from '@/infrastructure/queue/queue-catalog.js';
 
 /**
  * Source queues whose DLQ payloads {@link buildReplayJobPayload} knows how to reconstruct.
@@ -59,23 +60,37 @@ function getReplaySourceQueue(sourceQueueName: string): Queue | null {
   return getProducer ? getProducer() : null;
 }
 
-/** DLQ queue names accepted by the `tool:dlq-replay` CLI (derived from {@link DLQ_REPLAY_SOURCE_QUEUE_NAMES}). */
+/** DLQ queue names `tool:dlq-replay` can replay (derived from {@link DLQ_REPLAY_SOURCE_QUEUE_NAMES}). */
 export const KNOWN_DEAD_LETTER_QUEUE_NAMES = listDeadLetterQueueNames(
   DLQ_REPLAY_SOURCE_QUEUE_NAMES,
 );
 
 /**
- * Normalises an operator-supplied queue filter (with or without the `-dlq` suffix) into a
- * concrete list of DLQ names to inspect. Throws when the filter does not match a known
- * replayable queue. With no filter, returns every replayable DLQ.
+ * Every worker queue's DLQ — the set the `queue.dlq.depth.high` alert counts
+ * (`dlq-depth.service.ts`). `--list` and `--discard` accept any of these; replay only
+ * {@link KNOWN_DEAD_LETTER_QUEUE_NAMES}.
  */
-export function resolveDeadLetterQueueNames(filter?: string): string[] {
-  if (!filter) return [...KNOWN_DEAD_LETTER_QUEUE_NAMES];
+export const ALL_DEAD_LETTER_QUEUE_NAMES = listDeadLetterQueueNames(WORKER_QUEUE_NAMES);
+
+/**
+ * Normalises an operator-supplied queue filter (with or without the `-dlq` suffix) into a
+ * concrete list of DLQ names. Throws when the filter does not match a queue of the scope. With
+ * no filter, returns every DLQ of the scope.
+ *
+ * @remarks
+ * `scope: 'replayable'` (the default) is the replay set; `scope: 'all'` is every worker queue's
+ * DLQ, for listing and discarding the ones that have no replay path.
+ */
+export function resolveDeadLetterQueueNames(
+  options: { filter?: string | undefined; scope?: 'replayable' | 'all' } = {},
+): string[] {
+  const known =
+    options.scope === 'all' ? ALL_DEAD_LETTER_QUEUE_NAMES : KNOWN_DEAD_LETTER_QUEUE_NAMES;
+  const { filter } = options;
+  if (!filter) return [...known];
   const normalized = filter.endsWith(DLQ_QUEUE_SUFFIX) ? filter : `${filter}${DLQ_QUEUE_SUFFIX}`;
-  if (!KNOWN_DEAD_LETTER_QUEUE_NAMES.includes(normalized)) {
-    throw new Error(
-      `Unknown DLQ queue: ${filter}. Known: ${KNOWN_DEAD_LETTER_QUEUE_NAMES.join(', ')}`,
-    );
+  if (!known.includes(normalized)) {
+    throw new Error(`Unknown DLQ queue: ${filter}. Known: ${known.join(', ')}`);
   }
   return [normalized];
 }
@@ -183,6 +198,20 @@ export async function recordDlqReplayAuditEntry(input: {
   deadLetterJobId: string;
   data: DeadLetterJobData;
 }): Promise<void> {
+  await recordDlqOperatorAuditEntry({ ...input, action: 'queue.dlq.replayed' });
+}
+
+/** The operator actions on a DLQ entry that leave an `audit.logs` row. */
+type DlqOperatorAuditAction = 'queue.dlq.replayed' | 'queue.dlq.discarded';
+
+/** Writes one operator DLQ action to `audit.logs` (see {@link recordDlqReplayAuditEntry}). */
+async function recordDlqOperatorAuditEntry(input: {
+  action: DlqOperatorAuditAction;
+  actorUserPublicId: string;
+  deadLetterQueueName: string;
+  deadLetterJobId: string;
+  data: DeadLetterJobData;
+}): Promise<void> {
   // The actor lookup needs an explicit RLS context: with no GUC set, both arms of
   // users_self_or_admin_access evaluate false under the RLS-subject application role
   // and the lookup returned zero rows — every manual DLQ replay failed at this
@@ -212,7 +241,7 @@ export async function recordDlqReplayAuditEntry(input: {
       await databaseHandle.insert(logs).values({
         public_id: generatePublicId('auditLog'),
         actor_user_id: actorRow.id,
-        action: 'queue.dlq.replayed',
+        action: input.action,
         resource_type: 'bullmq_dead_letter_job',
         severity: 'INFO',
         metadata: {
@@ -471,4 +500,85 @@ export async function listDeadLetterJobs(deadLetterQueueName: string): Promise<v
   }
   // biome-ignore lint/suspicious/noConsole: tabular CLI output for tool:dlq-replay (terminal user, not log aggregator).
   console.log(`${deadLetterQueueName}: ${jobs.length} job(s)`);
+}
+
+/** Outcome of {@link discardDeadLetterJobs}: what it found, and what it removed. */
+export type DiscardDeadLetterJobsResult = {
+  /** Waiting/failed jobs read from the DLQ (at most `limit`). */
+  inspected: number;
+  /** Of those, the ones dead-lettered before `olderThan` — removed unless `dryRun`. */
+  matched: number;
+  /** Jobs actually removed (0 in `dryRun`). */
+  discarded: number;
+};
+
+/**
+ * Removes the Redis snapshots dead-lettered before `olderThan` from one DLQ, writing a
+ * `queue.dlq.discarded` audit row for each. In `dryRun` mode nothing is removed or written and
+ * `actorUserPublicId` is not required.
+ *
+ * @remarks
+ * - **Why:** only {@link KNOWN_DEAD_LETTER_QUEUE_NAMES} have a replay path. Every other queue's
+ *   DLQ (the Instagram repair, retention and observability queues) is a record — its recurring
+ *   sweep redoes the work — so a backlog left by an outage keeps `queue.dlq.depth.high` firing
+ *   until the 30-day mirror trim (`DEAD_LETTER_MIRROR_RETENTION_MS` in `dead-letter.ts`). This is the
+ *   operator's way to clear it once the cause is fixed.
+ * - **Algorithm:** reads up to `limit` waiting/failed jobs through the pooled, prefixed client,
+ *   keeps those whose BullMQ `timestamp` is before `olderThan`, removes each, then audits it.
+ * - **Failure modes:** throws before any removal when `actorUserPublicId` is missing outside a
+ *   dry run, or when the actor is unknown (the first audit write). A Redis error mid-way leaves
+ *   the jobs already removed removed; a rerun picks up the rest.
+ * - **Side effects:** Redis job removals and `audit.logs` inserts. The Postgres dead-letter
+ *   ledger is never touched, so the failure stays on record.
+ */
+export async function discardDeadLetterJobs(input: {
+  deadLetterQueueName: string;
+  olderThan: Date;
+  dryRun: boolean;
+  limit: number;
+  actorUserPublicId?: string;
+}): Promise<DiscardDeadLetterJobsResult> {
+  const jobs = await getDeadLetterQueueClient(input.deadLetterQueueName).getJobs(
+    ['waiting', 'failed'],
+    0,
+    input.limit - 1,
+  );
+  const cutoff = input.olderThan.getTime();
+  const matched = jobs.filter((job) => job.id !== undefined && job.timestamp < cutoff);
+
+  if (input.dryRun || matched.length === 0) {
+    logger.info(
+      {
+        deadLetterQueueName: input.deadLetterQueueName,
+        inspected: jobs.length,
+        matched: matched.length,
+        dryRun: input.dryRun,
+      },
+      'dlq.discard.dry_run',
+    );
+    return { inspected: jobs.length, matched: matched.length, discarded: 0 };
+  }
+
+  const { actorUserPublicId } = input;
+  if (!actorUserPublicId) {
+    throw new Error('--actor-user-public-id is required for DLQ discard (audit log)');
+  }
+
+  let discarded = 0;
+  for (const job of matched) {
+    await job.remove();
+    discarded += 1;
+    await recordDlqOperatorAuditEntry({
+      action: 'queue.dlq.discarded',
+      actorUserPublicId,
+      deadLetterQueueName: input.deadLetterQueueName,
+      deadLetterJobId: job.id as string,
+      data: job.data as DeadLetterJobData,
+    });
+  }
+  logger.info(
+    { deadLetterQueueName: input.deadLetterQueueName, inspected: jobs.length, discarded },
+    'dlq.discard.done',
+  );
+  return { inspected: jobs.length, matched: matched.length, discarded };
 }

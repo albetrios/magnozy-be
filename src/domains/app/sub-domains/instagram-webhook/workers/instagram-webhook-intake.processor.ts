@@ -1359,7 +1359,6 @@ async function recordConversationMessage({
     (await context.services.instagramConversationMessageService?.recordInboundMessage({
       databaseHandle,
       organizationId: prepared.account.instagramAccount.organizationId,
-      noticeScope: PRINCIPAL_SCOPE.JOB({ organizationPublicId: context.organizationPublicId }),
       channelAccountId: prepared.account.channelAccountId,
       contactId,
       message: conversationMessage,

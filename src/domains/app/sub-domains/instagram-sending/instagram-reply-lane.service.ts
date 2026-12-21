@@ -1,4 +1,5 @@
 import { env } from '@/shared/config/env.config.js';
+import { MILLISECONDS_PER_MINUTE } from '@/shared/constants/ttl.constants.js';
 import {
   type OrganizationPrincipalDatabaseScope,
   withAppDatabaseContext,
@@ -27,6 +28,7 @@ import { callWithCommentCheck } from './instagram-send-compose.service.js';
 import type { InstagramSendLaneRow } from './instagram-send-lane.repository.js';
 import {
   type InstagramPaceRandom,
+  pastCommentHeldUntil,
   pickReplyLineNumber,
   replyBoxMilliseconds,
   replyBoxOffsetMilliseconds,
@@ -134,6 +136,8 @@ type ReplyBox = { milliseconds: number; start: Date };
 interface ReplyChoice {
   candidate: InstagramOutgoingMessagePickCandidate;
   isPaced: boolean;
+  /** An unpaced reply to a past comment (fix-send-live-taps-first B). */
+  isPastComment?: boolean;
 }
 
 /**
@@ -243,7 +247,11 @@ export class InstagramReplyLaneRules implements InstagramSendLaneRules {
       ) {
         continue;
       }
-      return { key, isPaced: choice.picked.isPaced };
+      return {
+        key,
+        isPaced: choice.picked.isPaced,
+        ...(choice.picked.isPastComment === true ? { isPastComment: true } : {}),
+      };
     }
     const notBefore = await withAppDatabaseContext({
       scope,
@@ -285,17 +293,67 @@ export class InstagramReplyLaneRules implements InstagramSendLaneRules {
       organizationId: target.organizationId,
       channelAccountId: target.channelAccountId,
     };
+    const newSince = new Date(
+      now.getTime() - SLOW_LANE_SETTINGS.newCommentMinutes * MILLISECONDS_PER_MINUTE,
+    );
     const due = await withAppDatabaseContext({
       scope,
       callback: () =>
         new InstagramOutgoingMessageRepository().findReplyDueCandidate({
           ...account,
           now,
+          newSince,
           isReplyLikePersonOffered: isOffered,
         }),
     });
-    if (due !== null) return { picked: { candidate: due, isPaced: false }, pacedReadyAt: null };
-    if (!isOffered) return { picked: null, pacedReadyAt: null };
+    // B: new comments' replies come first; a past one goes only the gap after the last past send.
+    const heldUntil =
+      due === null
+        ? null
+        : pastCommentHeldUntil({
+            triggerOccurredAt: due.triggerOccurredAt,
+            expiryMilliseconds: INSTAGRAM_COMMENT_REPLY_EXPIRY_MILLISECONDS,
+            lastSentAt: lane.last_sent_at,
+            now,
+          });
+    if (due !== null && heldUntil === null) {
+      const isPastComment =
+        due.triggerOccurredAt !== null && due.triggerOccurredAt.getTime() < newSince.getTime();
+      return { picked: { candidate: due, isPaced: false, isPastComment }, pacedReadyAt: null };
+    }
+    if (!isOffered) return { picked: null, pacedReadyAt: heldUntil };
+    const pacedChoice = await this.choosePacedReply({
+      scope,
+      target,
+      lane,
+      now,
+      isSlowed,
+      account,
+    });
+    if (heldUntil === null || pacedChoice.picked !== null) return pacedChoice;
+    const pacedReadyAt =
+      pacedChoice.pacedReadyAt === null || heldUntil.getTime() < pacedChoice.pacedReadyAt.getTime()
+        ? heldUntil
+        : pacedChoice.pacedReadyAt;
+    return { picked: null, pacedReadyAt };
+  }
+
+  /** The newest due paced reply ("Reply like a person" ON) and the earliest a paced one is due. */
+  private async choosePacedReply({
+    scope,
+    target,
+    lane,
+    now,
+    isSlowed,
+    account,
+  }: {
+    scope: OrganizationPrincipalDatabaseScope;
+    target: InstagramSendLaneTarget;
+    lane: InstagramSendLaneRow;
+    now: Date;
+    isSlowed: boolean;
+    account: { organizationId: number; channelAccountId: number };
+  }): Promise<{ picked: ReplyChoice | null; pacedReadyAt: Date | null }> {
     return withAppDatabaseContext({
       scope,
       callback: async () => {
@@ -642,7 +700,8 @@ export class InstagramReplyLaneRules implements InstagramSendLaneRules {
   /**
    * At once after a call (the next pick finds the next due time); a paced send that reached Meta
    * moves the lane's `last_sent_at` — the 20 s gap's clock (plan §29.3 rule 4: OFF replies and
-   * hides never move it). A refusal looks again a second later.
+   * hides never move it) — and so does a past comment's unpaced reply, the clock of the 60 s
+   * between past ones (fix-send-live-taps-first B). A refusal looks again a second later.
    *
    * @remarks
    * Pure. Failure modes: none. Side effects: none.
@@ -662,7 +721,8 @@ export class InstagramReplyLaneRules implements InstagramSendLaneRules {
     if (result.kind === 'refused') {
       return { nextRunAt: new Date(now.getTime() + SLOW_LANE_SETTINGS.pickAgainMilliseconds) };
     }
-    const isPacedSend = pick.isPaced === true && result.status !== 'waiting';
-    return { nextRunAt: now, ...(isPacedSend ? { lastSentAt: now } : {}) };
+    const isTried = result.status !== 'waiting';
+    const movesGapClock = isTried && (pick.isPaced === true || pick.isPastComment === true);
+    return { nextRunAt: now, ...(movesGapClock ? { lastSentAt: now } : {}) };
   }
 }

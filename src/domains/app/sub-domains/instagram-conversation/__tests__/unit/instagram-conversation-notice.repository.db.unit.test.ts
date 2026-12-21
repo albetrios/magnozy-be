@@ -39,8 +39,8 @@ function adWindowWithMinutesLeft(minutesLeft: number): Date {
 
 /**
  * The team inbox's notice reads (feat-instagram-inbox CV10, ROUTE row R12) against the database: the
- * new-message subject (holder only while active, the contact's username), the window-closing list
- * (held, waiting on the team, under two hours left, not yet ended) and the organizations' pre-filter.
+ * window-closing list (held, waiting on the team, under two hours left, not yet ended; the holder
+ * only while active, the contact's username) and the organizations' pre-filter.
  */
 describe('InstagramConversationNoticeRepository (database)', () => {
   let organizationId: number;
@@ -104,26 +104,17 @@ describe('InstagramConversationNoticeRepository (database)', () => {
     });
   }
 
-  it('reads the new-message subject: the holder while active, the username, never the text', async () => {
-    const conversation = await heldConversation({ windowStart: minutesAgo(5) });
-    await expect(
-      repository().findSubject({ organizationId, conversationId: conversation.id }),
-    ).resolves.toEqual({
-      public_id: conversation.public_id,
-      holder_user_id: holderUserId,
-      contact_username: 'mia',
-    });
-  });
-
   it('names no holder once her membership is no longer active', async () => {
-    const conversation = await heldConversation({ windowStart: minutesAgo(5) });
+    const conversation = await heldConversation({ windowStart: windowWithMinutesLeft(90) });
     await operatorQuery`
       UPDATE tenancy.memberships SET status = 'suspended' WHERE id = ${holderMembershipId}`;
-    const subject = await repository().findSubject({
-      organizationId,
-      conversationId: conversation.id,
+    const rows = await repository().listClosingWindows({
+      organizationPublicId,
+      at: NOW,
+      limit: 50,
     });
-    expect(subject?.holder_user_id).toBeNull();
+    expect(rows.map((row) => row.public_id)).toEqual([conversation.public_id]);
+    expect(rows[0]?.holder_user_id).toBeNull();
   });
 
   it('lists only held conversations waiting on the team with under two hours left (AC-5.2)', async () => {

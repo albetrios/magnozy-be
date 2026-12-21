@@ -91,14 +91,14 @@ function closingWindowCondition(at: Date) {
 }
 
 /**
- * The team inbox's notice reads (feat-instagram-inbox CV10, ROUTE row R12): who a new-message notice
- * is about, and the conversations whose window is closing.
+ * The team inbox's notice reads (feat-instagram-inbox CV10, ROUTE row R12): the conversations whose
+ * window is closing.
  *
  * @remarks
  * - **Algorithm:** reads only — the conversation with its live contact, her activity row (the
  *   window) and the holder's active membership. {@link InstagramConversationNoticeRepository.listOrganizationsWithClosingWindows}
  *   reads across organizations and needs the retention sweep context
- *   ({@link createRetentionInstagramConversationNoticeRepository}); the rest run in an organization's
+ *   ({@link createRetentionInstagramConversationNoticeRepository}); the other read runs in an organization's
  *   unit of work.
  * - **Failure modes:** database errors propagate.
  * - **Side effects:** none.
@@ -109,29 +109,6 @@ export class InstagramConversationNoticeRepository {
 
   private db(): RequestScopedPostgresDatabase {
     return resolveRepositoryDatabaseHandle(this.databaseHandle);
-  }
-
-  /** The new-message notice's subject, or `null` when the conversation or her contact is gone. */
-  async findSubject({
-    organizationId,
-    conversationId,
-  }: {
-    organizationId: number;
-    conversationId: number;
-  }): Promise<InstagramConversationNoticeSubject | null> {
-    const rows = await this.db()
-      .select(SUBJECT_COLUMNS)
-      .from(instagram_conversations)
-      .innerJoin(contacts, CONTACT_JOIN)
-      .leftJoin(memberships, ACTIVE_HOLDER_JOIN)
-      .where(
-        and(
-          eq(instagram_conversations.organization_id, organizationId),
-          eq(instagram_conversations.id, conversationId),
-        ),
-      )
-      .limit(1);
-    return rows[0] ?? null;
   }
 
   /**

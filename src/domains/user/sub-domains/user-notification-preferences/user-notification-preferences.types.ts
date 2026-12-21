@@ -10,7 +10,7 @@ import type {
  * @remarks
  * `is_enabled` is the effective value; `is_default` is `true` while the person never chose one (no
  * stored row); `is_locked` marks a channel always on (billing email) that a save cannot turn off;
- * `is_offered` is `false` for a channel the kind is never sent on (seven kinds are email only —
+ * `is_offered` is `false` for a channel the kind is never sent on (six kinds are email only —
  * feat-notifications-links-tags-and-inbox NT3; `automation_problem` offers email and in-app —
  * fix-instagram-flow-tests S-INTAKE-26), which then reads `is_enabled: false` and a save cannot turn
  * on.
@@ -37,7 +37,7 @@ export interface NotificationPreferenceKindOutput {
 }
 
 /**
- * The Notification preferences object (routes-final § 11.C.6): the eight kinds in the screen's order.
+ * The Notification preferences object (routes-final § 11.C.6): the seven kinds in the screen's order.
  *
  * @remarks
  * Stored as one row per type × channel (`auth.user_notification_preferences`); this shape folds the

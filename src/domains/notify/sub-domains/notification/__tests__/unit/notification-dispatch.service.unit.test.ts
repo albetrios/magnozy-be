@@ -256,7 +256,7 @@ describe('NotificationDispatch — the check before send (UN11, AC-14.7)', () =>
       choices: [
         {
           user_id: 1,
-          notification_type: 'instagram.conversation_new_message',
+          notification_type: 'instagram.conversation_window_closing',
           channel: 'EMAIL',
           is_enabled: false,
         },
@@ -264,7 +264,7 @@ describe('NotificationDispatch — the check before send (UN11, AC-14.7)', () =>
       recipients: [{ id: 1, publicId: 'usr_one', email: 'one@example.com' }],
     });
     const result = await dispatch.createAndDispatchNotification({
-      input: input({ recipientUserIds: [1], type: 'instagram.conversation_new_message' }),
+      input: input({ recipientUserIds: [1], type: 'instagram.conversation_window_closing' }),
     });
     expect(repository.create).not.toHaveBeenCalled();
     expect(recordOutboxEmailMock).not.toHaveBeenCalled();

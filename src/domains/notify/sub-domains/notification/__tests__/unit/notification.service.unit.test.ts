@@ -78,7 +78,7 @@ describe('NotificationService', () => {
     expect(result.items).toHaveLength(1);
     expect(result.has_more).toBe(false);
     expect(result.next_cursor).toBeNull();
-    expect(repository.findByUser).toHaveBeenCalledWith(1, { limit: 50 });
+    expect(repository.findByUser).toHaveBeenCalledWith(1, { limit: 50 }, 'org_public');
   });
 
   it('listForUser forwards keyset options to the repository', async () => {
@@ -90,11 +90,11 @@ describe('NotificationService', () => {
         include_total: true,
       },
     });
-    expect(repository.findByUser).toHaveBeenLastCalledWith(1, {
-      after: 'cursor_prev',
-      limit: 25,
-      include_total: true,
-    });
+    expect(repository.findByUser).toHaveBeenLastCalledWith(
+      1,
+      { after: 'cursor_prev', limit: 25, include_total: true },
+      'org_public',
+    );
   });
 
   it('get returns notification for user', async () => {
@@ -117,12 +117,14 @@ describe('NotificationService', () => {
   it('getUnreadCount returns count', async () => {
     const result = await service.getUnreadCount(scope);
     expect(result).toBe(3);
+    // The open team (the signed `org` claim) scopes the count — bug 31.
+    expect(repository.countUnreadForUser).toHaveBeenCalledWith(1, 'org_public');
   });
 
   it('markAllRead and deleteNotification delegate to repository', async () => {
     await service.markAllRead(scope);
     await service.deleteNotification({ public_id: 'notif_public', scope });
-    expect(repository.markAllReadForUser).toHaveBeenCalled();
+    expect(repository.markAllReadForUser).toHaveBeenCalledWith(1, 'org_public');
     expect(repository.deleteByPublicIdForUser).toHaveBeenCalled();
   });
 });

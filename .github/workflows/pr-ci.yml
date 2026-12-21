@@ -289,6 +289,8 @@ jobs:
   # this PR's changed and connected domains (--changed-only: no always-run tests; nothing when the
   # change selects everything, as a core-domain one does). It starts with the matrix and runs a
   # fraction of it, so a red result arrives first; the matrix above still decides the merge.
+  # One runner runs the whole selection: a change the app domain connects to can select about
+  # 800 files (bug 31's notify fix: 804, about 100 minutes), so the limit is 150, not 20.
   affected-db-tests:
     name: Affected database tests (early signal)
     needs: [changes]
@@ -296,7 +298,7 @@ jobs:
       needs.changes.outputs.docs-only-md != 'true' &&
       needs.changes.outputs.src-code == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 150
     services:
       postgres:
         image: postgres:17.10-alpine

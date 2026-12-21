@@ -1,9 +1,18 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Capture sourceQueue and deadLetterQueue interactions.
-const { sourceQueueAddMock, dlqGetJobMock, dlqRemoveMock, queueOptionsByName } = vi.hoisted(() => ({
+const {
+  sourceQueueAddMock,
+  dlqGetJobMock,
+  dlqGetJobsMock,
+  dlqRemoveMock,
+  auditInsertValuesMock,
+  queueOptionsByName,
+} = vi.hoisted(() => ({
   sourceQueueAddMock: vi.fn().mockResolvedValue(undefined),
   dlqGetJobMock: vi.fn().mockResolvedValue(null),
+  dlqGetJobsMock: vi.fn().mockResolvedValue([]),
+  auditInsertValuesMock: vi.fn().mockResolvedValue(undefined),
   dlqRemoveMock: vi.fn().mockResolvedValue(undefined),
   queueOptionsByName: new Map<string, Record<string, unknown>>(),
 }));
@@ -11,12 +20,14 @@ const { sourceQueueAddMock, dlqGetJobMock, dlqRemoveMock, queueOptionsByName } =
 type DlqReplayModule = typeof import('@/infrastructure/queue/dlq/dlq-replay.util.js');
 let autoReplayDeadLetterFromLedger: DlqReplayModule['autoReplayDeadLetterFromLedger'];
 let replayDeadLetterJob: DlqReplayModule['replayDeadLetterJob'];
+let discardDeadLetterJobs: DlqReplayModule['discardDeadLetterJobs'];
 
 vi.mock('bullmq', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   Queue: class MockQueue {
     add?: typeof sourceQueueAddMock;
     getJob?: typeof dlqGetJobMock;
+    getJobs?: typeof dlqGetJobsMock;
     close = vi.fn().mockResolvedValue(undefined);
 
     constructor(name: string, options: Record<string, unknown>) {
@@ -24,6 +35,7 @@ vi.mock('bullmq', async (importOriginal) => ({
       // Distinguish source queue vs DLQ by name suffix so mocks don't cross-contaminate.
       if (name.endsWith('-dlq')) {
         this.getJob = dlqGetJobMock;
+        this.getJobs = dlqGetJobsMock;
       } else {
         this.add = sourceQueueAddMock;
       }
@@ -33,7 +45,9 @@ vi.mock('bullmq', async (importOriginal) => ({
 
 vi.mock('@/infrastructure/database/connection.js', () => {
   const handle = {
-    insert: () => ({ values: vi.fn().mockResolvedValue(undefined) }),
+    insert: () => ({ values: auditInsertValuesMock }),
+    // The audit actor lookup: select → from → where → limit.
+    select: () => ({ from: () => ({ where: () => ({ limit: async () => [{ id: 42 }] }) }) }),
     execute: vi.fn().mockResolvedValue(undefined),
   };
   return {
@@ -57,6 +71,7 @@ beforeAll(async () => {
   const dlqReplay = await import('@/infrastructure/queue/dlq/dlq-replay.util.js');
   autoReplayDeadLetterFromLedger = dlqReplay.autoReplayDeadLetterFromLedger;
   replayDeadLetterJob = dlqReplay.replayDeadLetterJob;
+  discardDeadLetterJobs = dlqReplay.discardDeadLetterJobs;
 }, 60_000);
 
 const notificationLedgerRow = {
@@ -206,5 +221,110 @@ describe('replayDeadLetterJob — operator path', () => {
     // Dry run: nothing re-enqueued, nothing removed.
     expect(sourceQueueAddMock).not.toHaveBeenCalled();
     expect(dlqRemoveMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('discardDeadLetterJobs — clearing a DLQ that has no replay path', () => {
+  const cutoff = new Date('2026-12-20T00:00:00Z');
+  const removeOld = vi.fn().mockResolvedValue(undefined);
+  const removeOlder = vi.fn().mockResolvedValue(undefined);
+  const removeNew = vi.fn().mockResolvedValue(undefined);
+  const jobData = (id: string) => ({
+    original_queue: 'instagram-sending-repair',
+    original_job_id: id,
+    original_job_name: 'repair',
+    failed_reason: 'Connection terminated due to connection timeout',
+    attempts_made: 3,
+    max_attempts: 3,
+    failed_at: '2026-12-19T14:41:00.000Z',
+    replay_depth: 0,
+  });
+
+  beforeEach(() => {
+    for (const remove of [removeOld, removeOlder, removeNew]) {
+      remove.mockReset().mockResolvedValue(undefined);
+    }
+    auditInsertValuesMock.mockReset().mockResolvedValue(undefined);
+    dlqGetJobsMock.mockReset().mockResolvedValue([
+      {
+        id: 'dlq-a',
+        timestamp: Date.parse('2026-12-19T14:41:00Z'),
+        data: jobData('a'),
+        remove: removeOld,
+      },
+      {
+        id: 'dlq-b',
+        timestamp: Date.parse('2026-12-19T14:42:00Z'),
+        data: jobData('b'),
+        remove: removeOlder,
+      },
+      {
+        id: 'dlq-c',
+        timestamp: Date.parse('2026-12-21T05:00:00Z'),
+        data: jobData('c'),
+        remove: removeNew,
+      },
+    ]);
+  });
+
+  it('dry run: counts what it would discard, removes and audits nothing', async () => {
+    const result = await discardDeadLetterJobs({
+      deadLetterQueueName: 'instagram-sending-repair-dlq',
+      olderThan: cutoff,
+      dryRun: true,
+      limit: 1000,
+    });
+
+    expect(result).toEqual({ inspected: 3, matched: 2, discarded: 0 });
+    expect(dlqGetJobsMock).toHaveBeenCalledWith(['waiting', 'failed'], 0, 999);
+    expect(queueOptionsByName.get('instagram-sending-repair-dlq')).toMatchObject({
+      prefix: expect.any(String),
+    });
+    for (const remove of [removeOld, removeOlder, removeNew]) {
+      expect(remove).not.toHaveBeenCalled();
+    }
+    expect(auditInsertValuesMock).not.toHaveBeenCalled();
+  });
+
+  it('removes only the jobs dead-lettered before the cutoff, one audit row each', async () => {
+    const result = await discardDeadLetterJobs({
+      deadLetterQueueName: 'instagram-sending-repair-dlq',
+      olderThan: cutoff,
+      dryRun: false,
+      limit: 1000,
+      actorUserPublicId: 'usr_000000000000000000001',
+    });
+
+    expect(result).toEqual({ inspected: 3, matched: 2, discarded: 2 });
+    expect(removeOld).toHaveBeenCalledOnce();
+    expect(removeOlder).toHaveBeenCalledOnce();
+    expect(removeNew).not.toHaveBeenCalled();
+    expect(auditInsertValuesMock).toHaveBeenCalledTimes(2);
+    expect(auditInsertValuesMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'queue.dlq.discarded',
+        actor_user_id: 42,
+        resource_type: 'bullmq_dead_letter_job',
+        metadata: expect.objectContaining({
+          dead_letter_queue: 'instagram-sending-repair-dlq',
+          dead_letter_job_id: 'dlq-a',
+          original_queue: 'instagram-sending-repair',
+        }),
+      }),
+    );
+  });
+
+  it('refuses to remove anything without an actor for the audit trail', async () => {
+    await expect(
+      discardDeadLetterJobs({
+        deadLetterQueueName: 'instagram-sending-repair-dlq',
+        olderThan: cutoff,
+        dryRun: false,
+        limit: 1000,
+      }),
+    ).rejects.toThrow(/actor-user-public-id is required/);
+    for (const remove of [removeOld, removeOlder, removeNew]) {
+      expect(remove).not.toHaveBeenCalled();
+    }
   });
 });

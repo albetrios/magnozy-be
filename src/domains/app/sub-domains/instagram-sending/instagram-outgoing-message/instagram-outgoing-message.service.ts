@@ -1610,6 +1610,33 @@ export class InstagramOutgoingMessageService implements ChannelSendingPort {
   }
 
   /**
+   * Whether the account has a live fast-lane message due (fix-send-live-taps-first A): a DM answer
+   * due now and due for at most `windowMinutes`. The bulk lanes step aside while one is.
+   *
+   * @remarks
+   * Algorithm: one EXISTS read in the scope's unit. Failure modes: database errors propagate. Side
+   * effects: none.
+   */
+  async hasLiveFastMessageDue({
+    scope,
+    organizationId,
+    channelAccountId,
+    now,
+    windowMinutes,
+  }: InstagramSendLaneTarget & { now: Date; windowMinutes: number }): Promise<boolean> {
+    return withAppDatabaseContext({
+      scope,
+      callback: (databaseHandle) =>
+        new InstagramOutgoingMessageRepository(databaseHandle).hasLiveFastMessageDue({
+          organizationId,
+          channelAccountId,
+          now,
+          windowMinutes,
+        }),
+    });
+  }
+
+  /**
    * Route 63's last retry of the account: when, how many went back, how many failed ones of the same
    * automation (or contact) are still not retried.
    *

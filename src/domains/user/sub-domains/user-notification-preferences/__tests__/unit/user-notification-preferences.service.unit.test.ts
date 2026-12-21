@@ -77,9 +77,9 @@ describe('UserNotificationPreferencesService', () => {
     vi.mocked(preferencesRepository.listByUserId).mockResolvedValue([preferenceRow] as never);
   });
 
-  it('get folds the stored rows into the eight kinds', async () => {
+  it('get folds the stored rows into the seven kinds', async () => {
     const result = await service.get(asUserScope('user_public'));
-    expect(result.kinds).toHaveLength(8);
+    expect(result.kinds).toHaveLength(7);
     const contactDetails = result.kinds.find((entry) => entry.kind === 'contact_details_left');
     expect(contactDetails?.channels[0]).toEqual({
       channel: 'EMAIL',
@@ -159,7 +159,7 @@ describe('UserNotificationPreferencesService', () => {
         body: {
           kinds: [
             { kind: 'weekly_summary', channel: 'EMAIL', is_enabled: false },
-            { kind: 'instagram_conversation_new_message', channel, is_enabled: true },
+            { kind: 'instagram_conversation_window_closing', channel, is_enabled: true },
           ],
         },
       });
@@ -192,6 +192,24 @@ describe('UserNotificationPreferencesService', () => {
       body: {
         kinds: [
           { kind: 'direct_message_limit', channel: 'EMAIL', is_enabled: false },
+          { kind: 'weekly_summary', channel: 'EMAIL', is_enabled: false },
+        ],
+      },
+    });
+    expect(preferencesRepository.upsertMany).toHaveBeenCalledWith(
+      user.id,
+      [{ notification_type: 'report.weekly_summary', channel: 'EMAIL', is_enabled: false }],
+      user.id,
+    );
+  });
+
+  it('put drops the retired instagram_conversation_new_message before the save, for one release', async () => {
+    await service.put({
+      scope: asUserScope('user_public'),
+      body: {
+        kinds: [
+          { kind: 'instagram_conversation_new_message', channel: 'EMAIL', is_enabled: false },
+          { kind: 'instagram_conversation_new_message', channel: 'IN_APP', is_enabled: true },
           { kind: 'weekly_summary', channel: 'EMAIL', is_enabled: false },
         ],
       },
