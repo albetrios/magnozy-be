@@ -1478,6 +1478,7 @@ Note app.tracked_links {
 }
 
 Table audit.dead_letter_jobs {
+  admin_alerted_at timestamptz
   attempts_made int [not null]
   auto_retry_resolved_at timestamptz
   created_at timestamptz [not null]

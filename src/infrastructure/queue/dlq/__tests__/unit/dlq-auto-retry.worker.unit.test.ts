@@ -7,6 +7,9 @@ const workerState = vi.hoisted(() => ({
 }));
 
 const runDlqAutoRetryJobMock = vi.fn();
+const alertAdminsOfDeadLetterJobsMock = vi.fn();
+const sendTeamAlertMock = vi.fn();
+const callOrder: string[] = [];
 
 vi.mock('bullmq', () => ({
   Worker: vi.fn().mockImplementation(function WorkerMock(_queueName, processor, options) {
@@ -47,6 +50,10 @@ vi.mock('@/infrastructure/queue/dlq/dlq-auto-retry.processor.js', () => ({
   runDlqAutoRetryJob: () => runDlqAutoRetryJobMock(),
 }));
 
+vi.mock('@/infrastructure/queue/dlq/dead-letter-admin-alert.processor.js', () => ({
+  alertAdminsOfDeadLetterJobs: (...args: unknown[]) => alertAdminsOfDeadLetterJobsMock(...args),
+}));
+
 vi.mock('@/infrastructure/queue/dlq/dlq-auto-retry.constants.js', () => ({
   DLQ_AUTO_RETRY_QUEUE_NAME: 'dlq-auto-retry',
 }));
@@ -61,14 +68,23 @@ describe('dlq-auto-retry.worker', () => {
     workerState.options = undefined;
     workerState.onHandlers = {};
     runDlqAutoRetryJobMock.mockReset();
+    alertAdminsOfDeadLetterJobsMock.mockReset();
+    callOrder.length = 0;
+    alertAdminsOfDeadLetterJobsMock.mockImplementation(async () => {
+      callOrder.push('alert');
+      return 2;
+    });
 
-    runDlqAutoRetryJobMock.mockResolvedValue({
-      scannedCount: 5,
-      replayedCount: 3,
-      skippedCircuitOpenCount: 1,
-      skippedCooldownCount: 1,
-      skippedBudgetCount: 0,
-      skippedPayloadCount: 0,
+    runDlqAutoRetryJobMock.mockImplementation(async () => {
+      callOrder.push('auto-retry');
+      return {
+        scannedCount: 5,
+        replayedCount: 3,
+        skippedCircuitOpenCount: 1,
+        skippedCooldownCount: 1,
+        skippedBudgetCount: 0,
+        skippedPayloadCount: 0,
+      };
     });
   });
 
@@ -77,7 +93,7 @@ describe('dlq-auto-retry.worker', () => {
       '@/infrastructure/queue/dlq/dlq-auto-retry.worker.js'
     );
 
-    const handle = createDlqAutoRetryWorker();
+    const handle = createDlqAutoRetryWorker({ sendTeamAlert: sendTeamAlertMock });
 
     expect(handle.queueName).toBe('dlq-auto-retry');
   });
@@ -87,7 +103,7 @@ describe('dlq-auto-retry.worker', () => {
       '@/infrastructure/queue/dlq/dlq-auto-retry.worker.js'
     );
 
-    createDlqAutoRetryWorker();
+    createDlqAutoRetryWorker({ sendTeamAlert: sendTeamAlertMock });
 
     expect(workerState.options).toEqual(expect.objectContaining({ concurrency: 1 }));
   });
@@ -97,7 +113,7 @@ describe('dlq-auto-retry.worker', () => {
       '@/infrastructure/queue/dlq/dlq-auto-retry.worker.js'
     );
 
-    createDlqAutoRetryWorker();
+    createDlqAutoRetryWorker({ sendTeamAlert: sendTeamAlertMock });
     const result = await workerState.processor?.();
 
     expect(runDlqAutoRetryJobMock).toHaveBeenCalledOnce();
@@ -105,8 +121,23 @@ describe('dlq-auto-retry.worker', () => {
       expect.objectContaining({
         scannedCount: 5,
         replayedCount: 3,
+        adminAlertedCount: 2,
       }),
     );
+  });
+
+  it('alerts the admins of new dead letters with the handed-in sender before the sweeper runs', async () => {
+    const { createDlqAutoRetryWorker } = await import(
+      '@/infrastructure/queue/dlq/dlq-auto-retry.worker.js'
+    );
+
+    createDlqAutoRetryWorker({ sendTeamAlert: sendTeamAlertMock });
+    await workerState.processor?.();
+
+    expect(alertAdminsOfDeadLetterJobsMock).toHaveBeenCalledWith({
+      sendTeamAlert: sendTeamAlertMock,
+    });
+    expect(callOrder).toEqual(['alert', 'auto-retry']);
   });
 
   it('stalled handler logs a warning with queue name and jobId', async () => {
@@ -115,7 +146,7 @@ describe('dlq-auto-retry.worker', () => {
       '@/infrastructure/queue/dlq/dlq-auto-retry.worker.js'
     );
 
-    createDlqAutoRetryWorker();
+    createDlqAutoRetryWorker({ sendTeamAlert: sendTeamAlertMock });
     workerState.onHandlers.stalled?.('job-dlq-001');
 
     expect(vi.mocked(logger.warn)).toHaveBeenCalledWith(
@@ -129,7 +160,7 @@ describe('dlq-auto-retry.worker', () => {
       '@/infrastructure/queue/dlq/dlq-auto-retry.worker.js'
     );
 
-    const handle = createDlqAutoRetryWorker();
+    const handle = createDlqAutoRetryWorker({ sendTeamAlert: sendTeamAlertMock });
 
     expect(handle.worker).toBeDefined();
     expect(handle.queueName).toBe('dlq-auto-retry');
@@ -142,7 +173,7 @@ describe('dlq-auto-retry.worker', () => {
       '@/infrastructure/queue/dlq/dlq-auto-retry.worker.js'
     );
 
-    createDlqAutoRetryWorker();
+    createDlqAutoRetryWorker({ sendTeamAlert: sendTeamAlertMock });
 
     await expect(workerState.processor?.()).rejects.toThrow('dlq-job-failure');
   });

@@ -29,7 +29,7 @@ describe('contact-tag validator', () => {
           name: '  Spring, VIP ',
           color: 'teal',
         }),
-      ).toEqual({ channelAccountPublicId, name: 'Spring  VIP', color: 'teal' });
+      ).toEqual({ channelAccountPublicId, name: 'Spring VIP', color: 'teal' });
     });
 
     it.each([
@@ -128,7 +128,7 @@ describe('contact-tag validator', () => {
   describe('validateUpdateContactTagBody (route 3)', () => {
     it("applies A1's rule to a name and keeps its case", () => {
       expect(validateUpdateContactTagBody({ name: '  Spring, Sale ' })).toEqual({
-        name: 'Spring  Sale',
+        name: 'Spring Sale',
         color: undefined,
         expectedUpdatedAt: undefined,
       });
