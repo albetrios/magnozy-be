@@ -259,7 +259,7 @@ export class InstagramConversationService {
               ? await this.findCallerMembershipId({ organizationId, caller })
               : await this.conversationRepository.findActiveMembershipId({
                   organizationId,
-                  membershipPublicId: query.assignee,
+                  membership: { publicId: query.assignee },
                 });
           if (membershipId === null) return empty;
           takenByMembershipId = membershipId;
@@ -505,7 +505,7 @@ export class InstagramConversationService {
           // Locked FOR SHARE: a removal of this member in flight is waited for (C5).
           const membershipId = await this.conversationRepository.findActiveMembershipId({
             organizationId,
-            membershipPublicId: input.takenByMemberPublicId,
+            membership: { publicId: input.takenByMemberPublicId },
             isShareLocked: true,
           });
           if (membershipId === null) {

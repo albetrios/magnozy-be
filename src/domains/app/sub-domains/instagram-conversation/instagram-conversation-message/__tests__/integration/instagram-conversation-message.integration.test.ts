@@ -430,6 +430,45 @@ describe('Instagram conversation message routes (thread, reply, reaction, typing
       });
     });
 
+    it('takes nothing for a member removed while Meta held the reply — the release ran, the settlement re-reads them (fix-lane-nine-edge-cases C5, #58)', async () => {
+      const editorMembership = await readMembership({
+        organizationId: team.organization.id,
+        userId: team.editor.id,
+      });
+      let removal: InjectHttpResult | undefined;
+      // Meta answers only once the editor's removal committed: the reply settles after it.
+      const sent = metaSend().reply(200, async () => {
+        removal = await injectAuthenticated(app, {
+          method: 'DELETE',
+          url: testApiPath(
+            `/tenancy/organization/memberships/${editorMembership.public_id}?reason=not_needed`,
+          ),
+          token: team.ownerToken,
+        });
+        return { message_id: 'mid.team.left', recipient_id: contactInstagramUserId };
+      });
+
+      const response = await request({
+        method: 'POST',
+        url: conversationPath(conversation.public_id, 'messages'),
+        payload: { text: 'Leaving this with the team.' },
+        idempotencyKey: randomUUID(),
+      });
+
+      expect(response.statusCode, response.body).toBe(200);
+      expect(sent.isDone()).toBe(true);
+      expect(removal?.statusCode, removal?.body).toBe(204);
+      expect(dataOf<MessageAnswer>(response).send_status).toBe('sent');
+      // Everything else of the settlement stays: waiting on her, one response — but nobody holds it.
+      expect(await readReplyEffects()).toMatchObject({
+        state: 'waiting_on_contact',
+        taken_by: null,
+        taken_by_membership_id: null,
+        last_message_sender_type: 'team_member',
+        responses: 1,
+      });
+    });
+
     it('off: the reply leaves the conversation free and her automation running', async () => {
       await setHandOver(false);
       const run = await openRun();

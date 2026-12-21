@@ -337,7 +337,7 @@ describe('InstagramConversationService', () => {
       // The new holder's membership is locked FOR SHARE: a removal in flight is waited for (C5).
       expect(repository.findActiveMembershipId).toHaveBeenCalledWith({
         organizationId: 7,
-        membershipPublicId: 'mem_abcdefghij0123456789k',
+        membership: { publicId: 'mem_abcdefghij0123456789k' },
         isShareLocked: true,
       });
     });
