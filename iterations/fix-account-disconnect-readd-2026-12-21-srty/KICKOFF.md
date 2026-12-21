@@ -37,7 +37,7 @@ No screen features on the server. Two flow features: [disconnect-pauses-automati
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | R1 | Bug 10 — Channel account: a revoke pauses the account's live automations (both disconnect paths), route 8's description ([routes-final § 1](plans/routes-final.md), CAC1–CAC4) | sub-domain | none | `/be-build-requirement` (CHANGE) | AC3, AC4, AC5 | lane A | done |
 | R2 | Bug 7 — Channel connection: `reconnected` only for a live business; the callback's and business disconnect's descriptions ([routes-final § 2](plans/routes-final.md), CCC1–CCC3) | sub-domain | none | `/be-build-requirement` (CHANGE) | AC1, AC2, AC5 | lane B | done |
-| R3 | Bugs 7 and 10 — Acceptance: `plans/acceptance.md`, the selected tests, the before/after requests | flow | R1, R2 | be-kickoff-iteration › Close | AC1–AC6 | main lane | open |
+| R3 | Bugs 7 and 10 — Acceptance: `plans/acceptance.md`, the selected tests, the before/after requests | flow | R1, R2 | be-kickoff-iteration › Close | AC1–AC6 | main lane | done |
 
 ## 6. Requirements index
 
