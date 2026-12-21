@@ -229,7 +229,8 @@ the sending gate first:
 One job per account and break. It re-reads the account (a break that is over by then is skipped),
 finds every active member holding `channel-account:manage` (Owner, Admin — CA4, WC-46) through tenancy's membership service,
 and sends each an in-app notification with the email channel — type `instagram.reconnect_required`,
-in the organization's language, linking to the frontend's Instagram page — through notify's
+in the organization's language, linking to the team's connected accounts (notify's
+`buildNotificationActionUrl`, contract C1, fix-lane-eight-edge-cases) — through notify's
 `NotificationService.createOrganizationNotifications`, keyed once-only by the break.
 
 ## Events

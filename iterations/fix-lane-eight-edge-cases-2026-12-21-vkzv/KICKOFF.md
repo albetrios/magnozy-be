@@ -48,7 +48,7 @@ No screen features (server only). Flow features:
 | R2 | Automation run: story reply / mention / shared post reach levels 4 and 5 ([routes-final § 1](plans/routes-final.md), AR2) | background work | none | `/be-worker-complete` | AC2 | Claude | done |
 | R3 | Automation run: once key per event when no story id ([routes-final § 1](plans/routes-final.md), AR3) | background work | none | `/be-worker-complete` | AC3 | Claude | done |
 | R4 | Instagram webhook: an automation quick-reply payload is a button tap ([routes-final § 2](plans/routes-final.md), WH1) | background work | R1 (same run-engine tests) | `/be-worker-complete` | AC4 | Claude | done |
-| R5 | Notification links: team-scoped `action_url` per C1 ([routes-final § 3](plans/routes-final.md), NL1–NL3) | sub-domain | none | `/be-build-requirement` (CHANGE) | AC5 | Claude | todo |
+| R5 | Notification links: team-scoped `action_url` per C1 ([routes-final § 3](plans/routes-final.md), NL1–NL3) | sub-domain | none | `/be-build-requirement` (CHANGE) | AC5 | Claude | done |
 | R6 | Acceptance: `plans/acceptance.md`, the relevant tests across R1–R5 | flow | R1–R5 | be-kickoff-iteration › Close | AC1–AC5 | Claude | todo |
 
 ## 6. Requirements index

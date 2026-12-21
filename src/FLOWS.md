@@ -587,7 +587,7 @@ No Instagram call runs inside a database context: every step reads, closes its u
 - `app.instagram_accounts` — the profile and `profile_synced_at`, `webhook_subscribed_at`, `message_access` and `message_access_checked_at` (the set-up probe, route 154, a send's `access_off`).
 - `app.channel_connections` / `app.channel_connection_tokens` — an unpicked connection past the keep days `revoked` and its token deleted, in one guarded statement (no account that is not revoked).
 - `app.channel_accounts` — on a break `connection_status` `error` (Meta's subcode 463 too, CA4); the notice's once key is the account and the row's `updated_at` at the break.
-- `notify.notifications` — one `instagram.reconnect_required` notification per active `instagram-account:manage` holder, in the organization's language, linking to the frontend's Instagram page (`FRONTEND_URL` + `/instagram`), each also emailed through the mail outbox by the notification worker.
+- `notify.notifications` — one `instagram.reconnect_required` notification per active `instagram-account:manage` holder, in the organization's language, linking to the team's connected accounts (`FRONTEND_URL/organization/<team slug>/automations#settings/organization/connected-accounts`, `buildNotificationActionUrl`, contract C1), each also emailed through the mail outbox by the notification worker.
 
 ### Failure modes
 

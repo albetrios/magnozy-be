@@ -1,6 +1,7 @@
 import i18next from 'i18next';
 import {
   MAINTENANCE_SCOPE,
+  withAppDatabaseContext,
   withMaintenanceDatabaseContext,
   type OrganizationPrincipalDatabaseScope,
 } from '@/infrastructure/database/contexts/database-context.js';
@@ -43,6 +44,20 @@ export type NotificationNoticeLocalePort = {
 };
 
 /**
+ * The organization's slug, read for a notice's link (fix-lane-eight-edge-cases NL1) — tenancy's
+ * `OrganizationService`, supplied structurally by the notify container.
+ *
+ * @remarks
+ * - **Algorithm:** one read of the live organization by its public id, in the caller's context.
+ * - **Failure modes:** propagates the read's errors; `null` when no live organization is found.
+ * - **Side effects:** none — a read.
+ * - **Notes:** a personal organization has no slug (`null`).
+ */
+export type NotificationNoticeOrganizationPort = {
+  findOrganizationByPublicId(publicId: string): Promise<{ slug: string | null } | null>;
+};
+
+/**
  * One notice of a kind to an organization (feat-instagram-dm-sending UN2, UN9, UN11), as
  * {@link notifyOrganizationKind} takes it.
  *
@@ -52,7 +67,8 @@ export type NotificationNoticeLocalePort = {
  *   member the notice is about or who started the work (the kind's rule decides whether it counts).
  * - **Failure modes:** none — a value shape.
  * - **Side effects:** none.
- * - **Notes:** `actionPath` is a frontend path; the absolute link also becomes the email's button.
+ * - **Notes:** `actionPath` is the notice's page in its team (contract C1, e.g. `/automations`);
+ *   {@link buildNotificationActionUrl} makes the absolute link, which also becomes the email's button.
  */
 export interface OrganizationKindNoticeInput {
   scope: OrganizationPrincipalDatabaseScope;
@@ -87,14 +103,17 @@ export interface OrganizationKindNoticeResult extends OrganizationNotificationsR
   recipientCount: number;
 }
 
-let noticeDependencies: {
+type NotificationNoticeDependencies = {
   notificationService: Pick<NotificationService, 'createOrganizationNotifications'>;
   localePort: NotificationNoticeLocalePort;
-} | null = null;
+  organizationPort: NotificationNoticeOrganizationPort;
+};
+
+let noticeDependencies: NotificationNoticeDependencies | null = null;
 
 /**
- * Wire the notification service and the locale read {@link notifyOrganizationKind} uses. Called
- * once from the notify container during boot.
+ * Wire the notification service, the locale read and the slug read {@link notifyOrganizationKind}
+ * and {@link buildNotificationActionUrl} use. Called once from the notify container during boot.
  *
  * @remarks
  * - **Algorithm:** stores both in a module-scoped slot, as `configureNotificationDispatch`.
@@ -102,16 +121,54 @@ let noticeDependencies: {
  * - **Side effects:** mutates the module-level slot.
  * - **Notes:** an unwired notice throws `ConfigurationError` on use.
  */
-export function configureNotificationNotices(dependencies: {
-  notificationService: Pick<NotificationService, 'createOrganizationNotifications'>;
-  localePort: NotificationNoticeLocalePort;
-}): void {
+export function configureNotificationNotices(dependencies: NotificationNoticeDependencies): void {
   noticeDependencies = dependencies;
 }
 
-/** The absolute frontend link of a path (the email's button needs a full URL). */
-function frontendLinkOf(path: string | undefined): string {
-  return `${withoutTrailingSlashes(env.FRONTEND_URL ?? DEFAULT_FRONTEND_URL)}${path ?? ''}`;
+/** The wired notice dependencies; `ConfigurationError` when the notify container has not run. */
+function requireNoticeDependencies(): NotificationNoticeDependencies {
+  if (noticeDependencies === null) {
+    throw new ConfigurationError(
+      'Notification notices are not configured. Call configureNotificationNotices from notify.container.',
+    );
+  }
+  return noticeDependencies;
+}
+
+/**
+ * The absolute website link of a notice's page in its team (fix-lane-eight-edge-cases C1, NL1):
+ * `<FRONTEND_URL>/organization/<slug><page>` — the bell row's `action_url` and the email's button.
+ *
+ * @remarks
+ * - **Algorithm:** the organization's slug, read once through the notice service's organization
+ *   port in the caller's unit of the organization (else its own); `FRONTEND_URL` (or the local
+ *   default) without a trailing slash; `page` is one of contract C1's pages (`/automations`,
+ *   `/inbox/<igcv_…>`, `/automations#settings/organization/billing`, …), none for the team's home.
+ *   An organization with no slug (a personal workspace, which has no organization pages) or none
+ *   found → `<FRONTEND_URL>/`, which the website resolves (D23).
+ * - **Failure modes:** `ConfigurationError` when the notices are not wired; the read's errors
+ *   propagate.
+ * - **Side effects:** none — a read.
+ * - **Notes:** the one link builder of every notice — {@link notifyOrganizationKind} and the
+ *   notices written straight through `createOrganizationNotifications` (the reconnect notices,
+ *   the plan-state check). A team renamed later leaves older links on the old slug (P1).
+ */
+export async function buildNotificationActionUrl({
+  scope,
+  page = '',
+}: {
+  scope: OrganizationPrincipalDatabaseScope;
+  page?: string;
+}): Promise<string> {
+  const { organizationPort } = requireNoticeDependencies();
+  const organization = await withAppDatabaseContext({
+    scope,
+    callback: () => organizationPort.findOrganizationByPublicId(scope.organizationPublicId),
+  });
+  const frontendUrl = withoutTrailingSlashes(env.FRONTEND_URL ?? DEFAULT_FRONTEND_URL);
+  const slug = organization?.slug ?? null;
+  if (slug === null) return `${frontendUrl}/`;
+  return `${frontendUrl}/organization/${encodeURIComponent(slug)}${page}`;
 }
 
 /**
@@ -123,6 +180,7 @@ function frontendLinkOf(path: string | undefined): string {
  * - **Algorithm:** the type's kind (`NOTIFICATION_KINDS`); the organization's language; the
  *   recipients through {@link resolveNotificationRecipients} (the kind's rule, plus `subjectUserId`
  *   where the rule adds it); the copy `common:notifications.<key>Title` / `…Message` as plain text;
+ *   the link of its page in the team ({@link buildNotificationActionUrl}, contract C1);
  *   then `NotificationService.createOrganizationNotifications` — the key's lock, the in-app
  *   dedupe, the dispatch (in-app rows, email-only outbox rows) and the cache drops after commit.
  * - **Failure modes:** `ConfigurationError` for a type in no kind or an unwired notice; the reads'
@@ -135,11 +193,7 @@ function frontendLinkOf(path: string | undefined): string {
 export async function notifyOrganizationKind(
   input: OrganizationKindNoticeInput,
 ): Promise<OrganizationKindNoticeResult> {
-  if (noticeDependencies === null) {
-    throw new ConfigurationError(
-      'Notification notices are not configured. Call configureNotificationNotices from notify.container.',
-    );
-  }
+  const dependencies = requireNoticeDependencies();
   const definition = findNotificationKindForType(input.type);
   if (definition === undefined) {
     throw new ConfigurationError(`Notification type ${input.type} belongs to no kind.`);
@@ -152,7 +206,7 @@ export async function notifyOrganizationKind(
   if (recipientUserIds.length === 0) {
     return { createdCount: 0, failedCount: 0, deduplicated: false, recipientCount: 0 };
   }
-  const locale = await noticeDependencies.localePort.resolveDefaultLocaleForOrganization(
+  const locale = await dependencies.localePort.resolveDefaultLocaleForOrganization(
     input.scope.organizationPublicId,
   );
   const lineOptions = { lng: locale, interpolation: { escapeValue: false } };
@@ -162,14 +216,18 @@ export async function notifyOrganizationKind(
     )
     .join(' ');
   const plainText = { ...lineOptions, ...input.copy.values, lines };
-  const result = await noticeDependencies.notificationService.createOrganizationNotifications({
+  const actionUrl = await buildNotificationActionUrl({
+    scope: input.scope,
+    page: input.actionPath ?? '',
+  });
+  const result = await dependencies.notificationService.createOrganizationNotifications({
     scope: input.scope,
     recipientUserIds,
     notification: {
       type: input.type,
       title: i18next.t(`common:notifications.${input.copy.key}Title`, plainText),
       message: i18next.t(`common:notifications.${input.copy.key}Message`, plainText),
-      actionUrl: frontendLinkOf(input.actionPath),
+      actionUrl,
       channels: input.channels ?? ['in_app', 'email'],
       locale,
       data: input.data,

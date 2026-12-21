@@ -1,3 +1,4 @@
+import { INSTAGRAM_ACCOUNT_FRONTEND_PATH } from '@/domains/app/sub-domains/instagram-account/instagram-account.constants.js';
 import {
   PRINCIPAL_SCOPE,
   type OrganizationPrincipalDatabaseScope,
@@ -213,7 +214,7 @@ export async function processNotificationWeeklySummaryJob({
           ],
         },
         dedupeKey: `weekly:${organizationPublicId}:${weekStart}`,
-        actionPath: '/instagram',
+        actionPath: INSTAGRAM_ACCOUNT_FRONTEND_PATH,
         data: { week_start: weekStart },
       });
       if (notified.deduplicated) return { outcome: 'deduplicated' };

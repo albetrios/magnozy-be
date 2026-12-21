@@ -1,7 +1,14 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { accountRepository } = vi.hoisted(() => ({
+const { accountRepository, buildNotificationActionUrl } = vi.hoisted(() => ({
   accountRepository: { findByPublicIdInOrganization: vi.fn() },
+  buildNotificationActionUrl: vi.fn(
+    async ({ page }: { page: string }) => `https://app.example.com/organization/acme-shop${page}`,
+  ),
+}));
+
+vi.mock('@/domains/notify/sub-domains/notification/notification-notice.service.js', () => ({
+  buildNotificationActionUrl,
 }));
 
 vi.mock('@/infrastructure/database/contexts/database-context.js', () => ({
@@ -28,8 +35,8 @@ vi.mock('@/shared/utils/infrastructure/logger.util.js', () => ({
 
 import { initializeI18nextForBackgroundWork } from '@/shared/middlewares/core/i18n.middleware.js';
 import { APP_PERMISSIONS } from '@/domains/app/app.permissions.js';
+import { INSTAGRAM_ACCOUNT_FRONTEND_PATH } from '@/domains/app/sub-domains/instagram-account/instagram-account.constants.js';
 import {
-  buildInstagramReconnectNoticeActionUrl,
   isSameConnectionBreak,
   processInstagramReconnectNoticeJob,
   translateInstagramReconnectNotice,
@@ -98,17 +105,6 @@ describe('isSameConnectionBreak', () => {
   });
 });
 
-describe('buildInstagramReconnectNoticeActionUrl', () => {
-  it("joins the frontend's address and its Instagram page without a doubled slash", () => {
-    expect(buildInstagramReconnectNoticeActionUrl('https://app.example.com')).toBe(
-      'https://app.example.com/instagram',
-    );
-    expect(buildInstagramReconnectNoticeActionUrl('https://app.example.com/')).toBe(
-      'https://app.example.com/instagram',
-    );
-  });
-});
-
 describe('translateInstagramReconnectNotice', () => {
   it("writes the title and message in the organization's language, naming the account", () => {
     const english = translateInstagramReconnectNotice({ locale: 'en', username: 'acme.shop' });
@@ -143,11 +139,17 @@ describe('processInstagramReconnectNoticeJob', () => {
         type: 'instagram.reconnect_required',
         title: 'Vuelve a conectar Instagram',
         message: expect.stringContaining('@acme.shop'),
-        actionUrl: expect.stringMatching(/^https?:\/\/.+\/instagram$/),
+        actionUrl:
+          'https://app.example.com/organization/acme-shop/automations#settings/organization/connected-accounts',
         channels: ['in_app', 'email'],
         locale: 'es',
       },
       dedupeKey: `instagram-reconnect-notice-${ACCOUNT_PUBLIC_ID}-${BROKE_AT.getTime()}`,
+    });
+    // The team's connected accounts (contract C1, fix-lane-eight-edge-cases AC5).
+    expect(buildNotificationActionUrl).toHaveBeenCalledWith({
+      scope: { organizationPublicId: ORGANIZATION_PUBLIC_ID, source: 'job' },
+      page: INSTAGRAM_ACCOUNT_FRONTEND_PATH,
     });
   });
 
