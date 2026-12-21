@@ -12,6 +12,8 @@ import {
 } from '@/infrastructure/database/contexts/database-context.js';
 import type { AuthSessionRepository } from './auth-session.repository.js';
 import type { AuthSessionCreateData, AuthSessionNetworkUpdate } from './auth-session.types.js';
+import { sessionLiveThresholds } from './session-lifetime.js';
+import { serverDate } from '@/shared/utils/infrastructure/server-clock.util.js';
 import {
   NO_SESSION_PLACE_LOOKUP,
   type SessionPlace,
@@ -102,12 +104,27 @@ export class AuthSessionService {
     };
   }
 
+  /**
+   * The person's live sessions for `GET /auth/me/sessions` — only those `POST /auth/refresh` would
+   * still accept.
+   *
+   * @remarks
+   * - **Algorithm:** resolves the user, then reads `listLiveByUserId` in their own user scope with
+   *   {@link sessionLiveThresholds} at the server clock (`serverDate()`) — the bounds the refresh's
+   *   `findSessionLapse` reads, so the list and the refresh agree.
+   * - **Failure modes:** `NotFoundError('User')` when the user is gone.
+   * - **Side effects:** none — it revokes nothing; a lapsed session is revoked by the refresh that
+   *   meets it, and purged by the daily cleanup.
+   * - **Notes:** fix-lane-eleven-edge-cases #83 — before, every session not revoked was listed, so a
+   *   device the idle limit had signed out stayed listed (and counted) for up to 12 hours.
+   */
   async list(userPublicId: string) {
     const user = await this.userService.requireUserRecordByPublicId(userPublicId);
     if (!user) throw new NotFoundError('User');
+    const thresholds = sessionLiveThresholds(serverDate());
     return withAppDatabaseContext({
       scope: PRINCIPAL_SCOPE.VERIFIED({ userPublicId: userPublicId }),
-      callback: (_databaseHandle) => this.sessionRepository.listByUserId(user.id),
+      callback: (_databaseHandle) => this.sessionRepository.listLiveByUserId(user.id, thresholds),
     });
   }
 

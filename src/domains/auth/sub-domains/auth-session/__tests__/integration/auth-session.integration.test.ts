@@ -15,6 +15,7 @@ import type { FastifyInstance } from 'fastify';
 import { eq } from 'drizzle-orm';
 import { getOperatorDatabase } from '@/tests/helpers/operator-database.js';
 import { sessions } from '@/domains/auth/sub-domains/auth-session/auth-session.schema.js';
+import { env } from '@/shared/config/env.config.js';
 
 describe('Auth Session Sub-Domain — Integration', () => {
   let app: FastifyInstance;
@@ -78,6 +79,68 @@ describe('Auth Session Sub-Domain — Integration', () => {
       expect(other).toBeDefined();
       expect(other?.is_current).toBe(false);
       expect(body.data.filter((session) => session.is_current === true)).toHaveLength(1);
+    });
+  });
+
+  describe('GET /api/v1/auth/me/sessions — only live sessions (fix-lane-eleven-edge-cases #83)', () => {
+    it('leaves out a session idle past the limit, one past expires_at and one past the absolute limit', async () => {
+      const user = await createTestUser();
+      const { token, sessionPublicId } = await generateTestTokenAndSession({
+        userId: user.public_id,
+      });
+      const plant = async (times: { createdAt: Date; lastActiveAt: Date; expiresAt: Date }) => {
+        const { sessionPublicId: plantedSessionPublicId } = await generateTestTokenAndSession({
+          userId: user.public_id,
+        });
+        // Over the operator connection: the pool under test may be the RLS subject.
+        await getOperatorDatabase()
+          .update(sessions)
+          .set({
+            created_at: times.createdAt,
+            last_active_at: times.lastActiveAt,
+            expires_at: times.expiresAt,
+          })
+          .where(eq(sessions.public_id, plantedSessionPublicId));
+        return plantedSessionPublicId;
+      };
+      const secondsAgo = (seconds: number) => new Date(Date.now() - seconds * 1000);
+      const idle = env.AUTH_SESSION_IDLE_TIMEOUT_SECONDS;
+      const farExpiry = new Date(Date.now() + 86_400_000);
+
+      const liveSessionPublicId = await plant({
+        createdAt: secondsAgo(idle * 2),
+        lastActiveAt: secondsAgo(idle - 60),
+        expiresAt: farExpiry,
+      });
+      // The laptop closed an hour ago: the refresh would answer idle_timeout.
+      await plant({
+        createdAt: secondsAgo(idle * 3),
+        lastActiveAt: secondsAgo(idle + 60),
+        expiresAt: farExpiry,
+      });
+      await plant({
+        createdAt: secondsAgo(600),
+        lastActiveAt: secondsAgo(30),
+        expiresAt: secondsAgo(5),
+      });
+      await plant({
+        createdAt: secondsAgo(env.AUTH_SESSION_ABSOLUTE_TIMEOUT_SECONDS + 60),
+        lastActiveAt: secondsAgo(30),
+        expiresAt: farExpiry,
+      });
+
+      const response = await injectAuthenticated(app, {
+        method: 'GET',
+        url: testApiPath('/auth/me/sessions'),
+        token,
+      });
+
+      expect(response.statusCode, response.body).toBe(200);
+      const body = response.json() as { data: Array<{ id: string; is_current: boolean }> };
+      expect(body.data.map((session) => session.id).sort()).toEqual(
+        [sessionPublicId, liveSessionPublicId].sort(),
+      );
+      expect(body.data.find((session) => session.id === sessionPublicId)?.is_current).toBe(true);
     });
   });
 

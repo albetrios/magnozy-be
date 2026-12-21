@@ -11,7 +11,11 @@ import { sessions } from '@/domains/auth/sub-domains/auth-session/auth-session.s
 import { databaseNowTimestamp } from '@/shared/utils/infrastructure/database-timestamp.util.js';
 import { generatePublicId } from '@/shared/utils/identity/public-id.util.js';
 import { runInsertWithPublicIdentifierRetry } from '@/shared/utils/infrastructure/postgres-error.util.js';
-import type { AuthSessionCreateData, AuthSessionNetworkUpdate } from './auth-session.types.js';
+import type {
+  AuthSessionCreateData,
+  AuthSessionNetworkUpdate,
+  SessionLiveThresholds,
+} from './auth-session.types.js';
 
 /** Row shape returned by {@link AuthSessionRepository.listForUserDataExport}. */
 export interface AuthSessionUserDataExportRow {
@@ -38,12 +42,31 @@ export class AuthSessionRepository {
       .limit(limit);
   }
 
-  async listByUserId(userId: number, limit = DEFAULT_REPOSITORY_LIST_LIMIT) {
+  /**
+   * The person's live sessions, most recently active first — not revoked and inside the bounds
+   * `sessionLiveThresholds` gives (`session-lifetime.ts`): created after `createdAfter`,
+   * `expires_at` after `now`, last active after `lastActiveAfter`. A session the refresh would
+   * refuse as idle or expired is never listed, even before the cleanup sweep purges it
+   * (fix-lane-eleven-edge-cases #83).
+   */
+  async listLiveByUserId(
+    userId: number,
+    thresholds: SessionLiveThresholds,
+    limit = DEFAULT_REPOSITORY_LIST_LIMIT,
+  ) {
     // Fetch one extra row so a hit on the cap is observable instead of a silent truncation.
     const rows = await getRequestDatabase()
       .select()
       .from(sessions)
-      .where(and(eq(sessions.user_id, userId), eq(sessions.is_revoked, false)))
+      .where(
+        and(
+          eq(sessions.user_id, userId),
+          eq(sessions.is_revoked, false),
+          gt(sessions.created_at, thresholds.createdAfter),
+          gt(sessions.expires_at, thresholds.now),
+          gt(sessions.last_active_at, thresholds.lastActiveAfter),
+        ),
+      )
       .orderBy(desc(sessions.last_active_at))
       .limit(limit + 1);
     return capListWithWarning({ rows, limit, resource: 'auth.sessions', context: { userId } });

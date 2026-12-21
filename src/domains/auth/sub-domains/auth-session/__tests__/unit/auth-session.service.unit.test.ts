@@ -4,6 +4,7 @@ import { generateRefreshSecret } from '@/domains/auth/auth.http.util.js';
 import { NotFoundError, UnauthorizedError } from '@/shared/errors/index.js';
 import { MAX_ACTIVE_SESSIONS_PER_USER } from '@/shared/constants/security.constants.js';
 import { AuthSessionService } from '@/domains/auth/sub-domains/auth-session/auth-session.service.js';
+import { sessionLiveThresholds } from '@/domains/auth/sub-domains/auth-session/session-lifetime.js';
 import type { UserService } from '@/domains/user/user.service.js';
 import type { AuthSessionRepository } from '@/domains/auth/sub-domains/auth-session/auth-session.repository.js';
 
@@ -49,7 +50,7 @@ describe('AuthSessionService', () => {
   } as unknown as UserService;
 
   const sessionRepository = {
-    listByUserId: vi.fn().mockResolvedValue([{ public_id: 'session_public' }]),
+    listLiveByUserId: vi.fn().mockResolvedValue([{ public_id: 'session_public' }]),
     revoke: vi.fn().mockResolvedValue({ public_id: 'session_public' }),
     revokeAllByUserId: vi.fn().mockResolvedValue([]),
     revokeAllByUserIdExcept: vi.fn().mockResolvedValue([]),
@@ -82,10 +83,14 @@ describe('AuthSessionService', () => {
     vi.mocked(userService.findUserRecordByPublicId).mockResolvedValue(user as never);
   });
 
-  it('list returns sessions for user', async () => {
+  it('list returns the live sessions, bounded by the idle and absolute limits at one moment (#83)', async () => {
     const sessions = await service.list('user_public');
     expect(sessions).toHaveLength(1);
-    expect(sessionRepository.listByUserId).toHaveBeenCalledWith(user.id);
+    expect(sessionRepository.listLiveByUserId).toHaveBeenCalledTimes(1);
+    const [userId, thresholds] = vi.mocked(sessionRepository.listLiveByUserId).mock.calls[0]!;
+    expect(userId).toBe(user.id);
+    // The one rule in session-lifetime.ts: the same bounds the refresh's findSessionLapse reads.
+    expect(thresholds).toEqual(sessionLiveThresholds(thresholds.now));
   });
 
   it('revoke removes session for user', async () => {
