@@ -2,9 +2,9 @@
 
 | Item | Source | Result | Evidence |
 | --- | --- | --- | --- |
-| AC1 — "Sale, 2026" + "Sale 2026" on two contacts → one tag, 2 people | [BRIEF.md:31](../intake-files/BRIEF.md) | | |
-| AC2 — inner double space / tab squeezed on contact add, bulk tag, tag create, tag rename | [BRIEF.md:32](../intake-files/BRIEF.md) | | |
-| AC3 — automation tag step stores the squeezed name | [BRIEF.md:33](../intake-files/BRIEF.md) | | |
-| AC4 — old "Sale  2026" on a contact: removed by its chip; no second copy on adding "Sale 2026" | [BRIEF.md:34](../intake-files/BRIEF.md) | | |
-| AC5 — website tidy-up gives "sale 2026" for "Sale,  2026" | [BRIEF.md:35](../intake-files/BRIEF.md) | frontend iteration | magnozy-fe `iterations/fix-tag-inner-spaces-2026-12-21-givx/` |
-| AC6 — nothing else changes; the selected tests pass | [BRIEF.md:36](../intake-files/BRIEF.md) | | |
+| AC1 — "Sale, 2026" + "Sale 2026" on two contacts → one tag, 2 people | [BRIEF.md:31](../intake-files/BRIEF.md) | pass | integration test "AC1" in `contact-tag.integration.test.ts` (one tag counting 2); the running app on the fix branch: PATCH contact A `add_tags ["Sale, 2026"]` → `"Sale 2026"`, contact B `["Sale 2026"]`, `GET /app/contact-tags` → one row "Sale 2026" (9 characters, 2 people); on `main` the same requests gave two rows ("Sale  2026" 10 characters, "Sale 2026" 9) — [AS-BUILT R1](../AS-BUILT.md), bug tracker before/after |
+| AC2 — inner double space / tab squeezed on contact add, bulk tag, tag create, tag rename | [BRIEF.md:32](../intake-files/BRIEF.md) | pass | integration test "AC2" (create "Sale  2026" → "Sale 2026"; rename to tab + no-break space → "Big deal"); unit tests in `contact.validator.unit.test.ts` (route 20 add/remove, bulk `"Sale,  2026"` → "Sale 2026") |
+| AC3 — automation tag step stores the squeezed name | [BRIEF.md:33](../intake-files/BRIEF.md) | pass | `contact.service.db.unit.test.ts` automation tag step stores "Spring sale" (was "Spring  sale"); `normalizeContactTag` unit cases |
+| AC4 — old "Sale  2026" on a contact: removed by its chip; no second copy on adding "Sale 2026" | [BRIEF.md:34](../intake-files/BRIEF.md) | pass | integration test "AC4": removing the old "Sale  2026" chip by its name leaves no tags (removed event "Sale  2026"); adding "Sale 2026" to a holder of the old copy changes nothing; `contactTagKey` and `mergeContactTags` unit cases |
+| AC5 — website tidy-up gives "sale 2026" for "Sale,  2026" | [BRIEF.md:35](../intake-files/BRIEF.md) | pass (magnozy-fe) | magnozy-fe `iterations/fix-tag-inner-spaces-2026-12-21-givx/` AS-BUILT #1 (`audience-tags.test.ts`) and #3 (one "Sale 2026 · 2 people" at 375px and 1440px) |
+| AC6 — nothing else changes; the selected tests pass | [BRIEF.md:36](../intake-files/BRIEF.md) | pass | no route, status, permission, table or job change (`plans/route-changes.md`, `worker-changes.md`); `pnpm test:select --run` — every lane green except one security file rate-limited under the full parallel run (passes alone 268/268); the Close's `pnpm ci:local --selected` is the final run — [AS-BUILT R1](../AS-BUILT.md) |
