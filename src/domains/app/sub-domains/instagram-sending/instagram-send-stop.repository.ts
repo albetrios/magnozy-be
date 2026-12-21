@@ -13,6 +13,7 @@ import {
 import type { ChannelAccountKey } from '@/domains/app/sub-domains/channel-account/channel-account.repository.js';
 import type { ChannelAccountPlanStopReason } from '@/domains/app/sub-domains/channel-account/channel-account.constants.js';
 import { channel_accounts } from '@/domains/app/sub-domains/channel-account/channel-account.schema.js';
+import { channel_connections } from '@/domains/app/sub-domains/channel-connection/channel-connection.schema.js';
 import { instagram_send_stops } from './instagram-send-stop.schema.js';
 import type {
   InstagramSendStopEndedBy,
@@ -208,7 +209,8 @@ export class InstagramSendStopRepository {
 
   /**
    * Every account stop that started since `since`, across organizations, oldest first — the owners'
-   * problem emails' one read (feat-instagram-dm-sending WC-57) over `idx_instagram_send_stops_started`.
+   * problem emails' and the Meta-limit team alert's one read (feat-instagram-dm-sending WC-57) over
+   * `idx_instagram_send_stops_started`.
    * Runs under the retention sweep arm (the policy's `USING` arm — read only).
    */
   async listStartedSinceAcrossOrganizations({
@@ -217,11 +219,15 @@ export class InstagramSendStopRepository {
     since: Date;
   }): Promise<InstagramSendStopAcrossRow[]> {
     const result = await this.db().execute(sql`
-      SELECT o.public_id AS organization_public_id, ca.public_id AS channel_account_public_id,
-             ca.display_name, s.reason, s.started_at, s.ended_at
+      SELECT o.public_id AS organization_public_id, o.name AS organization_name,
+             ca.id AS channel_account_id, ca.public_id AS channel_account_public_id,
+             cc.public_id AS channel_connection_public_id, ca.display_name, s.lane, s.reason,
+             s.error_code, s.error_subcode, s.started_at, s.stop_until, s.ended_at
       FROM ${instagram_send_stops} s
       JOIN ${channel_accounts} ca
         ON ca.organization_id = s.organization_id AND ca.id = s.channel_account_id
+      JOIN ${channel_connections} cc
+        ON cc.organization_id = ca.organization_id AND cc.id = ca.channel_connection_id
       JOIN tenancy.organizations o ON o.id = s.organization_id
       WHERE s.started_at >= ${since.toISOString()}::timestamptz
         AND o.deleted_at IS NULL
@@ -230,13 +236,22 @@ export class InstagramSendStopRepository {
     const rows = (
       Array.isArray(result) ? result : ((result as { rows?: unknown[] }).rows ?? [])
     ) as Record<string, unknown>[];
+    const dateOrNull = (value: unknown) => (value === null ? null : new Date(value as string));
+    const numberOrNull = (value: unknown) => (value === null ? null : Number(value));
     return rows.map((row) => ({
       organizationPublicId: String(row.organization_public_id),
+      organizationName: String(row.organization_name),
+      channelAccountId: Number(row.channel_account_id),
       channelAccountPublicId: String(row.channel_account_public_id),
+      channelConnectionPublicId: String(row.channel_connection_public_id),
       displayName: String(row.display_name),
+      lane: String(row.lane),
       reason: String(row.reason),
+      errorCode: numberOrNull(row.error_code),
+      errorSubcode: numberOrNull(row.error_subcode),
       startedAt: new Date(String(row.started_at)),
-      endedAt: row.ended_at === null ? null : new Date(row.ended_at as string),
+      stopUntil: dateOrNull(row.stop_until),
+      endedAt: dateOrNull(row.ended_at),
     }));
   }
 
@@ -283,10 +298,22 @@ export class InstagramSendStopRepository {
 /** One stop as {@link InstagramSendStopRepository.listStartedSinceAcrossOrganizations} reads it. */
 export interface InstagramSendStopAcrossRow {
   organizationPublicId: string;
+  organizationName: string;
+  /** The account's internal id — joins the Meta-call counts (the Meta-limit team alert). */
+  channelAccountId: number;
   channelAccountPublicId: string;
+  /** The account's connection — whose Meta usage reading the Meta-limit team alert shows. */
+  channelConnectionPublicId: string;
   displayName: string;
+  /** `slow` · `reply` · `fast` · `broadcast` · `all`. */
+  lane: string;
   reason: string;
+  /** Meta's code and subcode the stop kept (`too_fast`: code 4 is the app-wide limit). */
+  errorCode: number | null;
+  errorSubcode: number | null;
   startedAt: Date;
+  /** The planned end; `null` = until the owner acts. */
+  stopUntil: Date | null;
   endedAt: Date | null;
 }
 

@@ -11,10 +11,17 @@ const at = (minutesAgo: number) => new Date(now.getTime() - minutesAgo * MINUTE)
 function stop(reason: string, startedMinutesAgo: number, endedMinutesAgo: number | null = null) {
   return {
     organizationPublicId: 'org_ownerproblemtest00001',
+    organizationName: 'Acme',
+    channelAccountId: 1,
     channelAccountPublicId: 'cha_ownerproblemtest00001',
+    channelConnectionPublicId: 'chc_ownerproblemtest00001',
     displayName: '@acme.shop',
+    lane: 'slow',
     reason,
+    errorCode: null,
+    errorSubcode: null,
     startedAt: at(startedMinutesAgo),
+    stopUntil: null,
     endedAt: endedMinutesAgo === null ? null : at(endedMinutesAgo),
   };
 }
