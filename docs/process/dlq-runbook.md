@@ -31,7 +31,9 @@ When a BullMQ job fails for good — it used its last attempt, or it threw `Unre
 | `pnpm tool:dlq-replay -- --replay-all webhook-delivery-dlq --actor-user-public-id <usr> --limit 10 [--dry-run]` | Replay up to N jobs |
 | `pnpm tool:dlq-replay -- --discard <queue-dlq> --older-than <ISO date> --actor-user-public-id <usr> [--limit 1000] [--dry-run]` | Remove the Redis snapshots dead-lettered before the date from **any** worker queue's DLQ (one `queue.dlq.discarded` audit row each). The Postgres dead-letter ledger keeps the record |
 
-Replay takes only the replayable DLQs (`webhook-delivery`, `notification`). Every other DLQ is a record: its queue's own sweep or ledger redoes the work, so a backlog left by an outage would keep `queue.dlq.depth.high` firing until the 30-day mirror trim. Once the cause is fixed and the work has been redone, clear it with `--discard` — dry run first.
+Replay takes only the replayable DLQs (`webhook-delivery`, `notification`). Every other DLQ is a record: its queue's own sweep or ledger redoes the work.
+
+A scheduled run's snapshot (job id `repeat:<scheduler>:<ms>`: the repair, sweep and retention queues) **clears itself**: within one DLQ-depth tick (5 minutes) of a later run of the same schedule completing, the worker removes it (`queue.dead_letter.recovered`) and the depth alert drops with it. Nothing to do once the cause is fixed. `--discard` is for what does not clear itself: a one-off job's record, or a schedule that has not succeeded since (fix it first) — dry run first.
 
 Always run `--dry-run` first in production.
 

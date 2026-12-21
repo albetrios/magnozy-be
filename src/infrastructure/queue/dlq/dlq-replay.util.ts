@@ -470,36 +470,33 @@ export async function listDeadLetterJobIds(options: {
 }
 
 /**
- * Prints the first 100 waiting/failed jobs from a DLQ to stdout in a tab-separated layout
- * (`jobId\toriginal_queue\toriginal_job_name\treplay_depth=N\tfailed_reason`). Used only
- * by the `tool:dlq-replay` CLI; never call from API or worker code.
+ * Returns the first 100 waiting/failed jobs of a DLQ as tab-separated lines
+ * (`jobId\toriginal_queue\toriginal_job_name\treplay_depth=N\tfailed_reason`), then a count line.
+ * Used only by the `tool:dlq-replay` CLI, which prints them; never call from API or worker code.
+ *
+ * @remarks
+ * Returning the lines instead of printing them lets the CLI read every DLQ at once and still
+ * print them in order: one at a time, the 45 DLQs took over a minute through a remote proxy.
  */
-export async function listDeadLetterJobs(deadLetterQueueName: string): Promise<void> {
+export async function listDeadLetterJobs(deadLetterQueueName: string): Promise<string[]> {
   const jobs = await getDeadLetterQueueClient(deadLetterQueueName).getJobs(
     ['waiting', 'failed'],
     0,
     99,
   );
-  if (jobs.length === 0) {
-    // biome-ignore lint/suspicious/noConsole: tabular CLI output for tool:dlq-replay (terminal user, not log aggregator).
-    console.log(`${deadLetterQueueName}: (empty)`);
-    return;
-  }
-  for (const job of jobs) {
+  if (jobs.length === 0) return [`${deadLetterQueueName}: (empty)`];
+  const lines = jobs.map((job) => {
     const data = job.data as DeadLetterJobData;
-    // biome-ignore lint/suspicious/noConsole: tabular CLI output for tool:dlq-replay (terminal user, not log aggregator).
-    console.log(
-      [
-        job.id,
-        data.original_queue,
-        data.original_job_name,
-        `replay_depth=${String(data.replay_depth ?? 0)}`,
-        data.failed_reason?.slice(0, 60) ?? '',
-      ].join('\t'),
-    );
-  }
-  // biome-ignore lint/suspicious/noConsole: tabular CLI output for tool:dlq-replay (terminal user, not log aggregator).
-  console.log(`${deadLetterQueueName}: ${jobs.length} job(s)`);
+    return [
+      job.id,
+      data.original_queue,
+      data.original_job_name,
+      `replay_depth=${String(data.replay_depth ?? 0)}`,
+      data.failed_reason?.slice(0, 60) ?? '',
+    ].join('\t');
+  });
+  lines.push(`${deadLetterQueueName}: ${jobs.length} job(s)`);
+  return lines;
 }
 
 /** Outcome of {@link discardDeadLetterJobs}: what it found, and what it removed. */
@@ -519,10 +516,10 @@ export type DiscardDeadLetterJobsResult = {
  *
  * @remarks
  * - **Why:** only {@link KNOWN_DEAD_LETTER_QUEUE_NAMES} have a replay path. Every other queue's
- *   DLQ (the Instagram repair, retention and observability queues) is a record — its recurring
- *   sweep redoes the work — so a backlog left by an outage keeps `queue.dlq.depth.high` firing
- *   until the 30-day mirror trim (`DEAD_LETTER_MIRROR_RETENTION_MS` in `dead-letter.ts`). This is the
- *   operator's way to clear it once the cause is fixed.
+ *   DLQ is a record. A scheduled run's snapshot clears itself once its schedule runs again
+ *   (`removeRecoveredScheduledDeadLetters`); what does not — a one-off job's record — would keep
+ *   `queue.dlq.depth.high` firing until the 30-day mirror trim (`DEAD_LETTER_MIRROR_RETENTION_MS`
+ *   in `dead-letter.ts`). This is the operator's way to clear it once the cause is fixed.
  * - **Algorithm:** reads up to `limit` waiting/failed jobs through the pooled, prefixed client,
  *   keeps those whose BullMQ `timestamp` is before `olderThan`, removes each, then audits it.
  * - **Failure modes:** throws before any removal when `actorUserPublicId` is missing outside a
