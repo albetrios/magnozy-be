@@ -67,7 +67,8 @@ Access (feat-audience routes-final § 2.B BS1, AU-D14): `contact:read` lists, op
   `is_followed_by_account`, R8) and `property` (one of the account's custom properties by an operator of its
   type — a primary-key probe of `app.contact_property_values`; every negative includes contacts with no value;
   only inside a tree, no flat twin — feat-audience § 1.B.10, R7); the `tags` field's `match` is also the contact list's
-  `tags_match` (default `all`); `assignee` is never a field (it
+  `tags_match` (default `all`), and each of its values also matches its single-spaced spelling (`contactTagText`,
+  fix-lane-nine-edge-cases C4 — `all` asks for one spelling of every value); `assignee` is never a field (it
   depends on who is looking, AU-D8); snake_case keys; strict (an unknown field or key is a `400`).
   A stored tree is re-read with the same schema before any SQL: one that no longer reads is never
   read as "no condition" (BS4). A tree with `has_unread` built without the `inbox` port throws (a

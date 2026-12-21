@@ -21,6 +21,7 @@ import {
 } from '@/infrastructure/database/contexts/database-context-runtime.js';
 import { buildContainsLikePattern } from '@/shared/utils/http/list-query.util.js';
 import { contacts } from '@/domains/app/sub-domains/contact/contact.schema.js';
+import { contactTagText } from '@/domains/app/sub-domains/contact/contact.dto.js';
 import { contact_activities } from '@/domains/app/sub-domains/contact/contact-activity.schema.js';
 import type {
   ContactFilter,
@@ -395,11 +396,38 @@ function activeCondition(
   return gte(contacts.first_seen_at, daysAgo(condition.first_seen_within_days ?? 0));
 }
 
-/** The `tags` condition: all of the tags, any of them, or none of them (BC12). */
-function tagsCondition(condition: Extract<SegmentCondition, { field: 'tags' }>): SQL {
-  if (condition.match === 'all') return arrayContains(contacts.tags, condition.values);
-  if (condition.match === 'any') return arrayOverlaps(contacts.tags, condition.values);
-  return not(arrayOverlaps(contacts.tags, condition.values));
+/**
+ * The spellings one `tags` value matches: as typed, and as a tag is saved today (`contactTagText` —
+ * a run of spaces as one, C4). A tag saved before #56 keeps its run of spaces, and a value saved in
+ * a segment back then still finds the contacts tagged since — so each value matches both.
+ */
+function tagSpellings(value: string): string[] {
+  return [...new Set([value, contactTagText(value)])].filter((spelling) => spelling !== '');
+}
+
+/**
+ * The `tags` condition: all of the tags, any of them, or none of them (BC12) — each value in its
+ * typed and its single-spaced spelling (`tagSpellings`). `all` asks for one spelling of every
+ * value: the values with one spelling stay one `@>` (the GIN index), every other value is its own
+ * `&&` group.
+ */
+function tagsCondition(condition: Extract<SegmentCondition, { field: 'tags' }>): SQL | undefined {
+  if (condition.match === 'all') {
+    const singleSpelled = condition.values.filter((value) => tagSpellings(value).length === 1);
+    if (singleSpelled.length === condition.values.length) {
+      return arrayContains(contacts.tags, condition.values);
+    }
+    const spellingGroups = condition.values
+      .filter((value) => tagSpellings(value).length > 1)
+      .map((value) => arrayOverlaps(contacts.tags, tagSpellings(value)));
+    return and(
+      singleSpelled.length > 0 ? arrayContains(contacts.tags, singleSpelled) : undefined,
+      ...spellingGroups,
+    );
+  }
+  const spellings = [...new Set(condition.values.flatMap(tagSpellings))];
+  if (condition.match === 'any') return arrayOverlaps(contacts.tags, spellings);
+  return not(arrayOverlaps(contacts.tags, spellings));
 }
 
 /**
