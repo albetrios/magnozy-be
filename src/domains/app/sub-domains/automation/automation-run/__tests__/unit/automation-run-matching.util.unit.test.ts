@@ -382,6 +382,31 @@ describe('chooseMessageAutomation (plan §4.3 levels 3–5)', () => {
     ).toEqual({ automation: anyStory, triggerType: 'story_reply' });
   });
 
+  it('while a run of hers waits on a live automation, a story kind stops after level 3 (fix-lane-eight-edge-cases D22)', () => {
+    const first = candidate({ trigger_type: 'first_message' });
+    const fallback = candidate({ trigger_type: 'default_reply' });
+    const anyStory = candidate({ trigger_type: 'story_reply' });
+    const input = message({
+      kind: 'story_reply',
+      text: 'love this',
+      storyId: STORY,
+      isFirstMessage: true,
+      hasLiveWaitingRun: true,
+    });
+    expect(chooseMessageAutomation({ candidates: [first, fallback], input })).toBeNull();
+    expect(chooseMessageAutomation({ candidates: [first, fallback, anyStory], input })).toEqual({
+      automation: anyStory,
+      triggerType: 'story_reply',
+    });
+    // Her typed DM never gets here with such a run: level 1 answers it first.
+    expect(
+      chooseMessageAutomation({
+        candidates: [first, fallback],
+        input: message({ text: 'hi', isFirstMessage: true, hasLiveWaitingRun: true }),
+      }),
+    ).toEqual({ automation: first, triggerType: 'first_message' });
+  });
+
   it('a message without words reaches only levels 4 and 5', () => {
     const keyword = candidate({ trigger_type: 'dm_keyword', keywords: ['price'] });
     expect(

@@ -705,6 +705,12 @@ export interface AutomationMessageMatchInput {
   isStoryShare?: boolean;
   isFirstMessage: boolean;
   isOwnerChatting: boolean;
+  /**
+   * A run of hers waits on a live automation for her text (plan §4.3 level 1): a story reply, story
+   * mention or shared post then stops after level 3, as her typed DM never reaches levels 4 and 5
+   * while such a run waits (fix-lane-eight-edge-cases D22). Absent — none waits.
+   */
+  hasLiveWaitingRun?: boolean;
 }
 
 /** One level-3 candidate, ranked: an exact target first, its own way to start, keyword before any, the newest. */
@@ -865,7 +871,8 @@ function levelThreeMatches<T extends AutomationMatchCandidate>({
  * ever DM's "first message" automation; else "no other automation answered" — not while the owner
  * chats with her by hand. A message without words (a photo, a sticker) reaches only levels 4 and 5;
  * a story reply, story mention or shared post that level 3 does not take goes on to levels 4 and 5
- * as a typed DM does (fix-lane-eight-edge-cases AR2, #46 #47). `null` when nothing matches.
+ * as a typed DM does (fix-lane-eight-edge-cases AR2, #46 #47) — not while a run of hers waits on a
+ * live automation (D22). `null` when nothing matches.
  *
  * @remarks
  * Pure. A match whose once key is used still ends the search — the caller logs it ignored.
@@ -893,6 +900,8 @@ export function chooseMessageAutomation<T extends AutomationMatchCandidate>({
     if (first !== undefined)
       return { automation: first.automation, triggerType: first.triggerType };
   }
+  // Her typed DM answers that run before any match (level 1); her story kinds leave it waiting (D22).
+  if (input.kind !== 'message' && input.hasLiveWaitingRun === true) return null;
   const newestOf = (triggerType: AutomationTriggerType) =>
     candidates
       .filter((candidate) => candidate.trigger_type === triggerType)

@@ -149,15 +149,19 @@ reader (the contact's "what happened").
   the waiting path takes it (her contact, `email_received` / `phone_received`, the day count, the log), and the
   run goes on — the question is not asked again (TB-39). Invalid text keeps the D17 re-ask; the question's late
   `sent` then finds the run past that step and changes nothing.
-- **A paused automation leaves her DM to the live ones** (fix-lane-eight-edge-cases AR1, #36): a run
-  waiting for the hello's tap or for `any` — waits that read any text of hers — takes her typed DM only
-  while its automation is `live`. Paused with "keep follow-ups", the run stays waiting (her taps on its
-  buttons still answer it) and her DM goes on to the normal matching; a paused automation's email or
-  phone question still takes her answer, so its open run finishes (AU14).
+- **A paused automation leaves her DM to the live ones** (fix-lane-eight-edge-cases AR1, #36, D21): a
+  waiting run takes her typed DM as before only while its automation is `live`. Paused with "keep
+  follow-ups", a run at its email or phone question (its own wait, or `any` after an `unknown` ask)
+  takes only her valid answer — saved, and the run goes on, so its open run finishes (AU14); her other
+  text, and her text at any other wait, leave the run as it is, ask nothing again and go on to the
+  normal matching. Her taps on its own buttons still answer it. The 7-day wait expiry reads no status:
+  a pause longer than that ends the run `wait_expired`.
 - **Story kinds reach the welcome and the catch-all** (fix-lane-eight-edge-cases AR2, #46 #47): a story
   reply, story mention or shared post that no level-3 automation takes goes on to "first message" (when
   it is her first message to the account) and "no other automation answered", as a typed DM does —
-  the owner-chatting quiet and the catch-all's own once key unchanged.
+  the owner-chatting quiet and the catch-all's own once key unchanged. Not while a run of hers waits on
+  a live automation for her text (D22): her typed DM would be that run's answer, so a story kind stops
+  after level 3 and the catch-all never lands mid-question.
 - **PRO at run time** (AU26, D57): without the plan's switch the email and phone asks are skipped,
   "Reply like a person" works as off, only version 1 is picked.
 - **List message versions** (feat-automation-messages AMC7, M-D6): at the run's start each list message
