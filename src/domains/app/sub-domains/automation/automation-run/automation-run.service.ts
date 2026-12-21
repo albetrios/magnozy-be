@@ -1800,6 +1800,11 @@ export class AutomationRunService {
     input: AutomationDirectMessageInput;
   }): Promise<AutomationRunHandlingResult> {
     if (await this.isEventHandled(unit)) return handlingResult({ outcome: 'already_handled' });
+    const quickReplyTap = input.quickReplyTap ?? null;
+    if (quickReplyTap !== null) {
+      const tapped = await this.takeQuickReplyTap({ unit, quickReplyTap });
+      if (tapped !== null) return tapped;
+    }
     if (input.kind === 'message') {
       const answered = await this.answerWaitingRun({ unit, input });
       if (answered !== null) return answered;
@@ -1827,6 +1832,7 @@ export class AutomationRunService {
         isFirstMessage: input.isFirstMessage ?? false,
         isOwnerChatting: input.isOwnerChatting ?? false,
         hasLiveWaitingRun,
+        isQuickReplyTap: quickReplyTap !== null,
       },
     });
     if (match === null) {
@@ -1856,6 +1862,25 @@ export class AutomationRunService {
       },
       isRestart,
     });
+  }
+
+  /**
+   * Her tap on an automation's quick reply, before her text is matched (fix-lane-eight-edge-cases
+   * D25): the tap goes to the run its payload names as a button tap does ({@link tapOurButton}).
+   * When it moves that run — itself, or through the proof of its message just before
+   * (`isSendProved`, fix-late-send-proof B2) — it is handled as the tap, so no match answers it on
+   * top. `null` when it moved no run: her text goes on to levels 1–3.
+   */
+  private async takeQuickReplyTap({
+    unit,
+    quickReplyTap,
+  }: {
+    unit: AutomationRunEventUnit;
+    quickReplyTap: NonNullable<AutomationDirectMessageInput['quickReplyTap']>;
+  }): Promise<AutomationRunHandlingResult | null> {
+    const { isSendProved, ...button } = quickReplyTap;
+    const tapped = await this.tapOurButton({ unit, ...button });
+    return tapped.outcome !== 'ignored' || isSendProved ? tapped : null;
   }
 
   /**

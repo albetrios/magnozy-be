@@ -255,6 +255,39 @@ describe('AutomationRunService (database, recording sending port)', () => {
     });
   }
 
+  /**
+   * Her tap on an automation's quick reply: her `text` with the tap the channel read from its
+   * payload (fix-lane-eight-edge-cases D25) — `isSendProved` when the tap just proved its message.
+   */
+  async function quickReplyTap({
+    run,
+    automation,
+    text,
+    isSendProved = false,
+  }: {
+    run: { public_id: string };
+    automation: { public_id: string };
+    text: string;
+    isSendProved?: boolean;
+  }) {
+    return service.handleDirectMessage({
+      scope: scope(),
+      channelAccountPublicId: account.public_id,
+      contact: await freshContact(),
+      event: event(`message:m_${nextInstagramObjectId()}`),
+      kind: 'message',
+      text,
+      quickReplyPayload: null,
+      attachmentEmail: null,
+      quickReplyTap: {
+        automationPublicId: automation.public_id,
+        runPublicId: run.public_id,
+        tappedStep: 'messages',
+        isSendProved,
+      },
+    });
+  }
+
   function report(
     step: Parameters<RecordingSendingPort['last']>[0],
     result: 'sent' | 'failed' | 'skipped' | 'unknown',
@@ -1930,8 +1963,8 @@ describe('AutomationRunService (database, recording sending port)', () => {
         );
         await report('messages', 'sent');
       }
-      expect((await storyEvent({ isRepost, eventKey: `message:${first}` })).outcome).not.toBe(
-        'run_started',
+      expect((await storyEvent({ isRepost, eventKey: `message:${first}` })).outcome).toBe(
+        'already_handled',
       );
       const prefix = isRepost ? 'repost' : 'mention';
       const runs = (await readRunRows(organization.id)).filter(
@@ -2002,6 +2035,41 @@ describe('AutomationRunService (database, recording sending port)', () => {
 
       expect((await tap(run!.public_id, paused.public_id)).outcome).toBe('run_continued');
       expect(port.steps()).toEqual(['hello', 'messages#1']);
+    });
+
+    it('a tap on its own button at an `any` wait sends the pending hello again — its open run finishes (AU14, D26)', async () => {
+      const paused = await liveAutomation({ trigger_type: 'dm_keyword', keywords: ['alpha'] });
+      await directMessage('alpha');
+      const [run] = await readRunRows(organization.id);
+      await report('hello', 'unknown');
+      await pauseAutomation(paused.id);
+
+      expect((await tap(run!.public_id, paused.public_id)).outcome).toBe('run_continued');
+      expect(port.steps()).toEqual(['hello', 'hello']);
+    });
+
+    it('a tap on its own quick reply at an `any` wait (no proof) sends the pending message again — as a button tap does (AU14, D26)', async () => {
+      const paused = await liveAutomation({
+        trigger_type: 'dm_keyword',
+        keywords: ['alpha'],
+        steps: stepsWith({
+          hello: { on: false, versions: [] },
+          messages: [
+            { kind: 'quick_replies', wait_minutes: 0, text: 'Which size?', replies: ['Small'] },
+            { kind: 'text', wait_minutes: 0, text: 'Noted!' },
+          ],
+        }),
+      });
+      await directMessage('alpha');
+      const [run] = await readRunRows(organization.id);
+      await report('messages', 'unknown');
+      await pauseAutomation(paused.id);
+
+      expect(await quickReplyTap({ run: run!, automation: paused, text: 'Small' })).toMatchObject({
+        outcome: 'run_continued',
+        runPublicIds: [run!.public_id],
+      });
+      expect(port.steps()).toEqual(['messages#1', 'messages#1']);
     });
   });
 
@@ -2231,6 +2299,71 @@ describe('AutomationRunService (database, recording sending port)', () => {
         status: 'running',
         current_step: 'messages',
       });
+    });
+  });
+
+  describe("her tap on an automation's quick reply (fix-lane-eight-edge-cases AC4, #41, D25)", () => {
+    /** SIZE asks "Which size?" with two quick replies, then says "Noted!"; MEDIUM starts on "medium". */
+    async function sizeAndMedium() {
+      const size = await liveAutomation({
+        trigger_type: 'dm_keyword',
+        keywords: ['size'],
+        steps: stepsWith({
+          hello: { on: false, versions: [] },
+          messages: [
+            {
+              kind: 'quick_replies',
+              wait_minutes: 0,
+              text: 'Which size?',
+              replies: ['Small', 'Medium'],
+            },
+            { kind: 'text', wait_minutes: 0, text: 'Noted!' },
+          ],
+        }),
+      });
+      const medium = await liveAutomation({ trigger_type: 'dm_keyword', keywords: ['medium'] });
+      await liveAutomation({
+        trigger_type: 'default_reply',
+        default_reply_mode: 'every_time',
+        steps: { messages: [{ kind: 'text', wait_minutes: 0, text: 'We will get back to you' }] },
+      });
+      await directMessage('size');
+      const [run] = await readRunRows(organization.id);
+      return { size, medium, run: run! };
+    }
+
+    const runsOf = async (automationId: number) =>
+      (await readRunRows(organization.id)).filter((row) => row.automation_id === automationId);
+
+    it('its message left `unknown`, proved `sent` by the tap: never sent again, the next message goes, and her text starts nothing on top', async () => {
+      const { size, medium, run } = await sizeAndMedium();
+      await report('messages', 'unknown');
+      expect(await readRunRow(run.id)).toMatchObject({ status: 'waiting', waiting_for: 'any' });
+
+      // Her tap's unit: the tapped message proved `sent` (told to the run), then the tap itself.
+      await report('messages', 'sent');
+      expect(
+        await quickReplyTap({ run, automation: size, text: 'Medium', isSendProved: true }),
+      ).toMatchObject({ outcome: 'ignored', ignoredReason: 'run_not_waiting' });
+
+      expect(port.steps()).toEqual(['messages#1', 'messages#2']);
+      expect(await runsOf(medium.id)).toEqual([]);
+    });
+
+    it('a tap that moves no run is her text up to level 3: a keyword starts its automation, the catch-all never answers', async () => {
+      const { size, medium, run } = await sizeAndMedium();
+      await report('messages', 'sent');
+      await report('messages', 'sent');
+      expect(await readRunRow(run.id)).toMatchObject({ status: 'completed' });
+
+      expect(await quickReplyTap({ run, automation: size, text: 'Medium' })).toMatchObject({
+        outcome: 'run_started',
+      });
+      expect(await runsOf(medium.id)).toHaveLength(1);
+      expect(await quickReplyTap({ run, automation: size, text: 'Small' })).toMatchObject({
+        outcome: 'nothing_matched',
+      });
+      expect(port.steps()).toEqual(['messages#1', 'messages#2', 'hello']);
     });
   });
 

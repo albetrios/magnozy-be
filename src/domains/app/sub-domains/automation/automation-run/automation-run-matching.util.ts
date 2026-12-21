@@ -711,6 +711,12 @@ export interface AutomationMessageMatchInput {
    * while such a run waits (fix-lane-eight-edge-cases D22). Absent — none waits.
    */
   hasLiveWaitingRun?: boolean;
+  /**
+   * Her tap on an automation's quick reply that moved no run: her text is matched up to level
+   * 3 only — the welcome and the catch-all never answer a tap on our own reply
+   * (fix-lane-eight-edge-cases D25). Absent — no such tap.
+   */
+  isQuickReplyTap?: boolean;
 }
 
 /** One level-3 candidate, ranked: an exact target first, its own way to start, keyword before any, the newest. */
@@ -872,7 +878,8 @@ function levelThreeMatches<T extends AutomationMatchCandidate>({
  * chats with her by hand. A message without words (a photo, a sticker) reaches only levels 4 and 5;
  * a story reply, story mention or shared post that level 3 does not take goes on to levels 4 and 5
  * as a typed DM does (fix-lane-eight-edge-cases AR2, #46 #47) — not while a run of hers waits on a
- * live automation (D22). `null` when nothing matches.
+ * live automation (D22); her tap on our quick reply stops after level 3 (D25). `null` when nothing
+ * matches.
  *
  * @remarks
  * Pure. A match whose once key is used still ends the search — the caller logs it ignored.
@@ -902,6 +909,8 @@ export function chooseMessageAutomation<T extends AutomationMatchCandidate>({
   }
   // Her typed DM answers that run before any match (level 1); her story kinds leave it waiting (D22).
   if (input.kind !== 'message' && input.hasLiveWaitingRun === true) return null;
+  // A tap on our own quick reply gets no welcome and no catch-all (D25).
+  if (input.isQuickReplyTap === true) return null;
   const newestOf = (triggerType: AutomationTriggerType) =>
     candidates
       .filter((candidate) => candidate.trigger_type === triggerType)

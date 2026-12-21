@@ -6,3 +6,4 @@
 | P2 | The bell lists other teams' notices (#31, INS-3) | another lane's bug | its lane |
 | P3 | Notices stored before this change keep their bare paths ([D14](decisions.md)) | notices are a log; the website maps a bare path from the bell | none |
 | P4 | The membership notices keep `/settings/members` ([D24](decisions.md)) | C1 names no page for them | a follow-up `fix` once the website names the members page |
+| P5 | An automation's quick-reply tap in `links_tapped` ([D26](decisions.md)) | it needs its own run event type (`chk_automation_run_events_event_type`), so the day-count rebuild keeps it; this iteration changes no constraint | a follow-up `feat` with its migration, if the owner wants quick replies in "links tapped" |

@@ -87,7 +87,11 @@ interface CommentDispatchFields {
  * @remarks
  * - `comment`, `live_comment` — `startCommentRun` (an ad's comment carries its `adId`);
  * - `message`, `story_reply`, `story_mention`, `shared_post` — `handleDirectMessage` with the text,
- *   the quick reply's payload, an attachment's email, the story or the shared post;
+ *   the quick reply's payload, an attachment's email, the story or the shared post; a `message`
+ *   whose quick reply carries an automation's payload (`<aut_…>::<run_…>[::<igm_…>]`) keeps her
+ *   text and carries the tap (`automationTap`): her DM's bookkeeping applies, the tap goes to its
+ *   run first, and only a tap no open run takes is matched as her text, levels 1–3
+ *   (fix-lane-eight-edge-cases WH1, #41, D25);
  * - `postback` — `handleButtonClick` with our payload's two public ids (`button: null` for a
  *   payload this engine never sent) and the message the button was on (`messagePublicId`, when
  *   the payload names it); a broadcast message's button (`<brc_…>::<igm_…>`, § 7.A.10) carries
@@ -118,6 +122,12 @@ export type InstagramWebhookEventDispatch =
        * story-repost automations first (feat-automation-triggers AT10, T-D20, T-D21).
        */
       isStoryShare: boolean;
+      /**
+       * Her tap on an automation's quick reply — the payload's two public ids and its message
+       * (`igm_…`, when named) — carried beside her text (fix-lane-eight-edge-cases D25); `null` for
+       * any other message.
+       */
+      automationTap: { button: AutomationButtonPayload; messagePublicId: string | null } | null;
     }
   | {
       inboundKind: 'postback';
@@ -309,11 +319,10 @@ function readComment({
 }
 
 /**
- * A tap on one of our buttons, as its payload reads ({@link readInstagramTapPayload}) — a
- * postback's, or a quick reply's, which Meta delivers as a message: a broadcast message's button
+ * A postback's tap on one of our buttons, as its payload reads ({@link readInstagramTapPayload}),
+ * or a broadcast's quick reply, which Meta delivers as a message: a broadcast message's button
  * names the broadcast and the message, no run (fix-broadcast-quick-reply-taps Q-D3); an automation's
- * names the run engine's two ids and the message (fix-lane-eight-edge-cases WH1, #41); a payload we
- * never sent names no button.
+ * names the run engine's two ids and the message; a payload we never sent names no button.
  */
 function tapDispatch({
   contactInstagramUserId,
@@ -341,11 +350,12 @@ function tapDispatch({
 }
 
 /**
- * A stored message, story reply or mention, or shared post. A message whose quick reply carries one
- * of our button payloads — a broadcast's `<brc_…>::<igm_…>` or an automation's
- * `<aut_…>::<run_…>[::<igm_…>]` — is her tap on that button, read as the postback a button tap is
- * (§ 7.A.10) — her tap, never her reply (fix-broadcast-quick-reply-taps Q-D3;
- * fix-lane-eight-edge-cases WH1, #41). Any other quick reply (Meta's email or phone) reads as before.
+ * A stored message, story reply or mention, or shared post. A message whose quick reply carries a
+ * broadcast's `<brc_…>::<igm_…>` is her tap on that button, read as the postback a button tap is
+ * (§ 7.A.10) — her tap, never her reply (fix-broadcast-quick-reply-taps Q-D3). One whose quick reply
+ * carries an automation's `<aut_…>::<run_…>[::<igm_…>]` stays her message and carries the tap
+ * (`automationTap`, fix-lane-eight-edge-cases WH1, #41, D25). Any other quick reply (Meta's email or
+ * phone) reads as before.
  */
 function readMessage({
   inboundKind,
@@ -359,12 +369,11 @@ function readMessage({
   const message = asMetaObject(readMessagingItem(payload).message);
   if (message === null) throw invalidPayload('message_missing');
   const carried = readCarriedMessage(message);
-  if (inboundKind === 'message' && carried.quickReplyPayload !== null) {
-    const reading = readInstagramTapPayload(carried.quickReplyPayload);
-    if (reading.broadcastButton !== null || reading.automationButton !== null) {
-      return tapDispatch({ contactInstagramUserId, reading });
-    }
-  }
+  const reading =
+    inboundKind === 'message' && carried.quickReplyPayload !== null
+      ? readInstagramTapPayload(carried.quickReplyPayload)
+      : null;
+  if (reading?.broadcastButton != null) return tapDispatch({ contactInstagramUserId, reading });
   let storyId: string | null = null;
   if (inboundKind === 'story_reply') {
     storyId = requireInstagramId({
@@ -390,6 +399,10 @@ function readMessage({
           typeof attachment.type === 'string' &&
           INSTAGRAM_STORY_SHARE_ATTACHMENT_TYPES.includes(attachment.type),
       ),
+    automationTap:
+      reading?.automationButton == null
+        ? null
+        : { button: reading.automationButton, messagePublicId: reading.messagePublicId },
   };
 }
 

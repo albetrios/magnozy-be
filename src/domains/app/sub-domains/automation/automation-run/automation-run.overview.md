@@ -154,14 +154,22 @@ reader (the contact's "what happened").
   follow-ups", a run at its email or phone question (its own wait, or `any` after an `unknown` ask)
   takes only her valid answer — saved, and the run goes on, so its open run finishes (AU14); her other
   text, and her text at any other wait, leave the run as it is, ask nothing again and go on to the
-  normal matching. Her taps on its own buttons still answer it. The 7-day wait expiry reads no status:
-  a pause longer than that ends the run `wait_expired`.
+  normal matching. Her taps on its own buttons and quick replies still answer it (at an `any` wait the
+  pending step goes again, D26). The 7-day wait expiry reads no status: a pause longer than that ends
+  the run `wait_expired`.
 - **Story kinds reach the welcome and the catch-all** (fix-lane-eight-edge-cases AR2, #46 #47): a story
   reply, story mention or shared post that no level-3 automation takes goes on to "first message" (when
   it is her first message to the account) and "no other automation answered", as a typed DM does —
   the owner-chatting quiet and the catch-all's own once key unchanged. Not while a run of hers waits on
   a live automation for her text (D22): her typed DM would be that run's answer, so a story kind stops
   after level 3 and the catch-all never lands mid-question.
+- **Her tap on an automation's quick reply** (fix-lane-eight-edge-cases AC4, #41, D25, D26): her message
+  carries `quickReplyTap` (the payload's ids, the tapped step, whether her tap just proved its message
+  `sent`). The tap goes to its run first, as a button tap (`tapOurButton`); when it moves that run —
+  itself or through the proof — it is the event's answer, nothing matched on top. Otherwise her text is
+  matched like a typed DM, levels 1–3 only — a menu's title can start another automation's keyword,
+  never the welcome or the catch-all. It counts where her reply counts (`replies_received`, the
+  automation's `replied`), not in the hello's `taps` or `links_tapped` (a list message has no button).
 - **PRO at run time** (AU26, D57): without the plan's switch the email and phone asks are skipped,
   "Reply like a person" works as off, only version 1 is picked.
 - **List message versions** (feat-automation-messages AMC7, M-D6): at the run's start each list message

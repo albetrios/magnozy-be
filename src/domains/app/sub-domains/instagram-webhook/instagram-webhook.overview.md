@@ -61,9 +61,12 @@ service.
   `unknown` never cross) and the one pure reader of a saved event (the person and the item's ids
   for contacts and the run engine); an unreadable payload is `InstagramWebhookEventPermanentError`.
   A message whose quick reply carries a broadcast button's `<brc_…>::<igm_…>` is read as the
-  postback a button tap is — her broadcast's `taps`, never her reply (fix-broadcast-quick-reply-taps);
-  so is one carrying an automation's `<aut_…>::<run_…>[::<igm_…>]` — a tap on that automation's
-  button, never a DM the catch-all answers (fix-lane-eight-edge-cases WH1, #41).
+  postback a button tap is — her broadcast's `taps`, never her reply (fix-broadcast-quick-reply-taps).
+  One carrying an automation's `<aut_…>::<run_…>[::<igm_…>]` stays her message, with the tap as
+  `automationTap` (fix-lane-eight-edge-cases WH1, #41, D25): the intake proves its message `sent` and
+  reads its step as for a postback, the run engine hands the tap to its run first and matches her text
+  (levels 1–3, never the welcome or the catch-all) only when it moved no run, and the typed DM's
+  bookkeeping — stop word, reply after a broadcast, chat opening — applies to it.
   `readInstagramTapPayload` is the one parser of our tap payloads (an automation's button, a broadcast's, a
   starter question) — the dispatch and the team inbox's typed `tap` share it (A4 IX5)
 - `instagram-webhook-conversation-message.util.ts` — the intake's reading of a saved event into a team-inbox

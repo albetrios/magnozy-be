@@ -136,6 +136,7 @@ describe('readInstagramWebhookEventDispatch', () => {
       storyId: null,
       sharedMediaId: null,
       isStoryShare: false,
+      automationTap: null,
     };
     expect(
       readInstagramWebhookEventDispatch({
@@ -338,7 +339,7 @@ describe('readInstagramWebhookEventDispatch', () => {
     });
   });
 
-  it("an automation's quick-reply tap reads as the postback a tap on that button is (fix-lane-eight-edge-cases WH1, #41)", () => {
+  it("an automation's quick-reply tap stays her message and carries the tap (fix-lane-eight-edge-cases WH1, #41, D25)", () => {
     for (const [mid, quickReplyPayload, messagePublicId] of [
       ['m_12', `${AUTOMATION}::${RUN}::igm_acmeshop0000000000001`, 'igm_acmeshop0000000000001'],
       ['m_13', `${AUTOMATION}::${RUN}`, null],
@@ -352,11 +353,18 @@ describe('readInstagramWebhookEventDispatch', () => {
           }),
         }),
       ).toEqual({
-        inboundKind: 'postback',
+        inboundKind: 'message',
         contactInstagramUserId: SENDER,
-        button: { automationPublicId: AUTOMATION, runPublicId: RUN },
-        messagePublicId,
-        broadcastPublicId: null,
+        text: 'Size M',
+        quickReplyPayload,
+        attachmentEmail: null,
+        storyId: null,
+        sharedMediaId: null,
+        isStoryShare: false,
+        automationTap: {
+          button: { automationPublicId: AUTOMATION, runPublicId: RUN },
+          messagePublicId,
+        },
       });
     }
   });
