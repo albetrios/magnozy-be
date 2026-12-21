@@ -6,10 +6,13 @@ import {
   type OrganizationPrincipalDatabaseScope,
   type UserPrincipalDatabaseScope,
 } from '@/infrastructure/database/contexts/database-context.js';
+import { env } from '@/shared/config/env.config.js';
+import { DEFAULT_FRONTEND_URL } from '@/shared/constants/index.js';
 import type { SupportedLanguage } from '@/shared/constants/i18n.constants.js';
 import type { NotificationType } from '@/shared/constants/notification.constants.js';
 import { PAGINATION } from '@/shared/constants/pagination.constants.js';
 import { omitUndefined } from '@/shared/utils/validation/omit-undefined.util.js';
+import { withoutTrailingSlashes } from '@/shared/utils/text/trailing-slash.util.js';
 import type { NotificationRepository } from './notification.repository.js';
 import type { UserService } from '@/domains/user/user.service.js';
 import { hasRecordedOutboxEmail } from '@/infrastructure/mail/queues/mail.queue.js';
@@ -41,12 +44,42 @@ export interface OrganizationNotificationContent {
   type: NotificationType;
   title: string;
   message: string;
-  /** Where the notification links; an absolute `http(s)` URL also becomes the email's button. */
-  actionUrl: string;
+  /**
+   * The notice's page in its team (contract C1 — `/automations`, `/inbox/<igcv_…>`,
+   * `/automations#settings/organization/billing`, …; `''` for the team's home): the service links
+   * it as {@link buildNotificationActionUrl} does, which also becomes the email's button.
+   */
+  actionPage: string;
   channels: readonly ('in_app' | 'email')[];
   locale: SupportedLanguage;
   /** The emitter's own facts for the inbox row's `data` (never personal data). */
   data?: Readonly<Record<string, unknown>> | undefined;
+}
+
+/**
+ * The absolute website link of a notice's page in its team (fix-lane-eight-edge-cases C1, NL1):
+ * `<FRONTEND_URL>/organization/<slug><page>` — the bell row's `action_url` and the email's button.
+ *
+ * @remarks
+ * - **Algorithm:** `FRONTEND_URL` (or the local default) without its trailing slashes, then the
+ *   slug (URL-encoded) and the page as given. No slug (a personal workspace, which has no
+ *   organization pages) → `<FRONTEND_URL>/`, which the website resolves (D23).
+ * - **Failure modes:** none — pure.
+ * - **Side effects:** none.
+ * - **Notes:** the one link builder of every organization notice — the slug comes with the
+ *   organization's id in {@link NotificationService.createOrganizationNotifications} (D27). A team
+ *   renamed later leaves older links on the old slug (P1).
+ */
+export function buildNotificationActionUrl({
+  slug,
+  page = '',
+}: {
+  slug: string | null;
+  page?: string;
+}): string {
+  const frontendUrl = withoutTrailingSlashes(env.FRONTEND_URL ?? DEFAULT_FRONTEND_URL);
+  if (slug === null) return `${frontendUrl}/`;
+  return `${frontendUrl}/organization/${encodeURIComponent(slug)}${page}`;
 }
 
 /**
@@ -289,11 +322,12 @@ export class NotificationService {
    *
    * @remarks
    * - **Algorithm:** one unit of work in the caller's organization scope (joining the caller's open
-   *   unit for the same organization): resolve the organization; when a notification of this type
+   *   unit for the same organization): resolve the organization (its id and slug, one read); when a notification of this type
    *   already carries `dedupeKey` in the organization, or the email outbox already holds a
    *   recipient's email of this key (`notification:<type>:<dedupeKey>:<user>` — the email-only
    *   kinds, and a person who switched in-app off, write no in-app row, NT6), stop; else one `createAndDispatchNotification`
-   *   for all the recipients — the check before send (UN11) reads their choices in one query, then
+   *   for all the recipients, linked to the notice's page in the team ({@link buildNotificationActionUrl},
+   *   C1) — the check before send (UN11) reads their choices in one query, then
    *   writes the inbox row where in-app is on and records the email alone where only email is on,
    *   both keyed by `dedupeKey`. The cached unread counts of the recipients that got a row are
    *   dropped after the commit.
@@ -322,10 +356,11 @@ export class NotificationService {
     const outcome = await withAppDatabaseContext({
       scope,
       callback: async () => {
-        const organizationId = await this.repository.findOrganizationIdByPublicId(
+        const organization = await this.repository.findOrganizationIdAndSlugByPublicId(
           scope.organizationPublicId,
         );
-        if (organizationId === null) throw new NotFoundError('Organization');
+        if (organization === null) throw new NotFoundError('Organization');
+        const organizationId = organization.id;
         // Two emitters of one key at once (two servers reporting the same stop) wait here, so
         // the second sees the first's rows and sends nothing (feat-instagram-dm-sending AC-10.5).
         await this.repository.lockOrganizationNotificationKey({
@@ -358,7 +393,11 @@ export class NotificationService {
             type: notification.type,
             title: notification.title,
             message: notification.message,
-            action_url: notification.actionUrl,
+            // Its page in the team, linked with the slug read above — only when it goes (D27).
+            action_url: buildNotificationActionUrl({
+              slug: organization.slug,
+              page: notification.actionPage,
+            }),
             channels: notification.channels,
             locale: notification.locale,
             dedupe_key: dedupeKey,

@@ -136,6 +136,7 @@ describe('readInstagramWebhookEventDispatch', () => {
       storyId: null,
       sharedMediaId: null,
       isStoryShare: false,
+      automationTap: null,
     };
     expect(
       readInstagramWebhookEventDispatch({
@@ -295,12 +296,15 @@ describe('readInstagramWebhookEventDispatch', () => {
       messagePublicId: 'igm_acmeshop0000000000001',
       broadcastPublicId: 'brc_acmeshop0000000000001',
     });
-    // Any other quick reply — an automation's, an email, none, a malformed broadcast — stays her message.
+    // Any other quick reply — an email, a phone, none, a malformed broadcast or automation one, a
+    // starter question — stays her message (an automation's is a tap since fix-lane-eight WH1).
     for (const quickReplyPayload of [
-      `${AUTOMATION}::${RUN}`,
       'her@example.com',
+      '+15555550100',
       null,
       'brc_x::igm_y',
+      'aut_x::run_y',
+      'starter:Prices?',
     ]) {
       const message =
         quickReplyPayload === null
@@ -333,6 +337,36 @@ describe('readInstagramWebhookEventDispatch', () => {
       storyId: '17910000000000001',
       quickReplyPayload: broadcastPayload,
     });
+  });
+
+  it("an automation's quick-reply tap stays her message and carries the tap (fix-lane-eight-edge-cases WH1, #41, D25)", () => {
+    for (const [mid, quickReplyPayload, messagePublicId] of [
+      ['m_12', `${AUTOMATION}::${RUN}::igm_acmeshop0000000000001`, 'igm_acmeshop0000000000001'],
+      ['m_13', `${AUTOMATION}::${RUN}`, null],
+    ] as const) {
+      expect(
+        readInstagramWebhookEventDispatch({
+          eventKind: 'message',
+          contactInstagramUserId: SENDER,
+          payload: messaging({
+            message: { mid, text: 'Size M', quick_reply: { payload: quickReplyPayload } },
+          }),
+        }),
+      ).toEqual({
+        inboundKind: 'message',
+        contactInstagramUserId: SENDER,
+        text: 'Size M',
+        quickReplyPayload,
+        attachmentEmail: null,
+        storyId: null,
+        sharedMediaId: null,
+        isStoryShare: false,
+        automationTap: {
+          button: { automationPublicId: AUTOMATION, runPublicId: RUN },
+          messagePublicId,
+        },
+      });
+    }
   });
 
   it('a starter-question tap carries its question: the title, else the payload after `starter:`', () => {

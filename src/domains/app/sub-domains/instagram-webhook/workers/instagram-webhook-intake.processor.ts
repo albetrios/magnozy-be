@@ -894,6 +894,100 @@ async function startCommentRunForDispatch({
   return handled;
 }
 
+/**
+ * Her direct message — a DM, a story reply or mention, a shared post — to the run engine (WH13):
+ * her text, the story's publish time for a story reply, and her tap on an automation's quick reply,
+ * which goes to its run first (D25).
+ */
+async function handleDirectMessageDispatch({
+  context,
+  prepared,
+  trigger,
+  dispatch,
+  isFirstMessage,
+  tappedStep,
+  isTappedMessageProved,
+}: {
+  context: ClaimedEventContext;
+  prepared: PreparedEvent;
+  trigger: AutomationRunTriggerInput;
+  dispatch: Extract<
+    PreparedEvent['dispatch'],
+    { inboundKind: 'message' | 'story_reply' | 'story_mention' | 'shared_post' }
+  >;
+  isFirstMessage: boolean;
+  tappedStep: ChannelMessageStep | null;
+  isTappedMessageProved: boolean;
+}): Promise<AutomationRunHandlingResult | null> {
+  return context.services.automationRunService.handleDirectMessage({
+    ...trigger,
+    kind: dispatch.inboundKind,
+    text: dispatch.text,
+    // Our own quick reply's payload is no answer of hers — her text is (D25).
+    quickReplyPayload: dispatch.automationTap === null ? dispatch.quickReplyPayload : null,
+    attachmentEmail: dispatch.attachmentEmail,
+    storyId: dispatch.storyId,
+    storyPublishedAt:
+      dispatch.inboundKind === 'story_reply'
+        ? await readStoredMediaPublishedAt({
+            context,
+            account: prepared.account,
+            instagramMediaId: dispatch.storyId,
+          })
+        : null,
+    sharedMediaId: dispatch.sharedMediaId,
+    isStoryShare: dispatch.isStoryShare,
+    isFirstMessage,
+    isOwnerChatting: prepared.isOwnerChatting,
+    // Her tap on an automation's quick reply goes to its run first (D25).
+    quickReplyTap:
+      dispatch.automationTap === null
+        ? null
+        : {
+            automationPublicId: dispatch.automationTap.button.automationPublicId,
+            runPublicId: dispatch.automationTap.button.runPublicId,
+            tappedStep,
+            isSendProved: isTappedMessageProved,
+          },
+  });
+}
+
+/**
+ * Her tap on a button to the run engine: a broadcast message's button starts the automation it
+ * names for her (§ 7.A.10); an automation's button goes to its run (D18: a payload this engine
+ * never sent names no run, so nothing continues).
+ */
+async function handlePostbackDispatch({
+  context,
+  trigger,
+  dispatch,
+  broadcastStartAutomationPublicId,
+  tappedStep,
+}: {
+  context: ClaimedEventContext;
+  trigger: AutomationRunTriggerInput;
+  dispatch: Extract<PreparedEvent['dispatch'], { inboundKind: 'postback' }>;
+  broadcastStartAutomationPublicId: string | null;
+  tappedStep: ChannelMessageStep | null;
+}): Promise<AutomationRunHandlingResult | null> {
+  const { automationRunService } = context.services;
+  if (dispatch.broadcastPublicId !== null) {
+    if (broadcastStartAutomationPublicId === null) return null;
+    return automationRunService.handleButtonClick({
+      ...trigger,
+      kind: 'broadcast_tap',
+      automationPublicId: broadcastStartAutomationPublicId,
+    });
+  }
+  if (dispatch.button === null) return null;
+  return automationRunService.handleButtonClick({
+    ...trigger,
+    kind: 'postback',
+    ...dispatch.button,
+    tappedStep,
+  });
+}
+
 /** The run engine's entry point for the dispatched kind (WH13, WH27; 4.B.10). */
 async function callRunEngine({
   context,
@@ -902,6 +996,7 @@ async function callRunEngine({
   isFirstMessage,
   broadcastStartAutomationPublicId = null,
   tappedStep = null,
+  isTappedMessageProved = false,
 }: {
   context: ClaimedEventContext;
   prepared: PreparedEvent;
@@ -912,6 +1007,8 @@ async function callRunEngine({
   broadcastStartAutomationPublicId?: string | null;
   /** The step of the message whose automation button she tapped; `null` — not known. */
   tappedStep?: ChannelMessageStep | null;
+  /** Her tap just proved its message `sent` (`unknown` → `sent`, fix-late-send-proof B2). */
+  isTappedMessageProved?: boolean;
 }): Promise<AutomationRunHandlingResult | null> {
   const { automationRunService } = context.services;
   const { dispatch } = prepared;
@@ -923,42 +1020,21 @@ async function callRunEngine({
     case 'story_reply':
     case 'story_mention':
     case 'shared_post':
-      return automationRunService.handleDirectMessage({
-        ...trigger,
-        kind: dispatch.inboundKind,
-        text: dispatch.text,
-        quickReplyPayload: dispatch.quickReplyPayload,
-        attachmentEmail: dispatch.attachmentEmail,
-        storyId: dispatch.storyId,
-        storyPublishedAt:
-          dispatch.inboundKind === 'story_reply'
-            ? await readStoredMediaPublishedAt({
-                context,
-                account: prepared.account,
-                instagramMediaId: dispatch.storyId,
-              })
-            : null,
-        sharedMediaId: dispatch.sharedMediaId,
-        isStoryShare: dispatch.isStoryShare,
+      return handleDirectMessageDispatch({
+        context,
+        prepared,
+        trigger,
+        dispatch,
         isFirstMessage,
-        isOwnerChatting: prepared.isOwnerChatting,
+        tappedStep,
+        isTappedMessageProved,
       });
     case 'postback':
-      // A broadcast message's button starts the automation it names for her (§ 7.A.10).
-      if (dispatch.broadcastPublicId !== null) {
-        if (broadcastStartAutomationPublicId === null) return null;
-        return automationRunService.handleButtonClick({
-          ...trigger,
-          kind: 'broadcast_tap',
-          automationPublicId: broadcastStartAutomationPublicId,
-        });
-      }
-      // A payload this engine never sent names no run: nothing continues (D18).
-      if (dispatch.button === null) return null;
-      return automationRunService.handleButtonClick({
-        ...trigger,
-        kind: 'postback',
-        ...dispatch.button,
+      return handlePostbackDispatch({
+        context,
+        trigger,
+        dispatch,
+        broadcastStartAutomationPublicId,
         tappedStep,
       });
     case 'starter_question':
@@ -1140,7 +1216,7 @@ async function decideAfterContact({
   if (prepared.decision.status === 'skipped') {
     if (BROADCAST_COUNTED_SKIP_REASONS.has(prepared.decision.skipReason)) {
       // WH3 (D6): no run, but her tap and her reply still count for her broadcast.
-      const broadcastTap = await readTapBeforeEngine({ context, prepared, databaseHandle });
+      const { broadcastTap } = await readTapBeforeEngine({ context, prepared, databaseHandle });
       await recordBroadcastActivity({
         context,
         prepared,
@@ -1153,7 +1229,11 @@ async function decideAfterContact({
   }
   if (prepared.dispatch.inboundKind === 'reaction')
     return { handling: 'reaction', runPublicIds: [] };
-  const broadcastTap = await readTapBeforeEngine({ context, prepared, databaseHandle });
+  const { broadcastTap, isSendProved } = await readTapBeforeEngine({
+    context,
+    prepared,
+    databaseHandle,
+  });
   const tappedStep = await readTappedMessageStep({ context, prepared, databaseHandle });
   const handled = await callRunEngine({
     context,
@@ -1167,6 +1247,7 @@ async function decideAfterContact({
     isFirstMessage: recorded.isFirstMessage,
     broadcastStartAutomationPublicId: broadcastTap?.startAutomationPublicId ?? null,
     tappedStep,
+    isTappedMessageProved: isSendProved,
   });
   if (handled?.outcome === 'account_unavailable') throw new AccountUnavailableDuringIntake();
   await recordIgnoredReason({ context, handled });
@@ -1233,11 +1314,11 @@ async function recordBroadcastActivity({
 }
 
 /**
- * A tap's work before the run engine, in the tap's unit: the message whose button she tapped goes
- * `unknown` → `sent` (her tap proves it arrived — the payload's `igm_…`, R44) and its run hears it,
- * and a broadcast
- * message's button names its broadcast and the automation it starts (§ 7.A.10, R45). `null` when
- * the event is no tap on a broadcast's button.
+ * A tap's work before the run engine, in the tap's unit: the message whose button (or automation
+ * quick reply, fix-lane-eight-edge-cases D25) she tapped goes `unknown` → `sent` (her tap proves it
+ * arrived — the payload's `igm_…`, R44) and its run hears it — `isSendProved` says it moved — and a
+ * broadcast message's button names its broadcast and the automation it starts (§ 7.A.10, R45);
+ * `broadcastTap` is `null` when the event is no tap on a broadcast's button.
  */
 async function readTapBeforeEngine({
   context,
@@ -1247,26 +1328,32 @@ async function readTapBeforeEngine({
   context: ClaimedEventContext;
   prepared: PreparedEvent;
   databaseHandle: WorkerDatabaseHandle;
-}): Promise<{ broadcastId: number; startAutomationPublicId: string | null } | null> {
+}): Promise<{
+  isSendProved: boolean;
+  broadcastTap: { broadcastId: number; startAutomationPublicId: string | null } | null;
+}> {
   const { dispatch } = prepared;
-  if (dispatch.inboundKind !== 'postback') return null;
+  const tappedMessagePublicId = tappedMessagePublicIdOf(dispatch);
   const organizationId = prepared.account.instagramAccount.organizationId;
-  if (dispatch.messagePublicId !== null) {
-    // Her tap proves the message it rides on — its run hears `sent` first, so the engine below
-    // takes the tap as an answer, never as a reason to send that step again (fix-late-send-proof B2).
-    await context.services.instagramOutgoingMessageService.markTappedMessageSent({
+  // Her tap proves the message it rides on — its run hears `sent` first, so the engine below
+  // takes the tap as an answer, never as a reason to send that step again (fix-late-send-proof B2).
+  const isSendProved =
+    tappedMessagePublicId !== null &&
+    (await context.services.instagramOutgoingMessageService.markTappedMessageSent({
       scope: context.scope,
       databaseHandle,
       organizationId,
-      messagePublicId: dispatch.messagePublicId,
-    });
+      messagePublicId: tappedMessagePublicId,
+    })) === true;
+  if (dispatch.inboundKind !== 'postback' || dispatch.broadcastPublicId === null) {
+    return { isSendProved, broadcastTap: null };
   }
-  if (dispatch.broadcastPublicId === null) return null;
-  return context.services.broadcastRecipientService.findBroadcastTap({
+  const broadcastTap = await context.services.broadcastRecipientService.findBroadcastTap({
     databaseHandle,
     organizationId,
     broadcastPublicId: dispatch.broadcastPublicId,
   });
+  return { isSendProved, broadcastTap };
 }
 
 /**
@@ -1284,18 +1371,27 @@ async function readTappedMessageStep({
   databaseHandle: WorkerDatabaseHandle;
 }): Promise<ChannelMessageStep | null> {
   const { dispatch } = prepared;
-  if (
-    dispatch.inboundKind !== 'postback' ||
-    dispatch.button === null ||
-    dispatch.messagePublicId === null
-  ) {
-    return null;
-  }
+  const isAutomationTap =
+    (dispatch.inboundKind === 'postback' && dispatch.button !== null) ||
+    (dispatch.inboundKind === 'message' && dispatch.automationTap !== null);
+  const messagePublicId = tappedMessagePublicIdOf(dispatch);
+  if (!isAutomationTap || messagePublicId === null) return null;
   return context.services.instagramOutgoingMessageService.findTappedMessageStep({
     databaseHandle,
     organizationId: prepared.account.instagramAccount.organizationId,
-    messagePublicId: dispatch.messagePublicId,
+    messagePublicId,
   });
+}
+
+/**
+ * The `igm_…` of the message her tap rides on: a postback's, or her quick reply's on an
+ * automation's message (fix-lane-eight-edge-cases D25); `null` for any other event or a payload
+ * that names no message.
+ */
+function tappedMessagePublicIdOf(dispatch: InstagramWebhookEventDispatch): string | null {
+  if (dispatch.inboundKind === 'postback') return dispatch.messagePublicId;
+  if (dispatch.inboundKind === 'message') return dispatch.automationTap?.messagePublicId ?? null;
+  return null;
 }
 
 /**

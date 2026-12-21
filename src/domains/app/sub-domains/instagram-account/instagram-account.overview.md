@@ -64,8 +64,8 @@ stays here (`InstagramAccountErasureService`).
   fix-instagram-access-wake F3) — and started on `off`; a re-check within
   `MESSAGE_ACCESS_RECHECK_MIN_SECONDS` answers the stored result
 - `instagram-account.constants.ts` — the status type (the channel account's) and the broken statuses a
-  Meta error classifies, the audit resource type (shared with route 3), the frontend's Instagram page,
-  the re-check's 60 seconds
+  Meta error classifies, the audit resource type (shared with route 3), the website's connected-accounts
+  page in the team (`INSTAGRAM_ACCOUNT_FRONTEND_PATH`, contract C1), the re-check's 60 seconds
 - `queues/` — `instagram-reconnect-notice` (one notice per account and break), with its job
   schema (`organizationPublicId` in every payload, K8); `instagram-account-tasks.queue.ts` — the
   account jobs' producers on `instagram-tasks` (feat-instagram-dm-sending IA6, ROUTE row R40): job
@@ -229,8 +229,10 @@ the sending gate first:
 One job per account and break. It re-reads the account (a break that is over by then is skipped),
 finds every active member holding `channel-account:manage` (Owner, Admin — CA4, WC-46) through tenancy's membership service,
 and sends each an in-app notification with the email channel — type `instagram.reconnect_required`,
-in the organization's language, linking to the frontend's Instagram page — through notify's
-`NotificationService.createOrganizationNotifications`, keyed once-only by the break.
+in the organization's language, linking to the team's connected accounts (its page
+`INSTAGRAM_ACCOUNT_FRONTEND_PATH`, which notify's `buildNotificationActionUrl` links — contract C1,
+fix-lane-eight-edge-cases) — through notify's `NotificationService.createOrganizationNotifications`,
+keyed once-only by the break.
 
 ## Events
 

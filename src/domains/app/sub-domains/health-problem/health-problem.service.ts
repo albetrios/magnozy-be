@@ -66,8 +66,8 @@ const NOTICE_OF_KIND: Partial<Record<HealthProblemKind, { type: NotificationType
     },
   };
 
-/** The frontend page a health notice opens. */
-const HEALTH_FRONTEND_PATH = '/health';
+/** The page in the team a health notice opens: the automations page (contract C1). */
+const HEALTH_FRONTEND_PATH = '/automations';
 
 /** The key of a stored episode. */
 function keyOfRow(row: HealthProblemRow): HealthProblemKey {

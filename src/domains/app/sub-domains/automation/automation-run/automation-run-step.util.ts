@@ -227,11 +227,17 @@ export interface AutomationOnceKeyInput {
  *
  * @remarks
  * Pure. "First message" stays once ever; "no other automation answered" keeps its own choice; tag
- * keys are per event already.
+ * keys are per event already; a story mention or repost whose event names no story is kept once per
+ * event (`mention:<event id>` / `repost:<event id>`, plan §9 — fix-lane-eight-edge-cases AR3, #45).
  */
 export function buildOnceKey(input: AutomationOnceKeyInput): string {
   const everyTime = !input.isOncePerPersonPerPost;
   const withEvent = (base: string) => (everyTime ? `${base}:${input.eventId}` : base);
+  // No story id in the event (a mention carries only the picture's URL): the event itself.
+  const byStoryOrEvent = (prefix: string) =>
+    (input.storyId ?? null) === null
+      ? `${prefix}:${input.eventId}`
+      : withEvent(`${prefix}:${input.storyId}`);
   let key: string;
   switch (input.triggerType) {
     case 'comment':
@@ -245,10 +251,10 @@ export function buildOnceKey(input: AutomationOnceKeyInput): string {
       key = withEvent(`story:${input.storyId ?? 'any'}`);
       break;
     case 'story_mention':
-      key = withEvent(`mention:${input.storyId ?? 'any'}`);
+      key = byStoryOrEvent('mention');
       break;
     case 'story_repost':
-      key = withEvent(`repost:${input.storyId ?? 'any'}`);
+      key = byStoryOrEvent('repost');
       break;
     case 'mention':
       // Once per stored mention, every time (feat-instagram-engage IM3): its event is the `igmn_` row.

@@ -38,6 +38,9 @@ import {
   enqueueNotificationContactDetails,
 } from '@/domains/notify/sub-domains/notification/queues/notification-contact-details.queue.js';
 import { NOTIFICATION_QUEUE_NAME } from '@/domains/notify/sub-domains/notification/queues/notification.queue.js';
+import { env } from '@/shared/config/env.config.js';
+import { DEFAULT_FRONTEND_URL } from '@/shared/constants/index.js';
+import { withoutTrailingSlashes } from '@/shared/utils/text/trailing-slash.util.js';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
 
@@ -333,6 +336,70 @@ describe('Notification notices — weekly summary, grouped notes, kinds (R53)', 
     const second = await tell(3);
     expect(second).toMatchObject({ deduplicated: true });
     expect(await inboxOf(organization.id, 'automation.stopped')).toHaveLength(2);
+  });
+
+  it("a notice's link opens its page in its team — the bell row and the email's button; a team with no slug gets the website's root (fix-lane-eight-edge-cases AC5, C1, D23)", async () => {
+    const { organization, owner } = await setupTeam();
+    const [{ slug } = { slug: '' }] = await operatorQuery<{ slug: string }[]>`
+      SELECT slug FROM tenancy.organizations WHERE id = ${organization.id}`;
+    const frontendUrl = withoutTrailingSlashes(env.FRONTEND_URL ?? DEFAULT_FRONTEND_URL);
+    const scope = PRINCIPAL_SCOPE.JOB({ organizationPublicId: organization.public_id });
+    const tell = ({
+      actionPath,
+      dedupeKey,
+      isEmailOnly = false,
+    }: {
+      actionPath: string;
+      dedupeKey: string;
+      isEmailOnly?: boolean;
+    }) =>
+      withAppDatabaseContext({
+        scope,
+        callback: () =>
+          notifyOrganizationKind({
+            scope,
+            // The bell row of a kind, or the email of an email-only kind (NT1) — the same link.
+            type: isEmailOnly ? 'contact.details_left' : 'automation.stopped',
+            copy: isEmailOnly
+              ? { key: 'contactDetailsLeft', values: { count: 1, username: 'acme.shop' } }
+              : { key: 'missedCommentsFound', values: { count: 1 } },
+            dedupeKey,
+            actionPath,
+          }),
+      });
+    const linksOf = async (dedupeKey: string) => {
+      const [bell] = await operatorQuery<{ action_url: string }[]>`
+        SELECT action_url FROM notify.notifications
+        WHERE organization_id = ${organization.id} AND user_id = ${owner.id}
+          AND data->>'dedupe_key' = ${dedupeKey}`;
+      const emails = await operatorQuery<{ html: string }[]>`
+        SELECT html FROM auth.mail_outbox WHERE dedupe_key LIKE ${`%:${dedupeKey}:%`}`;
+      return { bell: bell?.action_url, emails: emails.map((row) => row.html) };
+    };
+
+    await tell({ actionPath: '/automations/aut_linktest0000000000001', dedupeKey: 'link-test:1' });
+    const automationLink = `${frontendUrl}/organization/${slug}/automations/aut_linktest0000000000001`;
+    expect((await linksOf('link-test:1')).bell).toBe(automationLink);
+
+    await tell({ actionPath: '/audience', dedupeKey: 'link-test:audience', isEmailOnly: true });
+    const { emails } = await linksOf('link-test:audience');
+    expect(emails.length).toBeGreaterThan(0);
+    for (const html of emails) {
+      expect(html).toContain(`href="${frontendUrl}/organization/${slug}/audience"`);
+    }
+
+    await tell({
+      actionPath: '/automations#settings/organization/connected-accounts',
+      dedupeKey: 'link-test:2',
+    });
+    expect((await linksOf('link-test:2')).bell).toBe(
+      `${frontendUrl}/organization/${slug}/automations#settings/organization/connected-accounts`,
+    );
+
+    // A personal workspace has no organization pages: the website's root resolves it.
+    await operatorQuery`UPDATE tenancy.organizations SET type = 'PERSONAL', slug = NULL WHERE id = ${organization.id}`;
+    await tell({ actionPath: '/automations', dedupeKey: 'link-test:3' });
+    expect((await linksOf('link-test:3')).bell).toBe(`${frontendUrl}/`);
   });
 
   it('a team alert emails the team once per key', async () => {

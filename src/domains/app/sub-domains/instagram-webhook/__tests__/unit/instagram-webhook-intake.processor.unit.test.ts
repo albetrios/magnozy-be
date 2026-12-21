@@ -1284,3 +1284,96 @@ describe('processInstagramWebhookIntakeJob — a story insight (feat-instagram-i
     expect(recordStoryInsight).not.toHaveBeenCalled();
   });
 });
+
+describe("processInstagramWebhookIntakeJob — her tap on an automation's quick reply (fix-lane-eight-edge-cases AC4, #41, D25)", () => {
+  const AUTOMATION = 'aut_acmeshop0000000000001';
+  const RUN = 'run_acmeshop0000000000001';
+  const messagePublicId = generatePublicId('instagramMessage');
+  let markTappedMessageSent: ReturnType<typeof vi.fn>;
+  let findTappedMessageStep: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    markTappedMessageSent = vi.fn(async () => true);
+    findTappedMessageStep = vi.fn(async () => 'messages');
+    services = {
+      ...services,
+      instagramOutgoingMessageService: {
+        ...messages,
+        markTappedMessageSent,
+        findTappedMessageStep,
+      },
+    } as unknown as InstagramWebhookIntakeServices;
+  });
+
+  /** Meta's `message` event for her tap: the reply's title as her text, our payload under it. */
+  function pushQuickReplyTap(text: string) {
+    queue.push({
+      event_kind: 'message',
+      payload: messaging({
+        message: {
+          mid: 'm_quick_reply',
+          text,
+          quick_reply: { payload: `${AUTOMATION}::${RUN}::${messagePublicId}` },
+        },
+      }),
+    });
+  }
+
+  it('her text reaches the engine with the tap — its message proved first, its step read, our payload never an answer — and counts as her reply after a broadcast', async () => {
+    pushQuickReplyTap('Prices');
+
+    await expect(run()).resolves.toMatchObject({ processedEventCount: 1 });
+
+    expect(markTappedMessageSent).toHaveBeenCalledWith(
+      expect.objectContaining({ organizationId: 7, messagePublicId, scope: expect.anything() }),
+    );
+    expect(findTappedMessageStep).toHaveBeenCalledWith(
+      expect.objectContaining({ organizationId: 7, messagePublicId }),
+    );
+    expect(engine.handleButtonClick).not.toHaveBeenCalled();
+    expect(engine.handleDirectMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: 'message',
+        text: 'Prices',
+        quickReplyPayload: null,
+        quickReplyTap: {
+          automationPublicId: AUTOMATION,
+          runPublicId: RUN,
+          tappedStep: 'messages',
+          isSendProved: true,
+        },
+      }),
+    );
+    expect(services.broadcastRecipientService.recordContactReply).toHaveBeenCalledWith(
+      expect.objectContaining({ organizationId: 7, contactId: CONTACT.id }),
+    );
+    expect(services.broadcastRecipientService.handleChatOpened).toHaveBeenCalledWith(
+      expect.objectContaining({ organizationId: 7, contactId: CONTACT.id }),
+    );
+  });
+
+  it('a message already `sent` is not proved again: the tap carries `isSendProved: false`', async () => {
+    markTappedMessageSent.mockResolvedValueOnce(false);
+    pushQuickReplyTap('Medium');
+
+    await run();
+
+    expect(engine.handleDirectMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        quickReplyTap: expect.objectContaining({ runPublicId: RUN, isSendProved: false }),
+      }),
+    );
+  });
+
+  it('a quick reply titled "Stop" opts her out and starts nothing', async () => {
+    pushQuickReplyTap('Stop');
+
+    await run();
+
+    expect(services.contactService.recordContactOptOut).toHaveBeenCalledWith(
+      expect.objectContaining({ contactId: CONTACT.id }),
+    );
+    expect(engine.handleDirectMessage).not.toHaveBeenCalled();
+    expect(engine.handleButtonClick).not.toHaveBeenCalled();
+  });
+});
