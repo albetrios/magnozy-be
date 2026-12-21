@@ -114,15 +114,15 @@ const cameInViaFilterSchema = z
 
 /**
  * The `q` search: 3–200 characters once trimmed, no NUL (S6, P97 — {@link trimmedString}); then one
- * leading `@` is dropped ({@link dropLeadingAt}, fix-lane-nine-edge-cases C2), so `@ana_shop` finds
- * `ana_shop` while the length rule reads the typed text.
+ * leading `@` is dropped ({@link dropLeadingAt}, fix-lane-nine-edge-cases C2) with the spaces it
+ * leaves, so `@ana_shop` and `@ ana_shop` find `ana_shop` while the length rule reads the typed text.
  */
 const contactSearchSchema = trimmedString()
   .min(CONTACT_SEARCH_MIN_LENGTH, 'errors:validation.contactSearchTooShort')
   .max(200)
-  .overwrite(dropLeadingAt)
+  .overwrite((text) => dropLeadingAt(text).trimStart())
   .meta({
-    description: `Username, full name, email or phone — at least ${CONTACT_SEARCH_MIN_LENGTH} characters, any case, every word anywhere; a leading @ is dropped (after the length check).`,
+    description: `Username, full name, email or phone — at least ${CONTACT_SEARCH_MIN_LENGTH} characters, any case, every word anywhere; a leading @ and the spaces after it are dropped (after the length check).`,
   });
 
 /**

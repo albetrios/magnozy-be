@@ -186,6 +186,12 @@ describe('validateListContactsQuery (route 18)', () => {
     expect(refusedFields({ q: `@${'x'.repeat(200)}` })).toEqual(['q']);
   });
 
+  it('trims the spaces a leading @ leaves — "@ ana_shop" searches "ana_shop" (fix-lane-nine-edge-cases C2, #65)', () => {
+    expect(listQuery({ q: '@ ana_shop' }).q).toBe('ana_shop');
+    expect(listQuery({ q: '@  ab' }).q).toBe('ab');
+    expect(refusedFields({ q: '@ ' })).toEqual(['q']);
+  });
+
   it('reads a tag filter value as typed — its spaces are not collapsed (fix-lane-nine-edge-cases D14)', () => {
     expect(listQuery({ tags: 'sale  2026, vip' }).tags).toEqual(['sale  2026', 'vip']);
   });
