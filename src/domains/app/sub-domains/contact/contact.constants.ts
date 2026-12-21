@@ -29,6 +29,13 @@ export const CONTACT_EMAIL_PATTERN = '^[a-z0-9._%+-]+@[a-z0-9.-]+\\.([a-z]{2,}|x
 /** The shortest `q` the contact list searches (S6, P97) — a shorter one is a `400`. */
 export const CONTACT_SEARCH_MIN_LENGTH = 3;
 
+/**
+ * The shortest `q` left once its leading `@` and the spaces after it are dropped
+ * (fix-lane-nine-edge-cases C2, #57): `@ab` searches `ab`, while `@ a` — 3 characters as typed — is a
+ * `400` with the same message, never a 1-character search.
+ */
+export const CONTACT_SEARCH_MIN_LENGTH_AFTER_AT = 2;
+
 /** The search's own statement timeout (S6): a `q` page that runs longer is cancelled. */
 export const CONTACT_SEARCH_STATEMENT_TIMEOUT_MS = 2000;
 

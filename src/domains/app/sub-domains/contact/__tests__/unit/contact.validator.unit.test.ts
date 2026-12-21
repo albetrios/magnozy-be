@@ -192,6 +192,14 @@ describe('validateListContactsQuery (route 18)', () => {
     expect(refusedFields({ q: '@ ' })).toEqual(['q']);
   });
 
+  it('keeps at least 2 characters of q after the @ and its spaces go — "@ a" is refused, "@ab" searches "ab" (fix-lane-nine-edge-cases C2, #57)', () => {
+    expect(refusedFields({ q: '@ a' })).toEqual(['q']);
+    expect(refusedFields({ q: '@  a' })).toEqual(['q']);
+    expect(listQuery({ q: '@ab' }).q).toBe('ab');
+    expect(listQuery({ q: '@ ab' }).q).toBe('ab');
+    expect(() => listQuery({ q: '@ a' })).toThrow(ValidationError);
+  });
+
   it('reads a tag filter value as typed — its spaces are not collapsed (fix-lane-nine-edge-cases D14)', () => {
     expect(listQuery({ tags: 'sale  2026, vip' }).tags).toEqual(['sale  2026', 'vip']);
   });

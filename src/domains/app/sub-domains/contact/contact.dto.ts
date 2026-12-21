@@ -24,6 +24,7 @@ import {
   CONTACT_LIST_TAGS_FILTER_MAX_COUNT,
   CONTACT_NOTE_MAX_CHARACTERS,
   CONTACT_SEARCH_MIN_LENGTH,
+  CONTACT_SEARCH_MIN_LENGTH_AFTER_AT,
   CONTACT_SORT_FIELDS,
   CONTACT_TAG_CHANGE_MAX_COUNT,
   CONTACT_TAG_LIST_MAX_COUNT,
@@ -116,14 +117,17 @@ const cameInViaFilterSchema = z
 /**
  * The `q` search: 3–200 characters once trimmed, no NUL (S6, P97 — {@link trimmedString}); then one
  * leading `@` is dropped with the spaces it leaves ({@link dropLeadingAtAndSpaces},
- * fix-lane-nine-edge-cases C2), so `@ana_shop` and `@ ana_shop` find `ana_shop` while the length rule reads the typed text.
+ * fix-lane-nine-edge-cases C2), so `@ana_shop` and `@ ana_shop` find `ana_shop` while the length rule
+ * reads the typed text — and at least 2 characters must remain, so `@ a` is a `400`, never a
+ * 1-character search (`CONTACT_SEARCH_MIN_LENGTH_AFTER_AT`, #57).
  */
 const contactSearchSchema = trimmedString()
   .min(CONTACT_SEARCH_MIN_LENGTH, 'errors:validation.contactSearchTooShort')
   .max(200)
   .overwrite(dropLeadingAtAndSpaces)
+  .min(CONTACT_SEARCH_MIN_LENGTH_AFTER_AT, 'errors:validation.contactSearchTooShort')
   .meta({
-    description: `Username, full name, email or phone — at least ${CONTACT_SEARCH_MIN_LENGTH} characters, any case, every word anywhere; a leading @ and the spaces after it are dropped (after the length check).`,
+    description: `Username, full name, email or phone — at least ${CONTACT_SEARCH_MIN_LENGTH} characters, any case, every word anywhere; a leading @ and the spaces after it are dropped (after the length check), and at least ${CONTACT_SEARCH_MIN_LENGTH_AFTER_AT} characters must remain.`,
   });
 
 /**
