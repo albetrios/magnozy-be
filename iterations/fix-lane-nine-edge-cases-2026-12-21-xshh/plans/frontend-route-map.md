@@ -24,8 +24,9 @@ No route was added, removed or renamed. What a client may now see (contract C1â€
   `@` and `@ ` still answer 400 by the typed text's length. The contacts `q` also keeps at least 2
   characters once the `@` and its spaces go: `@ a` answers 400 at `q`
   (`errors:validation.contactSearchTooShort`), `@ab` searches `ab`. When another `@` would lead
-  what is left (`@@ana`), nothing is dropped. A bulk or export filter keeps `q` as typed (C2, #57,
-  #65).
+  what is left (`@@ana`), nothing is dropped, and the contacts `q` still needs 2 characters besides
+  its leading `@` signs and spaces (`@ @` answers 400). A bulk or export filter keeps `q` as typed
+  (C2, #57, #65).
 - **Tag names** (add/remove on a contact, bulk tag, tag create and rename, an automation's tag step
   and its `trigger_tag`): every run of white space becomes one space after the comma â†’ space step
   and before the trim; a look-alike of an existing tag answers 409 `contact_tag_name_taken`. A tag
