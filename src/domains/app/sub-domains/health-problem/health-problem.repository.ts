@@ -238,7 +238,8 @@ export class HealthProblemRepository {
   /**
    * The organization's live automations with their window's numbers (HP4): the automation messages
    * that ended since `windowStart`, the newest sent and failed of the messages still kept, and the
-   * runs started from `windowStart` to `runsBefore` (the grace).
+   * runs started from `windowStart` to `runsBefore` (the grace) — less those whose next message
+   * waits on a planned future `not_before`, which are waiting, not stopped.
    */
   async readAutomationFacts({
     organizationId,
@@ -281,6 +282,17 @@ export class HealthProblemRepository {
           AND y.automation_id = a.id
           AND y.started_at >= ${since}::timestamptz
           AND y.started_at < ${runsBefore.toISOString()}::timestamptz
+          -- A run whose next message waits on a planned time (the 24-hour gap between opening DMs
+          -- to one person, quiet hours, an owner retry) is not stopped: it sends at that time.
+          AND NOT EXISTS (
+            SELECT 1
+            FROM app.instagram_outgoing_messages w
+            WHERE w.organization_id = y.organization_id
+              AND w.automation_run_id = y.id
+              AND w.automation_run_started_at = y.started_at
+              AND w.status = 'waiting'
+              AND w.not_before > now()
+          )
       ) r ON true
       -- feat-instagram-collabs-and-media HL2: the targeted post's "gone" time — only for the scopes whose
       -- matching depends on that one post (a specific post, a linked next post); the partial index

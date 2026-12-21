@@ -113,6 +113,26 @@ describe('HealthProblemService.evaluateOrganization (database)', () => {
     expect(row?.updated_at.getTime()).toBe(automation.updated_at.getTime());
   });
 
+  it('opens no delivery_stopped for a run whose message waits on a planned time, and opens it once that time has passed', async () => {
+    const run = await insertStartedRun();
+    const waiting = await insertInstagramOutgoingMessage({
+      run,
+      channelAccountId,
+      status: 'waiting',
+      reason: null,
+      not_before: new Date(Date.now() + 20 * 60 * 60 * 1000),
+    });
+
+    await evaluate();
+    expect(await problems()).toEqual([]);
+    expect((await automationRow())?.health_status).toBe('healthy');
+
+    await operatorQuery`UPDATE app.instagram_outgoing_messages
+      SET not_before = now() - interval '10 minutes' WHERE id = ${waiting.id}`;
+    await evaluate();
+    expect((await problems()).map((row) => row.kind)).toEqual(['delivery_stopped']);
+  });
+
   it('resolves when the cause is gone, and a return is a new episode that alerts again', async () => {
     const run = await insertStartedRun();
     await evaluate();

@@ -37,7 +37,8 @@ and the `health` of routes 5–6. ROUTE row R2 built it.
   the accounts' status, own scopes and messages-webhook mark, the live automations' last 24 hours of messages and runs.
   Nothing here calls Meta; the checks are unchanged.
 - **Thresholds (HP4):** ≥ 20 settled with ≥ 25 % failed → `delivery_failing`; runs started (older than 30 minutes)
-  but nothing sent → `delivery_stopped`. Stopped by the first open stopping kind, degraded by a failing delivery,
+  but nothing sent → `delivery_stopped` — a run whose next message waits on a planned future `not_before` (the
+  24-hour gap between opening DMs to one person, quiet hours, an owner retry) does not count: it is waiting, not stopped. Stopped by the first open stopping kind, degraded by a failing delivery,
   else healthy; draft and paused automations have no health.
 - **Conversation routing (feat-never-silent RG4):** `conversation_routing` is open while the account's
   `routing_owned_elsewhere_at` (a 2534037 refusal or a hand-off notice) is within the kept send attempts (8 days) and
