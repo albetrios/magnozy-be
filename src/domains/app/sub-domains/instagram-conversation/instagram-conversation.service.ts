@@ -143,9 +143,18 @@ function encodeChangesCursor(cursor: { cursor_created_at: string; id: number }):
 }
 
 /**
+ * Route 157's settle horizon: `now` − `INSTAGRAM_CONVERSATION_CHANGES_SETTLE_SECONDS`, the newest
+ * moment a cursor may stand at, so a change still committing is read again. The next cursor of a
+ * page and of a reload both trail by it (fix-lane-nine-edge-cases C3).
+ */
+function changesSettleHorizon(now: Date): Date {
+  return new Date(now.getTime() - INSTAGRAM_CONVERSATION_CHANGES_SETTLE_SECONDS * 1_000);
+}
+
+/**
  * Route 157's next cursor: past the last row while the page was full (more wait), else the last row
- * or the settle horizon (now − `INSTAGRAM_CONVERSATION_CHANGES_SETTLE_SECONDS`), whichever is
- * earlier, so a change still committing is read again — never before the cursor it was given.
+ * or the settle horizon ({@link changesSettleHorizon}), whichever is earlier, so a change still
+ * committing is read again — never before the cursor it was given.
  */
 function nextChangesCursor({
   cursor,
@@ -160,7 +169,7 @@ function nextChangesCursor({
 }): { cursor_created_at: string; id: number } {
   if (last !== undefined && isPageFull)
     return { cursor_created_at: last.cursor_updated_at, id: last.id };
-  const horizon = now.getTime() - INSTAGRAM_CONVERSATION_CHANGES_SETTLE_SECONDS * 1_000;
+  const horizon = changesSettleHorizon(now).getTime();
   const given = { cursor_created_at: cursor.changedAfter, id: cursor.afterId };
   if (new Date(cursor.changedAfter).getTime() >= horizon) return given;
   if (last !== undefined && new Date(last.cursor_updated_at).getTime() < horizon) {
@@ -342,7 +351,9 @@ export class InstagramConversationService {
    * Algorithm: one unit — the team check, the cursor (or a first poll's ISO time); a cursor older
    * than 24 hours, or later than the server's now (a device clock running ahead —
    * fix-lane-nine-edge-cases C3, no tolerance), answers `is_full_reload_needed` with no list and a
-   * fresh cursor at the server's now (`serverDate()`); otherwise the page and `next_since` — past
+   * fresh cursor at the server's now (`serverDate()`) minus the settle window
+   * (`INSTAGRAM_CONVERSATION_CHANGES_SETTLE_SECONDS`), so a change committing during the reload is
+   * polled again; otherwise the page and `next_since` — past
    * its last row while more pages wait, else trailing the newest change by the settle horizon
    * (`INSTAGRAM_CONVERSATION_CHANGES_SETTLE_SECONDS`), never back.
    * Failure modes: `400 invalid_field` on `since`; `404 team_organization_required`. Side effects:
@@ -368,11 +379,16 @@ export class InstagramConversationService {
           now.getTime() - INSTAGRAM_CONVERSATION_CHANGES_MAX_AGE_HOURS * HOUR_MILLISECONDS;
         const changedAfter = new Date(cursor.changedAfter).getTime();
         // Too old, or later than the server's now (a device clock ahead — fix-lane-nine-edge-cases
-        // C3, D20: no tolerance; clamping would drop the changes made since the list loaded).
+        // C3, D20: no tolerance; clamping would drop the changes made since the list loaded). The
+        // reload's cursor trails by the settle window, as a page's does: a change committing while
+        // the website refetches is polled again (the website merges rows by id).
         if (changedAfter < oldest || changedAfter > now.getTime()) {
           return {
             items: [],
-            next_since: encodeChangesCursor({ cursor_created_at: now.toISOString(), id: 0 }),
+            next_since: encodeChangesCursor({
+              cursor_created_at: changesSettleHorizon(now).toISOString(),
+              id: 0,
+            }),
             is_full_reload_needed: true,
           };
         }

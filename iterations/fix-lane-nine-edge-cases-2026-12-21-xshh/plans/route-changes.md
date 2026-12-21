@@ -60,7 +60,7 @@ The contacts list's `conditions` (RC-1's route) takes the same rule; it is count
 | RC-2–RC-5 | the four tag-name routes | input (tag name) | `sale  2026` saved as another tag beside `sale 2026` | every run of white space → one space; the same tag (a create answers 409 `contact_tag_name_taken`); a legacy look-alike on a contact matches for add and remove | D12, D13 |
 | RC-6–RC-10 | segments, audience count, broadcasts (and the contacts list's `conditions`) | input (`automation` condition) | no `days`; `ran` = every stored run; no "gave details" state | `days` 1–365 with `ran` and `gave_details`; `gave_details` = an email or phone given through the automation; `days` with another state → 400 at `days` | D9, D10, D11 |
 | RC-11 | `GET /api/v1/app/social/instagram/conversations` | input (`q`) | `@ana` searched as typed | one leading `@` dropped after the 2–64 check | D15 |
-| RC-12 | `GET /api/v1/app/social/instagram/conversations/changes` | behaviour | a future `since` handed back; empty polls until the server's clock passes it | `is_full_reload_needed: true`, no items, `next_since` = the server's now | D20 |
+| RC-12 | `GET /api/v1/app/social/instagram/conversations/changes` | behaviour | a future `since` handed back; empty polls until the server's clock passes it | `is_full_reload_needed: true`, no items, `next_since` = the server's now minus the settle window | D20 |
 | RC-13–RC-18 | every membership ending | behaviour | the member's conversations stay taken by a person who is gone; their held messages wait | released in the same transaction (unassigned); held messages woken after the commit | D17, D18 |
 
 The invitation expiry (background work) gets the same change as RC-13 — see [worker-changes.md](worker-changes.md).

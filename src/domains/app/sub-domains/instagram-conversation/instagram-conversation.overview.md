@@ -62,7 +62,7 @@ counts' account filter.
 | --- | --- | --- | --- |
 | 155 | GET | `` (root) — the list, newest message first | `contact:read` |
 | 156 | GET | `/counts?channel_account_id=` — unread, mine, unassigned, waiting on us; of one account with the optional filter (an unknown one → all 0), else the organization's (8-R2) | `contact:read` |
-| 157 | GET | `/changes?since=` — the poll (CV7); a `since` older than 24 hours or later than the server's now (a device clock ahead — fix-lane-nine-edge-cases C3) answers `is_full_reload_needed` with `next_since` at the server's now | `contact:read` |
+| 157 | GET | `/changes?since=` — the poll (CV7); a `since` older than 24 hours or later than the server's now (a device clock ahead — fix-lane-nine-edge-cases C3) answers `is_full_reload_needed` with `next_since` at the server's now minus the settle window (`INSTAGRAM_CONVERSATION_CHANGES_SETTLE_SECONDS`) | `contact:read` |
 | 158 | GET | `/{instagram_conversation_id}` | `contact:read` |
 | 159 | PATCH | `/{instagram_conversation_id}` — state, holder, snooze | `contact:update` |
 | 160 | POST | `/{instagram_conversation_id}/take` | `contact:update` |
