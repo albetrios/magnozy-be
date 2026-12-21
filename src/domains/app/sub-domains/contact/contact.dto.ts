@@ -162,7 +162,7 @@ const usernameFilterSchema = trimmedString()
   .min(1)
   .max(SEGMENT_USERNAME_MAX_LENGTH)
   .meta({
-    description: `Contacts whose Instagram handle contains this, any case; a leading @ is dropped — 1–${SEGMENT_USERNAME_MAX_LENGTH} characters after it. A contact without a username never matches.`,
+    description: `Contacts whose Instagram handle contains this, any case; a leading @ and the spaces after it are dropped, then 1–${SEGMENT_USERNAME_MAX_LENGTH} characters. A contact without a username never matches.`,
     example: 'ana',
   });
 
