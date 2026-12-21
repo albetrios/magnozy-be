@@ -95,7 +95,10 @@ R8) — live in the nested [messages](instagram-conversation-message/instagram-c
   (`MembershipLeavePort`, wired in both composition roots) calls the service's `releaseEndedMembership` inside
   the ending's own transaction — a removal, leaving, a cancelled, declined or expired invitation, an account
   deletion — so every conversation that membership holds is unassigned with it (`releaseHeldByMembership`) and
-  its held messages are woken after the commit; the Instagram app's holds and other members' stay.
+  its held messages are woken after the commit; the Instagram app's holds and other members' stay. A hold
+  that lands later re-reads its membership `FOR SHARE` in its own commit — the assign (route 159), the take, and
+  a team reply's hand-over take in the commit that settles the reply (lock order: conversation, message,
+  membership) — so an ending in flight is waited for and a membership ended since takes nothing (RF12).
 - **Every change bumps `updated_at`** — route 157's poll reads `(updated_at, id)` over
   `idx_instagram_conversations_changes`; every later writer (the intake, the senders, R8–R13) must bump it too.
 - **An erased contact's conversation reads as absent** — every read joins the live contact; the contact erase
