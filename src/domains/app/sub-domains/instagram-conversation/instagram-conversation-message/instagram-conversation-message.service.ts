@@ -165,7 +165,11 @@ interface TeamReplySettlement {
  * {@link teamReplyChange} in the commit that moves the reply from `sending` to `sent`.
  */
 interface AcceptedTeamReply {
-  /** The reply's member — the take's holder; `null` once the member's user was purged. */
+  /**
+   * The reply's member as stored at the send — the take's holder; `null` once the member's user was
+   * purged. The settle re-reads it `FOR SHARE` and takes with `null` when its membership ended before
+   * the reply settled (fix-lane-nine-edge-cases C5).
+   */
   membershipId: number | null;
   text: string | null;
   /** When the reply was sent (a retry's: the retry time) — the times and the response count read it. */
@@ -2452,7 +2456,10 @@ export function teamReplyChange({
   isHandOverEnabled,
 }: {
   conversation: InstagramConversationRow;
-  /** The reply's member, or `null` once the member's user was purged (no take then). */
+  /**
+   * The reply's member, or `null` once the member's user was purged, or `null` when its membership
+   * ended before the reply settled (no take then).
+   */
   membershipId: number | null;
   text: string | null;
   sentAt: Date;

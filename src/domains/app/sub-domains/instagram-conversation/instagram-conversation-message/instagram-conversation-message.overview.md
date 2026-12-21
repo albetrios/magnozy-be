@@ -73,8 +73,10 @@ the message object, and ROUTE row R8 the failed team reply's retry
 - **A team reply changes its conversation only once Instagram took it** (bug #42): `waiting_on_contact` (while it
   is her conversation's newest message), the team and response times, one response on the account's day and the
   take (hand-over on) are made in the one commit that moves the reply from `sending` to `sent` — its settlement,
-  behind the conversation lock (conversation, then message), or its echo when that comes first. A reply left
-  `failed` changes none of them; a Retry Instagram takes makes them then.
+  behind the conversation lock (conversation, then message), or its echo when that comes first. The take re-reads
+  the reply's membership `FOR SHARE` in that settling commit (lock order: conversation, message, membership): a
+  membership ended since the send takes nothing (fix-lane-nine-edge-cases C5, RF12). A reply left `failed`
+  changes none of them; a Retry Instagram takes makes them then.
 - **What we sent and her taps** (A4 IX1–IX5): `sent_content` is written only by the sender's result save (an
   automation's or a broadcast's buttons, quick replies, cards — the composer's own content, original URLs); a team
   reply's is `null`. A tap keeps its raw payload (`tap_payload`, internal) and is returned typed — `source`
