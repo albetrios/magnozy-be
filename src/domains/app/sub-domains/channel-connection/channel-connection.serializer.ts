@@ -1,3 +1,4 @@
+import { dropLeadingAt } from '@/shared/utils/validation/validation.util.js';
 import type {
   MetaAd,
   MetaAdAccount,
@@ -46,9 +47,7 @@ export function serializeNotSharedAnyMoreAsset(
   return {
     channel: account.channel,
     provider_account_id: account.providerAccountId,
-    username: account.displayName.startsWith('@')
-      ? account.displayName.slice(1)
-      : account.displayName,
+    username: dropLeadingAt(account.displayName),
     profile_picture_url: account.profilePictureUrl,
     state: 'not_shared_any_more',
     channel_account_id: account.publicId,

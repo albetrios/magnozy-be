@@ -22,6 +22,7 @@ import { generatePublicId } from '@/shared/utils/identity/public-id.util.js';
 import { logger } from '@/shared/utils/infrastructure/logger.util.js';
 import { isPostgresUniqueViolation } from '@/shared/utils/infrastructure/postgres-error.util.js';
 import { toCsv } from '@/shared/utils/text/csv.util.js';
+import { dropLeadingAt } from '@/shared/utils/validation/validation.util.js';
 import {
   CONTACT_EXPORT_BYTE_ORDER_MARK,
   CONTACT_EXPORT_CONTENT_TYPE,
@@ -132,8 +133,7 @@ function contactExportFileName({
 }): string {
   const suffix = `-${builtAt.toISOString().slice(0, 10)}.csv`;
   const prefix = 'contacts-';
-  const username = account.display_name
-    .replace(/^@/, '')
+  const username = dropLeadingAt(account.display_name)
     .replaceAll(/[^A-Za-z0-9._]/g, '')
     .slice(0, CONTACT_EXPORT_FILE_NAME_MAX_LENGTH - prefix.length - suffix.length);
   return `${prefix}${username === '' ? account.public_id : username}${suffix}`;

@@ -1027,6 +1027,23 @@ describe('Contact routes (list, open, update, bulk, tags, erase)', () => {
         expect(response.statusCode).toBe(400);
         expect(errorOf(response).errors?.map((item) => item.field)).toContain('querystring.q');
       });
+
+      it('drops one leading @ after the length check: @handle finds the handle (fix-lane-nine-edge-cases C2, #57)', async () => {
+        const ana = await contactOfTeam({ username: 'ana_shop', full_name: 'Ana Shop' });
+        const mail = await contactOfTeam({
+          username: 'mail_contact',
+          email: 'ana@shop.com',
+          email_collected_at: day(1),
+        });
+
+        expect(await listedIds('q=%40ana_shop')).toEqual([ana.public_id]);
+        expect(await listedIds('q=ana_shop')).toEqual([ana.public_id]);
+        expect(await listedIds('q=ana%40shop.com')).toEqual([mail.public_id]);
+
+        const tooShort = await list({ query: 'q=%40a' });
+        expect(tooShort.statusCode).toBe(400);
+        expect(errorOf(tooShort).errors?.map((item) => item.field)).toContain('querystring.q');
+      });
     });
 
     describe('sorts across pages, both directions (CT6, CQ2, AC-4.5)', () => {

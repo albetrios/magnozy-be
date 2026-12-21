@@ -7,6 +7,7 @@ import {
   instantSchema,
 } from '@/shared/utils/validation/record-fields.util.js';
 import {
+  dropLeadingAt,
   storableJsonValue,
   storableString,
   trimmedString,
@@ -110,12 +111,17 @@ const cameInViaFilterSchema = z
     example: 'comment,dm_keyword',
   });
 
-/** The `q` search: 3–200 characters once trimmed, no NUL (S6, P97 — {@link trimmedString}). */
+/**
+ * The `q` search: 3–200 characters once trimmed, no NUL (S6, P97 — {@link trimmedString}); then one
+ * leading `@` is dropped ({@link dropLeadingAt}, fix-lane-nine-edge-cases C2), so `@ana_shop` finds
+ * `ana_shop` while the length rule reads the typed text.
+ */
 const contactSearchSchema = trimmedString()
   .min(CONTACT_SEARCH_MIN_LENGTH, 'errors:validation.contactSearchTooShort')
   .max(200)
+  .overwrite(dropLeadingAt)
   .meta({
-    description: `Username, full name, email or phone — at least ${CONTACT_SEARCH_MIN_LENGTH} characters, any case, every word anywhere.`,
+    description: `Username, full name, email or phone — at least ${CONTACT_SEARCH_MIN_LENGTH} characters, any case, every word anywhere; a leading @ is dropped (after the length check).`,
   });
 
 /**
@@ -145,7 +151,7 @@ const isInAutomationFilterSchema = queryFlagSchema.meta({
  * condition `contains`.
  */
 const usernameFilterSchema = trimmedString()
-  .overwrite((handle) => handle.replace(/^@/, ''))
+  .overwrite(dropLeadingAt)
   .min(1)
   .max(SEGMENT_USERNAME_MAX_LENGTH)
   .meta({
