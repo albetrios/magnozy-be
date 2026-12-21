@@ -349,11 +349,39 @@ describe('validateUpdateContactBody (route 20)', () => {
       ]);
     });
   });
+
+  describe('a typed tag squeezes its inner spaces (fix-tag-inner-spaces TS1, bug 56)', () => {
+    it('reads "Sale, 2026", "Sale  2026" and a tab or no-break space between the words as one "Sale 2026"', () => {
+      expect(
+        validateUpdateContactBody({
+          add_tags: ['Sale, 2026', 'Sale  2026', 'Sale\t2026', 'Sale\u00A02026'],
+          remove_tags: ['Old ,  tag'],
+        }),
+      ).toMatchObject({ addTags: ['Sale 2026'], removeTags: ['Old tag'] });
+    });
+
+    it('counts the squeezed name against 50 characters — a name long only through its spaces is kept', () => {
+      expect(validateUpdateContactBody({ add_tags: [`a${' '.repeat(60)}b`] }).addTags).toEqual([
+        'a b',
+      ]);
+    });
+  });
 });
 
 describe('validateContactBulkActionBody (route 21)', () => {
   const ids = (count: number) =>
     Array.from({ length: count }, (_, index) => `con_${String(index).padStart(21, '0')}`);
+
+  it('squeezes the inner spaces of the bulk tag (fix-tag-inner-spaces TS1)', () => {
+    expect(
+      validateContactBulkActionBody({
+        channel_account_id: ACCOUNT_ID,
+        action: 'add_tag',
+        tag: 'Sale,  2026',
+        contact_ids: ids(1),
+      }).tag,
+    ).toBe('Sale 2026');
+  });
 
   it('reads a tag action on ids and a pause action on a filter', () => {
     expect(
@@ -662,8 +690,9 @@ describe('normalizeContactPhone (CT9)', () => {
 });
 
 describe('normalizeContactTag (CT9)', () => {
-  it('turns a comma into a space and trims', () => {
-    expect(normalizeContactTag('  Spring sale, DM ')).toBe('Spring sale  DM');
+  it('turns a comma into a space, squeezes the inner spaces and trims (fix-tag-inner-spaces TS2)', () => {
+    expect(normalizeContactTag('  Spring sale, DM ')).toBe('Spring sale DM');
+    expect(normalizeContactTag('Sale  \t 2026')).toBe('Sale 2026');
   });
 
   it("cuts a name nobody typed (a run's tag step) to 50 characters and drops an empty one — a typed one is refused before it (CT3)", () => {
@@ -710,6 +739,15 @@ describe('mergeContactTags (addContactTags, CT9)', () => {
     });
   });
 
+  it('stores a tag step\'s "Sale, 2026" as "Sale 2026" and skips it on a contact holding an old "Sale  2026" (fix-tag-inner-spaces TS2, TS3)', () => {
+    expect(mergeContactTags({ heldTags: [], newTags: ['Sale, 2026'] }).tags).toEqual(['Sale 2026']);
+    expect(mergeContactTags({ heldTags: ['Sale  2026'], newTags: ['Sale 2026'] })).toEqual({
+      tags: ['Sale  2026'],
+      addedTags: [],
+      droppedTags: [],
+    });
+  });
+
   it('skips a tag held in another case and keeps the first of two new spellings (fix-lane-three-and-five-edge-cases CT1)', () => {
     expect(
       mergeContactTags({ heldTags: ['VIP'], newTags: ['vip', 'Sale', 'SALE', 'sale'] }),
@@ -728,6 +766,11 @@ describe('contactTagKey (fix-lane-three-and-five-edge-cases CT1, CT2)', () => {
     expect(contactTagKey('VIP')).toBe('vip');
     expect(contactTagKey('Sale')).not.toBe(contactTagKey('Sales'));
   });
+
+  it('gives a name saved with inner double spaces the same form as its squeezed spelling (fix-tag-inner-spaces TS3, D6)', () => {
+    expect(contactTagKey('Sale  2026')).toBe(contactTagKey('sale 2026'));
+    expect(contactTagKey('Sale 2026')).not.toBe(contactTagKey('Sale2026'));
+  });
 });
 
 describe('spellContactTags (the tag adds, feat-launch-ui-api-gaps 9-D5)', () => {
@@ -740,7 +783,7 @@ describe('spellContactTags (the tag adds, feat-launch-ui-api-gaps 9-D5)', () => 
           ['Gold', 'Gold'],
         ]),
       }),
-    ).toEqual(['VIP', 'New  lead', 'Gold']);
+    ).toEqual(['VIP', 'New lead', 'Gold']);
   });
 
   it('keeps one of the names the spelling made the same, the first in order', () => {

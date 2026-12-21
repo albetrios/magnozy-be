@@ -6,9 +6,9 @@ Iteration `fix-tag-inner-spaces-2026-12-21-givx` · MODE initial · Intake hash 
 | --- | --- | --- |
 | 0 | 1 | 0 |
 
-| # | Change | Background work | When it runs | What it touches | On failure | Who is told | Requirement | Source |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| WC-1 | CHANGED | an automation run's "Tag them" step adds its tags to the contact | when a run reaches the step, as today | the contact's tags | never fails on its tags, as today | nobody, as today | `background.automation-tag-step-squeezes` | [BRIEF.md:33](../intake-files/BRIEF.md) |
+| # | Change | Background work | When it runs | What it touches | On failure | Who is told | Requirement | Source | Built |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| WC-1 | CHANGED | an automation run's "Tag them" step adds its tags to the contact | when a run reaches the step, as today | the contact's tags | never fails on its tags, as today | nobody, as today | `background.automation-tag-step-squeezes` | [BRIEF.md:33](../intake-files/BRIEF.md) | as proposed — the existing automation tag step, no job or queue change; it stores names through the same tidy rule, [AS-BUILT R1](../AS-BUILT.md) |
 
 ## Before → after
 

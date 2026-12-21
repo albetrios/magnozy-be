@@ -11,17 +11,17 @@ No route is added, removed or renamed; no status, permission or idempotency rule
 
 ## Contacts
 
-| # | Change | Method | Path | Access | Operation | Source |
-| --- | --- | --- | --- | --- | --- | --- |
-| RC-1 | CHANGED (input, behaviour) | PATCH | `/api/v1/app/contacts/{contact_id}` | contact · update | add_tags / remove_tags | [BRIEF.md:18](../intake-files/BRIEF.md) |
-| RC-2 | CHANGED (input) | POST | `/api/v1/app/contacts/bulk-actions` | contact · update | tag (bulk add / remove) | [BRIEF.md:18](../intake-files/BRIEF.md) |
+| # | Change | Method | Path | Access | Operation | Source | Built |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| RC-1 | CHANGED (input, behaviour) | PATCH | `/api/v1/app/contacts/{contact_id}` | contact · update | add_tags / remove_tags | [BRIEF.md:18](../intake-files/BRIEF.md) | as proposed — PATCH `/api/v1/app/contacts/{contact_id}`, [AS-BUILT R1](../AS-BUILT.md) |
+| RC-2 | CHANGED (input) | POST | `/api/v1/app/contacts/bulk-actions` | contact · update | tag (bulk add / remove) | [BRIEF.md:18](../intake-files/BRIEF.md) | as proposed — POST `/api/v1/app/contacts/bulk-actions`, [AS-BUILT R1](../AS-BUILT.md) |
 
 ## Contact tags
 
-| # | Change | Method | Path | Access | Operation | Source |
-| --- | --- | --- | --- | --- | --- | --- |
-| RC-3 | CHANGED (input) | POST | `/api/v1/app/contact-tags` | contact · update | create tag (name) | [BRIEF.md:18](../intake-files/BRIEF.md) |
-| RC-4 | CHANGED (input) | PATCH | `/api/v1/app/contact-tags/{contact_tag_id}` | contact · update | rename tag (name) | [BRIEF.md:18](../intake-files/BRIEF.md) |
+| # | Change | Method | Path | Access | Operation | Source | Built |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| RC-3 | CHANGED (input) | POST | `/api/v1/app/contact-tags` | contact · update | create tag (name) | [BRIEF.md:18](../intake-files/BRIEF.md) | as proposed — POST `/api/v1/app/contact-tags`, [AS-BUILT R1](../AS-BUILT.md) |
+| RC-4 | CHANGED (input) | PATCH | `/api/v1/app/contact-tags/{contact_tag_id}` | contact · update | rename tag (name) | [BRIEF.md:18](../intake-files/BRIEF.md) | as proposed — PATCH `/api/v1/app/contact-tags/{contact_tag_id}`, [AS-BUILT R1](../AS-BUILT.md) |
 
 ## Before → after
 

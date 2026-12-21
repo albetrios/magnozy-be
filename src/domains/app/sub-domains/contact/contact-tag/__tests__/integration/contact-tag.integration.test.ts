@@ -379,13 +379,13 @@ describe('Contact tag routes (list rows, rename, merge, delete)', () => {
 
       expect(response.statusCode, response.body).toBe(200);
       expect(response.json()).toMatchObject({
-        data: { id: vip.id, name: 'Gold  members', job: { is_queued: true, matched_count: 2 } },
+        data: { id: vip.id, name: 'Gold members', job: { is_queued: true, matched_count: 2 } },
       });
       expect(await runQueuedPieces()).toBe(1);
-      expect((await readContactRow(jordan.id))?.tags).toEqual(['Gold  members', 'lead']);
-      expect((await readContactRow(avery.id))?.tags).toEqual(['Gold  members']);
+      expect((await readContactRow(jordan.id))?.tags).toEqual(['Gold members', 'lead']);
+      expect((await readContactRow(avery.id))?.tags).toEqual(['Gold members']);
       expect(await tagEventsOf(jordan.id)).toEqual([]);
-      expect(await tagNamed('Gold  members')).toMatchObject({ id: vip.id, contact_count: 2 });
+      expect(await tagNamed('Gold members')).toMatchObject({ id: vip.id, contact_count: 2 });
       expect((await tagList()).some((each) => each.name === 'vip')).toBe(false);
       const audit = await readStagedAuditRows({
         organizationPublicId: team.organization.public_id,
@@ -523,8 +523,8 @@ describe('Contact tag routes (list rows, rename, merge, delete)', () => {
       expect(response.statusCode, response.body).toBe(200);
       const created = (response.json() as { data: TagEntry }).data;
       expect(created).toMatchObject({
-        name: 'Spring  sale',
-        tag: 'Spring  sale',
+        name: 'Spring sale',
+        tag: 'Spring sale',
         color: 'teal',
         contact_count: 0,
         used_by: { automation_count: 0, segment_count: 0 },
@@ -534,7 +534,7 @@ describe('Contact tag routes (list rows, rename, merge, delete)', () => {
       const tags = await tagList(team.viewerToken);
       expect(tags.map((each) => [each.name, each.contact_count])).toEqual([
         ['lead', 1],
-        ['Spring  sale', 0],
+        ['Spring sale', 0],
       ]);
       expect(tags[1]).toMatchObject({ id: created.id, color: 'teal' });
       const audit = await readStagedAuditRows({
@@ -981,6 +981,66 @@ describe('Contact tag routes (list rows, rename, merge, delete)', () => {
       expect(await bulkActionCount()).toBe(0);
       expect(await tasks.getJobs(['waiting', 'prioritized', 'delayed'])).toEqual([]);
       expect((await readContactRow(contact.id))?.tags).toEqual([]);
+    });
+  });
+
+  describe('Inner spaces in a tag name (fix-tag-inner-spaces routes-final § 1, TS1–TS3, bug 56)', () => {
+    it("'Sale, 2026' on one contact and 'Sale 2026' on another are one tag 'Sale 2026' counting 2 (TS1, AC1)", async () => {
+      const first = await contactOfTeam([]);
+      const second = await contactOfTeam([]);
+
+      const firstResponse = await patchContact({
+        contactPublicId: first.public_id,
+        payload: { add_tags: ['Sale, 2026'] },
+      });
+      const secondResponse = await patchContact({
+        contactPublicId: second.public_id,
+        payload: { add_tags: ['Sale 2026'] },
+      });
+
+      expect(firstResponse.statusCode, firstResponse.body).toBe(200);
+      expect(secondResponse.statusCode, secondResponse.body).toBe(200);
+      expect((await readContactRow(first.id))?.tags).toEqual(['Sale 2026']);
+      expect((await readContactRow(second.id))?.tags).toEqual(['Sale 2026']);
+      expect((await tagList()).map((each) => [each.name, each.contact_count])).toEqual([
+        ['Sale 2026', 2],
+      ]);
+    });
+
+    it('a new tag and a rename save the name with its inner spaces, tabs and no-break spaces squeezed (TS1, AC2)', async () => {
+      const created = await createTag({
+        payload: { channel_account_id: account.public_id, name: 'Sale  2026', color: 'teal' },
+      });
+      expect(created.statusCode, created.body).toBe(200);
+      expect(await tagRowNames()).toEqual(['Sale 2026']);
+
+      const renamed = await patchTag({
+        contactTagPublicId: (await tagNamed('Sale 2026')).id,
+        payload: { name: 'Big\t\u00A0deal' },
+      });
+      expect(renamed.statusCode, renamed.body).toBe(200);
+      expect(await tagRowNames()).toEqual(['Big deal']);
+    });
+
+    it("a contact holding an old 'Sale  2026' loses it when that chip is removed, and gets no second copy when 'Sale 2026' is added (TS3, D6, AC4)", async () => {
+      const removing = await contactOfTeam(['Sale  2026']);
+      const adding = await contactOfTeam(['Sale  2026']);
+
+      const removed = await patchContact({
+        contactPublicId: removing.public_id,
+        payload: { remove_tags: ['Sale  2026'] },
+      });
+      const added = await patchContact({
+        contactPublicId: adding.public_id,
+        payload: { add_tags: ['Sale 2026'] },
+      });
+
+      expect(removed.statusCode, removed.body).toBe(200);
+      expect(added.statusCode, added.body).toBe(200);
+      expect((await readContactRow(removing.id))?.tags).toEqual([]);
+      expect(await tagEventsOf(removing.id)).toEqual([{ tag: 'Sale  2026', kind: 'removed' }]);
+      expect((await readContactRow(adding.id))?.tags).toEqual(['Sale  2026']);
+      expect(await tagEventsOf(adding.id)).toEqual([]);
     });
   });
 });

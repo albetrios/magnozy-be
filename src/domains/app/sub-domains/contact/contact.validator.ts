@@ -18,6 +18,7 @@ import {
   contactBulkFilterSchema,
   listContactTagsQueryDto,
   listContactsQueryDto,
+  tidyContactTagName,
   updateContactBodyDto,
 } from './contact.dto.js';
 import type {
@@ -310,8 +311,9 @@ export function normalizeContactPhone(value: string): string | null {
 }
 
 /**
- * One tag as a contact stores it (CT9): a comma turned into a space, trimmed, cut to 50 characters;
- * `null` when nothing is left.
+ * One tag as a contact stores it (CT9): tidied by {@link tidyContactTagName} — a comma turned into a
+ * space, every run of inner whitespace squeezed to one space (fix-tag-inner-spaces TS2), trimmed —
+ * then cut to 50 characters; `null` when nothing is left.
  *
  * @remarks
  * - **Why the cut stays:** a name the team types never reaches it — the request schema
@@ -325,13 +327,15 @@ export function normalizeContactPhone(value: string): string | null {
  * - **Failure modes:** none — never throws. **Side effects:** none.
  */
 export function normalizeContactTag(value: string): string | null {
-  const normalized = value.replaceAll(',', ' ').trim().slice(0, CONTACT_TAG_MAX_LENGTH).trim();
+  const normalized = tidyContactTagName(value).slice(0, CONTACT_TAG_MAX_LENGTH).trim();
   return normalized === '' ? null : normalized;
 }
 
 /**
  * The form every spelling of one tag shares (fix-lane-three-and-five-edge-cases CT1, CT2, D11,
- * D12): the name in lower case, so "Sale", "SALE" and "sale" are one tag on a contact. The tag
+ * D12; fix-tag-inner-spaces TS3, D6): the name tidied by {@link tidyContactTagName} and in lower
+ * case, so "Sale", "SALE", "sale" and an old "Sale  2026" saved with two spaces beside "Sale 2026"
+ * are one tag on a contact. The tag
  * steps compare a contact's tags by it — the add keeps one spelling per tag, the remove takes the
  * tag off whatever capitals she holds it in.
  *
@@ -341,7 +345,7 @@ export function normalizeContactTag(value: string): string | null {
  * the account's spelling is read from the catalog. Never throws; no side effects.
  */
 export function contactTagKey(name: string): string {
-  return name.toLowerCase();
+  return tidyContactTagName(name).toLowerCase();
 }
 
 /**

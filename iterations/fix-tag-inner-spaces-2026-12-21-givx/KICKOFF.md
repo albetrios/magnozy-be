@@ -34,7 +34,7 @@ No screen features on the server. One flow feature: [tag-name-spaces](plans/feat
 
 | # | Work item | Kind | Depends on | Skill/driver | Acceptance | Assignee | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| R1 | Contact (with contact-tag): squeeze inner whitespace in the tag-name rule, the stored-name rule and the per-contact comparison ([routes-final § 1](plans/routes-final.md), TSC1–TSC3) | sub-domain | none | `/be-build-requirement` (CHANGE) | AC1–AC4, AC6 | main lane | open |
+| R1 | Contact (with contact-tag): squeeze inner whitespace in the tag-name rule, the stored-name rule and the per-contact comparison ([routes-final § 1](plans/routes-final.md), TSC1–TSC3) | sub-domain | none | `/be-build-requirement` (CHANGE) | AC1–AC4, AC6 | main lane | done |
 | R2 | Acceptance: `plans/acceptance.md`, the selected tests, the before/after requests | flow | R1 | be-kickoff-iteration › Close | AC1–AC6 | main lane | open |
 
 ## 6. Requirements index

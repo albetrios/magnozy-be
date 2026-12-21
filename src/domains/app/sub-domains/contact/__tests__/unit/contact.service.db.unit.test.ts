@@ -443,7 +443,7 @@ describe('ContactService (database)', () => {
       );
 
       expect(updated?.tags).toHaveLength(50);
-      expect(updated?.tags.slice(-2)).toEqual(['Spring  sale', 'giveaway']);
+      expect(updated?.tags.slice(-2)).toEqual(['Spring sale', 'giveaway']);
     });
 
     it("addContactTags stores the account's spelling of a tag — 'vip' lands as 'VIP', once (feat-launch-ui-api-gaps 9-D5)", async () => {
