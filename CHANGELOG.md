@@ -2,6 +2,26 @@
 
 All notable changes to this project will be documented in this file.
 
+## [9.8.0](https://github.com/albetrios/magnozy-be/compare/v9.7.0...v9.8.0) (2026-12-21)
+
+
+### Added
+
+* **inbox:** keep a shared post's caption and read the send guards side by side ([#78](https://github.com/albetrios/magnozy-be/issues/78)) ([6562f68](https://github.com/albetrios/magnozy-be/commit/6562f68857941175aaf898e64102ac837358b1fb))
+* **instagram-sending:** email the admins when Meta's rate limit stops sending ([#94](https://github.com/albetrios/magnozy-be/issues/94)) ([70f8bd0](https://github.com/albetrios/magnozy-be/commit/70f8bd07582fb1ce33f908b35d769823282697c4))
+* **queue:** discard a DLQ backlog that has no replay path ([#90](https://github.com/albetrios/magnozy-be/issues/90)) ([6d0df65](https://github.com/albetrios/magnozy-be/commit/6d0df656c165419bf933799038da9d23a811704b))
+
+
+### Fixed
+
+* **api-keys:** mark a revoked key REVOKED, not only deleted ([#87](https://github.com/albetrios/magnozy-be/issues/87)) ([d65c429](https://github.com/albetrios/magnozy-be/commit/d65c429d7ba31b4d43fa24127957d38562b5cbb4))
+* **health:** don't flag a run waiting on a planned send time as delivery_stopped ([#85](https://github.com/albetrios/magnozy-be/issues/85)) ([02ab07d](https://github.com/albetrios/magnozy-be/commit/02ab07decb89d50c3bc31a7871b1ab287dfd370b))
+* **instagram-sending:** answer live taps first and pace past-comment sends ([#91](https://github.com/albetrios/magnozy-be/issues/91)) ([a60b937](https://github.com/albetrios/magnozy-be/commit/a60b9370282f8d8cb9fa1ab616d1b15ebf509fcc))
+* **mail:** count every Resend 429 but a spent quota as a throttle ([#84](https://github.com/albetrios/magnozy-be/issues/84)) ([d58cce3](https://github.com/albetrios/magnozy-be/commit/d58cce3b212346f2b6dcf9bd2c1a54392ec7e324))
+* **notify:** remove the new Instagram message email notification ([#92](https://github.com/albetrios/magnozy-be/issues/92)) ([d66d0a8](https://github.com/albetrios/magnozy-be/commit/d66d0a8179f62e8063016cdca0beddcc927b062c))
+* **notify:** show the bell only the open team's notices ([#79](https://github.com/albetrios/magnozy-be/issues/79)) ([4348b50](https://github.com/albetrios/magnozy-be/commit/4348b5003c4f9517c0fa6eb772324a35abae9c40))
+* **observability:** stop Sentry noise and fix the issues it surfaced ([#83](https://github.com/albetrios/magnozy-be/issues/83)) ([8e9f7d3](https://github.com/albetrios/magnozy-be/commit/8e9f7d38669e66be649721bbef961df20e240026))
+
 ## [9.7.0](https://github.com/albetrios/magnozy-be/compare/v9.6.1...v9.7.0) (2026-12-20)
 
 
