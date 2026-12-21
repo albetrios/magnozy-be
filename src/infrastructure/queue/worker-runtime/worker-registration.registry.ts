@@ -60,6 +60,7 @@ import { IDEMPOTENCY_CARDINALITY_QUEUE_NAME } from '@/infrastructure/observabili
 import { createDlqDepthWorker } from '@/infrastructure/observability/dlq-depth/dlq-depth.worker.js';
 import { DLQ_DEPTH_QUEUE_NAME } from '@/infrastructure/observability/dlq-depth/dlq-depth.constants.js';
 import { createDlqAutoRetryWorker } from '@/infrastructure/queue/dlq/dlq-auto-retry.worker.js';
+import { sendTeamAlertEmail } from '@/domains/notify/sub-domains/notification/notification-notice.service.js';
 import { DLQ_AUTO_RETRY_QUEUE_NAME } from '@/infrastructure/queue/dlq/dlq-auto-retry.constants.js';
 import {
   createStripeWebhookWorkerIfConfigured,
@@ -1006,7 +1007,7 @@ const WORKER_QUEUE_REGISTRATION_DEFINITIONS: WorkerQueueRegistrationDefinition[]
     },
     family: 'observability',
     logLabel: 'DLQ auto-retry worker',
-    create: () => createDlqAutoRetryWorker(),
+    create: () => createDlqAutoRetryWorker({ sendTeamAlert: sendTeamAlertEmail }),
   }),
 ];
 

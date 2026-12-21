@@ -5,7 +5,8 @@
 export const TAG_NAME_WHITE_SPACE_RUN = /\s+/gu;
 
 /**
- * The one spacing rule of a tag name (fix-lane-nine-edge-cases C4, D12): a comma becomes a space,
+ * The one spacing rule of a tag name (fix-lane-nine-edge-cases C4, D12; fix-tag-inner-spaces TS1–TS3,
+ * D7 — both bug 56): a comma becomes a space,
  * every run of white space becomes one space, the ends are trimmed — `" Sale,\t 2026 "` →
  * `"Sale 2026"`, so `sale  2026` and `sale 2026` are one tag. Case is kept; an invisible character
  * that is not white space (U+200B) stays as typed. Shared by `contactTagNameSchema` in

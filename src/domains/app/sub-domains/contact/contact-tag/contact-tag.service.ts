@@ -5,8 +5,7 @@ import { assertTeamOrganization } from '@/domains/tenancy/sub-domains/organizati
 import { ConflictError, NotFoundError, UnprocessableEntityError } from '@/shared/errors/index.js';
 import { channelAccountNotFoundError } from '@/domains/app/sub-domains/channel-account/channel-account-error.util.js';
 import { CONTACT_TAG_LIST_MAX_COUNT } from '@/domains/app/sub-domains/contact/contact.constants.js';
-import { normalizeContactTag } from '@/domains/app/sub-domains/contact/contact.validator.js';
-import { TAG_NAME_WHITE_SPACE_RUN } from '@/domains/app/sub-domains/contact/contact-tag-spelling.util.js';
+import { isStorableContactTagName } from '@/domains/app/sub-domains/contact/contact.validator.js';
 import {
   type ContactTagRepository,
   createWorkerContactTagRepository,
@@ -44,17 +43,6 @@ function changeRunningError(): ConflictError {
 /** 409 `contact_tag_changed` — `expected_updated_at` is not the tag's `updated_at` (§ 2.5). */
 function tagChangedError(): ConflictError {
   return new ConflictError('errors:contactTagChanged').withReason('contact_tag_changed');
-}
-
-/**
- * Whether a name her contacts hold gets its catalog row on demand: when the tag rule
- * ({@link normalizeContactTag}) changes nothing in it but the runs of white space inside — so a
- * look-alike saved before the one-space rule (`sale  2026`) is listed and its owners can merge it
- * (fix-lane-nine-edge-cases C4, D13), while a name over 50 characters, with a comma or with white
- * space at an end stays out, as before.
- */
-function getsCatalogRowOnDemand(name: string): boolean {
-  return normalizeContactTag(name) === name.replaceAll(TAG_NAME_WHITE_SPACE_RUN, ' ');
 }
 
 /**
@@ -198,7 +186,7 @@ export class ContactTagService {
     const key = { organizationId, channelAccountId };
     let rows = await repository.listByNames({ ...key, names });
     const held = new Set(rows.map((row) => row.name));
-    const missing = names.filter((name) => !held.has(name) && getsCatalogRowOnDemand(name));
+    const missing = names.filter((name) => !held.has(name) && isStorableContactTagName(name));
     if (missing.length > 0) {
       const running = await repository.findNamesWithRunningChange({ ...key, names: missing });
       const toMake = missing.filter((name) => !running.has(name));

@@ -93,7 +93,17 @@
     "metaLimitHitAccountLine": "@{{username}} ({{channelAccountId}}) — carriles detenidos: {{lanes}}; llamadas a Meta en la última hora: {{callCount}}; uso de Meta de su conexión: {{usage}}",
     "metaLimitHitUsage": "{{percent}} % (leído {{readAt}})",
     "metaLimitHitNotRead": "sin leer",
-    "metaLimitHitNone": "ninguno"
+    "metaLimitHitNone": "ninguno",
+    "deadLetterJobsSubject": "{{count}} tareas en segundo plano llegaron a la cola de mensajes fallidos",
+    "deadLetterJobsMessage": "{{count}} tareas en segundo plano fallaron definitivamente y llegaron a la cola de mensajes fallidos ({{queueCount}} colas de origen) desde la última alerta. {{jobs}}{{more}}. {{replay}}",
+    "deadLetterJobsQueueLine": "{{sourceQueue}} ({{count}}): {{jobs}}",
+    "deadLetterJobsJobLine": "{{jobName}} (tarea {{jobId}}, fila del registro {{ledgerRowId}}) falló el {{failedAtIndia}} IST / {{failedAtUtc}} UTC tras {{attemptsMade}}/{{maxAttempts}} intentos: {{reason}}; {{autoRetry}}",
+    "deadLetterJobsAutoRetryYes": "el reintento automático la volverá a ejecutar",
+    "deadLetterJobsAutoRetryNo": "sin reintento automático, decide un operador",
+    "deadLetterJobsMore": ", y {{count}} más",
+    "deadLetterJobsNoReason": "sin motivo registrado",
+    "deadLetterJobsNone": "ninguno",
+    "deadLetterJobsReplay": "Para volver a ejecutar una tarea de {{replayableQueues}}: pnpm tool:dlq-replay -- --replay <queue>-dlq --job-id <id> --actor-user-public-id <usr> --dry-run, y después sin --dry-run. Las tareas fallidas de las demás colas son un registro: su propio barrido o registro rehace el trabajo. Ver docs/process/dlq-runbook.md."
   },
   "automationMessages": {
     "emailQuestion": "¡Comparte tu correo electrónico para continuar!",

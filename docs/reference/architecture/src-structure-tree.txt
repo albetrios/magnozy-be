@@ -2847,9 +2847,12 @@ src/
     │   ├── dlq/
     │   │   ├── __tests__/
     │   │   │   └── unit/
+    │   │   │   │   ├── dead-letter-admin-alert.processor.db.unit.test.ts
+    │   │   │   │   ├── dead-letter-admin-alert.unit.test.ts
     │   │   │   │   ├── dead-letter-auto-retry-scan.db.unit.test.ts
     │   │   │   │   ├── dlq-auto-retry.processor.unit.test.ts
     │   │   │   │   └── dlq-auto-retry.worker.unit.test.ts
+    │   │   ├── dead-letter-admin-alert.processor.ts
     │   │   ├── dead-letter.repository.ts
     │   │   ├── dead-letter.schema.ts
     │   │   ├── dead-letter.ts

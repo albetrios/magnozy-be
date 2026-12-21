@@ -184,7 +184,8 @@ disagree about when a wait ends. So every process reads the time one way:
    against the circuit, so it neither opens it nor pauses the queue; the job fails on its own.
 4. **Dead letters** go to Postgres (`audit.dead_letter_jobs`, the record) and the Redis mirror
    `<queue>-dlq` (max 1,000, trimmed after 30 days). `dlq-auto-retry` replays eligible ones every
-   15 minutes, up to `DLQ_AUTO_RETRY_MAX_COUNT` (3) times, only while the provider's circuit is closed.
+   15 minutes, up to `DLQ_AUTO_RETRY_MAX_COUNT` (3) times, only while the provider's circuit is closed;
+   the same tick first emails `GLOBAL_ADMIN_EMAILS` one digest of the rows not yet alerted.
 
 ## 7. Crons and sweeps
 

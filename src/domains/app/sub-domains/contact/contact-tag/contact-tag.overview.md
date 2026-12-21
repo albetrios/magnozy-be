@@ -26,7 +26,8 @@ contact holds, and gave the contact sub-domain's tag adds the account's spelling
   (9-R1, `X-Idempotency-Key`), `PATCH /{contact_tag_id}`, `POST /merge` (`X-Idempotency-Key`), `DELETE
   /{contact_tag_id}` (`204`), all `contact:update`; the audit entries (`app.contact_tag.*`, public ids only — never a
   name)
-- `contact-tag.service.ts` — the list's on-demand rows (`describeTagCounts`), create, rename / recolour, merge,
+- `contact-tag.service.ts` — the list's on-demand rows (`describeTagCounts` — any held name the stored-name check
+  accepts, `isStorableContactTagName`, so an old name with inner double spaces still lists), create, rename / recolour, merge,
   delete, the account's spelling of a name under the add lock (`resolveTagSpellings`, the contact service's tag
   adds); the job port
   `ContactTagJobPort` the contact service implements
@@ -50,11 +51,12 @@ contact holds, and gave the contact sub-domain's tag adds the account's spelling
   adds a `lower(name)` index stops first on any account holding clashing names (feat-launch-ui-api-gaps D45, DS-2).
 - **A typed name is checked, never cut** (fix-lane-three-and-five-edge-cases CT3, CT4, D17, D18): the create, the
   rename and the contact sub-domain's tag adds take a name of 1–50 characters once a comma becomes a space, every run
-  of white space one space (fix-lane-nine-edge-cases C4 — `sale  2026` is `sale 2026`, so it answers `409
+  of white space one space (fix-lane-nine-edge-cases C4, fix-tag-inner-spaces TS1 — bug 56: `sale  2026` is `sale 2026`, so it answers `409
   contact_tag_name_taken` where that name is taken) and the ends are trimmed; a longer name, or one of only spaces and
   invisible characters (Lane 1's `isBlankText`, through `trimmedString`), answers `400` at the field with "Write a tag
   name of 1 to 50 characters" and nothing is saved. A look-alike her contacts hold from before the one-space rule still
-  gets its row on demand, so the owners see it and merge it (D13). Every rename, merge or delete reads its name as
+  gets its row on demand (`isStorableContactTagName`, the `chk_contact_tags_name` rule — fix-tag-inner-spaces D5), so
+  the owners see it and merge it (D13). Every rename, merge or delete reads its name as
   stored: the job is marked `isTagRoute` (its queued input and its row's `selection`, carried by the resume duty), so
   its filter matches `tags` as stored (`tagsAsStored`) and its removal compares the name itself, any case, never by
   its key — deleting `sale 2026` never strips a held `sale  2026` (no `removed` event for it), and a look-alike's

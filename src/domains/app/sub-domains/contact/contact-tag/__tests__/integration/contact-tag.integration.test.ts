@@ -1095,4 +1095,73 @@ describe('Contact tag routes (list rows, rename, merge, delete)', () => {
       expect(await tagNamed('sale  2026')).toMatchObject({ contact_count: 2 });
     });
   });
+
+  describe('Inner spaces in a tag name (fix-tag-inner-spaces routes-final § 1, TS1–TS3, bug 56)', () => {
+    it("'Sale, 2026' on one contact and 'Sale 2026' on another are one tag 'Sale 2026' counting 2 (TS1, AC1)", async () => {
+      const first = await contactOfTeam([]);
+      const second = await contactOfTeam([]);
+
+      const firstResponse = await patchContact({
+        contactPublicId: first.public_id,
+        payload: { add_tags: ['Sale, 2026'] },
+      });
+      const secondResponse = await patchContact({
+        contactPublicId: second.public_id,
+        payload: { add_tags: ['Sale 2026'] },
+      });
+
+      expect(firstResponse.statusCode, firstResponse.body).toBe(200);
+      expect(secondResponse.statusCode, secondResponse.body).toBe(200);
+      expect((await readContactRow(first.id))?.tags).toEqual(['Sale 2026']);
+      expect((await readContactRow(second.id))?.tags).toEqual(['Sale 2026']);
+      expect((await tagList()).map((each) => [each.name, each.contact_count])).toEqual([
+        ['Sale 2026', 2],
+      ]);
+    });
+
+    it('a new tag and a rename save the name with its inner spaces, tabs and no-break spaces squeezed (TS1, AC2)', async () => {
+      const created = await createTag({
+        payload: { channel_account_id: account.public_id, name: 'Sale  2026', color: 'teal' },
+      });
+      expect(created.statusCode, created.body).toBe(200);
+      expect(await tagRowNames()).toEqual(['Sale 2026']);
+
+      const renamed = await patchTag({
+        contactTagPublicId: (await tagNamed('Sale 2026')).id,
+        payload: { name: 'Big\t\u00A0deal' },
+      });
+      expect(renamed.statusCode, renamed.body).toBe(200);
+      expect(await tagRowNames()).toEqual(['Big deal']);
+    });
+
+    it("a contact holding an old 'Sale  2026' loses it when that chip is removed, and gets no second copy when 'Sale 2026' is added (TS3, D6, AC4)", async () => {
+      const removing = await contactOfTeam(['Sale  2026']);
+      const adding = await contactOfTeam(['Sale  2026']);
+
+      const removed = await patchContact({
+        contactPublicId: removing.public_id,
+        payload: { remove_tags: ['Sale  2026'] },
+      });
+      const added = await patchContact({
+        contactPublicId: adding.public_id,
+        payload: { add_tags: ['Sale 2026'] },
+      });
+
+      expect(removed.statusCode, removed.body).toBe(200);
+      expect(added.statusCode, added.body).toBe(200);
+      expect((await readContactRow(removing.id))?.tags).toEqual([]);
+      expect(await tagEventsOf(removing.id)).toEqual([{ tag: 'Sale  2026', kind: 'removed' }]);
+      expect((await readContactRow(adding.id))?.tags).toEqual(['Sale  2026']);
+      expect(await tagEventsOf(adding.id)).toEqual([]);
+    });
+
+    it("an old 'Sale  2026' held by a contact with no tag row yet still lists, as saved (D5)", async () => {
+      await contactOfTeam(['Sale  2026']);
+
+      expect((await tagList()).map((each) => [each.name, each.contact_count])).toEqual([
+        ['Sale  2026', 1],
+      ]);
+      expect(await tagRowNames()).toEqual(['Sale  2026']);
+    });
+  });
 });

@@ -93,7 +93,17 @@
     "metaLimitHitAccountLine": "@{{username}} ({{channelAccountId}}) — lanes held: {{lanes}}; Meta calls in the last hour: {{callCount}}; its connection's Meta usage: {{usage}}",
     "metaLimitHitUsage": "{{percent}} % (read {{readAt}})",
     "metaLimitHitNotRead": "not read",
-    "metaLimitHitNone": "none"
+    "metaLimitHitNone": "none",
+    "deadLetterJobsSubject": "{{count}} background jobs reached the dead-letter queue",
+    "deadLetterJobsMessage": "{{count}} background jobs failed for good and reached the dead-letter queue ({{queueCount}} source queues) since the last alert. {{jobs}}{{more}}. {{replay}}",
+    "deadLetterJobsQueueLine": "{{sourceQueue}} ({{count}}): {{jobs}}",
+    "deadLetterJobsJobLine": "{{jobName}} (job {{jobId}}, ledger row {{ledgerRowId}}) failed at {{failedAtIndia}} IST / {{failedAtUtc}} UTC after {{attemptsMade}}/{{maxAttempts}} attempts: {{reason}}; {{autoRetry}}",
+    "deadLetterJobsAutoRetryYes": "the auto-retry will replay it",
+    "deadLetterJobsAutoRetryNo": "no auto-retry, an operator decides",
+    "deadLetterJobsMore": ", and {{count}} more",
+    "deadLetterJobsNoReason": "no reason recorded",
+    "deadLetterJobsNone": "none",
+    "deadLetterJobsReplay": "To replay a job of {{replayableQueues}}: pnpm tool:dlq-replay -- --replay <queue>-dlq --job-id <id> --actor-user-public-id <usr> --dry-run, then again without --dry-run. Every other queue's dead letters are a record: its own sweep or ledger redoes the work. See docs/process/dlq-runbook.md."
   },
   "automationMessages": {
     "emailQuestion": "Please share your email to continue!",
