@@ -3,6 +3,7 @@ import { PRINCIPAL_SCOPE } from '@/infrastructure/database/contexts/database-con
 import { runGlobalRetentionWorkerJob } from '@/infrastructure/queue/worker-runtime/worker-processor.util.js';
 import { MILLISECONDS_PER_MINUTE } from '@/shared/constants/ttl.constants.js';
 import { logger } from '@/shared/utils/infrastructure/logger.util.js';
+import { dropLeadingAt } from '@/shared/utils/validation/validation.util.js';
 import { sendTeamAlertEmail } from '@/domains/notify/sub-domains/notification/notification-notice.service.js';
 import { ChannelConnectionUsageRepository } from '@/domains/app/sub-domains/channel-connection/channel-connection-usage.repository.js';
 import { createChannelConnectionUsagePostgresStore } from '@/domains/app/sub-domains/channel-connection/channel-connection-usage.service.js';
@@ -119,7 +120,7 @@ export function decideMetaLimitStops({
         channelAccountId: row.channelAccountId,
         channelAccountPublicId: row.channelAccountPublicId,
         channelConnectionPublicId: row.channelConnectionPublicId,
-        username: row.displayName.replace(/^@/, ''),
+        username: dropLeadingAt(row.displayName),
         lanes: [row.lane],
       });
     } else if (!account.lanes.includes(row.lane)) {
