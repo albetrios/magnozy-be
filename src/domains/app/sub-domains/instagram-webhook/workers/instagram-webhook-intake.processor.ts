@@ -894,6 +894,100 @@ async function startCommentRunForDispatch({
   return handled;
 }
 
+/**
+ * Her direct message — a DM, a story reply or mention, a shared post — to the run engine (WH13):
+ * her text, the story's publish time for a story reply, and her tap on an automation's quick reply,
+ * which goes to its run first (D25).
+ */
+async function handleDirectMessageDispatch({
+  context,
+  prepared,
+  trigger,
+  dispatch,
+  isFirstMessage,
+  tappedStep,
+  isTappedMessageProved,
+}: {
+  context: ClaimedEventContext;
+  prepared: PreparedEvent;
+  trigger: AutomationRunTriggerInput;
+  dispatch: Extract<
+    PreparedEvent['dispatch'],
+    { inboundKind: 'message' | 'story_reply' | 'story_mention' | 'shared_post' }
+  >;
+  isFirstMessage: boolean;
+  tappedStep: ChannelMessageStep | null;
+  isTappedMessageProved: boolean;
+}): Promise<AutomationRunHandlingResult | null> {
+  return context.services.automationRunService.handleDirectMessage({
+    ...trigger,
+    kind: dispatch.inboundKind,
+    text: dispatch.text,
+    // Our own quick reply's payload is no answer of hers — her text is (D25).
+    quickReplyPayload: dispatch.automationTap === null ? dispatch.quickReplyPayload : null,
+    attachmentEmail: dispatch.attachmentEmail,
+    storyId: dispatch.storyId,
+    storyPublishedAt:
+      dispatch.inboundKind === 'story_reply'
+        ? await readStoredMediaPublishedAt({
+            context,
+            account: prepared.account,
+            instagramMediaId: dispatch.storyId,
+          })
+        : null,
+    sharedMediaId: dispatch.sharedMediaId,
+    isStoryShare: dispatch.isStoryShare,
+    isFirstMessage,
+    isOwnerChatting: prepared.isOwnerChatting,
+    // Her tap on an automation's quick reply goes to its run first (D25).
+    quickReplyTap:
+      dispatch.automationTap === null
+        ? null
+        : {
+            automationPublicId: dispatch.automationTap.button.automationPublicId,
+            runPublicId: dispatch.automationTap.button.runPublicId,
+            tappedStep,
+            isSendProved: isTappedMessageProved,
+          },
+  });
+}
+
+/**
+ * Her tap on a button to the run engine: a broadcast message's button starts the automation it
+ * names for her (§ 7.A.10); an automation's button goes to its run (D18: a payload this engine
+ * never sent names no run, so nothing continues).
+ */
+async function handlePostbackDispatch({
+  context,
+  trigger,
+  dispatch,
+  broadcastStartAutomationPublicId,
+  tappedStep,
+}: {
+  context: ClaimedEventContext;
+  trigger: AutomationRunTriggerInput;
+  dispatch: Extract<PreparedEvent['dispatch'], { inboundKind: 'postback' }>;
+  broadcastStartAutomationPublicId: string | null;
+  tappedStep: ChannelMessageStep | null;
+}): Promise<AutomationRunHandlingResult | null> {
+  const { automationRunService } = context.services;
+  if (dispatch.broadcastPublicId !== null) {
+    if (broadcastStartAutomationPublicId === null) return null;
+    return automationRunService.handleButtonClick({
+      ...trigger,
+      kind: 'broadcast_tap',
+      automationPublicId: broadcastStartAutomationPublicId,
+    });
+  }
+  if (dispatch.button === null) return null;
+  return automationRunService.handleButtonClick({
+    ...trigger,
+    kind: 'postback',
+    ...dispatch.button,
+    tappedStep,
+  });
+}
+
 /** The run engine's entry point for the dispatched kind (WH13, WH27; 4.B.10). */
 async function callRunEngine({
   context,
@@ -926,53 +1020,21 @@ async function callRunEngine({
     case 'story_reply':
     case 'story_mention':
     case 'shared_post':
-      return automationRunService.handleDirectMessage({
-        ...trigger,
-        kind: dispatch.inboundKind,
-        text: dispatch.text,
-        // Our own quick reply's payload is no answer of hers — her text is (D25).
-        quickReplyPayload: dispatch.automationTap === null ? dispatch.quickReplyPayload : null,
-        attachmentEmail: dispatch.attachmentEmail,
-        storyId: dispatch.storyId,
-        storyPublishedAt:
-          dispatch.inboundKind === 'story_reply'
-            ? await readStoredMediaPublishedAt({
-                context,
-                account: prepared.account,
-                instagramMediaId: dispatch.storyId,
-              })
-            : null,
-        sharedMediaId: dispatch.sharedMediaId,
-        isStoryShare: dispatch.isStoryShare,
+      return handleDirectMessageDispatch({
+        context,
+        prepared,
+        trigger,
+        dispatch,
         isFirstMessage,
-        isOwnerChatting: prepared.isOwnerChatting,
-        // Her tap on an automation's quick reply goes to its run first (D25).
-        quickReplyTap:
-          dispatch.automationTap === null
-            ? null
-            : {
-                automationPublicId: dispatch.automationTap.button.automationPublicId,
-                runPublicId: dispatch.automationTap.button.runPublicId,
-                tappedStep,
-                isSendProved: isTappedMessageProved,
-              },
+        tappedStep,
+        isTappedMessageProved,
       });
     case 'postback':
-      // A broadcast message's button starts the automation it names for her (§ 7.A.10).
-      if (dispatch.broadcastPublicId !== null) {
-        if (broadcastStartAutomationPublicId === null) return null;
-        return automationRunService.handleButtonClick({
-          ...trigger,
-          kind: 'broadcast_tap',
-          automationPublicId: broadcastStartAutomationPublicId,
-        });
-      }
-      // A payload this engine never sent names no run: nothing continues (D18).
-      if (dispatch.button === null) return null;
-      return automationRunService.handleButtonClick({
-        ...trigger,
-        kind: 'postback',
-        ...dispatch.button,
+      return handlePostbackDispatch({
+        context,
+        trigger,
+        dispatch,
+        broadcastStartAutomationPublicId,
         tappedStep,
       });
     case 'starter_question':

@@ -892,13 +892,7 @@ export function chooseMessageAutomation<T extends AutomationMatchCandidate>({
   input: AutomationMessageMatchInput;
 }): AutomationMatch<T> | null {
   if (input.kind === 'message' && input.isStoryShare === true) {
-    // Its own way first (T-D21); the share names no story of the account, so only `any` (AT10).
-    const repost = candidates
-      .filter(
-        (candidate) =>
-          candidate.trigger_type === 'story_repost' && candidate.target_scope === 'any',
-      )
-      .sort((left, right) => byNewest({ left, right }))[0];
+    const repost = newestStoryRepostOf(candidates);
     if (repost !== undefined) return { automation: repost, triggerType: 'story_repost' };
   }
   const hasWords = input.text !== null && input.text.trim() !== '';
@@ -911,6 +905,34 @@ export function chooseMessageAutomation<T extends AutomationMatchCandidate>({
   if (input.kind !== 'message' && input.hasLiveWaitingRun === true) return null;
   // A tap on our own quick reply gets no welcome and no catch-all (D25).
   if (input.isQuickReplyTap === true) return null;
+  return welcomeOrCatchAllOf({ candidates, input });
+}
+
+/**
+ * The newest live story-repost automation a shared story starts — its own way first (T-D21); the
+ * share names no story of the account, so only `any` (AT10). `undefined` when none.
+ */
+function newestStoryRepostOf<T extends AutomationMatchCandidate>(
+  candidates: readonly T[],
+): T | undefined {
+  return candidates
+    .filter(
+      (candidate) => candidate.trigger_type === 'story_repost' && candidate.target_scope === 'any',
+    )
+    .sort((left, right) => byNewest({ left, right }))[0];
+}
+
+/**
+ * Levels 4–5 (plan §4.3): her first ever DM's newest "first message" automation; else the newest
+ * "no other automation answered" — not while the owner chats with her by hand. `null` when none.
+ */
+function welcomeOrCatchAllOf<T extends AutomationMatchCandidate>({
+  candidates,
+  input,
+}: {
+  candidates: readonly T[];
+  input: AutomationMessageMatchInput;
+}): AutomationMatch<T> | null {
   const newestOf = (triggerType: AutomationTriggerType) =>
     candidates
       .filter((candidate) => candidate.trigger_type === triggerType)

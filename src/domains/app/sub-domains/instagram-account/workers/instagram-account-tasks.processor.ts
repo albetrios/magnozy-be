@@ -12,6 +12,7 @@ import { MILLISECONDS_PER_MINUTE } from '@/shared/constants/ttl.constants.js';
 import { logger } from '@/shared/utils/infrastructure/logger.util.js';
 import { redisConnection } from '@/infrastructure/cache/redis.client.js';
 import {
+  INSTAGRAM_ACCOUNT_FRONTEND_PATH,
   INSTAGRAM_OPTIONAL_FIELD_REFUSED_KEY_PREFIX,
   INSTAGRAM_OPTIONAL_FIELD_REFUSED_TTL_SECONDS,
 } from '@/domains/app/sub-domains/instagram-account/instagram-account.constants.js';
@@ -69,7 +70,6 @@ import {
   decideInstagramMessagesWebhookCheckStep,
   isInstagramMessagesWebhookMissing,
 } from '@/domains/app/sub-domains/instagram-account/instagram-messages-webhook-watch.util.js';
-import { INSTAGRAM_ACCOUNT_FRONTEND_PATH } from '@/domains/app/sub-domains/instagram-account/instagram-account.constants.js';
 import type { InstagramReconnectNoticeServices } from './instagram-reconnect-notice.processor.js';
 import { classifyChannelConnectionTokenCheckFailure } from '@/domains/app/sub-domains/channel-connection/workers/channel-connection-token-check.processor.js';
 import type { ChannelAccountService } from '@/domains/app/sub-domains/channel-account/channel-account.service.js';
