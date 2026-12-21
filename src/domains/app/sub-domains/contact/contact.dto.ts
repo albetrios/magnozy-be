@@ -315,9 +315,25 @@ const CONTACT_TAG_NAME_MESSAGE_KEY = 'errors:validation.contactTagName';
 const CONTACT_TAG_RAW_MAX_LENGTH = 200;
 
 /**
+ * A tag name tidied the one way every writer of a tag shares: each comma read as a space, every run
+ * of whitespace inside the name (spaces, tabs, line breaks, no-break spaces) squeezed to one space,
+ * the ends trimmed — so "Sale, 2026" and "Sale 2026" are one tag (fix-tag-inner-spaces TS1, TS2,
+ * D7; bug 56). Case is kept; nothing is cut.
+ *
+ * @remarks
+ * The request schema below, the stored-name rule (`normalizeContactTag`) and the per-contact key
+ * (`contactTagKey`) all call it, so a name typed, run by an automation or compared on one contact is
+ * read the same way. Never throws; no side effects.
+ */
+export function tidyContactTagName(value: string): string {
+  return value.replaceAll(',', ' ').replaceAll(/\s+/g, ' ').trim();
+}
+
+/**
  * One tag name the team types — a tag to add or remove (route 20, CT5), the bulk tag (route 21) and
- * a new or renamed tag (`POST /app/contact-tags`, route 3, L-D42): a comma read as a space, the ends
- * trimmed, then 1–50 characters with case kept. A longer name is refused, never cut, and so is one
+ * a new or renamed tag (`POST /app/contact-tags`, route 3, L-D42): a comma read as a space, every run
+ * of inner whitespace squeezed to one space, the ends trimmed ({@link tidyContactTagName}), then 1–50
+ * characters with case kept. A longer name is refused, never cut, and so is one
  * that shows nothing — spaces and invisible characters only, such as U+200B ({@link trimmedString},
  * which reads it with Lane 1's `isBlankText`) — both at the field with "Write a tag name of 1 to 50
  * characters" (fix-lane-three-and-five-edge-cases CT3, CT4, D17, D18). A NUL is refused too.
@@ -326,14 +342,14 @@ export const contactTagNameSchema = z
   .string()
   // A bound on the raw text before any work on it, with the same message (the create's old cap).
   .max(CONTACT_TAG_RAW_MAX_LENGTH, { message: CONTACT_TAG_NAME_MESSAGE_KEY })
-  .transform((value) => value.replaceAll(',', ' ').trim())
+  .transform(tidyContactTagName)
   .pipe(
     trimmedString()
       .min(1, { message: CONTACT_TAG_NAME_MESSAGE_KEY })
       .max(CONTACT_TAG_MAX_LENGTH, { message: CONTACT_TAG_NAME_MESSAGE_KEY }),
   )
   .meta({
-    description: `1–${CONTACT_TAG_MAX_LENGTH} characters once a comma becomes a space and the ends are trimmed; case is kept. A longer name, or one of only spaces and invisible characters, is refused — never cut.`,
+    description: `1–${CONTACT_TAG_MAX_LENGTH} characters once a comma becomes a space, every run of spaces is squeezed to one and the ends are trimmed; case is kept. A longer name, or one of only spaces and invisible characters, is refused — never cut.`,
   });
 
 /** 1–20 tags of one change (CT5). */

@@ -4,6 +4,10 @@ import {
   getBullMQKeyPrefix,
 } from '@/infrastructure/queue/connection.js';
 import { runDlqAutoRetryJob } from '@/infrastructure/queue/dlq/dlq-auto-retry.processor.js';
+import {
+  alertAdminsOfDeadLetterJobs,
+  type SendTeamAlert,
+} from '@/infrastructure/queue/dlq/dead-letter-admin-alert.processor.js';
 import { DLQ_AUTO_RETRY_QUEUE_NAME } from '@/infrastructure/queue/dlq/dlq-auto-retry.constants.js';
 import {
   getRetentionWorkerOptions,
@@ -14,21 +18,37 @@ import type { WorkerHandle } from '@/infrastructure/queue/bootstrap.js';
 import { logger } from '@/shared/utils/infrastructure/logger.util.js';
 
 /**
- * BullMQ worker that automatically replays replayable dead-letter ledger rows when circuits recover.
+ * BullMQ worker of the dead-letter tick: emails the admins the new dead letters, then replays the
+ * replayable ledger rows whose circuits have recovered.
  *
  * @remarks
- * - **Algorithm:** delegates to {@link runDlqAutoRetryJob} on each scheduled tick.
- * - **Failure modes:** processor errors propagate to BullMQ retry/DLQ handling.
- * - **Side effects:** see {@link runDlqAutoRetryJob}.
- * - **Notes:** registered from worker bootstrap; cron in `scheduler.ts`.
+ * - **Algorithm:** each scheduled tick runs {@link alertAdminsOfDeadLetterJobs} first (so a row
+ *   the sweeper resolves on its first tick is still alerted), then {@link runDlqAutoRetryJob};
+ *   answers the sweeper's counters plus `adminAlertedCount`.
+ * - **Failure modes:** the alert never throws; sweeper errors propagate to BullMQ retry/DLQ
+ *   handling.
+ * - **Side effects:** see {@link alertAdminsOfDeadLetterJobs} and {@link runDlqAutoRetryJob}.
+ * - **Notes:** registered from worker bootstrap, which hands in notify's `sendTeamAlertEmail`;
+ *   cron in `scheduler.ts`.
  */
-export function createDlqAutoRetryWorker(): WorkerHandle {
-  const worker = new Worker(DLQ_AUTO_RETRY_QUEUE_NAME, async () => runDlqAutoRetryJob(), {
-    connection: getBullMQConnectionOptions(),
-    prefix: getBullMQKeyPrefix(),
-    concurrency: RETENTION_WORKER_CONCURRENCY,
-    ...getRetentionWorkerOptions(),
-  });
+export function createDlqAutoRetryWorker({
+  sendTeamAlert,
+}: {
+  sendTeamAlert: SendTeamAlert;
+}): WorkerHandle {
+  const worker = new Worker(
+    DLQ_AUTO_RETRY_QUEUE_NAME,
+    async () => {
+      const adminAlertedCount = await alertAdminsOfDeadLetterJobs({ sendTeamAlert });
+      return { ...(await runDlqAutoRetryJob()), adminAlertedCount };
+    },
+    {
+      connection: getBullMQConnectionOptions(),
+      prefix: getBullMQKeyPrefix(),
+      concurrency: RETENTION_WORKER_CONCURRENCY,
+      ...getRetentionWorkerOptions(),
+    },
+  );
 
   worker.on('stalled', (jobId) => {
     logger.warn({ jobId, queue: DLQ_AUTO_RETRY_QUEUE_NAME }, 'dlq-auto-retry.stalled');

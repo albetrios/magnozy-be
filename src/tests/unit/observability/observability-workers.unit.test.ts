@@ -10,6 +10,7 @@ const sampleDeadLetterQueueDepthsMock = vi.fn();
 const sampleBullMqSourceQueueWaitingDepthMock = vi.fn();
 const sampleRedisMemorySaturationMock = vi.fn();
 const trimDeadLetterQueueMirrorsMock = vi.fn();
+const removeRecoveredScheduledDeadLettersMock = vi.fn();
 
 vi.mock('bullmq', () => ({
   Worker: vi.fn().mockImplementation(function WorkerMock(queueName, processor, options) {
@@ -47,6 +48,8 @@ vi.mock(
 vi.mock('@/infrastructure/observability/dlq-depth/dlq-depth.service.js', () => ({
   sampleDeadLetterQueueDepths: (...parameters: unknown[]) =>
     sampleDeadLetterQueueDepthsMock(...parameters),
+  removeRecoveredScheduledDeadLetters: (...parameters: unknown[]) =>
+    removeRecoveredScheduledDeadLettersMock(...parameters),
 }));
 
 vi.mock('@/infrastructure/queue/queue-catalog.js', () => ({
@@ -111,6 +114,7 @@ describe('observability workers', () => {
       depths: [{ queueName: 'mail-dlq', failedCount: 2 }],
     });
     trimDeadLetterQueueMirrorsMock.mockResolvedValue(0);
+    removeRecoveredScheduledDeadLettersMock.mockResolvedValue(0);
 
     const { createDlqDepthWorker } = await import(
       '@/infrastructure/observability/dlq-depth/dlq-depth.worker.js'
@@ -124,6 +128,10 @@ describe('observability workers', () => {
       expect.objectContaining({ concurrency: 1 }),
     );
     expect(sampleDeadLetterQueueDepthsMock).toHaveBeenCalledOnce();
+    // A recovered schedule's backlog is cleared before the depth is sampled, so the alert sees it gone.
+    expect(removeRecoveredScheduledDeadLettersMock.mock.invocationCallOrder[0]).toBeLessThan(
+      sampleDeadLetterQueueDepthsMock.mock.invocationCallOrder[0] ?? 0,
+    );
     // The mirrors are trimmed past their 30-day retention on every tick.
     expect(trimDeadLetterQueueMirrorsMock).toHaveBeenCalledWith({
       sourceQueueNames: ['mail', 'notification'],

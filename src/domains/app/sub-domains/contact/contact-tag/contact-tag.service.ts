@@ -5,7 +5,7 @@ import { assertTeamOrganization } from '@/domains/tenancy/sub-domains/organizati
 import { ConflictError, NotFoundError, UnprocessableEntityError } from '@/shared/errors/index.js';
 import { channelAccountNotFoundError } from '@/domains/app/sub-domains/channel-account/channel-account-error.util.js';
 import { CONTACT_TAG_LIST_MAX_COUNT } from '@/domains/app/sub-domains/contact/contact.constants.js';
-import { normalizeContactTag } from '@/domains/app/sub-domains/contact/contact.validator.js';
+import { isStorableContactTagName } from '@/domains/app/sub-domains/contact/contact.validator.js';
 import {
   type ContactTagRepository,
   createWorkerContactTagRepository,
@@ -186,7 +186,7 @@ export class ContactTagService {
     const key = { organizationId, channelAccountId };
     let rows = await repository.listByNames({ ...key, names });
     const held = new Set(rows.map((row) => row.name));
-    const missing = names.filter((name) => !held.has(name) && normalizeContactTag(name) === name);
+    const missing = names.filter((name) => !held.has(name) && isStorableContactTagName(name));
     if (missing.length > 0) {
       const running = await repository.findNamesWithRunningChange({ ...key, names: missing });
       const toMake = missing.filter((name) => !running.has(name));

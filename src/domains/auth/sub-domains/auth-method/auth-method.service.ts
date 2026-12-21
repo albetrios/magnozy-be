@@ -315,7 +315,8 @@ export class AuthMethodService {
    *   records the outbox email in `locale`.
    * - **Failure modes:** none surfaced — best-effort: the change has already happened, so a missing
    *   user or a failed enqueue is logged, never thrown.
-   * - **Side effects:** a `mail_outbox` row and its post-commit dispatch.
+   * - **Side effects:** a `mail_outbox` row, written in the owner's database context, and its
+   *   post-commit dispatch.
    * - **Notes:** A-1 — brief access to the mailbox of a passwordless account could enroll a factor
    *   or sign the owner out everywhere unseen; the notice tells the owner at once. The email-change
    *   notice passes the OLD address as `recipientEmail` (change-sign-in EM8): by then the current
@@ -334,13 +335,21 @@ export class AuthMethodService {
     recipientEmail?: string | undefined;
   }): Promise<void> {
     try {
-      const email =
-        recipientEmail ?? (await this.userService.findUserRecordByPublicId(userPublicId))?.email;
-      if (!email) return;
-      await eventBus.emit({
-        type: AUTH_EVENT.ACCOUNT_SECURITY_NOTICE_REQUESTED,
-        payload: { email, notice, locale } satisfies AccountSecurityNoticePayload,
-        timestamp: new Date(),
+      // The owner's context: the handler records the outbox row in it, so the write never runs on
+      // the context-free request handle (`database.query.unscoped`; MAGNOZY-BE-18/19 follow-up).
+      await withAppDatabaseContext({
+        scope: PRINCIPAL_SCOPE.VERIFIED({ userPublicId }),
+        callback: async () => {
+          const email =
+            recipientEmail ??
+            (await this.userService.findUserRecordByPublicId(userPublicId))?.email;
+          if (!email) return;
+          await eventBus.emit({
+            type: AUTH_EVENT.ACCOUNT_SECURITY_NOTICE_REQUESTED,
+            payload: { email, notice, locale } satisfies AccountSecurityNoticePayload,
+            timestamp: new Date(),
+          });
+        },
       });
     } catch (error) {
       logger.warn({ error, notice }, 'auth.account_security_notice.failed');
