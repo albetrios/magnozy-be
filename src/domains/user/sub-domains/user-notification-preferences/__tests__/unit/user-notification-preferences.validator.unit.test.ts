@@ -14,7 +14,7 @@ describe('user-notification-preferences.validator (route 136, UN10)', () => {
     expect(validatePutUserNotificationPreferences(input)).toEqual(input);
   });
 
-  it('accepts all 24 items (8 kinds × 3 channels)', () => {
+  it('accepts all 21 items (7 kinds × 3 channels)', () => {
     const kinds = NOTIFICATION_KINDS.flatMap((definition) =>
       (['EMAIL', 'IN_APP', 'WEB_PUSH'] as const).map((channel) => ({
         kind: definition.kind,
@@ -22,21 +22,22 @@ describe('user-notification-preferences.validator (route 136, UN10)', () => {
         is_enabled: true,
       })),
     );
-    expect(kinds).toHaveLength(24);
-    expect(validatePutUserNotificationPreferences({ kinds }).kinds).toHaveLength(24);
+    expect(kinds).toHaveLength(21);
+    expect(validatePutUserNotificationPreferences({ kinds }).kinds).toHaveLength(21);
   });
 
-  it('accepts the retired direct_message_limit for one release — the service drops it (change-flowdm-no-limits D32)', () => {
-    const input = {
-      kinds: [{ kind: 'direct_message_limit', channel: 'IN_APP', is_enabled: false }],
-    };
-    expect(validatePutUserNotificationPreferences(input)).toEqual(input);
-  });
+  it.each(['direct_message_limit', 'instagram_conversation_new_message'])(
+    'accepts the retired %s for one release — the service drops it (change-flowdm-no-limits D32)',
+    (kind) => {
+      const input = { kinds: [{ kind, channel: 'IN_APP', is_enabled: false }] };
+      expect(validatePutUserNotificationPreferences(input)).toEqual(input);
+    },
+  );
 
   it.each([
     ['an empty list', { kinds: [] }],
     [
-      'over 24 items',
+      'over 21 items',
       {
         kinds: Array.from({ length: 28 }, () => ({
           kind: 'billing',

@@ -1015,7 +1015,7 @@ sequenceDiagram
   Meta->>Intake: her DM / edit / unsend / read receipt / an echo
   Intake->>DB: her contact (the 24-hour window), the automation engine (skipped while the switch is off, I-D22)
   Intake->>Inbox: recordInboundMessage — the conversation created once (upsert on her contact), the message once per Meta id
-  Inbox->>DB: unread +1; her newest message only: waiting_on_us, a closed or snoozed one reopened (a late, older one leaves the state); the new-message notice (R12)
+  Inbox->>DB: unread +1; her newest message only: waiting_on_us, a closed or snoozed one reopened (a late, older one leaves the state)
   Team->>DB: list / counts (the organization's, or one account's) / changes poll, take (the automations wait) or release, notes, mark read or unread
   Team->>Inbox: route 165 — the reply saved `sending`, sent to Meta after the commit (window, stops, Meta usage guards), then `sent`, `failed`, or removed when nothing reached Meta
   Inbox->>DB: hand-over on — her open automation runs cancelled `hand_over` in the reply's first commit
@@ -1032,7 +1032,7 @@ sequenceDiagram
   failure is logged `…held_wake_failed`, never thrown, and the repair picks the rest up). The every-minute upkeep
   releases one idle for 24 hours, wakes a snoozed one, settles a stuck team reply `failed` and re-adds a late file copy; her DM files are copied
   from Meta into `instagram-inbound-media` uploads.
-- Two notices (a new message, a window closing within two hours) to the holder, else the `contact:update` holders.
+- One notice (a window closing within two hours) to the holder, else the `contact:update` holders — no email for a new message.
 - **Hand-over** (feat-launch-ui-api-gaps D9, 7-D2–7-D4) — the account's `is_hand_over_enabled` (default on). On, a
   team reply cancels the contact's open automation runs `hand_over` in the reply's first commit, before it locks the
   conversation (contact → automations → runs → conversation, the intake's order), and takes a free conversation for
@@ -1198,7 +1198,7 @@ sequenceDiagram
 
 ### Side effects
 
-`notify.notifications` rows (in-app on), `auth.mail_outbox` rows (keys `notification:<type>:<once key>:<user>`), mail jobs; team emails (`team-alert:<key>:<address>`) to `GLOBAL_ADMIN_EMAILS`.
+`notify.notifications` rows (in-app on), `auth.mail_outbox` rows (keys `notification:<type>:<once key>:<user>`), mail jobs; team emails (`team-alert:<key>:<address>`) to `GLOBAL_ADMIN_EMAILS` — the grouped owner problems, an unmatched Meta callback, and one email per Meta rate-limit stop with its stats (the owners' problem check's run, `instagram-meta-limit-alert.processor.ts`).
 
 ### Failure modes
 

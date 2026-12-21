@@ -1607,20 +1607,53 @@ export class InstagramOutgoingMessageRepository {
   }
 
   /**
+   * Whether the account has a fast-lane message due now that became due within the last
+   * `windowMinutes` (fix-send-live-taps-first A): a waiting DM answer whose `not_before` (its
+   * `created_at` when it has none) has passed but is no older than the window.
+   */
+  async hasLiveFastMessageDue({
+    organizationId,
+    channelAccountId,
+    now,
+    windowMinutes,
+  }: {
+    organizationId: number;
+    channelAccountId: number;
+    now: Date;
+    windowMinutes: number;
+  }): Promise<boolean> {
+    const result = await this.db().execute(sql`
+      SELECT EXISTS (
+        SELECT 1 FROM ${instagram_outgoing_messages} AS m
+        WHERE m.organization_id = ${organizationId}
+          AND m.channel_account_id = ${channelAccountId}
+          AND m.lane = 'fast' AND m.status = 'waiting'
+          AND COALESCE(m.not_before, m.created_at) <= ${now.toISOString()}::timestamptz
+          AND COALESCE(m.not_before, m.created_at)
+            > ${now.toISOString()}::timestamptz - make_interval(mins => ${windowMinutes})
+      ) AS is_due`);
+    return result.rows[0]?.is_due === true;
+  }
+
+  /**
    * The reply lane's message that goes right away (plan §29.5 rule 2, first part): of the account's
    * live automations, the oldest waiting hide or unpaced public reply ("Reply like a person" OFF, or
    * a plan without it — D57) whose `not_before` is over; a hide only once its run's public reply is
-   * no longer waiting or sending (§29.4 rule 2: reply first, then hide).
+   * no longer waiting or sending (§29.4 rule 2: reply first, then hide). A new comment's (its
+   * trigger at or after `newSince`) comes before a past one's (fix-send-live-taps-first B).
    */
   async findReplyDueCandidate({
     organizationId,
     channelAccountId,
     now,
+    newSince,
     isReplyLikePersonOffered,
   }: {
     organizationId: number;
     channelAccountId: number;
     now: Date;
+    /** A trigger at or after this is a new comment's (now − `newCommentMinutes`). */
+    newSince: Date;
     /** The plan's `reply_like_person` switch (P83): off → every reply goes unpaced. */
     isReplyLikePersonOffered: boolean;
   }): Promise<InstagramOutgoingMessagePickCandidate | null> {
@@ -1645,7 +1678,9 @@ export class InstagramOutgoingMessageRepository {
               AND r.message_type = 'public_reply'
               AND r.status IN ('waiting', 'sending')))
         )
-      ORDER BY m.not_before NULLS FIRST, m.id
+      ORDER BY (m.trigger_occurred_at IS NOT NULL
+          AND m.trigger_occurred_at < ${newSince.toISOString()}::timestamptz),
+        m.not_before NULLS FIRST, m.id
       LIMIT 1`);
     const row = result.rows[0];
     return row === undefined ? null : candidateOf(row);

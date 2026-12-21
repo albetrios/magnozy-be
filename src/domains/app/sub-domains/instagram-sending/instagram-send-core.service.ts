@@ -83,6 +83,7 @@ import {
   INSTAGRAM_SEND_LANES,
   INSTAGRAM_SEND_STOP_ENDED_BY,
   INSTAGRAM_SLOW_QUEUE_LANES,
+  SLOW_LANE_SETTINGS,
   type InstagramSendLane,
   type InstagramSendResultGroup,
   type InstagramSendStopReason,
@@ -226,7 +227,8 @@ export interface InstagramSendCoreDependencies {
   messageService: Pick<
     InstagramOutgoingMessageService,
     'saveSendResult' | 'settleWaitingMessages' | 'recordProviderMessageId' | 'settleProvenResend'
-  >;
+  > &
+    Partial<Pick<InstagramOutgoingMessageService, 'hasLiveFastMessageDue'>>;
   gateService: Pick<
     InstagramSendGateService,
     'passGateOne' | 'recordGateOne' | 'claimGateOne' | 'giveBackGateOne' | 'claimSend'
@@ -616,6 +618,37 @@ export class InstagramSendCoreService implements InstagramLaneTurnWork, Instagra
     };
   }
 
+  /**
+   * Live taps first (fix-send-live-taps-first A): a slow, reply or broadcast turn sends nothing
+   * while the account has a fast message due — a person who just tapped or wrote waits behind no
+   * bulk send, and the bulk lanes spend none of Meta's limit before her answer. `null` = go on.
+   */
+  private async yieldToLiveFastMessage({
+    target,
+    lane,
+    isTest,
+    now,
+  }: {
+    target: InstagramSendLaneTarget;
+    lane: InstagramSendLane;
+    isTest: boolean;
+    now: Date;
+  }): Promise<InstagramSendPick | null> {
+    const check = this.dependencies.messageService.hasLiveFastMessageDue;
+    if (check === undefined || isTest || lane === 'fast') return null;
+    const isDue = await check.call(this.dependencies.messageService, {
+      ...target,
+      now,
+      windowMinutes: SLOW_LANE_SETTINGS.fastFirstWindowMinutes,
+    });
+    if (!isDue) return null;
+    return {
+      key: null,
+      nextRunAt: new Date(now.getTime() + SLOW_LANE_SETTINGS.fastFirstRecheckMilliseconds),
+      waitReason: 'gap',
+    };
+  }
+
   /** A claimed turn's work: holds, pace, pick, send, the test's end; answers how it is released. */
   private async workClaimedTurn({
     target,
@@ -655,6 +688,7 @@ export class InstagramSendCoreService implements InstagramLaneTurnWork, Instagra
     }
     const pick = await context.runInDatabaseSlot(
       async () =>
+        (await this.yieldToLiveFastMessage({ target, lane, isTest: turn.isTest, now })) ??
         (await rules.pickNextMessage?.({
           scope: target.scope,
           target,
