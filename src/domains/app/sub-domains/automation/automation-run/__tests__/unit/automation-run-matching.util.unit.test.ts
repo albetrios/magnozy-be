@@ -346,6 +346,42 @@ describe('chooseMessageAutomation (plan §4.3 levels 3–5)', () => {
     ).toBeNull();
   });
 
+  it('a story reply, story mention or shared post level 3 does not take reaches levels 4 and 5 (fix-lane-eight-edge-cases AR2, #46 #47)', () => {
+    const first = candidate({ trigger_type: 'first_message' });
+    const fallback = candidate({ trigger_type: 'default_reply' });
+    const otherStory = candidate({
+      trigger_type: 'story_reply',
+      target_scope: 'specific',
+      target_instagram_story_id: '17910000000000099',
+    });
+    const inputs = [
+      message({ kind: 'story_reply', text: 'love this', storyId: STORY }),
+      message({ kind: 'story_mention', text: null, storyId: null }),
+      message({ kind: 'shared_post', text: null, sharedMediaId: POST }),
+    ];
+    for (const input of inputs) {
+      const candidates = [otherStory, first, fallback];
+      expect(
+        chooseMessageAutomation({ candidates, input: { ...input, isFirstMessage: true } }),
+      ).toEqual({ automation: first, triggerType: 'first_message' });
+      expect(chooseMessageAutomation({ candidates, input })).toEqual({
+        automation: fallback,
+        triggerType: 'default_reply',
+      });
+      expect(
+        chooseMessageAutomation({ candidates, input: { ...input, isOwnerChatting: true } }),
+      ).toBeNull();
+    }
+    // Level 3 still beats level 4: a story-reply automation that takes it leaves no welcome.
+    const anyStory = candidate({ trigger_type: 'story_reply' });
+    expect(
+      chooseMessageAutomation({
+        candidates: [first, fallback, anyStory],
+        input: { ...inputs[0]!, isFirstMessage: true },
+      }),
+    ).toEqual({ automation: anyStory, triggerType: 'story_reply' });
+  });
+
   it('a message without words reaches only levels 4 and 5', () => {
     const keyword = candidate({ trigger_type: 'dm_keyword', keywords: ['price'] });
     expect(

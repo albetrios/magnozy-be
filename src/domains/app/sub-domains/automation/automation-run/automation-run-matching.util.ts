@@ -863,8 +863,9 @@ function levelThreeMatches<T extends AutomationMatchCandidate>({
  * newest live story-repost automation first (feat-automation-triggers AT10, T-D21); then keyword or kind (an exact
  * target first, then its own way to start before "also start from", then the newest); else her first
  * ever DM's "first message" automation; else "no other automation answered" — not while the owner
- * chats with her by hand. A message without words (a photo, a sticker) reaches only levels 4 and 5.
- * `null` when nothing matches.
+ * chats with her by hand. A message without words (a photo, a sticker) reaches only levels 4 and 5;
+ * a story reply, story mention or shared post that level 3 does not take goes on to levels 4 and 5
+ * as a typed DM does (fix-lane-eight-edge-cases AR2, #46 #47). `null` when nothing matches.
  *
  * @remarks
  * Pure. A match whose once key is used still ends the search — the caller logs it ignored.
@@ -892,7 +893,6 @@ export function chooseMessageAutomation<T extends AutomationMatchCandidate>({
     if (first !== undefined)
       return { automation: first.automation, triggerType: first.triggerType };
   }
-  if (input.kind !== 'message') return null;
   const newestOf = (triggerType: AutomationTriggerType) =>
     candidates
       .filter((candidate) => candidate.trigger_type === triggerType)

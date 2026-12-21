@@ -190,6 +190,54 @@ describe('Flow — every other way to start (e2e)', () => {
       expect(hellosSent().at(-1)).toBe('PRICE hello');
     });
 
+    it('a story reply, story mention or shared post nothing else takes gets the welcome first, then the catch-all once a day (fix-lane-eight-edge-cases AC2, #46 #47)', async () => {
+      await flow.createAutomation({
+        name: 'WELCOME',
+        trigger_type: 'first_message',
+        steps: { messages: [{ kind: 'text', wait_minutes: 0, text: 'Welcome!' }] },
+      });
+      await flow.createAutomation({
+        name: 'ANSWER',
+        trigger_type: 'default_reply',
+        default_reply_mode: 'once_a_day',
+        steps: { messages: [{ kind: 'text', wait_minutes: 0, text: 'We will answer soon' }] },
+      });
+      const storyId = nextInstagramObjectId();
+      const eventOf: Record<string, () => Record<string, unknown>> = {
+        story_reply: () => ({
+          text: 'love this',
+          reply_to: { story: { id: storyId, url: 'https://example.com/story' } },
+        }),
+        story_mention: () => ({
+          attachments: [{ type: 'story_mention', payload: { url: 'https://example.com/m' } }],
+        }),
+        shared_post: () => ({
+          attachments: [{ type: 'share', payload: { url: 'https://example.com/p' } }],
+        }),
+      };
+      for (const [kind, extra] of Object.entries(eventOf)) {
+        const person = flow.instagram.person(`fan.${kind}`);
+        const textsTo = () =>
+          driver.directMessages
+            .filter(
+              (call) =>
+                (call.body.recipient as { id?: string } | undefined)?.id === person.instagramUserId,
+            )
+            .map(InstagramSendDriver.textOf);
+        for (let event = 0; event < 3; event += 1) {
+          await driver.deliverMessaging({
+            person,
+            item: { message: { mid: `m_${randomUUID()}`, ...extra() } },
+          });
+          await driver.drain({ passTime: true });
+        }
+        expect({ kind, texts: textsTo() }).toEqual({
+          kind,
+          texts: ['Welcome!', 'We will answer soon'],
+        });
+      }
+    });
+
     it('a starter question of a paused automation is plain text at the keyword level (AC-20.10)', async () => {
       await automationOf('PRICES', {
         trigger_type: 'starter_question',

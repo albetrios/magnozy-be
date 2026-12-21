@@ -152,6 +152,10 @@ reader (the contact's "what happened").
   while its automation is `live`. Paused with "keep follow-ups", the run stays waiting (her taps on its
   buttons still answer it) and her DM goes on to the normal matching; a paused automation's email or
   phone question still takes her answer, so its open run finishes (AU14).
+- **Story kinds reach the welcome and the catch-all** (fix-lane-eight-edge-cases AR2, #46 #47): a story
+  reply, story mention or shared post that no level-3 automation takes goes on to "first message" (when
+  it is her first message to the account) and "no other automation answered", as a typed DM does —
+  the owner-chatting quiet and the catch-all's own once key unchanged.
 - **PRO at run time** (AU26, D57): without the plan's switch the email and phone asks are skipped,
   "Reply like a person" works as off, only version 1 is picked.
 - **List message versions** (feat-automation-messages AMC7, M-D6): at the run's start each list message
