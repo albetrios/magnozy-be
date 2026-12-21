@@ -42,6 +42,7 @@ import type {
   MembershipInviteeInput,
   MembershipInviteLine,
   MembershipInviteResultWithInvited,
+  MembershipOrganizationUserDataExport,
   MembershipOutput,
   MembershipProfileData,
   MembershipRoleCount,
@@ -2504,20 +2505,46 @@ export class MembershipService {
 
   /**
    * Lists organization memberships for a GDPR data-export bundle under the requesting user's RLS
-   * context (cross-organization read scoped to the owner).
+   * context (cross-organization read scoped to the owner), each with the person's main role by name.
+   *
+   * @remarks
+   * - **Algorithm:** one user-scoped unit of work: the live memberships (capped at `limit`), then ONE
+   *   read of the person's main roles in those organizations through the organization service's
+   *   SECURITY DEFINER reader (`tenancy.roles` is organization-scoped, so a user-scope join reads no
+   *   role — fix-lane-eleven-edge-cases #33, D10), merged per organization.
+   * - **Failure modes:** none beyond the queries.
+   * - **Side effects:** none — reads.
+   * - **Notes:** `role_name` is `null` for an organization the reader answers no role for (it answers
+   *   the person's ACTIVE memberships only).
    */
   async listOrganizationsForUserDataExport(options: {
     userPublicId: string;
     userInternalId: number;
     limit: number;
-  }) {
+  }): Promise<MembershipOrganizationUserDataExport[]> {
     return withAppDatabaseContext({
       scope: PRINCIPAL_SCOPE.VERIFIED({ userPublicId: options.userPublicId }),
-      callback: (_databaseHandle) =>
-        this.membershipRepository.listOrganizationsForUserDataExport(
+      callback: async (_databaseHandle) => {
+        const rows = await this.membershipRepository.listOrganizationsForUserDataExport(
           options.userInternalId,
           options.limit,
-        ),
+        );
+        // Sequential: both reads share this unit of work's one connection.
+        const mainRoles = await this.organizationService.resolveMainRolesForUser({
+          userPublicId: options.userPublicId,
+          organizationIds: rows.map((row) => row.organization_id),
+        });
+        const roleNameByOrganizationId = new Map(
+          mainRoles.map((role) => [role.organization_id, role.role_name]),
+        );
+        return rows.map((row) => ({
+          name: row.name,
+          slug: row.slug,
+          status: row.status,
+          role_name: roleNameByOrganizationId.get(row.organization_id) ?? null,
+          created_at: row.created_at,
+        }));
+      },
     });
   }
 }

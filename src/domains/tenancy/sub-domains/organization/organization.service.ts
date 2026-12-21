@@ -16,7 +16,7 @@ import {
   withAppDatabaseContext,
   type OrganizationPrincipalDatabaseScope,
 } from '@/infrastructure/database/contexts/database-context.js';
-import type { OrganizationRepository } from './organization.repository.js';
+import type { OrganizationMainRoleRow, OrganizationRepository } from './organization.repository.js';
 import type {
   Organization,
   OrganizationBillingContext,
@@ -469,6 +469,29 @@ export class OrganizationService {
       ...toOrganizationBillingContext(organization),
       owner_user_id: organization.owner_user_id,
     };
+  }
+
+  /**
+   * The user's MAIN role in each of the given organizations where they hold an active membership —
+   * the chooser's `role` and the data export's `role` (fix-lane-eleven-edge-cases #33).
+   *
+   * @remarks
+   * - **Algorithm:** one read through the SECURITY DEFINER `tenancy.resolve_main_roles_for_user`
+   *   ({@link OrganizationRepository.resolveMainRolesForUser}) — `tenancy.roles` sits behind the
+   *   organization-only tenant policy, so a user-scope caller cannot join it.
+   * - **Failure modes:** none beyond the query; no organization id → an empty list.
+   * - **Side effects:** none — reads.
+   * - **Notes:** runs inside the caller's open database context (opens none), so it shares the
+   *   caller's unit of work and connection.
+   */
+  async resolveMainRolesForUser({
+    userPublicId,
+    organizationIds,
+  }: {
+    userPublicId: string;
+    organizationIds: readonly number[];
+  }): Promise<OrganizationMainRoleRow[]> {
+    return this.repository.resolveMainRolesForUser(userPublicId, organizationIds);
   }
 
   /**

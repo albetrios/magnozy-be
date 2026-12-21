@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { audit_outbox } from '@/domains/audit/audit-outbox.schema.js';
 import { getOperatorDatabase } from '@/tests/helpers/operator-database.js';
 import { testApiPath } from '@/tests/helpers/test-api-prefix.helper.js';
@@ -13,12 +13,22 @@ import { createTestUser } from '@/tests/factories/user.factory.js';
 import { createTestOrganization } from '@/tests/factories/organization.factory.js';
 import { generateTestToken } from '@/tests/helpers/test-auth.js';
 import {
+  seedAllPermissions,
   seedPermissions,
   createRoleWithPermissions,
   createMembership,
 } from '@/domains/tenancy/__tests__/factories/permission.factory.js';
+import { VIEWER_ROLE_NAME } from '@/domains/tenancy/sub-domains/member-roles/member-role.constants.js';
+import { roles } from '@/domains/tenancy/sub-domains/member-roles/member-role.schema.js';
+import { provisionOrganizationWithOwner } from '@/domains/tenancy/sub-domains/organization/organization-provisioning.js';
 import { TENANCY_PERMISSIONS } from '@/domains/tenancy/tenancy.permissions.js';
+import {
+  PRINCIPAL_SCOPE,
+  withAppDatabaseContext,
+} from '@/infrastructure/database/contexts/database-context.js';
 import { generatePublicId } from '@/shared/utils/identity/public-id.util.js';
+import { createObjectStoragePortMock } from '@/tests/helpers/object-storage-mock.helper.js';
+import { createDomainContainers } from '@/worker-containers.js';
 import type { FastifyInstance } from 'fastify';
 
 const TENANCY_PERMISSION_CODES = Object.values(TENANCY_PERMISSIONS);
@@ -260,6 +270,62 @@ describe('User Data Export Sub-Domain — Integration', () => {
         token: strangerToken,
       });
       expect(response.statusCode, response.body).toBe(404);
+    });
+  });
+  describe('the export file: each team names the role (fix-lane-eleven-edge-cases #33)', () => {
+    it('names the Owner and the Viewer role by name, with the membership status beside each', async () => {
+      await seedAllPermissions();
+      const person = await createTestUser({
+        email: `export-roles-${generatePublicId('user').slice(4, 14)}@example.com`,
+      });
+      const otherOwner = await createTestUser();
+      const ownTeam = await provisionOrganizationWithOwner({
+        name: 'Export Own Team',
+        slug: `export-own-${generatePublicId('organization').slice(4, 14)}`,
+        type: 'TEAM',
+        ownerUserId: person.id,
+      });
+      const otherTeam = await provisionOrganizationWithOwner({
+        name: 'Export Other Team',
+        slug: `export-other-${generatePublicId('organization').slice(4, 14)}`,
+        type: 'TEAM',
+        ownerUserId: otherOwner.id,
+      });
+      const [viewerRole] = await getOperatorDatabase()
+        .select({ id: roles.id })
+        .from(roles)
+        .where(
+          and(
+            eq(roles.organization_id, otherTeam.organization.id),
+            eq(roles.name, VIEWER_ROLE_NAME),
+          ),
+        );
+      await createMembership({
+        userId: person.id,
+        organizationId: otherTeam.organization.id,
+        roleId: viewerRole!.id,
+      });
+      const service = createDomainContainers(createObjectStoragePortMock()).userDomain
+        .userDataExportService;
+
+      // The job's own unit: the person's user scope (tenancy.roles is behind the organization-only
+      // policy there, so the role name must come through the SECURITY DEFINER reader).
+      const exported = await withAppDatabaseContext({
+        scope: PRINCIPAL_SCOPE.VERIFIED({ userPublicId: person.public_id }),
+        callback: () => service.buildExportPayload(person.public_id),
+      });
+
+      const bySlug = new Map(exported.organizations.map((entry) => [entry.slug, entry]));
+      expect(bySlug.get(ownTeam.organization.slug)).toMatchObject({
+        name: 'Export Own Team',
+        role: 'Owner',
+        status: 'active',
+      });
+      expect(bySlug.get(otherTeam.organization.slug)).toMatchObject({
+        name: 'Export Other Team',
+        role: 'Viewer',
+        status: 'active',
+      });
     });
   });
 });

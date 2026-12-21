@@ -11,13 +11,13 @@ Iteration `fix-lane-eleven-edge-cases-2026-12-21-xehz` · MODE initial · Intake
 
 No route is added, removed or renamed, and no success status, access rule or idempotency rule changes. These routes change what they answer:
 
-| # | Change | Method | Path | Access | Operation | Source |
-| --- | --- | --- | --- | --- | --- | --- |
-| RC-1 | CHANGED | POST | `/api/v1/users/me/data-export` | signed in (the person's own data) | the export file's `organizations[]` | [BRIEF.md:7](../intake-files/BRIEF.md) |
-| RC-2 | CHANGED | POST | `/api/v1/tenancy/membership-invitations/{membership_invitation_id}/preview` | public, optional bearer | the preview's `state` | [BRIEF.md:8](../intake-files/BRIEF.md) |
-| RC-3 | CHANGED | GET | `/api/v1/auth/me/sessions` | signed in | which sessions are listed | [BRIEF.md:9](../intake-files/BRIEF.md) |
-| RC-4 | CHANGED | POST | `/api/v1/app/automations/{automation_id}/go-live` | automation · update | the `plan_lacks_feature` problem's message | [BRIEF.md:10](../intake-files/BRIEF.md) |
-| RC-5 | CHANGED | PATCH | `/api/v1/app/automations/{automation_id}` | automation · update | a live save's `plan_lacks_feature` problem's message | [BRIEF.md:10](../intake-files/BRIEF.md) |
+| # | Change | Method | Path | Access | Operation | Source | Built |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| RC-1 | CHANGED | POST | `/api/v1/users/me/data-export` | signed in (the person's own data) | the export file's `organizations[]` | [BRIEF.md:7](../intake-files/BRIEF.md) | `role` = main role name via `OrganizationService.resolveMainRolesForUser`, `status` beside it ([AS-BUILT R1](../AS-BUILT.md)) |
+| RC-2 | CHANGED | POST | `/api/v1/tenancy/membership-invitations/{membership_invitation_id}/preview` | public, optional bearer | the preview's `state` | [BRIEF.md:8](../intake-files/BRIEF.md) | — |
+| RC-3 | CHANGED | GET | `/api/v1/auth/me/sessions` | signed in | which sessions are listed | [BRIEF.md:9](../intake-files/BRIEF.md) | — |
+| RC-4 | CHANGED | POST | `/api/v1/app/automations/{automation_id}/go-live` | automation · update | the `plan_lacks_feature` problem's message | [BRIEF.md:10](../intake-files/BRIEF.md) | — |
+| RC-5 | CHANGED | PATCH | `/api/v1/app/automations/{automation_id}` | automation · update | a live save's `plan_lacks_feature` problem's message | [BRIEF.md:10](../intake-files/BRIEF.md) | — |
 
 ## Before → after
 
