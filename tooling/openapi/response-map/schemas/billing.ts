@@ -421,7 +421,7 @@ export const entitlementsSchema = {
               type: 'string',
               format: 'date',
               description:
-                "The day the DM count began — the organization's 1st, or the billing period's start with billing-period counting; resets_on ends it.",
+                "The first day of the DM counting period — the organization's 1st, or the billing period's start with billing-period counting; resets_on ends it. A count carried in at a mid-period plan change (trial → paid, Free → paid) also holds DMs sent before this day.",
             },
             resets_on: {
               type: 'string',

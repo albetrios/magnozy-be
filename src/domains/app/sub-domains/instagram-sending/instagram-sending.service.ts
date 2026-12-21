@@ -182,7 +182,7 @@ export class InstagramSendingService {
 
   /**
    * Billing's plan-usage port (`EntitlementPlanUsagePort`, plan-gating close P271): this month's DMs
-   * (their count, the day the count began — `monthStart`, fix-lane-eleven-edge-cases D23 — and when it
+   * (their count, the counting period's first day — `monthStart`, fix-lane-eleven-edge-cases D23, D25 — and when it
    * resets) and the active channel accounts, for `GET /api/v1/billing/entitlements`.
    *
    * @remarks

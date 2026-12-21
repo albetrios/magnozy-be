@@ -43,7 +43,7 @@ export function serializeEntitlementOverride({
  *
  * @remarks
  * `limits` answers usage only (change-flowdm-no-limits EN7, D9): this period's DMs their count,
- * `starts_on` (the count's first day, fix-lane-eleven-edge-cases D23) and `resets_on`, the channel accounts their count — sending has no month limit and connecting no
+ * `starts_on` (the counting period's first day, fix-lane-eleven-edge-cases D23, D25) and `resets_on`, the channel accounts their count — sending has no month limit and connecting no
  * account cap — and there are no `seats` (a team has any number of members). `sources` names where
  * every registry key's value came from (change-plan-gates EN6), so every value reported is the one
  * the gates read.

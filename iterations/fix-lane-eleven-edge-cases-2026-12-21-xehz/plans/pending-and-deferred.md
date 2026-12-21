@@ -9,6 +9,12 @@ and the #23 server support ([D23](decisions.md)); R5 (acceptance) is the Close's
 
 ## Observations for a later iteration (not fixed here)
 
+- **`starts_on` after a carried count ([D25](decisions.md))** — when the plan changes mid-period
+  (trial → paid, Free → paid, the switch-on cutover), the new period's count starts from the one
+  before it, so `used` holds DMs sent before `starts_on`. The contract now says so; answering the
+  earliest day exactly needs the carry's origin stored on `app.message_month_counts` (a schema
+  change) — a later iteration, with the website's wording.
+
 - **A suspended or invited team is missing from the person's data export under the application role
   (found by the D22 review fix).** The export's membership read (`MembershipRepository.listOrganizationsForUserDataExport`)
   joins `tenancy.organizations` in the person's user scope, where `organizations_user_discovery` shows

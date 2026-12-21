@@ -104,9 +104,10 @@ export interface EntitlementsOutput {
   limits: {
     /**
      * This period's DMs — the count only, sending has no month limit (change-flowdm-no-limits EN7,
-     * D9); `starts_on` (`YYYY-MM-DD`) is the day the count began — the 1st of the organization's
-     * month, or the billing period's start with `BILLING_PERIOD_COUNTERS_ENABLED`
-     * (fix-lane-eleven-edge-cases D23, #23); `resets_on` (`YYYY-MM-DD`) is the next 1st, or the
+     * D9); `starts_on` (`YYYY-MM-DD`) is the counting period's first day — the 1st of the
+     * organization's month, or the billing period's start with `BILLING_PERIOD_COUNTERS_ENABLED`
+     * (fix-lane-eleven-edge-cases D23, #23); a count carried in at a mid-period plan change (trial →
+     * paid, Free → paid, the switch-on cutover) also holds DMs sent before that day (D25); `resets_on` (`YYYY-MM-DD`) is the next 1st, or the
      * billing period's end.
      */
     direct_messages: { used: number; starts_on: string; resets_on: string };
@@ -136,8 +137,9 @@ export interface EntitlementPlanUsage {
   /** DMs sent this period (the organization's month count, or its quota period's). */
   directMessagesUsed: number;
   /**
-   * When the count began, `YYYY-MM-DD` — the 1st of the organization's month, or the billing
-   * period's start with `BILLING_PERIOD_COUNTERS_ENABLED` (fix-lane-eleven-edge-cases D23).
+   * The counting period's first day, `YYYY-MM-DD` — the 1st of the organization's month, or the
+   * billing period's start with `BILLING_PERIOD_COUNTERS_ENABLED` (fix-lane-eleven-edge-cases D23);
+   * a count carried in at a mid-period plan change also holds earlier DMs (D25).
    */
   directMessagesStartsOn: string;
   /**
