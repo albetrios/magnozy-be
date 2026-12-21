@@ -273,6 +273,14 @@ describe('validateListContactsQuery (route 18)', () => {
     expect(listQuery({ username: 'a'.repeat(30) }).username).toBe('a'.repeat(30));
   });
 
+  it('trims the spaces a leading @ leaves in username — "@ ana" reads "ana" (fix-lane-nine-edge-cases C2, #57)', () => {
+    expect(listQuery({ username: '@ ana' }).username).toBe('ana');
+    expect(listQuery({ username: ' @ \t Ana ' }).username).toBe('Ana');
+    expect(listQuery({ username: 'ana @shop' }).username).toBe('ana @shop');
+    expect(refusedFields({ username: '@ ' })).toContain('username');
+    expect(refusedFields({ username: '@' })).toContain('username');
+  });
+
   it.each([
     [{ username: '' }, 'username'],
     [{ username: '@' }, 'username'],

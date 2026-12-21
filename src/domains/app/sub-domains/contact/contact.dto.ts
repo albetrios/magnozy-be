@@ -148,11 +148,12 @@ const isInAutomationFilterSchema = queryFlagSchema.meta({
 
 /**
  * The `username` filter (feat-launch-ui-api-remainder 4-D1, D14): her Instagram handle contains it,
- * any case — trimmed and a leading `@` dropped, then 1–30 characters; the twin of the `username`
- * condition `contains`.
+ * any case — trimmed and a leading `@` dropped with the spaces it leaves (`@ ana` reads `ana`,
+ * fix-lane-nine-edge-cases C2), then 1–30 characters; the twin of the `username` condition
+ * `contains`.
  */
 const usernameFilterSchema = trimmedString()
-  .overwrite(dropLeadingAt)
+  .overwrite((text) => dropLeadingAt(text).trimStart())
   .min(1)
   .max(SEGMENT_USERNAME_MAX_LENGTH)
   .meta({
