@@ -195,6 +195,38 @@ describe('Instagram conversation routes (list, counts, changes, open, change, ta
       }
     });
 
+    it('matches the tag filter as typed and single-spaced: a legacy two-space tag finds both spellings (fix-lane-nine-edge-cases C4, #56)', async () => {
+      // One contact tagged before the one-space rule, one since.
+      const conversationTagged = async (tags: string[]) => {
+        const contact = await insertContact({
+          organizationId: team.organization.id,
+          instagramAccountId: account.id,
+          tags,
+        });
+        return insertInstagramConversation({
+          organizationId: team.organization.id,
+          channelAccountId: account.channel_account_id,
+          contactId: contact.id,
+        });
+      };
+      const legacy = await conversationTagged(['sale  2026']);
+      const spaced = await conversationTagged(['sale 2026']);
+      const listedIds = async (tag: string) => {
+        const page = await request({
+          method: 'GET',
+          url: `${CONVERSATIONS_PATH}?tag=${encodeURIComponent(tag)}`,
+        });
+        expect(page.statusCode, tag).toBe(200);
+        return dataOf<ConversationAnswer[]>(page)
+          .map((item) => item.id)
+          .sort();
+      };
+
+      expect(await listedIds('sale  2026')).toEqual([legacy.public_id, spaced.public_id].sort());
+      expect(await listedIds('sale 2026')).toEqual([spaced.public_id]);
+      expect(await listedIds('vip')).toEqual([conversation.public_id]);
+    });
+
     it('lists the window closing within 2 hours', async () => {
       await insertContact({
         organizationId: team.organization.id,

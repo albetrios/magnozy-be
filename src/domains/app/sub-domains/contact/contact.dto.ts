@@ -340,6 +340,17 @@ export function contactTagText(value: string): string {
 }
 
 /**
+ * The stored spellings one tag value a filter names can match: as typed, and as {@link contactTagText}
+ * saves it today (fix-lane-nine-edge-cases C4, D14) — deduplicated, never empty. A tag saved before
+ * the one-space rule keeps its run of spaces (`sale  2026`), so a value naming it still finds those
+ * contacts and the ones tagged since (`sale 2026`). The one rule of every tag match on
+ * `contacts.tags`: the segment `tags` condition, the contact list's `tags` and the inbox's `tag`.
+ */
+export function contactTagSpellings(value: string): string[] {
+  return [...new Set([value, contactTagText(value)])].filter((spelling) => spelling !== '');
+}
+
+/**
  * One tag name the team types — a tag to add or remove (route 20, CT5), the bulk tag (route 21) and
  * a new or renamed tag (`POST /app/contact-tags`, route 3, L-D42): spaced by {@link contactTagText}
  * (a comma read as a space, every run of white space one space, the ends trimmed —
