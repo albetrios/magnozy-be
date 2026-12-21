@@ -87,7 +87,17 @@
     "metaCallbackUnmatchedSubject": "Meta callback matched no account",
     "metaCallbackUnmatchedMessage": "Meta's {{callback}} callback ({{provider}}) signed id {{providerId}}, which matches no account or business. Handle it by hand. Confirmation code: {{confirmationCode}}. Request id: {{requestId}}.",
     "ownerProblemsSubject": "Account problems told to owners",
-    "ownerProblemsMessage": "{{accountCount}} account problems just came due, by kind: {{summary}}."
+    "ownerProblemsMessage": "{{accountCount}} account problems just came due, by kind: {{summary}}.",
+    "metaLimitHitSubject": "Meta's rate limit stopped sending for {{organizationName}}",
+    "metaLimitHitMessage": "{{limit}} stopped sending for {{organizationName}} ({{organizationId}}) at {{startedAt}}, until {{stopUntil}} ({{minutes}} minutes). Meta calls in the last hour across the whole app: {{appCallCount}}. Meta's app usage: {{appUsage}}. Accounts held: {{accounts}}.",
+    "metaLimitHitAllSubject": "Meta's rate limit stopped sending for every organization",
+    "metaLimitHitAllMessage": "Meta's app-wide limit (code 4) was met again within minutes, so every account of every organization stopped sending until {{stopUntil}} ({{minutes}} minutes left). Meta calls in the last hour across the whole app: {{appCallCount}}. Meta's app usage: {{appUsage}}.",
+    "metaLimitHitAppLimit": "Meta's app-wide limit (code {{code}})",
+    "metaLimitHitAccountLimit": "One Instagram account's limit (code {{code}}/subcode {{subcode}})",
+    "metaLimitHitAccountLine": "@{{username}} ({{channelAccountId}}) — lanes held: {{lanes}}; Meta calls in the last hour: {{callCount}}; its connection's Meta usage: {{usage}}",
+    "metaLimitHitUsage": "{{percent}} % (read {{readAt}})",
+    "metaLimitHitNotRead": "not read",
+    "metaLimitHitNone": "none"
   },
   "automationMessages": {
     "emailQuestion": "Please share your email to continue!",

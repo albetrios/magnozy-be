@@ -128,7 +128,14 @@ instagram_not_connected` for another organization's, a revoked or a non-Instagra
 - `workers/instagram-owner-problem-email.*` — the owners' problem emails (WC-57, R53): every minute on the intake
   queue, the stops that came due (a block, a connection, message access, plan ended or switched off at once; any
   other stop after an hour) told once per account and kind in 6 hours (`automation.stopped`, `data.problem`), and
-  one team email grouping them by kind.
+  one team email grouping them by kind. The same run calls `workers/instagram-meta-limit-alert.processor.ts`: when
+  Meta's rate limit stops sending (a `too_fast` stop — `app_limit` from code 4 / 341, else one account's own limit —
+  or the every-account `app_limit` stop of `app.sending_states`), the platform admins (`GLOBAL_ADMIN_EMAILS`, never
+  the customer, no early warning) get one email per stop, never per lane (`common:teamAlerts.metaLimitHit…`, key
+  `meta-limit:<org>:<kind>:<start>[:<account>]`): the limit and its codes, the organization, the accounts and lanes
+  held, the Meta calls of Postgres's last hour (whole app and per account, the retention arm on
+  `instagram_send_attempts`), Meta's app usage and each connection's newest usage reading (or "not read"), the
+  stop's end in UTC ISO and its minutes. A failure is logged and never fails the run.
 - `instagram-send-day-count.schema.ts` / `.repository.ts` — one account's results of its organization's day (S8):
   route 63's "today" line.
 - `sending-state.schema.ts` / `.repository.ts` / `.service.ts` — `app.sending_states`, the one tenantless row (P16):

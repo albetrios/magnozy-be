@@ -87,7 +87,17 @@
     "metaCallbackUnmatchedSubject": "La llamada de Meta no coincide con ninguna cuenta",
     "metaCallbackUnmatchedMessage": "La llamada {{callback}} de Meta ({{provider}}) firmó el id {{providerId}}, que no coincide con ninguna cuenta ni empresa. Atiéndela a mano. Código de confirmación: {{confirmationCode}}. Id de solicitud: {{requestId}}.",
     "ownerProblemsSubject": "Problemas de cuentas avisados a los propietarios",
-    "ownerProblemsMessage": "{{accountCount}} problemas de cuentas acaban de vencer, por tipo: {{summary}}."
+    "ownerProblemsMessage": "{{accountCount}} problemas de cuentas acaban de vencer, por tipo: {{summary}}.",
+    "metaLimitHitSubject": "El límite de Meta detuvo los envíos de {{organizationName}}",
+    "metaLimitHitMessage": "{{limit}} detuvo los envíos de {{organizationName}} ({{organizationId}}) a las {{startedAt}}, hasta {{stopUntil}} ({{minutes}} minutos). Llamadas a Meta en la última hora en toda la app: {{appCallCount}}. Uso de la app en Meta: {{appUsage}}. Cuentas detenidas: {{accounts}}.",
+    "metaLimitHitAllSubject": "El límite de Meta detuvo los envíos de todas las organizaciones",
+    "metaLimitHitAllMessage": "El límite de toda la app de Meta (código 4) se alcanzó de nuevo en pocos minutos, así que todas las cuentas de todas las organizaciones dejaron de enviar hasta {{stopUntil}} (quedan {{minutes}} minutos). Llamadas a Meta en la última hora en toda la app: {{appCallCount}}. Uso de la app en Meta: {{appUsage}}.",
+    "metaLimitHitAppLimit": "El límite de toda la app de Meta (código {{code}})",
+    "metaLimitHitAccountLimit": "El límite de una cuenta de Instagram (código {{code}}/subcódigo {{subcode}})",
+    "metaLimitHitAccountLine": "@{{username}} ({{channelAccountId}}) — carriles detenidos: {{lanes}}; llamadas a Meta en la última hora: {{callCount}}; uso de Meta de su conexión: {{usage}}",
+    "metaLimitHitUsage": "{{percent}} % (leído {{readAt}})",
+    "metaLimitHitNotRead": "sin leer",
+    "metaLimitHitNone": "ninguno"
   },
   "automationMessages": {
     "emailQuestion": "¡Comparte tu correo electrónico para continuar!",
