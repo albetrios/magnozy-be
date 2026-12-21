@@ -377,7 +377,7 @@ async function sendEachStopAlert({
  *   read; then, only when there is a stop or a live every-account `app_limit` stop
  *   (`app.sending_states`), the Meta calls of Postgres's last hour per account across organizations
  *   (retention context) and Meta's app usage; per stop, each account's connection usage in its
- *   organization's job scope, then `sendTeamAlertEmail` (`common:teamAlerts.metaLimitHit…`) keyed by
+ *   organization's job scope, then `sendTeamAlertEmail` (the `metaLimitHit…` team-alert copy) keyed by
  *   {@link buildMetaLimitAlertDedupeKey} — a later run sends nothing again.
  * - **Failure modes:** never throws — a failed read or send is logged (ids and counts only) and the
  *   rest go on; the next run tries again within the window, the key keeping it once.
