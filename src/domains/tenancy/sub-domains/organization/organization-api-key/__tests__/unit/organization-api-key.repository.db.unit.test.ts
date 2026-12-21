@@ -90,9 +90,11 @@ describe('OrganizationApiKeyRepository.revokeAllByCreatorInOrganization (reaudit
 
   async function isDeleted(public_id: string) {
     const rows = await database
-      .select({ deleted_at: api_keys.deleted_at })
+      .select({ deleted_at: api_keys.deleted_at, status: api_keys.status })
       .from(api_keys)
       .where(eq(api_keys.public_id, public_id));
+    // A revoked key reads REVOKED as well as deleted, so status never says ACTIVE on a dead key.
+    expect(rows[0]!.status).toBe(rows[0]!.deleted_at === null ? 'ACTIVE' : 'REVOKED');
     return rows[0]!.deleted_at !== null;
   }
 
@@ -115,5 +117,33 @@ describe('OrganizationApiKeyRepository.revokeAllByCreatorInOrganization (reaudit
     expect(await isDeleted(departingKeyB)).toBe(true);
     // A key created by a still-active member is untouched.
     expect(await isDeleted(remainingKey)).toBe(false);
+  });
+});
+
+describe('OrganizationApiKeyRepository.softDelete', () => {
+  const repository = new OrganizationApiKeyRepository();
+
+  beforeEach(async () => {
+    await cleanupDatabase();
+  });
+
+  it('marks the revoked key REVOKED as well as deleted, and a second revoke finds nothing', async () => {
+    const owner = await createTestUser();
+    const organization = await createTestOrganization({ ownerUserId: owner.id });
+    const public_id = generatePublicId('organizationApiKey');
+    await database.insert(api_keys).values({
+      public_id,
+      organization_id: organization.id,
+      name: 'soft-delete-test',
+      key_hash: `hash-${public_id}`,
+      key_prefix: 'ak_test',
+      created_by_user_id: owner.id,
+    });
+
+    const revoked = await repository.softDelete(public_id, organization.id);
+
+    expect(revoked).toMatchObject({ status: 'REVOKED' });
+    expect(revoked?.deleted_at).not.toBeNull();
+    expect(await repository.softDelete(public_id, organization.id)).toBeNull();
   });
 });
