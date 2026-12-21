@@ -14,6 +14,7 @@ import {
   SESSION_COOKIE_NAME,
 } from '@/domains/auth/auth.http.util.js';
 import { env } from '@/shared/config/env.config.js';
+import { getUnscopedDatabaseAccessCount } from '@/infrastructure/database/pool/unscoped-query-counter.js';
 import esSuccess from '@/shared/locales/es/success.json' with { type: 'json' };
 import type { FastifyInstance } from 'fastify';
 
@@ -359,6 +360,29 @@ describe('Auth Domain — Response contract (integration)', () => {
   });
 
   // ─── i18n (Accept-Language) ────────────────────────────────────
+
+  describe('POST /api/v1/auth/email/login — a wrong code', () => {
+    it('classifies the miss inside a database context (no unscoped read)', async () => {
+      const user = await createTestUser({ isEmailVerified: true });
+      const sent = await injectRoute(app, {
+        method: 'POST',
+        url: testApiPath('/auth/email/send-code'),
+        payload: { email: user.email },
+      });
+      expect(sent.statusCode, sent.body).toBe(200);
+      const unscopedBefore = getUnscopedDatabaseAccessCount();
+
+      const wrong = await injectRoute(app, {
+        method: 'POST',
+        url: testApiPath('/auth/email/login'),
+        payload: { email: user.email, code: '000000' },
+      });
+
+      expect(wrong.statusCode, wrong.body).toBe(401);
+      expect(wrong.json()).toMatchObject({ error: { reason: 'code_wrong' } });
+      expect(getUnscopedDatabaseAccessCount() - unscopedBefore).toBe(0);
+    });
+  });
 
   describe('i18n response messages', () => {
     it('returns translated success message for send-code with Accept-Language: es', async () => {
