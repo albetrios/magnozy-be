@@ -1,17 +1,23 @@
 /**
- * Inspect and replay jobs from BullMQ dead-letter queues (`<source-queue>-dlq`).
+ * Inspect, replay and discard jobs from BullMQ dead-letter queues (`<source-queue>-dlq`).
  *
  * Usage:
  *   pnpm tool:dlq-replay -- --list
  *   pnpm tool:dlq-replay -- --list notification-dlq
  *   pnpm tool:dlq-replay -- --replay notification-dlq --job-id dlq-notification-ntf_x-attempt-3 --actor-user-public-id usr_xxx [--dry-run]
  *   pnpm tool:dlq-replay -- --replay-all webhook-delivery-dlq --actor-user-public-id usr_xxx [--limit 10] [--dry-run]
+ *   pnpm tool:dlq-replay -- --discard instagram-sending-repair-dlq --older-than 2026-12-20T00:00:00Z --actor-user-public-id usr_xxx [--limit 1000] [--dry-run]
+ *
+ * `--list` and `--discard` take any worker queue's DLQ; replay only the replayable ones
+ * (`KNOWN_DEAD_LETTER_QUEUE_NAMES`). Discard removes the Redis snapshots dead-lettered before
+ * `--older-than` and audits each; the Postgres dead-letter ledger keeps the record.
  */
 import '@/shared/config/load-env-files.js';
 import { closeDatabase } from '@/infrastructure/database/connection.js';
 import { connectRedis, closeRedis } from '@/infrastructure/cache/redis.client.js';
 import { closeDeadLetterQueues } from '@/infrastructure/queue/dlq/dead-letter.js';
 import {
+  discardDeadLetterJobs,
   listDeadLetterJobIds,
   listDeadLetterJobs,
   replayDeadLetterJob,
@@ -28,6 +34,8 @@ function parseArguments(): {
   deadLetterQueueName: string | undefined;
   replayJobId: string | undefined;
   replayAll: boolean;
+  discard: string | undefined;
+  olderThan: string | undefined;
   dryRun: boolean;
   limit: number;
   actorUserPublicId: string | undefined;
@@ -39,6 +47,8 @@ function parseArguments(): {
       list: { type: 'boolean' },
       replay: { type: 'string' },
       'replay-all': { type: 'boolean' },
+      discard: { type: 'string' },
+      'older-than': { type: 'string' },
       'dry-run': { type: 'boolean' },
       limit: { type: 'string' },
       'actor-user-public-id': { type: 'string' },
@@ -50,10 +60,16 @@ function parseArguments(): {
   const limit = Number.parseInt(values.limit ?? '50', 10);
 
   return {
-    listOnly: values.list === true && values.replay === undefined && !replayAll,
+    listOnly:
+      values.list === true &&
+      values.replay === undefined &&
+      values.discard === undefined &&
+      !replayAll,
     deadLetterQueueName: values.replay ?? positionals[0],
     replayJobId: values['job-id'],
     replayAll,
+    discard: values.discard,
+    olderThan: values['older-than'],
     dryRun: values['dry-run'] === true,
     limit: Number.isFinite(limit) && limit > 0 ? limit : 50,
     actorUserPublicId: values['actor-user-public-id'],
@@ -63,24 +79,61 @@ function parseArguments(): {
 async function main(): Promise<void> {
   const parsed = parseArguments();
 
-  if (!(parsed.listOnly || parsed.replayJobId || parsed.replayAll)) {
+  if (!(parsed.listOnly || parsed.replayJobId || parsed.replayAll || parsed.discard)) {
     console.error(
-      'Usage: pnpm tool:dlq-replay -- --list [queue-dlq] | --replay <queue-dlq> --job-id <id> --actor-user-public-id <usr> [--dry-run] | --replay-all <queue-dlq> --actor-user-public-id <usr> [--limit N] [--dry-run]',
+      'Usage: pnpm tool:dlq-replay -- --list [queue-dlq] | --replay <queue-dlq> --job-id <id> --actor-user-public-id <usr> [--dry-run] | --replay-all <queue-dlq> --actor-user-public-id <usr> [--limit N] [--dry-run] | --discard <queue-dlq> --older-than <ISO date> --actor-user-public-id <usr> [--limit N] [--dry-run]',
     );
     process.exitCode = 1;
     return;
   }
 
+  if (parsed.discard !== undefined) {
+    const olderThan = new Date(parsed.olderThan ?? '');
+    if (parsed.olderThan === undefined || Number.isNaN(olderThan.getTime())) {
+      console.error('--discard requires --older-than <ISO date>, e.g. 2026-12-20T00:00:00Z');
+      process.exitCode = 1;
+      return;
+    }
+    await connectRedis();
+    // Any worker queue's DLQ, not only the replayable ones: the non-replayable DLQs are the ones
+    // with no other way out before the 30-day trim.
+    const [name] = resolveDeadLetterQueueNames({ filter: parsed.discard, scope: 'all' });
+    const result = await discardDeadLetterJobs(
+      omitUndefined({
+        deadLetterQueueName: name!,
+        olderThan,
+        dryRun: parsed.dryRun,
+        limit: parsed.limit,
+        actorUserPublicId: parsed.actorUserPublicId,
+      }),
+    );
+    console.log(
+      parsed.dryRun
+        ? `[dry-run] ${name}: ${result.matched} of ${result.inspected} job(s) dead-lettered before ${olderThan.toISOString()} would be discarded`
+        : `${name}: discarded ${result.discarded} of ${result.inspected} job(s) dead-lettered before ${olderThan.toISOString()}`,
+    );
+    if (result.inspected === parsed.limit) {
+      console.log(
+        `Read the first ${parsed.limit} job(s) only — rerun (or raise --limit) for the rest.`,
+      );
+    }
+    return;
+  }
+
   await connectRedis();
 
-  const queueNames = resolveDeadLetterQueueNames(parsed.deadLetterQueueName);
-
   if (parsed.listOnly) {
-    for (const name of queueNames) {
+    // Every worker queue's DLQ — the set the depth alert counts — not only the replayable ones.
+    for (const name of resolveDeadLetterQueueNames({
+      filter: parsed.deadLetterQueueName,
+      scope: 'all',
+    })) {
       await listDeadLetterJobs(name);
     }
     return;
   }
+
+  const queueNames = resolveDeadLetterQueueNames({ filter: parsed.deadLetterQueueName });
 
   if (parsed.replayAll) {
     for (const name of queueNames) {

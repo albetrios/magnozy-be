@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ALL_DEAD_LETTER_QUEUE_NAMES,
   buildReplayJobPayload,
   buildReplayJobPayloadFromLedger,
   DLQ_REPLAY_SOURCE_QUEUE_NAMES,
@@ -7,6 +8,7 @@ import {
 } from '@/infrastructure/queue/dlq/dlq-replay.util.js';
 import type { DeadLetterJobData } from '@/infrastructure/queue/dlq/dead-letter.js';
 import { MAIL_QUEUE_NAME } from '@/infrastructure/mail/queues/mail.queue.js';
+import { WORKER_QUEUE_NAMES } from '@/infrastructure/queue/queue-catalog.js';
 import { WEBHOOK_DELIVERY_QUEUE_NAME } from '@/domains/notify/sub-domains/webhook/webhook-delivery/queues/webhook-delivery.queue.js';
 import { NOTIFICATION_QUEUE_NAME } from '@/domains/notify/sub-domains/notification/queues/notification.queue.js';
 import { STRIPE_WEBHOOK_QUEUE_NAME } from '@/domains/billing/sub-domains/stripe-webhook/queues/stripe-webhook.queue.js';
@@ -23,13 +25,24 @@ const base = {
 
 describe('dlq-replay.util', () => {
   it('resolveDeadLetterQueueNames normalizes queue names', () => {
-    expect(resolveDeadLetterQueueNames('notification')).toEqual(['notification-dlq']);
-    expect(resolveDeadLetterQueueNames('webhook-delivery-dlq')).toEqual(['webhook-delivery-dlq']);
+    expect(resolveDeadLetterQueueNames({ filter: 'notification' })).toEqual(['notification-dlq']);
+    expect(resolveDeadLetterQueueNames({ filter: 'webhook-delivery-dlq' })).toEqual([
+      'webhook-delivery-dlq',
+    ]);
+  });
+
+  it('scope all resolves any worker queue’s DLQ — the set the depth alert counts', () => {
+    expect(ALL_DEAD_LETTER_QUEUE_NAMES).toEqual(WORKER_QUEUE_NAMES.map((name) => `${name}-dlq`));
+    expect(resolveDeadLetterQueueNames({ filter: 'mail', scope: 'all' })).toEqual(['mail-dlq']);
+    expect(resolveDeadLetterQueueNames({ scope: 'all' })).toEqual([...ALL_DEAD_LETTER_QUEUE_NAMES]);
+    expect(() => resolveDeadLetterQueueNames({ filter: 'no-such-queue', scope: 'all' })).toThrow(
+      /Unknown DLQ queue/,
+    );
   });
 
   it('does not offer mail for replay — a failed mail row is scrubbed, a pending one is re-enqueued by the sweeper', () => {
     expect(DLQ_REPLAY_SOURCE_QUEUE_NAMES).not.toContain(MAIL_QUEUE_NAME);
-    expect(() => resolveDeadLetterQueueNames('mail')).toThrow(/Unknown DLQ queue/);
+    expect(() => resolveDeadLetterQueueNames({ filter: 'mail' })).toThrow(/Unknown DLQ queue/);
     expect(
       buildReplayJobPayload({
         ...base,
