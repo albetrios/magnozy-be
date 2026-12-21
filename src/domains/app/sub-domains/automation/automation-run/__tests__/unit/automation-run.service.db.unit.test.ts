@@ -222,7 +222,7 @@ describe('AutomationRunService (database, recording sending port)', () => {
 
   async function directMessage(
     text: string,
-    kind: 'message' | 'story_reply' = 'message',
+    kind: 'message' | 'story_reply' | 'story_mention' | 'shared_post' = 'message',
     storyId?: string,
   ) {
     return service.handleDirectMessage({
@@ -1983,47 +1983,70 @@ describe('AutomationRunService (database, recording sending port)', () => {
         sql`UPDATE app.automations SET status = 'paused' WHERE id = ${automationId}`,
       );
 
-    /** A DM run waiting at its email question — for the email (`sent`) or for `any` (`unknown`). */
-    async function pausedRunAtEmailQuestion(askResult: 'sent' | 'unknown') {
+    /** Each question's step, its valid answer and where her contact keeps it. */
+    const QUESTIONS: Record<
+      'email' | 'phone',
+      { steps: Partial<AutomationSteps>; answer: string; contactField: 'email' | 'phone' }
+    > = {
+      email: {
+        steps: { email: { on: true, wordings: ['Your email?'] } },
+        answer: 'jordan@example.com',
+        contactField: 'email',
+      },
+      phone: {
+        steps: { phone: { on: true, wordings: ['Your phone?'] } },
+        answer: '+14155550123',
+        contactField: 'phone',
+      },
+    };
+
+    /** A DM run waiting at its question — for the answer (`sent`) or for `any` (`unknown`). */
+    async function pausedRunAtQuestion({
+      part,
+      askResult,
+    }: {
+      part: 'email' | 'phone';
+      askResult: 'sent' | 'unknown';
+    }) {
       const paused = await liveAutomation({
         trigger_type: 'dm_keyword',
         keywords: ['price'],
-        steps: stepsWith({
-          hello: { on: false, versions: [] },
-          email: { on: true, wordings: ['Your email?'] },
-        }),
+        steps: stepsWith({ hello: { on: false, versions: [] }, ...QUESTIONS[part].steps }),
       });
       await directMessage('price');
       const [run] = await readRunRows(organization.id);
-      await report('email', askResult);
+      await report(part, askResult);
       expect(await readRunRow(run!.id)).toMatchObject({
         status: 'waiting',
-        waiting_for: askResult === 'sent' ? 'email' : 'any',
+        waiting_for: askResult === 'sent' ? part : 'any',
       });
       await pauseAutomation(paused.id);
       await liveAutomation({ trigger_type: 'dm_keyword', keywords: ['beta'] });
       return run!;
     }
 
-    for (const askResult of ['sent', 'unknown'] as const) {
-      it(`its question (ask ${askResult}) takes only her valid answer: other text goes on to the live automation and nothing is asked again`, async () => {
-        const run = await pausedRunAtEmailQuestion(askResult);
+    for (const part of ['email', 'phone'] as const) {
+      for (const askResult of ['sent', 'unknown'] as const) {
+        it(`its ${part} question (ask ${askResult}) takes only her valid answer: other text goes on to the live automation and nothing is asked again`, async () => {
+          const run = await pausedRunAtQuestion({ part, askResult });
 
-        expect((await directMessage('beta')).outcome).toBe('run_started');
-        expect(port.steps()).toEqual(['email', 'hello']);
-        expect(await readRunRow(run.id)).toMatchObject({
-          status: 'waiting',
-          version_numbers: expect.objectContaining({ email_asks: 1 }),
-        });
+          expect((await directMessage('beta')).outcome).toBe('run_started');
+          expect(port.steps()).toEqual([part, 'hello']);
+          expect(await readRunRow(run.id)).toMatchObject({
+            status: 'waiting',
+            version_numbers: expect.objectContaining({ [`${part}_asks`]: 1 }),
+          });
 
-        expect(await directMessage('jordan@example.com')).toMatchObject({
-          outcome: 'run_continued',
-          runPublicIds: [run.public_id],
+          const { answer, contactField } = QUESTIONS[part];
+          expect(await directMessage(answer)).toMatchObject({
+            outcome: 'run_continued',
+            runPublicIds: [run.public_id],
+          });
+          expect((await freshContact())[contactField]).toBe(answer);
+          expect(await readRunEventTrail(run.id)).toContain(`${part}_received:-`);
+          expect(port.steps()).toEqual([part, 'hello', 'messages#1']);
         });
-        expect((await freshContact()).email).toBe('jordan@example.com');
-        expect(await readRunEventTrail(run.id)).toContain('email_received:-');
-        expect(port.steps()).toEqual(['email', 'hello', 'messages#1']);
-      });
+      }
     }
 
     it('a tap on its own button still answers it', async () => {
@@ -2073,34 +2096,75 @@ describe('AutomationRunService (database, recording sending port)', () => {
     });
   });
 
-  it('a story reply leaves a live automation’s waiting run alone and reaches no catch-all while it waits (fix-lane-eight-edge-cases D22)', async () => {
-    const waitingOn = await liveAutomation({ trigger_type: 'dm_keyword', keywords: ['alpha'] });
-    await directMessage('alpha');
-    const [run] = await readRunRows(organization.id);
-    await report('hello', 'sent');
-    await liveAutomation({
-      trigger_type: 'default_reply',
-      default_reply_mode: 'every_time',
-      steps: { messages: [{ kind: 'text', wait_minutes: 0, text: 'We will get back to you' }] },
-    });
+  describe('a story kind while a run of hers waits (fix-lane-eight-edge-cases D22)', () => {
+    /** The catch-all that answers every message nothing else takes. */
+    const catchAll = () =>
+      liveAutomation({
+        trigger_type: 'default_reply',
+        default_reply_mode: 'every_time',
+        steps: { messages: [{ kind: 'text', wait_minutes: 0, text: 'We will get back to you' }] },
+      });
 
-    expect((await directMessage('love it', 'story_reply', nextInstagramObjectId())).outcome).toBe(
-      'nothing_matched',
-    );
-    expect(port.steps()).toEqual(['hello']);
-    expect(await readRunRow(run!.id)).toMatchObject({
-      status: 'waiting',
-      waiting_for: 'opening_message_button',
-    });
+    for (const kind of ['story_reply', 'story_mention', 'shared_post'] as const) {
+      it(`a ${kind} leaves a live automation’s waiting run alone and reaches no catch-all while it waits`, async () => {
+        const waitingOn = await liveAutomation({ trigger_type: 'dm_keyword', keywords: ['alpha'] });
+        await directMessage('alpha');
+        const [run] = await readRunRows(organization.id);
+        await report('hello', 'sent');
+        await catchAll();
 
-    // With no live automation's run waiting on her, the catch-all answers it (AR2).
-    await getOperatorDatabase().execute(
-      sql`UPDATE app.automations SET status = 'paused' WHERE id = ${waitingOn.id}`,
-    );
-    expect((await directMessage('love it', 'story_reply', nextInstagramObjectId())).outcome).toBe(
-      'run_started',
-    );
-    expect(port.steps()).toEqual(['hello', 'messages#1']);
+        expect((await directMessage('love it', kind, nextInstagramObjectId())).outcome).toBe(
+          'nothing_matched',
+        );
+        expect(port.steps()).toEqual(['hello']);
+        expect(await readRunRow(run!.id)).toMatchObject({
+          status: 'waiting',
+          waiting_for: 'opening_message_button',
+        });
+
+        // With no live automation's run waiting on her, the catch-all answers it (AR2).
+        await getOperatorDatabase().execute(
+          sql`UPDATE app.automations SET status = 'paused' WHERE id = ${waitingOn.id}`,
+        );
+        expect((await directMessage('love it', kind, nextInstagramObjectId())).outcome).toBe(
+          'run_started',
+        );
+        expect(port.steps()).toEqual(['hello', 'messages#1']);
+      });
+    }
+
+    for (const holder of ['another account', 'a deleted automation'] as const) {
+      it(`a run waiting on ${holder} does not hold a story reply back from the catch-all`, async () => {
+        const holderAccount =
+          holder === 'another account'
+            ? await insertInstagramAccount({ organizationId: organization.id })
+            : account;
+        const waitingOn = await insertAutomation({
+          organizationId: organization.id,
+          channelAccountId: holderAccount.channel_account_id,
+          status: 'live',
+          trigger_type: 'dm_keyword',
+          keywords: ['alpha'],
+          steps: stepsWith(),
+        });
+        if (holder === 'a deleted automation') {
+          await getOperatorDatabase().execute(
+            sql`UPDATE app.automations SET deleted_at = now() WHERE id = ${waitingOn.id}`,
+          );
+        }
+        await insertAutomationRun({
+          organizationId: organization.id,
+          automationId: waitingOn.id,
+          contactId: contact.id,
+        });
+        await catchAll();
+
+        expect(
+          (await directMessage('love it', 'story_reply', nextInstagramObjectId())).outcome,
+        ).toBe('run_started');
+        expect(port.steps()).toEqual(['messages#1']);
+      });
+    }
   });
 
   describe('an email or phone answer that overtakes its question’s send result (fix-early-question-answer)', () => {

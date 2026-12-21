@@ -156,13 +156,16 @@ reader (the contact's "what happened").
   text, and her text at any other wait, leave the run as it is, ask nothing again and go on to the
   normal matching. Her taps on its own buttons and quick replies still answer it (at an `any` wait the
   pending step goes again, D26). The 7-day wait expiry reads no status: a pause longer than that ends
-  the run `wait_expired`.
+  the run `wait_expired` — so does a paused run whose question was turned off (or whose plan lost the
+  email / phone ask) while paused: it takes no answer at all and waits out the week.
 - **Story kinds reach the welcome and the catch-all** (fix-lane-eight-edge-cases AR2, #46 #47): a story
   reply, story mention or shared post that no level-3 automation takes goes on to "first message" (when
   it is her first message to the account) and "no other automation answered", as a typed DM does —
   the owner-chatting quiet and the catch-all's own once key unchanged. Not while a run of hers waits on
   a live automation for her text (D22): her typed DM would be that run's answer, so a story kind stops
-  after level 3 and the catch-all never lands mid-question.
+  after level 3 and the catch-all never lands mid-question. That wait is read without a lock, and only
+  when level 3 took nothing (`hasWaitingRunOfLiveAutomation`, D28); a waiting run of another account or
+  of a deleted automation does not hold her back.
 - **Her tap on an automation's quick reply** (fix-lane-eight-edge-cases AC4, #41, D25, D26): her message
   carries `quickReplyTap` (the payload's ids, the tapped step, whether her tap just proved its message
   `sent`). The tap goes to its run first, as a button tap (`tapOurButton`); when it moves that run —

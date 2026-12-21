@@ -1814,27 +1814,39 @@ export class AutomationRunService {
       channelAccountId: unit.channelAccountId,
       at: input.event.occurredAt,
     });
-    // Her story kinds leave a live run's wait alone and stop after level 3 (fix-lane-eight-edge-cases D22).
-    const hasLiveWaitingRun =
-      input.kind !== 'message' &&
-      (await this.listAnswerableWaits({ unit })).some(
-        ({ automation }) => automation.status === 'live',
-      );
-    const match = chooseMessageAutomation({
+    const matchInput = {
+      kind: input.kind,
+      text: input.text,
+      storyId: input.storyId ?? null,
+      storyPublishedAt: input.storyPublishedAt ?? null,
+      sharedMediaId: input.sharedMediaId ?? null,
+      isStoryShare: input.isStoryShare ?? false,
+      isFirstMessage: input.isFirstMessage ?? false,
+      isOwnerChatting: input.isOwnerChatting ?? false,
+      isQuickReplyTap: quickReplyTap !== null,
+    };
+    // A story kind goes past level 3 only while no run of hers waits on a live automation for her
+    // text — read (without a lock) only when level 3 took nothing (fix-lane-eight-edge-cases D22, D28).
+    const isStoryKind = input.kind !== 'message';
+    let match = chooseMessageAutomation({
       candidates,
-      input: {
-        kind: input.kind,
-        text: input.text,
-        storyId: input.storyId ?? null,
-        storyPublishedAt: input.storyPublishedAt ?? null,
-        sharedMediaId: input.sharedMediaId ?? null,
-        isStoryShare: input.isStoryShare ?? false,
-        isFirstMessage: input.isFirstMessage ?? false,
-        isOwnerChatting: input.isOwnerChatting ?? false,
-        hasLiveWaitingRun,
-        isQuickReplyTap: quickReplyTap !== null,
-      },
+      input: { ...matchInput, hasLiveWaitingRun: isStoryKind },
     });
+    if (
+      match === null &&
+      isStoryKind &&
+      !(await unit.runs.hasWaitingRunOfLiveAutomation({
+        organizationId: unit.organizationId,
+        contactId: unit.contact.id,
+        channelAccountId: unit.channelAccountId,
+        waitingFor: TEXT_ANSWERED_WAITS,
+      }))
+    ) {
+      match = chooseMessageAutomation({
+        candidates,
+        input: { ...matchInput, hasLiveWaitingRun: false },
+      });
+    }
     if (match === null) {
       // An opted-out person's start that no automation takes is still held for her stop word, so
       // the same start again reads `opted_out` (fix-instagram-flow-tests S-PDM-15).
