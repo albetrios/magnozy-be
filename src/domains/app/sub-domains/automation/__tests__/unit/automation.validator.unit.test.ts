@@ -153,6 +153,19 @@ describe('automation validator (feat-instagram-dm-sending § 4.A)', () => {
       expect(changes.steps?.tags).toEqual({ on: true, list: ['VIP Buyer', 'Lead'], when: 'sent' });
     });
 
+    it('cleans the tag step by the one tag-name rule — a comma read as a space, every run of white space one space (fix-lane-nine-edge-cases C4, #56)', () => {
+      const changes = validateCreateAutomation({
+        name: 'Guide',
+        channel_account_id: CHANNEL_ACCOUNT_ID,
+        trigger_type: 'comment',
+        steps: {
+          messages: [],
+          tags: { on: true, list: ['Sale,2026', 'sale \u00a0 2026', ' , ', 'VIP\tBuyer'] },
+        },
+      });
+      expect(changes.steps?.tags?.list).toEqual(['Sale 2026', 'VIP Buyer']);
+    });
+
     it('spaces a tag trigger by the one tag-name rule before its length check (fix-lane-nine-edge-cases C4, #56)', () => {
       const tagTrigger = (triggerTag: string) => ({
         name: 'Tagged',

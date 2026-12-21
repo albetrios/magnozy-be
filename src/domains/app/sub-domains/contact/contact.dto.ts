@@ -320,8 +320,11 @@ const CONTACT_TAG_NAME_MESSAGE_KEY = 'errors:validation.contactTagName';
 /** The longest raw tag text read before trimming — far past 50, so only an absurd one stops here. */
 const CONTACT_TAG_RAW_MAX_LENGTH = 200;
 
-/** A run of white space in a tag name: spaces, tabs, line breaks, a no-break space, U+FEFF (`\s`). */
-const TAG_NAME_WHITE_SPACE_RUN = /\s+/gu;
+/**
+ * A run of white space in a tag name: spaces, tabs, line breaks, a no-break space, U+FEFF (`\s`).
+ * Global, so it is for `replaceAll` only — `test` / `exec` would carry `lastIndex` between calls.
+ */
+export const TAG_NAME_WHITE_SPACE_RUN = /\s+/gu;
 
 /**
  * The one spacing rule of a tag name (fix-lane-nine-edge-cases C4, D12): a comma becomes a space,
