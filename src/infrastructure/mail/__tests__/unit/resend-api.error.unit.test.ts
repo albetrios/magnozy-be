@@ -61,6 +61,24 @@ describe('ResendApiError', () => {
     expect(countsAsCircuitFailure(error)).toBe(false);
   });
 
+  it.each<[string | null, string]>([
+    ['application_error', 'a 429 body that is not Resend JSON'],
+    [null, 'a 429 without a name'],
+  ])(
+    'treats a 429 named %s (%s) as a throttle that does not count against the circuit',
+    (resendErrorName, _case) => {
+      const error = new ResendApiError({
+        message: 'Too Many Requests',
+        statusCode: 429,
+        resendErrorName,
+      });
+
+      expect(error.isRateLimited).toBe(true);
+      expect(error.retryAfterMs).toBe(1_000);
+      expect(countsAsCircuitFailure(error)).toBe(false);
+    },
+  );
+
   it('waits one second on a throttle that does not say how long', () => {
     const error = new ResendApiError({
       message: 'Too many requests.',

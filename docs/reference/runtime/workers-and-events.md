@@ -176,7 +176,7 @@ Instagram intake (`instagram-webhook`) is **not** provider-pausable (feat-instag
   limiter. Every pausable worker declares `PROVIDER_OUTAGE_PAUSABLE_LIMITER` (a million jobs a
   second — never reached). Without it the pause held only the replica that set it, and only for
   BullMQ's 30-second `maximumRateLimitDelay`.
-- **Throttle ≠ outage:** a provider saying "slow down" (Resend 429 `rate_limit_exceeded`) is not
+- **Throttle ≠ outage:** a provider saying "slow down" (a Resend 429 other than a spent daily or monthly quota) is not
   an outage. It does not count against the circuit; the processor reports it with the provider's
   `Retry-After` (`ProviderOutageError.retryAfterMs`) and the queue pauses only that long. A pause
   only ever extends — a one-second throttle never cuts a five-minute outage pause short. Resend's
