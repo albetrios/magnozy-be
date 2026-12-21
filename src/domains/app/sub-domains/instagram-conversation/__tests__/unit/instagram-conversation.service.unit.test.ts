@@ -15,6 +15,7 @@ import type {
   InstagramConversationViewRow,
 } from '@/domains/app/sub-domains/instagram-conversation/instagram-conversation.repository.js';
 import { InstagramConversationService } from '@/domains/app/sub-domains/instagram-conversation/instagram-conversation.service.js';
+import { decodeListCursor, encodeListCursor } from '@/shared/utils/http/pagination.util.js';
 import type {
   InstagramConversationListQuery,
   InstagramConversationUpdateInput,
@@ -253,6 +254,32 @@ describe('InstagramConversationService', () => {
       const reload = await service().listChanges({ caller, since: old });
       expect(reload).toMatchObject({ items: [], is_full_reload_needed: true });
       expect(repository.listChangedAfter).toHaveBeenCalledTimes(1);
+    });
+
+    it("asks for a full reload with next_since at the server's now when since is later than now — a device clock ahead (fix-lane-nine-edge-cases C3, D20)", async () => {
+      const now = new Date('2026-12-21T10:00:00.000Z');
+      vi.useFakeTimers({ now, toFake: ['Date'] });
+      try {
+        for (const since of [
+          new Date(now.getTime() + 60 * 60_000).toISOString(),
+          new Date(now.getTime() + 1_000).toISOString(),
+        ]) {
+          const reload = await service().listChanges({ caller, since });
+          expect(reload, since).toMatchObject({ items: [], is_full_reload_needed: true });
+          expect(decodeListCursor(reload.next_since)?.created_at, since).toBe(now.toISOString());
+        }
+        expect(repository.listChangedAfter).not.toHaveBeenCalled();
+
+        // The server's own cursor polls as usual; so does a since exactly at now.
+        const reloaded = await service().listChanges({
+          caller,
+          since: encodeListCursor({ created_at: now.toISOString() }),
+        });
+        expect(reloaded.is_full_reload_needed).toBe(false);
+        expect(repository.listChangedAfter).toHaveBeenCalledTimes(1);
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it('refuses a malformed cursor with 400 on since', async () => {

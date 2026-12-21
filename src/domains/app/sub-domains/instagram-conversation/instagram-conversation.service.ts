@@ -340,9 +340,11 @@ export class InstagramConversationService {
    *
    * @remarks
    * Algorithm: one unit — the team check, the cursor (or a first poll's ISO time); a cursor older
-   * than 24 hours answers `is_full_reload_needed` with no list and a fresh cursor at now; otherwise
-   * the page and `next_since` — past its last row while more pages wait, else trailing the newest
-   * change by the settle horizon (`INSTAGRAM_CONVERSATION_CHANGES_SETTLE_SECONDS`), never back.
+   * than 24 hours, or later than the server's now (a device clock running ahead —
+   * fix-lane-nine-edge-cases C3, no tolerance), answers `is_full_reload_needed` with no list and a
+   * fresh cursor at the server's now (`serverDate()`); otherwise the page and `next_since` — past
+   * its last row while more pages wait, else trailing the newest change by the settle horizon
+   * (`INSTAGRAM_CONVERSATION_CHANGES_SETTLE_SECONDS`), never back.
    * Failure modes: `400 invalid_field` on `since`; `404 team_organization_required`. Side effects:
    * none.
    */
@@ -364,7 +366,10 @@ export class InstagramConversationService {
         const now = serverDate();
         const oldest =
           now.getTime() - INSTAGRAM_CONVERSATION_CHANGES_MAX_AGE_HOURS * HOUR_MILLISECONDS;
-        if (new Date(cursor.changedAfter).getTime() < oldest) {
+        const changedAfter = new Date(cursor.changedAfter).getTime();
+        // Too old, or later than the server's now (a device clock ahead — fix-lane-nine-edge-cases
+        // C3, D20: no tolerance; clamping would drop the changes made since the list loaded).
+        if (changedAfter < oldest || changedAfter > now.getTime()) {
           return {
             items: [],
             next_since: encodeChangesCursor({ cursor_created_at: now.toISOString(), id: 0 }),

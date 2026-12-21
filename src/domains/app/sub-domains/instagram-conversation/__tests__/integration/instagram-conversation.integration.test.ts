@@ -456,6 +456,37 @@ describe('Instagram conversation routes (list, counts, changes, open, change, ta
       expect(errorOf(malformed).errors?.[0]?.field).toBe('since');
     });
 
+    it("asks for a reload when since is later than the server's time — a device clock ahead — then polls from that next_since as usual (fix-lane-nine-edge-cases C3, AC5)", async () => {
+      const ahead = await request({
+        method: 'GET',
+        url: `${CONVERSATIONS_PATH}/changes?since=${new Date(Date.now() + 60 * 60_000).toISOString()}`,
+      });
+
+      expect(ahead.statusCode, ahead.body).toBe(200);
+      const aheadBody = ahead.json() as {
+        data: ConversationAnswer[];
+        meta: { next_since: string; is_full_reload_needed: boolean };
+      };
+      expect(aheadBody.meta.is_full_reload_needed).toBe(true);
+      expect(aheadBody.data).toHaveLength(0);
+      // next_since is the server's now, not the time the device sent.
+      const nextAt = Date.parse(decodeListCursor(aheadBody.meta.next_since)?.created_at ?? '');
+      expect(Math.abs(nextAt - Date.now())).toBeLessThan(60_000);
+
+      await request({ method: 'POST', url: conversationPath(conversation.public_id, 'take') });
+      const polled = await request({
+        method: 'GET',
+        url: `${CONVERSATIONS_PATH}/changes?since=${encodeURIComponent(aheadBody.meta.next_since)}`,
+      });
+      expect(polled.statusCode, polled.body).toBe(200);
+      expect(
+        (polled.json() as { meta: { is_full_reload_needed: boolean } }).meta.is_full_reload_needed,
+      ).toBe(false);
+      expect(dataOf<ConversationAnswer[]>(polled).map((item) => item.taken_by)).toEqual([
+        'team_member',
+      ]);
+    });
+
     it('opens one conversation, and answers 404 instagram_conversation_not_found once its contact is erased', async () => {
       const opened = await request({
         method: 'GET',
