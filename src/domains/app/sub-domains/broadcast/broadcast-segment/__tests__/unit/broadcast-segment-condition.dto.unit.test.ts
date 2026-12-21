@@ -451,4 +451,25 @@ describe('broadcast-segment condition schema', () => {
         .items[0],
     ).toEqual({ field: 'username', match: 'contains', value: '@x' });
   });
+
+  it('trims the spaces a leading @ leaves — "@ ana" reads "ana"; "@" and "@ " alone are refused (fix-lane-nine-edge-cases C2, #57)', () => {
+    const usernameRead = (value: string) =>
+      segmentConditionsSchema.parse(tree([{ field: 'username', match: 'is', value }])).items[0];
+    expect(usernameRead('@ ana')).toEqual({ field: 'username', match: 'is', value: 'ana' });
+    expect(usernameRead(` @  ${'a'.repeat(30)}`)).toEqual({
+      field: 'username',
+      match: 'is',
+      value: 'a'.repeat(30),
+    });
+    for (const value of ['@', '@ ', ' @  ']) {
+      const result = segmentConditionsSchema.safeParse(
+        tree([{ field: 'username', match: 'contains', value }]),
+      );
+      expect(result.success, value).toBe(false);
+      expect(
+        result.error?.issues.map((issue) => issue.path.join('.')),
+        value,
+      ).toContain('items.0.value');
+    }
+  });
 });

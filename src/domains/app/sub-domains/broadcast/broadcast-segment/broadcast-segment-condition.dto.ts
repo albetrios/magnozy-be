@@ -109,14 +109,18 @@ const cameInConditionSchema = z
 
 /**
  * `username`: her Instagram handle contains (`contains`) or is (`is`) `value`, in any case
- * (feat-launch-ui-api-remainder 3-D2, D14). `value` is trimmed and a leading `@` dropped, then
- * 1–30 characters (Instagram's handle limit); a contact without a username never matches.
+ * (feat-launch-ui-api-remainder 3-D2, D14). `value` is trimmed and a leading `@` dropped with the
+ * spaces it leaves (`@ ana` reads `ana`, fix-lane-nine-edge-cases C2), then 1–30 characters
+ * (Instagram's handle limit); a contact without a username never matches.
  */
 const usernameConditionSchema = z
   .object({
     field: z.literal('username'),
     match: z.enum(SEGMENT_USERNAME_MATCHES),
-    value: trimmedString().overwrite(dropLeadingAt).min(1).max(SEGMENT_USERNAME_MAX_LENGTH),
+    value: trimmedString()
+      .overwrite((text) => dropLeadingAt(text).trimStart())
+      .min(1)
+      .max(SEGMENT_USERNAME_MAX_LENGTH),
   })
   .strict();
 
