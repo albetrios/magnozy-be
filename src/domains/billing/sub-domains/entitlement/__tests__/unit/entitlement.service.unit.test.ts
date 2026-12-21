@@ -181,6 +181,7 @@ describe('EntitlementService', () => {
       );
       const readPlanUsage = vi.fn().mockResolvedValue({
         directMessagesUsed: 120,
+        directMessagesStartsOn: '2026-11-01',
         directMessagesResetsOn: '2026-12-01',
         channelAccountsUsed: 2,
       });
@@ -196,7 +197,7 @@ describe('EntitlementService', () => {
         state: 'grace',
         plan: { id: 'pln_creator', name: 'Creator' },
         limits: {
-          direct_messages: { used: 120, resets_on: '2026-12-01' },
+          direct_messages: { used: 120, starts_on: '2026-11-01', resets_on: '2026-12-01' },
           channel_accounts: { used: 2 },
         },
         grace_ends_at: '2026-12-10T00:00:00.000Z',
@@ -226,6 +227,7 @@ describe('EntitlementService', () => {
       );
       expect(entitlements.limits.direct_messages).toMatchObject({
         used: 0,
+        starts_on: '1970-01-01',
         resets_on: '1970-02-01',
       });
       expect(entitlements.limits.channel_accounts.used).toBe(0);

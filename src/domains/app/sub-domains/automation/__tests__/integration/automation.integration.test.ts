@@ -711,6 +711,11 @@ describe('Automation routes 27–35 (shared automations, § 4.A)', () => {
       const response = await goLive(automationId);
       expect(response.statusCode).toBe(409);
       expect(problemsOf(response)).toEqual(['features.email_ask: plan_lacks_feature']);
+      // fix-lane-eleven-edge-cases #39: the message names the feature as the builder shows it,
+      // never its key; `field` and `reason` are unchanged.
+      expect(errorOf(response).errors?.[0]?.message).toBe(
+        'Ask for their email needs a higher plan.',
+      );
     });
 
     it('a full month never blocks go-live: only account_not_connected is listed (AC-6.8, change-flowdm-no-limits AU1)', async () => {

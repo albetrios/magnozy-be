@@ -4,6 +4,7 @@ import {
   findSessionLapse,
   SESSION_LAPSE_REASON,
   sessionExpiresAtFromNow,
+  sessionLiveThresholds,
 } from '@/domains/auth/sub-domains/auth-session/session-lifetime.js';
 
 const SECOND_MILLIS = 1000;
@@ -83,5 +84,44 @@ describe('session-lifetime', () => {
 
   it('sets a new session to expire at the absolute cap', () => {
     expect(sessionExpiresAtFromNow(NOW).getTime()).toBe(NOW.getTime() + absolute * SECOND_MILLIS);
+  });
+
+  describe('sessionLiveThresholds — the bounds the refresh and the sessions list share (#83)', () => {
+    it('puts the bounds the absolute and the idle limit before now', () => {
+      expect(sessionLiveThresholds(NOW)).toEqual({
+        now: NOW,
+        createdAfter: secondsBefore(absolute),
+        lastActiveAfter: secondsBefore(idle),
+      });
+    });
+
+    it('a session inside every bound is not lapsed; one on a bound is', () => {
+      const thresholds = sessionLiveThresholds(NOW);
+      const justInside = (bound: Date) => new Date(bound.getTime() + 1);
+      expect(
+        findSessionLapse({
+          createdAt: justInside(thresholds.createdAfter),
+          lastActiveAt: justInside(thresholds.lastActiveAfter),
+          expiresAt: justInside(thresholds.now),
+          now: NOW,
+        }),
+      ).toBeNull();
+      expect(
+        findSessionLapse({
+          createdAt: thresholds.createdAfter,
+          lastActiveAt: justInside(thresholds.lastActiveAfter),
+          expiresAt: farExpiry,
+          now: NOW,
+        }),
+      ).toBe(SESSION_LAPSE_REASON.SESSION_EXPIRED);
+      expect(
+        findSessionLapse({
+          createdAt: justInside(thresholds.createdAfter),
+          lastActiveAt: thresholds.lastActiveAfter,
+          expiresAt: farExpiry,
+          now: NOW,
+        }),
+      ).toBe(SESSION_LAPSE_REASON.IDLE_TIMEOUT);
+    });
   });
 });

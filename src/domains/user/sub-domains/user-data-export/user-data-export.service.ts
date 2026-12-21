@@ -643,7 +643,8 @@ export class UserDataExportService {
       organizations: userMemberships.map((membership) => ({
         name: membership.name,
         slug: membership.slug,
-        role: membership.status,
+        role: membership.role_name,
+        status: membership.status,
         joined_at: membership.created_at.toISOString(),
       })),
       sessions: userSessions.map((session) => ({
