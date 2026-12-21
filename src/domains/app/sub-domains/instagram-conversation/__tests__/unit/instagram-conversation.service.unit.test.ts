@@ -327,6 +327,12 @@ describe('InstagramConversationService', () => {
           taken_by_membership_id: 12,
         }),
       });
+      // The new holder's membership is locked FOR SHARE: a removal in flight is waited for (C5).
+      expect(repository.findActiveMembershipId).toHaveBeenCalledWith({
+        organizationId: 7,
+        membershipPublicId: 'mem_abcdefghij0123456789k',
+        isShareLocked: true,
+      });
     });
 
     it('writes nothing when nothing changed', async () => {
@@ -374,6 +380,12 @@ describe('InstagramConversationService', () => {
         organizationId: 7,
         conversationId: 4,
         change: expect.objectContaining({ taken_by: 'team_member', taken_by_membership_id: 11 }),
+      });
+      // The caller's membership is locked FOR SHARE: their removal in flight is waited for (C5).
+      expect(repository.findActiveMembershipIdOfUser).toHaveBeenCalledWith({
+        organizationId: 7,
+        userPublicId: caller.userPublicId,
+        isShareLocked: true,
       });
     });
 
