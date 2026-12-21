@@ -309,30 +309,43 @@ function readComment({
 }
 
 /**
- * A tap on a broadcast message's button — a postback's payload, or a quick reply's, which Meta
- * delivers as a message (fix-broadcast-quick-reply-taps Q-D3): the broadcast's and the message's
- * ids, no run.
+ * A tap on one of our buttons, as its payload reads ({@link readInstagramTapPayload}) — a
+ * postback's, or a quick reply's, which Meta delivers as a message: a broadcast message's button
+ * names the broadcast and the message, no run (fix-broadcast-quick-reply-taps Q-D3); an automation's
+ * names the run engine's two ids and the message (fix-lane-eight-edge-cases WH1, #41); a payload we
+ * never sent names no button.
  */
-function broadcastTapDispatch({
+function tapDispatch({
   contactInstagramUserId,
-  broadcastButton,
+  reading,
 }: {
   contactInstagramUserId: string;
-  broadcastButton: BroadcastButtonPayload;
+  reading: InstagramTapPayloadReading;
 }): InstagramWebhookEventDispatch {
+  if (reading.broadcastButton !== null) {
+    return {
+      inboundKind: 'postback',
+      contactInstagramUserId,
+      button: null,
+      messagePublicId: reading.broadcastButton.messagePublicId,
+      broadcastPublicId: reading.broadcastButton.broadcastPublicId,
+    };
+  }
   return {
     inboundKind: 'postback',
     contactInstagramUserId,
-    button: null,
-    messagePublicId: broadcastButton.messagePublicId,
-    broadcastPublicId: broadcastButton.broadcastPublicId,
+    button: reading.automationButton,
+    messagePublicId: reading.messagePublicId,
+    broadcastPublicId: null,
   };
 }
 
 /**
- * A stored message, story reply or mention, or shared post. A message whose quick reply carries a
- * broadcast button's `<brc_…>::<igm_…>` is her tap on that button, read as the postback a button
- * tap is (§ 7.A.10) — her `taps`, never her reply (fix-broadcast-quick-reply-taps Q-D3).
+ * A stored message, story reply or mention, or shared post. A message whose quick reply carries one
+ * of our button payloads — a broadcast's `<brc_…>::<igm_…>` or an automation's
+ * `<aut_…>::<run_…>[::<igm_…>]` — is her tap on that button, read as the postback a button tap is
+ * (§ 7.A.10) — her tap, never her reply (fix-broadcast-quick-reply-taps Q-D3;
+ * fix-lane-eight-edge-cases WH1, #41). Any other quick reply (Meta's email or phone) reads as before.
  */
 function readMessage({
   inboundKind,
@@ -347,9 +360,9 @@ function readMessage({
   if (message === null) throw invalidPayload('message_missing');
   const carried = readCarriedMessage(message);
   if (inboundKind === 'message' && carried.quickReplyPayload !== null) {
-    const { broadcastButton } = readInstagramTapPayload(carried.quickReplyPayload);
-    if (broadcastButton !== null) {
-      return broadcastTapDispatch({ contactInstagramUserId, broadcastButton });
+    const reading = readInstagramTapPayload(carried.quickReplyPayload);
+    if (reading.broadcastButton !== null || reading.automationButton !== null) {
+      return tapDispatch({ contactInstagramUserId, reading });
     }
   }
   let storyId: string | null = null;
@@ -467,20 +480,7 @@ function readPostback({
       broadcastPublicId: null,
     };
   }
-  const reading = readInstagramTapPayload(buttonPayload);
-  if (reading.broadcastButton !== null) {
-    return broadcastTapDispatch({
-      contactInstagramUserId,
-      broadcastButton: reading.broadcastButton,
-    });
-  }
-  return {
-    inboundKind: 'postback',
-    contactInstagramUserId,
-    button: reading.automationButton,
-    messagePublicId: reading.messagePublicId,
-    broadcastPublicId: null,
-  };
+  return tapDispatch({ contactInstagramUserId, reading: readInstagramTapPayload(buttonPayload) });
 }
 
 /**

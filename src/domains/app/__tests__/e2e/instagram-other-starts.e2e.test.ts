@@ -238,6 +238,50 @@ describe('Flow — every other way to start (e2e)', () => {
       }
     });
 
+    it("her tap on an automation's quick reply is a tap: the run goes on and the catch-all never answers it (fix-lane-eight-edge-cases AC4, #41)", async () => {
+      const size = await flow.createAutomation({
+        name: 'SIZE',
+        trigger_type: 'dm_keyword',
+        keywords: ['size'],
+        steps: {
+          messages: [
+            { kind: 'quick_replies', wait_minutes: 0, text: 'Which size?', replies: ['S', 'M'] },
+            { kind: 'text', wait_minutes: 60, text: 'Noted!' },
+          ],
+        },
+      });
+      await flow.createAutomation({
+        name: 'ANSWER',
+        trigger_type: 'default_reply',
+        default_reply_mode: 'every_time',
+        steps: { messages: [{ kind: 'text', wait_minutes: 0, text: 'We will answer soon' }] },
+      });
+      await riyaWrites('size');
+      expect(hellosSent()).toEqual(['Which size?']);
+      const sent = driver.directMessages.at(-1)?.body.message as {
+        quick_replies: Array<{ title: string; payload: string }>;
+      };
+      const [quickReply] = sent.quick_replies;
+      const [run] = await flow.runsOf(size);
+      expect(quickReply?.payload).toMatch(
+        new RegExp(`^${size.public_id}::${run!.public_id}::igm_`),
+      );
+
+      // Meta delivers her tap as a message carrying the payload our send put under the reply.
+      const mid = `m_${randomUUID()}`;
+      await driver.deliverMessaging({
+        person: riya,
+        item: { message: { mid, text: 'M', quick_reply: { payload: quickReply!.payload } } },
+      });
+      expect(await flow.eventOf(`message:${mid}`)).toMatchObject({
+        status: 'processed',
+        ignored_reason: 'run_not_waiting',
+      });
+      await driver.drain({ passTime: true, horizonMilliseconds: 2 * HOUR });
+      expect(hellosSent()).toEqual(['Which size?', 'Noted!']);
+      expect(await flow.runsOf(size)).toMatchObject([{ status: 'completed' }]);
+    });
+
     it('a starter question of a paused automation is plain text at the keyword level (AC-20.10)', async () => {
       await automationOf('PRICES', {
         trigger_type: 'starter_question',
