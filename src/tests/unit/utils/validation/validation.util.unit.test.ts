@@ -190,9 +190,17 @@ describe('validation.util', () => {
       expect(dropLeadingAtAndSpaces('@ ana')).toBe('ana');
       expect(dropLeadingAtAndSpaces('@ \t ana shop')).toBe('ana shop');
       expect(dropLeadingAtAndSpaces('@ana')).toBe('ana');
-      expect(dropLeadingAtAndSpaces('@@ana')).toBe('@ana');
       expect(dropLeadingAtAndSpaces('@')).toBe('');
       expect(dropLeadingAtAndSpaces('@ ')).toBe('');
+    });
+
+    it('drops nothing when another @ would lead, so a second read changes nothing', () => {
+      expect(dropLeadingAtAndSpaces('@@ana')).toBe('@@ana');
+      expect(dropLeadingAtAndSpaces('@ @ana')).toBe('@ @ana');
+      for (const typed of ['@@ana', '@ @ana', '@ ana', '@ana', 'ana', '@', '@ ', ' @ana']) {
+        const once = dropLeadingAtAndSpaces(typed);
+        expect(dropLeadingAtAndSpaces(once)).toBe(once);
+      }
     });
 
     it('keeps an @ that does not lead and the spaces inside; leading spaces go either way', () => {

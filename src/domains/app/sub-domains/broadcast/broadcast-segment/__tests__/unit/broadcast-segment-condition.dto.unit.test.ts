@@ -449,7 +449,7 @@ describe('broadcast-segment condition schema', () => {
     expect(
       segmentConditionsSchema.parse(tree([{ field: 'username', match: 'contains', value: '@@x' }]))
         .items[0],
-    ).toEqual({ field: 'username', match: 'contains', value: '@x' });
+    ).toEqual({ field: 'username', match: 'contains', value: '@@x' });
   });
 
   it('trims the spaces a leading @ leaves — "@ ana" reads "ana"; "@" and "@ " alone are refused (fix-lane-nine-edge-cases C2, #57)', () => {

@@ -1,6 +1,7 @@
 import { INTERNATIONAL_PHONE_NUMBER_PATTERN } from '@/shared/constants/record-fields.constants.js';
 import { parseWithSchema } from '@/shared/utils/validation/parse-with-schema.util.js';
 import { queryInstantRange } from '@/shared/utils/validation/record-fields.util.js';
+import { dropLeadingAtAndSpaces } from '@/shared/utils/validation/validation.util.js';
 import {
   type ContactAssignee,
   CONTACT_ACTIVITY_LIMIT_DEFAULT,
@@ -85,13 +86,15 @@ function splitList(value: string | undefined): string[] {
 
 /**
  * The parsed filters as the service reads them (CT12): lists split, flags as booleans, dates, the
- * tag mode and the follower range as sent (feat-audience CT5, CT6), and the raw `conditions` text
- * (feat-audience CTC3) — the service parses it through the audience port.
+ * tag mode and the follower range as sent (feat-audience CT5, CT6), the raw `conditions` text
+ * (feat-audience CTC3) — the service parses it through the audience port — and `q` without one
+ * leading `@` and the spaces after it (fix-lane-nine-edge-cases C2, #57): the schema checks `q` as
+ * typed, so a stored filter keeps the typed text and every read drops the `@` the same way.
  */
 export function readContactFilter(parsed: ParsedContactFilter): ContactFilter {
   const firstSeen = queryInstantRange({ from: parsed.first_seen_from, to: parsed.first_seen_to });
   return {
-    q: parsed.q,
+    q: parsed.q === undefined ? undefined : dropLeadingAtAndSpaces(parsed.q),
     tags: splitList(parsed.tags),
     tagsMatch: parsed.tags_match,
     hasEmail: readQueryFlag(parsed.has_email),

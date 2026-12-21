@@ -148,16 +148,20 @@ export function dropLeadingAt(text: string): string {
 /**
  * `text` without ONE leading `@` and the spaces after it (`@ ana` → `ana`) — a typed search or
  * username filter as an Instagram name is written; an `@` anywhere else, and the spaces inside, stay
- * as typed (leading spaces go too: the fields read already-trimmed text).
+ * as typed (leading spaces go too: the fields read already-trimmed text). When another `@` would lead
+ * what is left (`@@ana`, `@ @ana`), nothing is dropped: no Instagram name holds an `@`.
  *
  * @remarks
  * {@link dropLeadingAt}, then `trimStart` (fix-lane-nine-edge-cases C2, #57, #65): the one read of
- * the contacts `q` and `username` filter, the segment `username` condition and the inbox `q`, each
- * chained as `.overwrite(dropLeadingAtAndSpaces)`. `@` and `@ ` alone read as empty, so the field's
- * own length rule refuses them.
+ * the contacts `q` and `username` filter, the segment `username` condition and the inbox `q`. `@` and
+ * `@ ` alone read as empty, so the field's own length rule refuses them. It is idempotent — what it
+ * returns never leads with an `@` it would drop — so a stored filter or segment tree, re-read
+ * through the same schema, reads the same text (never `@@ana` → `@ana` → `ana`).
  */
 export function dropLeadingAtAndSpaces(text: string): string {
-  return dropLeadingAt(text).trimStart();
+  const typed = text.trimStart();
+  const dropped = dropLeadingAt(typed).trimStart();
+  return dropped.startsWith('@') ? typed : dropped;
 }
 
 /** Escapes SQL LIKE wildcards (`%`, `_`, `\`) in user-provided search terms. */

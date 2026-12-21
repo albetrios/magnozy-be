@@ -180,7 +180,7 @@ describe('validateListContactsQuery (route 18)', () => {
     expect(listQuery({ q: '@ana_shop' }).q).toBe('ana_shop');
     expect(listQuery({ q: '  @ana_shop ' }).q).toBe('ana_shop');
     expect(listQuery({ q: '@ab' }).q).toBe('ab');
-    expect(listQuery({ q: '@@ana' }).q).toBe('@ana');
+    expect(listQuery({ q: '@@ana' }).q).toBe('@@ana');
     expect(listQuery({ q: 'ana@shop.com' }).q).toBe('ana@shop.com');
     expect(refusedFields({ q: '@a' })).toEqual(['q']);
     expect(refusedFields({ q: `@${'x'.repeat(200)}` })).toEqual(['q']);
@@ -198,6 +198,19 @@ describe('validateListContactsQuery (route 18)', () => {
     expect(listQuery({ q: '@ab' }).q).toBe('ab');
     expect(listQuery({ q: '@ ab' }).q).toBe('ab');
     expect(() => listQuery({ q: '@ a' })).toThrow(ValidationError);
+  });
+
+  it('gives a short q one message, never the same one twice (fix-lane-nine-edge-cases C2, #57)', () => {
+    for (const q of ['a', '@a', '@', '@ ', '@ a']) {
+      let messages: string[] = [];
+      try {
+        listQuery({ q });
+      } catch (error) {
+        messages = ((error as ValidationError).errors ?? []).map((item) => item.message ?? '');
+      }
+      expect(messages).toHaveLength(1);
+      expect(messages[0]).not.toContain(', ');
+    }
   });
 
   it('reads a tag filter value as typed — its spaces are not collapsed (fix-lane-nine-edge-cases D14)', () => {
@@ -508,6 +521,26 @@ describe('validateContactBulkActionBody (route 21)', () => {
       username: 'ana',
       inAnyAutomation: false,
     });
+  });
+
+  it('stores q and username as typed, so a stored filter reads back the same search (fix-lane-nine-edge-cases C2, #57)', () => {
+    const filter = validateContactBulkActionBody({
+      channel_account_id: ACCOUNT_ID,
+      action: 'add_tag',
+      tag: 'vip',
+      filter: { q: '@ab', username: '@@ana' },
+    }).filter;
+    expect(filter).toEqual({ q: '@ab', username: '@@ana' });
+    // Stored as `ab`, the 3-character rule would refuse it and fail every piece (filter_unreadable).
+    const stored = readStoredContactFilter(JSON.parse(JSON.stringify(filter)));
+    expect(stored).toMatchObject({ q: 'ab', username: '@@ana' });
+    const storedAgain = validateContactBulkActionBody({
+      channel_account_id: ACCOUNT_ID,
+      action: 'add_tag',
+      tag: 'vip',
+      filter: JSON.parse(JSON.stringify(filter)),
+    }).filter;
+    expect(storedAgain).toEqual(filter);
   });
 
   it.each<[Record<string, unknown>, string]>([
