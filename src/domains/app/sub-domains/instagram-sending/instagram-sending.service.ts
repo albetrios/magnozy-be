@@ -182,7 +182,8 @@ export class InstagramSendingService {
 
   /**
    * Billing's plan-usage port (`EntitlementPlanUsagePort`, plan-gating close P271): this month's DMs
-   * and the active channel accounts, for `GET /api/v1/billing/entitlements`.
+   * (their count, the day the count began — `monthStart`, fix-lane-eleven-edge-cases D23 — and when it
+   * resets) and the active channel accounts, for `GET /api/v1/billing/entitlements`.
    *
    * @remarks
    * Algorithm: the organization's row and its active-account count in one unit, then the month count
@@ -192,6 +193,7 @@ export class InstagramSendingService {
    */
   async readPlanUsage({ scope }: { scope: OrganizationPrincipalDatabaseScope }): Promise<{
     directMessagesUsed: number;
+    directMessagesStartsOn: string;
     directMessagesResetsOn: string;
     channelAccountsUsed: number;
   }> {
@@ -211,6 +213,7 @@ export class InstagramSendingService {
     const month = await this.monthCountService.readMonth({ scope, organizationId });
     return {
       directMessagesUsed: month.used,
+      directMessagesStartsOn: month.monthStart,
       directMessagesResetsOn: month.resetsOn,
       channelAccountsUsed,
     };

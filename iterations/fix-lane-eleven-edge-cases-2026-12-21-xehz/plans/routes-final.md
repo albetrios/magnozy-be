@@ -10,8 +10,9 @@ The route review for a fix: no route, table or permission is added, so every sec
 | 2 | Membership invitation (preview) | `src/domains/tenancy/sub-domains/membership/membership-invitation/` | 1 | none | final (rev 1) |
 | 3 | Auth session (the list) | `src/domains/auth/sub-domains/auth-session/` | 1 | none | final (rev 1) |
 | 4 | Automation go-live problems | `src/domains/app/sub-domains/automation/`, `src/shared/locales/` | 2 | none | final (rev 1) |
+| 5 | Billing entitlement (the DM count's first day) — lead-review addition for #23 | `src/domains/billing/sub-domains/entitlement/` (+ the usage port in `app/sub-domains/instagram-sending/`) | 1 | none | final (lead review, [D23](decisions.md)) |
 
-Domain total: 0 routes added, 0 removed; five routes change what they answer. Tables without routes: none touched. Rules across sub-domains: the uniform method → status policy, the error shape (`reason` is the stable field), the idempotency contract, row-level security and the database-context rules stay as they are.
+Domain total: 0 routes added, 0 removed; six routes change what they answer (the sixth, § 5, a lead-review addition). Tables without routes: none touched. Rules across sub-domains: the uniform method → status policy, the error shape (`reason` is the stable field), the idempotency contract, row-level security and the database-context rules stay as they are.
 
 **The contract with the website (C1–C4):**
 
@@ -19,6 +20,7 @@ Domain total: 0 routes added, 0 removed; five routes change what they answer. Ta
 - **C2 (#80)** — the preview answers `state: "revoked"` for an invitation whose membership ended, accepted or not; `accepted` only while the membership is there.
 - **C3 (#83)** — `GET /auth/me/sessions` lists only sessions inside the idle and absolute limits; the item shape is unchanged.
 - **C4 (#39)** — the `plan_lacks_feature` problem of go-live and of a live save names the feature in words (`"Ask for their email needs a higher plan."`); `field` and `reason` unchanged.
+- **C5 (#23, lead review [D23](decisions.md))** — `GET /billing/entitlements` answers `limits.direct_messages.starts_on` (`YYYY-MM-DD`): the first day of the count `resets_on` ends — the organization's 1st, or the billing period's start. Additive; every other field unchanged.
 
 ## 1. User data export (organizations)
 
@@ -230,3 +232,12 @@ Every channel feature has a name in every server locale (pinned by a unit test),
 ### 4.12 Nested sub-domains
 
 None.
+
+## 5. Billing entitlement (the DM count's first day) — lead-review addition for #23
+
+Folder: `src/domains/billing/sub-domains/entitlement/` · Status: **final (lead review, 2026-12-21)** ([D23](decisions.md)) · not in `KICKOFF.md` (frozen); recorded in `AS-BUILT.md`
+
+- **Decision — EN-D23 (#23, a website bug)**: `limits.direct_messages` gains `starts_on` (`YYYY-MM-DD`, `format: date`), the first day of the count `resets_on` ends — the calendar 1st in the organization's time zone, or the billing period's start with `BILLING_PERIOD_COUNTERS_ENABLED`. Today the website shows "DMs sent since <day>" as `resets_on` minus a month, wrong for trials and periods anchored on the 29th–31st.
+- **Route** — `GET /api/v1/billing/entitlements` (RC-6): one additive field; status, access (`subscription:read`), rate limit and every other field unchanged. Route 64 (`GET /app/usage`) unchanged.
+- **Tables, permissions, errors** — none changed.
+- **Code changes** — the usage port carries `directMessagesStartsOn` from `MessageMonthCountRead.monthStart` (`InstagramSendingService.readPlanUsage`); `EntitlementPlanUsage`, the unwired default (`'1970-01-01'`), `serializeEntitlements`, the route description and the OpenAPI response map (`tooling/openapi/response-map/schemas/billing.ts`); a serializer and a service unit test, and the entitlements integration test.

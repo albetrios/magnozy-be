@@ -108,6 +108,7 @@ describe('serializeEntitlements', () => {
         snapshot: buildEntitlementSnapshot({ planAccess }),
         usage: {
           directMessagesUsed: 120,
+          directMessagesStartsOn: '2026-11-01',
           directMessagesResetsOn: '2026-12-01',
           channelAccountsUsed: 2,
         },
@@ -117,7 +118,7 @@ describe('serializeEntitlements', () => {
       plan: { id: 'pln_creator', name: 'Creator' },
       features: planAccess.features,
       limits: {
-        direct_messages: { used: 120, resets_on: '2026-12-01' },
+        direct_messages: { used: 120, starts_on: '2026-11-01', resets_on: '2026-12-01' },
         channel_accounts: { used: 2 },
       },
       trial_ends_at: null,
@@ -142,6 +143,7 @@ describe('serializeEntitlements', () => {
       snapshot: buildEntitlementSnapshot({ planAccess }),
       usage: {
         directMessagesUsed: 0,
+        directMessagesStartsOn: '2026-11-01',
         directMessagesResetsOn: '2026-12-01',
         channelAccountsUsed: 0,
       },
@@ -166,6 +168,7 @@ describe('serializeEntitlements', () => {
       }),
       usage: {
         directMessagesUsed: 0,
+        directMessagesStartsOn: '2026-11-01',
         directMessagesResetsOn: '2026-12-01',
         channelAccountsUsed: 0,
       },
@@ -198,15 +201,37 @@ describe('serializeEntitlements', () => {
       }),
       usage: {
         directMessagesUsed: 5,
+        directMessagesStartsOn: '2026-11-01',
         directMessagesResetsOn: '2026-12-01',
         channelAccountsUsed: 2,
       },
     });
-    expect(output.limits.direct_messages).toEqual({ used: 5, resets_on: '2026-12-01' });
+    expect(output.limits.direct_messages).toEqual({
+      used: 5,
+      starts_on: '2026-11-01',
+      resets_on: '2026-12-01',
+    });
     expect(output.limits.channel_accounts).toEqual({ used: 2 });
     expect(output.limits.channel_accounts).not.toHaveProperty('limit');
     expect(output.features).not.toHaveProperty('channel_accounts_max');
     expect(output.sources).not.toHaveProperty('channel_accounts_max');
+  });
+
+  it("names the DM count's first day — a billing period's start, not resets_on minus a month (fix-lane-eleven-edge-cases D23, #23)", () => {
+    const output = serializeEntitlements({
+      snapshot: buildEntitlementSnapshot({ planAccess }),
+      usage: {
+        directMessagesUsed: 42,
+        directMessagesStartsOn: '2026-11-29',
+        directMessagesResetsOn: '2026-12-29',
+        channelAccountsUsed: 1,
+      },
+    });
+    expect(output.limits.direct_messages).toEqual({
+      used: 42,
+      starts_on: '2026-11-29',
+      resets_on: '2026-12-29',
+    });
   });
 
   it('answers no seats — a team has any number of members (change-flowdm-no-limits EN7, D15)', () => {
@@ -214,6 +239,7 @@ describe('serializeEntitlements', () => {
       snapshot: buildEntitlementSnapshot({ planAccess }),
       usage: {
         directMessagesUsed: 0,
+        directMessagesStartsOn: '2026-11-01',
         directMessagesResetsOn: '2026-12-01',
         channelAccountsUsed: 0,
       },
@@ -229,12 +255,17 @@ describe('serializeEntitlements', () => {
       }),
       usage: {
         directMessagesUsed: 0,
+        directMessagesStartsOn: '2026-11-01',
         directMessagesResetsOn: '2026-12-01',
         channelAccountsUsed: 0,
       },
     });
     expect(output.plan).toBeNull();
-    expect(output.limits.direct_messages).toEqual({ used: 0, resets_on: '2026-12-01' });
+    expect(output.limits.direct_messages).toEqual({
+      used: 0,
+      starts_on: '2026-11-01',
+      resets_on: '2026-12-01',
+    });
     expect(output.limits.channel_accounts).toEqual({ used: 0 });
     expect(new Set(Object.values(output.sources))).toEqual(new Set(['default']));
   });
