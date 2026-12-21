@@ -292,6 +292,11 @@ export type InstagramSendPick =
        * 20 s gap's clock. Absent = the lane's own rule (the slow lane: every send).
        */
       isPaced?: boolean | undefined;
+      /**
+       * A past comment's unpaced reply (fix-send-live-taps-first B): its send moves the lane's
+       * `last_sent_at`, so the next past one waits `pastCommentGapMilliseconds`. Absent = not one.
+       */
+      isPastComment?: boolean | undefined;
     }
   | { key: null; nextRunAt: Date | null; waitReason: InstagramSendWaitReason | null };
 

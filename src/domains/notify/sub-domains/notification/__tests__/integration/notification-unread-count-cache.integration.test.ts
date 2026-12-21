@@ -215,6 +215,7 @@ describe('Notification unread count — read cache', () => {
       .poll(() => redisConnection.exists(cacheKey), { interval: 10, timeout: 2000 })
       .toBe(0);
     expect(await readUnreadCount(token)).toBe(0);
-    expect(await redisConnection.get(cacheKey)).toBe('0');
+    // The value carries the team it was counted in (bug 31): `<organization public id>:<count>`.
+    expect(await redisConnection.get(cacheKey)).toBe(`${organization.public_id}:0`);
   });
 });

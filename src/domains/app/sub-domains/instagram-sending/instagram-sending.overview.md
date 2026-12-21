@@ -128,7 +128,14 @@ instagram_not_connected` for another organization's, a revoked or a non-Instagra
 - `workers/instagram-owner-problem-email.*` — the owners' problem emails (WC-57, R53): every minute on the intake
   queue, the stops that came due (a block, a connection, message access, plan ended or switched off at once; any
   other stop after an hour) told once per account and kind in 6 hours (`automation.stopped`, `data.problem`), and
-  one team email grouping them by kind.
+  one team email grouping them by kind. The same run calls `workers/instagram-meta-limit-alert.processor.ts`: when
+  Meta's rate limit stops sending (a `too_fast` stop — `app_limit` from code 4 / 341, else one account's own limit —
+  or the every-account `app_limit` stop of `app.sending_states`), the platform admins (`GLOBAL_ADMIN_EMAILS`, never
+  the customer, no early warning) get one email per stop, never per lane (`common:teamAlerts.metaLimitHit…`, key
+  `meta-limit:<org>:<kind>:<start>[:<account>]`): the limit and its codes, the organization, the accounts and lanes
+  held, the Meta calls of Postgres's last hour (whole app and per account, the retention arm on
+  `instagram_send_attempts`), Meta's app usage and each connection's newest usage reading (or "not read"), the
+  stop's end in UTC ISO and its minutes. A failure is logged and never fails the run.
 - `instagram-send-day-count.schema.ts` / `.repository.ts` — one account's results of its organization's day (S8):
   route 63's "today" line.
 - `sending-state.schema.ts` / `.repository.ts` / `.service.ts` — `app.sending_states`, the one tenantless row (P16):
@@ -248,6 +255,17 @@ instagram_not_connected` for another organization's, a revoked or a non-Instagra
   until 08:00 with wait reason `quiet_hours`, which route 63 shows; at 08:00 the backlog drains at the normal pace.
   Nothing is dropped; the reply, fast and broadcast lanes are never held. A settings change of the switch wakes the
   account's lanes after commit (7-D8).
+- Live taps first and past comments paced (fix-send-live-taps-first; compatible with older builds, so no
+  settings version raise — the send fence's version governs production): while the
+  account has a fast-lane message due — due now, for at most `SLOW_LANE_SETTINGS.fastFirstWindowMinutes` (2) — a
+  slow, reply or broadcast turn sends nothing and looks again `fastFirstRecheckMilliseconds` (5 s) later with wait
+  reason `gap` (`InstagramSendCoreService.yieldToLiveFastMessage`, `hasLiveFastMessageDue`; a test turn and a fast
+  message due longer than the window never hold them). A past comment — trigger older than `newCommentMinutes`, not
+  urgent (`urgentHoursLeft`) — goes only `pastCommentGapMilliseconds` (60 s) after the lane's last send
+  (`pastCommentHeldUntil`): the slow lane gives a held past pick's turn to a new comment, else waits with `gap`; the
+  reply lane takes new comments' unpaced replies first and a past one's send moves `last_sent_at` (the only unpaced
+  send that does). Why: a missed-comments read's burst of past replies and DMs reached Meta's app limit (code 4) and
+  stopped the account for 15 + 30 min while people who had just tapped waited.
 - `instagram-reply-lane.service.ts` — `InstagramReplyLaneRules` (R43, WC-6): hides and "Reply like a person" OFF
   replies at once (a hide only after its reply ended), ON replies at their automation's hashed box second (10–100 an
   hour) and 20 s after the account's last ON reply — an hour limit of `0` ("no cap", change-automation-lifecycle AL7)

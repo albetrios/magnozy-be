@@ -3,6 +3,7 @@ import {
   isNewCommentPlace,
   nextSlowPickPlace,
   openingBoxMilliseconds,
+  pastCommentHeldUntil,
   pickReplyLineNumber,
   planNextOpeningTurn,
   replyBoxMilliseconds,
@@ -113,5 +114,58 @@ describe('instagram send pace', () => {
     expect(
       pickReplyLineNumber({ lineCount: 1, lastLineNumber: 1, isFirstLineOnly: false, random }),
     ).toBe(1);
+  });
+
+  describe('pastCommentHeldUntil (fix-send-live-taps-first B)', () => {
+    const now = new Date('2026-12-21T10:00:00.000Z');
+    const week = 7 * 24 * 3_600_000;
+    const minutesAgo = (minutes: number) => new Date(now.getTime() - minutes * 60_000);
+
+    it('holds a past comment until 60 s after the last send', () => {
+      expect(
+        pastCommentHeldUntil({
+          triggerOccurredAt: minutesAgo(5 * 60),
+          expiryMilliseconds: week,
+          lastSentAt: new Date(now.getTime() - 10_000),
+          now,
+        }),
+      ).toEqual(new Date(now.getTime() + 50_000));
+    });
+
+    it('lets it go once the gap has passed, or before any send', () => {
+      const input = { triggerOccurredAt: minutesAgo(5 * 60), expiryMilliseconds: week, now };
+      expect(
+        pastCommentHeldUntil({ ...input, lastSentAt: new Date(now.getTime() - 60_000) }),
+      ).toBeNull();
+      expect(pastCommentHeldUntil({ ...input, lastSentAt: null })).toBeNull();
+    });
+
+    it('never holds a new comment, an urgent one or a message with no trigger', () => {
+      const lastSentAt = new Date(now.getTime() - 1_000);
+      expect(
+        pastCommentHeldUntil({
+          triggerOccurredAt: minutesAgo(59),
+          expiryMilliseconds: week,
+          lastSentAt,
+          now,
+        }),
+      ).toBeNull();
+      expect(
+        pastCommentHeldUntil({
+          triggerOccurredAt: minutesAgo((7 * 24 - 11) * 60),
+          expiryMilliseconds: week,
+          lastSentAt,
+          now,
+        }),
+      ).toBeNull();
+      expect(
+        pastCommentHeldUntil({
+          triggerOccurredAt: null,
+          expiryMilliseconds: week,
+          lastSentAt,
+          now,
+        }),
+      ).toBeNull();
+    });
   });
 });

@@ -70,12 +70,17 @@ describe('InstagramReplyLaneRules (database)', () => {
     commentId,
     withHide = false,
     withReply = true,
+    commentMinutesAgo,
   }: {
     automationId: number;
     commentId: string;
     withHide?: boolean;
     withReply?: boolean;
+    /** The comment's age; absent = no trigger time on the messages. */
+    commentMinutesAgo?: number;
   }) {
+    const triggerOccurredAt =
+      commentMinutesAgo === undefined ? null : new Date(Date.now() - commentMinutesAgo * 60_000);
     const run = await insertAutomationRun({
       organizationId: organization.id,
       automationId,
@@ -97,6 +102,7 @@ describe('InstagramReplyLaneRules (database)', () => {
       status: 'waiting',
       reason: null,
       not_before: new Date(Date.now() - 1_000),
+      ...(triggerOccurredAt === null ? {} : { trigger_occurred_at: triggerOccurredAt }),
     } as const;
     const reply = withReply
       ? await insertInstagramOutgoingMessage({
@@ -257,6 +263,52 @@ describe('InstagramReplyLaneRules (database)', () => {
       ['public_reply', 'sent'],
       ['hide_comment', 'sent'],
     ]);
+  });
+
+  it("OFF: a new comment's reply goes before a past one's; past ones go 60 s apart (fix-send-live-taps-first B)", async () => {
+    const automation = await automationWith({ isLikePerson: false });
+    await setReplyState({ automationId: automation.id, boxStart: null, lastTextNumber: 1 });
+    const past = await waitingReply({
+      automationId: automation.id,
+      commentId: '17900000000000021',
+      commentMinutesAgo: 5 * 60,
+    });
+    const fresh = await waitingReply({
+      automationId: automation.id,
+      commentId: '17900000000000022',
+      commentMinutesAgo: 1,
+    });
+    const freshReplied = metaReplies('17900000000000022');
+    const pastReplied = metaReplies('17900000000000021');
+    await harness.turn('reply');
+    expect(freshReplied.isDone()).toBe(true);
+    expect(pastReplied.isDone()).toBe(false);
+    // A new comment's unpaced reply never moves the gap clock.
+    expect(
+      (await readLaneRow({ organizationId: organization.id, account, lane: 'reply' })).last_sent_at,
+    ).toBeNull();
+    await harness.turn('reply');
+    expect(pastReplied.isDone()).toBe(true);
+    const afterPast = await readLaneRow({
+      organizationId: organization.id,
+      account,
+      lane: 'reply',
+    });
+    expect(afterPast.last_sent_at).not.toBeNull();
+    const later = await waitingReply({
+      automationId: automation.id,
+      commentId: '17900000000000023',
+      commentMinutesAgo: 4 * 60,
+    });
+    const laterReplied = metaReplies('17900000000000023');
+    await harness.turn('reply');
+    expect(laterReplied.isDone()).toBe(false);
+    const held = await readLaneRow({ organizationId: organization.id, account, lane: 'reply' });
+    expect(held.next_run_at!.getTime() - afterPast.last_sent_at!.getTime()).toBe(60_000);
+    const rows = await readInstagramOutgoingMessages(organization.id);
+    expect(rows.find((row) => row.public_id === later.reply!.public_id)?.status).toBe('waiting');
+    expect(rows.find((row) => row.public_id === past.reply!.public_id)?.status).toBe('sent');
+    expect(rows.find((row) => row.public_id === fresh.reply!.public_id)?.status).toBe('sent');
   });
 
   describeWithHardeningFlags({

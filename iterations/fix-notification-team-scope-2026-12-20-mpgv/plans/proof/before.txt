@@ -1,0 +1,25 @@
+# BEFORE (main 434fe7c) — person demo@example.com; Team A org_efedecerr4hiq8re4aukh (3 notices), Team B org_s4y4cfxlmh6bnai5oapxp (0 notices)
+(setup) 3 unread rows inserted for the person in Team A — psql: 3 unread in Team A
+
+## Team B — bell list
+> GET http://localhost:3000/api/v1/notify/notifications   (signed in to Team B)
+< 200 {"count":3,"titles":["Sending paused (Team A)","Automation stopped delivering (Team A)","Reconnect Instagram (Team A)"]}
+
+## Team B — unread badge
+> GET http://localhost:3000/api/v1/notify/notifications/unread-count   (Team B)
+< 200 {"count":3}
+
+## Team B — Mark all read
+> POST http://localhost:3000/api/v1/notify/notifications/mark-all-read   (Team B)
+< 200 {"updated_count":3}
+
+## DB after Mark all read in Team B
+< Team A unread rows: 0
+
+## Team A — unread badge after Team B mark-all
+> GET http://localhost:3000/api/v1/notify/notifications/unread-count   (Team A)
+< 200 {"count":0}
+
+## Team A — bell list
+> GET http://localhost:3000/api/v1/notify/notifications   (Team A)
+< 200 {"count":3,"titles":["Sending paused (Team A)","Automation stopped delivering (Team A)","Reconnect Instagram (Team A)"]}

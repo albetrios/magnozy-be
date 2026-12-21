@@ -97,7 +97,7 @@ describe('User Notification Preferences Sub-Domain — Integration', () => {
           url: testApiPath('/users/me/notification-preferences'),
           token,
           payload: {
-            kinds: [{ kind: 'instagram_conversation_new_message', channel, is_enabled: true }],
+            kinds: [{ kind: 'instagram_conversation_window_closing', channel, is_enabled: true }],
           },
         });
         expect(response.statusCode, response.body).toBe(422);
@@ -162,7 +162,7 @@ describe('User Notification Preferences Sub-Domain — Integration', () => {
       expect(response.statusCode).toBe(401);
     });
 
-    it('answers the eight kinds with their defaults before any choice: email on, push off and not offered, in-app on only for automation_problem (NT1, NT3, NT4, S-INTAKE-26)', async () => {
+    it('answers the seven kinds with their defaults before any choice: email on, push off and not offered, in-app on only for automation_problem (NT1, NT3, NT4, S-INTAKE-26)', async () => {
       const user = await createTestUser();
       const token = await generateTestToken({ userId: user.public_id });
 
@@ -174,7 +174,7 @@ describe('User Notification Preferences Sub-Domain — Integration', () => {
 
       expect(response.statusCode, response.body).toBe(200);
       const body = response.json() as { data: { kinds: unknown[] } };
-      expect(body.data.kinds).toHaveLength(8);
+      expect(body.data.kinds).toHaveLength(7);
       expect(channelOf(body, 'direct_message_limit', 'EMAIL')).toBeUndefined();
       expect(channelOf(body, 'contact_details_left', 'EMAIL')).toMatchObject({
         is_enabled: true,
@@ -183,7 +183,8 @@ describe('User Notification Preferences Sub-Domain — Integration', () => {
       expect(channelOf(body, 'broadcast_or_past_comments_done', 'EMAIL')).toMatchObject({
         is_enabled: true,
       });
-      expect(channelOf(body, 'instagram_conversation_new_message', 'EMAIL')).toMatchObject({
+      expect(channelOf(body, 'instagram_conversation_new_message', 'EMAIL')).toBeUndefined();
+      expect(channelOf(body, 'instagram_conversation_window_closing', 'EMAIL')).toMatchObject({
         is_enabled: true,
       });
       expect(channelOf(body, 'automation_problem', 'IN_APP')).toMatchObject({
@@ -252,7 +253,7 @@ describe('User Notification Preferences Sub-Domain — Integration', () => {
       ]);
       expect(mixed.statusCode, mixed.body).toBe(200);
       const body = mixed.json() as { data: { kinds: Array<{ kind: string }> } };
-      expect(body.data.kinds).toHaveLength(8);
+      expect(body.data.kinds).toHaveLength(7);
       expect(body.data.kinds.map((entry) => entry.kind)).not.toContain('direct_message_limit');
       expect(channelOf(body, 'weekly_summary', 'EMAIL')).toMatchObject({
         is_enabled: false,
@@ -261,6 +262,40 @@ describe('User Notification Preferences Sub-Domain — Integration', () => {
       const stored = await operatorQuery<{ notification_type: string }[]>`
         SELECT notification_type FROM auth.user_notification_preferences WHERE user_id = ${user.id}`;
       expect(stored.map((row) => row.notification_type)).toEqual(['report.weekly_summary']);
+    });
+
+    it('accepts and ignores the retired instagram_conversation_new_message for one release: 200, nothing stored, an older stored row unread', async () => {
+      const user = await createTestUser();
+      const token = await generateTestToken({ userId: user.public_id });
+      // A row an older settings screen saved while the kind still existed.
+      await operatorQuery`
+        INSERT INTO auth.user_notification_preferences (user_id, notification_type, channel, is_enabled)
+        VALUES (${user.id}, 'instagram.conversation_new_message', 'EMAIL', false)`;
+
+      const response = await injectAuthenticated(app, {
+        method: 'PUT',
+        url: testApiPath('/users/me/notification-preferences'),
+        token,
+        payload: {
+          kinds: [
+            { kind: 'instagram_conversation_new_message', channel: 'EMAIL', is_enabled: true },
+            { kind: 'instagram_conversation_new_message', channel: 'IN_APP', is_enabled: true },
+          ],
+        },
+      });
+
+      expect(response.statusCode, response.body).toBe(200);
+      const body = response.json() as { data: { kinds: Array<{ kind: string }> } };
+      expect(body.data.kinds).toHaveLength(7);
+      expect(body.data.kinds.map((entry) => entry.kind)).not.toContain(
+        'instagram_conversation_new_message',
+      );
+      const stored = await operatorQuery<{ notification_type: string; is_enabled: boolean }[]>`
+        SELECT notification_type, is_enabled FROM auth.user_notification_preferences
+        WHERE user_id = ${user.id}`;
+      expect(stored).toEqual([
+        { notification_type: 'instagram.conversation_new_message', is_enabled: false },
+      ]);
     });
   });
 });
