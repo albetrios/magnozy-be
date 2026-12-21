@@ -384,6 +384,49 @@ describe('Contact routes (list, open, update, bulk, tags, erase)', () => {
         ]);
       });
 
+      it('a tag value matches as typed and single-spaced; all asks for one spelling of each value (fix-lane-nine-edge-cases C4, D14, #56)', async () => {
+        // Saved before the one-space rule (`sale  2026`) and since (`sale 2026`).
+        const legacyVip = await contactOfTeam({ tags: ['sale  2026', 'vip'] });
+        const spaced = await contactOfTeam({ tags: ['sale 2026'] });
+        const spacedVip = await contactOfTeam({ tags: ['sale 2026', 'vip'] });
+        const bothSpellings = await contactOfTeam({ tags: ['sale  2026', 'sale 2026'] });
+        const spacedLegacyLead = await contactOfTeam({ tags: ['sale 2026', 'new  lead'] });
+        const vipOnly = await contactOfTeam({ tags: ['vip'] });
+        const untagged = await contactOfTeam({ tags: [] });
+        const sorted = (...rows: ContactFixtureRow[]) => rows.map((row) => row.public_id).sort();
+        const listedSorted = async (query: string) => (await listedIds(query)).sort();
+        const legacySale = encodeURIComponent('sale  2026');
+        const legacyLead = encodeURIComponent('new  lead');
+        const saleHolders = sorted(legacyVip, spaced, spacedVip, bothSpellings, spacedLegacyLead);
+
+        // A legacy two-space value finds the one-space holders and still the legacy holders.
+        expect(await listedSorted(`tags=${legacySale}`)).toEqual(saleHolders);
+        expect(await listedSorted(`tags=${legacySale}&tags_match=any`)).toEqual(saleHolders);
+        // `none` keeps both spellings out.
+        expect(await listedSorted(`tags=${legacySale}&tags_match=none`)).toEqual(
+          sorted(vipOnly, untagged),
+        );
+        // `all` with two values: one spelling of each — two spellings of one value are not two values.
+        expect(await listedSorted(`tags=${legacySale},vip&tags_match=all`)).toEqual(
+          sorted(legacyVip, spacedVip),
+        );
+        expect(await listedSorted(`tags=${legacySale},${legacyLead}&tags_match=all`)).toEqual(
+          sorted(spacedLegacyLead),
+        );
+        // The `tags` condition is the same builder: a segment saved with the legacy value agrees.
+        const conditionOf = (match: string, values: string[]) =>
+          `conditions=${encodeURIComponent(
+            JSON.stringify({ op: 'and', items: [{ field: 'tags', match, values }] }),
+          )}`;
+        expect(await listedSorted(conditionOf('any', ['sale  2026']))).toEqual(saleHolders);
+        expect(await listedSorted(conditionOf('none', ['sale  2026']))).toEqual(
+          sorted(vipOnly, untagged),
+        );
+        expect(await listedSorted(conditionOf('all', ['sale  2026', 'vip']))).toEqual(
+          sorted(legacyVip, spacedVip),
+        );
+      });
+
       it('followers_min / followers_max: inclusive; an unknown follower count never matches (feat-audience CT6, AC-8)', async () => {
         const few = await contactOfTeam({ followers_count: 50 });
         const edge = await contactOfTeam({ followers_count: 100 });

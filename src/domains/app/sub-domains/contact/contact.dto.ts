@@ -50,7 +50,8 @@ const automationIdSchema = z
 
 /**
  * The `tags` filter: up to ten tags, comma-separated, each 1–50 characters once trimmed — matched
- * as `tags_match` says, every one held by default (route 18, feat-audience CT5).
+ * as `tags_match` says, every one held by default (route 18, feat-audience CT5), each as typed or
+ * single-spaced (fix-lane-nine-edge-cases C4).
  */
 const contactTagsFilterSchema = storableString()
   .max(CONTACT_LIST_TAGS_FILTER_MAX_COUNT * (CONTACT_TAG_MAX_LENGTH + 1))
@@ -65,7 +66,7 @@ const contactTagsFilterSchema = storableString()
     { message: 'errors:validation.contactTagsFilter' },
   )
   .meta({
-    description: `Up to ${CONTACT_LIST_TAGS_FILTER_MAX_COUNT} tags, comma-separated, each 1–${CONTACT_TAG_MAX_LENGTH} characters; matched as tags_match says — by default a contact must hold every one.`,
+    description: `Up to ${CONTACT_LIST_TAGS_FILTER_MAX_COUNT} tags, comma-separated, each 1–${CONTACT_TAG_MAX_LENGTH} characters; matched as tags_match says — by default a contact must hold every one. A tag with a run of spaces also matches its spelling with one space.`,
     example: 'vip,giveaway',
   });
 
@@ -336,6 +337,17 @@ export const TAG_NAME_WHITE_SPACE_RUN = /\s+/gu;
  */
 export function contactTagText(value: string): string {
   return value.replaceAll(',', ' ').replaceAll(TAG_NAME_WHITE_SPACE_RUN, ' ').trim();
+}
+
+/**
+ * The stored spellings one tag value a filter names can match: as typed, and as {@link contactTagText}
+ * saves it today (fix-lane-nine-edge-cases C4, D14) — deduplicated, never empty. A tag saved before
+ * the one-space rule keeps its run of spaces (`sale  2026`), so a value naming it still finds those
+ * contacts and the ones tagged since (`sale 2026`). The one rule of every tag match on
+ * `contacts.tags`: the segment `tags` condition, the contact list's `tags` and the inbox's `tag`.
+ */
+export function contactTagSpellings(value: string): string[] {
+  return [...new Set([value, contactTagText(value)])].filter((spelling) => spelling !== '');
 }
 
 /**

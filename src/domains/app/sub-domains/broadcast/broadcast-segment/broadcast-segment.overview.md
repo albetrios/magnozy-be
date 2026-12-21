@@ -52,7 +52,9 @@ Access (feat-audience routes-final § 2.B BS1, AU-D14): `contact:read` lists, op
 
 - The tree (BC12, feat-audience BS3): a group `{ op: and | or, items }` of conditions and groups of
   conditions — at most 2 levels, 20 conditions and, on a write, 4,000 characters of JSON; twenty-two
-  fields — `tags`, `automation` (with the state `ran`: any stored run, no lookback), `came_in`,
+  fields — `tags`, `automation` (with the state `ran`: a run started within its optional `days`, else any stored
+  run, no lookback; and `gave_details`: an `email_received` / `phone_received` run event within `days`, else any —
+  `days` with another state answers `400`, fix-lane-nine-edge-cases C1), `came_in`,
   `commented`, `active`, `details`, `story_activity`, `no_broadcast`, `clicked_link`, and the contact list's twins
   `has_email`, `has_phone`, `follows_account`, `opted_out`, `automations_paused`, `first_seen`,
   `came_in_via`, `in_automation` (holds an open run — the contact folder's open-run reader,
@@ -65,7 +67,8 @@ Access (feat-audience routes-final § 2.B BS1, AU-D14): `contact:read` lists, op
   `is_followed_by_account`, R8) and `property` (one of the account's custom properties by an operator of its
   type — a primary-key probe of `app.contact_property_values`; every negative includes contacts with no value;
   only inside a tree, no flat twin — feat-audience § 1.B.10, R7); the `tags` field's `match` is also the contact list's
-  `tags_match` (default `all`); `assignee` is never a field (it
+  `tags_match` (default `all`), and each of its values also matches its single-spaced spelling (`contactTagText`,
+  fix-lane-nine-edge-cases C4 — `all` asks for one spelling of every value); `assignee` is never a field (it
   depends on who is looking, AU-D8); snake_case keys; strict (an unknown field or key is a `400`).
   A stored tree is re-read with the same schema before any SQL: one that no longer reads is never
   read as "no condition" (BS4). A tree with `has_unread` built without the `inbox` port throws (a

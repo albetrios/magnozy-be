@@ -1,8 +1,10 @@
 import { and, desc, eq, gte, isNotNull, isNull, ne, sql } from 'drizzle-orm';
 import {
   type RequestScopedPostgresDatabase,
+  assertWorkerDatabaseContext,
   resolveRepositoryDatabaseHandle,
 } from '@/infrastructure/database/contexts/database-context-runtime.js';
+import type { WorkerDatabaseHandle } from '@/infrastructure/queue/worker-runtime/worker-processor.util.js';
 import type { InstagramSendLane } from '@/domains/app/sub-domains/instagram-sending/instagram-sending.constants.js';
 import type { InstagramSendAttemptCountGroup } from './instagram-outgoing-message.constants.js';
 import { instagram_send_attempts } from './instagram-send-attempt.schema.js';
@@ -210,6 +212,24 @@ export class InstagramSendAttemptRepository {
   }
 
   /**
+   * The Meta calls started in the last hour per account, across every organization the context
+   * reads — the Meta-limit team alert's counts. The hour is Postgres's (`now()`), over
+   * `idx_instagram_send_attempts_started`; the retention context reads every organization
+   * ({@link createRetentionInstagramSendAttemptRepository}).
+   */
+  async countStartedInLastHourByAccount(): Promise<Map<number, number>> {
+    const rows = await this.db()
+      .select({
+        channelAccountId: instagram_send_attempts.channel_account_id,
+        count: sql<number>`count(*)::int`,
+      })
+      .from(instagram_send_attempts)
+      .where(sql`${instagram_send_attempts.started_at} >= now() - interval '1 hour'`)
+      .groupBy(instagram_send_attempts.channel_account_id);
+    return new Map(rows.map((row) => [Number(row.channelAccountId), Number(row.count)]));
+  }
+
+  /**
    * Meta's id on the attempt whose call began (fix-dm-engine-hardening SNM2): written once, first,
    * in its own commit — never fenced. Answers whether it was written (`false`: already there).
    */
@@ -336,4 +356,19 @@ export class InstagramSendAttemptRepository {
       callStartedAt: row.call_started_at,
     };
   }
+}
+
+/**
+ * {@link InstagramSendAttemptRepository} bound to a retention handle (`runGlobalRetentionWorkerJob`) —
+ * the Meta-limit team alert's cross-organization count of Meta calls; read only (the policy's sweep
+ * arm is in `USING`).
+ *
+ * @remarks
+ * Asserts the worker context kind, as the other retention repositories do.
+ */
+export function createRetentionInstagramSendAttemptRepository(
+  databaseHandle: WorkerDatabaseHandle,
+): InstagramSendAttemptRepository {
+  assertWorkerDatabaseContext(['global_retention_cleanup']);
+  return new InstagramSendAttemptRepository(databaseHandle);
 }

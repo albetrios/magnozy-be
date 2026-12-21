@@ -36,10 +36,15 @@ import {
   insertInstagramAccount,
 } from '@/domains/app/sub-domains/contact/__tests__/factories/contact.factory.js';
 import { insertAutomation } from '@/domains/app/sub-domains/automation/__tests__/factories/automation.factory.js';
-import { insertAutomationRun } from '@/domains/app/sub-domains/automation/automation-run/__tests__/factories/automation-run.factory.js';
+import {
+  insertAutomationRun,
+  insertAutomationRunEvent,
+} from '@/domains/app/sub-domains/automation/automation-run/__tests__/factories/automation-run.factory.js';
+import { MILLISECONDS_PER_DAY } from '@/shared/constants/ttl.constants.js';
 
 const SEGMENTS_PATH = testApiPath('/app/segments');
 const AUDIENCE_COUNT_PATH = testApiPath('/app/segments/audience-count');
+const CONTACTS_PATH = testApiPath('/app/contacts');
 
 /** The path of one segment. */
 function segmentPath(segmentPublicId: string): string {
@@ -468,6 +473,104 @@ describe('Segment routes (list, save, open, change, delete, count)', () => {
       });
       expect(tooLong.statusCode).toBe(400);
       expect(errorOf(tooLong).errors?.[0]?.field).toMatch(/^body\.conditions/);
+    });
+
+    it('counts ran within days and gave_details, the contacts list conditions agree, and refuses days with another state (fix-lane-nine-edge-cases C1, #52)', async () => {
+      const automation = await insertAutomation({
+        organizationId: team.organization.id,
+        instagramAccountId: account.id,
+      });
+      const contact = (username: string) =>
+        insertContact({
+          organizationId: team.organization.id,
+          instagramAccountId: account.id,
+          username,
+        });
+      const daysAgo = (days: number) => new Date(Date.now() - days * MILLISECONDS_PER_DAY);
+      const runOf = (contactId: number, days: number) =>
+        insertAutomationRun({
+          organizationId: team.organization.id,
+          automationId: automation.id,
+          contactId,
+          started_at: daysAgo(days),
+          trigger_occurred_at: daysAgo(days),
+        });
+      // Recent ran it 3 days ago and gave an email 2 days ago; earlier ran it 10 days ago and gave a
+      // phone then; silent ran it 2 days ago and gave nothing; never ran nothing.
+      const recentRun = await runOf((await contact('recent_runner')).id, 3);
+      const earlierRun = await runOf((await contact('earlier_runner')).id, 10);
+      await runOf((await contact('silent_runner')).id, 2);
+      await contact('never_ran');
+      await insertAutomationRunEvent({
+        organizationId: team.organization.id,
+        run: recentRun,
+        eventType: 'email_received',
+        createdAt: daysAgo(2),
+      });
+      await insertAutomationRunEvent({
+        organizationId: team.organization.id,
+        run: earlierRun,
+        eventType: 'phone_received',
+        createdAt: daysAgo(10),
+      });
+      const tree = (state: string, days?: number) => ({
+        op: 'and',
+        items: [
+          {
+            field: 'automation',
+            automation_id: automation.public_id,
+            state,
+            ...(days === undefined ? {} : { days }),
+          },
+        ],
+      });
+      const count = async (conditions: unknown): Promise<number> => {
+        const response = await post({
+          url: AUDIENCE_COUNT_PATH,
+          payload: { channel_account_id: account.public_id, conditions },
+        });
+        expect(response.statusCode, response.body).toBe(200);
+        return (response.json() as { data: { matched: number } }).data.matched;
+      };
+      const listed = async (conditions: unknown): Promise<string[]> => {
+        const response = await injectAuthenticated(app, {
+          method: 'GET',
+          url: `${CONTACTS_PATH}?channel_account_id=${account.public_id}&conditions=${encodeURIComponent(JSON.stringify(conditions))}`,
+          token: team.ownerToken,
+        });
+        expect(response.statusCode, response.body).toBe(200);
+        return (response.json() as { data: { username: string }[] }).data
+          .map((row) => row.username)
+          .sort();
+      };
+
+      expect(await count(tree('ran', 7))).toBe(2);
+      expect(await count(tree('ran'))).toBe(3);
+      expect(await count(tree('gave_details', 7))).toBe(1);
+      expect(await count(tree('gave_details'))).toBe(2);
+      expect(await listed(tree('ran', 7))).toEqual(['recent_runner', 'silent_runner']);
+      expect(await listed(tree('ran'))).toEqual([
+        'earlier_runner',
+        'recent_runner',
+        'silent_runner',
+      ]);
+      expect(await listed(tree('gave_details', 7))).toEqual(['recent_runner']);
+      expect(await listed(tree('gave_details'))).toEqual(['earlier_runner', 'recent_runner']);
+
+      const saved = await create({ conditions: tree('gave_details', 30) });
+      expect(saved.statusCode, saved.body).toBe(200);
+      expect((saved.json() as { data: SegmentAnswer }).data.conditions).toEqual(
+        tree('gave_details', 30),
+      );
+
+      const refused = await post({
+        url: AUDIENCE_COUNT_PATH,
+        payload: { channel_account_id: account.public_id, conditions: tree('started', 7) },
+      });
+      expect(refused.statusCode).toBe(400);
+      expect(errorOf(refused).errors?.map((item) => item.field)).toContain(
+        'body.conditions/items/0/days',
+      );
     });
 
     it('needs X-Idempotency-Key on the save and the count (P89)', async () => {

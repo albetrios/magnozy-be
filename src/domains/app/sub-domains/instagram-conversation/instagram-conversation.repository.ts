@@ -1,7 +1,7 @@
 import { contactChatWindowClosingSql } from '@/domains/app/sub-domains/contact/contact-chat-window.repository.js';
 import {
   and,
-  arrayContains,
+  arrayOverlaps,
   asc,
   eq,
   getTableColumns,
@@ -33,6 +33,7 @@ import { MEMBERSHIP_STATUS } from '@/domains/tenancy/sub-domains/membership/memb
 import { users } from '@/domains/user/user.schema.js';
 import { channel_accounts } from '@/domains/app/sub-domains/channel-account/channel-account.schema.js';
 import { contacts } from '@/domains/app/sub-domains/contact/contact.schema.js';
+import { contactTagSpellings } from '@/domains/app/sub-domains/contact/contact.dto.js';
 import { contact_activities } from '@/domains/app/sub-domains/contact/contact-activity.schema.js';
 import { instagram_conversation_messages } from './instagram-conversation-message/instagram-conversation-message.schema.js';
 import { INSTAGRAM_CONVERSATION_UNCOUNTED_MESSAGE_KINDS } from './instagram-conversation-message/instagram-conversation-message.constants.js';
@@ -189,7 +190,10 @@ function listFilters(query: InstagramConversationRepositoryListQuery): SQL | und
   if (query.channelAccountId !== undefined) {
     conditions.push(eq(instagram_conversations.channel_account_id, query.channelAccountId));
   }
-  if (query.tag !== undefined) conditions.push(arrayContains(contacts.tags, [query.tag]));
+  if (query.tag !== undefined) {
+    // As typed or single-spaced — a tag saved before the one-space rule still matches (C4, #56).
+    conditions.push(arrayOverlaps(contacts.tags, contactTagSpellings(query.tag)));
+  }
   if (query.q !== undefined) {
     conditions.push(ilike(contacts.username, buildContainsLikePattern(query.q)));
   }
