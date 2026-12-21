@@ -49,9 +49,12 @@ contact holds, and gave the contact sub-domain's tag adds the account's spelling
   (CT2, D12). The code holds the rule in this release; the contract migration that
   adds a `lower(name)` index stops first on any account holding clashing names (feat-launch-ui-api-gaps D45, DS-2).
 - **A typed name is checked, never cut** (fix-lane-three-and-five-edge-cases CT3, CT4, D17, D18): the create, the
-  rename and the contact sub-domain's tag adds take a name of 1–50 characters once a comma becomes a space and the ends
-  are trimmed; a longer name, or one of only spaces and invisible characters (Lane 1's `isBlankText`, through
-  `trimmedString`), answers `400` at the field with "Write a tag name of 1 to 50 characters" and nothing is saved.
+  rename and the contact sub-domain's tag adds take a name of 1–50 characters once a comma becomes a space, every run
+  of white space one space (fix-lane-nine-edge-cases C4 — `sale  2026` is `sale 2026`, so it answers `409
+  contact_tag_name_taken` where that name is taken) and the ends are trimmed; a longer name, or one of only spaces and
+  invisible characters (Lane 1's `isBlankText`, through `trimmedString`), answers `400` at the field with "Write a tag
+  name of 1 to 50 characters" and nothing is saved. A look-alike her contacts hold from before the one-space rule still
+  gets its row on demand, so the owners see it and merge it (D13).
 - **Every tag is listed** (9-D4): the list reads the account's rows left-joined to the counts, so a tag no contact
   holds shows with 0 (last), and a created tag shows at once.
 - **No `tag_added` from a rename or merge** (CG1): the `rename_tag` piece writes no tag events; a delete's `remove_tag`

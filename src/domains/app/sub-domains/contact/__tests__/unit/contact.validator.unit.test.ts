@@ -186,6 +186,10 @@ describe('validateListContactsQuery (route 18)', () => {
     expect(refusedFields({ q: `@${'x'.repeat(200)}` })).toEqual(['q']);
   });
 
+  it('reads a tag filter value as typed — its spaces are not collapsed (fix-lane-nine-edge-cases D14)', () => {
+    expect(listQuery({ tags: 'sale  2026, vip' }).tags).toEqual(['sale  2026', 'vip']);
+  });
+
   it('reads the automation filter (CT5)', () => {
     expect(listQuery({ automation_id: 'aut_k7x9m2pqr4w8n1v3a1b2c' }).automationPublicId).toBe(
       'aut_k7x9m2pqr4w8n1v3a1b2c',
@@ -338,6 +342,20 @@ describe('validateUpdateContactBody (route 20)', () => {
 
   it('accepts a note of exactly 2,000 characters', () => {
     expect(validateUpdateContactBody({ note: 'x'.repeat(2000) }).note).toHaveLength(2000);
+  });
+
+  it('collapses every run of white space in a typed tag to one space (fix-lane-nine-edge-cases C4, #56)', () => {
+    expect(
+      validateUpdateContactBody({
+        add_tags: ['Sale  2026', 'gift\tcard', ' a ,\n b '],
+        remove_tags: ['old\u00A0\u00A0tag'],
+      }),
+    ).toMatchObject({ addTags: ['Sale 2026', 'gift card', 'a b'], removeTags: ['old tag'] });
+    expect(
+      validateUpdateContactBody({
+        add_tags: [`${'x'.repeat(25)}${' '.repeat(30)}${'y'.repeat(24)}`],
+      }).addTags,
+    ).toEqual([`${'x'.repeat(25)} ${'y'.repeat(24)}`]);
   });
 
   describe('a typed tag is checked, never cut (fix-lane-three-and-five-edge-cases CT3, CT4, #38, #39)', () => {
@@ -672,8 +690,17 @@ describe('normalizeContactPhone (CT9)', () => {
 });
 
 describe('normalizeContactTag (CT9)', () => {
-  it('turns a comma into a space and trims', () => {
-    expect(normalizeContactTag('  Spring sale, DM ')).toBe('Spring sale  DM');
+  it('turns a comma into a space, every run of white space into one space, and trims (fix-lane-nine-edge-cases C4, #56)', () => {
+    expect(normalizeContactTag('  Spring sale, DM ')).toBe('Spring sale DM');
+    expect(normalizeContactTag('sale  2026')).toBe('sale 2026');
+    expect(normalizeContactTag('sale\t\n\u00A0 2026')).toBe('sale 2026');
+    expect(normalizeContactTag('sale\u200B2026')).toBe('sale\u200B2026');
+  });
+
+  it('cuts after the spaces are collapsed, so a spaced-out 50-letter name is kept whole', () => {
+    expect(normalizeContactTag(`${'x'.repeat(25)}${' '.repeat(10)}${'y'.repeat(24)}`)).toBe(
+      `${'x'.repeat(25)} ${'y'.repeat(24)}`,
+    );
   });
 
   it("cuts a name nobody typed (a run's tag step) to 50 characters and drops an empty one — a typed one is refused before it (CT3)", () => {
@@ -720,6 +747,14 @@ describe('mergeContactTags (addContactTags, CT9)', () => {
     });
   });
 
+  it('skips a new tag a legacy look-alike already stands for — one chip (fix-lane-nine-edge-cases C4, #56)', () => {
+    expect(mergeContactTags({ heldTags: ['sale  2026'], newTags: ['Sale 2026'] })).toEqual({
+      tags: ['sale  2026'],
+      addedTags: [],
+      droppedTags: [],
+    });
+  });
+
   it('skips a tag held in another case and keeps the first of two new spellings (fix-lane-three-and-five-edge-cases CT1)', () => {
     expect(
       mergeContactTags({ heldTags: ['VIP'], newTags: ['vip', 'Sale', 'SALE', 'sale'] }),
@@ -738,6 +773,12 @@ describe('contactTagKey (fix-lane-three-and-five-edge-cases CT1, CT2)', () => {
     expect(contactTagKey('VIP')).toBe('vip');
     expect(contactTagKey('Sale')).not.toBe(contactTagKey('Sales'));
   });
+
+  it('gives a look-alike saved before the one-space rule the key of its single-spaced name (fix-lane-nine-edge-cases C4, #56)', () => {
+    expect(contactTagKey('sale  2026')).toBe(contactTagKey('Sale 2026'));
+    expect(contactTagKey('sale\t2026')).toBe('sale 2026');
+    expect(contactTagKey('sale 2026')).not.toBe(contactTagKey('sale2026'));
+  });
 });
 
 describe('spellContactTags (the tag adds, feat-launch-ui-api-gaps 9-D5)', () => {
@@ -750,7 +791,7 @@ describe('spellContactTags (the tag adds, feat-launch-ui-api-gaps 9-D5)', () => 
           ['Gold', 'Gold'],
         ]),
       }),
-    ).toEqual(['VIP', 'New  lead', 'Gold']);
+    ).toEqual(['VIP', 'New lead', 'Gold']);
   });
 
   it('keeps one of the names the spelling made the same, the first in order', () => {

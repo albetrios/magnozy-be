@@ -320,26 +320,43 @@ const CONTACT_TAG_NAME_MESSAGE_KEY = 'errors:validation.contactTagName';
 /** The longest raw tag text read before trimming — far past 50, so only an absurd one stops here. */
 const CONTACT_TAG_RAW_MAX_LENGTH = 200;
 
+/** A run of white space in a tag name: spaces, tabs, line breaks, a no-break space, U+FEFF (`\s`). */
+const TAG_NAME_WHITE_SPACE_RUN = /\s+/gu;
+
+/**
+ * The one spacing rule of a tag name (fix-lane-nine-edge-cases C4, D12): a comma becomes a space,
+ * every run of white space becomes one space, the ends are trimmed — `" Sale,\t 2026 "` →
+ * `"Sale 2026"`, so `sale  2026` and `sale 2026` are one tag. Case is kept; an invisible character
+ * that is not white space (U+200B) stays as typed. Shared by {@link contactTagNameSchema} (a name
+ * the team types) and `normalizeContactTag` / `contactTagKey` in `contact.validator.ts` (a name the
+ * server writes, and the key a contact's tags are compared by).
+ */
+export function contactTagText(value: string): string {
+  return value.replaceAll(',', ' ').replaceAll(TAG_NAME_WHITE_SPACE_RUN, ' ').trim();
+}
+
 /**
  * One tag name the team types — a tag to add or remove (route 20, CT5), the bulk tag (route 21) and
- * a new or renamed tag (`POST /app/contact-tags`, route 3, L-D42): a comma read as a space, the ends
- * trimmed, then 1–50 characters with case kept. A longer name is refused, never cut, and so is one
- * that shows nothing — spaces and invisible characters only, such as U+200B ({@link trimmedString},
- * which reads it with Lane 1's `isBlankText`) — both at the field with "Write a tag name of 1 to 50
- * characters" (fix-lane-three-and-five-edge-cases CT3, CT4, D17, D18). A NUL is refused too.
+ * a new or renamed tag (`POST /app/contact-tags`, route 3, L-D42): spaced by {@link contactTagText}
+ * (a comma read as a space, every run of white space one space, the ends trimmed —
+ * fix-lane-nine-edge-cases C4), then 1–50 characters with case kept. A longer name is refused, never
+ * cut, and so is one that shows nothing — spaces and invisible characters only, such as U+200B
+ * ({@link trimmedString}, which reads it with Lane 1's `isBlankText`) — both at the field with
+ * "Write a tag name of 1 to 50 characters" (fix-lane-three-and-five-edge-cases CT3, CT4, D17, D18).
+ * A NUL is refused too.
  */
 export const contactTagNameSchema = z
   .string()
   // A bound on the raw text before any work on it, with the same message (the create's old cap).
   .max(CONTACT_TAG_RAW_MAX_LENGTH, { message: CONTACT_TAG_NAME_MESSAGE_KEY })
-  .transform((value) => value.replaceAll(',', ' ').trim())
+  .transform(contactTagText)
   .pipe(
     trimmedString()
       .min(1, { message: CONTACT_TAG_NAME_MESSAGE_KEY })
       .max(CONTACT_TAG_MAX_LENGTH, { message: CONTACT_TAG_NAME_MESSAGE_KEY }),
   )
   .meta({
-    description: `1–${CONTACT_TAG_MAX_LENGTH} characters once a comma becomes a space and the ends are trimmed; case is kept. A longer name, or one of only spaces and invisible characters, is refused — never cut.`,
+    description: `1–${CONTACT_TAG_MAX_LENGTH} characters once a comma becomes a space, a run of spaces becomes one and the ends are trimmed; case is kept. A longer name, or one of only spaces and invisible characters, is refused — never cut.`,
   });
 
 /** 1–20 tags of one change (CT5). */

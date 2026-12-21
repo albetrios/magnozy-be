@@ -379,13 +379,13 @@ describe('Contact tag routes (list rows, rename, merge, delete)', () => {
 
       expect(response.statusCode, response.body).toBe(200);
       expect(response.json()).toMatchObject({
-        data: { id: vip.id, name: 'Gold  members', job: { is_queued: true, matched_count: 2 } },
+        data: { id: vip.id, name: 'Gold members', job: { is_queued: true, matched_count: 2 } },
       });
       expect(await runQueuedPieces()).toBe(1);
-      expect((await readContactRow(jordan.id))?.tags).toEqual(['Gold  members', 'lead']);
-      expect((await readContactRow(avery.id))?.tags).toEqual(['Gold  members']);
+      expect((await readContactRow(jordan.id))?.tags).toEqual(['Gold members', 'lead']);
+      expect((await readContactRow(avery.id))?.tags).toEqual(['Gold members']);
       expect(await tagEventsOf(jordan.id)).toEqual([]);
-      expect(await tagNamed('Gold  members')).toMatchObject({ id: vip.id, contact_count: 2 });
+      expect(await tagNamed('Gold members')).toMatchObject({ id: vip.id, contact_count: 2 });
       expect((await tagList()).some((each) => each.name === 'vip')).toBe(false);
       const audit = await readStagedAuditRows({
         organizationPublicId: team.organization.public_id,
@@ -523,8 +523,8 @@ describe('Contact tag routes (list rows, rename, merge, delete)', () => {
       expect(response.statusCode, response.body).toBe(200);
       const created = (response.json() as { data: TagEntry }).data;
       expect(created).toMatchObject({
-        name: 'Spring  sale',
-        tag: 'Spring  sale',
+        name: 'Spring sale',
+        tag: 'Spring sale',
         color: 'teal',
         contact_count: 0,
         used_by: { automation_count: 0, segment_count: 0 },
@@ -534,7 +534,7 @@ describe('Contact tag routes (list rows, rename, merge, delete)', () => {
       const tags = await tagList(team.viewerToken);
       expect(tags.map((each) => [each.name, each.contact_count])).toEqual([
         ['lead', 1],
-        ['Spring  sale', 0],
+        ['Spring sale', 0],
       ]);
       expect(tags[1]).toMatchObject({ id: created.id, color: 'teal' });
       const audit = await readStagedAuditRows({
@@ -981,6 +981,36 @@ describe('Contact tag routes (list rows, rename, merge, delete)', () => {
       expect(await bulkActionCount()).toBe(0);
       expect(await tasks.getJobs(['waiting', 'prioritized', 'delayed'])).toEqual([]);
       expect((await readContactRow(contact.id))?.tags).toEqual([]);
+    });
+  });
+  describe('One space in a tag name (fix-lane-nine-edge-cases routes-final § 1, C4, ROUTE row R2, #56)', () => {
+    it('takes a name that differs only in its white space as the same name: 409 contact_tag_name_taken', async () => {
+      const first = await createTag({
+        payload: { channel_account_id: account.public_id, name: 'Sale  2026', color: 'red' },
+      });
+      expect(first.statusCode, first.body).toBe(200);
+      expect(first.json()).toMatchObject({ data: { name: 'Sale 2026' } });
+
+      for (const name of ['sale\t2026', 'sale 2026', ' sale \n\u00A0 2026 ']) {
+        const response = await createTag({
+          payload: { channel_account_id: account.public_id, name, color: 'blue' },
+        });
+        expect(response.statusCode, JSON.stringify(name)).toBe(409);
+        expect(errorOf(response).reason).toBe('contact_tag_name_taken');
+      }
+      expect(await tagRowNames()).toEqual(['Sale 2026']);
+    });
+
+    it('lists a look-alike her contacts hold from before the rule, so its owners can merge it (D13)', async () => {
+      await contactOfTeam(['sale  2026']);
+      await contactOfTeam(['sale 2026']);
+
+      const tags = await tagList();
+
+      expect(tags.map((each) => [each.name, each.contact_count]).sort()).toEqual([
+        ['sale  2026', 1],
+        ['sale 2026', 1],
+      ]);
     });
   });
 });

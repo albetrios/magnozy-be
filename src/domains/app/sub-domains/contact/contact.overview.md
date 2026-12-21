@@ -221,7 +221,11 @@ in pages through `ContactService.readExportPage` (`ContactRepository.listExportP
   bulk tag, the tag create and rename — one schema, `contactTagNameSchema`) over 50 characters, or of only spaces and
   invisible characters, is refused with `400` "Write a tag name of 1 to 50 characters", never cut
   (fix-lane-three-and-five-edge-cases CT3, CT4); `normalizeContactTag` still cuts the names nobody types now — an
-  automation's tag step and the names read back for the tag list.
+  automation's tag step and the names read back for the tag list. One spacing rule, `contactTagText`
+  (fix-lane-nine-edge-cases C4): a comma becomes a space, every run of white space one space, the ends are trimmed —
+  in the schema, `normalizeContactTag` and `contactTagKey`, so a look-alike saved before it (`sale  2026`) is the same
+  tag as `sale 2026` for a contact's add and remove; the list's tag filter and the `tags` condition keep their values
+  as typed (D14), and saved names are not rewritten (D13).
 - **The erase anonymises in place (CT11):** lock, then `eraseLockedContact` (feat-audience CTC16 —
   the one body the bulk erase shares): every registered `ContactErasureStep` (her tag
   events deleted, 3.B; her run copies, 4.B), then the

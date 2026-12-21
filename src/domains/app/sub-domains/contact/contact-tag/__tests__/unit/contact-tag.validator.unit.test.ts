@@ -29,7 +29,20 @@ describe('contact-tag validator', () => {
           name: '  Spring, VIP ',
           color: 'teal',
         }),
-      ).toEqual({ channelAccountPublicId, name: 'Spring  VIP', color: 'teal' });
+      ).toEqual({ channelAccountPublicId, name: 'Spring VIP', color: 'teal' });
+    });
+
+    it('collapses every run of white space in the name to one space (fix-lane-nine-edge-cases C4, #56)', () => {
+      for (const name of ['sale  2026', 'sale\t2026', 'sale \n\u00A0 2026', ' sale,2026 ']) {
+        expect(
+          validateCreateContactTagBody({
+            channel_account_id: channelAccountPublicId,
+            name,
+            color: 'teal',
+          }).name,
+          name,
+        ).toBe('sale 2026');
+      }
     });
 
     it.each([
@@ -128,10 +141,14 @@ describe('contact-tag validator', () => {
   describe('validateUpdateContactTagBody (route 3)', () => {
     it("applies A1's rule to a name and keeps its case", () => {
       expect(validateUpdateContactTagBody({ name: '  Spring, Sale ' })).toEqual({
-        name: 'Spring  Sale',
+        name: 'Spring Sale',
         color: undefined,
         expectedUpdatedAt: undefined,
       });
+    });
+
+    it('collapses every run of white space in a new name to one space (fix-lane-nine-edge-cases C4, #56)', () => {
+      expect(validateUpdateContactTagBody({ name: 'Sale \t 2026' }).name).toBe('Sale 2026');
     });
 
     it('refuses a name over 50 characters with "1 to 50 characters" instead of cutting it (CT3, D17, #38)', () => {
