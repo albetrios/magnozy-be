@@ -7,12 +7,13 @@ import {
   instantSchema,
 } from '@/shared/utils/validation/record-fields.util.js';
 import {
-  dropLeadingAt,
+  dropLeadingAtAndSpaces,
   storableJsonValue,
   storableString,
   trimmedString,
   trimmedStringMinMax,
 } from '@/shared/utils/validation/validation.util.js';
+import { contactTagText } from './contact-tag-spelling.util.js';
 import {
   CONTACT_ACTIVITY_LIMIT_MAX,
   CONTACT_ROUTE_BULK_ACTIONS,
@@ -23,6 +24,7 @@ import {
   CONTACT_LIST_TAGS_FILTER_MAX_COUNT,
   CONTACT_NOTE_MAX_CHARACTERS,
   CONTACT_SEARCH_MIN_LENGTH,
+  CONTACT_SEARCH_MIN_LENGTH_AFTER_AT,
   CONTACT_SORT_FIELDS,
   CONTACT_TAG_CHANGE_MAX_COUNT,
   CONTACT_TAG_LIST_MAX_COUNT,
@@ -114,15 +116,18 @@ const cameInViaFilterSchema = z
 
 /**
  * The `q` search: 3–200 characters once trimmed, no NUL (S6, P97 — {@link trimmedString}); then one
- * leading `@` is dropped ({@link dropLeadingAt}, fix-lane-nine-edge-cases C2) with the spaces it
- * leaves, so `@ana_shop` and `@ ana_shop` find `ana_shop` while the length rule reads the typed text.
+ * leading `@` is dropped with the spaces it leaves ({@link dropLeadingAtAndSpaces},
+ * fix-lane-nine-edge-cases C2), so `@ana_shop` and `@ ana_shop` find `ana_shop` while the length rule
+ * reads the typed text — and at least 2 characters must remain, so `@ a` is a `400`, never a
+ * 1-character search (`CONTACT_SEARCH_MIN_LENGTH_AFTER_AT`, #57).
  */
 const contactSearchSchema = trimmedString()
   .min(CONTACT_SEARCH_MIN_LENGTH, 'errors:validation.contactSearchTooShort')
   .max(200)
-  .overwrite((text) => dropLeadingAt(text).trimStart())
+  .overwrite(dropLeadingAtAndSpaces)
+  .min(CONTACT_SEARCH_MIN_LENGTH_AFTER_AT, 'errors:validation.contactSearchTooShort')
   .meta({
-    description: `Username, full name, email or phone — at least ${CONTACT_SEARCH_MIN_LENGTH} characters, any case, every word anywhere; a leading @ and the spaces after it are dropped (after the length check).`,
+    description: `Username, full name, email or phone — at least ${CONTACT_SEARCH_MIN_LENGTH} characters, any case, every word anywhere; a leading @ and the spaces after it are dropped (after the length check), and at least ${CONTACT_SEARCH_MIN_LENGTH_AFTER_AT} characters must remain.`,
   });
 
 /**
@@ -153,11 +158,11 @@ const isInAutomationFilterSchema = queryFlagSchema.meta({
  * `contains`.
  */
 const usernameFilterSchema = trimmedString()
-  .overwrite((text) => dropLeadingAt(text).trimStart())
+  .overwrite(dropLeadingAtAndSpaces)
   .min(1)
   .max(SEGMENT_USERNAME_MAX_LENGTH)
   .meta({
-    description: `Contacts whose Instagram handle contains this, any case; a leading @ is dropped — 1–${SEGMENT_USERNAME_MAX_LENGTH} characters after it. A contact without a username never matches.`,
+    description: `Contacts whose Instagram handle contains this, any case; a leading @ and the spaces after it are dropped, then 1–${SEGMENT_USERNAME_MAX_LENGTH} characters. A contact without a username never matches.`,
     example: 'ana',
   });
 
@@ -321,35 +326,6 @@ const CONTACT_TAG_NAME_MESSAGE_KEY = 'errors:validation.contactTagName';
 
 /** The longest raw tag text read before trimming — far past 50, so only an absurd one stops here. */
 const CONTACT_TAG_RAW_MAX_LENGTH = 200;
-
-/**
- * A run of white space in a tag name: spaces, tabs, line breaks, a no-break space, U+FEFF (`\s`).
- * Global, so it is for `replaceAll` only — `test` / `exec` would carry `lastIndex` between calls.
- */
-export const TAG_NAME_WHITE_SPACE_RUN = /\s+/gu;
-
-/**
- * The one spacing rule of a tag name (fix-lane-nine-edge-cases C4, D12): a comma becomes a space,
- * every run of white space becomes one space, the ends are trimmed — `" Sale,\t 2026 "` →
- * `"Sale 2026"`, so `sale  2026` and `sale 2026` are one tag. Case is kept; an invisible character
- * that is not white space (U+200B) stays as typed. Shared by {@link contactTagNameSchema} (a name
- * the team types) and `normalizeContactTag` / `contactTagKey` in `contact.validator.ts` (a name the
- * server writes, and the key a contact's tags are compared by).
- */
-export function contactTagText(value: string): string {
-  return value.replaceAll(',', ' ').replaceAll(TAG_NAME_WHITE_SPACE_RUN, ' ').trim();
-}
-
-/**
- * The stored spellings one tag value a filter names can match: as typed, and as {@link contactTagText}
- * saves it today (fix-lane-nine-edge-cases C4, D14) — deduplicated, never empty. A tag saved before
- * the one-space rule keeps its run of spaces (`sale  2026`), so a value naming it still finds those
- * contacts and the ones tagged since (`sale 2026`). The one rule of every tag match on
- * `contacts.tags`: the segment `tags` condition, the contact list's `tags` and the inbox's `tag`.
- */
-export function contactTagSpellings(value: string): string[] {
-  return [...new Set([value, contactTagText(value)])].filter((spelling) => spelling !== '');
-}
 
 /**
  * One tag name the team types — a tag to add or remove (route 20, CT5), the bulk tag (route 21) and

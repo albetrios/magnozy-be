@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { publicIdPatternFor } from '@/shared/utils/identity/public-id.util.js';
 import { instantSchema } from '@/shared/utils/validation/record-fields.util.js';
 import {
-  dropLeadingAt,
+  dropLeadingAtAndSpaces,
   storableString,
   trimmedString,
 } from '@/shared/utils/validation/validation.util.js';
@@ -118,7 +118,7 @@ const usernameConditionSchema = z
     field: z.literal('username'),
     match: z.enum(SEGMENT_USERNAME_MATCHES),
     value: trimmedString()
-      .overwrite((text) => dropLeadingAt(text).trimStart())
+      .overwrite(dropLeadingAtAndSpaces)
       .min(1)
       .max(SEGMENT_USERNAME_MAX_LENGTH),
   })

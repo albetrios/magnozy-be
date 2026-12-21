@@ -7,6 +7,7 @@ import { ValidationError } from '@/shared/errors/index.js';
 import { parseWithSchema } from '@/shared/utils/validation/parse-with-schema.util.js';
 import {
   dropLeadingAt,
+  dropLeadingAtAndSpaces,
   escapeLikePattern,
   slugFromText,
   storableJsonValue,
@@ -181,6 +182,23 @@ describe('validation.util', () => {
       expect(dropLeadingAt('ana@shop.com')).toBe('ana@shop.com');
       expect(dropLeadingAt(' @ana')).toBe(' @ana');
       expect(dropLeadingAt('')).toBe('');
+    });
+  });
+
+  describe('dropLeadingAtAndSpaces', () => {
+    it('drops one leading @ and the spaces after it (fix-lane-nine-edge-cases C2, #57, #65)', () => {
+      expect(dropLeadingAtAndSpaces('@ ana')).toBe('ana');
+      expect(dropLeadingAtAndSpaces('@ \t ana shop')).toBe('ana shop');
+      expect(dropLeadingAtAndSpaces('@ana')).toBe('ana');
+      expect(dropLeadingAtAndSpaces('@@ana')).toBe('@ana');
+      expect(dropLeadingAtAndSpaces('@')).toBe('');
+      expect(dropLeadingAtAndSpaces('@ ')).toBe('');
+    });
+
+    it('keeps an @ that does not lead and the spaces inside; leading spaces go either way', () => {
+      expect(dropLeadingAtAndSpaces('ana @shop')).toBe('ana @shop');
+      expect(dropLeadingAtAndSpaces('ana@shop.com')).toBe('ana@shop.com');
+      expect(dropLeadingAtAndSpaces(' ana')).toBe('ana');
     });
   });
 

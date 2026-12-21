@@ -3,7 +3,7 @@ import { cursorPaginationSchema } from '@/shared/utils/http/pagination.util.js';
 import { publicIdPatternFor } from '@/shared/utils/identity/public-id.util.js';
 import { expectedUpdatedAtSchema } from '@/shared/utils/validation/record-fields.util.js';
 import {
-  dropLeadingAt,
+  dropLeadingAtAndSpaces,
   trimmedString,
   trimmedStringMinMax,
 } from '@/shared/utils/validation/validation.util.js';
@@ -35,8 +35,8 @@ const channelAccountIdSchema = z
  * Query of `GET /app/social/instagram/conversations` (route 155, 2.A.8): cursor paging (`limit`
  * 1–100, `after`), `state`, `assignee` (`me`, `none` or a `mem_…` id), `is_unread`,
  * `is_window_closing`, `channel_account_id`, `tag` and `q` (a username, 2–64 as typed; then one
- * leading `@` dropped — {@link dropLeadingAt}, fix-lane-nine-edge-cases C2 — with the spaces it
- * leaves, so `@ ana` searches `ana`). Strict.
+ * leading `@` dropped with the spaces it leaves — {@link dropLeadingAtAndSpaces},
+ * fix-lane-nine-edge-cases C2 — so `@ ana` searches `ana`). Strict.
  */
 export const listInstagramConversationsQueryDto = cursorPaginationSchema
   .extend({
@@ -52,7 +52,7 @@ export const listInstagramConversationsQueryDto = cursorPaginationSchema
     q: trimmedString()
       .min(INSTAGRAM_CONVERSATION_SEARCH_MIN_CHARACTERS)
       .max(INSTAGRAM_CONVERSATION_SEARCH_MAX_CHARACTERS)
-      .overwrite((text) => dropLeadingAt(text).trimStart())
+      .overwrite(dropLeadingAtAndSpaces)
       .optional(),
   })
   .strict();

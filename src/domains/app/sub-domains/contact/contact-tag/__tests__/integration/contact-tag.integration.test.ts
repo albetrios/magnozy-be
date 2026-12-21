@@ -1012,5 +1012,44 @@ describe('Contact tag routes (list rows, rename, merge, delete)', () => {
         ['sale 2026', 1],
       ]);
     });
+
+    it('deleting a look-alike strips only that name: the holders of `sale 2026` keep it and get no removed event (D13, #56)', async () => {
+      const legacy = await contactOfTeam(['sale  2026', 'lead']);
+      const spaced = await contactOfTeam(['sale 2026']);
+      const both = await contactOfTeam(['sale  2026', 'sale 2026']);
+      const lookAlike = await tagNamed('sale  2026');
+
+      const response = await deleteTag(lookAlike.id);
+
+      expect(response.statusCode, response.body).toBe(204);
+      await runQueuedPieces();
+      expect((await readContactRow(legacy.id))?.tags).toEqual(['lead']);
+      expect((await readContactRow(both.id))?.tags).toEqual(['sale 2026']);
+      expect((await readContactRow(spaced.id))?.tags).toEqual(['sale 2026']);
+      expect(await tagEventsOf(spaced.id)).toEqual([]);
+      expect(await tagEventsOf(legacy.id)).toEqual([{ tag: 'sale  2026', kind: 'removed' }]);
+      expect(await tagEventsOf(both.id)).toEqual([{ tag: 'sale  2026', kind: 'removed' }]);
+      expect(await tagNamed('sale 2026')).toMatchObject({ contact_count: 2 });
+    });
+
+    it('renaming a look-alike counts and renames its holders only — the `sale 2026` holders stay as they are (D13, #56)', async () => {
+      const legacy = await contactOfTeam(['sale  2026']);
+      const spaced = await contactOfTeam(['sale 2026', 'lead']);
+      const lookAlike = await tagNamed('sale  2026');
+
+      const response = await patchTag({
+        contactTagPublicId: lookAlike.id,
+        payload: { name: 'Spring sale' },
+      });
+
+      expect(response.statusCode, response.body).toBe(200);
+      expect(response.json()).toMatchObject({
+        data: { id: lookAlike.id, name: 'Spring sale', job: { is_queued: true, matched_count: 1 } },
+      });
+      await runQueuedPieces();
+      expect((await readContactRow(legacy.id))?.tags).toEqual(['Spring sale']);
+      expect((await readContactRow(spaced.id))?.tags).toEqual(['sale 2026', 'lead']);
+      expect(await tagNamed('sale 2026')).toMatchObject({ contact_count: 1 });
+    });
   });
 });

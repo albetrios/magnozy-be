@@ -16,11 +16,11 @@ import {
   contactBulkActionBodyDto,
   contactBulkDeletionBodyDto,
   contactBulkFilterSchema,
-  contactTagText,
   listContactTagsQueryDto,
   listContactsQueryDto,
   updateContactBodyDto,
 } from './contact.dto.js';
+import { contactTagText } from './contact-tag-spelling.util.js';
 import type {
   ContactBulkActionInput,
   ContactFilter,

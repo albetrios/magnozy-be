@@ -128,6 +128,7 @@ import {
   readStoredContactFilter,
   spellContactTags,
 } from './contact.validator.js';
+import { isContactTagLookAlike } from './contact-tag-spelling.util.js';
 import {
   type ContactBulkActionLockedRow,
   ContactBulkActionRepository,
@@ -413,6 +414,26 @@ type BulkActionPiece = ReadonlyArray<
 /** The selection of a tag route's job: every live contact holding `tag` (CG3–CG5). */
 function tagHoldersFilter(tag: string): ContactFilterBody {
   return { tags: tag };
+}
+
+/**
+ * A tag route's job on a look-alike name (fix-lane-nine-edge-cases D13, #56): a rename, merge or
+ * delete of `sale  2026` — a name only a stored catalog row holds, since every typed name is
+ * single-spaced (route 21's `tag` is). Its filter matches `tags` as stored and its removal compares
+ * the name as stored, so the holders of `sale 2026` are never selected or stripped.
+ */
+function isLookAlikeTagJob({
+  action,
+  tag,
+}: {
+  action: ContactBulkActionPieceInput['action'];
+  tag: string | null;
+}): boolean {
+  return (
+    (action === 'rename_tag' || action === 'remove_tag') &&
+    tag !== null &&
+    isContactTagLookAlike(tag)
+  );
 }
 
 /** What one worked bulk piece did before its row commit: the count, its last contact, whether last. */
@@ -1553,6 +1574,7 @@ export class ContactService implements ContactTagJobPort {
       channelAccountId,
       filter: input.filter,
       actorUserPublicId: input.actorUserPublicId,
+      tagsAsStored: isLookAlikeTagJob(input),
     });
     if (filter === 'unreadable') return { refusal: 'filter_unreadable' };
     const afterContactId = await this.resolveBulkCursorContactId({
@@ -1706,12 +1728,15 @@ export class ContactService implements ContactTagJobPort {
     channelAccountId,
     filter,
     actorUserPublicId,
+    tagsAsStored = false,
   }: {
     organizationId: number;
     channelAccountId: number;
     filter: ContactBulkActionPieceInput['filter'];
     /** `usr_…` of the user who started the action; empty for an API key. */
     actorUserPublicId: string;
+    /** A tag route's job on a look-alike name ({@link isLookAlikeTagJob}): `tags` as stored. */
+    tagsAsStored?: boolean;
   }): Promise<ContactBulkFilterSql | null | 'unreadable'> {
     if (filter === null) return null;
     const read = readStoredContactFilter(filter);
@@ -1719,7 +1744,7 @@ export class ContactService implements ContactTagJobPort {
     const filterSql = await this.buildFilterSql({
       organizationId,
       channelAccountId,
-      filter: read,
+      filter: tagsAsStored ? { ...read, tagsAsStored: true } : read,
       field: null,
       userPublicId: actorUserPublicId,
     });
@@ -1755,8 +1780,9 @@ export class ContactService implements ContactTagJobPort {
    * A bulk piece's tag add or removal (WC-36): the tags, their counts and the tag events. The add's
    * tag is spelled again under the account's tag add lock, so a save of another spelling made since
    * the click wins (fix-lane-three-and-five-edge-cases CT1, D11), and goes only to a contact that
-   * holds it in no case; the removal takes off every held tag equal to it ignoring case (CT2, D12),
-   * each spelling counted and recorded as it was held.
+   * holds it in no case; the removal takes off every held tag equal to it ignoring case (CT2, D12)
+   * and its spaces (C4), each spelling counted and recorded as it was held — a look-alike's (a tag
+   * route's delete of `sale  2026`, D13) only that name as stored, never `sale 2026`.
    */
   private async applyBulkTagChanges({
     organizationId,
@@ -1777,8 +1803,13 @@ export class ContactService implements ContactTagJobPort {
         tag)
       : tag;
     const key = contactTagKey(spelledTag);
+    // A tag route's delete of a look-alike (`sale  2026`, D13) takes off that name as stored, in
+    // any case — never `sale 2026`; every other removal goes by the one key (CT2, D12, C4).
+    const isLookAlikeRemoval = !isAdd && isContactTagLookAlike(tag);
+    const isThisTag = (held: string) =>
+      isLookAlikeRemoval ? held.toLowerCase() === tag.toLowerCase() : contactTagKey(held) === key;
     const changes = piece.flatMap((contact) => {
-      const heldTags = contact.tags.filter((held) => contactTagKey(held) === key);
+      const heldTags = contact.tags.filter(isThisTag);
       if (isAdd) {
         return heldTags.length === 0 && contact.tags.length < CONTACT_TAGS_MAX_COUNT
           ? [{ contact, tags: [...contact.tags, spelledTag], changedTags: [spelledTag] }]
@@ -1789,7 +1820,7 @@ export class ContactService implements ContactTagJobPort {
         : [
             {
               contact,
-              tags: contact.tags.filter((held) => contactTagKey(held) !== key),
+              tags: contact.tags.filter((held) => !isThisTag(held)),
               changedTags: heldTags,
             },
           ];
@@ -1897,6 +1928,7 @@ export class ContactService implements ContactTagJobPort {
       channelAccountId: input.channelAccountId,
       filter,
       actorUserPublicId: input.actorUserPublicId,
+      tagsAsStored: isLookAlikeTagJob(input),
     });
     if (filterSql === 'unreadable' || filterSql === null) return null;
     const matchedCount = await this.contactRepository.countBulkSelection({
