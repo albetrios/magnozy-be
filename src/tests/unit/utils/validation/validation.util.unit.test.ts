@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { ValidationError } from '@/shared/errors/index.js';
 import { parseWithSchema } from '@/shared/utils/validation/parse-with-schema.util.js';
 import {
+  dropLeadingAt,
   escapeLikePattern,
   slugFromText,
   storableJsonValue,
@@ -165,6 +166,21 @@ describe('validation.util', () => {
 
     it('rejects empty slug after trim', () => {
       expect(() => trimmedSlug().parse('   ')).toThrow();
+    });
+  });
+
+  describe('dropLeadingAt', () => {
+    it('drops one leading @ only, as an Instagram name is written (fix-lane-nine-edge-cases C2)', () => {
+      expect(dropLeadingAt('@ana_shop')).toBe('ana_shop');
+      expect(dropLeadingAt('@@ana')).toBe('@ana');
+      expect(dropLeadingAt('@')).toBe('');
+    });
+
+    it('keeps text with no leading @ as typed, an @ inside included', () => {
+      expect(dropLeadingAt('ana_shop')).toBe('ana_shop');
+      expect(dropLeadingAt('ana@shop.com')).toBe('ana@shop.com');
+      expect(dropLeadingAt(' @ana')).toBe(' @ana');
+      expect(dropLeadingAt('')).toBe('');
     });
   });
 

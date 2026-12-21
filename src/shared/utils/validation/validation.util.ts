@@ -131,6 +131,20 @@ export function slugFromText({ text, maxLength }: { text: string; maxLength: num
   return withoutTrailingHyphens(withoutLeadingHyphens(hyphenated).slice(0, maxLength));
 }
 
+/**
+ * `text` without ONE leading `@` — how an Instagram name is written (`@ana_shop` → `ana_shop`); an
+ * `@` anywhere else (`ana@shop.com`), and a second leading one (`@@ana` → `@ana`), stay as typed.
+ *
+ * @remarks
+ * The one place a leading `@` is dropped (fix-lane-nine-edge-cases C2): the free-text searches chain
+ * it after their length check (`.overwrite(dropLeadingAt)`), so the length rule reads the typed
+ * text; the handle schemas chain it before theirs; a stored display name goes through it when shown
+ * or written as a bare username.
+ */
+export function dropLeadingAt(text: string): string {
+  return text.startsWith('@') ? text.slice(1) : text;
+}
+
 /** Escapes SQL LIKE wildcards (`%`, `_`, `\`) in user-provided search terms. */
 export function escapeLikePattern(input: string): string {
   return input.replace(/\\/g, '\\\\').replace(/%/g, '\\%').replace(/_/g, '\\_');

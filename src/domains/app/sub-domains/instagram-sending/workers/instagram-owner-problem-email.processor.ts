@@ -27,6 +27,7 @@ import {
   type OwnerProblemKind,
 } from './instagram-owner-problem-email.constants.js';
 import { serverDate, serverNow } from '@/shared/utils/infrastructure/server-clock.util.js';
+import { dropLeadingAt } from '@/shared/utils/validation/validation.util.js';
 
 /** The copy key of each problem kind (`common:notifications.<key>Title` / `…Message`). */
 const OWNER_PROBLEM_COPY_KEY: Readonly<Record<OwnerProblemKind, string>> = {
@@ -114,7 +115,7 @@ function dueProblemOf({
   return {
     organizationPublicId: stop.organizationPublicId,
     channelAccountPublicId: stop.channelAccountPublicId,
-    username: stop.displayName.replace(/^@/, ''),
+    username: dropLeadingAt(stop.displayName),
     kind,
     dueAt,
   };

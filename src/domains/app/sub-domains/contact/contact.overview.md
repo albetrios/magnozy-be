@@ -233,7 +233,9 @@ in pages through `ContactService.readExportPage` (`ContactRepository.listExportP
   writes `422`; gates `contact:read` (18, 19, 22), `contact:update` (20, 21 — Owner, Admin, Editor,
   P20) and `contact:delete` (23, the bulk erase and its restore — Owner, Admin).
 - **The list** searches username, full name, email and phone in one trigram expression led by the
-  account (≥ 3 characters, every word, any case, a 2 s statement timeout — S6), filters by tags
+  account (≥ 3 characters as typed, then one leading `@` dropped — `@ana_shop` finds `ana_shop`
+  (fix-lane-nine-edge-cases C2, the shared `dropLeadingAt`); every word, any case, a 2 s statement
+  timeout — S6), filters by tags
   (with `tags_match`), follower range (`followers_min` / `followers_max`), email, phone, follow
   status, opt-out, pause, how she came in, her first automation, first-seen range, automation
   (`automation_id` — had a run of it), "in a flow" (`is_in_automation` — holds an open run,

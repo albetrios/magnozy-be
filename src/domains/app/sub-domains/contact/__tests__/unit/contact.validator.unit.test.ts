@@ -176,6 +176,16 @@ describe('validateListContactsQuery (route 18)', () => {
     expect(listQuery({ q: '555' }).q).toBe('555');
   });
 
+  it('drops one leading @ from q after its length check (fix-lane-nine-edge-cases C2, #57)', () => {
+    expect(listQuery({ q: '@ana_shop' }).q).toBe('ana_shop');
+    expect(listQuery({ q: '  @ana_shop ' }).q).toBe('ana_shop');
+    expect(listQuery({ q: '@ab' }).q).toBe('ab');
+    expect(listQuery({ q: '@@ana' }).q).toBe('@ana');
+    expect(listQuery({ q: 'ana@shop.com' }).q).toBe('ana@shop.com');
+    expect(refusedFields({ q: '@a' })).toEqual(['q']);
+    expect(refusedFields({ q: `@${'x'.repeat(200)}` })).toEqual(['q']);
+  });
+
   it('reads the automation filter (CT5)', () => {
     expect(listQuery({ automation_id: 'aut_k7x9m2pqr4w8n1v3a1b2c' }).automationPublicId).toBe(
       'aut_k7x9m2pqr4w8n1v3a1b2c',

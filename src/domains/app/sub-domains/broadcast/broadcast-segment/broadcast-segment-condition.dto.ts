@@ -1,7 +1,11 @@
 import { z } from 'zod';
 import { publicIdPatternFor } from '@/shared/utils/identity/public-id.util.js';
 import { instantSchema } from '@/shared/utils/validation/record-fields.util.js';
-import { storableString, trimmedString } from '@/shared/utils/validation/validation.util.js';
+import {
+  dropLeadingAt,
+  storableString,
+  trimmedString,
+} from '@/shared/utils/validation/validation.util.js';
 import { INSTAGRAM_ID_REGEX } from '@/shared/constants/instagram.constants.js';
 import {
   CONTACT_FOLLOWERS_COUNT_MAX,
@@ -102,10 +106,7 @@ const usernameConditionSchema = z
   .object({
     field: z.literal('username'),
     match: z.enum(SEGMENT_USERNAME_MATCHES),
-    value: trimmedString()
-      .overwrite((handle) => handle.replace(/^@/, ''))
-      .min(1)
-      .max(SEGMENT_USERNAME_MAX_LENGTH),
+    value: trimmedString().overwrite(dropLeadingAt).min(1).max(SEGMENT_USERNAME_MAX_LENGTH),
   })
   .strict();
 

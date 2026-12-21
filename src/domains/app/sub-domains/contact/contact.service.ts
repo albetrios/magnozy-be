@@ -40,6 +40,7 @@ import {
 } from '@/domains/app/sub-domains/channel-account/channel-account.repository.js';
 import { CHANNEL_ACCOUNT_STATUS } from '@/domains/app/sub-domains/channel-account/channel-account.constants.js';
 import { assertRecordNotChangedSince } from '@/shared/utils/validation/record-fields.util.js';
+import { dropLeadingAt } from '@/shared/utils/validation/validation.util.js';
 import {
   CONTACT_BULK_ACTION_MATCH_MAX_COUNT,
   CONTACT_BULK_ACTION_PIECE_SIZE,
@@ -2821,7 +2822,7 @@ export class ContactService implements ContactTagJobPort {
           since,
           until,
         });
-        return { count, username: account.display_name.replace(/^@/, '') };
+        return { count, username: dropLeadingAt(account.display_name) };
       },
     });
   }
