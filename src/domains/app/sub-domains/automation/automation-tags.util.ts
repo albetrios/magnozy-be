@@ -1,4 +1,4 @@
-import { contactTagText } from '@/domains/app/sub-domains/contact/contact.dto.js';
+import { contactTagText } from '@/domains/app/sub-domains/contact/contact-tag-spelling.util.js';
 import { AUTOMATION_TAGS_WHEN_DEFAULT } from './automation.constants.js';
 import type { AutomationSteps } from './automation-steps.dto.js';
 

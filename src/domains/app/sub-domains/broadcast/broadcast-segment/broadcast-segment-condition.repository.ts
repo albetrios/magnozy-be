@@ -21,7 +21,7 @@ import {
 } from '@/infrastructure/database/contexts/database-context-runtime.js';
 import { buildContainsLikePattern } from '@/shared/utils/http/list-query.util.js';
 import { contacts } from '@/domains/app/sub-domains/contact/contact.schema.js';
-import { contactTagSpellings } from '@/domains/app/sub-domains/contact/contact.dto.js';
+import { contactTagSpellings } from '@/domains/app/sub-domains/contact/contact-tag-spelling.util.js';
 import { contact_activities } from '@/domains/app/sub-domains/contact/contact-activity.schema.js';
 import type {
   ContactFilter,

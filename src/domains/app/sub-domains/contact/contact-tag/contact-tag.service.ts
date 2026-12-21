@@ -6,7 +6,7 @@ import { ConflictError, NotFoundError, UnprocessableEntityError } from '@/shared
 import { channelAccountNotFoundError } from '@/domains/app/sub-domains/channel-account/channel-account-error.util.js';
 import { CONTACT_TAG_LIST_MAX_COUNT } from '@/domains/app/sub-domains/contact/contact.constants.js';
 import { normalizeContactTag } from '@/domains/app/sub-domains/contact/contact.validator.js';
-import { TAG_NAME_WHITE_SPACE_RUN } from '@/domains/app/sub-domains/contact/contact.dto.js';
+import { TAG_NAME_WHITE_SPACE_RUN } from '@/domains/app/sub-domains/contact/contact-tag-spelling.util.js';
 import {
   type ContactTagRepository,
   createWorkerContactTagRepository,

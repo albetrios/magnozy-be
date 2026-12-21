@@ -33,7 +33,7 @@ import { MEMBERSHIP_STATUS } from '@/domains/tenancy/sub-domains/membership/memb
 import { users } from '@/domains/user/user.schema.js';
 import { channel_accounts } from '@/domains/app/sub-domains/channel-account/channel-account.schema.js';
 import { contacts } from '@/domains/app/sub-domains/contact/contact.schema.js';
-import { contactTagSpellings } from '@/domains/app/sub-domains/contact/contact.dto.js';
+import { contactTagSpellings } from '@/domains/app/sub-domains/contact/contact-tag-spelling.util.js';
 import { contact_activities } from '@/domains/app/sub-domains/contact/contact-activity.schema.js';
 import { instagram_conversation_messages } from './instagram-conversation-message/instagram-conversation-message.schema.js';
 import { INSTAGRAM_CONVERSATION_UNCOUNTED_MESSAGE_KINDS } from './instagram-conversation-message/instagram-conversation-message.constants.js';

@@ -9,7 +9,7 @@ import {
   valueListSchema,
 } from '@/shared/utils/validation/record-fields.util.js';
 import { trimmedStringMinMax } from '@/shared/utils/validation/validation.util.js';
-import { contactTagText } from '@/domains/app/sub-domains/contact/contact.dto.js';
+import { contactTagText } from '@/domains/app/sub-domains/contact/contact-tag-spelling.util.js';
 import {
   RECORD_DELETE_REASON_VALUES,
   type RecordDeleteReason,

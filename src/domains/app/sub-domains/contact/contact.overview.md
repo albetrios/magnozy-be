@@ -114,6 +114,10 @@ in pages through `ContactService.readExportPage` (`ContactRepository.listExportP
   remove's names too) with `contactTagKey`, the one form a tag's spellings share — an add skips a tag she holds
   in any case and a remove (route 20, route 21's `remove_tag`) takes it off in whatever capitals she holds it
   (fix-lane-three-and-five-edge-cases CT1, CT2, D11, D12)
+- `contact-tag-spelling.util.ts` — the one tag-name spacing rule (fix-lane-nine-edge-cases C4):
+  `contactTagText` and the spellings a filter value matches (`contactTagSpellings` — the `tags` condition, the
+  list's `tags`, the inbox's `tag`); a plain module, so the schema, the validator, the automation tag list and the
+  repositories read one rule without importing a DTO
 - `contact-chat-window.util.ts` / `contact-chat-window.repository.ts` — the one messaging-window rule
   (feat-automation-health AW3): 24 hours after her last DM or 7 days after her ad-started message, whichever
   ends later, each less 15 minutes — the end, open and start-of-the-later-window forms in TypeScript, and the
