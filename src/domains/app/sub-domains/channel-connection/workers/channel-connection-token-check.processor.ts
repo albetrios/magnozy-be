@@ -92,11 +92,7 @@ import { serverDate, serverNow } from '@/shared/utils/infrastructure/server-cloc
  *   on it (P-D4).
  */
 export type ChannelConnectionTokenCheckFailureAction =
-  | 'break'
-  | 'permission'
-  | 'defer'
-  | 'refused'
-  | 'own_failure';
+  'break' | 'permission' | 'defer' | 'refused' | 'own_failure';
 
 /**
  * Classes one failed Meta call of the token check (MC10): Meta's code 190 breaks the connection,
@@ -628,11 +624,7 @@ async function readProfile({
 
 /** One account of {@link checkAccounts}: what its step did, or the check's end (a break, a defer). */
 type AccountCheckOutcome =
-  | 'missing'
-  | 'permission_refused'
-  | 'refreshed'
-  | 'unchanged'
-  | ChannelConnectionTokenCheckResult;
+  'missing' | 'permission_refused' | 'refreshed' | 'unchanged' | ChannelConnectionTokenCheckResult;
 
 /** What the token check knows of the assigned list (P353). */
 interface AssignedList {

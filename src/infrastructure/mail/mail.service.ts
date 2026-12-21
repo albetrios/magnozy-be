@@ -4,6 +4,7 @@ import { CircuitBreakerOpenError } from '@/infrastructure/resilience/circuit-bre
 import { buildOutboundCallOptions, outboundCall } from '@/infrastructure/outbound/index.js';
 import { ResendApiError, readResendRetryAfterMs } from '@/infrastructure/mail/resend-api.error.js';
 import { logger } from '@/shared/utils/infrastructure/logger.util.js';
+import { addSentryBreadcrumb } from '@/infrastructure/observability/sentry/sentry.js';
 import { omitUndefined } from '@/shared/utils/validation/omit-undefined.util.js';
 import { isTransientNetworkError } from '@/infrastructure/resilience/retry-with-backoff.util.js';
 import { MAIL_SEND_RETRY_MAX_ATTEMPTS } from '@/shared/constants/limits.constants.js';
@@ -154,6 +155,17 @@ async function sendEmailViaResend({
 
   if (sendResult.error) {
     logger.error({ error: sendResult.error, recipientCount }, 'mail.send.failed');
+    // Names Resend's refusal on the next Sentry event (a circuit OPEN, say): the outbound
+    // breadcrumb alone reads `unknown` for every Resend error.
+    addSentryBreadcrumb({
+      category: 'outbound',
+      level: 'warning',
+      message: 'mail.send.failed',
+      data: {
+        status_code: sendResult.error.statusCode,
+        resend_error_name: sendResult.error.name,
+      },
+    });
     throw new ResendApiError({
       message: sendResult.error.message || 'resend.api_error',
       statusCode: sendResult.error.statusCode,

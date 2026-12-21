@@ -54,7 +54,7 @@ Enforce production-readiness checks across the codebase. Verifies security heade
 ### External Services
 
 - [ ] Circuit breakers for Stripe, S3, Resend — see `docs/reference/reliability/external-service-resilience.md`
-- [ ] Sentry `captureMessage` on circuit OPEN / HALF_OPEN / recovery
+- [ ] Sentry `captureMessage` (warning) on circuit OPEN; HALF_OPEN / recovery as Sentry breadcrumbs + log lines (not their own issues)
 - [ ] Stripe webhook ingress plugin verifies signatures before controllers
 - [ ] S3 error logging on HeadObject failures
 - [ ] Webhook delivery with retry logic

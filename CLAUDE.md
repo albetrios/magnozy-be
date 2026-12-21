@@ -174,7 +174,7 @@ See [docs/reference/architecture/documentation-system.md](docs/reference/archite
 
 ## Git branch naming
 
-Working branches are `<type>/<short-description>`; `main` is the only long-lived branch (`.husky/pre-push`). A web session starts on a throwaway `claude/<slug>` branch: **rename it before the first push** (`git branch -m <type>/<short-description>`), because the cloud git proxy rejects every branch delete. The full rule, deriving the name, and the merge policy (never merge on red): [`.github/CLAUDE.md`](.github/CLAUDE.md).
+Working branches are `<type>/<short-description>`; `main` is the only long-lived branch (`.husky/pre-push`). A web session starts on a throwaway `claude/<slug>` branch: **rename it before the first push** (`git branch -m <type>/<short-description>`) — `claude/*` and `codex/*` branches are refused at create (guard hook), at push (pre-push) and on GitHub (ruleset), and the cloud git proxy rejects every branch delete. The full rule, deriving the name, and the merge policy (never merge on red): [`.github/CLAUDE.md`](.github/CLAUDE.md).
 
 ## Driving a pull request
 

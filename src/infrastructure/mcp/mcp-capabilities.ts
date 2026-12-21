@@ -50,8 +50,7 @@ export interface CallApiPolicyOptions {
  * must use, or rejected with a client-safe message.
  */
 export type CallApiPolicyResult =
-  | { allowed: true; url: string }
-  | { allowed: false; message: string };
+  { allowed: true; url: string } | { allowed: false; message: string };
 
 /** Origin the `call_api` path is resolved against; only compared, never fetched. */
 const CALL_API_PATH_BASE = 'https://call-api.invalid';

@@ -16,11 +16,7 @@ import type { MailEnqueueInput } from '@/infrastructure/mail/queues/mail.queue.j
  * deleted/expired.
  */
 export type MailOutboxClaimResult =
-  | 'claimed'
-  | 'in_flight'
-  | 'already_sent'
-  | 'failed'
-  | 'not_found';
+  'claimed' | 'in_flight' | 'already_sent' | 'failed' | 'not_found';
 
 function mailOutboxDatabase(
   allowedWorkerContextKinds: readonly WorkerDatabaseContextKind[] = ['system_table'],

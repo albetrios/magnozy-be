@@ -187,8 +187,7 @@ export interface ChannelAccountPlanStopPort {
 
 /** The one feature check's answer (CA11 (2)): allowed, or the first failing reason. */
 export type ChannelFeatureCheckResult =
-  | { isAllowed: true }
-  | { isAllowed: false; reason: ChannelFeatureRefusalReason };
+  { isAllowed: true } | { isAllowed: false; reason: ChannelFeatureRefusalReason };
 
 /** One refusal of {@link ChannelFeatureCheckResult} for a whole automation or broadcast. */
 export interface ChannelFeatureProblem {

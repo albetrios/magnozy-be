@@ -2,7 +2,8 @@
 // Claude Code PreToolUse guardrail for magnozy-be.
 //
 // BLOCK (deny): reading or writing secret files, secret content, destructive shell commands,
-//   skipping the git hooks (--no-verify, `git commit -n`, HUSKY=0).
+//   skipping the git hooks (--no-verify, `git commit -n`, HUSKY=0), creating, renaming to or
+//   pushing a claude/* or codex/* branch.
 // WARN (systemMessage): edits to protected paths, cross-domain imports in a service, and a
 //   `git push` of auth, RLS, billing, migration or route changes with no clean
 //   /be-pre-merge-review recorded for HEAD (`pnpm agent-os:review-clean` records it).
@@ -28,7 +29,7 @@ import {
 
 const blockUnchecked = failClosed("be-guardrails");
 const [
-  { destructiveShellReason, isReadableSecretPath, withoutQuotedText },
+  { agentSessionBranchReason, destructiveShellReason, isReadableSecretPath, withoutQuotedText },
   { pushDirectory },
   { recordTelemetry },
 ] = await Promise.all([
@@ -132,6 +133,10 @@ if (tool === "Bash" && command) {
       `Blocked by magnozy-be guardrail: ${why}. Command: "${command.slice(0, 160)}". If you truly intend this, run it yourself in a terminal.`,
     );
   }
+  // claude/* and codex/* branches are never created or pushed (pre-push and the GitHub ruleset
+  // refuse them too); the shared rule names the rename.
+  const agentBranch = agentSessionBranchReason(command);
+  if (agentBranch) deny(`Blocked by magnozy-be guardrail: ${agentBranch}`);
   if (/\bgit\s+(?:-C\s+\S+\s+)?push\b/i.test(scan)) {
     let reason = "";
     try {

@@ -1114,12 +1114,7 @@ export async function readInstagramAccountInsights({
  * 2026-11-29): the parameter is required for that metric.
  */
 export type InstagramFollowerDemographicsTimeframe =
-  | 'last_14_days'
-  | 'last_30_days'
-  | 'last_90_days'
-  | 'prev_month'
-  | 'this_month'
-  | 'this_week';
+  'last_14_days' | 'last_30_days' | 'last_90_days' | 'prev_month' | 'this_month' | 'this_week';
 
 /**
  * Reads an account's audience (`GET /{ig-user-id}/insights?metric=follower_demographics`,

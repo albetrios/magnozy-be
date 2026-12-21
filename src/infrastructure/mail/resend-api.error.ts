@@ -8,6 +8,13 @@ const PER_EMAIL_REJECTION_NAMES_BY_STATUS: Readonly<Record<number, readonly stri
   422: ['validation_error', 'missing_required_field', 'invalid_attachment', 'invalid_parameter'],
 };
 
+/**
+ * Resend's 429 names for a spent daily or monthly quota. It lasts until the quota resets, so it is
+ * an outage, not a throttle. Every other 429 is a throttle: Resend's own `rate_limit_exceeded`, and
+ * a 429 whose body is not Resend JSON (the SDK names it `application_error`) or has no name.
+ */
+const QUOTA_EXCEEDED_NAMES: readonly string[] = ['daily_quota_exceeded', 'monthly_quota_exceeded'];
+
 /** Wait used when Resend throttles without saying how long (`retry-after` / `ratelimit-reset`). */
 const DEFAULT_THROTTLE_RETRY_AFTER_MS = 1_000;
 
@@ -36,7 +43,7 @@ export function readResendRetryAfterMs(
  *
  * @remarks
  * - **Algorithm:** keeps Resend's HTTP status, error `name` and `retry-after`. A per-email rejection
- *   ({@link ResendApiError.isPerEmailRejection}) and a throttle — 429 `rate_limit_exceeded`
+ *   ({@link ResendApiError.isPerEmailRejection}) and a throttle — any 429 but a spent quota
  *   ({@link ResendApiError.isRateLimited}) — set `countsAsCircuitFailure` to false, so the `resend`
  *   circuit counts them as a success: Resend answered. One bad address, or one burst over the rate
  *   limit, cannot open the circuit for every other email. Every other Resend error counts —
@@ -54,7 +61,7 @@ export class ResendApiError extends Error {
   readonly resendErrorName: string | null;
   /** Whether Resend refused this email for something about the email itself. */
   readonly isPerEmailRejection: boolean;
-  /** Whether Resend throttled the request (429 `rate_limit_exceeded`) — not an outage. */
+  /** Whether Resend throttled the request (a 429 other than a spent quota) — not an outage. */
   readonly isRateLimited: boolean;
   /** How long Resend asked us to wait before the next request; set on a throttle. */
   readonly retryAfterMs: number | null;
@@ -76,7 +83,9 @@ export class ResendApiError extends Error {
       this.resendErrorName !== null &&
       (PER_EMAIL_REJECTION_NAMES_BY_STATUS[this.statusCode]?.includes(this.resendErrorName) ??
         false);
-    this.isRateLimited = this.statusCode === 429 && this.resendErrorName === 'rate_limit_exceeded';
+    this.isRateLimited =
+      this.statusCode === 429 &&
+      !(this.resendErrorName !== null && QUOTA_EXCEEDED_NAMES.includes(this.resendErrorName));
     this.retryAfterMs = this.isRateLimited
       ? (options.retryAfterMs ?? DEFAULT_THROTTLE_RETRY_AFTER_MS)
       : (options.retryAfterMs ?? null);

@@ -342,8 +342,7 @@ export interface InstagramWebhookIntakeJobResult {
 
 /** What the event's one transaction decided (before it ran). */
 type IntakeDecision =
-  | { status: 'processed' }
-  | { status: 'skipped'; skipReason: InstagramWebhookEventSkipReason };
+  { status: 'processed' } | { status: 'skipped'; skipReason: InstagramWebhookEventSkipReason };
 
 /** What one event came to. */
 type EventOutcome = 'processed' | 'skipped' | 'failed' | 'claim_lost';

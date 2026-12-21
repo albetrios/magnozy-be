@@ -21,6 +21,8 @@ pre-flight, so still treat the file-level rules below as hard policy.
   did not create; never `mkfs` or `dd if=`.
 - **Git hooks** — never skip them (`--no-verify` on commit or push, `git commit -n`,
   `HUSKY=0`); the pre-commit and pre-push gates are mandatory, so fix what they report.
+- **Agent session branches** — never create, rename to or push a `claude/*` or
+  `codex/*` branch; name it `<type>/<short-description>` (be-git-branch-naming.mdc).
 
 ## Confirm first (protected paths)
 - **Migrations** (`migrations/*.sql`) — a migration merged to `main` is never

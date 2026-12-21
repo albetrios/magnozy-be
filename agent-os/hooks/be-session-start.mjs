@@ -30,6 +30,7 @@ import {
 import { homedir } from "node:os";
 import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { agentSessionBranchNote } from "./_be-guard-rules.mjs";
 import { addModelContext, hookStateDirectory, repositoryRoot } from "./_be-hook.mjs";
 import { recordTelemetry } from "./_be-telemetry.mjs";
 
@@ -433,6 +434,20 @@ function githubCliStatus() {
   return spawnSync("gh", ["--version"], { encoding: "utf8" }).stdout?.split("\n")[0]?.trim().split(/\s+/)[2] || "absent";
 }
 
+/**
+ * The rename reminder when the repository is on an agent session branch (`claude/*`, `codex/*`),
+ * else nothing. One `git rev-parse`; any failure adds nothing.
+ */
+function agentSessionBranchLines() {
+  try {
+    const branch = spawnSync("git", ["rev-parse", "--abbrev-ref", "HEAD"], { cwd: repositoryRoot, encoding: "utf8" }).stdout?.trim() ?? "";
+    const note = agentSessionBranchNote(branch);
+    return note ? [note] : [];
+  } catch {
+    return [];
+  }
+}
+
 function routingMap() {
   try {
     return readFileSync(join(repositoryRoot, "agent-os", "docs", "skill-triggers.md"), "utf8");
@@ -471,6 +486,7 @@ async function sessionContext() {
     `magnozy-be session ready (hooks from ${repositoryRoot}) — environment provisioned: ${provisioned}.`,
     `- Node ${node.version} (need >=${requiredMajor}) · deps ${dependencies} · gh ${githubCliStatus()} · codegraph ${codegraph} · mcp ${mcp} · gitleaks ${gitleaks} · tools ${tools} · agent-os ${agentOs} · docker ${docker}${nodeNote}${health}`,
     `- Stack: ${stack.line}`,
+    ...agentSessionBranchLines(),
     "- Web sessions go fully live on their own: bootstrap.sh (setup → Postgres + Redis → migrate → demo seed → API :3000 + worker :9090, kept running → the demo user signs in). Before any database/API work, run pnpm dev:stack:wait: it returns once live, or prints the failing step.",
     "- Gates: pnpm validate · pnpm ci:local   (pre-commit: pnpm guard:pre-commit)",
     "- Custom commands: /be-validate · /be-ci-local · /be-new-domain · /be-routes-sync",

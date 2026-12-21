@@ -97,9 +97,7 @@ export type InstagramTagEventIntakeJobData = InstagramTagEventIntakeJobDataValid
 
 /** Any payload this queue carries (the pick-up's is empty). */
 type InstagramWebhookQueueJobData =
-  | InstagramWebhookIntakeJobData
-  | InstagramTagEventIntakeJobData
-  | Record<string, never>;
+  InstagramWebhookIntakeJobData | InstagramTagEventIntakeJobData | Record<string, never>;
 
 let instagramWebhookQueue: Queue<InstagramWebhookQueueJobData> | null = null;
 

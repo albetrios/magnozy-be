@@ -197,9 +197,7 @@ export type InstagramAccountSetupResult =
  * value. Side effects: none.
  */
 export type InstagramStarterQuestionSyncResult =
-  | AccountTaskSkip
-  | AccountTaskFailure
-  | { outcome: 'synced'; questionCount: number };
+  AccountTaskSkip | AccountTaskFailure | { outcome: 'synced'; questionCount: number };
 
 /**
  * What the subscription check found about the account's messaging webhooks (P358).

@@ -17,7 +17,7 @@
       "source": "local",
       "sourceType": "local",
       "skillPath": "agent-os/skills/be-before-commit-guard/SKILL.md",
-      "computedHash": "909b648a4d37cde6112057accedeb5de086377a0e1f4a94e0250cd4d552b5d02"
+      "computedHash": "4c6c99cf9b5d9efd4cbb7a41e040479f348a14744a2c03ff0613179a02c6b52f"
     },
     "be-change-completeness-guard": {
       "source": "local",
@@ -41,7 +41,7 @@
       "source": "local",
       "sourceType": "local",
       "skillPath": "agent-os/skills/be-code-quality-guard/SKILL.md",
-      "computedHash": "92d91c0aa3eed33f9a509652f81e05aae4f98e824476e171e897998c5546e36d"
+      "computedHash": "f82a395d87e5a3a25d388a10acb8d8d00639098cc59dcc481fd6f1128e75c3ba"
     },
     "be-code-smells-and-best-practices": {
       "source": "local",
@@ -173,7 +173,7 @@
       "source": "local",
       "sourceType": "local",
       "skillPath": "agent-os/skills/be-production-hardening-guard/SKILL.md",
-      "computedHash": "3a3633432d849b70f7ceed57c80f39d1df7465e14554ac7aa01f141b1a0609ed"
+      "computedHash": "0f2dddcaa7be3a53acb3e445d5e25bdd9f3b194ab50a418ddfe089b7fd7568a7"
     },
     "be-read-cache-guard": {
       "source": "local",
@@ -215,7 +215,7 @@
       "source": "local",
       "sourceType": "local",
       "skillPath": "agent-os/skills/be-skill-index/SKILL.md",
-      "computedHash": "adae65cfc676fb19f29273f443753c74be28ce28e0ad2f4bb61096f40f46f461"
+      "computedHash": "1a111d4d45993c139a81618671ea96f5591ef17a78dd10655ea07bb0706582b3"
     },
     "be-split-to-prs": {
       "source": "local",

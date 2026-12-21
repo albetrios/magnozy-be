@@ -43,6 +43,101 @@ export function destructiveShellReason(command) {
   return "";
 }
 
+/** An agent session branch name: `claude/...` or `codex/...`, bare or as `refs/heads/...`. */
+const AGENT_SESSION_BRANCH = /^(?:refs\/heads\/)?(?:claude|codex)\/./;
+
+/** The one-line denial for a command that creates, renames to or pushes an agent session branch. */
+export const AGENT_SESSION_BRANCH_REASON =
+  "Agent session branches (claude/*, codex/*) are not created or pushed here — name it <type>/<short-description>, e.g. fix/login-error (rename: git branch -m <type>/<short-description>).";
+
+/** `git branch` options that list, delete or describe branches: such a command creates none. */
+const BRANCH_READ_OR_DELETE_OPTION =
+  /^(?:-[dDlarv]+|-vv|--(?:delete|list|all|remotes|verbose|contains|no-contains|merged|no-merged|points-at|show-current|edit-description|unset-upstream|format|sort|column|no-column|set-upstream-to)(?:=.*)?|-u)$/;
+
+/**
+ * The git subcommand and its arguments in one shell segment, or `null` when the segment runs no
+ * git: global options (`-C <path>`, `-c <key=value>`, `--git-dir=…`) are skipped.
+ */
+function gitInvocation(segment) {
+  const tokens = segment.trim().split(/\s+/).filter(Boolean);
+  const gitIndex = tokens.findIndex((token) => token === "git" || token.endsWith("/git"));
+  if (gitIndex === -1) return null;
+  let index = gitIndex + 1;
+  while (index < tokens.length && tokens[index].startsWith("-")) {
+    index += /^-[cC]$/.test(tokens[index]) || tokens[index] === "--git-dir" || tokens[index] === "--work-tree" ? 2 : 1;
+  }
+  if (index >= tokens.length) return null;
+  return { subcommand: tokens[index], argumentList: tokens.slice(index + 1) };
+}
+
+/** The value of the first of `options` in `argumentList` (`-b name` or `--create=name`), or `''`. */
+function optionValue(argumentList, options) {
+  for (let index = 0; index < argumentList.length; index += 1) {
+    const token = argumentList[index];
+    if (options.includes(token)) return argumentList[index + 1] ?? "";
+    const long = options.find((option) => option.startsWith("--") && token.startsWith(`${option}=`));
+    if (long) return token.slice(long.length + 1);
+  }
+  return "";
+}
+
+/** The branch names one git invocation creates, renames to or pushes to. */
+function branchesWritten({ subcommand, argumentList }) {
+  const positionals = argumentList.filter((token) => !token.startsWith("-"));
+  switch (subcommand) {
+    case "checkout":
+      return [optionValue(argumentList, ["-b", "-B", "--orphan"])];
+    case "switch":
+      return [optionValue(argumentList, ["-c", "-C", "--create", "--force-create", "--orphan"])];
+    case "worktree":
+      return positionals[0] === "add" ? [optionValue(argumentList, ["-b", "-B"])] : [];
+    case "branch": {
+      // -m/-c [old] <new>: the last name is the new one, so renaming AWAY from claude/* passes.
+      if (argumentList.some((token) => /^(?:-[mMcC]|--move|--copy)$/.test(token))) return [positionals.at(-1) ?? ""];
+      if (argumentList.some((token) => BRANCH_READ_OR_DELETE_OPTION.test(token))) return [];
+      return [positionals[0] ?? ""];
+    }
+    case "push": {
+      if (argumentList.some((token) => token === "-d" || token === "--delete")) return [];
+      // <remote> <refspec>…: a refspec's destination is after the colon, else the source itself.
+      return positionals.slice(1).map((refspec) => {
+        const [source, destination] = refspec.replace(/^\+/, "").split(":");
+        return destination === undefined ? source : source === "" ? "" : destination;
+      });
+    }
+    default:
+      return [];
+  }
+}
+
+/**
+ * Why `command` must not run because it creates, renames to or pushes an agent session branch
+ * (`claude/*`, `codex/*`), or `''`.
+ *
+ * Working branches are `<type>/<short-description>`; a cloud session starts on `claude/<slug>`
+ * and renames it before the first push. Renaming away (`git branch -m claude/x fix/y`), checking
+ * one out and reading one (`git log claude/x`) stay allowed. Quoted text and heredocs are ignored.
+ */
+export function agentSessionBranchReason(command) {
+  const segments = withoutQuotedText(command).split(/&&|\|\||[;|\n]/);
+  for (const segment of segments) {
+    const invocation = gitInvocation(segment);
+    if (invocation && branchesWritten(invocation).some((branch) => AGENT_SESSION_BRANCH.test(branch))) {
+      return AGENT_SESSION_BRANCH_REASON;
+    }
+  }
+  return "";
+}
+
+/**
+ * The session-start line for a session on an agent session branch (`claude/*`, `codex/*`), or
+ * `''` for any other branch.
+ */
+export function agentSessionBranchNote(branch) {
+  if (!AGENT_SESSION_BRANCH.test(branch || "")) return "";
+  return `- This session is on ${branch}: rename it with \`git branch -m <type>/<short-description>\` before the first push — pre-push, the guard hook and GitHub refuse claude/* and codex/*.`;
+}
+
 /** `command` with heredoc bodies and quoted strings blanked out. */
 export function withoutQuotedText(command) {
   return command

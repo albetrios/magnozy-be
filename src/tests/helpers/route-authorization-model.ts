@@ -14,12 +14,7 @@ import type { RouteEntry } from '@/tests/helpers/route-catalog-registry.js';
  * - `global-role` — global admin surface; a regular user must get 401/403 (BFLA).
  */
 export type AuthorizationModel =
-  | 'user'
-  | 'email'
-  | 'organization'
-  | 'tier:owner'
-  | 'grant'
-  | 'global-role';
+  'user' | 'email' | 'organization' | 'tier:owner' | 'grant' | 'global-role';
 
 /** Per-route authorization declaration recorded in `route-authorization-model.json`. */
 export type RouteAuthorizationEntry = {

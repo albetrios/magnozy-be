@@ -15,7 +15,7 @@ import {
  * a request with no bearer token, a failed validation, an unknown id — arrived in
  * Sentry as error issues. That is noise an unauthenticated caller can generate at
  * will, and it buries genuine faults. The predicate keeps the handler aligned with
- * the app error handler, which has always captured only `statusCode >= 500`.
+ * the app error handler, which captures only `statusCode >= 500` and leaves a 503 out.
  */
 describe('shouldCaptureErrorInSentry', () => {
   it('does not capture the 4xx AppErrors routes throw deliberately', () => {
@@ -33,7 +33,13 @@ describe('shouldCaptureErrorInSentry', () => {
     );
   });
 
-  it.each([500, 502, 503, 504])('captures server fault status %i', (statusCode) => {
+  it('does not capture a 503 — degraded mode, signalled where it happens', () => {
+    expect(shouldCaptureErrorInSentry(Object.assign(new Error('shed'), { statusCode: 503 }))).toBe(
+      false,
+    );
+  });
+
+  it.each([500, 502, 504])('captures server fault status %i', (statusCode) => {
     expect(shouldCaptureErrorInSentry(Object.assign(new Error('server'), { statusCode }))).toBe(
       true,
     );

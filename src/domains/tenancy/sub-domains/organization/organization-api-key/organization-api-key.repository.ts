@@ -218,7 +218,11 @@ export class OrganizationApiKeyRepository {
   ): Promise<number> {
     const rows = await getRequestDatabase()
       .update(api_keys)
-      .set({ deleted_at: databaseNowTimestamp, updated_at: databaseNowTimestamp })
+      .set({
+        status: 'REVOKED',
+        deleted_at: databaseNowTimestamp,
+        updated_at: databaseNowTimestamp,
+      })
       .where(
         and(
           eq(api_keys.organization_id, organization_id),
@@ -236,7 +240,11 @@ export class OrganizationApiKeyRepository {
   ): Promise<OrganizationApiKeyRow | null> {
     const rows = await getRequestDatabase()
       .update(api_keys)
-      .set({ deleted_at: databaseNowTimestamp, updated_at: databaseNowTimestamp })
+      .set({
+        status: 'REVOKED',
+        deleted_at: databaseNowTimestamp,
+        updated_at: databaseNowTimestamp,
+      })
       .where(
         and(
           eq(api_keys.public_id, public_id),

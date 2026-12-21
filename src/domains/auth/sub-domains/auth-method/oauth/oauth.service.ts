@@ -81,8 +81,7 @@ export type LinkedOAuthMethod = Awaited<ReturnType<AuthMethodService['list']>>[n
  * and `mfa_required`.
  */
 export type OAuthCallbackResult =
-  | FirstFactorAuthResult
-  | { linked_auth_method: LinkedOAuthMethod; user_public_id: string };
+  FirstFactorAuthResult | { linked_auth_method: LinkedOAuthMethod; user_public_id: string };
 
 /** The name in Apple's first-time `user` JSON (`{"name":{"firstName","lastName"},"email"}`), or undefined. */
 function readAppleUserName(userJson: string | null): string | undefined {

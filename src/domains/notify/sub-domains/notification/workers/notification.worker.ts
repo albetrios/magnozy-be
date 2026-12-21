@@ -186,8 +186,7 @@ async function dispatchNotificationEmail(options: {
  * are the job's return value in Bull Board.
  */
 export type NotificationDispatchJobResult =
-  | { outcome: 'dispatched'; channels: string[] }
-  | { outcome: 'skipped'; reason: 'not_found' };
+  { outcome: 'dispatched'; channels: string[] } | { outcome: 'skipped'; reason: 'not_found' };
 
 /**
  * Hydrate a persisted notification and fan it out across its delivery channels (in-app, email).

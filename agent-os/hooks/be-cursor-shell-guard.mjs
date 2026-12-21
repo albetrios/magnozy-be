@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Cursor `beforeShellExecution` guardrail for magnozy-be (Cursor agent hooks, beta).
 //
-// Blocks the same destructive shell commands, and the same git-hook skips, as the Claude
-// PreToolUse guardrail.
+// Blocks the same destructive shell commands, the same git-hook skips and the same claude/* and
+// codex/* branch creations and pushes as the Claude PreToolUse guardrail.
 // Companions: be-cursor-read-guard.mjs (beforeReadFile secrets block),
 // be-cursor-mcp-guard.mjs (beforeMCPExecution), be-cursor-edit-guard.mjs (afterFileEdit,
 // advisory — Cursor cannot veto writes pre-flight; hard policy stays in
@@ -10,7 +10,7 @@
 //
 // Reads the hook payload on stdin; prints { "permission": "allow" | "deny", ... }.
 import { readHookPayload } from "./_be-hook.mjs";
-import { destructiveShellReason } from "./_be-guard-rules.mjs";
+import { agentSessionBranchReason, destructiveShellReason } from "./_be-guard-rules.mjs";
 import { recordTelemetry } from "./_be-telemetry.mjs";
 
 function allow() {
@@ -34,4 +34,6 @@ const why = destructiveShellReason(command);
 if (why) {
   deny(`magnozy-be guardrail blocked a ${why}: "${command.slice(0, 160)}". Run it yourself in a terminal if you truly intend this.`);
 }
+const agentBranch = agentSessionBranchReason(command);
+if (agentBranch) deny(`magnozy-be guardrail: ${agentBranch}`);
 allow();

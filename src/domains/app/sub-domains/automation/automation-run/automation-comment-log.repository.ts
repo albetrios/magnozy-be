@@ -52,8 +52,7 @@ export interface AutomationCommentLogInsertValues {
  * (fix-comment-log-run-cancel F-D7): `skipped` with the cancel's reason, or `expired`.
  */
 export type AutomationCommentLogWaitingStepEnd =
-  | { status: 'skipped'; skipReason: string }
-  | { status: 'expired'; skipReason: null };
+  { status: 'skipped'; skipReason: string } | { status: 'expired'; skipReason: null };
 
 /**
  * The end of each comment step a run cancel writes when the step still waits; `null` leaves that

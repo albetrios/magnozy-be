@@ -19,10 +19,7 @@ export interface MetaCallbackInput {
  * (`provider_user`).
  */
 export type MetaCallbackMatchKind =
-  | 'provider_user'
-  | 'provider_account'
-  | 'provider_business'
-  | 'none';
+  'provider_user' | 'provider_account' | 'provider_business' | 'none';
 
 /**
  * One organization a Meta callback changed (MC15, MC16) — the controller writes one audit entry

@@ -347,8 +347,7 @@ export interface ContactRepositoryListQuery
  * action fails and never widens (feat-audience CB1).
  */
 export type ContactFilterSql =
-  | { isReadable: true; where: ContactFilterWhere }
-  | { isReadable: false };
+  { isReadable: true; where: ContactFilterWhere } | { isReadable: false };
 
 /**
  * The one condition language, as the contact service reaches it (feat-audience BS2, AU-A1): the
@@ -596,8 +595,7 @@ export interface ContactProfileInput {
 
 /** The answer of `recordContactEmail` / `recordContactPhone` for a live contact. */
 export type ContactCollectedValueResult =
-  | { outcome: 'saved'; contact: ContactRow }
-  | { outcome: 'invalid' };
+  { outcome: 'saved'; contact: ContactRow } | { outcome: 'invalid' };
 
 /** Input of route 23's (and route 19's) service call. */
 export interface ContactDeleteInput {
