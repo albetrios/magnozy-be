@@ -231,7 +231,9 @@ in pages through `ContactService.readExportPage` (`ContactRepository.listExportP
   tag as `sale 2026` for a contact's add and remove; the list's tag filter and the `tags` condition keep their values
   as typed (D14) and match each in both spellings — as typed and single-spaced — so a value naming `sale  2026`
   finds the contacts tagged before the rule and the ones tagged since, and `none` keeps both out; saved names are not
-  rewritten (D13).
+  rewritten (D13). A tag route's job on a look-alike (`sale  2026` — only a stored catalog row is one, since every
+  typed name is single-spaced) selects its holders as stored (the internal `ContactFilter.tagsAsStored`) and its
+  removal takes off that name only, so a delete never strips `sale 2026`.
 - **The erase anonymises in place (CT11):** lock, then `eraseLockedContact` (feat-audience CTC16 —
   the one body the bulk erase shares): every registered `ContactErasureStep` (her tag
   events deleted, 3.B; her run copies, 4.B), then the

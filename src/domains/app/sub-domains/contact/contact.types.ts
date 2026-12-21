@@ -249,6 +249,13 @@ export interface ContactFilter {
    * one, `none` — none of them; `undefined` reads as `all` (today's rule). Only with `tags`.
    */
   tagsMatch: SegmentTagMatch | undefined;
+  /**
+   * Internal only, never read from the wire (fix-lane-nine-edge-cases D13, #56): `true` matches
+   * `tags` exactly as stored (`tags @> …`), without their single-spaced spellings — a tag route's
+   * job on a look-alike name (delete, rename, merge) selects that name's holders only. Absent: each
+   * value in both spellings (`contactTagSpellings`).
+   */
+  tagsAsStored?: true | undefined;
   hasEmail: boolean | undefined;
   hasPhone: boolean | undefined;
   /** `true` = following, `false` = checked and not following; never-checked matches neither. */

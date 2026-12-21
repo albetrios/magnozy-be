@@ -397,28 +397,37 @@ function activeCondition(
 }
 
 /**
- * The `tags` condition: all of the tags, any of them, or none of them (BC12) — each value in its
- * typed and its single-spaced spelling (`contactTagSpellings`). `all` asks for one spelling of every
- * value: the values with one spelling stay one `@>` (the GIN index), every other value is its own
- * `&&` group.
+ * A tag value as stored — its one spelling (a tag route's job on a look-alike name,
+ * fix-lane-nine-edge-cases D13, #56: `tags @> …` as before the one-space rule).
  */
-function tagsCondition(condition: Extract<SegmentCondition, { field: 'tags' }>): SQL | undefined {
+function tagAsStored(value: string): string[] {
+  return [value];
+}
+
+/**
+ * The `tags` condition: all of the tags, any of them, or none of them (BC12) — each value in its
+ * typed and its single-spaced spelling (`contactTagSpellings`), or as stored ({@link tagAsStored}).
+ * `all` asks for one spelling of every value: the values with one spelling stay one `@>` (the GIN
+ * index), every other value is its own `&&` group.
+ */
+function tagsCondition(
+  condition: Extract<SegmentCondition, { field: 'tags' }>,
+  spellingsOf: (value: string) => string[] = contactTagSpellings,
+): SQL | undefined {
   if (condition.match === 'all') {
-    const singleSpelled = condition.values.filter(
-      (value) => contactTagSpellings(value).length === 1,
-    );
+    const singleSpelled = condition.values.filter((value) => spellingsOf(value).length === 1);
     if (singleSpelled.length === condition.values.length) {
       return arrayContains(contacts.tags, condition.values);
     }
     const spellingGroups = condition.values
-      .filter((value) => contactTagSpellings(value).length > 1)
-      .map((value) => arrayOverlaps(contacts.tags, contactTagSpellings(value)));
+      .filter((value) => spellingsOf(value).length > 1)
+      .map((value) => arrayOverlaps(contacts.tags, spellingsOf(value)));
     return and(
       singleSpelled.length > 0 ? arrayContains(contacts.tags, singleSpelled) : undefined,
       ...spellingGroups,
     );
   }
-  const spellings = [...new Set(condition.values.flatMap(contactTagSpellings))];
+  const spellings = [...new Set(condition.values.flatMap(spellingsOf))];
   if (condition.match === 'any') return arrayOverlaps(contacts.tags, spellings);
   return not(arrayOverlaps(contacts.tags, spellings));
 }
@@ -980,7 +989,8 @@ function contactActivityTwinConditions(filter: ContactFilter): SegmentCondition[
  * The contact list's flat filters as SQL (feat-audience CT3, BSC3): each twin of
  * {@link contactFilterTwinConditions} built by the same field builder as the tree, the twins
  * AND-ed at the top level and unwrapped (a NULL reads as no match in a `WHERE`), so the contact
- * indexes (`tags` GIN, `first_seen_at`) still serve them.
+ * indexes (`tags` GIN, `first_seen_at`) still serve them. The internal `tagsAsStored` (a tag route's
+ * job on a look-alike name, fix-lane-nine-edge-cases D13) builds the `tags` twin as stored.
  *
  * @remarks
  * Failure modes: an automation `references` does not hold throws — the condition service answers an
@@ -999,7 +1009,10 @@ export function contactFilterConditionsSql({
 }): SQL | undefined {
   return and(
     ...contactFilterTwinConditions(filter).map((condition) =>
-      conditionBodySql({ condition, references, inbox }),
+      // A tag route's job on a look-alike name selects its holders as stored (D13, #56).
+      condition.field === 'tags' && filter.tagsAsStored === true
+        ? tagsCondition(condition, tagAsStored)
+        : conditionBodySql({ condition, references, inbox }),
     ),
     // `in_any_automation=false`: no stored run of any automation (D12) — the negation of the
     // `true` twin, which no condition state expresses (`never` reads 90 days).
