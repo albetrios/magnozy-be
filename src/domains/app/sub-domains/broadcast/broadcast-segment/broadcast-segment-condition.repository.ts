@@ -407,8 +407,10 @@ function tagAsStored(value: string): string[] {
 /**
  * The `tags` condition: all of the tags, any of them, or none of them (BC12) — each value in its
  * typed and its single-spaced spelling (`contactTagSpellings`), or as stored ({@link tagAsStored}).
- * `all` asks for one spelling of every value: the values with one spelling stay one `@>` (the GIN
- * index), every other value is its own `&&` group.
+ * `all` asks for one spelling of every value: the values with one spelling are one `@>`, every other
+ * value is its own `&&` group. The `tags` GIN index can serve these only on the contact list's flat
+ * `tags` filter, built unwrapped ({@link contactFilterConditionsSql}); a condition of the tree is
+ * wrapped in `coalesce` (BC13), which no index serves.
  */
 function tagsCondition(
   condition: Extract<SegmentCondition, { field: 'tags' }>,
