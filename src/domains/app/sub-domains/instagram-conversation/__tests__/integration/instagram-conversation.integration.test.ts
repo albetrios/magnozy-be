@@ -182,6 +182,8 @@ describe('Instagram conversation routes (list, counts, changes, open, change, ta
         ['tag=vip', 1],
         ['tag=other', 0],
         ['q=jane', 1],
+        // A leading @ is dropped after the length check (fix-lane-nine-edge-cases C2, AC6).
+        ['q=%40jane', 1],
         ['q=nobody', 0],
         [`channel_account_id=${account.public_id}`, 1],
         ['channel_account_id=cha_000000000000000000000', 0],
@@ -281,8 +283,8 @@ describe('Instagram conversation routes (list, counts, changes, open, change, ta
       ]);
     });
 
-    it('refuses a short q and an unknown parameter with 400', async () => {
-      for (const query of ['q=j', 'sort=name']) {
+    it('refuses a short q (an @ alone too — the length reads the typed text) and an unknown parameter with 400', async () => {
+      for (const query of ['q=j', 'q=%40', 'sort=name']) {
         const page = await request({ method: 'GET', url: `${CONVERSATIONS_PATH}?${query}` });
         expect(page.statusCode, query).toBe(400);
       }
