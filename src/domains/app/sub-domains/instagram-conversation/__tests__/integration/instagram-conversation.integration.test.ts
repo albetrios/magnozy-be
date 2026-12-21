@@ -1,13 +1,17 @@
 import { decodeListCursor } from '@/shared/utils/http/pagination.util.js';
 import { Queue } from 'bullmq';
 import type { FastifyInstance } from 'fastify';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { describeWithHardeningFlags } from '@/tests/helpers/hardening-flags.helper.js';
 import {
   getBullMQConnectionOptions,
   getBullMQKeyPrefix,
 } from '@/infrastructure/queue/connection.js';
-import { seedAllPermissions } from '@/domains/tenancy/__tests__/factories/permission.factory.js';
+import {
+  createMembership,
+  createRoleWithPermissions,
+  seedAllPermissions,
+} from '@/domains/tenancy/__tests__/factories/permission.factory.js';
 import { APP_PERMISSIONS } from '@/domains/app/app.permissions.js';
 import {
   CONTACT_AD_CHAT_WINDOW_MS,
@@ -21,6 +25,7 @@ import {
 import { createTestApp } from '@/tests/helpers/test-app.js';
 import { cleanupDatabase } from '@/tests/helpers/test-database.js';
 import { testApiPath } from '@/tests/helpers/test-api-prefix.helper.js';
+import { generateTestToken } from '@/tests/helpers/test-auth.js';
 import {
   injectAuthenticated,
   type InjectHttpResult,
@@ -894,6 +899,55 @@ describe('Instagram conversation routes (list, counts, changes, open, change, ta
       expect(dataOf<{ unassigned: number }>(counts).unassigned).toBe(1);
     });
 
+    it('deleting the account releases the conversations its memberships hold in every team organization (fix-lane-nine-edge-cases C5, #58)', async () => {
+      // The editor holds this team's conversation, and one of a second team they belong to.
+      await request({ method: 'POST', url: conversationPath(conversation.public_id, 'take') });
+      const otherTeam = await createInstagramTeam();
+      const otherMembership = await createMembership({
+        userId: team.editor.id,
+        organizationId: otherTeam.organization.id,
+        roleId: (
+          await createRoleWithPermissions({
+            organizationId: otherTeam.organization.id,
+            permissionCodes: [],
+          })
+        ).id,
+      });
+      const otherAccount = await insertInstagramAccount({
+        organizationId: otherTeam.organization.id,
+      });
+      const otherContact = await insertContact({
+        organizationId: otherTeam.organization.id,
+        instagramAccountId: otherAccount.id,
+      });
+      const otherHeld = await insertInstagramConversation({
+        organizationId: otherTeam.organization.id,
+        channelAccountId: otherAccount.channel_account_id,
+        contactId: otherContact.id,
+        taken_by: 'team_member',
+        taken_by_membership_id: otherMembership.id,
+        taken_at: new Date(),
+      });
+      expect(await readInstagramConversationRow(conversation.id)).toMatchObject({
+        taken_by: 'team_member',
+      });
+
+      const deleted = await injectAuthenticated(app, {
+        method: 'DELETE',
+        url: testApiPath('/users/me'),
+        token: await generateTestToken({ userId: team.editor.public_id, stepUp: true }),
+      });
+
+      expect(deleted.statusCode, deleted.body).toBe(204);
+      for (const conversationId of [conversation.id, otherHeld.id]) {
+        expect(await readInstagramConversationRow(conversationId)).toMatchObject({
+          taken_by: null,
+          taken_by_membership_id: null,
+          taken_at: null,
+        });
+      }
+    });
+
     /**
      * Ends `membershipId` in an operator transaction held open until `send`'s write is queued behind
      * it on the membership row, then commits — the race of fix-lane-nine-edge-cases C5: a write that
@@ -1126,6 +1180,60 @@ describe('Instagram conversation routes (list, counts, changes, open, change, ta
         expect(unassigned.statusCode, unassigned.body).toBe(200);
         expect(dataOf<ConversationAnswer>(unassigned).taken_by).toBeNull();
         await expectHeldMessagesWoken();
+      });
+
+      it('an ending that fails after the release rolls the release back and wakes nothing (fix-lane-nine-edge-cases C5, #58)', async () => {
+        const editorMembership = await readMembership({
+          organizationId: team.organization.id,
+          userId: team.editor.id,
+        });
+        const slowLane = async () =>
+          (await readLaneRows(account.channel_account_id)).find((lane) => lane.lane === 'slow');
+        const slowLaneBefore = await slowLane();
+        // The release runs (spied, not replaced); the ending's last step — its `membership.deleted`
+        // event — then fails inside the same real unit.
+        const release = vi.spyOn(
+          app.appDomain.instagramConversationService,
+          'releaseEndedMembership',
+        );
+        const failingEvents = vi
+          .spyOn(app.tenancyDomain.membershipService, 'emitMembershipEvents')
+          .mockRejectedValueOnce(new Error('the ending fails after the release'));
+        const waker = vi.spyOn(
+          app.appDomain.instagramConversationService as unknown as {
+            wakeHeldMessages: (input: unknown) => Promise<void>;
+          },
+          'wakeHeldMessages',
+        );
+
+        try {
+          const removed = await request({
+            method: 'DELETE',
+            url: testApiPath(
+              `/tenancy/organization/memberships/${editorMembership.public_id}?reason=not_needed`,
+            ),
+            token: team.ownerToken,
+          });
+
+          expect(removed.statusCode, removed.body).toBe(500);
+          expect(release).toHaveBeenCalledTimes(1);
+          await expect(release.mock.results[0]?.value).resolves.toBeUndefined();
+          expect(failingEvents).toHaveBeenCalledTimes(1);
+          expect(waker).not.toHaveBeenCalled();
+        } finally {
+          release.mockRestore();
+          failingEvents.mockRestore();
+          waker.mockRestore();
+        }
+        const stillHeld = await readInstagramConversationRow(conversation.id);
+        expect(stillHeld?.taken_by).toBe('team_member');
+        expect(Number(stillHeld?.taken_by_membership_id)).toBe(editorMembership.id);
+        const [membership] = await operatorQuery<Array<{ deleted_at: Date | null }>>`
+          SELECT deleted_at FROM tenancy.memberships WHERE id = ${editorMembership.id}`;
+        expect(membership?.deleted_at).toBeNull();
+        // Her held fast DM still waits out its hold; the slow lane got no turn.
+        expect(await (await fastQueue.getJob(heldFastJobId))?.getState()).toBe('delayed');
+        expect(await slowLane()).toEqual(slowLaneBefore);
       });
 
       it("a membership's ending — the holder removed — releases her conversation and wakes them (fix-lane-nine-edge-cases C5, AC4)", async () => {
