@@ -47,6 +47,7 @@ import {
   readInstagramConversationRow,
   readMembership,
 } from '@/domains/app/sub-domains/instagram-conversation/__tests__/factories/instagram-conversation.factory.js';
+import { INSTAGRAM_CONVERSATION_CHANGES_SETTLE_SECONDS } from '@/domains/app/sub-domains/instagram-conversation/instagram-conversation.constants.js';
 import { insertAutomation } from '@/domains/app/sub-domains/automation/__tests__/factories/automation.factory.js';
 import { insertAutomationRun } from '@/domains/app/sub-domains/automation/automation-run/__tests__/factories/automation-run.factory.js';
 import { insertInstagramOutgoingMessage } from '@/domains/app/sub-domains/instagram-sending/instagram-outgoing-message/__tests__/factories/instagram-outgoing-message.factory.js';
@@ -510,9 +511,10 @@ describe('Instagram conversation routes (list, counts, changes, open, change, ta
       };
       expect(aheadBody.meta.is_full_reload_needed).toBe(true);
       expect(aheadBody.data).toHaveLength(0);
-      // next_since is the server's now, not the time the device sent.
+      // next_since is the server's now minus the settle window, not the time the device sent.
       const nextAt = Date.parse(decodeListCursor(aheadBody.meta.next_since)?.created_at ?? '');
-      expect(Math.abs(nextAt - Date.now())).toBeLessThan(60_000);
+      const settledNow = Date.now() - INSTAGRAM_CONVERSATION_CHANGES_SETTLE_SECONDS * 1_000;
+      expect(Math.abs(nextAt - settledNow)).toBeLessThan(5_000);
 
       await request({ method: 'POST', url: conversationPath(conversation.public_id, 'take') });
       const polled = await request({

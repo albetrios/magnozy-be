@@ -10,11 +10,11 @@ Depends on: none
 
 ## Rules
 
-- A changes cursor later than the server's now answers `is_full_reload_needed: true`, no items and `next_since` = the server's now — the existing "too old" answer; no tolerance (IC3, C3 — `realtime.future-cursor-full-reload`, [D20](../../decisions.md)).
+- A changes cursor later than the server's now answers `is_full_reload_needed: true`, no items and `next_since` = the server's now minus the settle window — the existing "too old" answer; no tolerance (IC3, C3 — `realtime.future-cursor-full-reload`, [D20](../../decisions.md)).
 
 ## Acceptance criteria
 
-- AC5: `since` one hour after the server's now answers `is_full_reload_needed: true`, no items, `next_since` at the server's now; a poll with it answers changes as usual — [intake-files/BRIEF.md:38](../../../intake-files/BRIEF.md)
+- AC5: `since` one hour after the server's now answers `is_full_reload_needed: true`, no items, `next_since` at the server's now minus the settle window; a poll with it answers changes as usual — [intake-files/BRIEF.md:38](../../../intake-files/BRIEF.md)
 
 ## Work items
 

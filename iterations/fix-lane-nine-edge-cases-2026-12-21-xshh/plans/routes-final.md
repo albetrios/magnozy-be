@@ -149,7 +149,7 @@ Folder: `src/domains/app/sub-domains/instagram-conversation/` · Status: **final
 
 - **IC1 (C5, #58)** — a new service step `releaseEndedMembership({ scope, organizationId, membershipId })`, called through the membership's leave-step port (§ 4) inside the ending's transaction: every conversation that membership holds is released (`taken_by`, `taken_by_membership_id`, `taken_at` → null; its change time moved), and each released conversation's held automation messages are woken after the commit ([D17](decisions.md)). Today: nothing releases them; they stay taken by a person who is gone.
 - **IC2 (C2, #65)** — the conversations list's `q` drops one leading `@` after its length check (2–64 characters of the typed text) ([D15](decisions.md)). Today: `@ana` finds nobody.
-- **IC3 (C3, #64)** — a `since` later than the server's now answers `is_full_reload_needed: true`, no items and `next_since` at the server's now ([D20](decisions.md)). Today: it is handed back as given and the poll stays empty until the server's clock passes it.
+- **IC3 (C3, #64)** — a `since` later than the server's now answers `is_full_reload_needed: true`, no items and `next_since` at the server's now minus the settle window ([D20](decisions.md)). Today: it is handed back as given and the poll stays empty until the server's clock passes it.
 - **IC4** — `take` is unchanged; no data migration ([D18](decisions.md)).
 
 ### 3.2 Open questions

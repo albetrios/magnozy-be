@@ -15,6 +15,7 @@ import type {
   InstagramConversationViewRow,
 } from '@/domains/app/sub-domains/instagram-conversation/instagram-conversation.repository.js';
 import { InstagramConversationService } from '@/domains/app/sub-domains/instagram-conversation/instagram-conversation.service.js';
+import { INSTAGRAM_CONVERSATION_CHANGES_SETTLE_SECONDS } from '@/domains/app/sub-domains/instagram-conversation/instagram-conversation.constants.js';
 import { decodeListCursor, encodeListCursor } from '@/shared/utils/http/pagination.util.js';
 import type {
   InstagramConversationListQuery,
@@ -258,17 +259,21 @@ describe('InstagramConversationService', () => {
       expect(repository.listChangedAfter).toHaveBeenCalledTimes(1);
     });
 
-    it("asks for a full reload with next_since at the server's now when since is later than now — a device clock ahead (fix-lane-nine-edge-cases C3, D20)", async () => {
+    it("asks for a full reload with next_since at the server's now minus the settle window — for a cursor too old and one later than now, a device clock ahead (fix-lane-nine-edge-cases C3, D20)", async () => {
       const now = new Date('2026-12-21T10:00:00.000Z');
+      const settled = new Date(
+        now.getTime() - INSTAGRAM_CONVERSATION_CHANGES_SETTLE_SECONDS * 1_000,
+      ).toISOString();
       vi.useFakeTimers({ now, toFake: ['Date'] });
       try {
         for (const since of [
           new Date(now.getTime() + 60 * 60_000).toISOString(),
           new Date(now.getTime() + 1_000).toISOString(),
+          new Date(now.getTime() - 25 * 60 * 60_000).toISOString(),
         ]) {
           const reload = await service().listChanges({ caller, since });
           expect(reload, since).toMatchObject({ items: [], is_full_reload_needed: true });
-          expect(decodeListCursor(reload.next_since)?.created_at, since).toBe(now.toISOString());
+          expect(decodeListCursor(reload.next_since)?.created_at, since).toBe(settled);
         }
         expect(repository.listChangedAfter).not.toHaveBeenCalled();
 

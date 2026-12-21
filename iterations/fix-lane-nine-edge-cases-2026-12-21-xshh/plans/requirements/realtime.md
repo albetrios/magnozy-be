@@ -8,4 +8,4 @@
 
 | Requirement | Before | After | Why |
 | --- | --- | --- | --- |
-| `realtime.future-cursor-full-reload` | a future cursor was handed back; no update until the server's clock passed it | `is_full_reload_needed: true`, `next_since` = the server's now | D20 |
+| `realtime.future-cursor-full-reload` | a future cursor was handed back; no update until the server's clock passed it | `is_full_reload_needed: true`, `next_since` = the server's now minus the settle window | D20 |
