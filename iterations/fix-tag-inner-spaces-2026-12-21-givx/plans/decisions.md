@@ -1,0 +1,17 @@
+# Decisions — fix-tag-inner-spaces-2026-12-21-givx
+
+Add-only: a changed mind is a new row that supersedes an old one. Kind: `RED` (answered by the owner) · `AMBER` (a safe default, still open) · `SCOPE` (written during implementation). All dates IST.
+
+| # | Question | Options | Decision | Date | Who | Kind |
+| --- | --- | --- | --- | --- | --- | --- |
+| D1 | Push policy | push during the build · commit locally after every green row, push once after the freeze | **Commit after every green row; push once, after the freeze** (the owner's bug-run prompt: "Commit after every green row. Push once, after the freeze.") | 2026-12-21 | owner | RED |
+| D2 | Setup: type · process · repositories · branch · Baseline · Intake mode | fix / feat · full / lite · backend only / both | **fix · full · both (`--both`) · `fix/tag-inner-spaces` in each repository · Baseline none · brief** — from the owner's prompt ("Type `fix`, full process, never --lite"; the BOTH path) | 2026-12-21 | owner | RED |
+| D3 | Path: server only, website only or both | server only · website only · both | **Both.** The bug lives in two rules that must agree: the server's tag-name rule (what is saved) and the website's copy of it (what the website shows and compares while typing). The bug list (AUD-7) names both. | 2026-12-21 | Claude (from the code) | RED |
+| D4 | Reviews and approval | stop at every step review · the owner's prompt is the approval | **The owner's prompt is the approval** at step reviews, the route review, the plan approval and row reviews, and the go for parallel lanes; high-impact open questions still go to the owner | 2026-12-21 | owner | RED |
+| D5 | Tags already saved with double spaces | new names only · also match old ones · also merge old data | **New names only** — no rewrite of saved tags; they still list in Manage tags and can be merged or deleted there | 2026-12-21 | owner | RED |
+| D6 | An old double-space tag on a contact once typed names are squeezed (its × would ask to remove the squeezed name and match nothing) | match on remove · keep new names only | **Match on remove** — on one contact, two names that differ only in inner spaces count as one tag, like capitals: × removes the old chip, and adding "Sale 2026" to a contact holding "Sale  2026" adds no second copy. No data rewrite (narrows D5) | 2026-12-21 | owner | RED |
+| D7 | What counts as a blank character to squeeze | plain spaces only · every whitespace character | **Every whitespace character** (spaces, tabs, line breaks, no-break spaces) becomes one plain space — a tab or line break inside a tag name is never meant | 2026-12-21 | Claude | AMBER |
+| D8 | The contacts list's Tags filter query | squeeze the filter too · keep matching names as saved | **Keep as saved** — the filter chips come from the tag list, so they carry the exact saved name; squeezing would stop an old double-space tag from being filterable (out of scope per the brief) | 2026-12-21 | Claude | AMBER |
+| D9 | The tag catalog's spelling lookup (case-insensitive match on the account's tags) | squeeze in the lookup too · leave it | **Leave it** — the catalog keeps old look-alike rows as saved (D5); a new squeezed name gets its own catalog row; merging the old one is a Manage tags action | 2026-12-21 | Claude | AMBER |
+| D10 | Route review — sub-domain 1 (contact, with contact-tag) | confirm · change | **Confirmed** under D4 — final (rev 1) | 2026-12-21 | owner (D4) | RED |
+| D11 | Plan approval | approve · change | **Approved** under D4 | 2026-12-21 | owner (D4) | RED |
