@@ -136,13 +136,28 @@ export function slugFromText({ text, maxLength }: { text: string; maxLength: num
  * `@` anywhere else (`ana@shop.com`), and a second leading one (`@@ana` → `@ana`), stay as typed.
  *
  * @remarks
- * The one place a leading `@` is dropped (fix-lane-nine-edge-cases C2): the free-text searches chain
- * it after their length check (`.overwrite(dropLeadingAt)`), so the length rule reads the typed
- * text; the handle schemas chain it before theirs; a stored display name goes through it when shown
- * or written as a bare username.
+ * The one place a leading `@` is dropped (fix-lane-nine-edge-cases C2): a typed search or username
+ * filter reads it through {@link dropLeadingAtAndSpaces} (the searches after their length check, so
+ * the length rule reads the typed text; the username filters before theirs); a handle schema and a
+ * stored display name, shown or written as a bare username, go through it directly.
  */
 export function dropLeadingAt(text: string): string {
   return text.startsWith('@') ? text.slice(1) : text;
+}
+
+/**
+ * `text` without ONE leading `@` and the spaces after it (`@ ana` → `ana`) — a typed search or
+ * username filter as an Instagram name is written; an `@` anywhere else, and the spaces inside, stay
+ * as typed (leading spaces go too: the fields read already-trimmed text).
+ *
+ * @remarks
+ * {@link dropLeadingAt}, then `trimStart` (fix-lane-nine-edge-cases C2, #57, #65): the one read of
+ * the contacts `q` and `username` filter, the segment `username` condition and the inbox `q`, each
+ * chained as `.overwrite(dropLeadingAtAndSpaces)`. `@` and `@ ` alone read as empty, so the field's
+ * own length rule refuses them.
+ */
+export function dropLeadingAtAndSpaces(text: string): string {
+  return dropLeadingAt(text).trimStart();
 }
 
 /** Escapes SQL LIKE wildcards (`%`, `_`, `\`) in user-provided search terms. */
