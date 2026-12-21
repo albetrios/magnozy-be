@@ -92,7 +92,11 @@ the read job at R41); the automation object shows the open one as `open_backfill
   (`channel_lacks_feature`, `permission_not_granted`, `plan_lacks_feature`, `feature_not_offered`),
   the starter-question total (≤ 4 per account, counted under the account row's `FOR UPDATE`), the free
   ref code, one live catch-all, usable files. Warnings never refuse. The plan-ended `403` is route
-  32's preHandler only (P10).
+  32's preHandler only (P10). A `plan_lacks_feature` problem's `message` names the feature as the
+  builder shows it — `errors:automationProblems.plan_lacks_feature` nests
+  `errors:channelFeatureNames.<feature>` ("Ask for their email needs a higher plan."), every channel
+  feature named in every server locale (fix-lane-eleven-edge-cases #39); the other three still quote
+  the part.
 - **A live save re-syncs the starter questions (B-04):** a `live` save whose stored or new way to
   start is `starter_question` and whose way to start or questions changed
   (`isStarterQuestionSyncNeeded`) enqueues the sync after commit — a move away drops the questions

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { AuthSessionRepository } from '@/domains/auth/sub-domains/auth-session/auth-session.repository.js';
+import { sessionLiveThresholds } from '@/domains/auth/sub-domains/auth-session/session-lifetime.js';
 
 const mockReturning = vi.fn().mockResolvedValue([]);
 const mockLimit = vi.fn().mockResolvedValue([]);
@@ -50,11 +51,11 @@ describe('AuthSessionRepository', () => {
     mockFrom.mockImplementation(() => ({ where: mockWhereForSelect }));
   });
 
-  it('listByUserId returns active sessions', async () => {
+  it('listLiveByUserId returns live sessions', async () => {
     const sessions = [{ public_id: 'session_1' }];
     mockOrderBy.mockReturnValueOnce({ limit: vi.fn().mockResolvedValue(sessions) });
 
-    const result = await repository.listByUserId(10);
+    const result = await repository.listLiveByUserId(10, sessionLiveThresholds(new Date()));
 
     expect(result).toEqual(sessions);
   });

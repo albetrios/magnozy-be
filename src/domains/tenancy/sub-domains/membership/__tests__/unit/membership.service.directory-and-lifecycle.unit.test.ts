@@ -99,6 +99,7 @@ describe('MembershipService — directory, restore, wired ports and setup reads'
     requireOrganizationByPublicId: vi.fn().mockResolvedValue({ id: 1, public_id: 'org_public' }),
     resolveUserInternalIdByPublicId: vi.fn().mockResolvedValue(10),
     resolveUserPublicIdByInternalId: vi.fn().mockResolvedValue('user_public'),
+    resolveMainRolesForUser: vi.fn().mockResolvedValue([]),
   } as unknown as OrganizationService;
 
   const memberRoleService = {
@@ -766,18 +767,63 @@ describe('MembershipService — directory, restore, wired ports and setup reads'
   });
 
   describe('listOrganizationsForUserDataExport (GDPR bundle)', () => {
-    it("lists the user's memberships under their own context, capped", async () => {
-      const rows = [{ name: 'Clinic', slug: 'clinic', status: 'active', created_at: new Date() }];
-      vi.mocked(membershipRepository.listOrganizationsForUserDataExport).mockResolvedValueOnce(
-        rows as never,
-      );
+    it("lists the user's memberships under their own context, capped, each with its main role by name (#33)", async () => {
+      const createdAt = new Date('2026-01-01T00:00:00.000Z');
+      vi.mocked(membershipRepository.listOrganizationsForUserDataExport).mockResolvedValueOnce([
+        {
+          organization_id: 7,
+          name: 'Clinic',
+          slug: 'clinic',
+          status: 'active',
+          created_at: createdAt,
+        },
+        {
+          organization_id: 8,
+          name: 'Other',
+          slug: 'other',
+          status: 'active',
+          created_at: createdAt,
+        },
+        {
+          organization_id: 9,
+          name: 'Asked',
+          slug: 'asked',
+          status: 'invited',
+          created_at: createdAt,
+        },
+      ]);
+      vi.mocked(organizationService.resolveMainRolesForUser).mockResolvedValueOnce([
+        { organization_id: 7, role_public_id: 'rol_owner', role_name: 'Owner' },
+        { organization_id: 8, role_public_id: 'rol_viewer', role_name: 'Viewer' },
+      ]);
       const result = await service.listOrganizationsForUserDataExport({
         userPublicId: 'user_public',
         userInternalId: 10,
         limit: 50,
       });
-      expect(result).toBe(rows);
+      expect(result).toEqual([
+        {
+          name: 'Clinic',
+          slug: 'clinic',
+          status: 'active',
+          role_name: 'Owner',
+          created_at: createdAt,
+        },
+        {
+          name: 'Other',
+          slug: 'other',
+          status: 'active',
+          role_name: 'Viewer',
+          created_at: createdAt,
+        },
+        // The reader answers active memberships only: no role it can read is null, never the status.
+        { name: 'Asked', slug: 'asked', status: 'invited', role_name: null, created_at: createdAt },
+      ]);
       expect(membershipRepository.listOrganizationsForUserDataExport).toHaveBeenCalledWith(10, 50);
+      expect(organizationService.resolveMainRolesForUser).toHaveBeenCalledWith({
+        userPublicId: 'user_public',
+        organizationIds: [7, 8, 9],
+      });
       expect(withAppDatabaseContext).toHaveBeenCalledWith(
         expect.objectContaining({
           scope: expect.objectContaining({ userPublicId: 'user_public' }),
