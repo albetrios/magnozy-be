@@ -49,7 +49,7 @@ No screen features (backend only). Flow features:
 | R1 | User data export: the main role in `role`, the status in `status` ([routes-final § 1](plans/routes-final.md), UE1–UE2, #33) | sub-domain | none | `/be-build-requirement` (CHANGE) | AC1 | Claude | done |
 | R2 | Membership invitation preview: an ended membership answers `revoked` — one migration replacing the resolver ([routes-final § 2](plans/routes-final.md), MI1, #80) | sub-domain | none | `/be-build-requirement` (CHANGE) + `be-db-migration-maintainer` | AC2 | Claude | done |
 | R3 | Auth session: the list leaves out idle and expired sessions ([routes-final § 3](plans/routes-final.md), AS1–AS2, #83) | sub-domain | none | `/be-route-complete` | AC3 | Claude | done |
-| R4 | Automation go-live problems: `plan_lacks_feature` names the feature in words ([routes-final § 4](plans/routes-final.md), AP1, #39) | sub-domain | none | `/be-build-requirement` (CHANGE) + `be-i18n-message-guard` | AC4 | Claude | open |
+| R4 | Automation go-live problems: `plan_lacks_feature` names the feature in words ([routes-final § 4](plans/routes-final.md), AP1, #39) | sub-domain | none | `/be-build-requirement` (CHANGE) + `be-i18n-message-guard` | AC4 | Claude | done |
 | R5 | Acceptance: `plans/acceptance.md`, the relevant tests across R1–R4 | flow | R1–R4 | be-kickoff-iteration › Close | AC1–AC4 | Claude | open |
 
 ## 6. Requirements index
