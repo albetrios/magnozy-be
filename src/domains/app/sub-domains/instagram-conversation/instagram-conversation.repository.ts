@@ -242,18 +242,20 @@ export class InstagramConversationRepository {
   }
 
   /**
-   * The organization's active membership with this `mem_…` id, or `null`. `isShareLocked` (a write
-   * that stores the membership on a conversation — the assign of route 159) locks the row `FOR SHARE`
-   * until the unit ends: a membership ending in flight is waited for, then its `deleted_at` seen, so
-   * a hold never lands on an ended membership after its release (fix-lane-nine-edge-cases C5).
+   * The organization's active membership — named by its `mem_…` id (a request's) or its internal id
+   * (a stored reference: a team reply's member) — or `null`. `isShareLocked` (a write that stores the
+   * membership on a conversation — the assign of route 159, a settling reply's hand-over take) locks
+   * the row `FOR SHARE` until the unit ends: a membership ending in flight is waited for, then its
+   * `deleted_at` seen, so a hold never lands on an ended membership after its release
+   * (fix-lane-nine-edge-cases C5).
    */
   async findActiveMembershipId({
     organizationId,
-    membershipPublicId,
+    membership,
     isShareLocked = false,
   }: {
     organizationId: number;
-    membershipPublicId: string;
+    membership: { publicId: string } | { id: number };
     /** Lock the row `FOR SHARE` until the unit ends — a write that stores it (C5); a read omits it. */
     isShareLocked?: boolean;
   }): Promise<number | null> {
@@ -263,7 +265,9 @@ export class InstagramConversationRepository {
       .where(
         and(
           eq(memberships.organization_id, organizationId),
-          eq(memberships.public_id, membershipPublicId),
+          'id' in membership
+            ? eq(memberships.id, membership.id)
+            : eq(memberships.public_id, membership.publicId),
           eq(memberships.status, MEMBERSHIP_STATUS.ACTIVE),
           isNull(memberships.deleted_at),
         ),

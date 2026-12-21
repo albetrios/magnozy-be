@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   conversations: {
     findViewByPublicId: vi.fn(),
     findActiveMembershipIdOfUser: vi.fn(),
+    findActiveMembershipId: vi.fn(),
     update: vi.fn(),
   },
   messages: {
@@ -280,6 +281,7 @@ describe('InstagramConversationMessageService', () => {
     }
     mocks.conversations.findViewByPublicId.mockResolvedValue(conversationRow());
     mocks.conversations.findActiveMembershipIdOfUser.mockResolvedValue(61);
+    mocks.conversations.findActiveMembershipId.mockResolvedValue(61);
     mocks.conversations.update.mockResolvedValue(true);
     mocks.messages.insert.mockResolvedValue({ id: 51, public_id: MESSAGE_PUBLIC_ID });
     mocks.messages.finishTeamReply.mockResolvedValue(true);
@@ -453,6 +455,43 @@ describe('InstagramConversationMessageService', () => {
         expect(change).not.toHaveProperty('taken_by');
         expect(change).not.toHaveProperty('taken_by_membership_id');
         expect(dependencies.metaClient.sendMessage).toHaveBeenCalled();
+        // No take, so the member is not re-read.
+        expect(mocks.conversations.findActiveMembershipId).not.toHaveBeenCalled();
+      });
+
+      it('takes nothing for a member removed before the reply settled — re-read FOR SHARE in the settling commit; the rest of the change stays (fix-lane-nine-edge-cases C5, #58)', async () => {
+        mocks.conversations.findActiveMembershipId.mockResolvedValue(null);
+
+        await sendWithHandOver();
+
+        expect(mocks.conversations.findActiveMembershipId).toHaveBeenCalledWith({
+          organizationId: 7,
+          membership: { id: 61 },
+          isShareLocked: true,
+        });
+        const [finishOrder] = mocks.messages.finishTeamReply.mock.invocationCallOrder;
+        const [lookupOrder] = mocks.conversations.findActiveMembershipId.mock.invocationCallOrder;
+        expect(finishOrder).toBeLessThan(lookupOrder!);
+        const [updateInput] = mocks.conversations.update.mock.calls[0] ?? [];
+        const change = (updateInput as { change: Record<string, unknown> }).change;
+        expect(change).toMatchObject({ state: 'waiting_on_contact' });
+        expect(change).not.toHaveProperty('taken_by');
+        expect(change).not.toHaveProperty('taken_by_membership_id');
+      });
+
+      it('re-reads no member for a conversation someone already holds (C5)', async () => {
+        mocks.conversations.findViewByPublicId.mockResolvedValue(
+          conversationRow({ taken_by: 'team_member', taken_by_membership_id: 62 }),
+        );
+
+        await sendWithHandOver();
+
+        expect(mocks.conversations.findActiveMembershipId).not.toHaveBeenCalled();
+        expect(mocks.conversations.update).toHaveBeenCalledWith(
+          expect.objectContaining({
+            change: expect.not.objectContaining({ taken_by_membership_id: 61 }),
+          }),
+        );
       });
     });
 
