@@ -165,9 +165,24 @@ describe('UserDataExportService — payload shape and download URL', () => {
 
   // ─── per-category row mapping ─────────────────────────────────
 
-  it('maps organization memberships onto the documented export fields', async () => {
+  it('maps organization memberships onto the documented export fields: the role by name, the status beside it (#33)', async () => {
     crossDomainServices.membershipService.listOrganizationsForUserDataExport.mockResolvedValue([
-      { name: 'Acme', slug: 'acme', status: 'ACTIVE', created_at: CREATED_AT, secret: 'nope' },
+      {
+        name: 'Acme',
+        slug: 'acme',
+        status: 'active',
+        role_name: 'Owner',
+        created_at: CREATED_AT,
+        secret: 'nope',
+      },
+      {
+        name: 'Other',
+        slug: 'other',
+        status: 'active',
+        role_name: 'Viewer',
+        created_at: CREATED_AT,
+      },
+      { name: 'Asked', slug: null, status: 'invited', role_name: null, created_at: CREATED_AT },
     ]);
 
     const payload = await service.buildExportPayload('user_public');
@@ -175,7 +190,27 @@ describe('UserDataExportService — payload shape and download URL', () => {
     // Exact equality, not toMatchObject: an export must not leak columns the shape does not
     // declare, so an extra key on the source row has to be dropped.
     expect(payload.organizations).toEqual([
-      { name: 'Acme', slug: 'acme', role: 'ACTIVE', joined_at: CREATED_AT.toISOString() },
+      {
+        name: 'Acme',
+        slug: 'acme',
+        role: 'Owner',
+        status: 'active',
+        joined_at: CREATED_AT.toISOString(),
+      },
+      {
+        name: 'Other',
+        slug: 'other',
+        role: 'Viewer',
+        status: 'active',
+        joined_at: CREATED_AT.toISOString(),
+      },
+      {
+        name: 'Asked',
+        slug: null,
+        role: null,
+        status: 'invited',
+        joined_at: CREATED_AT.toISOString(),
+      },
     ]);
   });
 

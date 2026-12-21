@@ -137,6 +137,21 @@ export interface MembershipOutput {
   commission_percent: number;
 }
 
+/**
+ * One team of a person's "download my data" file, as the membership service reads it
+ * (fix-lane-eleven-edge-cases #33): the organization, the membership's status and start, and the
+ * person's MAIN role there by name.
+ */
+export interface MembershipOrganizationUserDataExport {
+  name: string;
+  slug: string | null;
+  /** The membership status (`active`, …) — the export's `status`. */
+  status: string;
+  /** The main role's name (`Owner`, `Viewer`, a custom role's) — `null` when none is readable. */
+  role_name: string | null;
+  created_at: Date;
+}
+
 /** A role the caller holds, as `GET /auth/me/context` names it in `my_roles` (launch ROUTE #156, S3). */
 export interface CallerRoleSummary {
   /** The role's public id (`rol_…`). */

@@ -431,6 +431,61 @@ describe('Members and invitations — invite several, preview, counts per role (
       expect(await stateOf(declined)).toBe('revoked');
     });
 
+    it('an accepted invitation whose membership ended reads revoked; a live one reads accepted (fix-lane-eleven-edge-cases #80)', async () => {
+      /** Invites a verified account, accepts with the emailed token and answers the joined membership. */
+      async function joined() {
+        const email = `joined-${randomUUID()}@example.com`;
+        const invitee = await createTestUser({ email, isEmailVerified: true });
+        const context = await invited({ email });
+        const accept = await injectAuthenticated(app, {
+          method: 'POST',
+          url: testApiPath(`/tenancy/membership-invitations/${context.invitationPublicId}/accept`),
+          token: await generateTestToken({ userId: invitee.public_id }),
+          headers: { 'x-idempotency-key': `idem-${randomUUID()}` },
+          payload: { token: context.token },
+        });
+        expect(accept.statusCode, accept.body).toBe(200);
+        return { ...context, invitee };
+      }
+      const stateOf = async (context: { invitationPublicId: string; token: string }) => {
+        const response = await preview({
+          invitationPublicId: context.invitationPublicId,
+          token: context.token,
+        });
+        expect(response.statusCode, response.body).toBe(200);
+        return (response.json() as PreviewAnswer).data.state;
+      };
+
+      const stayed = await joined();
+      expect(await stateOf(stayed)).toBe('accepted');
+
+      const left = await joined();
+      const leave = await injectAuthenticated(app, {
+        method: 'POST',
+        url: testApiPath('/tenancy/organization/leave'),
+        token: await generateTestToken({
+          userId: left.invitee.public_id,
+          organizationPublicId: left.organization.public_id,
+        }),
+      });
+      expect(leave.statusCode, leave.body).toBe(200);
+      expect(await stateOf(left)).toBe('revoked');
+
+      const removed = await joined();
+      const remove = await injectAuthenticated(app, {
+        method: 'DELETE',
+        url: testApiPath(
+          `/tenancy/organization/memberships/${removed.membershipPublicId}?reason=not_needed`,
+        ),
+        token: removed.ownerToken,
+      });
+      expect(remove.statusCode, remove.body).toBe(204);
+      expect(await stateOf(removed)).toBe('revoked');
+
+      // The membership that stayed still reads accepted after the others ended.
+      expect(await stateOf(stayed)).toBe('accepted');
+    });
+
     it('answers 404 for a wrong token or an unknown id, and 400 for a missing token or a malformed id', async () => {
       const { invitationPublicId, token } = await invited({
         email: `wrong-${randomUUID()}@example.com`,

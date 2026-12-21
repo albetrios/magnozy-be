@@ -78,11 +78,16 @@ describe('GET /billing/entitlements (P271)', () => {
       is_plan_choice_required: false,
       overrides: [],
     });
-    // Sending has no month limit: the DMs answer their count and resets_on only (EN7, D9); there is
+    // Sending has no month limit: the DMs answer their count, starts_on and resets_on only (EN7, D9,
+    // fix-lane-eleven-edge-cases D23); there is
     // no account cap: the channel accounts answer their count only (EN7); there are no seats (EN7).
     expect(data.features).not.toHaveProperty('message_month_limit');
     expect(data.features).not.toHaveProperty('channel_accounts_max');
-    expect(Object.keys(data.limits.direct_messages).sort()).toEqual(['resets_on', 'used']);
+    expect(Object.keys(data.limits.direct_messages).sort()).toEqual([
+      'resets_on',
+      'starts_on',
+      'used',
+    ]);
     expect(Object.keys(data.limits.channel_accounts)).toEqual(['used']);
     expect(Object.keys(data.limits).sort()).toEqual(['channel_accounts', 'direct_messages']);
     expect(data.plan?.id).toMatch(/^pln_/);
@@ -90,6 +95,15 @@ describe('GET /billing/entitlements (P271)', () => {
     // is monthly from its creation, so it resets a month from today (UTC date).
     expect(data.limits.direct_messages.resets_on).toBe(
       addMonths({ base: new Date(), months: 1 }).toISOString().slice(0, 10),
+    );
+    // fix-lane-eleven-edge-cases D23 (#23): starts_on is that period's first day — the server's own
+    // start, which resets_on ends — so the website never guesses it as resets_on minus a month.
+    const startsOn = data.limits.direct_messages.starts_on;
+    expect(startsOn).toBe(new Date().toISOString().slice(0, 10));
+    expect(data.limits.direct_messages.resets_on).toBe(
+      addMonths({ base: new Date(`${startsOn}T00:00:00.000Z`), months: 1 })
+        .toISOString()
+        .slice(0, 10),
     );
     // change-plan-gates EN6: the Free row carries every key but audit_log, so each value's source is
     // the plan and audit_log reads its default (change-flowdm-no-limits EN2); no limit, seats

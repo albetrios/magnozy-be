@@ -90,9 +90,10 @@ export interface MyMembershipInvitationOutput {
 /** What the invitation page can say about an invitation (feat-instagram-dm-sending TN11, route 118). */
 export const MEMBERSHIP_INVITATION_PREVIEW_STATE = {
   VALID: 'valid',
+  /** Accepted, and the membership is still there (a suspended one counts). */
   ACCEPTED: 'accepted',
   EXPIRED: 'expired',
-  /** Revoked by the team, declined by the invitee, or the invited membership ended. */
+  /** Revoked by the team, declined by the invitee, or the invited membership ended — accepted or not. */
   REVOKED: 'revoked',
 } as const;
 
