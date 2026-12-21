@@ -1,5 +1,8 @@
 import { createHash } from 'node:crypto';
-import { MILLISECONDS_PER_HOUR } from '@/shared/constants/ttl.constants.js';
+import {
+  MILLISECONDS_PER_HOUR,
+  MILLISECONDS_PER_MINUTE,
+} from '@/shared/constants/ttl.constants.js';
 import {
   BROADCAST_HOUR_LIMIT_MAX,
   OPENING_HOUR_LIMIT_MAX,
@@ -119,6 +122,42 @@ export function isNewCommentPlace({
   return (
     place <= (isUrgent ? SLOW_LANE_SETTINGS.newPlacesUrgent : SLOW_LANE_SETTINGS.newPlacesNormal)
   );
+}
+
+/**
+ * Until when a past comment's send is held (fix-send-live-taps-first B): `null` = it may go now. A
+ * comment is past when its trigger is older than `newCommentMinutes`; it is held until
+ * `pastCommentGapMilliseconds` after the lane's last send, unless it is urgent (under
+ * `urgentHoursLeft` hours before `expiryMilliseconds` ends it) or the lane has sent nothing yet. A
+ * new comment, and a message with no trigger, is never held.
+ *
+ * @remarks
+ * Pure.
+ */
+export function pastCommentHeldUntil({
+  triggerOccurredAt,
+  expiryMilliseconds,
+  lastSentAt,
+  now,
+}: {
+  triggerOccurredAt: Date | null;
+  expiryMilliseconds: number;
+  lastSentAt: Date | null;
+  now: Date;
+}): Date | null {
+  if (triggerOccurredAt === null || lastSentAt === null) return null;
+  const nowMilliseconds = now.getTime();
+  const triggerMilliseconds = triggerOccurredAt.getTime();
+  const isNew =
+    triggerMilliseconds >=
+    nowMilliseconds - SLOW_LANE_SETTINGS.newCommentMinutes * MILLISECONDS_PER_MINUTE;
+  if (isNew) return null;
+  const isUrgent =
+    triggerMilliseconds + expiryMilliseconds - nowMilliseconds <
+    SLOW_LANE_SETTINGS.urgentHoursLeft * MILLISECONDS_PER_HOUR;
+  if (isUrgent) return null;
+  const heldUntil = lastSentAt.getTime() + SLOW_LANE_SETTINGS.pastCommentGapMilliseconds;
+  return heldUntil > nowMilliseconds ? new Date(heldUntil) : null;
 }
 
 /**

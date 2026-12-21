@@ -563,6 +563,25 @@ export const SLOW_LANE_SETTINGS = {
   pickAgainMilliseconds: 1000,
   /** One opening private reply per person per this many hours (D8, the 24-hour person rule). */
   personGapHours: 24,
+  /**
+   * Live taps first (fix-send-live-taps-first A): while the account has a fast-lane message due —
+   * a person who just tapped a button or sent a DM — the slow, reply and broadcast lanes send
+   * nothing and look again this much later, so a burst of bulk sends never holds a live answer.
+   */
+  fastFirstRecheckMilliseconds: 5_000,
+  /**
+   * A fast message due longer than this many minutes no longer holds the bulk lanes: a fast
+   * message stuck on something of its own (a taken conversation, her busy contact) must never
+   * starve them.
+   */
+  fastFirstWindowMinutes: 2,
+  /**
+   * Past comments paced (fix-send-live-taps-first B): a non-urgent comment older than
+   * {@link SLOW_LANE_SETTINGS.newCommentMinutes} — a missed-comments read's — goes only this long
+   * after the lane's last send; a new comment is never held by it. Spreads a read's burst so it
+   * does not reach Meta's app limit (code 4) and stop the account.
+   */
+  pastCommentGapMilliseconds: 60_000,
 } as const;
 
 /**

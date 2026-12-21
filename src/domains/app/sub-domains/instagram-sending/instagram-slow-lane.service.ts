@@ -30,6 +30,7 @@ import {
   isNewCommentPlace,
   nextSlowPickPlace,
   openingBoxMilliseconds,
+  pastCommentHeldUntil,
   planNextOpeningTurn,
 } from './instagram-send-pace.util.js';
 import { SLOW_LANE_SETTINGS } from './instagram-sending.constants.js';
@@ -200,7 +201,22 @@ export class InstagramSlowLaneRules implements InstagramSendLaneRules {
             expiresBefore,
           }),
       });
-      const candidate = this.chooseCandidate({ ...candidates, place, now });
+      const chosen = this.chooseCandidate({ ...candidates, place, now });
+      const heldUntil =
+        chosen === null
+          ? null
+          : pastCommentHeldUntil({
+              triggerOccurredAt: chosen.triggerOccurredAt,
+              expiryMilliseconds: INSTAGRAM_PRIVATE_REPLY_EXPIRY_MILLISECONDS,
+              lastSentAt: lane.last_sent_at,
+              now,
+            });
+      // B: a held past comment gives its turn to a new one, else the lane waits out the gap.
+      const candidate =
+        heldUntil === null ? chosen : chosen === candidates.newest ? null : candidates.newest;
+      if (candidate === null && heldUntil !== null) {
+        return { key: null, nextRunAt: heldUntil, waitReason: 'gap' };
+      }
       if (candidate === null) {
         const nextRunAt = await withAppDatabaseContext({
           scope,
