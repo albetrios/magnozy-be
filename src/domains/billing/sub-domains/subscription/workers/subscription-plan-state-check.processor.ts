@@ -8,11 +8,9 @@ import type { NotificationService } from '@/domains/notify/sub-domains/notificat
 import type { MembershipService } from '@/domains/tenancy/sub-domains/membership/membership.service.js';
 import type { OrganizationSettingsService } from '@/domains/tenancy/sub-domains/organization/organization-settings/organization-settings.service.js';
 import { env } from '@/shared/config/env.config.js';
-import { DEFAULT_FRONTEND_URL } from '@/shared/constants/index.js';
 import type { NotificationType } from '@/shared/constants/notification.constants.js';
 import type { SupportedLanguage } from '@/shared/constants/i18n.constants.js';
 import { logger } from '@/shared/utils/infrastructure/logger.util.js';
-import { withoutTrailingSlashes } from '@/shared/utils/text/trailing-slash.util.js';
 import { BILLING_PERMISSIONS } from '@/domains/billing/billing.permissions.js';
 import { PLAN_STATE_CHANGE } from '@/domains/billing/sub-domains/subscription/events/subscription.events.js';
 import {
@@ -77,11 +75,6 @@ export type SubscriptionPlanStateCheckResult =
       outcome: 'checked';
       findings: { kind: PlanStateCheckFinding['kind']; did: string }[];
     };
-
-/** The billing page link of every billing notice. */
-function billingActionUrl(): string {
-  return `${withoutTrailingSlashes(env.FRONTEND_URL ?? DEFAULT_FRONTEND_URL)}${BILLING_FRONTEND_PATH}`;
-}
 
 /** A finding's notice title and message, plain text in `locale`. */
 function translateNotice({
@@ -195,7 +188,7 @@ export async function processSubscriptionPlanStateCheckJob({
           recipientUserIds,
           notification: {
             ...notice,
-            actionUrl: billingActionUrl(),
+            actionPage: BILLING_FRONTEND_PATH,
             channels: ['in_app', 'email'],
             locale,
           },

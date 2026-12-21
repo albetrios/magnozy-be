@@ -1,5 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PRINCIPAL_SCOPE } from '@/infrastructure/database/contexts/database-context.js';
+import { env } from '@/shared/config/env.config.js';
 import { NotFoundError } from '@/shared/errors/index.js';
 
 const {
@@ -61,7 +62,10 @@ vi.mock('@/shared/utils/infrastructure/logger.util.js', () => ({
   logger: { error: loggerError, warn: loggerWarn, info: vi.fn(), debug: vi.fn() },
 }));
 
-import { NotificationService } from '@/domains/notify/sub-domains/notification/notification.service.js';
+import {
+  NotificationService,
+  buildNotificationActionUrl,
+} from '@/domains/notify/sub-domains/notification/notification.service.js';
 import type { NotificationRepository } from '@/domains/notify/sub-domains/notification/notification.repository.js';
 import type { UserService } from '@/domains/user/user.service.js';
 
@@ -73,7 +77,7 @@ const notification = {
   type: 'instagram.reconnect_required' as const,
   title: 'Reconnect Instagram',
   message: 'Instagram stopped accepting the connection.',
-  actionUrl: 'https://app.example.com/instagram',
+  actionPage: '/automations#settings/organization/connected-accounts',
   channels: ['in_app', 'email'] as const,
   locale: 'en' as const,
 };
@@ -81,13 +85,17 @@ const DEDUPE_KEY = 'instagram-reconnect:iga_k7x9m2pqr4w8n1v3a1b2c:2026-11-21T09:
 
 function setup({
   organizationId = ORGANIZATION_ID as number | null,
+  slug = 'acme-shop' as string | null,
   alreadySent = false,
 }: {
   organizationId?: number | null;
+  slug?: string | null;
   alreadySent?: boolean;
 } = {}) {
   const repository = {
-    findOrganizationIdByPublicId: vi.fn(async () => organizationId),
+    findOrganizationIdAndSlugByPublicId: vi.fn(async () =>
+      organizationId === null ? null : { id: organizationId, slug },
+    ),
     lockOrganizationNotificationKey: vi.fn(async () => undefined),
     existsOrganizationNotificationWithDedupeKey: vi.fn(async () => alreadySent),
     resolveUserPublicIdsByInternalIds: vi.fn(async (userIds: readonly number[]) =>
@@ -114,8 +122,15 @@ function setup({
  * cache drop for the inbox recipients, and a dispatch failure reaching the caller.
  */
 describe('NotificationService.createOrganizationNotifications', () => {
+  const frontendUrlBefore = env.FRONTEND_URL;
+
+  afterEach(() => {
+    env.FRONTEND_URL = frontendUrlBefore;
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
+    env.FRONTEND_URL = 'https://app.example.com';
     hasRecordedOutboxEmail.mockResolvedValue(false);
     createAndDispatchNotification.mockResolvedValue({
       inAppUserIds: [1, 2],
@@ -138,7 +153,9 @@ describe('NotificationService.createOrganizationNotifications', () => {
         type: 'instagram.reconnect_required',
         title: notification.title,
         message: notification.message,
-        action_url: notification.actionUrl,
+        // Its page in the team, linked with the slug read with the organization (C1, D27).
+        action_url:
+          'https://app.example.com/organization/acme-shop/automations#settings/organization/connected-accounts',
         channels: notification.channels,
         locale: 'en',
         dedupe_key: DEDUPE_KEY,
@@ -146,6 +163,16 @@ describe('NotificationService.createOrganizationNotifications', () => {
     });
     expect(result).toEqual({ createdCount: 3, failedCount: 0, deduplicated: false });
     expect(invalidateCounts).toHaveBeenCalledWith(['usr_recipient_1', 'usr_recipient_2']);
+  });
+
+  it("links a personal organization's notice (no slug) to the website's root (D23)", async () => {
+    const { send } = setup({ slug: null });
+
+    await send([1]);
+
+    expect(createAndDispatchNotification).toHaveBeenCalledWith({
+      input: expect.objectContaining({ action_url: 'https://app.example.com/' }),
+    });
   });
 
   it('sends nothing when a notification with the key already exists (a replay)', async () => {
@@ -199,5 +226,40 @@ describe('NotificationService.createOrganizationNotifications', () => {
 
     createAndDispatchNotification.mockRejectedValueOnce(new Error('insert failed'));
     await expect(send([1, 2])).rejects.toThrow('insert failed');
+  });
+});
+
+/** The one link builder of every organization notice (fix-lane-eight-edge-cases C1, NL1, AC5). */
+describe('buildNotificationActionUrl', () => {
+  const frontendUrlBefore = env.FRONTEND_URL;
+
+  afterEach(() => {
+    env.FRONTEND_URL = frontendUrlBefore;
+  });
+
+  it.each([
+    ['https://app.example.com', 'https://app.example.com/organization/acme-shop/audience'],
+    ['https://app.example.com/', 'https://app.example.com/organization/acme-shop/audience'],
+    ['https://app.example.com//', 'https://app.example.com/organization/acme-shop/audience'],
+  ])('joins FRONTEND_URL %s, the slug and the page with one slash each', (frontendUrl, link) => {
+    env.FRONTEND_URL = frontendUrl;
+    expect(buildNotificationActionUrl({ slug: 'acme-shop', page: '/audience' })).toBe(link);
+  });
+
+  it("links a team's home without a page, and encodes its slug", () => {
+    env.FRONTEND_URL = 'https://app.example.com/';
+    expect(buildNotificationActionUrl({ slug: 'acme-shop' })).toBe(
+      'https://app.example.com/organization/acme-shop',
+    );
+    expect(buildNotificationActionUrl({ slug: 'acme shop', page: '/automations' })).toBe(
+      'https://app.example.com/organization/acme%20shop/automations',
+    );
+  });
+
+  it("links an organization with no slug (a personal workspace) to the website's root (D23)", () => {
+    env.FRONTEND_URL = 'https://app.example.com/';
+    expect(buildNotificationActionUrl({ slug: null, page: '/automations' })).toBe(
+      'https://app.example.com/',
+    );
   });
 });

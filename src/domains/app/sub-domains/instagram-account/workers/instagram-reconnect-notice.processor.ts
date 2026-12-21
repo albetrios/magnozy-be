@@ -4,11 +4,8 @@ import { runOrganizationScopedWorkerJob } from '@/infrastructure/queue/worker-ru
 import type { NotificationService } from '@/domains/notify/sub-domains/notification/notification.service.js';
 import type { MembershipService } from '@/domains/tenancy/sub-domains/membership/membership.service.js';
 import type { OrganizationSettingsService } from '@/domains/tenancy/sub-domains/organization/organization-settings/organization-settings.service.js';
-import { env } from '@/shared/config/env.config.js';
-import { DEFAULT_FRONTEND_URL } from '@/shared/constants/index.js';
 import type { SupportedLanguage } from '@/shared/constants/i18n.constants.js';
 import { logger } from '@/shared/utils/infrastructure/logger.util.js';
-import { withoutTrailingSlashes } from '@/shared/utils/text/trailing-slash.util.js';
 import { APP_PERMISSIONS } from '@/domains/app/app.permissions.js';
 import { INSTAGRAM_ACCOUNT_FRONTEND_PATH } from '@/domains/app/sub-domains/instagram-account/instagram-account.constants.js';
 import {
@@ -79,20 +76,6 @@ export function isSameConnectionBreak({
 }): boolean {
   if (account === null) return false;
   return account.connection_status === 'error';
-}
-
-/**
- * The notice's link: the frontend's Instagram page, absolute so the email's button works too.
- *
- * @remarks
- * - **Algorithm:** `FRONTEND_URL` (or the local default) + {@link INSTAGRAM_ACCOUNT_FRONTEND_PATH},
- *   without a doubled slash.
- * - **Failure modes:** none — pure.
- * - **Side effects:** none.
- * - **Notes:** exported for the unit test.
- */
-export function buildInstagramReconnectNoticeActionUrl(frontendUrl: string): string {
-  return `${withoutTrailingSlashes(frontendUrl)}${INSTAGRAM_ACCOUNT_FRONTEND_PATH}`;
 }
 
 /**
@@ -190,9 +173,7 @@ export async function processInstagramReconnectNoticeJob({
           type: INSTAGRAM_RECONNECT_REQUIRED_NOTIFICATION_TYPE,
           title,
           message,
-          actionUrl: buildInstagramReconnectNoticeActionUrl(
-            env.FRONTEND_URL ?? DEFAULT_FRONTEND_URL,
-          ),
+          actionPage: INSTAGRAM_ACCOUNT_FRONTEND_PATH,
           channels: ['in_app', 'email'],
           locale,
         },

@@ -28,8 +28,8 @@ vi.mock('@/shared/utils/infrastructure/logger.util.js', () => ({
 
 import { initializeI18nextForBackgroundWork } from '@/shared/middlewares/core/i18n.middleware.js';
 import { APP_PERMISSIONS } from '@/domains/app/app.permissions.js';
+import { INSTAGRAM_ACCOUNT_FRONTEND_PATH } from '@/domains/app/sub-domains/instagram-account/instagram-account.constants.js';
 import {
-  buildInstagramReconnectNoticeActionUrl,
   isSameConnectionBreak,
   processInstagramReconnectNoticeJob,
   translateInstagramReconnectNotice,
@@ -98,17 +98,6 @@ describe('isSameConnectionBreak', () => {
   });
 });
 
-describe('buildInstagramReconnectNoticeActionUrl', () => {
-  it("joins the frontend's address and its Instagram page without a doubled slash", () => {
-    expect(buildInstagramReconnectNoticeActionUrl('https://app.example.com')).toBe(
-      'https://app.example.com/instagram',
-    );
-    expect(buildInstagramReconnectNoticeActionUrl('https://app.example.com/')).toBe(
-      'https://app.example.com/instagram',
-    );
-  });
-});
-
 describe('translateInstagramReconnectNotice', () => {
   it("writes the title and message in the organization's language, naming the account", () => {
     const english = translateInstagramReconnectNotice({ locale: 'en', username: 'acme.shop' });
@@ -143,7 +132,8 @@ describe('processInstagramReconnectNoticeJob', () => {
         type: 'instagram.reconnect_required',
         title: 'Vuelve a conectar Instagram',
         message: expect.stringContaining('@acme.shop'),
-        actionUrl: expect.stringMatching(/^https?:\/\/.+\/instagram$/),
+        // The team's connected accounts (contract C1, fix-lane-eight-edge-cases AC5, D27).
+        actionPage: INSTAGRAM_ACCOUNT_FRONTEND_PATH,
         channels: ['in_app', 'email'],
         locale: 'es',
       },

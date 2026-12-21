@@ -132,6 +132,20 @@ export interface AutomationDirectMessageInput extends AutomationRunTriggerInput 
   isFirstMessage?: boolean;
   /** The owner typed to her by hand in the last 6 hours — "no other automation answered" waits. */
   isOwnerChatting?: boolean;
+  /**
+   * Her tap on an automation's quick reply, carried with her text (fix-lane-eight-edge-cases D25):
+   * the payload's two public ids, the tapped message's step (read by the channel as a postback's
+   * `tappedStep`) and whether her tap just proved that message `sent` (`isSendProved` — its run
+   * already heard it, fix-late-send-proof B2). The tap goes to its run first; only when it moves no
+   * run is her text matched — levels 1–3, never the welcome or the catch-all. `null` / absent — no
+   * such tap.
+   */
+  quickReplyTap?: {
+    automationPublicId: string;
+    runPublicId: string;
+    tappedStep: ChannelMessageStep | null;
+    isSendProved: boolean;
+  } | null;
 }
 
 /** The tap kinds `handleButtonClick` takes (normalized — 4.B.10). */

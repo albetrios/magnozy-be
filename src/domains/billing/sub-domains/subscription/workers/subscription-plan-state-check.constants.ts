@@ -20,5 +20,9 @@ export const SUBSCRIPTION_PLAN_STATE_CHECK_SWEEP_PAGE_SIZE = 500;
  */
 export const SUBSCRIPTION_PLAN_STATE_CHECK_SWEEP_MAX_PAGES = 100;
 
-/** Where the billing notices link: the frontend's billing page. */
-export const BILLING_FRONTEND_PATH = '/billing';
+/**
+ * Where the billing notices link: the website's billing settings, the page in the team (contract
+ * C1, fix-lane-eight-edge-cases) notify's `buildNotificationActionUrl` makes absolute with the
+ * team's slug.
+ */
+export const BILLING_FRONTEND_PATH = '/automations#settings/organization/billing';

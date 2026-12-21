@@ -1,4 +1,17 @@
-import { type SQL, and, asc, desc, eq, gte, inArray, isNotNull, lt, ne, sql } from 'drizzle-orm';
+import {
+  type SQL,
+  and,
+  asc,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  ne,
+  sql,
+} from 'drizzle-orm';
 import type { PgUpdateSetSource } from 'drizzle-orm/pg-core';
 import type { WorkerDatabaseHandle } from '@/infrastructure/queue/worker-runtime/worker-processor.util.js';
 import {
@@ -13,6 +26,7 @@ import {
 import { generatePublicId } from '@/shared/utils/identity/public-id.util.js';
 import { runInsertWithPublicIdentifierRetry } from '@/shared/utils/infrastructure/postgres-error.util.js';
 import { organizations } from '@/domains/tenancy/sub-domains/organization/organization.schema.js';
+import { automations } from '@/domains/app/sub-domains/automation/automation.schema.js';
 import type { AutomationTriggerType } from '@/domains/app/sub-domains/automation/automation.constants.js';
 import {
   AUTOMATION_RUN_OPEN_STATUSES,
@@ -274,6 +288,47 @@ export class AutomationRunRepository {
           eq(automation_runs.status, 'waiting'),
           eq(automation_runs.waiting_for, 'email'),
           ne(automation_runs.automation_id, automationId),
+        ),
+      )
+      .limit(1);
+    return rows.length > 0;
+  }
+
+  /**
+   * Whether the contact has a `waiting` run, waiting for one of `waitingFor`, of a live, not deleted
+   * automation of this channel account — read without a lock (fix-lane-eight-edge-cases D22, D28: a story
+   * kind that level 3 does not take stops there while one waits).
+   */
+  async hasWaitingRunOfLiveAutomation({
+    organizationId,
+    contactId,
+    channelAccountId,
+    waitingFor,
+  }: {
+    organizationId: number;
+    contactId: number;
+    channelAccountId: number;
+    waitingFor: readonly AutomationRunWaitingFor[];
+  }): Promise<boolean> {
+    const rows = await this.db()
+      .select({ id: automation_runs.id })
+      .from(automation_runs)
+      .innerJoin(
+        automations,
+        and(
+          eq(automations.organization_id, automation_runs.organization_id),
+          eq(automations.id, automation_runs.automation_id),
+        ),
+      )
+      .where(
+        and(
+          eq(automation_runs.organization_id, organizationId),
+          eq(automation_runs.contact_id, contactId),
+          eq(automation_runs.status, 'waiting'),
+          inArray(automation_runs.waiting_for, [...waitingFor]),
+          eq(automations.status, 'live'),
+          isNull(automations.deleted_at),
+          eq(automations.channel_account_id, channelAccountId),
         ),
       )
       .limit(1);

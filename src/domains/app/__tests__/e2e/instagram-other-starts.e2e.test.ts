@@ -190,6 +190,195 @@ describe('Flow — every other way to start (e2e)', () => {
       expect(hellosSent().at(-1)).toBe('PRICE hello');
     });
 
+    it('a story reply, story mention or shared post nothing else takes gets the welcome first, then the catch-all once a day (fix-lane-eight-edge-cases AC2, #46 #47)', async () => {
+      await flow.createAutomation({
+        name: 'WELCOME',
+        trigger_type: 'first_message',
+        steps: { messages: [{ kind: 'text', wait_minutes: 0, text: 'Welcome!' }] },
+      });
+      await flow.createAutomation({
+        name: 'ANSWER',
+        trigger_type: 'default_reply',
+        default_reply_mode: 'once_a_day',
+        steps: { messages: [{ kind: 'text', wait_minutes: 0, text: 'We will answer soon' }] },
+      });
+      const storyId = nextInstagramObjectId();
+      const eventOf: Record<string, () => Record<string, unknown>> = {
+        story_reply: () => ({
+          text: 'love this',
+          reply_to: { story: { id: storyId, url: 'https://example.com/story' } },
+        }),
+        story_mention: () => ({
+          attachments: [{ type: 'story_mention', payload: { url: 'https://example.com/m' } }],
+        }),
+        shared_post: () => ({
+          attachments: [{ type: 'share', payload: { url: 'https://example.com/p' } }],
+        }),
+      };
+      for (const [kind, extra] of Object.entries(eventOf)) {
+        const person = flow.instagram.person(`fan.${kind}`);
+        const textsTo = () =>
+          driver.directMessages
+            .filter(
+              (call) =>
+                (call.body.recipient as { id?: string } | undefined)?.id === person.instagramUserId,
+            )
+            .map(InstagramSendDriver.textOf);
+        for (let event = 0; event < 3; event += 1) {
+          await driver.deliverMessaging({
+            person,
+            item: { message: { mid: `m_${randomUUID()}`, ...extra() } },
+          });
+          await driver.drain({ passTime: true });
+        }
+        expect({ kind, texts: textsTo() }).toEqual({
+          kind,
+          texts: ['Welcome!', 'We will answer soon'],
+        });
+      }
+    });
+
+    describe("her tap on an automation's quick reply (fix-lane-eight-edge-cases AC4, #41, D25, D26)", () => {
+      /** The catch-all that answers every message nothing else takes. */
+      function catchAll() {
+        return flow.createAutomation({
+          name: 'ANSWER',
+          trigger_type: 'default_reply',
+          default_reply_mode: 'every_time',
+          steps: { messages: [{ kind: 'text', wait_minutes: 0, text: 'We will answer soon' }] },
+        });
+      }
+
+      /** MENU ends on "What would you like?" with these quick replies; her "menu" runs it to the end. */
+      async function menuWith(replies: string[]) {
+        const menu = await flow.createAutomation({
+          name: 'MENU',
+          trigger_type: 'dm_keyword',
+          keywords: ['menu'],
+          steps: {
+            messages: [
+              { kind: 'quick_replies', wait_minutes: 0, text: 'What would you like?', replies },
+            ],
+          },
+        });
+        await catchAll();
+        await riyaWrites('menu');
+        expect(hellosSent()).toEqual(['What would you like?']);
+        expect(await flow.runsOf(menu)).toMatchObject([{ status: 'completed' }]);
+        return menu;
+      }
+
+      /** The payload our send put under every quick reply of the last DM Instagram took. */
+      function lastQuickReplyPayload(): string {
+        const sent = driver.directMessages.at(-1)?.body.message as
+          | { quick_replies?: Array<{ payload: string }> }
+          | undefined;
+        const payload = sent?.quick_replies?.[0]?.payload;
+        if (payload === undefined) throw new Error('the last DM has no quick replies');
+        return payload;
+      }
+
+      /** Meta delivers her tap as a message: the reply's title, our payload under it; the lanes drain. */
+      async function riyaTaps({ title, payload }: { title: string; payload: string }) {
+        const mid = `m_${randomUUID()}`;
+        await driver.deliverMessaging({
+          person: riya,
+          item: { message: { mid, text: title, quick_reply: { payload } } },
+        });
+        await driver.drain({ passTime: true });
+        return flow.eventOf(`message:${mid}`);
+      }
+
+      it("a reply titled another automation's keyword starts it, one nothing takes gets no catch-all, and her tap counts as her reply — no button-tap counter (D25, D26)", async () => {
+        const prices = await automationOf('PRICES', {
+          trigger_type: 'dm_keyword',
+          keywords: ['prices'],
+        });
+        const menu = await menuWith(['Prices', 'Hours']);
+        const payload = lastQuickReplyPayload();
+        expect(payload).toMatch(
+          new RegExp(`^${menu.public_id}::${(await flow.onlyRunOf(menu)).public_id}::igm_`),
+        );
+
+        // A title nothing takes: no welcome, no catch-all (and no run waits to take her text).
+        expect(await riyaTaps({ title: 'Hours', payload })).toMatchObject({
+          status: 'processed',
+          ignored_reason: null,
+        });
+        expect(hellosSent()).toEqual(['What would you like?']);
+        await riyaTaps({ title: 'Prices', payload });
+        expect(await flow.runsOf(prices)).toHaveLength(1);
+        expect(hellosSent()).toEqual(['What would you like?', 'PRICES hello']);
+
+        // Counted where her reply counts (MENU's `replied`), never as a hello or follow tap.
+        const [counted] = await operatorQuery<
+          Array<{ taps: number; links_tapped: number; menu_replied: number }>
+        >`
+          SELECT
+            (SELECT coalesce(sum(taps), 0)::int FROM app.automation_counts
+              WHERE automation_id = ${menu.id}) AS taps,
+            (SELECT coalesce(sum(links_tapped), 0)::int FROM app.instagram_analytics_day_counts
+              WHERE organization_id = ${flow.team.organization.id}) AS links_tapped,
+            (SELECT coalesce(sum(count), 0)::int FROM app.automation_outcome_day_counts
+              WHERE automation_id = ${menu.id} AND outcome = 'replied') AS menu_replied`;
+        expect(counted).toEqual({ taps: 0, links_tapped: 0, menu_replied: 1 });
+      });
+
+      it('a reply titled "Stop" opts her out, as her typed stop word does (D25)', async () => {
+        await menuWith(['Stop', 'More']);
+
+        expect(await riyaTaps({ title: 'Stop', payload: lastQuickReplyPayload() })).toMatchObject({
+          status: 'processed',
+        });
+
+        expect((await flow.contactOf(riya)).opted_out_at).not.toBeNull();
+        expect(hellosSent()).toEqual(['What would you like?']);
+      });
+
+      it('its message left `unknown` (a 5xx): her tap proves it — never sent again, the next message goes, and her text starts nothing on top (D25, fix-late-send-proof B2)', async () => {
+        const size = await flow.createAutomation({
+          name: 'SIZE',
+          trigger_type: 'dm_keyword',
+          keywords: ['size'],
+          steps: {
+            messages: [
+              {
+                kind: 'quick_replies',
+                wait_minutes: 0,
+                text: 'Which size?',
+                replies: ['Small', 'Medium'],
+              },
+              { kind: 'text', wait_minutes: 0, text: 'Noted!' },
+            ],
+          },
+        });
+        const medium = await automationOf('MEDIUM', {
+          trigger_type: 'dm_keyword',
+          keywords: ['medium'],
+        });
+        await catchAll();
+        driver.refuseNext({ kind: 'direct_message', code: 2, httpStatus: 500 });
+        await riyaWrites('size');
+        expect(hellosSent()).toEqual(['Which size?']);
+        expect(await flow.runsOf(size)).toMatchObject([{ status: 'waiting', waiting_for: 'any' }]);
+
+        expect(await riyaTaps({ title: 'Medium', payload: lastQuickReplyPayload() })).toMatchObject(
+          {
+            status: 'processed',
+            ignored_reason: 'run_not_waiting',
+          },
+        );
+
+        expect(hellosSent()).toEqual(['Which size?', 'Noted!']);
+        expect(await flow.runsOf(size)).toMatchObject([{ status: 'completed' }]);
+        expect(await flow.runsOf(medium)).toEqual([]);
+        expect((await driver.messages()).map((message) => message.status)).toEqual([
+          'sent',
+          'sent',
+        ]);
+      });
+    });
+
     it('a starter question of a paused automation is plain text at the keyword level (AC-20.10)', async () => {
       await automationOf('PRICES', {
         trigger_type: 'starter_question',

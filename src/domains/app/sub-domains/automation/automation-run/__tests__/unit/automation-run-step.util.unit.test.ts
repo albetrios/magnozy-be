@@ -75,6 +75,22 @@ describe('buildOnceKey (AU22, D13, D65)', () => {
     expect(keyOf('first_message', off)).toBe('first');
   });
 
+  it('a story mention or repost whose event names no story is kept once per event (fix-lane-eight-edge-cases AR3, #45)', () => {
+    expect(keyOf('story_repost')).toBe('repost:222');
+    for (const [triggerType, prefix] of [
+      ['story_mention', 'mention'],
+      ['story_repost', 'repost'],
+    ] as const) {
+      const noStory = { storyId: null };
+      expect(keyOf(triggerType, noStory)).toBe(`${prefix}:E1`);
+      expect(keyOf(triggerType, { ...noStory, eventId: 'E2' })).toBe(`${prefix}:E2`);
+      expect(keyOf(triggerType, { ...noStory, isOncePerPersonPerPost: false })).toBe(
+        `${prefix}:E1`,
+      );
+      expect(keyOf(triggerType, { isOncePerPersonPerPost: false })).toBe(`${prefix}:222:E1`);
+    }
+  });
+
   it('"no other automation answered" keeps its own choice', () => {
     expect(keyOf('default_reply', { defaultReplyMode: 'every_time' })).toBe('default:E1');
   });
