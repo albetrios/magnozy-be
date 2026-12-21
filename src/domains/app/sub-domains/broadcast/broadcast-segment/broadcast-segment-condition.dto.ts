@@ -13,6 +13,7 @@ import {
 } from '@/domains/app/sub-domains/contact/contact.constants.js';
 import {
   CONDITIONS_MAX_CHARACTERS,
+  SEGMENT_AUTOMATION_DAYS_STATES,
   SEGMENT_AUTOMATION_STATES,
   SEGMENT_CAME_IN_REF_MAX_LENGTH,
   SEGMENT_CAME_IN_VIAS,
@@ -58,10 +59,12 @@ const tagsConditionSchema = z
 
 /**
  * `automation`: what she did with one of the account's automations — over its runs of the last 90
- * days for the six states, over every stored run for `ran` (BC12, feat-audience R1); without
- * `automation_id`, the same over the runs of any automation of the account
- * (feat-launch-ui-api-remainder 3-D1, D13); `message_number` goes with `got_message` only, and is
- * required there.
+ * days for the six states; for `ran` over the runs started within `days`, else every stored run
+ * (BC12, feat-audience R1); for `gave_details` an email or phone she gave through a run within
+ * `days`, else in any stored run (fix-lane-nine-edge-cases C1, D9, D11); without `automation_id`,
+ * the same over the runs of any automation of the account (feat-launch-ui-api-remainder 3-D1,
+ * D13). `message_number` goes with `got_message` only, and is required there; `days` (1–365) goes
+ * with `ran` and `gave_details` only (D10).
  */
 const automationConditionSchema = z
   .object({
@@ -69,12 +72,19 @@ const automationConditionSchema = z
     automation_id: automationIdSchema.optional(),
     state: z.enum(SEGMENT_AUTOMATION_STATES),
     message_number: z.number().int().min(1).max(SEGMENT_MESSAGE_NUMBER_MAX).optional(),
+    days: daysSchema.optional(),
   })
   .strict()
   .refine((value) => (value.state === 'got_message') === (value.message_number !== undefined), {
     path: ['message_number'],
     message: 'errors:validation.segmentMessageNumber',
-  });
+  })
+  .refine(
+    (value) =>
+      value.days === undefined ||
+      (SEGMENT_AUTOMATION_DAYS_STATES as readonly string[]).includes(value.state),
+    { path: ['days'], message: 'errors:validation.segmentAutomationDays' },
+  );
 
 /**
  * `came_in`: how she came in (BC12); `value` is the automation (`aut_…`, required) for

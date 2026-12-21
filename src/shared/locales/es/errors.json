@@ -111,6 +111,7 @@
     "contactBulkTag": "Envía una etiqueta para las acciones de etiqueta y ninguna para las de pausa",
     "invalidPaymentMethodId": "Debe ser un id de tarjeta de Stripe: pm_ y de 1 a 250 letras o dígitos",
     "segmentMessageNumber": "Envía message_number con got_message, y solo con él",
+    "segmentAutomationDays": "Envía days solo con ran o gave_details",
     "instagramConversationSnooze": "Elige una hora de posposición futura, como mucho {{days}} días más adelante",
     "instagramConversationCursor": "El cursor de conversaciones no es válido. Vuelve a cargar la lista.",
     "instagramConversationMember": "Elige un miembro activo de esta organización",
