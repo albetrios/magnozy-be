@@ -1,0 +1,8 @@
+       × lists only the open team and the no-team notices 943ms
+       × counts only the open team and the no-team unread notices 751ms
+       × marks only the open team and the no-team notices read, leaving the other team unread 720ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  |integration| src/domains/notify/sub-domains/notification/__tests__/integration/notification.integration.test.ts > Notification Sub-Domain — Integration > the bell answers only for the open team (bug 31) > lists only the open team and the no-team notices
+ FAIL  |integration| src/domains/notify/sub-domains/notification/__tests__/integration/notification.integration.test.ts > Notification Sub-Domain — Integration > the bell answers only for the open team (bug 31) > counts only the open team and the no-team unread notices
+ FAIL  |integration| src/domains/notify/sub-domains/notification/__tests__/integration/notification.integration.test.ts > Notification Sub-Domain — Integration > the bell answers only for the open team (bug 31) > marks only the open team and the no-team notices read, leaving the other team unread
+      Tests  3 failed | 7 skipped (10)

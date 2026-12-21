@@ -1,0 +1,40 @@
+
+ RUN  v5.1.2 /home/user/magnozy-be
+
+◇ injected env (182) from .env.local
+<claude-code-hint v="1" type="plugin" value="stripe@claude-plugins-official" />
+stderr | src/domains/notify/sub-domains/notification/__tests__/integration/notification.integration.test.ts
+◇ injected env (182) from .env.local
+
+ ❯ |integration| src/domains/notify/sub-domains/notification/__tests__/integration/notification.integration.test.ts (11 tests | 1 failed | 10 skipped) 1319ms
+   ❯ Notification Sub-Domain — Integration (11)
+     ❯ the bell answers only for the open team (bug 31) (4)
+       × never serves the count cached in one team to another team 940ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  |integration| src/domains/notify/sub-domains/notification/__tests__/integration/notification.integration.test.ts > Notification Sub-Domain — Integration > the bell answers only for the open team (bug 31) > never serves the count cached in one team to another team
+AssertionError: expected 4 to be 2 // Object.is equality
+
+- Expected
++ Received
+
+- 2
++ 4
+
+ ❯ src/domains/notify/sub-domains/notification/__tests__/integration/notification.integration.test.ts:239:39
+    237|
+    238|       expect(await readCount(tokenA)).toBe(4);
+    239|       expect(await readCount(tokenB)).toBe(2);
+       |                                       ^
+    240|     });
+    241|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 10 skipped (11)
+   Start at  07:54:44
+   Duration  10.99s (import 42%, transform 28%, tests 25%, setup 6%)
+
