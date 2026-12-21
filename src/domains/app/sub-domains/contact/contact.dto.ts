@@ -50,7 +50,8 @@ const automationIdSchema = z
 
 /**
  * The `tags` filter: up to ten tags, comma-separated, each 1–50 characters once trimmed — matched
- * as `tags_match` says, every one held by default (route 18, feat-audience CT5).
+ * as `tags_match` says, every one held by default (route 18, feat-audience CT5), each as typed or
+ * single-spaced (fix-lane-nine-edge-cases C4).
  */
 const contactTagsFilterSchema = storableString()
   .max(CONTACT_LIST_TAGS_FILTER_MAX_COUNT * (CONTACT_TAG_MAX_LENGTH + 1))
@@ -65,7 +66,7 @@ const contactTagsFilterSchema = storableString()
     { message: 'errors:validation.contactTagsFilter' },
   )
   .meta({
-    description: `Up to ${CONTACT_LIST_TAGS_FILTER_MAX_COUNT} tags, comma-separated, each 1–${CONTACT_TAG_MAX_LENGTH} characters; matched as tags_match says — by default a contact must hold every one.`,
+    description: `Up to ${CONTACT_LIST_TAGS_FILTER_MAX_COUNT} tags, comma-separated, each 1–${CONTACT_TAG_MAX_LENGTH} characters; matched as tags_match says — by default a contact must hold every one. A tag with a run of spaces also matches its spelling with one space.`,
     example: 'vip,giveaway',
   });
 
