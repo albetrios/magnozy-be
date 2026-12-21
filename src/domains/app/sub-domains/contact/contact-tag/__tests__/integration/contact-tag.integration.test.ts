@@ -1042,5 +1042,14 @@ describe('Contact tag routes (list rows, rename, merge, delete)', () => {
       expect((await readContactRow(adding.id))?.tags).toEqual(['Sale  2026']);
       expect(await tagEventsOf(adding.id)).toEqual([]);
     });
+
+    it("an old 'Sale  2026' held by a contact with no tag row yet still lists, as saved (D5)", async () => {
+      await contactOfTeam(['Sale  2026']);
+
+      expect((await tagList()).map((each) => [each.name, each.contact_count])).toEqual([
+        ['Sale  2026', 1],
+      ]);
+      expect(await tagRowNames()).toEqual(['Sale  2026']);
+    });
   });
 });

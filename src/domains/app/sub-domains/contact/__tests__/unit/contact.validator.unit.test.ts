@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ValidationError } from '@/shared/errors/index.js';
 import {
   contactTagKey,
+  isStorableContactTagName,
   mergeContactTags,
   normalizeContactEmail,
   normalizeContactPhone,
@@ -756,6 +757,21 @@ describe('mergeContactTags (addContactTags, CT9)', () => {
       addedTags: ['Sale'],
       droppedTags: [],
     });
+  });
+});
+
+describe('isStorableContactTagName (fix-tag-inner-spaces D5)', () => {
+  it('keeps an old name with inner double spaces storable, as saved', () => {
+    expect(isStorableContactTagName('Sale  2026')).toBe(true);
+    expect(isStorableContactTagName('Sale 2026')).toBe(true);
+  });
+
+  it('refuses what the stored-name check refuses: empty, over 50, a space at an end, a comma', () => {
+    expect(isStorableContactTagName('')).toBe(false);
+    expect(isStorableContactTagName('a'.repeat(51))).toBe(false);
+    expect(isStorableContactTagName(' Sale')).toBe(false);
+    expect(isStorableContactTagName('Sale ')).toBe(false);
+    expect(isStorableContactTagName('Sale, 2026')).toBe(false);
   });
 });
 

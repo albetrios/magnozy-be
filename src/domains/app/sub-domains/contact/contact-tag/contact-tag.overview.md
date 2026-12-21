@@ -26,7 +26,8 @@ contact holds, and gave the contact sub-domain's tag adds the account's spelling
   (9-R1, `X-Idempotency-Key`), `PATCH /{contact_tag_id}`, `POST /merge` (`X-Idempotency-Key`), `DELETE
   /{contact_tag_id}` (`204`), all `contact:update`; the audit entries (`app.contact_tag.*`, public ids only — never a
   name)
-- `contact-tag.service.ts` — the list's on-demand rows (`describeTagCounts`), create, rename / recolour, merge,
+- `contact-tag.service.ts` — the list's on-demand rows (`describeTagCounts` — any held name the stored-name check
+  accepts, `isStorableContactTagName`, so an old name with inner double spaces still lists), create, rename / recolour, merge,
   delete, the account's spelling of a name under the add lock (`resolveTagSpellings`, the contact service's tag
   adds); the job port
   `ContactTagJobPort` the contact service implements

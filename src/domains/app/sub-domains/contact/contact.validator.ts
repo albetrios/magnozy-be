@@ -322,13 +322,34 @@ export function normalizeContactPhone(value: string): string | null {
  *   (fix-lane-three-and-five-edge-cases CT3, D17), so a typed name arrives here 1–50 characters and
  *   already normalised. The cut is kept for the names that are not typed now: an automation's tag
  *   step (the run's `addContactTags` — the list is checked at go-live, cut here so a run never fails
- *   on its tags) and the names read back from contacts (the tag list's on-demand rows, which skip a
- *   name this changes).
+ *   on its tags) and the names it spells for a run (`spellContactTags`). The tag list's on-demand
+ *   rows use {@link isStorableContactTagName} instead, so an old name with inner double spaces
+ *   still lists (fix-tag-inner-spaces D5).
  * - **Failure modes:** none — never throws. **Side effects:** none.
  */
 export function normalizeContactTag(value: string): string | null {
   const normalized = tidyContactTagName(value).slice(0, CONTACT_TAG_MAX_LENGTH).trim();
   return normalized === '' ? null : normalized;
+}
+
+/**
+ * Whether a name read back from contacts can be stored as a tag row as it is: 1–50 characters, no
+ * comma, no space at either end — the `chk_contact_tags_name` check on `app.contact_tags`.
+ *
+ * @remarks
+ * - **Why not {@link normalizeContactTag}:** it now squeezes inner spaces (fix-tag-inner-spaces
+ *   TS2), so an old "Sale  2026" saved with two spaces would fail an `normalizeContactTag(name) ===
+ *   name` test and drop out of the tag list. Old names stay as saved and stay listed (D5), so the
+ *   tag list's on-demand rows use this check, which keeps inner spaces as they are.
+ * - **Failure modes:** none — never throws. **Side effects:** none.
+ */
+export function isStorableContactTagName(name: string): boolean {
+  return (
+    name.length >= 1 &&
+    name.length <= CONTACT_TAG_MAX_LENGTH &&
+    name === name.trim() &&
+    !name.includes(',')
+  );
 }
 
 /**
