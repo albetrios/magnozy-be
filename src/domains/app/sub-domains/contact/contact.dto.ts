@@ -116,7 +116,7 @@ const cameInViaFilterSchema = z
 
 /**
  * The `q` search: 3–200 characters once trimmed, no NUL (S6, P97 — {@link trimmedString}), and at
- * least 2 characters once one leading `@` and the spaces after it go ({@link dropLeadingAtAndSpaces},
+ * least 2 characters besides its leading `@` signs and spaces ({@link dropLeadingAtAndSpaces},
  * `CONTACT_SEARCH_MIN_LENGTH_AFTER_AT`, fix-lane-nine-edge-cases C2, #57): `@ab` is a search, `@ a`
  * a `400`. The text stays as typed — `readContactFilter` drops the `@` — so a stored bulk or export
  * filter, re-read through this schema, passes the same checks (`@ab` is never stored as `ab`, which
@@ -129,11 +129,12 @@ const contactSearchSchema = trimmedString()
   })
   .max(200)
   .refine(
-    (text) => dropLeadingAtAndSpaces(text).length >= CONTACT_SEARCH_MIN_LENGTH_AFTER_AT,
+    // Every leading `@` and space counted out — `@ @` (which keeps its `@`s) would search `%@%`.
+    (text) => text.replace(/^[@\s]+/, '').length >= CONTACT_SEARCH_MIN_LENGTH_AFTER_AT,
     'errors:validation.contactSearchTooShort',
   )
   .meta({
-    description: `Username, full name, email or phone — at least ${CONTACT_SEARCH_MIN_LENGTH} characters, any case, every word anywhere; a leading @ and the spaces after it are dropped (after the length check), and at least ${CONTACT_SEARCH_MIN_LENGTH_AFTER_AT} characters must remain.`,
+    description: `Username, full name, email or phone — at least ${CONTACT_SEARCH_MIN_LENGTH} characters, any case, every word anywhere; a leading @ and the spaces after it are dropped (after the length check; not when another @ follows them), and at least ${CONTACT_SEARCH_MIN_LENGTH_AFTER_AT} characters other than leading @ signs and spaces must remain.`,
   });
 
 /**
@@ -168,7 +169,7 @@ const usernameFilterSchema = trimmedString()
   .min(1)
   .max(SEGMENT_USERNAME_MAX_LENGTH)
   .meta({
-    description: `Contacts whose Instagram handle contains this, any case; a leading @ and the spaces after it are dropped, then 1–${SEGMENT_USERNAME_MAX_LENGTH} characters. A contact without a username never matches.`,
+    description: `Contacts whose Instagram handle contains this, any case; a leading @ and the spaces after it are dropped (not when another @ follows them), then 1–${SEGMENT_USERNAME_MAX_LENGTH} characters. A contact without a username never matches.`,
     example: 'ana',
   });
 

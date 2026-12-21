@@ -195,6 +195,9 @@ describe('validateListContactsQuery (route 18)', () => {
   it('keeps at least 2 characters of q after the @ and its spaces go — "@ a" is refused, "@ab" searches "ab" (fix-lane-nine-edge-cases C2, #57)', () => {
     expect(refusedFields({ q: '@ a' })).toEqual(['q']);
     expect(refusedFields({ q: '@  a' })).toEqual(['q']);
+    // `@ @` keeps its `@`s (another would lead) — still refused, never a `%@%` search.
+    for (const q of ['@ @', '@@ a', '@ @a', '@@@']) expect(refusedFields({ q })).toEqual(['q']);
+    expect(listQuery({ q: '@@ab' }).q).toBe('@@ab');
     expect(listQuery({ q: '@ab' }).q).toBe('ab');
     expect(listQuery({ q: '@ ab' }).q).toBe('ab');
     expect(() => listQuery({ q: '@ a' })).toThrow(ValidationError);
