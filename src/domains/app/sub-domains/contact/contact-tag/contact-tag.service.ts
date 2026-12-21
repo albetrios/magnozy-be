@@ -46,6 +46,17 @@ function tagChangedError(): ConflictError {
 }
 
 /**
+ * Whether a name her contacts hold gets its catalog row on demand: when the tag rule
+ * ({@link normalizeContactTag}) changes nothing in it but the runs of white space inside — so a
+ * look-alike saved before the one-space rule (`sale  2026`) is listed and its owners can merge it
+ * (fix-lane-nine-edge-cases C4, D13), while a name over 50 characters, with a comma or with white
+ * space at an end stays out, as before.
+ */
+function getsCatalogRowOnDemand(name: string): boolean {
+  return normalizeContactTag(name) === name.replaceAll(/\s+/gu, ' ');
+}
+
+/**
  * 409 `contact_tag_name_taken` on `name` — the account already has this name in any case
  * (feat-launch-ui-api-gaps 9-D2, 9-E3): a tag row, or a name its contacts hold in another case.
  */
@@ -186,7 +197,7 @@ export class ContactTagService {
     const key = { organizationId, channelAccountId };
     let rows = await repository.listByNames({ ...key, names });
     const held = new Set(rows.map((row) => row.name));
-    const missing = names.filter((name) => !held.has(name) && normalizeContactTag(name) === name);
+    const missing = names.filter((name) => !held.has(name) && getsCatalogRowOnDemand(name));
     if (missing.length > 0) {
       const running = await repository.findNamesWithRunningChange({ ...key, names: missing });
       const toMake = missing.filter((name) => !running.has(name));

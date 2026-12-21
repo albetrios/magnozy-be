@@ -16,6 +16,7 @@ import {
   contactBulkActionBodyDto,
   contactBulkDeletionBodyDto,
   contactBulkFilterSchema,
+  contactTagText,
   listContactTagsQueryDto,
   listContactsQueryDto,
   updateContactBodyDto,
@@ -310,7 +311,8 @@ export function normalizeContactPhone(value: string): string | null {
 }
 
 /**
- * One tag as a contact stores it (CT9): a comma turned into a space, trimmed, cut to 50 characters;
+ * One tag as a contact stores it (CT9): spaced by `contactTagText` (a comma turned into a space,
+ * every run of white space one space, trimmed — fix-lane-nine-edge-cases C4), cut to 50 characters;
  * `null` when nothing is left.
  *
  * @remarks
@@ -325,15 +327,16 @@ export function normalizeContactPhone(value: string): string | null {
  * - **Failure modes:** none — never throws. **Side effects:** none.
  */
 export function normalizeContactTag(value: string): string | null {
-  const normalized = value.replaceAll(',', ' ').trim().slice(0, CONTACT_TAG_MAX_LENGTH).trim();
+  const normalized = contactTagText(value).slice(0, CONTACT_TAG_MAX_LENGTH).trim();
   return normalized === '' ? null : normalized;
 }
 
 /**
  * The form every spelling of one tag shares (fix-lane-three-and-five-edge-cases CT1, CT2, D11,
- * D12): the name in lower case, so "Sale", "SALE" and "sale" are one tag on a contact. The tag
- * steps compare a contact's tags by it — the add keeps one spelling per tag, the remove takes the
- * tag off whatever capitals she holds it in.
+ * D12): the name spaced by `contactTagText` and in lower case, so "Sale", "SALE" and "sale" are one
+ * tag on a contact, and so are "sale 2026" and a look-alike "sale  2026" saved before the one-space
+ * rule (fix-lane-nine-edge-cases C4). The tag steps compare a contact's tags by it — the add keeps
+ * one spelling per tag, the remove takes the tag off whatever capitals and spacing she holds it in.
  *
  * @remarks
  * JavaScript's `toLowerCase()`: the catalog's reads fold with Postgres `lower()` instead, which
@@ -341,7 +344,7 @@ export function normalizeContactTag(value: string): string | null {
  * the account's spelling is read from the catalog. Never throws; no side effects.
  */
 export function contactTagKey(name: string): string {
-  return name.toLowerCase();
+  return contactTagText(name).toLowerCase();
 }
 
 /**

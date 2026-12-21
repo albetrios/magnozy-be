@@ -2123,6 +2123,33 @@ describe('Contact routes (list, open, update, bulk, tags, erase)', () => {
       ]);
     });
 
+    it('saves a typed tag with one space between words; a legacy look-alike is the same tag for remove and add (fix-lane-nine-edge-cases C4, #56)', async () => {
+      const fresh = await contactOfTeam();
+      const legacy = await contactOfTeam({ tags: ['sale  2026', 'lead'] });
+      const other = await contactOfTeam({ tags: ['sale  2026'] });
+
+      const saved = await update({
+        contactPublicId: fresh.public_id,
+        payload: { add_tags: ['Gift \t card'] },
+      });
+      expect(saved.statusCode, saved.body).toBe(200);
+      expect(dataOf(saved).tags).toEqual(['Gift card']);
+
+      const removed = await update({
+        contactPublicId: legacy.public_id,
+        payload: { remove_tags: ['sale 2026'] },
+      });
+      expect(removed.statusCode, removed.body).toBe(200);
+      expect((await readContactRow(legacy.id))?.tags).toEqual(['lead']);
+
+      const added = await update({
+        contactPublicId: other.public_id,
+        payload: { add_tags: ['sale 2026'] },
+      });
+      expect(added.statusCode, added.body).toBe(200);
+      expect((await readContactRow(other.id))?.tags).toEqual(['sale  2026']);
+    });
+
     it('writes one tag event per change in the commit, and the erase deletes them (AC-5.5, CT16, CT11)', async () => {
       const contact = await contactOfTeam({ tags: ['lead'] });
       const tagEvents = () =>
