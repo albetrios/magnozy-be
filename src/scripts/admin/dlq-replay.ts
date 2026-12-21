@@ -15,6 +15,10 @@
 import '@/shared/config/load-env-files.js';
 import { closeDatabase } from '@/infrastructure/database/connection.js';
 import { connectRedis, closeRedis } from '@/infrastructure/cache/redis.client.js';
+import {
+  closeBullMqRedis,
+  connectBullMqRedis,
+} from '@/infrastructure/cache/bullmq-redis.client.js';
 import { closeDeadLetterQueues } from '@/infrastructure/queue/dlq/dead-letter.js';
 import {
   discardDeadLetterJobs,
@@ -87,16 +91,22 @@ async function main(): Promise<void> {
     return;
   }
 
+  const olderThan = new Date(parsed.olderThan ?? '');
+  if (parsed.discard !== undefined && Number.isNaN(olderThan.getTime())) {
+    console.error('--discard requires --older-than <ISO date>, e.g. 2026-12-20T00:00:00Z');
+    process.exitCode = 1;
+    return;
+  }
+
+  // Both clients, before any work: each rejects on its first failed connect. The DLQ clients below
+  // retry forever (BullMQ needs `maxRetriesPerRequest: null`), so an unreachable queue Redis used
+  // to leave the tool silent until killed.
+  await connectRedis();
+  await connectBullMqRedis();
+
   if (parsed.discard !== undefined) {
-    const olderThan = new Date(parsed.olderThan ?? '');
-    if (parsed.olderThan === undefined || Number.isNaN(olderThan.getTime())) {
-      console.error('--discard requires --older-than <ISO date>, e.g. 2026-12-20T00:00:00Z');
-      process.exitCode = 1;
-      return;
-    }
-    await connectRedis();
-    // Any worker queue's DLQ, not only the replayable ones: the non-replayable DLQs are the ones
-    // with no other way out before the 30-day trim.
+    // Any worker queue's DLQ, not only the replayable ones: a one-off job's record in a
+    // non-replayable DLQ has no other way out before the 30-day mirror trim.
     const [name] = resolveDeadLetterQueueNames({ filter: parsed.discard, scope: 'all' });
     const result = await discardDeadLetterJobs(
       omitUndefined({
@@ -120,16 +130,12 @@ async function main(): Promise<void> {
     return;
   }
 
-  await connectRedis();
-
   if (parsed.listOnly) {
-    // Every worker queue's DLQ — the set the depth alert counts — not only the replayable ones.
-    for (const name of resolveDeadLetterQueueNames({
-      filter: parsed.deadLetterQueueName,
-      scope: 'all',
-    })) {
-      await listDeadLetterJobs(name);
-    }
+    // Every worker queue's DLQ — the set the depth alert counts — not only the replayable ones,
+    // read at once and printed in order.
+    const names = resolveDeadLetterQueueNames({ filter: parsed.deadLetterQueueName, scope: 'all' });
+    const listings = await Promise.all(names.map((name) => listDeadLetterJobs(name)));
+    for (const line of listings.flat()) console.log(line);
     return;
   }
 
@@ -207,5 +213,6 @@ main()
       closeStripeWebhookQueue(),
     ]);
     await closeRedis();
+    await closeBullMqRedis();
     await closeDatabase();
   });
