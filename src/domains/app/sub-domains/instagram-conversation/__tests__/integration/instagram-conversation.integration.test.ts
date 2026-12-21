@@ -13,7 +13,11 @@ import {
   CONTACT_AD_CHAT_WINDOW_MS,
   CONTACT_CHAT_WINDOW_MS,
 } from '@/domains/app/sub-domains/contact/contact.constants.js';
-import { operatorQuery } from '@/tests/helpers/operator-database.js';
+import {
+  operatorQuery,
+  waitForLockWait,
+  withOperatorTransaction,
+} from '@/tests/helpers/operator-database.js';
 import { createTestApp } from '@/tests/helpers/test-app.js';
 import { cleanupDatabase } from '@/tests/helpers/test-database.js';
 import { testApiPath } from '@/tests/helpers/test-api-prefix.helper.js';
@@ -888,6 +892,78 @@ describe('Instagram conversation routes (list, counts, changes, open, change, ta
         token: team.ownerToken,
       });
       expect(dataOf<{ unassigned: number }>(counts).unassigned).toBe(1);
+    });
+
+    /**
+     * Ends `membershipId` in an operator transaction held open until `send`'s write is queued behind
+     * it on the membership row, then commits — the race of fix-lane-nine-edge-cases C5: a write that
+     * stores a holder must wait for an ending in flight, then see it.
+     */
+    async function sendDuringMembershipEnding({
+      membershipId,
+      send,
+    }: {
+      membershipId: number;
+      send: () => Promise<InjectHttpResult>;
+    }): Promise<InjectHttpResult> {
+      const { pending } = await withOperatorTransaction(async (transaction) => {
+        await transaction`
+          UPDATE tenancy.memberships SET deleted_at = now(), updated_at = now()
+          WHERE id = ${membershipId}`;
+        const queued = send();
+        await waitForLockWait({
+          tableName: 'memberships',
+          statementPatterns: ['%for share%'],
+          failureMessage: 'the write never waited for the membership ending in flight',
+        });
+        return { pending: queued };
+      });
+      return pending;
+    }
+
+    it("a take racing the taker's removal waits for it, then answers 403 — no hold on an ended membership (fix-lane-nine-edge-cases C5, #58)", async () => {
+      const editorMembership = await readMembership({
+        organizationId: team.organization.id,
+        userId: team.editor.id,
+      });
+
+      const taken = await sendDuringMembershipEnding({
+        membershipId: editorMembership.id,
+        send: () =>
+          request({ method: 'POST', url: conversationPath(conversation.public_id, 'take') }),
+      });
+
+      expect(taken.statusCode, taken.body).toBe(403);
+      expect(errorOf(taken).reason).toBe('membership_required');
+      expect(await readInstagramConversationRow(conversation.id)).toMatchObject({
+        taken_by: null,
+        taken_by_membership_id: null,
+      });
+    });
+
+    it("an assign racing the new holder's removal waits for it, then answers 400 — no hold on an ended membership (fix-lane-nine-edge-cases C5, #58)", async () => {
+      const viewerMembership = await readMembership({
+        organizationId: team.organization.id,
+        userId: team.viewer.id,
+      });
+
+      const assigned = await sendDuringMembershipEnding({
+        membershipId: viewerMembership.id,
+        send: () =>
+          request({
+            method: 'PATCH',
+            url: conversationPath(conversation.public_id),
+            token: team.ownerToken,
+            payload: { taken_by_member_id: viewerMembership.public_id },
+          }),
+      });
+
+      expect(assigned.statusCode, assigned.body).toBe(400);
+      expect(errorOf(assigned).errors?.map((error) => error.field)).toEqual(['taken_by_member_id']);
+      expect(await readInstagramConversationRow(conversation.id)).toMatchObject({
+        taken_by: null,
+        taken_by_membership_id: null,
+      });
     });
 
     it("refuses the Viewer's change, take and release with 403", async () => {

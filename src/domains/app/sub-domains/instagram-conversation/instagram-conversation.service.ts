@@ -486,9 +486,11 @@ export class InstagramConversationService {
           typeof input.takenByMemberPublicId === 'string' &&
           input.takenByMemberPublicId !== locked.taken_by_membership_public_id
         ) {
+          // Locked FOR SHARE: a removal of this member in flight is waited for (C5).
           const membershipId = await this.conversationRepository.findActiveMembershipId({
             organizationId,
             membershipPublicId: input.takenByMemberPublicId,
+            isShareLocked: true,
           });
           if (membershipId === null) {
             throw fieldValidationError({
@@ -557,7 +559,12 @@ export class InstagramConversationService {
           scope: caller.scope,
           isWrite: true,
         });
-        const membershipId = await this.findCallerMembershipId({ organizationId, caller });
+        // Locked FOR SHARE: the caller's removal in flight is waited for (C5).
+        const membershipId = await this.findCallerMembershipId({
+          organizationId,
+          caller,
+          isShareLocked: true,
+        });
         if (membershipId === null) throw membershipRequiredError();
         const locked = await this.lockConversation({ organizationId, conversationPublicId });
         const now = serverDate();
@@ -862,18 +869,24 @@ export class InstagramConversationService {
     });
   }
 
-  /** The caller's active membership here, or `null` (an API key, or no membership). */
+  /**
+   * The caller's active membership here, or `null` (an API key, or no membership); `isShareLocked`
+   * for a write that stores it (the take — C5).
+   */
   private findCallerMembershipId({
     organizationId,
     caller,
+    isShareLocked = false,
   }: {
     organizationId: number;
     caller: InstagramConversationCaller;
+    isShareLocked?: boolean;
   }): Promise<number | null> {
     if (caller.userPublicId === null) return Promise.resolve(null);
     return this.conversationRepository.findActiveMembershipIdOfUser({
       organizationId,
       userPublicId: caller.userPublicId,
+      isShareLocked,
     });
   }
 

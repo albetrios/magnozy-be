@@ -241,15 +241,23 @@ export class InstagramConversationRepository {
     return rows[0]?.id ?? null;
   }
 
-  /** The organization's active membership with this `mem_…` id, or `null`. */
+  /**
+   * The organization's active membership with this `mem_…` id, or `null`. `isShareLocked` (a write
+   * that stores the membership on a conversation — the assign of route 159) locks the row `FOR SHARE`
+   * until the unit ends: a membership ending in flight is waited for, then its `deleted_at` seen, so
+   * a hold never lands on an ended membership after its release (fix-lane-nine-edge-cases C5).
+   */
   async findActiveMembershipId({
     organizationId,
     membershipPublicId,
+    isShareLocked = false,
   }: {
     organizationId: number;
     membershipPublicId: string;
+    /** Lock the row `FOR SHARE` until the unit ends — a write that stores it (C5); a read omits it. */
+    isShareLocked?: boolean;
   }): Promise<number | null> {
-    const rows = await this.db()
+    const query = this.db()
       .select({ id: memberships.id })
       .from(memberships)
       .where(
@@ -261,30 +269,45 @@ export class InstagramConversationRepository {
         ),
       )
       .limit(1);
+    // Only `memberships` is in FROM, so a bare `FOR SHARE` locks that row alone (Drizzle 0.45's
+    // `of: memberships` prints the schema-qualified name, which Postgres refuses — 42601).
+    const rows = await (isShareLocked ? query.for('share') : query);
     return rows[0]?.id ?? null;
   }
 
-  /** The caller's active membership of the organization (by `usr_…`), or `null`. */
+  /**
+   * The caller's active membership of the organization (by `usr_…`), or `null`. `isShareLocked` (the
+   * take of route 160) locks the membership row `FOR SHARE` until the unit ends, as
+   * {@link InstagramConversationRepository.findActiveMembershipId} does (fix-lane-nine-edge-cases C5).
+   */
   async findActiveMembershipIdOfUser({
     organizationId,
     userPublicId,
+    isShareLocked = false,
   }: {
     organizationId: number;
     userPublicId: string;
+    /** Lock the row `FOR SHARE` until the unit ends — a write that stores it (C5); a read omits it. */
+    isShareLocked?: boolean;
   }): Promise<number | null> {
-    const rows = await this.db()
+    // The user is read in a sub-select, so a `FOR SHARE` locks the membership row only — never the
+    // user's row, which an account deletion writes.
+    const query = this.db()
       .select({ id: memberships.id })
       .from(memberships)
-      .innerJoin(users, eq(users.id, memberships.user_id))
       .where(
         and(
           eq(memberships.organization_id, organizationId),
-          eq(users.public_id, userPublicId),
+          inArray(
+            memberships.user_id,
+            this.db().select({ id: users.id }).from(users).where(eq(users.public_id, userPublicId)),
+          ),
           eq(memberships.status, MEMBERSHIP_STATUS.ACTIVE),
           isNull(memberships.deleted_at),
         ),
       )
       .limit(1);
+    const rows = await (isShareLocked ? query.for('share') : query);
     return rows[0]?.id ?? null;
   }
 
