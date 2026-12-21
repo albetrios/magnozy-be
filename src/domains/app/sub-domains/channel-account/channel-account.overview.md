@@ -63,9 +63,14 @@ organization's or a revoked account is `404 channel_account_not_found`. Routes 7
 
 - **The status of record is here** (CA4): since ROUTE row R6 `app.instagram_accounts` holds no status, public id or
   connection column; the Instagram extension is written only through `InstagramAccountExtensionService` (2.A.10) — this
-  service never writes its table, and the guarded break and the revokes move `app.channel_accounts` alone.
+  service never writes its table, and the guarded break and the revokes move `app.channel_accounts` (a revoke also
+  pauses the account's live automations through the automation repository).
 - **No Meta call inside a database context** (1B.10): route 8 reads, closes, unsubscribes (best effort), then writes;
   the connection's token goes only with its last not-revoked account (CA8).
+- **A disconnect pauses the account's live automations** (fix-account-disconnect-readd DA1, bug 10): both revoke paths
+  (route 8 and the business disconnect) call `AutomationRepository.pauseLiveOfChannelAccount` in the revoke's commit —
+  the owner's keep pause, last editor kept; drafts and paused ones untouched. Adding the account back never resumes
+  them; the owner does.
 - **No account cap** (change-flowdm-no-limits CA3–CA6): nothing writes `plan_downgrade` or `plan_limit` any more;
   both stay allowed stored values and route 153 blockers (fix `none` — a stop that ends by itself) until release 2.
 - **The feature check reads Postgres and constants only** — the channel, the account's own `scopes` else the

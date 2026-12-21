@@ -8,6 +8,7 @@ import {
   startInstagramAccountChainBestEffort,
 } from '@/domains/app/sub-domains/instagram-account/queues/instagram-account-tasks.queue.js';
 import { MessageMonthCountRepository } from '@/domains/app/sub-domains/instagram-sending/message-month-count.repository.js';
+import { AutomationRepository } from '@/domains/app/sub-domains/automation/automation.repository.js';
 import { can } from '@/domains/billing/sub-domains/entitlement/entitlement-snapshot.util.js';
 import type { EntitlementSnapshot } from '@/domains/billing/sub-domains/entitlement/entitlement.types.js';
 import type { OrganizationService } from '@/domains/tenancy/sub-domains/organization/organization.service.js';
@@ -442,12 +443,14 @@ export class ChannelAccountService
    *    its connection's token.
    * 2. Outside any unit: the starter questions removed (`DELETE messenger_profile`, WC-31), then
    *    `DELETE subscribed_apps` — each best effort, logged, never blocking.
-   * 3. One commit: the account `revoked` with its Instagram row, its lanes stopped (sub-domain 6),
-   *    and the connection's token deleted — with the connection revoked — only when no other
-   *    not-revoked account uses that connection.
+   * 3. One commit: the account `revoked` with its Instagram row, its live automations paused
+   *    (bug 10, D3), its lanes stopped (sub-domain 6), and the connection's token deleted — with the
+   *    connection revoked — only when no other not-revoked account uses that connection.
    *
-   * Failure modes: `404 channel_account_not_found` (a repeat, a race), `422` personal organization.
-   * Side effects: the commit; two Meta calls. Automations, contacts and history stay.
+   * Failure modes: `404 channel_account_not_found` (a repeat, a race — nothing paused), `422`
+   * personal organization.
+   * Side effects: the commit; two Meta calls. Its live automations paused (the owner resumes them);
+   * contacts and history stay.
    */
   async disconnectAccount({
     scope,
@@ -1577,7 +1580,10 @@ export class ChannelAccountService
     });
   }
 
-  /** MC8: every not-revoked account of the connection revoked with its Instagram row. */
+  /**
+   * MC8: every not-revoked account of the connection revoked with its Instagram row and its live
+   * automations paused (bug 10, D3).
+   */
   async revokeAccountsOfConnection({
     scope,
     organizationId,
@@ -1665,8 +1671,10 @@ export class ChannelAccountService
   }
 
   /**
-   * The account revoked (guarded: `null` when a concurrent disconnect won) and its Instagram
-   * extension's webhook stamp cleared, in the caller's unit.
+   * The account revoked (guarded: `null` when a concurrent disconnect won, nothing else changed), its
+   * live automations paused — the owner's keep pause, no lock check, no starter-question sync
+   * (fix-account-disconnect-readd D3, D6–D10) — and its Instagram extension's webhook stamp cleared,
+   * in the caller's unit.
    */
   private async revokeAccount({
     scope,
@@ -1682,6 +1690,10 @@ export class ChannelAccountService
       channelAccountId: account.id,
     });
     if (revoked === null) return null;
+    await new AutomationRepository().pauseLiveOfChannelAccount({
+      organizationId,
+      channelAccountId: account.id,
+    });
     const instagram = await this.findInstagramRow({ scope, organizationId, account });
     if (instagram !== null) {
       await this.instagramExtensionService.clearOnRevoke({
