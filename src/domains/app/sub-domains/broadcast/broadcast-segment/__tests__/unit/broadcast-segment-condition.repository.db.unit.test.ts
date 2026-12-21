@@ -638,6 +638,48 @@ describe('broadcast-segment condition builders (database)', () => {
         'gray',
       ]);
     });
+
+    it('bounds gave_details days by the detail event, not the run start: a run of 10 days ago with an email of 2 days ago counts (D11)', async () => {
+      // Jordan's only run started 10 days ago and recorded an email 2 days ago.
+      const jordan = await insertContact({
+        organizationId,
+        instagramAccountId,
+        username: 'jordan',
+        first_seen_at: new Date('2026-12-01T00:00:00.000Z'),
+      });
+      const jordanRun = await insertAutomationRun({
+        organizationId,
+        automationId,
+        contactId: jordan.id,
+        started_at: ago(10 * MILLISECONDS_PER_DAY),
+        trigger_occurred_at: ago(10 * MILLISECONDS_PER_DAY),
+      });
+      await insertAutomationRunEvent({
+        organizationId,
+        run: jordanRun,
+        eventType: 'email_received',
+        createdAt: ago(2 * MILLISECONDS_PER_DAY),
+      });
+      const within = (fields: Record<string, unknown>) =>
+        select(
+          buildConditionTreeSql({ conditions: condition({ days: 7, ...fields }), references }),
+        );
+
+      // In gave_details within 7 days — of this automation and of any — though her run started
+      // 10 days ago, so `ran` within the same 7 days leaves her out.
+      expect(await within({ state: 'gave_details', automation_id: automationPublicId })).toEqual([
+        'gray',
+        'jordan',
+      ]);
+      expect(await within({ state: 'gave_details' })).toEqual(['gray', 'jordan']);
+      expect(await within({ state: 'ran', automation_id: automationPublicId })).toEqual([
+        'blake',
+        'gray',
+      ]);
+      // The mirror: blake's run started this week but recorded no detail, so a run start inside
+      // the 7 days alone never counts.
+      expect(await within({ state: 'gave_details' })).not.toContain('blake');
+    });
   });
 
   describe('any automation and username (feat-launch-ui-api-remainder 3-D1, 3-D2)', () => {
