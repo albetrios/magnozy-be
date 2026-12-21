@@ -26,6 +26,7 @@ import { TRUSTED_DEVICE_COOKIE_NAME as COOKIE } from '@/domains/auth/auth.http.u
 import { AuthSessionRepository } from '@/domains/auth/sub-domains/auth-session/auth-session.repository.js';
 import { emailCodeWrongTriesDayKey } from '@/domains/auth/sub-domains/auth-method/email-login.service.js';
 import { redisConnection } from '@/infrastructure/cache/redis.client.js';
+import { getUnscopedDatabaseAccessCount } from '@/infrastructure/database/pool/unscoped-query-counter.js';
 
 // The per-address send limit at its production value (5 per 15 minutes): the harness lifts every
 // rate-limit cap (RATE_LIMIT_RELAXED_CAPS), and every case starts with an empty Redis namespace.
@@ -376,6 +377,24 @@ describe('Email change — POST/DELETE /auth/me/email-change, POST /auth/me/emai
     const confirmed = await confirmChange(token, code);
     expect(confirmed.statusCode, confirmed.body).toBe(200);
     expect((await userRow(user.id)).email).toBe(newEmail);
+  });
+
+  it('a wrong and a right confirm query the database only inside a database context', async () => {
+    const { token } = await signedInPerson();
+    const newEmail = freshAddress();
+    const codePromise = captureNextVerificationCode(newEmail);
+    expect((await requestChange(token, newEmail)).statusCode).toBe(200);
+    const code = await codePromise;
+
+    const beforeWrong = getUnscopedDatabaseAccessCount();
+    const wrong = await confirmChange(token, wrongCode(code));
+    expect(wrong.statusCode, wrong.body).toBe(400);
+    expect(getUnscopedDatabaseAccessCount() - beforeWrong).toBe(0);
+
+    const beforeRight = getUnscopedDatabaseAccessCount();
+    const confirmed = await confirmChange(token, code);
+    expect(confirmed.statusCode, confirmed.body).toBe(200);
+    expect(getUnscopedDatabaseAccessCount() - beforeRight).toBe(0);
   });
 
   it('AC-14: an expired change answers code_expired', async () => {

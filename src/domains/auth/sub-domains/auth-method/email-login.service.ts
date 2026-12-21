@@ -326,6 +326,28 @@ export async function classifyCodeNotRedeemed({
 }
 
 /**
+ * {@link classifyCodeNotRedeemed} in a database context of its own, for a caller whose code
+ * redemption ran in a transaction that has already ended (the sign-in, the step-up).
+ *
+ * @remarks
+ * - **Algorithm:** one short pinned transaction around the classification's read.
+ * - **Failure modes:** as {@link classifyCodeNotRedeemed}; a database error on the read propagates.
+ * - **Side effects:** one read of `auth.verification_tokens`; MAGNOZY-BE-18/19: without the
+ *   context the read ran on the context-free request handle (`database.query.unscoped`).
+ */
+export async function classifyCodeNotRedeemedInContext(
+  options: Parameters<typeof classifyCodeNotRedeemed>[0],
+): Promise<Error> {
+  return withTransaction({
+    callback: (transaction) =>
+      runWithPinnedDatabaseHandle({
+        databaseHandle: transaction as RequestScopedPostgresDatabase,
+        callback: () => classifyCodeNotRedeemed(options),
+      }),
+  });
+}
+
+/**
  * Issues and verifies email **verification codes** (six digits, AT6) for the unified passwordless
  * login + auto-signup flow (`POST /auth/email/send-code` + `POST /auth/email/login`).
  *
@@ -753,7 +775,7 @@ export class EmailLoginService {
       // the tries left — or `code_used_up` on the last try.
       const failure =
         error instanceof EmailCodeNotRedeemed
-          ? await classifyCodeNotRedeemed({
+          ? await classifyCodeNotRedeemedInContext({
               verificationTokenRepository: this.verificationTokenRepository,
               userId: user.id,
               tokenType: EMAIL_CODE_TOKEN_TYPE,
@@ -845,24 +867,40 @@ export class EmailLoginService {
     if (attempts > VERIFICATION_CODE_MAX_VERIFY_ATTEMPTS) {
       throw codeUsedUpError();
     }
-    const record = await this.verificationTokenRepository.consumeOtpForUser(
-      user.id,
-      EMAIL_CODE_TOKEN_TYPE,
-      hashVerificationCode({
-        tokenType: EMAIL_CODE_TOKEN_TYPE,
-        userId: user.id,
-        code: options.code,
-      }),
-    );
-    if (!record) {
-      throw await classifyCodeNotRedeemed({
+    // MAGNOZY-BE-18/19: consume the code and invalidate the user's other codes in one pinned
+    // transaction, as the sign-in does — outside it the two writes ran on the context-free request
+    // handle (`database.query.unscoped`), and a failure between them left the other codes live.
+    const isRedeemed = await withTransaction({
+      callback: (transaction) =>
+        runWithPinnedDatabaseHandle({
+          databaseHandle: transaction as RequestScopedPostgresDatabase,
+          callback: async () => {
+            const record = await this.verificationTokenRepository.consumeOtpForUser(
+              user.id,
+              EMAIL_CODE_TOKEN_TYPE,
+              hashVerificationCode({
+                tokenType: EMAIL_CODE_TOKEN_TYPE,
+                userId: user.id,
+                code: options.code,
+              }),
+            );
+            if (!record) return false;
+            await this.verificationTokenRepository.invalidateAllForUser(
+              user.id,
+              EMAIL_CODE_TOKEN_TYPE,
+            );
+            return true;
+          },
+        }),
+    });
+    if (!isRedeemed) {
+      throw await classifyCodeNotRedeemedInContext({
         verificationTokenRepository: this.verificationTokenRepository,
         userId: user.id,
         tokenType: EMAIL_CODE_TOKEN_TYPE,
         attempts,
       });
     }
-    await this.verificationTokenRepository.invalidateAllForUser(user.id, EMAIL_CODE_TOKEN_TYPE);
     // Clear the step-up attempt counter so a later legitimate step-up is not pre-throttled.
     await this.clearRedisKeys([attemptKey]);
   }
