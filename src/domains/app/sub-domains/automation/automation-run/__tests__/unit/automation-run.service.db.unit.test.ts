@@ -1901,6 +1901,49 @@ describe('AutomationRunService (database, recording sending port)', () => {
     expect(await readRunEventTrail(heldRun!.id)).not.toContain('hello_tapped:-');
   });
 
+  it('each story mention or repost with no story id starts its own run; the same event again is kept once (fix-lane-eight-edge-cases AR3, #45)', async () => {
+    const thanks: AutomationSteps = {
+      messages: [{ kind: 'text', wait_minutes: 0, text: 'Thanks for sharing!' }],
+    };
+    const storyEvent = async ({ isRepost, eventKey }: { isRepost: boolean; eventKey: string }) =>
+      service.handleDirectMessage({
+        scope: scope(),
+        channelAccountPublicId: account.public_id,
+        contact: await freshContact(),
+        event: event(eventKey),
+        kind: isRepost ? 'message' : 'story_mention',
+        text: null,
+        quickReplyPayload: null,
+        attachmentEmail: null,
+        ...(isRepost ? { isStoryShare: true } : {}),
+      });
+    for (const isRepost of [false, true]) {
+      const automation = await liveAutomation({
+        trigger_type: isRepost ? 'story_repost' : 'story_mention',
+        keywords: [],
+        steps: thanks,
+      });
+      const [first, second] = [nextInstagramObjectId(), nextInstagramObjectId()];
+      for (const mid of [first, second]) {
+        expect((await storyEvent({ isRepost, eventKey: `message:${mid}` })).outcome).toBe(
+          'run_started',
+        );
+        await report('messages', 'sent');
+      }
+      expect((await storyEvent({ isRepost, eventKey: `message:${first}` })).outcome).not.toBe(
+        'run_started',
+      );
+      const prefix = isRepost ? 'repost' : 'mention';
+      const runs = (await readRunRows(organization.id)).filter(
+        (run) => run.automation_id === automation.id,
+      );
+      expect(runs.map((run) => [run.status, run.once_key])).toEqual([
+        ['completed', `${prefix}:${first}`],
+        ['completed', `${prefix}:${second}`],
+      ]);
+    }
+  });
+
   describe('an email or phone answer that overtakes its question’s send result (fix-early-question-answer)', () => {
     /** A DM run whose first step is the email ask (and, when asked, the phone ask): its result pending. */
     async function runAtEmailQuestion(extra: Partial<AutomationSteps> = {}) {

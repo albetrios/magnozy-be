@@ -51,7 +51,9 @@ reader (the contact's "what happened").
   fix-instagram-automation-test-run AR4): `once_per_post` (comment, ad comment, Live, shared post),
   `once_per_story` (story reply, mention, repost), `once_per_day` (keyword DM, starter question, link,
   default reply), `once_per_mention`, `once_per_ad`, `once_per_person`, `once_per_tag_event`. The
-  account's "once per person per post" switch off keys by the event's own id.
+  account's "once per person per post" switch off keys by the event's own id. A story mention or
+  repost whose event names no story is keyed by the event (`mention:<event id>` / `repost:<event id>`),
+  so each new one is thanked and only a replayed event is held (fix-lane-eight-edge-cases AR3, #45).
 - **Why nothing started is handed back** (AR4): every `ignored` answer, and a comment logged without
   a run, carries `ignoredReason` (one of `AUTOMATION_RUN_IGNORED_REASONS` — the once rules, the holds
   `run_in_progress`, `contact_excluded`, `opted_out`, `contact_deleted`, `automation_not_live`, the
