@@ -5,7 +5,10 @@ import {
 } from '@/infrastructure/queue/connection.js';
 import { getDefaultWorkerOptions } from '@/infrastructure/queue/worker-runtime/worker-options.js';
 import { buildWorkerHandle } from '@/infrastructure/queue/worker-runtime/worker-close.util.js';
-import { sampleDeadLetterQueueDepths } from '@/infrastructure/observability/dlq-depth/dlq-depth.service.js';
+import {
+  removeRecoveredScheduledDeadLetters,
+  sampleDeadLetterQueueDepths,
+} from '@/infrastructure/observability/dlq-depth/dlq-depth.service.js';
 import { WORKER_QUEUE_NAMES } from '@/infrastructure/queue/queue-catalog.js';
 import { trimDeadLetterQueueMirrors } from '@/infrastructure/queue/dlq/dead-letter.js';
 import {
@@ -22,10 +25,12 @@ import { logger } from '@/shared/utils/infrastructure/logger.util.js';
  * fanned into Sentry alerts plus structured logs — and trims the DLQ mirrors past their retention.
  *
  * @remarks
- * - **Algorithm:** per tick at concurrency 1, runs {@link sampleDeadLetterQueueDepths}, then
- *   {@link trimDeadLetterQueueMirrors}, {@link sampleBullMqSourceQueueWaitingDepth} and
- *   {@link sampleRedisMemorySaturation}. The last three are independently guarded so one probe
- *   failure cannot suppress the others.
+ * - **Algorithm:** per tick at concurrency 1, runs {@link removeRecoveredScheduledDeadLetters}
+ *   (a scheduled run's snapshot goes once a later run of its schedule completed), then
+ *   {@link sampleDeadLetterQueueDepths}, {@link trimDeadLetterQueueMirrors},
+ *   {@link sampleBullMqSourceQueueWaitingDepth} and {@link sampleRedisMemorySaturation}. The
+ *   recovery step and the last three are independently guarded so one probe failure cannot
+ *   suppress the others.
  * - **Failure modes:** a DLQ sampler error propagates to BullMQ retry; the waiting-depth and
  *   memory samplers swallow their own errors (logged at warn). Stalled jobs are logged at warn.
  * - **Side effects:** Sentry warnings + logs when any DLQ exceeds `DLQ_DEPTH_WARN_THRESHOLD`,
@@ -37,6 +42,8 @@ export function createDlqDepthWorker(): WorkerHandle {
   const worker = new Worker(
     DLQ_DEPTH_QUEUE_NAME,
     async () => {
+      // First, so the depth sample and its alert already see a recovered schedule's backlog gone.
+      const recoveredDeadLetterCount = await removeRecoveredScheduledDeadLetters();
       const result = await sampleDeadLetterQueueDepths();
       const trimmedDeadLetterCount = await trimDeadLetterQueueMirrors({
         sourceQueueNames: WORKER_QUEUE_NAMES,
@@ -47,6 +54,7 @@ export function createDlqDepthWorker(): WorkerHandle {
         {
           queueCount: result.depths.length,
           trimmedDeadLetterCount,
+          recoveredDeadLetterCount,
           waitingQueueCount: waitingDepth.depths.length,
           redisMemoryRatio: memory.ratio,
         },
