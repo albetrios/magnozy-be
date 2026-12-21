@@ -778,6 +778,53 @@ describe('Instagram conversation routes (list, counts, changes, open, change, ta
       expect((await readInstagramConversationRow(conversation.id))?.unread_count).toBe(2);
     });
 
+    it("leaving releases the leaver's conversations — another member's stays held, the released one counts unassigned (fix-lane-nine-edge-cases C5, AC4)", async () => {
+      const other = await insertContact({
+        organizationId: team.organization.id,
+        instagramAccountId: account.id,
+      });
+      const adminHeld = await insertInstagramConversation({
+        organizationId: team.organization.id,
+        channelAccountId: account.channel_account_id,
+        contactId: other.id,
+      });
+      await request({ method: 'POST', url: conversationPath(conversation.public_id, 'take') });
+      await request({
+        method: 'POST',
+        url: conversationPath(adminHeld.public_id, 'take'),
+        token: team.adminToken,
+      });
+
+      const left = await request({
+        method: 'POST',
+        url: testApiPath('/tenancy/organization/leave'),
+      });
+
+      expect(left.statusCode, left.body).toBe(200);
+      const released = await request({
+        method: 'GET',
+        url: conversationPath(conversation.public_id),
+        token: team.ownerToken,
+      });
+      expect(dataOf<ConversationAnswer>(released)).toMatchObject({
+        taken_by: null,
+        taken_by_member_id: null,
+      });
+      const kept = await request({
+        method: 'GET',
+        url: conversationPath(adminHeld.public_id),
+        token: team.ownerToken,
+      });
+      expect(dataOf<ConversationAnswer>(kept).taken_by).toBe('team_member');
+      expect(dataOf<ConversationAnswer>(kept).taken_by_member_id).not.toBeNull();
+      const counts = await request({
+        method: 'GET',
+        url: `${CONVERSATIONS_PATH}/counts`,
+        token: team.ownerToken,
+      });
+      expect(dataOf<{ unassigned: number }>(counts).unassigned).toBe(1);
+    });
+
     it("refuses the Viewer's change, take and release with 403", async () => {
       for (const [method, action, payload] of [
         ['PATCH', undefined, { state: 'closed' }],
@@ -937,6 +984,29 @@ describe('Instagram conversation routes (list, counts, changes, open, change, ta
 
         expect(unassigned.statusCode, unassigned.body).toBe(200);
         expect(dataOf<ConversationAnswer>(unassigned).taken_by).toBeNull();
+        await expectHeldMessagesWoken();
+      });
+
+      it("a membership's ending — the holder removed — releases her conversation and wakes them (fix-lane-nine-edge-cases C5, AC4)", async () => {
+        const editorMembership = await readMembership({
+          organizationId: team.organization.id,
+          userId: team.editor.id,
+        });
+
+        const removed = await request({
+          method: 'DELETE',
+          url: testApiPath(
+            `/tenancy/organization/memberships/${editorMembership.public_id}?reason=not_needed`,
+          ),
+          token: team.ownerToken,
+        });
+
+        expect(removed.statusCode, removed.body).toBe(204);
+        expect(await readInstagramConversationRow(conversation.id)).toMatchObject({
+          taken_by: null,
+          taken_by_membership_id: null,
+          taken_at: null,
+        });
         await expectHeldMessagesWoken();
       });
     },

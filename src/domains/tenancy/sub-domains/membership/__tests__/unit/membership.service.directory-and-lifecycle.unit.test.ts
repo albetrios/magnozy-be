@@ -589,6 +589,7 @@ describe('MembershipService — directory, restore, wired ports and setup reads'
         membershipRow.user_id,
       );
       expect(leaveStep.releaseEndedMembership).toHaveBeenCalledWith({
+        scope: expect.objectContaining({ organizationPublicId: organization.public_id }),
         organizationId: organization.id,
         membershipId: membershipRow.id,
       });
@@ -617,6 +618,7 @@ describe('MembershipService — directory, restore, wired ports and setup reads'
         delete_note: null,
       });
       expect(leaveStep.releaseEndedMembership).toHaveBeenCalledWith({
+        scope: expect.objectContaining({ organizationPublicId: organization.public_id }),
         organizationId: organization.id,
         membershipId: membershipRow.id,
       });

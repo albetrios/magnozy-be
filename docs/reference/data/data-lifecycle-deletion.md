@@ -34,7 +34,7 @@ How magnozy-be treats **removal** of persisted rows: tombstones (`deleted_at`), 
 Each area must be **documented and implemented** (correct queries, migrations, workers, or explicit guardrails). Work may ship in **multiple PRs**; ordering is for blast radius, not deferring scope.
 
 - **Tenant-config delete** — webhooks, API keys, roles, organization notification policies, etc.
-- **Membership / RBAC teardown** — memberships, role-permission links. A membership ends through **one leave step** (`MembershipService`, launch K4) for a removal (`delete_reason` = the manager's reason), leaving (`left`) and a deleted account (`account_deleted`): it soft-deletes the row, and revokes the person's API keys in the same transaction. The membership keeps its `display_name`, frozen once it ends.
+- **Membership / RBAC teardown** — memberships, role-permission links. A membership ends through **one leave step** (`MembershipService`, launch K4) for a removal (`delete_reason` = the manager's reason), leaving (`left`) and a deleted account (`account_deleted`): it soft-deletes the row, revokes the person's API keys and releases the Instagram conversations the membership holds (their held messages woken after the commit — fix-lane-nine-edge-cases C5) in the same transaction. The membership keeps its `display_name`, frozen once it ends.
 - **Offboarding identity** — users, settings, notification preferences, uploads, linked rows.
 - **Immutable operational ledger** — subscriptions and `billing.stripe_webhook_events`: **no** naive `deleted_at`; enforce **no stray SQL delete** and provider-aligned `status`.
 - **Ephemeral secrets / credentials** — sessions, verification tokens; retention and hard delete.
