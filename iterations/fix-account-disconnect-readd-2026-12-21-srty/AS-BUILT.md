@@ -17,7 +17,7 @@ None.
 
 - Planned, not built (deferred — user OK): none.
 - Built, not planned: three existing tests that pinned "a disconnect leaves automations live" now expect the live automation `paused`, with everything else unchanged — `channel-connection.integration.test.ts` (AC-1.10/MC8), `instagram-acceptance-gaps.e2e.test.ts` (launch AC-2.15/D24, route-4 case; the Meta deauthorize case unchanged) and `instagram-data-deletion-erase-flow.e2e.test.ts` (AC-26.6) — the behaviour bug 10 changes on purpose ([D7](plans/decisions.md), [D15](plans/decisions.md)).
-- Follow-ups for the next iteration: none. The Meta deauthorize and data-deletion callbacks still leave automations live — out of scope here (BRIEF "Out of scope"; they do not pass through the account revoke).
+- Follow-ups for the next iteration: when the account is removed from Meta's side (deauthorize, data deletion, a confirmed-invalid connection), the account's live automations still stay live — those paths revoke through the Instagram account's Meta disconnect, not the account revoke this fix changed. Not in the bug report or the brief; the owner chose to log it as a follow-up ([D16](plans/decisions.md), [pending-and-deferred](plans/pending-and-deferred.md)).
 
 ## Standing deviations
 
