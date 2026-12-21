@@ -23,7 +23,10 @@ import {
   insertInstagramAccount,
 } from '@/domains/app/sub-domains/contact/__tests__/factories/contact.factory.js';
 import { insertAutomation } from '@/domains/app/sub-domains/automation/__tests__/factories/automation.factory.js';
-import { insertAutomationRun } from '@/domains/app/sub-domains/automation/automation-run/__tests__/factories/automation-run.factory.js';
+import {
+  insertAutomationRun,
+  insertAutomationRunEvent,
+} from '@/domains/app/sub-domains/automation/automation-run/__tests__/factories/automation-run.factory.js';
 import { BroadcastSegmentConditionService } from '@/domains/app/sub-domains/broadcast/broadcast-segment/broadcast-segment-condition.service.js';
 import {
   type ContactPropertyFixtureRow,
@@ -108,6 +111,9 @@ describe('broadcast-segment condition builders (database)', () => {
   let references: ConditionReferences;
   const firstSeenEdge = new Date('2026-11-15T00:00:00.000Z');
   const ids: Record<string, number> = {};
+  /** Avery's run (100 days ago) and blake's (this week), the two runs every test starts with. */
+  let averyRun: Awaited<ReturnType<typeof insertAutomationRun>>;
+  let blakeRun: Awaited<ReturnType<typeof insertAutomationRun>>;
 
   beforeEach(async () => {
     await cleanupDatabase();
@@ -174,7 +180,7 @@ describe('broadcast-segment condition builders (database)', () => {
       last_broadcast_at: ago(MILLISECONDS_PER_HOUR),
     });
     // Ran the automation 100 days ago: inside `ran` (no lookback), outside `started` (90 days).
-    await insertAutomationRun({
+    averyRun = await insertAutomationRun({
       organizationId,
       automationId: automation.id,
       contactId: ids.avery ?? 0,
@@ -187,7 +193,7 @@ describe('broadcast-segment condition builders (database)', () => {
       completed_at: ago(100 * MILLISECONDS_PER_DAY),
     });
     // Ran it this week: inside both.
-    await insertAutomationRun({
+    blakeRun = await insertAutomationRun({
       organizationId,
       automationId: automation.id,
       contactId: ids.blake ?? 0,
@@ -510,6 +516,128 @@ describe('broadcast-segment condition builders (database)', () => {
     expect(await select(buildConditionTreeSql({ conditions: started, references }))).toEqual([
       'blake',
     ]);
+  });
+
+  describe('ran within days and gave_details (fix-lane-nine-edge-cases C1, D9–D11, #52)', () => {
+    beforeEach(async () => {
+      // Gray ran the automation 3 days ago and gave an email 2 days ago; river ran a second
+      // automation 10 days ago and gave a phone then. Avery's only run (100 days ago) recorded an
+      // email at its start; blake's run this week recorded only a status change.
+      const runOf = ({
+        contactId,
+        runAutomationId,
+        daysAgo,
+      }: {
+        contactId: number;
+        runAutomationId: number;
+        daysAgo: number;
+      }) =>
+        insertAutomationRun({
+          organizationId,
+          automationId: runAutomationId,
+          contactId,
+          started_at: ago(daysAgo * MILLISECONDS_PER_DAY),
+          trigger_occurred_at: ago(daysAgo * MILLISECONDS_PER_DAY),
+        });
+      const second = await insertAutomation({ organizationId, instagramAccountId });
+      const grayRun = await runOf({
+        contactId: ids.gray ?? 0,
+        runAutomationId: automationId,
+        daysAgo: 3,
+      });
+      await insertAutomationRunEvent({
+        organizationId,
+        run: grayRun,
+        eventType: 'email_received',
+        createdAt: ago(2 * MILLISECONDS_PER_DAY),
+      });
+      const riverRun = await runOf({
+        contactId: ids.river ?? 0,
+        runAutomationId: second.id,
+        daysAgo: 10,
+      });
+      await insertAutomationRunEvent({
+        organizationId,
+        run: riverRun,
+        eventType: 'phone_received',
+        createdAt: ago(10 * MILLISECONDS_PER_DAY),
+      });
+      await insertAutomationRunEvent({
+        organizationId,
+        run: averyRun,
+        eventType: 'email_received',
+        createdAt: averyRun.started_at,
+      });
+      await insertAutomationRunEvent({ organizationId, run: blakeRun, status: 'completed' });
+    });
+
+    const condition = (fields: Record<string, unknown>): SegmentConditions =>
+      only({ field: 'automation', ...fields } as SegmentCondition);
+
+    it.each([
+      [{ automation: true }, ['avery', 'blake', 'gray']],
+      [{ automation: true, days: 7 }, ['blake', 'gray']],
+      [{ automation: true, days: 120 }, ['avery', 'blake', 'gray']],
+      [{ automation: false }, ['avery', 'blake', 'gray', 'river']],
+      [{ automation: false, days: 7 }, ['blake', 'gray']],
+      [{ automation: false, days: 30 }, ['blake', 'gray', 'river']],
+    ])('ran %j: a run started within days, else any stored run', async (shape, expected) => {
+      const conditions = condition({
+        state: 'ran',
+        ...(shape.automation ? { automation_id: automationPublicId } : {}),
+        ...('days' in shape ? { days: shape.days } : {}),
+      });
+      expect(await select(buildConditionTreeSql({ conditions, references }))).toEqual(expected);
+    });
+
+    it.each([
+      [{ automation: true }, ['avery', 'gray']],
+      [{ automation: true, days: 7 }, ['gray']],
+      [{ automation: false }, ['avery', 'gray', 'river']],
+      [{ automation: false, days: 7 }, ['gray']],
+      [{ automation: false, days: 30 }, ['gray', 'river']],
+    ])(
+      'gave_details %j: an email or phone given through a run, its event within days — never a run that gave nothing',
+      async (shape, expected) => {
+        const conditions = condition({
+          state: 'gave_details',
+          ...(shape.automation ? { automation_id: automationPublicId } : {}),
+          ...('days' in shape ? { days: shape.days } : {}),
+        });
+        expect(await select(buildConditionTreeSql({ conditions, references }))).toEqual(expected);
+      },
+    );
+
+    it('bounds gave_details by when she gave them, not when the run started (D11)', async () => {
+      // A run started 20 days ago whose phone came yesterday.
+      const longRun = await insertAutomationRun({
+        organizationId,
+        automationId,
+        contactId: ids.blake ?? 0,
+        started_at: ago(20 * MILLISECONDS_PER_DAY),
+        trigger_occurred_at: ago(20 * MILLISECONDS_PER_DAY),
+        status: 'completed',
+        current_step: 'messages',
+        waiting_for: null,
+        waiting_since_at: null,
+        completed_at: ago(MILLISECONDS_PER_DAY),
+      });
+      await insertAutomationRunEvent({
+        organizationId,
+        run: longRun,
+        eventType: 'phone_received',
+        createdAt: ago(MILLISECONDS_PER_DAY),
+      });
+      const conditions = condition({
+        state: 'gave_details',
+        automation_id: automationPublicId,
+        days: 7,
+      });
+      expect(await select(buildConditionTreeSql({ conditions, references }))).toEqual([
+        'blake',
+        'gray',
+      ]);
+    });
   });
 
   describe('any automation and username (feat-launch-ui-api-remainder 3-D1, 3-D2)', () => {

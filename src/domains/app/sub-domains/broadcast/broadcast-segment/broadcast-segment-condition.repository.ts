@@ -35,7 +35,11 @@ import {
   contactHadRunOfAutomation,
 } from '@/domains/app/sub-domains/automation/automation-run/automation-run.schema.js';
 import { automation_comment_logs } from '@/domains/app/sub-domains/automation/automation-run/automation-comment-log.schema.js';
-import { AUTOMATION_RUN_OPEN_STATUSES } from '@/domains/app/sub-domains/automation/automation-run/automation-run.constants.js';
+import { automation_run_events } from '@/domains/app/sub-domains/automation/automation-run/automation-run-event.schema.js';
+import {
+  AUTOMATION_RUN_OPEN_STATUSES,
+  type AutomationRunEventType,
+} from '@/domains/app/sub-domains/automation/automation-run/automation-run.constants.js';
 import {
   contact_properties,
   contact_property_values,
@@ -168,13 +172,16 @@ function clickedLinkCondition({
 
 /**
  * One of her runs of this automation — of any automation when `automationId` is `null`
- * (feat-launch-ui-api-remainder 3-D1) — started in the last 90 days, with `extra` (BC12).
+ * (feat-launch-ui-api-remainder 3-D1) — started since `since` (by default the last 90 days; `null`:
+ * any stored run), with `extra` (BC12, fix-lane-nine-edge-cases C1).
  */
 function runOfAutomation({
   automationId,
+  since = daysAgo(SEGMENT_AUTOMATION_RUN_LOOKBACK_DAYS),
   extra,
 }: {
   automationId: number | null;
+  since?: SQL | null;
   extra?: SQL | undefined;
 }): SQL {
   return sql`EXISTS (
@@ -182,8 +189,31 @@ function runOfAutomation({
     WHERE ${automation_runs.organization_id} = ${contacts.organization_id}
       AND ${automation_runs.contact_id} = ${contacts.id}
       ${automationId === null ? sql`` : sql`AND ${automation_runs.automation_id} = ${automationId}`}
-      AND ${automation_runs.started_at} >= ${daysAgo(SEGMENT_AUTOMATION_RUN_LOOKBACK_DAYS)}
+      ${since === null ? sql`` : sql`AND ${automation_runs.started_at} >= ${since}`}
       ${extra === undefined ? sql`` : sql`AND ${extra}`}
+  )`;
+}
+
+/** The run events that record an email or a phone she gave through a run (`gave_details`, C1). */
+const DETAILS_GIVEN_EVENT_TYPES = [
+  'email_received',
+  'phone_received',
+] as const satisfies readonly AutomationRunEventType[];
+
+/**
+ * The run in hand (of {@link runOfAutomation}) recorded an email or a phone she gave — an
+ * `email_received` / `phone_received` event of it — created since `since` when given, else any
+ * (fix-lane-nine-edge-cases C1, D11: `days` bounds when she gave it, not when the run started). The
+ * probe reads `idx_automation_run_events_automation_run` by the run's key.
+ */
+function runRecordedDetailsGiven(since: SQL | null): SQL {
+  return sql`EXISTS (
+    SELECT 1 FROM ${automation_run_events}
+    WHERE ${automation_run_events.organization_id} = ${automation_runs.organization_id}
+      AND ${automation_run_events.automation_run_id} = ${automation_runs.id}
+      AND ${automation_run_events.automation_run_started_at} = ${automation_runs.started_at}
+      AND ${inArray(automation_run_events.event_type, [...DETAILS_GIVEN_EVENT_TYPES])}
+      ${since === null ? sql`` : sql`AND ${automation_run_events.created_at} >= ${since}`}
   )`;
 }
 
@@ -203,7 +233,9 @@ function contactHadRunOfAnyAutomation(): SQL {
 
 /**
  * The `automation` condition (BC12, BC13): the six states over her runs of the last 90 days; `ran`
- * over every stored run, no lookback — the list's `automation_id` rule (feat-audience § 1.A.10).
+ * over her runs started within `days`, else every stored run, no lookback — the list's
+ * `automation_id` rule (feat-audience § 1.A.10); `gave_details` over her runs that recorded an email
+ * or a phone she gave, within `days` when given, else any (fix-lane-nine-edge-cases C1, D9, D11).
  * Without `automation_id`, every state reads the runs (and comment logs) of any automation of the
  * account — `never` = no run of any automation in 90 days (feat-launch-ui-api-remainder 3-D1, D13).
  */
@@ -248,9 +280,20 @@ function automationCondition({
         extra: sql`${automation_runs.last_message_number} >= ${condition.message_number}`,
       });
     case 'ran':
+      if (condition.days !== undefined) {
+        return runOfAutomation({ automationId, since: daysAgo(condition.days) });
+      }
       return automationId === null
         ? contactHadRunOfAnyAutomation()
         : contactHadRunOfAutomation(automationId);
+    case 'gave_details':
+      return runOfAutomation({
+        automationId,
+        since: null,
+        extra: runRecordedDetailsGiven(
+          condition.days === undefined ? null : daysAgo(condition.days),
+        ),
+      });
   }
 }
 
