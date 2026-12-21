@@ -50,7 +50,7 @@ the message object, and ROUTE row R8 the failed team reply's retry
 
 - **Uncounted kinds** (fix-mark-read-reactions M-D8, M-D12): `INSTAGRAM_CONVERSATION_UNCOUNTED_MESSAGE_KINDS`
   (`instagram-conversation-message.constants.ts`, today a reaction) is the one list of kinds that are not a new
-  message from her: the intake adds no unread, moves no state, sends no notice and counts no reply for them; route
+  message from her: the intake adds no unread, moves no state and counts no reply for them; route
   162's recount and the analytics and automation-outcome reply fills (`uncountedMessageKindsSql()` in the
   repository) leave them out too.
 - **A saved reply** (route 165's `saved_reply_id`, R10): its text when none is typed, `{first_name}` /

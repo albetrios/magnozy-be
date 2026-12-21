@@ -593,9 +593,11 @@ describe('User Domain — Integration', () => {
       });
       expect(response.statusCode, response.body).toBe(200);
       const kinds = (response.json() as { data: { kinds: Array<{ kind: string }> } }).data.kinds;
-      // 8 since change-flowdm-no-limits NT1: the month-limit kind is no longer listed.
-      expect(kinds).toHaveLength(8);
+      // 7: change-flowdm-no-limits NT1 dropped the month-limit kind, and the new Instagram
+      // message email was retired (only the reply-window-closing kind still reaches the inbox).
+      expect(kinds).toHaveLength(7);
       expect(kinds.map((entry) => entry.kind)).not.toContain('direct_message_limit');
+      expect(kinds.map((entry) => entry.kind)).not.toContain('instagram_conversation_new_message');
     });
   });
 

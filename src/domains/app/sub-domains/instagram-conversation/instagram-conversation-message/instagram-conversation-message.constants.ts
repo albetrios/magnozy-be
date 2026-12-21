@@ -27,8 +27,7 @@ export type InstagramConversationMessageKind =
 
 /**
  * The kinds that are not a new message from the contact, so never counted (fix-mark-read-reactions
- * M-D8): at the intake they add nothing to `unread_count`, move no state, send no new-message
- * notice and count no reply; route 162's recount with `up_to_message_id` leaves them out too. One
+ * M-D8): at the intake they add nothing to `unread_count`, move no state and count no reply; route 162's recount with `up_to_message_id` leaves them out too. One
  * list for both, so the badge means the same however it was set. Today: a reaction.
  */
 export const INSTAGRAM_CONVERSATION_UNCOUNTED_MESSAGE_KINDS: readonly InstagramConversationMessageKind[] =

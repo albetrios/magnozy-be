@@ -31,9 +31,8 @@ counts' account filter.
 - `instagram-conversation.routes.ts` / `.controller.ts` / `.service.ts` / `.repository.ts` / `.dto.ts` /
   `.validator.ts` / `.serializer.ts` / `.types.ts` — routes 155–162 (R7), mark unread and the counts' account
   filter (feat-launch-ui-api-gaps R8)
-- `instagram-conversation-notice.service.ts` / `.repository.ts` / `.constants.ts` — the team inbox's two notices
-  (CV10, R12): a new DM (`instagram.conversation_new_message`, from the intake's write; at most one per conversation per 15-minute slot, NT5) and a window closing within
-  two hours (`instagram.conversation_window_closing`) — each to the holder while she is an active member, else to
+- `instagram-conversation-notice.service.ts` / `.repository.ts` / `.constants.ts` — the team inbox's notice
+  (CV10, R12): a window closing within two hours (`instagram.conversation_window_closing`) — to the holder while she is an active member, else to
   the `contact:update` holders (`conversation_holder_or_contact_editors`), by each person's choices. "Closing" is
   the window's real end — the 24-hour or the 7-day ad window, whichever ends later — through the contact's
   `contactChatWindowClosingSql`, which route 155's `is_window_closing` shares, with the one 2-hour lead in
