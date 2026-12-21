@@ -153,6 +153,30 @@ describe('automation validator (feat-instagram-dm-sending § 4.A)', () => {
       expect(changes.steps?.tags).toEqual({ on: true, list: ['VIP Buyer', 'Lead'], when: 'sent' });
     });
 
+    it('spaces a tag trigger by the one tag-name rule before its length check (fix-lane-nine-edge-cases C4, #56)', () => {
+      const tagTrigger = (triggerTag: string) => ({
+        name: 'Tagged',
+        channel_account_id: CHANNEL_ACCOUNT_ID,
+        trigger_type: 'tag_added',
+        trigger_tag: triggerTag,
+      });
+      expect(validateCreateAutomation(tagTrigger(' Sale,\t 2026  ')).trigger_tag).toBe('Sale 2026');
+      expect(validateUpdateAutomation({ trigger_tag: 'Sale  2026' }).changes).toEqual({
+        trigger_tag: 'Sale 2026',
+      });
+      expect(validateUpdateAutomation({ trigger_tag: null }).changes).toEqual({
+        trigger_tag: null,
+      });
+      // 52 characters as sent, 50 once spaced: the length is checked on the spaced tag.
+      expect(
+        validateCreateAutomation(tagTrigger(`${'a'.repeat(24)}   ${'b'.repeat(25)}`)).trigger_tag,
+      ).toBe(`${'a'.repeat(24)} ${'b'.repeat(25)}`);
+      expect(() => validateCreateAutomation(tagTrigger(' , '))).toThrow(ValidationError);
+      expect(() => validateCreateAutomation(tagTrigger(`${'a'.repeat(51)}`))).toThrow(
+        ValidationError,
+      );
+    });
+
     it('refuses a `steps.tags.when` outside the list (AL8)', () => {
       expect(() =>
         validateCreateAutomation({
@@ -542,6 +566,27 @@ describe('automation validator (feat-instagram-dm-sending § 4.A)', () => {
           }),
         ),
       ).toEqual(['steps.tags.list: trigger_tag_in_tags']);
+    });
+
+    it('finds the trigger tag in the tag step by the key a tag event matches on — spacing and case aside (fix-lane-nine-edge-cases C4, #56)', () => {
+      const withTagStep = ({ triggerTag, tag }: { triggerTag: string; tag: string }) =>
+        problemsOf(
+          completeFields({
+            trigger_type: 'tag_added',
+            trigger_tag: triggerTag,
+            steps: {
+              messages: [{ kind: 'text', wait_minutes: 0, text: 'Hi' }],
+              tags: { on: true, list: [tag] },
+            },
+          }),
+        );
+      expect(withTagStep({ triggerTag: 'Sale  2026', tag: 'sale 2026' })).toEqual([
+        'steps.tags.list: trigger_tag_in_tags',
+      ]);
+      expect(withTagStep({ triggerTag: 'VIP', tag: 'vip' })).toEqual([
+        'steps.tags.list: trigger_tag_in_tags',
+      ]);
+      expect(withTagStep({ triggerTag: 'VIP', tag: 'Lead' })).toEqual([]);
     });
 
     it('a card button name over 20 characters names that button, as a link button is (fix-lane-three-and-five-edge-cases AU1, #14)', () => {

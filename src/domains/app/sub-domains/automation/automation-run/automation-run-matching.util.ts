@@ -7,6 +7,7 @@ import {
   type AutomationWindowState,
 } from '@/domains/app/sub-domains/automation/automation.constants.js';
 import type { AutomationExactTarget } from '@/domains/app/sub-domains/automation/automation.types.js';
+import { contactTagKey } from '@/domains/app/sub-domains/contact/contact.validator.js';
 
 /**
  * The automation fields the matching rules read (plan §4.3, §4.4) — a row of `app.automations` fits.
@@ -942,7 +943,9 @@ export function chooseExactSourceAutomation<T extends AutomationMatchCandidate>(
 
 /**
  * The one automation a tag event starts (plan §5.12, D45): the newest live one of that change and
- * tag, never the automation whose tag step made the event. `null` when none.
+ * tag, never the automation whose tag step made the event. `null` when none. The tags compare by
+ * `contactTagKey` — spacing and case aside, as a contact's tags do (fix-lane-nine-edge-cases C4) —
+ * so a trigger saved before the one-space rule (`Sale  2026`) still fires on `Sale 2026`.
  *
  * @remarks
  * Pure.
@@ -959,11 +962,13 @@ export function chooseTagAutomation<T extends AutomationMatchCandidate>({
   sourceAutomationId: number | null;
 }): AutomationMatch<T> | null {
   const triggerType: AutomationTriggerType = change === 'added' ? 'tag_added' : 'tag_removed';
+  const tagKey = contactTagKey(tag);
   const [chosen] = candidates
     .filter(
       (candidate) =>
         candidate.trigger_type === triggerType &&
-        candidate.trigger_tag === tag &&
+        candidate.trigger_tag !== null &&
+        contactTagKey(candidate.trigger_tag) === tagKey &&
         candidate.id !== sourceAutomationId,
     )
     .sort((left, right) => byNewest({ left, right }));

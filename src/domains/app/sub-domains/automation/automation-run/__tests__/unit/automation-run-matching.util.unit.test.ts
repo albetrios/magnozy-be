@@ -405,6 +405,50 @@ describe('chooseExactSourceAutomation and chooseTagAutomation', () => {
   });
 });
 
+describe('a tag trigger matches by the one tag-name rule (fix-lane-nine-edge-cases C4, #56)', () => {
+  it('a legacy two-space trigger fires on a one-space tag, and a one-space trigger on a legacy two-space tag', () => {
+    const legacy = candidate({ trigger_type: 'tag_added', trigger_tag: 'Sale  2026' });
+    expect(
+      chooseTagAutomation({
+        candidates: [legacy],
+        change: 'added',
+        tag: 'Sale 2026',
+        sourceAutomationId: null,
+      })?.automation,
+    ).toBe(legacy);
+    const spaced = candidate({ trigger_type: 'tag_removed', trigger_tag: 'Sale 2026' });
+    expect(
+      chooseTagAutomation({
+        candidates: [spaced],
+        change: 'removed',
+        tag: 'sale \t 2026',
+        sourceAutomationId: null,
+      })?.automation,
+    ).toBe(spaced);
+  });
+
+  it('never matches another tag, a tagless automation or its own source', () => {
+    const sale = candidate({ trigger_type: 'tag_added', trigger_tag: 'Sale 2026' });
+    const tagless = candidate({ trigger_type: 'tag_added', trigger_tag: null });
+    expect(
+      chooseTagAutomation({
+        candidates: [sale, tagless],
+        change: 'added',
+        tag: 'Sale 2025',
+        sourceAutomationId: null,
+      }),
+    ).toBeNull();
+    expect(
+      chooseTagAutomation({
+        candidates: [sale],
+        change: 'added',
+        tag: 'Sale  2026',
+        sourceAutomationId: sale.id,
+      }),
+    ).toBeNull();
+  });
+});
+
 describe('the answer a DM carries (D18)', () => {
   it('the email: the quick reply, then an attachment, then the typed text', () => {
     expect(
