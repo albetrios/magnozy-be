@@ -106,6 +106,11 @@ export interface TestInstagramWebhookEventValues {
  * Inserts one event as the operator (bypassing RLS), with `processed_at` set when the status is
  * final and the body only while it waits or failed — the table's CHECKs pair them (WH22). Writes no
  * event key (the store function's job). Returns its internal and public ids.
+ *
+ * Its stored times are `receivedAt` plus 417 µs. Postgres keeps `created_at` to the microsecond
+ * (`DEFAULT now()`) and a `Date` read back keeps the millisecond only, so an exact
+ * `created_at = $time` misses a live row (MAGNOZY-BE-1C); an event stored on a whole millisecond
+ * would hide that. Read back, the times are still `receivedAt`.
  */
 export async function insertTestInstagramWebhookEvent(
   values: TestInstagramWebhookEventValues,
@@ -142,7 +147,9 @@ export async function insertTestInstagramWebhookEvent(
             ${values.errorMessage ?? (status === 'failed' ? 'instagram_api:2/0' : null)},
             ${values.attemptCount ?? 0}, ${values.nextAttemptAt ?? null},
             ${keepsBody ? JSON.stringify(payload) : null}::jsonb, ${values.occurredAt ?? null},
-            ${isFinal ? receivedAt : null}, ${receivedAt}, ${receivedAt})
+            ${isFinal ? receivedAt : null}::timestamptz + interval '417 microseconds',
+            ${receivedAt}::timestamptz + interval '417 microseconds',
+            ${receivedAt}::timestamptz + interval '417 microseconds')
     RETURNING id`;
   return { id: Number(row?.id), publicId };
 }
