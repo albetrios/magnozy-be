@@ -291,10 +291,11 @@ export class OrganizationRepository {
   }
 
   /**
-   * The caller's MAIN role in each of the given organizations where they hold an active membership
-   * (the chooser's `role`, route 132, UN5). `tenancy.roles` is behind the organization-only policy, so
-   * the user-context read goes through the SECURITY DEFINER `tenancy.resolve_main_roles_for_user`,
-   * which answers only the caller's own active memberships.
+   * The caller's MAIN role in each of the given organizations where they hold a membership that has
+   * not ended (the chooser's `role`, route 132, UN5; the data export's, fix-lane-eleven-edge-cases
+   * #33). `tenancy.roles` is behind the organization-only policy, so the user-context read goes through
+   * the SECURITY DEFINER `tenancy.resolve_main_roles_for_user`, which answers only the caller's own
+   * memberships (any status but ended, D22 — the chooser passes active and owned organizations only).
    */
   async resolveMainRolesForUser(
     user_public_id: string,

@@ -472,8 +472,9 @@ export class OrganizationService {
   }
 
   /**
-   * The user's MAIN role in each of the given organizations where they hold an active membership —
-   * the chooser's `role` and the data export's `role` (fix-lane-eleven-edge-cases #33).
+   * The user's MAIN role in each of the given organizations where they hold a membership that has
+   * not ended (active, invited or suspended) — the chooser's `role` and the data export's `role`
+   * (fix-lane-eleven-edge-cases #33, D22).
    *
    * @remarks
    * - **Algorithm:** one read through the SECURITY DEFINER `tenancy.resolve_main_roles_for_user`

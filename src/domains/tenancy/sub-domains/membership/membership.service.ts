@@ -2514,8 +2514,8 @@ export class MembershipService {
    *   role — fix-lane-eleven-edge-cases #33, D10), merged per organization.
    * - **Failure modes:** none beyond the queries.
    * - **Side effects:** none — reads.
-   * - **Notes:** `role_name` is `null` for an organization the reader answers no role for (it answers
-   *   the person's ACTIVE memberships only).
+   * - **Notes:** the reader answers the person's main role in every membership that has not ended —
+   *   active, invited or suspended (D22) — so `role_name` is `null` only when no role is readable.
    */
   async listOrganizationsForUserDataExport(options: {
     userPublicId: string;
