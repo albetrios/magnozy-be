@@ -4,7 +4,6 @@ import {
   runGlobalRetentionWorkerJob,
   runOrganizationScopedWorkerJob,
 } from '@/infrastructure/queue/worker-runtime/worker-processor.util.js';
-import { buildNotificationActionUrl } from '@/domains/notify/sub-domains/notification/notification-notice.service.js';
 import type { NotificationService } from '@/domains/notify/sub-domains/notification/notification.service.js';
 import type { MembershipService } from '@/domains/tenancy/sub-domains/membership/membership.service.js';
 import type { OrganizationSettingsService } from '@/domains/tenancy/sub-domains/organization/organization-settings/organization-settings.service.js';
@@ -189,7 +188,7 @@ export async function processSubscriptionPlanStateCheckJob({
           recipientUserIds,
           notification: {
             ...notice,
-            actionUrl: await buildNotificationActionUrl({ scope, page: BILLING_FRONTEND_PATH }),
+            actionPage: BILLING_FRONTEND_PATH,
             channels: ['in_app', 'email'],
             locale,
           },

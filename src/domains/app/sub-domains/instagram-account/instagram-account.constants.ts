@@ -21,8 +21,8 @@ export const INSTAGRAM_ACCOUNT_AUDIT_RESOURCE_TYPE = 'instagram_account';
 /**
  * The website's connected-accounts settings (magnozy-fe), where an account is reconnected — the
  * page in the team (contract C1, fix-lane-eight-edge-cases) of the reconnect, token check, owner
- * problem and missed-comment check notices; `buildNotificationActionUrl` makes it absolute so the
- * email's button works too.
+ * problem and missed-comment check notices; notify's `buildNotificationActionUrl` makes it absolute
+ * with the team's slug, so the email's button works too.
  */
 export const INSTAGRAM_ACCOUNT_FRONTEND_PATH =
   '/automations#settings/organization/connected-accounts';

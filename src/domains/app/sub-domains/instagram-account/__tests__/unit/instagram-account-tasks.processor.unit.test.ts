@@ -38,12 +38,6 @@ const {
   };
 });
 
-// The notice's link in its team (contract C1, fix-lane-eight-edge-cases AC5): the slug read stubbed.
-vi.mock('@/domains/notify/sub-domains/notification/notification-notice.service.js', () => ({
-  buildNotificationActionUrl: async ({ page }: { page: string }) =>
-    `https://app.example.com/organization/acme-shop${page}`,
-}));
-
 vi.mock('@/infrastructure/cache/redis.client.js', () => ({ redisConnection }));
 
 vi.mock('@/infrastructure/database/contexts/database-context.js', () => ({
@@ -397,8 +391,8 @@ describe('the account set-up (WC-30, AC-1.7)', () => {
         dedupeKey: 'setup-chain-failed',
         notification: expect.objectContaining({
           type: 'instagram.reconnect_required',
-          actionUrl:
-            'https://app.example.com/organization/acme-shop/automations#settings/organization/connected-accounts',
+          // The team's connected accounts (contract C1, fix-lane-eight-edge-cases AC5, D27).
+          actionPage: '/automations#settings/organization/connected-accounts',
           channels: ['in_app', 'email'],
         }),
       }),

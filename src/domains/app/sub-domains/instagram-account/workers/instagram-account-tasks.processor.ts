@@ -70,7 +70,6 @@ import {
   isInstagramMessagesWebhookMissing,
 } from '@/domains/app/sub-domains/instagram-account/instagram-messages-webhook-watch.util.js';
 import { INSTAGRAM_ACCOUNT_FRONTEND_PATH } from '@/domains/app/sub-domains/instagram-account/instagram-account.constants.js';
-import { buildNotificationActionUrl } from '@/domains/notify/sub-domains/notification/notification-notice.service.js';
 import type { InstagramReconnectNoticeServices } from './instagram-reconnect-notice.processor.js';
 import { classifyChannelConnectionTokenCheckFailure } from '@/domains/app/sub-domains/channel-connection/workers/channel-connection-token-check.processor.js';
 import type { ChannelAccountService } from '@/domains/app/sub-domains/channel-account/channel-account.service.js';
@@ -476,10 +475,7 @@ async function notifyAccountManagers({
             ...plainText,
             username: target.account.username ?? '',
           }),
-          actionUrl: await buildNotificationActionUrl({
-            scope: target.scope,
-            page: INSTAGRAM_ACCOUNT_FRONTEND_PATH,
-          }),
+          actionPage: INSTAGRAM_ACCOUNT_FRONTEND_PATH,
           channels: ['in_app', 'email'],
           locale,
         },

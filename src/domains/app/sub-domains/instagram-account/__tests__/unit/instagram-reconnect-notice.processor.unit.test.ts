@@ -1,14 +1,7 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { accountRepository, buildNotificationActionUrl } = vi.hoisted(() => ({
+const { accountRepository } = vi.hoisted(() => ({
   accountRepository: { findByPublicIdInOrganization: vi.fn() },
-  buildNotificationActionUrl: vi.fn(
-    async ({ page }: { page: string }) => `https://app.example.com/organization/acme-shop${page}`,
-  ),
-}));
-
-vi.mock('@/domains/notify/sub-domains/notification/notification-notice.service.js', () => ({
-  buildNotificationActionUrl,
 }));
 
 vi.mock('@/infrastructure/database/contexts/database-context.js', () => ({
@@ -139,17 +132,12 @@ describe('processInstagramReconnectNoticeJob', () => {
         type: 'instagram.reconnect_required',
         title: 'Vuelve a conectar Instagram',
         message: expect.stringContaining('@acme.shop'),
-        actionUrl:
-          'https://app.example.com/organization/acme-shop/automations#settings/organization/connected-accounts',
+        // The team's connected accounts (contract C1, fix-lane-eight-edge-cases AC5, D27).
+        actionPage: INSTAGRAM_ACCOUNT_FRONTEND_PATH,
         channels: ['in_app', 'email'],
         locale: 'es',
       },
       dedupeKey: `instagram-reconnect-notice-${ACCOUNT_PUBLIC_ID}-${BROKE_AT.getTime()}`,
-    });
-    // The team's connected accounts (contract C1, fix-lane-eight-edge-cases AC5).
-    expect(buildNotificationActionUrl).toHaveBeenCalledWith({
-      scope: { organizationPublicId: ORGANIZATION_PUBLIC_ID, source: 'job' },
-      page: INSTAGRAM_ACCOUNT_FRONTEND_PATH,
     });
   });
 

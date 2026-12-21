@@ -70,7 +70,6 @@ export function createNotifyContainer({
   configureNotificationNotices({
     notificationService,
     localePort: organizationSettingsService,
-    organizationPort: organizationService,
   });
   registerNotifyEventHandlers({ webhookService });
 

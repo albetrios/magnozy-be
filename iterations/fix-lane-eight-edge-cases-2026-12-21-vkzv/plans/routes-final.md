@@ -74,6 +74,7 @@ Folder: `src/domains/notify/sub-domains/notification/` + every emitter's path co
 ### 3.1 Decisions
 
 - **NL1** (#30) — `frontendLinkOf` builds `<FRONTEND_URL>/organization/<slug><page>`; the slug is read once per notice through the notice service's organization port ([D12](decisions.md)).
+  *Note 2026-12-21 (as built, [D27](decisions.md)): the builder is `buildNotificationActionUrl` (`notification.service.ts`, pure); the slug comes with the organization's id in `NotificationService.createOrganizationNotifications`, which every notice takes its page through (`actionPage`) — no organization port, no read for a deduplicated notice.*
 - **NL2** — contract **C1**, the page of each notice ([D13](decisions.md)):
 
 | Notice | Page (after `/organization/<slug>`) |
