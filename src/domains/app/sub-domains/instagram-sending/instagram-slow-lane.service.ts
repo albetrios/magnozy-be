@@ -30,6 +30,7 @@ import {
   isNewCommentPlace,
   nextSlowPickPlace,
   openingBoxMilliseconds,
+  pastCommentHeldUntil,
   planNextOpeningTurn,
 } from './instagram-send-pace.util.js';
 import { SLOW_LANE_SETTINGS } from './instagram-sending.constants.js';
@@ -200,7 +201,15 @@ export class InstagramSlowLaneRules implements InstagramSendLaneRules {
             expiresBefore,
           }),
       });
-      const candidate = this.chooseCandidate({ ...candidates, place, now });
+      const { candidate, heldUntil } = this.holdPastComment({
+        chosen: this.chooseCandidate({ ...candidates, place, now }),
+        newest: candidates.newest,
+        lane,
+        now,
+      });
+      if (candidate === null && heldUntil !== null) {
+        return { key: null, nextRunAt: heldUntil, waitReason: 'gap' };
+      }
       if (candidate === null) {
         const nextRunAt = await withAppDatabaseContext({
           scope,
@@ -284,6 +293,33 @@ export class InstagramSlowLaneRules implements InstagramSendLaneRules {
     const boxSecond = lane.next_run_at?.getTime() ?? 0;
     const due = Math.max(gapEnd, boxSecond);
     return due > now.getTime() + BOX_SECOND_TOLERANCE_MILLISECONDS ? new Date(due) : null;
+  }
+
+  /**
+   * Past comments paced (fix-send-live-taps-first B): a chosen past comment held by the gap gives
+   * its turn to the newest new comment; with none, nothing goes and `heldUntil` says until when.
+   */
+  private holdPastComment({
+    chosen,
+    newest,
+    lane,
+    now,
+  }: {
+    chosen: InstagramOutgoingMessagePickCandidate | null;
+    newest: InstagramOutgoingMessagePickCandidate | null;
+    lane: InstagramSendLaneRow;
+    now: Date;
+  }): { candidate: InstagramOutgoingMessagePickCandidate | null; heldUntil: Date | null } {
+    if (chosen === null) return { candidate: null, heldUntil: null };
+    const heldUntil = pastCommentHeldUntil({
+      triggerOccurredAt: chosen.triggerOccurredAt,
+      expiryMilliseconds: INSTAGRAM_PRIVATE_REPLY_EXPIRY_MILLISECONDS,
+      lastSentAt: lane.last_sent_at,
+      now,
+    });
+    if (heldUntil === null) return { candidate: chosen, heldUntil: null };
+    const replacement = chosen === newest ? null : newest;
+    return { candidate: replacement, heldUntil };
   }
 
   /** The mix (plan §28.2 rule 3): a new comment at places 1–4 (1–3 when urgent), else an old one. */

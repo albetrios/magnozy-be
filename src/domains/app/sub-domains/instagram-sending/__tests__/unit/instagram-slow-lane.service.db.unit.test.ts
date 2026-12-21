@@ -278,6 +278,118 @@ describe('InstagramSlowLaneRules (database)', () => {
     ).toBe(5);
   });
 
+  describe('live taps first and past comments paced (fix-send-live-taps-first)', () => {
+    /** The slow lane as just after a send `secondsAgo` ago, its box second passed. */
+    async function laneSentSecondsAgo(secondsAgo: number, pickCount = 0): Promise<void> {
+      await operatorQuery`
+        UPDATE app.instagram_send_lanes
+        SET last_sent_at = now() - make_interval(secs => ${secondsAgo}),
+            next_run_at = now() - interval '1 second', pick_count = ${pickCount}
+        WHERE channel_account_id = ${account.channel_account_id} AND lane = 'slow'`;
+    }
+
+    it('holds a past comment until 60 s after the last send and sends a new one in its place (B)', async () => {
+      const fresh = await contactWith();
+      const other = await contactWith({ username: 'old.one' });
+      const newOne = await waitingOpening({ contactId: fresh.id, minutesAgo: 1 });
+      await waitingOpening({
+        contactId: other.id,
+        minutesAgo: 5 * 60,
+        commentId: '17900000000000009',
+      });
+      // Place 5 would take the oldest (4 : 1).
+      await laneSentSecondsAgo(10, 4);
+      const bodies: Array<{ recipient: unknown }> = [];
+      metaSends([{ status: 200, body: { message_id: 'mid.new' } }], bodies);
+      await harness.turn('slow');
+      expect(bodies[0]?.recipient).toEqual({ comment_id: '17900000000000001' });
+      const rows = await readInstagramOutgoingMessages(organization.id);
+      expect(rows.find((row) => row.public_id === newOne.public_id)?.status).toBe('sent');
+    });
+
+    it('waits out the gap when only past comments wait, then sends one (B)', async () => {
+      const other = await contactWith({ username: 'old.one' });
+      const old = await waitingOpening({
+        contactId: other.id,
+        minutesAgo: 5 * 60,
+        commentId: '17900000000000009',
+      });
+      await laneSentSecondsAgo(10);
+      const early = metaSends([{ status: 200, body: { message_id: 'mid.old' } }]);
+      await harness.turn('slow');
+      expect(early.isDone()).toBe(false);
+      const lane = await readLaneRow({ organizationId: organization.id, account, lane: 'slow' });
+      expect(lane.wait_reason).toBe('gap');
+      expect(lane.next_run_at!.getTime() - lane.last_sent_at!.getTime()).toBe(60_000);
+      await laneSentSecondsAgo(61);
+      await harness.turn('slow');
+      expect(early.isDone()).toBe(true);
+      const rows = await readInstagramOutgoingMessages(organization.id);
+      expect(rows.find((row) => row.public_id === old.public_id)?.status).toBe('sent');
+    });
+
+    it('never holds an urgent past comment (under 12 hours left) (B)', async () => {
+      const other = await contactWith({ username: 'old.one' });
+      await waitingOpening({
+        contactId: other.id,
+        minutesAgo: (7 * 24 - 6) * 60,
+        commentId: '17900000000000009',
+      });
+      await laneSentSecondsAgo(10);
+      const meta = metaSends([{ status: 200, body: { message_id: 'mid.urgent' } }]);
+      await harness.turn('slow');
+      expect(meta.isDone()).toBe(true);
+    });
+
+    it('sends nothing while a fast message is due, and goes on once it is not (A)', async () => {
+      const contact = await contactWith();
+      const opening = await waitingOpening({ contactId: contact.id });
+      const tapper = await contactWith({ username: 'tapper' });
+      const tapRun = await insertAutomationRun({
+        organizationId: organization.id,
+        automationId,
+        contactId: tapper.id,
+        trigger_type: 'comment',
+        trigger_instagram_comment_id: '17900000000000077',
+        trigger_instagram_media_id: '17800000000000001',
+        trigger_occurred_at: new Date(Date.now() - MINUTE),
+        status: 'running',
+        current_step: 'messages',
+        waiting_for: null,
+        waiting_since_at: null,
+      });
+      const fast = await insertInstagramOutgoingMessage({
+        run: tapRun,
+        channelAccountId: account.channel_account_id,
+        message_type: 'message',
+        message_number: 1,
+        lane: 'fast',
+        channel: 'direct',
+        is_counted_as_direct_message: true,
+        status: 'waiting',
+        reason: null,
+        not_before: new Date(Date.now() - 1_000),
+        trigger_occurred_at: new Date(Date.now() - MINUTE),
+      });
+      const held = metaSends([{ status: 200, body: { message_id: 'mid.open' } }]);
+      await harness.turn('slow');
+      expect(held.isDone()).toBe(false);
+      const lane = await readLaneRow({ organizationId: organization.id, account, lane: 'slow' });
+      expect(lane.wait_reason).toBe('gap');
+      // Due longer than the 2-minute window: it no longer holds the slow lane.
+      await operatorQuery`
+        UPDATE app.instagram_outgoing_messages SET not_before = now() - interval '3 minutes'
+        WHERE public_id = ${fast.public_id}`;
+      await operatorQuery`
+        UPDATE app.instagram_send_lanes SET next_run_at = now() - interval '1 second'
+        WHERE channel_account_id = ${account.channel_account_id} AND lane = 'slow'`;
+      await harness.turn('slow');
+      expect(held.isDone()).toBe(true);
+      const rows = await readInstagramOutgoingMessages(organization.id);
+      expect(rows.find((row) => row.public_id === opening.public_id)?.status).toBe('sent');
+    });
+  });
+
   it('holds a second opening private reply to her within 24 hours until they pass; a hand-sent DM does not reset it (AC-17.4, launch AC-7.19)', async () => {
     const openedAt = new Date(Date.now() - 2 * HOUR);
     const contact = await contactWith({
