@@ -181,9 +181,12 @@ the read job at R41); the automation object shows the open one as `open_backfill
   of 3600 ÷ `public_reply_hour_limit` (10, 20, 30, 60, 100; empty = 60) per automation, `0` = "no cap"
   (no box, only the account's 20-second gap, and no random skip: every comment gets its reply —
   fix-instagram-flow-tests S-SEND-19, S-SEND-31).
-- **Tags (AL8):** every save cleans `steps.tags.list` — trimmed, inner spaces collapsed, a case-only
-  repeat dropped (the first spelling kept) — and writes `steps.tags.when` (`sent`, the only value); an
-  automation saved before is answered `sent` (`automation-tags.util.ts`).
+- **Tags (AL8):** every save cleans `steps.tags.list` by the contact tag-name rule (`contactTagText` —
+  a comma read as a space, every run of white space one space, the ends trimmed:
+  fix-lane-nine-edge-cases C4), a case-only repeat dropped (the first spelling kept) — and writes
+  `steps.tags.when` (`sent`, the only value); an automation saved before is answered `sent`
+  (`automation-tags.util.ts`). `trigger_tag` is spaced the same way on save, and a tag event starts a
+  tag trigger by `contactTagKey` (spacing and case aside), so a trigger saved before C4 still fires.
 - **The duplicate (AU15, AL9):** an optional `public_reply_texts` replaces the copied lines.
 - **Message versions (feat-automation-messages AM4, M-D6, M-D18):** a list message holds either its
   own body or `versions` (1–3 bodies of its kind, never both — `versions_and_body`, `count`); every
