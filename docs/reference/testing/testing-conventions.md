@@ -304,7 +304,9 @@ beside the database matrix. `--changed-only` keeps only the tests picked for the
 always-run set is the matrix's — and selects nothing when the change selects everything, so a
 core-domain change skips it. For an app sub-domain change it is a fraction of the matrix (a
 `leads` service change: 13 database files, about 3 minutes locally), so a red result arrives
-first. It is not a gate: the matrix still decides the merge.
+first. It is not a gate: the matrix still decides the merge. One runner runs the whole selection,
+and a change the app domain connects to can select about 800 files (a `notify` change: 804, about
+100 minutes), so the job's limit is 150 minutes.
 
 The selection is checked against the full suite: when a PR's unit job or database matrix fails,
 the `Selector miss check` job (`pnpm test:selector-misses`, not a gate) lists every failed file the
