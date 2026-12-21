@@ -173,7 +173,7 @@
       "source": "local",
       "sourceType": "local",
       "skillPath": "agent-os/skills/be-production-hardening-guard/SKILL.md",
-      "computedHash": "3a3633432d849b70f7ceed57c80f39d1df7465e14554ac7aa01f141b1a0609ed"
+      "computedHash": "0f2dddcaa7be3a53acb3e445d5e25bdd9f3b194ab50a418ddfe089b7fd7568a7"
     },
     "be-read-cache-guard": {
       "source": "local",

@@ -5,9 +5,15 @@ import {
   CircuitBreaker,
   CircuitBreakerOpenError,
 } from '@/infrastructure/resilience/circuit-breaker.js';
-import { captureMessage } from '@/infrastructure/observability/sentry/sentry.js';
+import {
+  addSentryBreadcrumb,
+  captureMessage,
+} from '@/infrastructure/observability/sentry/sentry.js';
 
-vi.mock('@/infrastructure/observability/sentry/sentry.js', () => ({ captureMessage: vi.fn() }));
+vi.mock('@/infrastructure/observability/sentry/sentry.js', () => ({
+  addSentryBreadcrumb: vi.fn(),
+  captureMessage: vi.fn(),
+}));
 
 describe('CircuitBreaker', () => {
   it('should open after failure threshold and fail fast (in-memory fallback)', async () => {
@@ -43,6 +49,38 @@ describe('CircuitBreaker', () => {
       circuitName: 'open-error-retry-after',
       retryAfterMs: expect.any(Number),
     });
+  });
+
+  it('raises only OPEN to Sentry; HALF_OPEN and CLOSED ride as breadcrumbs', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date('2026-12-20T10:00:00.000Z'));
+      vi.mocked(captureMessage).mockClear();
+      vi.mocked(addSentryBreadcrumb).mockClear();
+      const circuit = new CircuitBreaker({
+        name: 'state-reporting-in-memory',
+        failureThreshold: 1,
+        resetTimeoutMs: 1_000,
+      });
+
+      await expect(
+        circuit.execute(async () => Promise.reject(new Error('upstream'))),
+      ).rejects.toThrow('upstream');
+      vi.setSystemTime(new Date('2026-12-20T10:00:01.001Z'));
+      await expect(circuit.execute(async () => 'recovered')).resolves.toBe('recovered');
+
+      const stateMessages = vi
+        .mocked(captureMessage)
+        .mock.calls.map(([report]) => report.message)
+        .filter((message) => message.includes('state:'));
+      expect(stateMessages).toEqual(['Circuit breaker "state-reporting-in-memory" state: OPEN']);
+      expect(vi.mocked(addSentryBreadcrumb).mock.calls.map(([crumb]) => crumb.message)).toEqual([
+        'Circuit breaker "state-reporting-in-memory" state: HALF_OPEN',
+        'Circuit breaker "state-reporting-in-memory" state: CLOSED',
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('should pass through when circuit is closed', async () => {

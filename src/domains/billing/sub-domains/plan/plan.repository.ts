@@ -1,5 +1,5 @@
 import { and, asc, eq, inArray, not } from 'drizzle-orm';
-import { getRequestDatabase } from '@/infrastructure/database/contexts/database-context-runtime.js';
+import { getContextFreeDatabase } from '@/infrastructure/database/contexts/database-context-runtime.js';
 import { plans } from '@/domains/billing/sub-domains/plan/plan.schema.js';
 import {
   type PlanPriceRecord,
@@ -45,6 +45,9 @@ const PLAN_FIND_ALL_ACTIVE_LIMIT = 100;
  * are a global system table (no organization scope), so reads do not depend on RLS context.
  *
  * @remarks
+ * Every read goes through the context-free accessor: both tables' policies grant the app role
+ * `USING (true)` and read no GUC, so a read outside a context cannot come back empty, and counting
+ * it as `database.query.unscoped` (the public `GET /billing/plans`) only buried the real signal.
  * Every plan read answers the plan with its `prices` — every price row of the plan, in every
  * currency, interval and active state, ordered by currency then interval — read in one more query
  * ({@link PlanRepository.findPricesByPlanIds}). A plan's amounts and provider prices come only from
@@ -56,7 +59,7 @@ export class PlanRepository {
    * Free (no price) first — each row's features parsed ({@link parsePlanRow}), with its prices.
    */
   async findAllActive() {
-    const rows = await getRequestDatabase()
+    const rows = await getContextFreeDatabase()
       .select()
       .from(plans)
       .where(eq(plans.is_active, true))
@@ -76,7 +79,7 @@ export class PlanRepository {
 
   /** One plan by its public id, active or not, with its prices; `null` when there is none. */
   async findByPublicId(public_id: string) {
-    const rows = await getRequestDatabase()
+    const rows = await getContextFreeDatabase()
       .select()
       .from(plans)
       .where(eq(plans.public_id, public_id))
@@ -86,7 +89,11 @@ export class PlanRepository {
 
   /** One plan by its internal id, active or not, with its prices; `null` when there is none. */
   async findById(id: number) {
-    const rows = await getRequestDatabase().select().from(plans).where(eq(plans.id, id)).limit(1);
+    const rows = await getContextFreeDatabase()
+      .select()
+      .from(plans)
+      .where(eq(plans.id, id))
+      .limit(1);
     return this.firstWithPrices(rows);
   }
 
@@ -97,7 +104,7 @@ export class PlanRepository {
    * Stripe webhook's unpaid trial end (routes-final § 8.D BL22).
    */
   async findFreePlan() {
-    const rows = await getRequestDatabase()
+    const rows = await getContextFreeDatabase()
       .select()
       .from(plans)
       .where(and(eq(plans.is_active, true), not(planHasPaidPrice(plans.id))))
@@ -125,7 +132,7 @@ export class PlanRepository {
    * price still maps back.
    */
   async findByStripePriceId(stripe_price_id: string) {
-    const rows = await getRequestDatabase()
+    const rows = await getContextFreeDatabase()
       .select({ plan: plans, price: plan_prices })
       .from(plan_prices)
       .innerJoin(plans, eq(plans.id, plan_prices.plan_id))
@@ -143,7 +150,7 @@ export class PlanRepository {
    */
   async findPricesByPlanIds(planIds: readonly number[]): Promise<PlanPriceRecord[]> {
     if (planIds.length === 0) return [];
-    return getRequestDatabase()
+    return getContextFreeDatabase()
       .select()
       .from(plan_prices)
       .where(inArray(plan_prices.plan_id, [...planIds]))
