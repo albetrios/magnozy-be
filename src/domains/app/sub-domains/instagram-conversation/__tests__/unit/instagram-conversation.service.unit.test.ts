@@ -167,9 +167,11 @@ describe('InstagramConversationService', () => {
     it('lists with the organization id and the caller as "me"', async () => {
       await service().listConversations({ caller, query: listQuery({ assignee: 'me' }) });
 
+      // A read never locks the membership row (C5 locks only the take and the assign).
       expect(repository.findActiveMembershipIdOfUser).toHaveBeenCalledWith({
         organizationId: 7,
         userPublicId: caller.userPublicId,
+        isShareLocked: false,
       });
       expect(repository.list).toHaveBeenCalledWith({
         organizationId: 7,
