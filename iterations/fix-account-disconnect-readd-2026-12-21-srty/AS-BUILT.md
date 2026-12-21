@@ -15,14 +15,16 @@ None.
 
 ## Summary
 
-- Planned, not built (deferred — user OK): …
-- Built, not planned: …
-- Follow-ups for the next iteration: …
+- Planned, not built (deferred — user OK): none.
+- Built, not planned: three existing tests that pinned "a disconnect leaves automations live" now expect the live automation `paused`, with everything else unchanged — `channel-connection.integration.test.ts` (AC-1.10/MC8), `instagram-acceptance-gaps.e2e.test.ts` (launch AC-2.15/D24, route-4 case; the Meta deauthorize case unchanged) and `instagram-data-deletion-erase-flow.e2e.test.ts` (AC-26.6) — the behaviour bug 10 changes on purpose ([D7](plans/decisions.md), [D15](plans/decisions.md)).
+- Follow-ups for the next iteration: none. The Meta deauthorize and data-deletion callbacks still leave automations live — out of scope here (BRIEF "Out of scope"; they do not pass through the account revoke).
 
 ## Standing deviations
 
 The complete list of where the code differs from the drop — the Baseline's list (empty for an
 initial iteration), minus what this iteration resolved, plus its new ones.
+
+None — this iteration adds no deviation from the brief.
 
 | Item | Design says | Built as | Since iteration | Decision |
 | --- | --- | --- | --- | --- |

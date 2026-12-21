@@ -322,11 +322,26 @@ describe('Meta data deletion and contact erase flow (e2e, AC-26)', () => {
       });
       const formerAutomations = await historyAutomations({ team: formerTeam });
       await writeHistory({ app, team: formerTeam, person: JORDAN, automations: formerAutomations });
-      const formerHistory = await readKeptHistory(formerTeam.organization.id);
+      const historyBeforeDisconnect = await readKeptHistory(formerTeam.organization.id);
 
-      // AC-26.6 — a disconnect without a deletion keeps the automations, contacts and history.
+      // AC-26.6 — a disconnect without a deletion keeps the automations, contacts and history; its
+      // live automations are paused (bug 10, fix-account-disconnect-readd), nothing else changes.
       await disconnectAccount(formerTeam);
-      expect(await readKeptHistory(formerTeam.organization.id)).toEqual(formerHistory);
+      const formerHistory = await readKeptHistory(formerTeam.organization.id);
+      const withoutState = (rows: readonly Record<string, unknown>[]) =>
+        rows.map(({ status, state_changed_at, updated_at, ...rest }) => rest);
+      expect({ ...formerHistory, automations: [] }).toEqual({
+        ...historyBeforeDisconnect,
+        automations: [],
+      });
+      expect(withoutState(formerHistory.automations ?? [])).toEqual(
+        withoutState(historyBeforeDisconnect.automations ?? []),
+      );
+      expect((formerHistory.automations ?? []).map((row) => row.status)).toEqual(
+        (historyBeforeDisconnect.automations ?? []).map((row) =>
+          row.status === 'live' ? 'paused' : row.status,
+        ),
+      );
       const formerAfterDisconnect = await readAppRowsOfOrganization(formerTeam.organization.id);
       expect(formerAfterDisconnect.channel_accounts).toEqual([
         expect.objectContaining({ connection_status: 'revoked' }),
