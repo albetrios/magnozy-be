@@ -28,7 +28,7 @@ export const NOTIFICATION_PREFERENCE_LOCKED_REASON = 'notification_preference_lo
 
 /**
  * The `reason` of a save that turns on a channel the kind does not offer (feat-notifications-links-tags-and-inbox
- * NT2 — seven kinds are email only; `automation_problem` offers email and in-app).
+ * NT2 — six kinds are email only; `automation_problem` offers email and in-app).
  *
  * @remarks
  * Answered with `422` by route 136, as the locked rule; documented in
@@ -47,7 +47,7 @@ function requireKindDefinition(kind: string): NotificationKindDefinition {
  * Expands a per-kind save into the stored rows — one per type of the kind (UN10, P87) — and
  * refuses turning a locked channel off or a channel the kind does not offer on (NT2). A locked
  * channel set on, or a not-offered channel set off, writes nothing. A retired kind
- * (`direct_message_limit`) writes nothing either — dropped for one release
+ * (`direct_message_limit`, `instagram_conversation_new_message`) writes nothing either — dropped for one release
  * (change-flowdm-no-limits D32).
  */
 function expandKindItemsToRows(items: PutNotificationPreferencesInput['kinds']): PreferenceRow[] {
@@ -84,14 +84,15 @@ function expandKindItemsToRows(items: PutNotificationPreferencesInput['kinds']):
  *
  * @remarks
  * - **Algorithm:** `get` reads the person's stored rows inside `withAppDatabaseContext` (user
- *   scope, so RLS limits them to the owner) and folds them into the eight kinds with their
- *   defaults. `put` validates, drops a retired kind's items (`direct_message_limit`, one release —
+ *   scope, so RLS limits them to the owner) and folds them into the seven kinds with their
+ *   defaults. `put` validates, drops a retired kind's items (`direct_message_limit`,
+ *   `instagram_conversation_new_message`, one release —
  *   change-flowdm-no-limits D32), refuses a locked channel set off or a not-offered channel set on, expands each kind × channel to one
  *   row per type of the kind, and upserts them in the one transaction of the context, then answers
  *   the whole preferences object.
  * - **Failure modes:** unknown / soft-deleted user → {@link NotFoundError}; invalid body →
  *   `ValidationError` (400); billing email set off → {@link UnprocessableEntityError} with reason
- *   `notification_preference_locked` (422); a channel the kind does not offer set on (the nine
+ *   `notification_preference_locked` (422); a channel the kind does not offer set on (six
  *   kinds are email only) → {@link UnprocessableEntityError} with reason
  *   `notification_channel_not_offered` (422); in both cases nothing is written.
  * - **Side effects:** upserts `auth.user_notification_preferences` rows; no event — the dispatch

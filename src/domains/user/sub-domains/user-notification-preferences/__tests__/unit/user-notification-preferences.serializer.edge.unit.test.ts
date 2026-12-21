@@ -12,7 +12,7 @@ function channelOf(
 }
 
 describe('serializeNotificationPreferences (route 135, UN9, UN10)', () => {
-  it('answers the eight kinds in the screen order, each with EMAIL, IN_APP, WEB_PUSH', () => {
+  it('answers the seven kinds in the screen order, each with EMAIL, IN_APP, WEB_PUSH', () => {
     const output = serializeNotificationPreferences([]);
     expect(output.kinds.map((entry) => entry.kind)).toEqual([
       'automation_problem',
@@ -21,7 +21,6 @@ describe('serializeNotificationPreferences (route 135, UN9, UN10)', () => {
       'billing',
       'weekly_summary',
       'broadcast_or_past_comments_done',
-      'instagram_conversation_new_message',
       'instagram_conversation_window_closing',
     ]);
     for (const entry of output.kinds) {
@@ -33,7 +32,7 @@ describe('serializeNotificationPreferences (route 135, UN9, UN10)', () => {
     }
   });
 
-  it('with no rows answers the defaults: email on for all eight kinds (NT4), billing email locked, push off and not offered, in-app off and not offered but for automation_problem (NT1, NT3, S-INTAKE-26)', () => {
+  it('with no rows answers the defaults: email on for all seven kinds (NT4), billing email locked, push off and not offered, in-app off and not offered but for automation_problem (NT1, NT3, S-INTAKE-26)', () => {
     const output = serializeNotificationPreferences([]);
     expect(channelOf(output, 'contact_details_left', 'EMAIL')).toEqual({
       channel: 'EMAIL',
@@ -102,14 +101,31 @@ describe('serializeNotificationPreferences (route 135, UN9, UN10)', () => {
   it('a person who switched the inbox email off keeps it off (stored row wins over the new default)', () => {
     const output = serializeNotificationPreferences([
       {
+        notification_type: 'instagram.conversation_window_closing',
+        channel: 'EMAIL',
+        is_enabled: false,
+      },
+    ]);
+    expect(channelOf(output, 'instagram_conversation_window_closing', 'EMAIL')).toMatchObject({
+      is_enabled: false,
+      is_default: false,
+    });
+  });
+
+  it('ignores a stored row of the retired new-message email', () => {
+    const output = serializeNotificationPreferences([
+      {
         notification_type: 'instagram.conversation_new_message',
         channel: 'EMAIL',
         is_enabled: false,
       },
     ]);
-    expect(channelOf(output, 'instagram_conversation_new_message', 'EMAIL')).toMatchObject({
-      is_enabled: false,
-      is_default: false,
+    expect(output.kinds.map((entry) => entry.kind)).not.toContain(
+      'instagram_conversation_new_message',
+    );
+    expect(channelOf(output, 'instagram_conversation_window_closing', 'EMAIL')).toMatchObject({
+      is_enabled: true,
+      is_default: true,
     });
   });
 

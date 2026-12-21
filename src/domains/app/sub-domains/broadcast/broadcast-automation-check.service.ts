@@ -29,7 +29,7 @@ import { logger } from '@/shared/utils/infrastructure/logger.util.js';
  *   or event retries; the guarded cancel keeps the retry once). The notice runs in a savepoint
  *   (`withSavepoint`): a failed notice is logged (`app.broadcast.stopped_notice_failed`) and never
  *   rolls back the cancel — nor, on the "chat opens" path, the webhook intake's inbound write around
- *   it (the pre-merge review; the inbox new-message notice's pattern).
+ *   it (the pre-merge review).
  * - **Side effects:** the broadcast's status, `cancelled_at` and `cancel_reason`; notification and
  *   outbox rows — all in the caller's unit of work.
  * - **Notes:** the one check behind the audience piece, the "when her chat opens" match and the

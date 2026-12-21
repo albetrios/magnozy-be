@@ -1,5 +1,3 @@
-import { MILLISECONDS_PER_MINUTE } from '@/shared/constants/ttl.constants.js';
-
 /**
  * Canonical notification delivery channels.
  *
@@ -36,7 +34,7 @@ export const NOTIFICATION_TYPES = [
   'webhook.delivery_failed',
   // The organization's Instagram account must be connected again (launch IA9, D10).
   'instagram.reconnect_required',
-  // feat-instagram-dm-sending UN8 (P80): the nine types of its seven kinds below; the inbox adds two.
+  // feat-instagram-dm-sending UN8 (P80): the nine types of its seven kinds below; the inbox adds one.
   'automation.stopped',
   'contact.details_left',
   'membership.role_changed',
@@ -46,8 +44,7 @@ export const NOTIFICATION_TYPES = [
   'automation.backfill_done',
   'billing.trial_ending',
   'billing.plan_choice_required',
-  // feat-instagram-inbox CV10 (ROUTE row R12): the team inbox's two notices.
-  'instagram.conversation_new_message',
+  // feat-instagram-inbox CV10 (ROUTE row R12): the team inbox's notice.
   'instagram.conversation_window_closing',
   // feat-automation-health HP7 (ROUTE row R2): the health problems' six notices.
   'automation.delivery_failing',
@@ -106,7 +103,7 @@ export type NotificationRecipientsRule =
   (typeof NOTIFICATION_RECIPIENTS_RULE)[keyof typeof NOTIFICATION_RECIPIENTS_RULE];
 
 /**
- * The channels seven of the eight kinds offer (feat-notifications-links-tags-and-inbox NT1, L-D24,
+ * The channels six of the seven kinds offer (feat-notifications-links-tags-and-inbox NT1, L-D24,
  * L-D28): email only — no in-app row, no push.
  */
 const EMAIL_ONLY_CHANNELS = ['EMAIL'] as const satisfies readonly NotificationPreferenceChannel[];
@@ -142,17 +139,20 @@ export interface NotificationKindDefinition {
 }
 
 /**
- * The eight notification kinds a person switches per channel, in the settings screen's order
- * (feat-instagram-dm-sending UN9, D54, P87; the inbox's two last, feat-instagram-inbox CV10). Each type belongs to at most one kind; a type in no
+ * The seven notification kinds a person switches per channel, in the settings screen's order
+ * (feat-instagram-dm-sending UN9, D54, P87; the inbox's window-closing notice last,
+ * feat-instagram-inbox CV10). Each type belongs to at most one kind; a type in no
  * kind (`system.*`, `security.alert`, `webhook.delivery_failed`) is not in the grid and always sent.
  * `automation_problem` offers email and in-app, both on by default (fix-instagram-flow-tests
- * S-INTAKE-26): its types write the inbox row, whose worker sends the email. The other seven kinds
+ * S-INTAKE-26): its types write the inbox row, whose worker sends the email. The other six kinds
  * are email only, email on by default (feat-notifications-links-tags-and-inbox NT1, NT4): no in-app
  * row is written for their types. A stored choice still wins over the default.
  * Preferences are stored one row per type of the kind (`auth.user_notification_preferences`). The
  * kind `direct_message_limit` left with the month limit (change-flowdm-no-limits NT1): its type
  * `billing.usage_threshold` stays in {@link NOTIFICATION_TYPES} in no kind, nothing sends it, and its
- * stored preference rows are no longer read.
+ * stored preference rows are no longer read. The kind `instagram_conversation_new_message` left too
+ * (its email was most of the mail sent and used up the daily mail quota): its type
+ * `instagram.conversation_new_message` is gone, and its stored preference rows are no longer read.
  */
 export const NOTIFICATION_KINDS = [
   {
@@ -231,16 +231,6 @@ export const NOTIFICATION_KINDS = [
     offeredChannels: EMAIL_ONLY_CHANNELS,
   },
   {
-    // A new DM in the team inbox (feat-instagram-inbox CV10): by email, at most one per conversation
-    // per 15-minute slot (feat-notifications-links-tags-and-inbox NT4, NT5).
-    kind: 'instagram_conversation_new_message',
-    types: ['instagram.conversation_new_message'],
-    recipientsRule: NOTIFICATION_RECIPIENTS_RULE.CONVERSATION_HOLDER_OR_CONTACT_EDITORS,
-    defaults: { EMAIL: true, IN_APP: false, WEB_PUSH: false },
-    lockedChannels: [],
-    offeredChannels: EMAIL_ONLY_CHANNELS,
-  },
-  {
     // A conversation waiting on the team with under 2 hours of Meta's window left (CV10).
     kind: 'instagram_conversation_window_closing',
     types: ['instagram.conversation_window_closing'],
@@ -261,11 +251,16 @@ export const NOTIFICATION_KIND_NAMES = NOTIFICATION_KINDS.map(
 
 /**
  * Kind names that left {@link NOTIFICATION_KINDS} but a preferences save still accepts and ignores
- * for one release (change-flowdm-no-limits D32, NT1): an older settings screen may still send
- * `direct_message_limit`, so the entry is dropped before the save instead of answering `400`.
- * Release 2 removes this list, and the unknown-kind `400` refuses the name again.
+ * for one release: an older settings screen may still send `direct_message_limit` (left with the
+ * month limit, change-flowdm-no-limits D32, NT1) or `instagram_conversation_new_message` (the new
+ * Instagram message email, removed because it was most of the mail sent and used up the daily mail
+ * quota), so the entry is dropped before the save instead of answering `400`. The next release
+ * removes each name, and the unknown-kind `400` refuses it again.
  */
-export const RETIRED_NOTIFICATION_KIND_NAMES = ['direct_message_limit'] as const;
+export const RETIRED_NOTIFICATION_KIND_NAMES = [
+  'direct_message_limit',
+  'instagram_conversation_new_message',
+] as const;
 
 /** A kind name of {@link RETIRED_NOTIFICATION_KIND_NAMES}. */
 export type RetiredNotificationKind = (typeof RETIRED_NOTIFICATION_KIND_NAMES)[number];
@@ -327,24 +322,6 @@ export function resolveNotificationKindChannel({
     isLocked: false,
     isOffered: true,
   };
-}
-
-/** Minutes in one slot of {@link buildNotificationThrottleSlotKey} (NT5). */
-export const NOTIFICATION_THROTTLE_SLOT_MINUTES = 15;
-
-/**
- * The 15-minute slot a time falls in, as a dedupe-key part (feat-notifications-links-tags-and-inbox
- * NT5): the time floored to {@link NOTIFICATION_THROTTLE_SLOT_MINUTES}, as an ISO string.
- *
- * @remarks
- * An emitter that adds this slot to its dedupe key (the inbox's new-message notice:
- * `instagram-conversation-new-message:<conversation>:<slot>`) sends at most one notice per key per
- * slot — the key lock and the outbox key keep it once, with no new state. Two notices can still go
- * a few seconds apart across a slot edge.
- */
-export function buildNotificationThrottleSlotKey(at: Date): string {
-  const slotMilliseconds = NOTIFICATION_THROTTLE_SLOT_MINUTES * MILLISECONDS_PER_MINUTE;
-  return new Date(Math.floor(at.getTime() / slotMilliseconds) * slotMilliseconds).toISOString();
 }
 
 /**

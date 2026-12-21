@@ -132,11 +132,6 @@ export interface InboundInstagramConversationMessage {
 export interface RecordInboundConversationMessageInput {
   databaseHandle: WorkerDatabaseHandle;
   organizationId: number;
-  /**
-   * The job's organization scope for the new-message notice (CV10, R12), minted by the worker that
-   * runs the intake — services never mint a job scope; without it no notice is sent.
-   */
-  noticeScope?: OrganizationPrincipalDatabaseScope | undefined;
   channelAccountId: number;
   contactId: number;
   message: InboundInstagramConversationMessage;
