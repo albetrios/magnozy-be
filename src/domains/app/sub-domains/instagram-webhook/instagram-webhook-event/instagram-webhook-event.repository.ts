@@ -227,6 +227,23 @@ function expiredMaskedPayload(): SQL {
 }
 
 /**
+ * One stored event, matched by its primary key `(id, created_at)` from a key read back into
+ * JavaScript. Postgres keeps `created_at` to the microsecond (`DEFAULT now()`), but a `Date` holds
+ * milliseconds only, so the read-back time is the stored one cut to its millisecond: an exact
+ * `created_at = $time` misses every row whose microseconds are not `000` — on a live table, nearly
+ * all of them (MAGNOZY-BE-1C: no expired payload cleared, ever). The key therefore matches the
+ * millisecond the time names, `[time, time + 1 ms)`, which keeps the primary key and the day's
+ * partition in play; `id` alone already names one row.
+ */
+function storedEventKey(event: { eventId: number; createdAt: Date }): SQL {
+  return and(
+    eq(instagram_webhook_events.id, event.eventId),
+    gte(instagram_webhook_events.created_at, event.createdAt),
+    lt(instagram_webhook_events.created_at, new Date(event.createdAt.getTime() + 1)),
+  ) as SQL;
+}
+
+/**
  * An event the operator replay may send back to intake (fix-dm-engine-hardening WH4, owner
  * decision): a `skipped` event still holding its masked payload (`payload_expires_at` ahead) whose
  * skip is not final ({@link INSTAGRAM_WEBHOOK_EVENT_FINAL_SKIP_REASONS} — `erased` and `unsent` stay
@@ -1030,14 +1047,7 @@ export class InstagramWebhookEventRepository {
     retryUntilAfter: Date;
   }): Promise<{ retried: InstagramWebhookRetriedEvent[]; endedCount: number }> {
     if (events.length === 0) return { retried: [], endedCount: 0 };
-    const keys = or(
-      ...events.map((event) =>
-        and(
-          eq(instagram_webhook_events.id, event.eventId),
-          eq(instagram_webhook_events.created_at, event.createdAt),
-        ),
-      ),
-    );
+    const keys = or(...events.map((event) => storedEventKey(event)));
     const due = and(
       keys,
       eq(instagram_webhook_events.status, 'failed'),
@@ -1252,14 +1262,7 @@ export class InstagramWebhookEventRepository {
       .where(
         and(
           eq(instagram_webhook_events.organization_id, organizationId),
-          or(
-            ...events.map((event) =>
-              and(
-                eq(instagram_webhook_events.id, event.eventId),
-                eq(instagram_webhook_events.created_at, event.createdAt),
-              ),
-            ),
-          ),
+          or(...events.map((event) => storedEventKey(event))),
           expiredMaskedPayload(),
         ),
       )
@@ -1356,14 +1359,7 @@ export class InstagramWebhookEventRepository {
       .where(
         and(
           eq(instagram_webhook_events.organization_id, organizationId),
-          or(
-            ...events.map((event) =>
-              and(
-                eq(instagram_webhook_events.id, event.eventId),
-                eq(instagram_webhook_events.created_at, event.createdAt),
-              ),
-            ),
-          ),
+          or(...events.map((event) => storedEventKey(event))),
           replayableEvent(),
         ),
       )
