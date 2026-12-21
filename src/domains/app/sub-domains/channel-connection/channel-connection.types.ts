@@ -73,7 +73,9 @@ export interface ChannelConnectAccountOutput {
 
 /**
  * Which case a callback was (feat-meta-connect-flow CN2): a first connect, a reconnect, the person's
- * cancel, or a reconnect whose login shares no Instagram account (CN4).
+ * cancel, or a reconnect whose login shares no Instagram account (CN4). A reconnect is a login for a
+ * business the organization still had a live connection of; a business whose connection was revoked
+ * answers `connected` even though its row is reused (fix-account-disconnect-readd DC1, bug 7).
  */
 export type ChannelConnectOutcome =
   'connected' | 'reconnected' | 'cancelled' | 'no_accounts_shared';
@@ -86,6 +88,7 @@ export interface ChannelConnectCancelledOutput {
 /** Route 2's answer — the Channel connect result (1.6), with its `outcome` (CN2). */
 export interface ChannelConnectResultOutput {
   outcome: Exclude<ChannelConnectOutcome, 'cancelled'>;
+  /** Whether the organization had a live connection of this business before the login (DC1). */
   is_reconnect: boolean;
   channel_connection: ChannelConnectionOutput;
   accounts: ChannelConnectAccountOutput[];

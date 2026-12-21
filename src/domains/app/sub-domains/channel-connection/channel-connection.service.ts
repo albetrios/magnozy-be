@@ -361,7 +361,10 @@ export class ChannelConnectionService {
    * account of the organization in the assigned list attached and `connected` (their login stops
    * end — R18), a connection left with no account by a move revoked with its token; (7) after
    * commit, each reconnected account subscribed to the webhook fields (best effort; the account
-   * set-up job at R40).
+   * set-up job at R40). `outcome: reconnected` / `is_reconnect: true` only when the organization had
+   * a live connection of the business before the login (route 40's bound connection, or one not
+   * revoked — read once before step 6): a business whose connection was revoked reuses its row and
+   * public id but answers `connected` (fix-account-disconnect-readd DC1, bug 7).
    * Failure modes: 1.9 for route 2; nothing is saved before step 6.
    * Side effects: the commit of step 6; Meta calls; Redis (the state is spent).
    */
@@ -401,12 +404,19 @@ export class ChannelConnectionService {
     }
 
     const login = await this.readLogin({ code, requestId });
-    const isNoAccountShared = await this.assertLoginAcceptable({
+    // DC1 (bug 7): read once before the commit — the nothing-shared check and the answer's
+    // reconnect both mean "the organization had a live connection of this business".
+    const isBusinessConnected = await this.isBusinessConnected({
       scope,
       provider,
+      boundConnection,
+      clientBusinessId: login.clientBusinessId,
+    });
+    const isNoAccountShared = this.assertLoginAcceptable({
       requestId,
       boundConnection,
       login,
+      isBusinessConnected,
     });
     const elsewhere = await this.findAccountsLiveElsewhere({
       scope,
@@ -434,13 +444,15 @@ export class ChannelConnectionService {
       expiresAt: login.tokenExpiresAt,
     });
 
+    // DC1 (bug 7): a reused revoked row is a new connect, not a reconnect.
+    const isReconnect = committed.isReconnect && isBusinessConnected;
     let outcome: ChannelConnectResultOutput['outcome'] = 'connected';
     if (isNoAccountShared) outcome = 'no_accounts_shared';
-    else if (committed.isReconnect) outcome = 'reconnected';
+    else if (isReconnect) outcome = 'reconnected';
     return {
       data: {
         outcome,
-        is_reconnect: committed.isReconnect,
+        is_reconnect: isReconnect,
         channel_connection: committed.output,
         // 1-D3 (D11): the callback's accounts also carry Meta's name and follower count.
         accounts: login.assignedAccounts.map((assigned) => ({
@@ -458,21 +470,20 @@ export class ChannelConnectionService {
    * The callback's checks after Meta's reads (MC5 step 4; feat-meta-connect-flow CN3, CN4): a
    * reconnect into another business, a missing required permission, a first connect sharing no
    * Instagram account — each refused with its named error, nothing saved. Answers whether the login
-   * shares no account (a reconnect that does goes on, CN4).
+   * shares no account (a reconnect that does goes on, CN4). `isBusinessConnected` is the caller's one
+   * read of {@link ChannelConnectionService.isBusinessConnected} (fix-account-disconnect-readd DC1).
    */
-  private async assertLoginAcceptable({
-    scope,
-    provider,
+  private assertLoginAcceptable({
     requestId,
     boundConnection,
     login,
+    isBusinessConnected,
   }: {
-    scope: OrganizationPrincipalDatabaseScope;
-    provider: ChannelConnectionProvider;
     requestId: string;
     boundConnection: ChannelConnectionRow | null;
     login: ChannelConnectionLogin;
-  }): Promise<boolean> {
+    isBusinessConnected: boolean;
+  }): boolean {
     if (boundConnection !== null && boundConnection.client_business_id !== login.clientBusinessId) {
       throw channelConnectionBusinessMismatchError({
         expectedClientBusinessId: boundConnection.client_business_id,
@@ -487,15 +498,7 @@ export class ChannelConnectionService {
       throw providerPermissionsMissingError({ missingPermissions });
     }
     const isNoAccountShared = login.assignedAccounts.length === 0;
-    if (
-      isNoAccountShared &&
-      !(await this.isBusinessConnected({
-        scope,
-        provider,
-        boundConnection,
-        clientBusinessId: login.clientBusinessId,
-      }))
-    ) {
+    if (isNoAccountShared && !isBusinessConnected) {
       // CN4: a first connect sharing no Instagram account saves nothing (no token held for none).
       this.logFailedConnect({ requestId, step: 'no_accounts' });
       throw providerNoAccountsSharedError();
@@ -1239,7 +1242,8 @@ export class ChannelConnectionService {
    * locked first (the order of a login and the token checks — connection → token → accounts, so
    * none of them deadlocks with it, fix-check-reconnect-race P-D11), each account revoked (its lanes
    * stopped — R18), the connection `revoked` with `disconnected_at`, its token deleted.
-   * Automations, contacts and history stay. Failure modes: `404 channel_connection_not_found` (a
+   * Every account's live automations are paused through the account revoke
+   * (fix-account-disconnect-readd DC2); contacts and history stay. Failure modes: `404 channel_connection_not_found` (a
    * repeat), `422` personal organization. Side effects: the commit; Meta calls.
    */
   async disconnectConnection({
