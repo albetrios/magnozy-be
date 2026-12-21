@@ -27,10 +27,7 @@ export interface SettleCheckSnapshot extends InFlightSnapshot {
 
 /** Category of a settle-check failure, used to group violations in the report. */
 export type SettleCheckViolationKind =
-  | 'queue_backlog'
-  | 'queue_failed'
-  | 'dead_letter'
-  | 'mail_outbox_pending';
+  'queue_backlog' | 'queue_failed' | 'dead_letter' | 'mail_outbox_pending';
 
 /** One reason the settle check did not pass, with the offending count. */
 export interface SettleCheckViolation {

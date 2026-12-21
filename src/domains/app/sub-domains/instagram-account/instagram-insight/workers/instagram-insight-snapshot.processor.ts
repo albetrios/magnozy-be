@@ -76,10 +76,7 @@ export const instagramInsightSnapshotInputSchema = z.object({
 
 /** Why a snapshot made no Meta call. */
 type SnapshotSkipReason =
-  | 'not_connected'
-  | 'permission_not_granted'
-  | 'already_taken'
-  | 'usage_wait';
+  'not_connected' | 'permission_not_granted' | 'already_taken' | 'usage_wait';
 
 /**
  * What one account's snapshot did (logged as `app.instagram_insight.snapshot_completed`).
@@ -491,11 +488,7 @@ async function breakAccount({ run, error }: { run: SnapshotRun; error: unknown }
 
 /** Why the catch-up stopped before its last missed day (logged). */
 type CatchUpStopReason =
-  | 'usage_wait'
-  | 'permission_not_granted'
-  | 'broken'
-  | 'unavailable'
-  | 'refused';
+  'usage_wait' | 'permission_not_granted' | 'broken' | 'unavailable' | 'refused';
 
 /** One missed day's read: the stop it hit, or `null` to go on. Errors that are not Meta's propagate. */
 async function catchUpOneDay({

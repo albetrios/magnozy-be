@@ -1,16 +1,8 @@
 export type RouteAccess =
-  | 'PUBLIC'
-  | 'AUTH'
-  | `ROLE: ${string}`
-  | `PERM: ${string}`
-  | `TOKEN: ${string}`;
+  'PUBLIC' | 'AUTH' | `ROLE: ${string}` | `PERM: ${string}` | `TOKEN: ${string}`;
 
 export type RegistryAccess =
-  | 'public'
-  | 'authenticated'
-  | 'global-role'
-  | 'organization-permission'
-  | 'bearer-token';
+  'public' | 'authenticated' | 'global-role' | 'organization-permission' | 'bearer-token';
 
 /** Whether a route works for any organization (`both`) or rejects a personal organization with 422 (`team`). */
 export type OrgScope = 'both' | 'team';

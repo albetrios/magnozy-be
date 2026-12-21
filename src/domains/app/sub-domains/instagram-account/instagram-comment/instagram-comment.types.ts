@@ -120,8 +120,4 @@ export type InstagramCommentReplyCheckAnswer =
  * handed — nothing written).
  */
 export type InstagramCommentReplyCheckRecord =
-  | 'confirmed'
-  | 'moved'
-  | 'cleared'
-  | 'deleted'
-  | 'stale';
+  'confirmed' | 'moved' | 'cleared' | 'deleted' | 'stale';

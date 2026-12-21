@@ -45,21 +45,14 @@ function reclaimableStatusCondition(stuckProcessingBefore: Date) {
  * event and the caller must back off.
  */
 export type StripeWebhookEventClaimResult =
-  | 'claimed'
-  | 'processed_duplicate'
-  | 'reclaimed'
-  | 'abandoned'
-  | 'still_processing_within_lease';
+  'claimed' | 'processed_duplicate' | 'reclaimed' | 'abandoned' | 'still_processing_within_lease';
 
 /**
  * What the HTTP ingress found for an event: it wrote the ledger row (`recorded`), the row was
  * already there and still to be processed (`already_recorded`), or it is terminal.
  */
 export type StripeWebhookIngressResult =
-  | 'recorded'
-  | 'already_recorded'
-  | 'processed_duplicate'
-  | 'abandoned';
+  'recorded' | 'already_recorded' | 'processed_duplicate' | 'abandoned';
 
 function stripeWebhookLedgerDatabase() {
   if (isWorkerRuntime()) {

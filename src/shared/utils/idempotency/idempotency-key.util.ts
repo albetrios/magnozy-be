@@ -30,9 +30,7 @@ const IDEMPOTENCY_KEY_BODY_PATTERN = /^[A-Za-z0-9._:~+/=-]+$/;
 
 /** Discriminated result from {@link parseIdempotencyKeyHeader}: present-valid, present-invalid, or absent. */
 export type ParsedIdempotencyKeyHeader =
-  | { kind: 'absent' }
-  | { kind: 'invalid' }
-  | { kind: 'valid'; value: string };
+  { kind: 'absent' } | { kind: 'invalid' } | { kind: 'valid'; value: string };
 
 /**
  * Parses and validates the `X-Idempotency-Key` header value (16–255 chars,

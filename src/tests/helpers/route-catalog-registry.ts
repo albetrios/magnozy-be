@@ -2,11 +2,7 @@ import { join } from 'node:path';
 import { readRouteCatalog } from '@tooling/openapi/route-catalog/catalog-reader.js';
 
 export type RouteCatalogAccess =
-  | 'public'
-  | 'authenticated'
-  | 'global-role'
-  | 'organization-permission'
-  | 'bearer-token';
+  'public' | 'authenticated' | 'global-role' | 'organization-permission' | 'bearer-token';
 
 export type RouteEntry = {
   method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';

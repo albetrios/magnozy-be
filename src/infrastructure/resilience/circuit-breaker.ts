@@ -30,10 +30,7 @@ const DEFAULT_STATE: CircuitStateData = {
 };
 
 type CircuitMutateCommand =
-  | 'record_success'
-  | 'record_failure'
-  | 'attempt_half_open'
-  | 'force_open';
+  'record_success' | 'record_failure' | 'attempt_half_open' | 'force_open';
 
 interface CircuitBreakerOptions {
   name: string;

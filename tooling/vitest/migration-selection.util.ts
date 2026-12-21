@@ -35,8 +35,7 @@ export const BASELINE_MIGRATION = 'migrations/00000000000000_init.sql';
 
 /** What a set of changed migrations selects: the owning schema files, or everything and why. */
 export type MigrationMapping =
-  | { kind: 'mapped'; schemaFiles: string[]; tables: string[] }
-  | { kind: 'all'; reason: string };
+  { kind: 'mapped'; schemaFiles: string[]; tables: string[] } | { kind: 'all'; reason: string };
 
 const IDENTIFIER = `"?([a-z_][a-z0-9_]*)"?`;
 const QUALIFIED = String.raw`${IDENTIFIER}\.${IDENTIFIER}`;

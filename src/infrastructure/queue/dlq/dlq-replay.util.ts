@@ -245,8 +245,7 @@ export type ReplayDeadLetterJobResult =
  * Outcome of {@link autoReplayDeadLetterFromLedger} — automated sweeper replay (no CLI actor).
  */
 export type AutoReplayDeadLetterFromLedgerResult =
-  | { status: 'replayed'; originalQueue: string }
-  | { status: 'payload_not_reconstructable' };
+  { status: 'replayed'; originalQueue: string } | { status: 'payload_not_reconstructable' };
 
 /**
  * Writes a `queue.dlq.auto_retried` row to `audit.logs` for automated sweeper replays.

@@ -193,12 +193,7 @@ export type ChannelInboundEventKind =
 
 /** Why a failed message cannot go again now (SN18, CT15, AU18). */
 export type ChannelFailedMessageBlock =
-  | 'too_old'
-  | 'chat_closed'
-  | 'final_for_person'
-  | 'text_refused'
-  | 'broadcast'
-  | 'already_retried';
+  'too_old' | 'chat_closed' | 'final_for_person' | 'text_refused' | 'broadcast' | 'already_retried';
 
 /**
  * Whose failed messages a summary or retry reads (routes 25–26 for a contact, 36–37 for an

@@ -103,9 +103,7 @@ interface ReadEntry {
 
 /** What reading one entry came to: dropped (no account id), empty (no items), or read. */
 type ReadEntryOutcome =
-  | { outcome: 'dropped' }
-  | { outcome: 'empty' }
-  | ({ outcome: 'read' } & ReadEntry);
+  { outcome: 'dropped' } | { outcome: 'empty' } | ({ outcome: 'read' } & ReadEntry);
 
 /**
  * Whether the presented verify token equals the expected one — compared in constant time over the

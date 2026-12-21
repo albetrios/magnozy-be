@@ -70,8 +70,7 @@ export interface TestStamp {
 
 /** Whether a check may be skipped, and why — printed by every caller. */
 export type StampReuse =
-  | { reused: true; tree: string; why: string; green: StampedCheck }
-  | { reused: false; why: string };
+  { reused: true; tree: string; why: string; green: StampedCheck } | { reused: false; why: string };
 
 const CODE_FILE =
   /^(?:src|tooling)\/.*\.(?:ts|mts|mjs|js|cjs)$|^(?:package\.json|pnpm-lock\.yaml|sonar-project\.properties)$|^tsconfig[^/]*\.json$/;

@@ -19,12 +19,7 @@
 
 /** A JSON value as a response body holds it. */
 export type JsonValue =
-  | null
-  | boolean
-  | number
-  | string
-  | JsonValue[]
-  | { [key: string]: JsonValue };
+  null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue };
 
 type Node =
   | { kind: 'identity' }

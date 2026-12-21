@@ -98,8 +98,7 @@ type LoadedUpload = {
 
 /** A confirm's storage step: its verdict, with what was thrown when storage failed. */
 type ConfirmStorageOutcome =
-  | { verdict: Exclude<UploadConfirmVerdict, 'errored'> }
-  | { verdict: 'errored'; error: unknown };
+  { verdict: Exclude<UploadConfirmVerdict, 'errored'> } | { verdict: 'errored'; error: unknown };
 
 /** The answer to a confirm of an upload that is not PENDING (FAILED, or failed meanwhile). */
 function uploadNotPendingError(): ValidationError {

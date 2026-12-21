@@ -415,12 +415,7 @@ export type InstagramSendResult =
 
 /** The status a send's message ended in (or `waiting` when it went back). */
 export type InstagramSendOutcomeStatus =
-  | 'sent'
-  | 'unknown'
-  | 'failed'
-  | 'skipped'
-  | 'expired'
-  | 'waiting';
+  'sent' | 'unknown' | 'failed' | 'skipped' | 'expired' | 'waiting';
 
 /**
  * What one read of a comment Meta refused as maybe gone found (plan §33.7 rule 1): still `shown`,
@@ -431,9 +426,7 @@ export type InstagramCommentGoneCheck = 'shown' | 'hidden' | 'gone' | 'not_read'
 
 /** What a fast message's checks before its claim decided (plan §30.2 step 6). */
 export type InstagramFastMessageCheck =
-  | { kind: 'send' }
-  | { kind: 'later'; delayMilliseconds: number }
-  | { kind: 'ended' };
+  { kind: 'send' } | { kind: 'later'; delayMilliseconds: number } | { kind: 'ended' };
 
 /**
  * One lane's own rules, plugged into the send core (feat-instagram-dm-sending § 6 WC-5–WC-8): the

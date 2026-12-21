@@ -134,9 +134,7 @@ interface UnreadableIdempotencyEntry {
 }
 
 type IdempotencyEntry =
-  | CompletedIdempotencyEntry
-  | InFlightIdempotencyEntry
-  | UnreadableIdempotencyEntry;
+  CompletedIdempotencyEntry | InFlightIdempotencyEntry | UnreadableIdempotencyEntry;
 
 interface PendingIdempotencyCompletion {
   statusCode: number;

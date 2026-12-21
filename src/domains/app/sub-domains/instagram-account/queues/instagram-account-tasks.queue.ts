@@ -91,8 +91,7 @@ export type InstagramWebhookSubscriptionCheckInput = z.infer<
 
 /** The two account jobs that retry along the ladder. */
 export type InstagramAccountChainJobName =
-  | typeof INSTAGRAM_ACCOUNT_SETUP_JOB_NAME
-  | typeof INSTAGRAM_STARTER_QUESTION_SYNC_JOB_NAME;
+  typeof INSTAGRAM_ACCOUNT_SETUP_JOB_NAME | typeof INSTAGRAM_STARTER_QUESTION_SYNC_JOB_NAME;
 
 /**
  * The wait before the try after `failedTryNumber` failed: the ladder's step, then hourly.

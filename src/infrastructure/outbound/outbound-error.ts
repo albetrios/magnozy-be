@@ -12,13 +12,7 @@ import type { OutboundIntegrationName } from '@/infrastructure/outbound/outbound
  * breadcrumb labelling.
  */
 export type OutboundCategory =
-  | 'timeout'
-  | 'network'
-  | 'circuit_open'
-  | 'http_4xx'
-  | 'http_5xx'
-  | 'aborted'
-  | 'unknown';
+  'timeout' | 'network' | 'circuit_open' | 'http_4xx' | 'http_5xx' | 'aborted' | 'unknown';
 
 /**
  * Typed wrapper for any failure that escaped an outbound integration. Always surfaces as

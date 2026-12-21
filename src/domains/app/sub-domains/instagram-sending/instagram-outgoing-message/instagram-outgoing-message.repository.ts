@@ -106,8 +106,7 @@ export interface InstagramOutgoingMessageWaitingSelection {
 
 /** A failed message's verdict now: one of the blocks, or `retryable` (SN18). */
 export type InstagramFailedMessageVerdict =
-  | InstagramOutgoingMessageNotRetryableReason
-  | 'retryable';
+  InstagramOutgoingMessageNotRetryableReason | 'retryable';
 
 /** Whose failed messages (by internal id). */
 export interface InstagramFailedMessagesOwner {
