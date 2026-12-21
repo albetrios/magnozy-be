@@ -26,6 +26,7 @@ import {
   OWNER_PROBLEM_UNTOLD_STOP_REASONS,
   type OwnerProblemKind,
 } from './instagram-owner-problem-email.constants.js';
+import { alertTeamOfMetaLimitStops } from './instagram-meta-limit-alert.processor.js';
 import { serverDate, serverNow } from '@/shared/utils/infrastructure/server-clock.util.js';
 import { dropLeadingAt } from '@/shared/utils/validation/validation.util.js';
 
@@ -177,12 +178,15 @@ export function buildOwnerProblemDedupeKey(problem: OwnerProblemToTell): string 
  *
  * @remarks
  * Notes: `toldCount` counts problems handed to the notice (a repeat is kept once by its key);
+ * `metaLimitAlertedCount` the Meta-limit team emails handed over (stops × addresses; a repeat is
+ * kept once by its key);
  * `isBudgetSpent` — the rest waits for the next minute.
  */
 export interface OwnerProblemEmailRunResult {
   toldCount: number;
   failedCount: number;
   teamAlertedCount: number;
+  metaLimitAlertedCount: number;
   isBudgetSpent: boolean;
 }
 
@@ -190,7 +194,8 @@ export interface OwnerProblemEmailRunResult {
  * The owners' problem emails (feat-instagram-dm-sending WC-57, AC-10.6): every minute, the account
  * stops that came due are told to the organization's Owner, Admin and Editor (`automation_problem`
  * — email and in-app on by default), one email of a kind per account per 6 hours; the team gets one
- * email grouping the problems that just came due across accounts.
+ * email grouping the problems that just came due across accounts, and one email per Meta-limit stop
+ * (`alertTeamOfMetaLimitStops`).
  *
  * @remarks
  * - **Algorithm:** one read under the retention sweep arm — the stops started in the last
@@ -199,9 +204,11 @@ export interface OwnerProblemEmailRunResult {
  *   `automation.stopped` notice (`data.problem` the kind) keyed by
  *   {@link buildOwnerProblemDedupeKey}, until the 40 s budget is spent; then
  *   `sendTeamAlertEmail` with the problems due in the last 2 minutes, grouped by kind (keyed by the
- *   set, so an unchanged set is not sent again).
+ *   set, so an unchanged set is not sent again); then the Meta-limit team alert over the same
+ *   stop rows — one email per `too_fast` stop that started in the last 15 minutes, with its stats.
  * - **Failure modes:** one problem failing is logged and the rest go on (the next minute tries it
- *   again — the key keeps it once); a read error propagates (the job's next minute reads again).
+ *   again — the key keeps it once); a read error propagates (the job's next minute reads again); the
+ *   team alerts never throw (a failure is logged).
  * - **Side effects:** inbox and outbox rows, mail jobs; log lines with ids and counts only.
  * - **Notes:** safe to repeat — the keys; a refused text (R54) and a failed payment (billing) are
  *   not stops and are told by their own rows; missed comments are told by the look (WC-26).
@@ -229,6 +236,7 @@ export async function runInstagramOwnerProblemEmailJob({
     toldCount: 0,
     failedCount: 0,
     teamAlertedCount: 0,
+    metaLimitAlertedCount: 0,
     isBudgetSpent: false,
   };
   for (const problem of problems) {
@@ -268,6 +276,7 @@ export async function runInstagramOwnerProblemEmailJob({
     }
   }
   result.teamAlertedCount = await alertTeam({ problems, now });
+  result.metaLimitAlertedCount = await alertTeamOfMetaLimitStops({ stops, now });
   logger.info({ problemCount: problems.length, ...result }, 'app.instagram_send.owner_problems');
   return result;
 }

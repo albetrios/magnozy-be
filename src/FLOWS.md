@@ -1198,7 +1198,7 @@ sequenceDiagram
 
 ### Side effects
 
-`notify.notifications` rows (in-app on), `auth.mail_outbox` rows (keys `notification:<type>:<once key>:<user>`), mail jobs; team emails (`team-alert:<key>:<address>`) to `GLOBAL_ADMIN_EMAILS`.
+`notify.notifications` rows (in-app on), `auth.mail_outbox` rows (keys `notification:<type>:<once key>:<user>`), mail jobs; team emails (`team-alert:<key>:<address>`) to `GLOBAL_ADMIN_EMAILS` — the grouped owner problems, an unmatched Meta callback, and one email per Meta rate-limit stop with its stats (the owners' problem check's run, `instagram-meta-limit-alert.processor.ts`).
 
 ### Failure modes
 
