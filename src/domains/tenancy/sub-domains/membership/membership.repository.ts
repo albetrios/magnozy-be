@@ -92,6 +92,8 @@ export interface MembershipPage {
 
 /** Row shape returned by {@link MembershipRepository.listOrganizationsForUserDataExport}. */
 export interface MembershipOrganizationUserDataExportRow {
+  /** The organization's internal id — the key the main-role read takes; never exported. */
+  organization_id: number;
   name: string;
   slug: string | null;
   status: string;
@@ -168,6 +170,7 @@ export class MembershipRepository {
   ): Promise<MembershipOrganizationUserDataExportRow[]> {
     return getRequestDatabase()
       .select({
+        organization_id: memberships.organization_id,
         name: organizations.name,
         slug: organizations.slug,
         status: memberships.status,

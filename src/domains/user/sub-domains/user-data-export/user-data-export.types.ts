@@ -41,7 +41,10 @@ export interface UserDataExport {
   organizations: {
     name: string;
     slug: string | null;
-    role: string;
+    /** The person's main role there by name (`Owner`, `Viewer`, a custom role's); `null` when none is readable. */
+    role: string | null;
+    /** The membership status (`active`, …). */
+    status: string;
     joined_at: string;
   }[];
   sessions: {

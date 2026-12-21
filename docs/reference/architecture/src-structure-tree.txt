@@ -333,7 +333,8 @@ src/
     │   │   │   │   │   ├── channel-account-feature-check.service.unit.test.ts
     │   │   │   │   │   ├── channel-account.serializer.unit.test.ts
     │   │   │   │   │   ├── channel-account.service.unit.test.ts
-    │   │   │   │   │   └── channel-account.validator.unit.test.ts
+    │   │   │   │   │   ├── channel-account.validator.unit.test.ts
+    │   │   │   │   │   └── channel-feature-names.locale.unit.test.ts
     │   │   │   ├── seed/
     │   │   │   │   ├── channel-account.bulk.seed.ts
     │   │   │   │   └── index.ts

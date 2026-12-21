@@ -126,6 +126,8 @@ describe('the month count across a trial → paid conversion (database)', () => 
     expect((await service.readMonthFromDatabase(port())).used).toBe(4);
     await send(1);
     const month = await service.readMonthFromDatabase(port());
+    // `GET /billing/entitlements` answers this `monthStart` as `starts_on` (fix-lane-eleven-edge-cases
+    // D25): the paid period's own first day, while `used` also holds the 4 carried in from the trial.
     expect(month).toMatchObject({ monthStart: utcDate(conversion), used: 5 });
     expect(await rowsOf()).toEqual([
       { period_start: utcDate(trialStart), used: 4 },

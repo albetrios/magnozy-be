@@ -42,8 +42,8 @@ export function serializeEntitlementOverride({
  * plan read, overrides already laid over its features) and the app's usage.
  *
  * @remarks
- * `limits` answers usage only (change-flowdm-no-limits EN7, D9): this period's DMs their count and
- * `resets_on`, the channel accounts their count — sending has no month limit and connecting no
+ * `limits` answers usage only (change-flowdm-no-limits EN7, D9): this period's DMs their count,
+ * `starts_on` (the counting period's first day, fix-lane-eleven-edge-cases D23, D25) and `resets_on`, the channel accounts their count — sending has no month limit and connecting no
  * account cap — and there are no `seats` (a team has any number of members). `sources` names where
  * every registry key's value came from (change-plan-gates EN6), so every value reported is the one
  * the gates read.
@@ -63,6 +63,7 @@ export function serializeEntitlements({
     limits: {
       direct_messages: {
         used: usage.directMessagesUsed,
+        starts_on: usage.directMessagesStartsOn,
         resets_on: usage.directMessagesResetsOn,
       },
       channel_accounts: { used: usage.channelAccountsUsed },

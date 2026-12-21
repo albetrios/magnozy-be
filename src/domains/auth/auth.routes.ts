@@ -745,7 +745,7 @@ export const authRoutesPlugin: FastifyPluginAsync = async (app) => {
       schema: {
         summary: 'List my active sessions',
         description:
-          'Returns all active sessions for the authenticated user, including the source IP and parsed device/browser info.',
+          "Returns the authenticated user's live sessions — only those a refresh would still accept: not signed out, used within the idle limit (AUTH_SESSION_IDLE_TIMEOUT_SECONDS) and inside the absolute lifetime (AUTH_SESSION_ABSOLUTE_TIMEOUT_SECONDS, expires_at). Each with the source IP, its place, and parsed device/browser info.",
         tags: ['Session'],
       },
     },

@@ -76,6 +76,7 @@ export interface EntitlementPlanUsagePort {
 /** The usage read while no port is wired (a minimal harness): nothing used. */
 const NO_PLAN_USAGE: EntitlementPlanUsage = {
   directMessagesUsed: 0,
+  directMessagesStartsOn: '1970-01-01',
   directMessagesResetsOn: '1970-02-01',
   channelAccountsUsed: 0,
 };

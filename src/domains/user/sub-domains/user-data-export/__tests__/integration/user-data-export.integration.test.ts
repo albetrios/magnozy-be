@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { audit_outbox } from '@/domains/audit/audit-outbox.schema.js';
 import { getOperatorDatabase } from '@/tests/helpers/operator-database.js';
 import { testApiPath } from '@/tests/helpers/test-api-prefix.helper.js';
@@ -13,12 +13,23 @@ import { createTestUser } from '@/tests/factories/user.factory.js';
 import { createTestOrganization } from '@/tests/factories/organization.factory.js';
 import { generateTestToken } from '@/tests/helpers/test-auth.js';
 import {
+  seedAllPermissions,
   seedPermissions,
   createRoleWithPermissions,
   createMembership,
 } from '@/domains/tenancy/__tests__/factories/permission.factory.js';
+import { VIEWER_ROLE_NAME } from '@/domains/tenancy/sub-domains/member-roles/member-role.constants.js';
+import { roles } from '@/domains/tenancy/sub-domains/member-roles/member-role.schema.js';
+import { provisionOrganizationWithOwner } from '@/domains/tenancy/sub-domains/organization/organization-provisioning.js';
 import { TENANCY_PERMISSIONS } from '@/domains/tenancy/tenancy.permissions.js';
+import { MEMBERSHIP_STATUS } from '@/domains/tenancy/sub-domains/membership/membership.constants.js';
+import {
+  PRINCIPAL_SCOPE,
+  withAppDatabaseContext,
+} from '@/infrastructure/database/contexts/database-context.js';
 import { generatePublicId } from '@/shared/utils/identity/public-id.util.js';
+import { createObjectStoragePortMock } from '@/tests/helpers/object-storage-mock.helper.js';
+import { createDomainContainers } from '@/worker-containers.js';
 import type { FastifyInstance } from 'fastify';
 
 const TENANCY_PERMISSION_CODES = Object.values(TENANCY_PERMISSIONS);
@@ -260,6 +271,116 @@ describe('User Data Export Sub-Domain — Integration', () => {
         token: strangerToken,
       });
       expect(response.statusCode, response.body).toBe(404);
+    });
+  });
+  describe('the export file: each team names the role (fix-lane-eleven-edge-cases #33)', () => {
+    it('names the Owner and the Viewer role by name, with the membership status beside each', async () => {
+      await seedAllPermissions();
+      const person = await createTestUser({
+        email: `export-roles-${generatePublicId('user').slice(4, 14)}@example.com`,
+      });
+      const otherOwner = await createTestUser();
+      const ownTeam = await provisionOrganizationWithOwner({
+        name: 'Export Own Team',
+        slug: `export-own-${generatePublicId('organization').slice(4, 14)}`,
+        type: 'TEAM',
+        ownerUserId: person.id,
+      });
+      const otherTeam = await provisionOrganizationWithOwner({
+        name: 'Export Other Team',
+        slug: `export-other-${generatePublicId('organization').slice(4, 14)}`,
+        type: 'TEAM',
+        ownerUserId: otherOwner.id,
+      });
+      const [viewerRole] = await getOperatorDatabase()
+        .select({ id: roles.id })
+        .from(roles)
+        .where(
+          and(
+            eq(roles.organization_id, otherTeam.organization.id),
+            eq(roles.name, VIEWER_ROLE_NAME),
+          ),
+        );
+      await createMembership({
+        userId: person.id,
+        organizationId: otherTeam.organization.id,
+        roleId: viewerRole!.id,
+      });
+      const service = createDomainContainers(createObjectStoragePortMock()).userDomain
+        .userDataExportService;
+
+      // As the worker calls it — no context open: the membership service opens the person's user
+      // scope, where tenancy.roles is behind the organization-only policy, so the role name must
+      // come through the SECURITY DEFINER reader.
+      const exported = await service.buildExportPayload(person.public_id);
+
+      const bySlug = new Map(exported.organizations.map((entry) => [entry.slug, entry]));
+      expect(bySlug.get(ownTeam.organization.slug)).toMatchObject({
+        name: 'Export Own Team',
+        role: 'Owner',
+        status: 'active',
+      });
+      expect(bySlug.get(otherTeam.organization.slug)).toMatchObject({
+        name: 'Export Other Team',
+        role: 'Viewer',
+        status: 'active',
+      });
+    });
+
+    it("the export's role reader names a suspended and an invited membership's role in the person's own scope (#33 review, D22)", async () => {
+      await seedAllPermissions();
+      const person = await createTestUser({
+        email: `export-not-active-${generatePublicId('user').slice(4, 14)}@example.com`,
+      });
+      const otherOwner = await createTestUser();
+      /** A provisioned team where the person holds the Viewer role with `status`. */
+      const teamWithViewer = async (status: string) => {
+        const { organization } = await provisionOrganizationWithOwner({
+          name: `Export ${status} team`,
+          slug: `export-${status}-${generatePublicId('organization').slice(4, 14)}`,
+          type: 'TEAM',
+          ownerUserId: otherOwner.id,
+        });
+        const [viewerRole] = await getOperatorDatabase()
+          .select({ id: roles.id })
+          .from(roles)
+          .where(and(eq(roles.organization_id, organization.id), eq(roles.name, VIEWER_ROLE_NAME)));
+        await createMembership({
+          userId: person.id,
+          organizationId: organization.id,
+          roleId: viewerRole!.id,
+          status,
+        });
+        return organization;
+      };
+      const suspendedTeam = await teamWithViewer(MEMBERSHIP_STATUS.SUSPENDED);
+      const invitedTeam = await teamWithViewer(MEMBERSHIP_STATUS.INVITED);
+      const { organizationService } = createDomainContainers(
+        createObjectStoragePortMock(),
+      ).tenancyDomain;
+
+      // The reader the export calls, in the person's user scope (as the membership service opens
+      // it): tenancy.roles is behind the organization-only policy there, so only the SECURITY
+      // DEFINER reader can name the role — before D22 it answered active memberships only.
+      const mainRoles = await withAppDatabaseContext({
+        scope: PRINCIPAL_SCOPE.VERIFIED({ userPublicId: person.public_id }),
+        callback: () =>
+          organizationService.resolveMainRolesForUser({
+            userPublicId: person.public_id,
+            organizationIds: [suspendedTeam.id, invitedTeam.id],
+          }),
+      });
+
+      expect(
+        mainRoles
+          .map((row) => [row.organization_id, row.role_name])
+          .sort(([left], [right]) => Number(left) - Number(right)),
+      ).toEqual(
+        [
+          [suspendedTeam.id, VIEWER_ROLE_NAME],
+          [invitedTeam.id, VIEWER_ROLE_NAME],
+        ].sort(([left], [right]) => Number(left) - Number(right)),
+      );
     });
   });
 });

@@ -417,6 +417,12 @@ export const entitlementsSchema = {
           description: "This period's DMs — the count only; sending has no month limit.",
           properties: {
             used: { type: 'integer' },
+            starts_on: {
+              type: 'string',
+              format: 'date',
+              description:
+                "The first day of the DM counting period — the organization's 1st, or the billing period's start with billing-period counting; resets_on ends it. A count carried in at a mid-period plan change (trial → paid, Free → paid) also holds DMs sent before this day.",
+            },
             resets_on: {
               type: 'string',
               format: 'date',
@@ -424,7 +430,7 @@ export const entitlementsSchema = {
                 "When the DM count starts again — the next 1st, or the billing period's end with billing-period counting.",
             },
           },
-          required: ['used', 'resets_on'],
+          required: ['used', 'starts_on', 'resets_on'],
         },
         channel_accounts: {
           type: 'object',
@@ -476,7 +482,7 @@ export const entitlementsExample = {
   plan: { id: 'pln_j5h8t3rwy6m1k9n2a1b2c', name: 'Creator' },
   features: planExample.features,
   limits: {
-    direct_messages: { used: 1240, resets_on: '2026-12-01' },
+    direct_messages: { used: 1240, starts_on: '2026-11-01', resets_on: '2026-12-01' },
     channel_accounts: { used: 2 },
   },
   trial_ends_at: null,
