@@ -9,6 +9,7 @@ import { createChannelConnectionUsagePostgresStore } from '@/domains/app/sub-dom
 import type { InstagramSendStopAcrossRow } from '@/domains/app/sub-domains/instagram-sending/instagram-send-stop.repository.js';
 import { createRetentionInstagramSendAttemptRepository } from '@/domains/app/sub-domains/instagram-sending/instagram-outgoing-message/instagram-send-attempt.repository.js';
 import { groupOfCode } from '@/domains/app/sub-domains/instagram-sending/instagram-send-error.util.js';
+import type { SendingStateRow } from '@/domains/app/sub-domains/instagram-sending/sending-state.repository.js';
 import { SendingStateService } from '@/domains/app/sub-domains/instagram-sending/sending-state.service.js';
 
 /**
@@ -289,6 +290,84 @@ async function sendAllAccountsAlert({
 }
 
 /**
+ * The end of a live every-account `app_limit` stop, or `null` when there is none.
+ *
+ * @remarks
+ * - **Algorithm:** the sending state's `all_stop_until` when its reason is `app_limit` and it is
+ *   still after `now`.
+ * - **Failure modes:** none — pure.
+ * - **Side effects:** none.
+ * - **Notes:** a stop for another reason (a manual stop, a test hold) is not Meta's limit.
+ */
+function liveAppLimitAllStopUntil({
+  sendingState,
+  now,
+}: {
+  sendingState: SendingStateRow | null;
+  now: Date;
+}): Date | null {
+  if (sendingState?.all_stop_reason !== 'app_limit' || sendingState.all_stop_until === null) {
+    return null;
+  }
+  return sendingState.all_stop_until.getTime() > now.getTime() ? sendingState.all_stop_until : null;
+}
+
+/**
+ * Meta's last app usage reading from the sending state, or `null` when none was read.
+ *
+ * @remarks
+ * - **Algorithm:** pairs `app_usage_percent` with `app_usage_read_at` when both are set.
+ * - **Failure modes:** none — pure.
+ * - **Side effects:** none.
+ * - **Notes:** feeds {@link usageText}.
+ */
+function appUsageReading(
+  sendingState: SendingStateRow | null,
+): { percent: number; readAt: Date } | null {
+  if (sendingState?.app_usage_percent == null || sendingState.app_usage_read_at === null) {
+    return null;
+  }
+  return { percent: sendingState.app_usage_percent, readAt: sendingState.app_usage_read_at };
+}
+
+/**
+ * Sends one alert per account-group stop; a failed one is logged and the rest go on.
+ *
+ * @remarks
+ * - **Algorithm:** {@link sendMetaLimitAlert} per stop, summing the emails handed to the outbox.
+ * - **Failure modes:** never throws — a failed stop is logged (ids and counts only).
+ * - **Side effects:** mail outbox rows and mail jobs; log lines.
+ * - **Notes:** each stop's dedupe key keeps a later run from sending it again.
+ */
+async function sendEachStopAlert({
+  limitStops,
+  callsByAccount,
+  appUsage,
+}: {
+  limitStops: ReturnType<typeof decideMetaLimitStops>;
+  callsByAccount: Parameters<typeof sendMetaLimitAlert>[0]['callsByAccount'];
+  appUsage: string;
+}): Promise<number> {
+  let alertedCount = 0;
+  for (const stop of limitStops) {
+    try {
+      alertedCount += await sendMetaLimitAlert({ stop, callsByAccount, appUsage });
+    } catch (error) {
+      logger.warn(
+        {
+          organizationPublicId: stop.organizationPublicId,
+          kind: stop.kind,
+          accountCount: stop.accounts.length,
+          errorName: error instanceof Error ? error.name : typeof error,
+        },
+        'app.instagram_send.meta_limit_alert_failed',
+      );
+    }
+  }
+  return alertedCount;
+}
+
+/**
  * The team's Meta-limit alert: when Meta's rate limit stops sending, the platform admins
  * (`GLOBAL_ADMIN_EMAILS`) get one email per stop with its stats — admins only, never the customer,
  * and only once a limit is met (no early warning).
@@ -318,43 +397,19 @@ export async function alertTeamOfMetaLimitStops({
   try {
     const limitStops = decideMetaLimitStops({ stops, now });
     const sendingState = await new SendingStateService().readSendingState();
-    const allStopUntil =
-      sendingState?.all_stop_reason === 'app_limit' &&
-      sendingState.all_stop_until !== null &&
-      sendingState.all_stop_until.getTime() > now.getTime()
-        ? sendingState.all_stop_until
-        : null;
+    const allStopUntil = liveAppLimitAllStopUntil({ sendingState, now });
     if (limitStops.length === 0 && allStopUntil === null) return 0;
     const callsByAccount = await runGlobalRetentionWorkerJob((databaseHandle) =>
       createRetentionInstagramSendAttemptRepository(
         databaseHandle,
       ).countStartedInLastHourByAccount(),
     );
-    const appUsage = usageText(
-      sendingState?.app_usage_percent != null && sendingState.app_usage_read_at !== null
-        ? { percent: sendingState.app_usage_percent, readAt: sendingState.app_usage_read_at }
-        : null,
-    );
-    let alertedCount = 0;
-    if (allStopUntil !== null) {
-      alertedCount += await sendAllAccountsAlert({ allStopUntil, now, callsByAccount, appUsage });
-    }
-    for (const stop of limitStops) {
-      try {
-        alertedCount += await sendMetaLimitAlert({ stop, callsByAccount, appUsage });
-      } catch (error) {
-        logger.warn(
-          {
-            organizationPublicId: stop.organizationPublicId,
-            kind: stop.kind,
-            accountCount: stop.accounts.length,
-            errorName: error instanceof Error ? error.name : typeof error,
-          },
-          'app.instagram_send.meta_limit_alert_failed',
-        );
-      }
-    }
-    return alertedCount;
+    const appUsage = usageText(appUsageReading(sendingState));
+    const allAccountsCount =
+      allStopUntil === null
+        ? 0
+        : await sendAllAccountsAlert({ allStopUntil, now, callsByAccount, appUsage });
+    return allAccountsCount + (await sendEachStopAlert({ limitStops, callsByAccount, appUsage }));
   } catch (error) {
     logger.warn(
       { errorName: error instanceof Error ? error.name : typeof error },
