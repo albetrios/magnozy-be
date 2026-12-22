@@ -10,3 +10,5 @@ Every merge of a lane into lane A (the iteration branch), or of `origin/main` in
 | 2026-12-22 21:36 | `lane-sending` (`e36838e`, `add3911`: review fixes #22, #15) → lane A | none | — |
 | 2026-12-22 21:38 | `lane-runs` (`48843bb`: review fixes #21) → lane A | none | — |
 | 2026-12-22 23:21 | `lane-runs` (`030980f`, `955acfa`, `014cea1`: last review fixes #15, #22) → lane A | none | — |
+| 2026-12-23 00:15 | `main` (`345fb44`: #111) → lane A | `automation.serializer.ts`, the list row's target fields | Kept both: main's scope and dates, our post id without a leftover (#17) |
+| 2026-12-23 00:40 | `lane-runs` (`b7efe69`, `70f3a62`: a bulk end of any size, #21) → lane A | none | — |
