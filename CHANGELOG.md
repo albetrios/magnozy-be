@@ -2,6 +2,28 @@
 
 All notable changes to this project will be documented in this file.
 
+## [9.9.0](https://github.com/albetrios/magnozy-be/compare/v9.8.0...v9.9.0) (2026-12-22)
+
+
+### Added
+
+* **api:** log event-loop stalls with the in-flight routes and never shed the Meta webhook ([#107](https://github.com/albetrios/magnozy-be/issues/107)) ([a891672](https://github.com/albetrios/magnozy-be/commit/a891672959141bda4bfde0ed723b003f2a4c14e8))
+* **dlq:** email the admins when jobs reach the dead-letter queue ([#97](https://github.com/albetrios/magnozy-be/issues/97)) ([c2e3ba5](https://github.com/albetrios/magnozy-be/commit/c2e3ba5e8176295a84d71bcc611234c5f49ea166))
+* **queue:** clear a recovered schedule's dead letters by themselves ([#98](https://github.com/albetrios/magnozy-be/issues/98)) ([5f20432](https://github.com/albetrios/magnozy-be/commit/5f204323c749e2f4bd7cbdbe8b96974932709272))
+
+
+### Fixed
+
+* **auth:** redeem and classify email codes, and queue security notices, inside a database context ([#100](https://github.com/albetrios/magnozy-be/issues/100)) ([02a975a](https://github.com/albetrios/magnozy-be/commit/02a975a393f8d7eacd8bdbd9ce29856da6e4b9a1))
+* **automation:** lane eight server edge cases — paused runs, story fall-through, quick-reply taps, team notice links ([#103](https://github.com/albetrios/magnozy-be/issues/103)) ([ec9c314](https://github.com/albetrios/magnozy-be/commit/ec9c3147ab1e19c7d46f730050d4d59b23687b82))
+* **channel-account:** pause automations on disconnect and answer connected on re-add (bugs 7, 10) ([#105](https://github.com/albetrios/magnozy-be/issues/105)) ([33380c9](https://github.com/albetrios/magnozy-be/commit/33380c96e4c42aa817ebc3bdad0c00f154b03377))
+* **contact:** lane nine server edge cases — one tag spelling, @ searches, a departing member's chats, a clock-ahead poll, the engagement window ([#104](https://github.com/albetrios/magnozy-be/issues/104)) ([6073c40](https://github.com/albetrios/magnozy-be/commit/6073c40739de3db804048d9ce9070121b37029c2))
+* **contact:** squeeze inner spaces in contact tag names (bug 56) ([#99](https://github.com/albetrios/magnozy-be/issues/99)) ([6cddcde](https://github.com/albetrios/magnozy-be/commit/6cddcde4a35d79a977f40b7201f496a6c824d941))
+* **database:** outlast a slow connect to Neon and retry crons after a blip ([#109](https://github.com/albetrios/magnozy-be/issues/109)) ([009a819](https://github.com/albetrios/magnozy-be/commit/009a819537e253e744139d2db95ce9b10187a130))
+* **instagram-webhook:** match a stored event on its created_at millisecond ([#96](https://github.com/albetrios/magnozy-be/issues/96)) ([52610bf](https://github.com/albetrios/magnozy-be/commit/52610bf0ea824b14654911addf8ed6a17b93fe5a))
+* **lane-eleven:** the export names each team's role, an old invite after leaving reads revoked, the sessions list drops idle devices, a plan refusal names the feature ([#102](https://github.com/albetrios/magnozy-be/issues/102)) ([26b48e5](https://github.com/albetrios/magnozy-be/commit/26b48e5d74d853b300e6f16495de4fe55a795b72))
+* **sentry:** stop tracing Redis calls made outside a request ([#108](https://github.com/albetrios/magnozy-be/issues/108)) ([48ad3b4](https://github.com/albetrios/magnozy-be/commit/48ad3b43944ea6c92751935c0d6cf849149caf29))
+
 ## [9.8.0](https://github.com/albetrios/magnozy-be/compare/v9.7.0...v9.8.0) (2026-12-21)
 
 
