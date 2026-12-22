@@ -1,6 +1,7 @@
 import { INSTAGRAM_TEXT_MAX_CHARACTERS } from '@/shared/constants/instagram.constants.js';
 import { UPLOAD_PURPOSE_CONFIG, UPLOAD_PURPOSES } from '@/domains/upload/upload.constants.js';
 import { DAYS_PER_YEAR } from '@/shared/constants/ttl.constants.js';
+import { INSTAGRAM_SEND_MAYBE_DELIVERED_GROUPS } from '@/domains/app/sub-domains/instagram-sending/instagram-sending.constants.js';
 /**
  * The conversation message's fixed lists and limits (feat-instagram-inbox routes-final § 2.B.3, I-D14):
  * every message both ways, its kind, a team reply's send status, kept 12 months.
@@ -41,26 +42,24 @@ export type InstagramConversationMessageSendStatus =
   (typeof INSTAGRAM_CONVERSATION_MESSAGE_SEND_STATUSES)[number];
 
 /**
- * Meta's answers after which a team reply may have been delivered (D17's "maybe sent"): route 165
- * answers the reply saved `failed` with this reason as a `200`, so the idempotency key replays it
- * and a retry never sends it twice — the paced sender's `unknown` rule.
- */
-export const INSTAGRAM_TEAM_REPLY_MAYBE_DELIVERED_GROUPS: ReadonlySet<string> = new Set([
-  'no_answer',
-]);
-
-/**
  * The failure reasons of a team reply that may have reached her (fix-lane-twelve-edge-cases D12):
- * Meta's "maybe sent" answer ({@link INSTAGRAM_TEAM_REPLY_MAYBE_DELIVERED_GROUPS}) and `worker_lost`
+ * Meta's "maybe sent" answer (`INSTAGRAM_SEND_MAYBE_DELIVERED_GROUPS`, the one list) and `worker_lost`
  * — the inbox upkeep (WC-12) settled a reply left `sending`, so the call may have reached Meta
  * before the request ended. The one list both readers share: a retry (A4 IX4) re-sends such a reply
  * only with `confirm_resend`, and a late echo of it confirms it `sent` (`matchTeamReplyEcho`). A
  * reply Meta refused never reached her, so it is not here.
  */
 export const INSTAGRAM_TEAM_REPLY_MAYBE_DELIVERED_REASONS: ReadonlySet<string> = new Set([
-  ...INSTAGRAM_TEAM_REPLY_MAYBE_DELIVERED_GROUPS,
+  ...INSTAGRAM_SEND_MAYBE_DELIVERED_GROUPS,
   'worker_lost',
 ]);
+
+/**
+ * A team reply whose file reached Meta but whose text did not: `sent`, with this reason — on its
+ * settlement, or when a late echo of its file confirms a reply that failed before its text went
+ * (fix-lane-twelve-edge-cases D28).
+ */
+export const INSTAGRAM_TEAM_REPLY_TEXT_NOT_SENT_REASON = 'text_not_sent';
 
 /** A message's text: at most this many characters (Meta's DM limit, 2.B.3). */
 export const INSTAGRAM_CONVERSATION_MESSAGE_TEXT_MAX_CHARACTERS = INSTAGRAM_TEXT_MAX_CHARACTERS;

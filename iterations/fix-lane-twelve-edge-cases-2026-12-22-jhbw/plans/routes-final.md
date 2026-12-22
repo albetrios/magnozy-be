@@ -67,7 +67,8 @@ None new. A Retry of a confirmed reply: `409 instagram_message_not_retryable`, a
 - A reply Meta refused never reached her, so no echo can match it; only the listed reasons are candidates.
 - The window counts back from Meta's time of the echo, not from when the intake takes it — a webhook backlog changes nothing.
 - `INSTAGRAM_TEAM_REPLY_STUCK_MINUTES` already promises that "an echo of a reply that did reach her still arrives and is matched" — true after this row.
-- Left as is: a retried reply that fails again gets its first `sent_at` back (A4 IX3), so the retry's own late echo falls outside the window and stays an Instagram-app message — a follow-up ([pending-and-deferred](pending-and-deferred.md)).
+- ~~Left as is: a retried reply that fails again gets its first `sent_at` back (A4 IX3), so the retry's own late echo falls outside the window and stays an Instagram-app message — a follow-up.~~ **Revised at the R1 review ([D26](decisions.md), [D27](decisions.md)):** a retry that fails `no_answer` keeps the retry time, so its late echo confirms it; one that reaches nothing puts its first `sent_at` back and, after a maybe-delivered first try, keeps that try's reason, so the first send's late echo still confirms it. Route 7's description says so.
+- Also at the R1 review: a file echo without text confirming a failed captioned reply saves `text_not_sent` ([D28](decisions.md)); a late-confirmed reply never moves the team and response times back ([D29](decisions.md)); the maybe-delivered result groups are one list, `INSTAGRAM_SEND_MAYBE_DELIVERED_GROUPS` ([D30](decisions.md)).
 
 ### 1.11 Code changes
 

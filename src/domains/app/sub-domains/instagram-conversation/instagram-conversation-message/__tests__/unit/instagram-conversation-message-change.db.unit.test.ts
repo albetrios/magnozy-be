@@ -548,11 +548,13 @@ describe('InstagramConversationMessageService — message changes and the takeov
       kind = 'text',
       failureReason,
       sentAt,
+      sendStatus = 'failed',
     }: {
       text: string | null;
       kind?: 'text' | 'image';
-      failureReason: string;
+      failureReason: string | null;
       sentAt: Date;
+      sendStatus?: 'failed' | 'sending';
     }): Promise<void> {
       await operatorQuery`
         INSERT INTO app.instagram_conversation_messages (public_id, organization_id,
@@ -560,7 +562,7 @@ describe('InstagramConversationMessageService — message changes and the takeov
           sent_by_membership_id, send_status, failure_reason, sent_at)
         VALUES (${generatePublicId('instagramConversationMessage')}, ${organizationId},
           ${conversationId}, ${channelAccountId}, ${contact.id}, 'team_member', ${kind}, ${text},
-          ${membershipId}, 'failed', ${failureReason}, ${sentAt})`;
+          ${membershipId}, ${sendStatus}, ${failureReason}, ${sentAt})`;
     }
 
     function lateEcho({
@@ -742,6 +744,79 @@ describe('InstagramConversationMessageService — message changes and the takeov
         null,
       ]);
       expect(await takenBy()).toBe('instagram_app');
+    });
+
+    it('a reply still `sending` is matched by time alone: an echo with other text still settles it sent (CV5, regression)', async () => {
+      await insertFailedReply({
+        text: 'On its way',
+        failureReason: null,
+        sendStatus: 'sending',
+        sentAt: new Date(),
+      });
+
+      await lateEcho({ metaMessageId: 'm_in_flight', text: 'Shipped today', sentAt: new Date() });
+
+      expect(await threadMessages()).toEqual([
+        {
+          sender_type: 'team_member',
+          send_status: 'sent',
+          failure_reason: null,
+          meta_message_id: 'm_in_flight',
+        },
+      ]);
+      expect(await takenBy()).toBe('team_member');
+    });
+
+    it('a failed photo reply with a caption confirmed by its file’s echo saves text_not_sent — its caption never left (D28)', async () => {
+      await insertFailedReply({
+        text: 'Here is your order',
+        kind: 'image',
+        failureReason: 'no_answer',
+        sentAt: new Date(),
+      });
+
+      await lateEcho({ metaMessageId: 'm_late_captioned', text: null, sentAt: new Date() });
+
+      expect(await threadMessages()).toEqual([
+        {
+          sender_type: 'team_member',
+          send_status: 'sent',
+          failure_reason: 'text_not_sent',
+          meta_message_id: 'm_late_captioned',
+        },
+      ]);
+    });
+
+    it('a reply confirmed late after a newer reply never moves the team and response times back (D29)', async () => {
+      const olderReplyAt = new Date(Date.now() - 30_000);
+      const newerReplyAt = new Date();
+      await insertFailedReply({
+        text: 'On its way',
+        failureReason: 'no_answer',
+        sentAt: olderReplyAt,
+      });
+      // A newer reply Instagram took since: the conversation's times are its.
+      await operatorQuery`
+        UPDATE app.instagram_conversations
+        SET last_message_at = ${newerReplyAt}, last_message_sender_type = 'team_member',
+          last_team_message_at = ${newerReplyAt}, last_response_at = ${newerReplyAt},
+          first_response_at = ${newerReplyAt}, state = 'waiting_on_contact'
+        WHERE id = ${conversationId}`;
+
+      await lateEcho({ metaMessageId: 'm_late_older', text: 'On its way', sentAt: olderReplyAt });
+
+      const [row] = await operatorQuery<
+        Array<{
+          last_team_message_at: Date;
+          last_response_at: Date;
+          last_message_at: Date;
+        }>
+      >`SELECT last_team_message_at, last_response_at, last_message_at
+        FROM app.instagram_conversations WHERE id = ${conversationId}`;
+      expect(row?.last_team_message_at.getTime()).toBe(newerReplyAt.getTime());
+      expect(row?.last_response_at.getTime()).toBe(newerReplyAt.getTime());
+      expect(row?.last_message_at.getTime()).toBe(newerReplyAt.getTime());
+      expect((await threadMessages())[0]?.send_status).toBe('sent');
     });
 
     it('a failed reply older than the echo’s two minutes is never matched (AC1)', async () => {

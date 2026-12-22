@@ -15,6 +15,7 @@ import { instagram_conversation_messages } from './instagram-conversation-messag
 import {
   INSTAGRAM_CONVERSATION_UNCOUNTED_MESSAGE_KINDS,
   INSTAGRAM_TEAM_REPLY_MAYBE_DELIVERED_REASONS,
+  INSTAGRAM_TEAM_REPLY_TEXT_NOT_SENT_REASON,
 } from './instagram-conversation-message.constants.js';
 
 /**
@@ -423,8 +424,10 @@ export class InstagramConversationMessageRepository {
    * reason (`INSTAGRAM_TEAM_REPLY_MAYBE_DELIVERED_REASONS` — `no_answer`, `worker_lost`) is matched
    * only when the echo looks like it: the same text, or, an echo without text, a reply that carried
    * a file (fix-lane-twelve-edge-cases D12–D14) — so a message the owner typed in the Instagram app
-   * is never taken for a reply that did not leave. A file reply already `sent` since `since` with
-   * another Meta id also matches (`isOurs`, nothing settled): a file + text reply echoes twice.
+   * is never taken for a reply that did not leave. A `failed` file reply with a caption that an echo
+   * without text confirms saves `text_not_sent`, as on time: its send failed on the file, before
+   * the caption left (D28). A file reply already `sent` since `since` with another Meta id also
+   * matches (`isOurs`, nothing settled): a file + text reply echoes twice.
    */
   async matchTeamReplyEcho({
     organizationId,
@@ -448,7 +451,10 @@ export class InstagramConversationMessageRepository {
       await this.db().execute(sql`
         UPDATE app.instagram_conversation_messages AS message
         SET send_status = 'sent', meta_message_id = COALESCE(message.meta_message_id, ${metaMessageId}),
-          failure_reason = NULL
+          failure_reason = CASE
+            WHEN message.send_status = 'failed' AND ${text}::text IS NULL
+              AND COALESCE(message.text, '') <> '' THEN ${INSTAGRAM_TEAM_REPLY_TEXT_NOT_SENT_REASON}
+            ELSE NULL END
         WHERE (message.id, message.sent_at) IN (
           SELECT candidate.id, candidate.sent_at FROM app.instagram_conversation_messages AS candidate
           WHERE candidate.organization_id = ${organizationId}

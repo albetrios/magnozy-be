@@ -1047,7 +1047,9 @@ sequenceDiagram
   A maybe-delivered reply (`no_answer`, `worker_lost`) whose echo arrives after it was settled `failed` — the same
   text, or a file reply's echo without text, within two minutes of Meta's time — is confirmed `sent` by that echo,
   which makes the change then: never an Instagram-app copy, never the Instagram app's take (fix-lane-twelve-edge-cases
-  C1, bug #1).
+  C1, bug #1). A failed Retry keeps that possible: one that may have reached her keeps the retry time, one that
+  reached nothing keeps a maybe-delivered first try's reason (D26–D27); and the team and response times never move
+  back behind a newer reply's (D29).
 - **Mark unread** (feat-launch-ui-api-gaps 8-D1, D23) — the read's mirror: the unread count becomes at least 1 (an
   unread conversation keeps its count), `last_read_at` stays, `updated_at` moves for the poll, and nothing goes to
   Meta; a later read sets it back to 0 and sends `mark_seen` when the account's switch is on.
