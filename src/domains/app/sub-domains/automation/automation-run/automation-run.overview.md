@@ -80,12 +80,15 @@ reader (the contact's "what happened").
   automation's opening DM still waits to go to her first — so then her first run stays
   and the comment is `run_in_progress` like any held comment (logged, no public reply); every other start
   while it is open is `run_in_progress`.
-- **An open run with nothing left never blocks her** (fix-automation-delivery-and-builder #21, D10): after
-  the once key and before the replace rule, a start asks the channel (`hasUnsettledRunMessage`) whether her
-  `running` run still has the message it is held at `waiting`, `sending` or `unknown`. A healthy one always
-  has — the message and the run's step share every commit, and a wait between steps, an account pause or a
-  stopped lane keep the row `waiting` — so with none the run ends `cancelled_by_owner`, its leftover
-  messages with it, and the start goes on. A `waiting` run waits for her and is never asked about.
+- **An open run with nothing left never blocks her** (fix-automation-delivery-and-builder #21, D10):
+  before her open run's once key and the replace rule are looked at, a start asks the channel
+  (`hasUnsettledRunMessage`) whether her `running` run still has the message it is held at `waiting`,
+  `sending` or `unknown`. A healthy one always has — the message and the run's step share every commit,
+  and a wait between steps, an account pause or a stopped lane keep the row `waiting` — so with none the
+  run ends `cancelled_by_owner` and the start goes on, for the same post too. Once per post still holds: a
+  DM of that once key that went refuses the start before the open run is read. A freed run whose DM went
+  keeps its waiting public reply and hide, as after a live edit; without a DM its leftover messages are
+  cancelled with it. A `waiting` run waits for her and is never asked about.
 - **A live edit ends only who waited for what it removed** (#21, D8, D9): the save of a live or paused
   automation calls `cancelRunsOfRemovedSteps` in its own unit; the channel cancels the waiting messages of
   the steps turned off and of the list messages past the kept count (`cancelRemovedStepMessages`) and names

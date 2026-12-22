@@ -278,7 +278,12 @@ interface AutomationRunEventUnit extends AutomationRunUnit {
 type AutomationRunEnd =
   | { status: 'completed' }
   | { status: 'failed'; errorMessage: string }
-  | { status: 'cancelled'; reason: AutomationRunCancelReason };
+  | {
+      status: 'cancelled';
+      reason: AutomationRunCancelReason;
+      /** One run's: its public reply and hide still `waiting` stay so, to go out (#21, D41). */
+      isCommentStepKept?: boolean;
+    };
 
 /**
  * The reasons a contact's open runs are cancelled together: her erase, her pause, her stop word, and
@@ -2961,10 +2966,11 @@ export class AutomationRunService {
 
   /**
    * The open key of the automation and person before a start (AU23, AU37, P35): none → the start may
-   * go; her open run under the same once key → the once rule's name (`onceReason`, AR4); her open run
-   * with nothing left to send ({@link isRunStuck}) → it ends `cancelled_by_owner` and the start may
-   * go (#21, D10); another start while it is open →
-   * `run_in_progress`, or for an allowed comment the open run is replaced (`replaced`, its waiting
+   * go; her open run with nothing left to send ({@link isRunStuck}) → it ends `cancelled_by_owner` and
+   * the start may go (#21, D10), under the same once key too: a DM of that key that went held the
+   * start before this. After a DM its public reply and hide still go out, as after a live edit; without
+   * one they end with it. Her open run under the same once key → the once rule's name (`onceReason`,
+   * AR4); another start while it is open → `run_in_progress`, or for an allowed comment the open run is replaced (`replaced`, its waiting
    * messages skipped) and its key deleted, in this commit — only when the channel says the new
    * opening DM can go to her now; held back, it would leave her for a day with the dead button of the
    * run it replaced, so her first run stays and the comment is `run_in_progress` (#15, D11).
@@ -3002,24 +3008,31 @@ export class AutomationRunService {
       runId: openKey.automation_run_id,
       runStartedAt: openKey.automation_run_started_at,
     });
-    if (openRun !== null && openRun.once_key === onceKey) {
-      return { kind: 'held', reason: onceReason };
-    }
     if (openRun !== null && (await this.isRunStuck({ unit, run: openRun }))) {
+      const hasDirectMessage = openRun.direct_message_sent_at !== null;
       await this.endRun({
         // No end hook: her new run starts in this commit, and its own end tells the broadcasts.
         unit: { ...unit, databaseHandle: undefined },
         selection: { kind: 'run', run: openRun },
-        end: { status: 'cancelled', reason: 'cancelled_by_owner' },
+        end: {
+          status: 'cancelled',
+          reason: 'cancelled_by_owner',
+          isCommentStepKept: hasDirectMessage,
+        },
       });
-      await unit.port.cancelWaitingMessages({
-        databaseHandle: unit.databaseHandle,
-        organizationId,
-        by: 'run',
-        id: openRun.id,
-        reason: 'cancelled_by_owner',
-      });
+      if (!hasDirectMessage) {
+        await unit.port.cancelWaitingMessages({
+          databaseHandle: unit.databaseHandle,
+          organizationId,
+          by: 'run',
+          id: openRun.id,
+          reason: 'cancelled_by_owner',
+        });
+      }
       return { kind: 'free', isReplacement: false };
+    }
+    if (openRun !== null && openRun.once_key === onceKey) {
+      return { kind: 'held', reason: onceReason };
     }
     if (!isReplaceAllowed) return { kind: 'held', reason: 'run_in_progress' };
     if (openRun !== null && (openRun.status === 'running' || openRun.status === 'waiting')) {
@@ -4391,7 +4404,11 @@ export class AutomationRunService {
       // fix-comment-log-run-cancel R2: a cancel ends a waiting reply and hide as the bulk end does.
       changes:
         end.status === 'cancelled'
-          ? cancelledCommentLogChanges(waitingStepEndsOfCancel(end.reason))
+          ? cancelledCommentLogChanges(
+              end.isCommentStepKept === true
+                ? { publicReply: null, hide: null }
+                : waitingStepEndsOfCancel(end.reason),
+            )
           : {
               overall_status: end.status,
               waiting_for: null,
