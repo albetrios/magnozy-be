@@ -9,7 +9,7 @@
 | Opened | 2026-12-22 |
 | Branch | fix/inbox-keys-audit-and-invites |
 | Baseline | none |
-| Status | implementing |
+| Status | done |
 | Summary | Round 3 bugs, server side (12, 34, 36, 38): replies of one chat reach Instagram one after the other, a turned-off API key cannot be rotated, audit rows keep the event's time and order, and an old invite link after a new invite reads revoked |
 | Drop placed | 2026-12-22 |
 | Drop source | /tmp/claude-0/s/287516235937/scratchpad/brief/be/BRIEF.md |
@@ -23,3 +23,4 @@
 - 2026-12-22 · planning → ready-for-approval · — · Claude
 - 2026-12-22 · ready-for-approval → approved · — · Claude
 - 2026-12-22 · approved → implementing · — · Claude
+- 2026-12-22 · implementing → done · — · Claude
