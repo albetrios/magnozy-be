@@ -415,6 +415,20 @@ export class MembershipInvitationRepository {
       .returning();
     return (rows[0] ?? null) as MembershipInvitationRow | null;
   }
+
+  /** Revokes every invitation a membership still has open — a new one is about to replace them. */
+  async revokeOpenForMembership(membership_id: number): Promise<void> {
+    await getRequestDatabase()
+      .update(membership_invitations)
+      .set({ revoked_at: new Date() })
+      .where(
+        and(
+          eq(membership_invitations.membership_id, membership_id),
+          isNull(membership_invitations.accepted_at),
+          isNull(membership_invitations.revoked_at),
+        ),
+      );
+  }
 }
 
 /**

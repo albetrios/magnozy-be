@@ -57,49 +57,6 @@ import {
 
 const MEMBERSHIP_INVITATION_RESOURCE = 'Membership invitation';
 
-/** An invitation still open — neither revoked nor accepted (resend and decline, expired or not). */
-function assertInvitationOpen(row: MembershipInvitationRow): void {
-  if (row.revoked_at) {
-    throw new ValidationError('errors:validation.invitationRevoked').withReason(
-      'invitation_revoked',
-    );
-  }
-  if (row.accepted_at) {
-    throw new ValidationError('errors:validation.invitationAlreadyAccepted').withReason(
-      'invitation_already_accepted',
-    );
-  }
-}
-
-function assertInvitationAcceptable({
-  row,
-  now,
-}: {
-  row: MembershipInvitationRow;
-  now: Date;
-}): void {
-  assertInvitationOpen(row);
-  if (now > row.expires_at) {
-    throw new ValidationError('errors:validation.invitationExpired').withReason(
-      'invitation_expired',
-    );
-  }
-}
-
-function throwInvitationAcceptFailure({
-  current,
-  now,
-}: {
-  current: MembershipInvitationRow | null;
-  now: Date;
-}): never {
-  if (!current) throw new NotFoundError(MEMBERSHIP_INVITATION_RESOURCE);
-  assertInvitationAcceptable({ row: current, now });
-  throw new ValidationError('errors:validation.invalidToken', undefined, undefined, [
-    { field: 'token', messageKey: 'errors:validation.invalidToken' },
-  ]);
-}
-
 /**
  * The dev-only accept-token echo (launch ROUTE #164, D82): the issue and resend answers carry the
  * raw token as `debug_invitation_token` when `MEMBERSHIP_INVITATION_TOKEN_ECHO_ENABLED` is on — a
@@ -239,6 +196,49 @@ export class MembershipInvitationService {
    */
   private membershipEvents: Pick<MembershipService, 'emitMembershipEvents'> | null = null;
 
+  /**
+   * An invitation still open — neither revoked nor accepted (resend and decline, expired or not).
+   *
+   * @remarks
+   * - **Algorithm:** an accepted invitation whose membership is `invited` again was replaced by the
+   *   new one (removed or left, then invited again on the same membership), so it is refused as
+   *   revoked, as the preview says.
+   * - **Failure modes:** `ValidationError` `invitation_revoked` / `invitation_already_accepted`.
+   * - **Notes:** MUST run inside the invitation's organization context.
+   */
+  private async assertInvitationOpen(row: MembershipInvitationRow): Promise<void> {
+    const wasInvitedAgain =
+      row.accepted_at !== null &&
+      (await this.membershipRepository.findById(row.membership_id))?.status ===
+        MEMBERSHIP_STATUS.INVITED;
+    if (row.revoked_at || wasInvitedAgain) {
+      throw new ValidationError('errors:validation.invitationRevoked').withReason(
+        'invitation_revoked',
+      );
+    }
+    if (row.accepted_at) {
+      throw new ValidationError('errors:validation.invitationAlreadyAccepted').withReason(
+        'invitation_already_accepted',
+      );
+    }
+  }
+
+  /** An invitation that is open and not expired — what accepting needs. */
+  private async assertInvitationAcceptable({
+    row,
+    now,
+  }: {
+    row: MembershipInvitationRow;
+    now: Date;
+  }): Promise<void> {
+    await this.assertInvitationOpen(row);
+    if (now > row.expires_at) {
+      throw new ValidationError('errors:validation.invitationExpired').withReason(
+        'invitation_expired',
+      );
+    }
+  }
+
   /** Late-wires the membership event emitter; see {@link membershipEvents}. */
   wireMembershipEvents(membershipEvents: Pick<MembershipService, 'emitMembershipEvents'>): void {
     this.membershipEvents = membershipEvents;
@@ -357,11 +357,12 @@ export class MembershipInvitationService {
    * half of `MembershipService.create` (REQ-1).
    *
    * @remarks
-   * - **Algorithm:** mints a single-use token, persists only its hash, and `emitStrict`s the CREATED
+   * - **Algorithm:** revokes any invitation the membership still has open (a person removed before
+   *   accepting, invited again), mints a single-use token, persists only its hash, and `emitStrict`s the CREATED
    *   mail event so the `token_hash` row and the secret-bearing outbox row commit atomically with the
    *   surrounding membership transaction.
    * - **Failure modes:** propagates a failed outbox write (rolls back the organization transaction).
-   * - **Side effects:** INSERTs `membership_invitations`; enqueues the invitation email (raw token only via
+   * - **Side effects:** writes `membership_invitations`; enqueues the invitation email (raw token only via
    *   email, plus the dev-only `debug_invitation_token` echo on the answer when its flag is on).
    * - **Notes:** MUST be called inside the caller's `withAppDatabaseContext` (it does not open one).
    */
@@ -372,6 +373,9 @@ export class MembershipInvitationService {
     // Runs inside MembershipService.create's organization transaction, so the advisory lock serializes the
     // count + insert — two concurrent invites cannot both pass the same count and overshoot the cap.
     await this.invitationRepository.acquireCreationQuotaLock(params.organization_id);
+    // An invited member removed before accepting keeps an open invitation (the removal can be
+    // undone); invited again, only the new link may work.
+    await this.invitationRepository.revokeOpenForMembership(params.membership_id);
     const pendingCount = await this.invitationRepository.countPendingByOrganization(
       params.organization_id,
     );
@@ -487,7 +491,7 @@ export class MembershipInvitationService {
         }
         const tokenHash = parsed.token === undefined ? null : hashInvitationToken(parsed.token);
         const now = new Date();
-        assertInvitationAcceptable({ row, now });
+        await this.assertInvitationAcceptable({ row, now });
         const updated = await this.invitationRepository.accept(
           invitation_public_id,
           tokenHash,
@@ -495,7 +499,11 @@ export class MembershipInvitationService {
         );
         if (!updated) {
           const current = await this.invitationRepository.findByPublicId(invitation_public_id);
-          throwInvitationAcceptFailure({ current, now });
+          if (!current) throw new NotFoundError(MEMBERSHIP_INVITATION_RESOURCE);
+          await this.assertInvitationAcceptable({ row: current, now });
+          throw new ValidationError('errors:validation.invalidToken', undefined, undefined, [
+            { field: 'token', messageKey: 'errors:validation.invalidToken' },
+          ]);
         }
         /**
          * Atomically activate the membership in the same transaction so accepting
@@ -622,7 +630,7 @@ export class MembershipInvitationService {
     if (row.email.toLowerCase() !== inviteeEmail.toLowerCase()) {
       throw new ForbiddenError('errors:invitationEmailMismatch');
     }
-    assertInvitationOpen(row);
+    await this.assertInvitationOpen(row);
     const revoked = await this.invitationRepository.revoke(invitation_public_id);
     if (!revoked) {
       throw new ValidationError('errors:validation.invitationAlreadyAccepted').withReason(
@@ -753,7 +761,7 @@ export class MembershipInvitationService {
         if (!membership) throw new NotFoundError('Membership');
         const row = await this.invitationRepository.findLatestByMembershipId(membership.id);
         if (!row) throw new NotFoundError(MEMBERSHIP_INVITATION_RESOURCE);
-        assertInvitationOpen(row);
+        await this.assertInvitationOpen(row);
         // T11: an expired invite gets a new token and a new expiry like any other.
         const token = generateInvitationToken();
         const expiresAt = new Date();
