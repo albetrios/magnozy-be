@@ -48,8 +48,8 @@ Lanes: **sending** (R1 → R2) and **runs** (R3 → R4) in parallel; **target** 
 | R2  | #23 — comment lanes give way only to a DM that can go now ([routes-final § 3](plans/routes-final.md), IS2)                                              | background work | R1               | `/be-worker-complete`            | AC2        | Claude   | done |
 | R3  | #21 — a live edit ends the runs waiting for what it removed; a run with nothing left never blocks ([routes-final § 1](plans/routes-final.md), AR1, AR2) | background work | none             | `/be-worker-complete`            | AC3        | Claude   | done        |
 | R4  | #15 — a second comment keeps the first button unless the new DM can go now ([routes-final § 1](plans/routes-final.md), AR3)                             | background work | R3               | `/be-worker-complete`            | AC4        | Claude   | done        |
-| R5  | #17 (server) — a target id the scope does not use is forgotten, C1 ([routes-final § 2](plans/routes-final.md), AU1)                                     | sub-domain      | R3 (one service) | `/be-build-requirement` (CHANGE) | AC5        | Claude   | in progress|
-| R6  | Acceptance: `plans/acceptance.md`, the relevant tests across R1–R5                                                                                      | flow            | R1–R5            | be-kickoff-iteration › Close     | AC1–AC5    | Claude   | planned |
+| R5  | #17 (server) — a target id the scope does not use is forgotten, C1 ([routes-final § 2](plans/routes-final.md), AU1)                                     | sub-domain      | R3 (one service) | `/be-build-requirement` (CHANGE) | AC5        | Claude   | done        |
+| R6  | Acceptance: `plans/acceptance.md`, the relevant tests across R1–R5                                                                                      | flow            | R1–R5            | be-kickoff-iteration › Close     | AC1–AC5    | Claude   | in progress |
 
 ## 6. Requirements index
 

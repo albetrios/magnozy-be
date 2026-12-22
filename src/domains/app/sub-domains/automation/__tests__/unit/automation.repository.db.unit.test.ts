@@ -375,6 +375,35 @@ describe('AutomationRepository and AutomationCountRepository (database)', () => 
     expect(again).toEqual([]);
   });
 
+  it('links a post past an automation that only holds its id as a leftover; one that targets it still blocks (#17, C1)', async () => {
+    const POST = '18000000000000030';
+    const waiting = await insertOwn({
+      status: 'live',
+      target_scope: 'next',
+      target_starts_at: new Date(Date.now() - MILLISECONDS_PER_DAY),
+      next_post_status: 'waiting',
+      steps: completeAutomationSteps(),
+    });
+    const link = () =>
+      withAppDatabaseContext({
+        scope: scope(),
+        callback: () =>
+          new AutomationRepository().linkNextPost({
+            organizationId: organization.id,
+            channelAccountPublicId: account.public_id,
+            instagramMediaId: POST,
+            publishedAt: new Date(),
+          }),
+      });
+    const targeting = await insertOwn({
+      target_scope: 'specific',
+      target_instagram_media_id: POST,
+    });
+    expect(await link()).toEqual([]);
+    await operatorQuery`UPDATE app.automations SET target_scope = 'any' WHERE id = ${targeting.id}`;
+    expect(await link()).toEqual([waiting.public_id]);
+  });
+
   it('locks a waiting next_live to the first Live commented at or after its go-live, never a post (feat-automation-messages AM9)', async () => {
     const goLiveAt = new Date(Date.now() - MILLISECONDS_PER_DAY);
     const nextLive = await insertOwn({

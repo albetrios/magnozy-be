@@ -1510,3 +1510,61 @@ describe('Live scopes and the Live timing rule (feat-automation-messages AM9, AM
     ).not.toContain('steps.messages.0.wait_minutes: live_wait_not_allowed');
   });
 });
+
+describe('the target ids a scope uses (fix-automation-delivery-and-builder #17, C1)', () => {
+  const POST = '17900000000000001';
+  const STORY = '17800000000000001';
+  const LEFTOVERS = { target_instagram_media_id: POST, target_instagram_story_id: STORY };
+  const NONE = { target_instagram_media_id: null, target_instagram_story_id: null };
+  const POST_ONLY = { ...NONE, target_instagram_media_id: POST };
+  const STORY_ONLY = { ...NONE, target_instagram_story_id: STORY };
+  /** Each way to start and scope, and what a save keeps of a leftover post and story id. */
+  const KEPT = [
+    ['comment', 'any', NONE],
+    ['comment', 'between', NONE],
+    ['comment', 'next', NONE],
+    ['comment', 'specific', POST_ONLY],
+    ['comment', 'from_post', POST_ONLY],
+    ['shared_post', 'specific', POST_ONLY],
+    ['story_reply', 'any', NONE],
+    ['story_reply', 'between', NONE],
+    ['story_reply', 'specific', STORY_ONLY],
+    ['live_comment', 'any_live', NONE],
+    ['live_comment', 'next_live', NONE],
+    ['dm_keyword', 'any', NONE],
+  ] as const;
+
+  it.each(KEPT)('a create of %s on %s keeps only the id it uses', (triggerType, scope, kept) => {
+    const created = mergeAutomationForCreate({
+      changes: {
+        name: 'Guide',
+        trigger_type: triggerType,
+        channel_account_id: CHANNEL_ACCOUNT_ID,
+        target_scope: scope,
+        ...LEFTOVERS,
+      } as Parameters<typeof mergeAutomationForCreate>[0]['changes'],
+      isReplyLikePersonDefault: false,
+    });
+    expect(created).toMatchObject({ target_scope: scope, ...kept });
+  });
+
+  it.each(KEPT)('an edit of %s to %s keeps only the id it uses', (triggerType, scope, kept) => {
+    const stored = completeFields({ trigger_type: triggerType, ...LEFTOVERS });
+    const merged = mergeAutomationForUpdate({ stored, changes: { target_scope: scope } });
+    expect(merged).toMatchObject({ target_scope: scope, ...kept });
+    // The same save again changes nothing more.
+    expect(mergeAutomationForUpdate({ stored: merged, changes: { target_scope: scope } })).toEqual(
+      merged,
+    );
+  });
+
+  it('a "specific" one that moves from a post to a story reply forgets the post', () => {
+    const stored = completeFields({ target_scope: 'specific', ...POST_ONLY });
+    expect(
+      mergeAutomationForUpdate({
+        stored,
+        changes: { trigger_type: 'story_reply', target_instagram_story_id: STORY },
+      }),
+    ).toMatchObject(STORY_ONLY);
+  });
+});

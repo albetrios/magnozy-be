@@ -8,6 +8,7 @@ import {
   chooseMessageAutomation,
   chooseMentionAutomation,
   chooseTagAutomation,
+  commentCandidateGroup,
   isTargetSpecificAutomation,
   matchAutomationKeyword,
   matchesAutomationKeywords,
@@ -202,6 +203,23 @@ describe('Live scopes (feat-automation-messages AM9, M-D24)', () => {
       chooseLive({ candidates: [nextLive], commentedAt: new Date('2026-12-10T09:59:59Z') }).chosen,
     ).toBeNull();
     expect(chooseLive({ candidates: [nextLive], commentedAt: null }).chosen).toBeNull();
+  });
+
+  it('a "next post" takes only the post it is linked to, never an id left from an earlier choice (#17, C1)', () => {
+    const group = (overrides: Partial<AutomationMatchCandidate>) =>
+      commentCandidateGroup({
+        candidate: candidate({
+          target_scope: 'next',
+          target_instagram_media_id: POST,
+          ...overrides,
+        }),
+        kind: 'comment',
+        mediaId: POST,
+        adId: null,
+        mediaPublishedAt: null,
+      });
+    expect(group({ next_post_status: 'linked' })).toBe('linked');
+    expect(group({ next_post_status: null })).toBeNull();
   });
 
   it('a linked next_live takes only its own Live (Live X locked at 10:05; Live Y the next day never matches)', () => {

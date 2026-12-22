@@ -30,3 +30,4 @@ Add-only. Taken by Claude under the owner's standing answer ("Decide everything 
 | D42 | #21: which unsettled message keeps an open run alive | any · one at its current step | **Its current step**: an old unclear message or a nudge would keep a stuck run stuck | 2026-12-22 | Claude | R3 |
 | D43 | #15: her opening DM is being claimed or sent at that moment | wait · replace · hold the comment | **Hold**: that send starts the 24 hours; nothing waits on a lane's lock | 2026-12-22 | Claude | R4 |
 | D44 | #15: does a stopped lane or quiet hours count | count · ignore | **Ignore**: they delay everyone alike, the rule is about her own limit | 2026-12-22 | Claude | R4 |
+| D50 | #17: when a "next post" id counts as linked | status is set · status is `linked` | **`linked`** only: a waiting one has no post yet | 2026-12-22 | Claude | R5 |

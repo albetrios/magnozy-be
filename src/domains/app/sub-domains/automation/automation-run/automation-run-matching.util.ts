@@ -474,8 +474,14 @@ function isPostLinked<T extends AutomationMatchCandidate>({
   mediaId: string;
   mediaPublishedAt: Date | null;
 }): boolean {
-  if (candidate.target_scope === 'specific' || candidate.target_scope === 'next') {
+  if (candidate.target_scope === 'specific') {
     return candidate.target_instagram_media_id === mediaId;
+  }
+  if (candidate.target_scope === 'next') {
+    // Only the post the server linked: a draft may still hold an id from an earlier choice (#17).
+    return (
+      candidate.next_post_status === 'linked' && candidate.target_instagram_media_id === mediaId
+    );
   }
   if (candidate.target_scope === 'between') {
     return isInsideTargetDates({ candidate, publishedAt: mediaPublishedAt });

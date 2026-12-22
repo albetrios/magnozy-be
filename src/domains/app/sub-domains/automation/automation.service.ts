@@ -54,6 +54,7 @@ import {
   AUTOMATION_NAME_MAX_LENGTH,
   AUTOMATION_NEXT_TARGET_SCOPES,
   AUTOMATION_STARTER_QUESTIONS_MAX_COUNT,
+  effectiveAutomationTargetIds,
   effectiveAutomationTargetScope,
   type AutomationSortField,
   type AutomationTargetScope,
@@ -238,8 +239,8 @@ function toWritableFields(row: AutomationRow): AutomationWritableFields {
       triggerType: row.trigger_type,
       targetScope: row.target_scope as AutomationWritableFields['target_scope'],
     }),
-    target_instagram_media_id: row.target_instagram_media_id,
-    target_instagram_story_id: row.target_instagram_story_id,
+    // An id left from an earlier choice is forgotten; a linked "next post"'s is kept (#17).
+    ...effectiveAutomationTargetIds(row),
     target_starts_at: row.target_starts_at,
     target_ends_at: row.target_ends_at,
     keywords: [...row.keywords],
@@ -544,7 +545,8 @@ export class AutomationService {
    * Algorithm — one unit: the team check (`422`); the account by its public id (not the
    * organization's → `400 channel_account_id`; revoked → `409 instagram_not_connected`; an `error`
    * one is fine); "Reply like a person" defaults to the plan's switch (D59); an end date not after
-   * its start (`400 active_ends_at` / `target_ends_at`, #53); a `ref_link` without a
+   * its start (`400 active_ends_at` / `target_ends_at`, #53); a target id the scope does not use is
+   * dropped (#17); a `ref_link` without a
    * `ref_code` gets a free one, a given one must be free on the account (`409
    * automation_ref_code_exists`); the insert as `draft`. Nothing is sent; a read-only plan may
    * create (P10). Failure modes: as above. Side effects: one row.
@@ -625,7 +627,8 @@ export class AutomationService {
    * (linking's, so a save and a link take turns — launch D26); the channel account, then the row,
    * locked `FOR UPDATE` (go-live's order, fix B-01); `expected_updated_at`
    * (`409 record_changed`); a way to start only inside its group (`400 trigger_type`); a linked "next
-   * post"'s target is fixed (`409 next_post_already_linked`); the merge; an end date not after its
+   * post"'s target is fixed (`409 next_post_already_linked`); the merge, which drops a target id the
+   * scope does not use (#17); an end date not after its
    * start, draft or live (`400 active_ends_at` / `target_ends_at`, #53); for a `live` or `paused` one
    * the content checks (`400`) and no PRO part turned on that the plan lacks (`403`); for a `live`
    * one go-live's account checks for what the save changes — one catch-all, the starter questions'
@@ -871,7 +874,8 @@ export class AutomationService {
    *    `permission_not_granted`, `plan_lacks_feature`, `feature_not_offered`); the starter questions'
    *    account total ≤ 4, none repeated; the `ref_code` free; one live `first_message` and
    *    `default_reply` per account; each file usable (R12's read).
-   * 3. `live`; a `next` one waits from now (AU20). Warnings: a shared keyword; a private account on
+   * 3. `live`; a `next` one waits from now (AU20); a target id the scope does not use, stored by an
+   *    earlier save, is cleared (#17). Warnings: a shared keyword; a private account on
    *    a comment kind.
    * 4. A comment or ad-comment one queues the go-live past-comments read (7 days; skipped without
    *    `past_comments` or with a read open).
@@ -954,6 +958,10 @@ export class AutomationService {
               isNextTargetScope(stored) && stored.next_post_status === null
                 ? { targetStartsAt: serverDate() }
                 : undefined,
+            targetIds: {
+              target_instagram_media_id: fields.target_instagram_media_id,
+              target_instagram_story_id: fields.target_instagram_story_id,
+            },
           },
           updatedByUserId,
         });
@@ -1227,7 +1235,8 @@ export class AutomationService {
   /**
    * Duplicates an automation as a draft (route 34, AU15): "<name> (copy)" (cut to 255) on the same
    * account, `steps` and settings copied (files by the same upload ids); counters, reply state,
-   * backfills, the stop, the next-post state and the cancel cut-off not copied; a `ref_link` one gets
+   * backfills, the stop, the next-post state, a target id the scope does not use (#17) and the
+   * cancel cut-off not copied; a `ref_link` one gets
    * a new free `ref_code`. From any status. Sent `public_reply_texts` replace the copied lines (AL9).
    *
    * @remarks
@@ -2030,10 +2039,6 @@ export class AutomationService {
   }
 
   /**
-   * The `next` target as the server keeps it (AU20): the go-live time and, once linked, the post; a
-   * scope that leaves `next` keeps the client's target.
-   */
-  /**
    * `from_post` (feat-automation-triggers AT7, T-D18): the picked post's stored publish time into
    * `target_starts_at` on every save (read-only — the body's value never wins), no end, no story; a
    * post not stored leaves it empty, which go-live answers `target_post_not_found`.
@@ -2101,6 +2106,10 @@ export class AutomationService {
     );
   }
 
+  /**
+   * The `next` target as the server keeps it (AU20): the go-live time and, once linked, the post —
+   * never an id the client sent; any other scope is left as merged.
+   */
   private withNextPostTarget({
     stored,
     merged,

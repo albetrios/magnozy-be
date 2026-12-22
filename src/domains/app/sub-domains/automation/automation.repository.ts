@@ -51,6 +51,7 @@ import {
   AUTOMATION_LAST_TRIGGERED_UPDATE_SECONDS,
   AUTOMATION_NEXT_TARGET_SCOPES,
   type AutomationStatus,
+  type AutomationTargetIds,
   type AutomationTriggerType,
 } from './automation.constants.js';
 import { automations } from './automation.schema.js';
@@ -204,6 +205,8 @@ export interface AutomationStateChange {
   status: AutomationStatus;
   /** A `next` automation going live: the go-live time and `waiting` (AU20); absent leaves them. */
   nextPost?: { targetStartsAt: Date } | undefined;
+  /** Going live: the target ids the scope uses, any other `null` (#17); absent leaves them. */
+  targetIds?: AutomationTargetIds | undefined;
   /** Pause + Cancel (AU14): `now()`; absent leaves it. */
   isCancelledBeforeNow?: boolean | undefined;
 }
@@ -726,8 +729,8 @@ export class AutomationRepository {
 
   /**
    * An action's write (routes 32, 33 — AU13, AU14): the new status, a `next` automation's go-live
-   * time and `waiting`, Pause + Cancel's `cancelled_before_at = now()`, the actor as last editor.
-   * `null` when it was deleted meanwhile.
+   * time and `waiting`, the target ids its scope uses (#17), Pause + Cancel's
+   * `cancelled_before_at = now()`, the actor as last editor. `null` when it was deleted meanwhile.
    */
   async changeState({
     organizationId,
@@ -749,6 +752,7 @@ export class AutomationRepository {
           : { health_status: null, health_reason: null, health_since: null }),
         // A real status change starts the 10-second lock (AL4); `status` here is the stored one.
         state_changed_at: sql`CASE WHEN ${automations.status} <> ${change.status} THEN now() ELSE ${automations.state_changed_at} END`,
+        ...change.targetIds,
         ...(change.nextPost === undefined
           ? {}
           : {
@@ -1124,7 +1128,8 @@ export class AutomationRepository {
   /**
    * Links a new post to every live, waiting "next post" automation of the post's account that went
    * live at or before its publish time (AU20, P12 — no end date), unless an automation of that
-   * account targeted the post before this statement. With `targetScope: 'next_live'`
+   * account targeted the post before this statement (an id its scope does not use is no target,
+   * #17 — the SQL twin of `effectiveAutomationTargetIds`). With `targetScope: 'next_live'`
    * (feat-automation-messages AM9) it links a Live instead — the waiting `next_live` automations
    * that went live at or before the Live comment's time (`publishedAt`); every one of them waits for
    * the same next Live, so no "already targeted" rule. One conditional `UPDATE`: a linked automation
@@ -1169,6 +1174,9 @@ export class AutomationRepository {
             WHERE targeted.organization_id = ${organizationId}
               AND targeted.channel_account_id = ${accountId}
               AND targeted.target_instagram_media_id = ${instagramMediaId}
+              AND (targeted.target_scope = 'from_post'
+                OR (targeted.target_scope = 'specific' AND targeted.trigger_type <> 'story_reply')
+                OR targeted.next_post_status = 'linked')
               AND targeted.deleted_at IS NULL
           )`,
         ),
