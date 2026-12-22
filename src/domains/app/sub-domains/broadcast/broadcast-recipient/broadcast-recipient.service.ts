@@ -545,6 +545,95 @@ export class BroadcastRecipientService {
   }
 
   /**
+   * {@link handleChatOpened} for everyone a bulk end of runs ended, in a fixed number of queries
+   * (#21): does what it does for a person whose chat is closed, once for all of them, and answers the
+   * people it must still be called for — those free to be taken whose chat is open.
+   *
+   * @remarks
+   * Algorithm: nothing without a `waiting_for_chats` broadcast inside its days; else the people with
+   * no open run and no waiting recipient. A closed chat matches no audience, so each waiting broadcast
+   * would be checked for that person and take nobody: one such person makes
+   * {@link resolveWaitingBroadcast} check each broadcast once. With none, the per-person calls check
+   * what they reach. Failure modes: a database error rolls the caller's unit back. Side effects: a
+   * broadcast whose automation or property is gone is cancelled and told once (B-08, AU-D30).
+   */
+  async prepareChatOpenedForEndedRuns({
+    databaseHandle,
+    scope,
+    organizationId,
+    channelAccountId,
+    contactIds,
+  }: {
+    databaseHandle: ChannelPortDatabaseHandle;
+    /** The run's unit's own scope — for a broadcast's stop notice. */
+    scope: OrganizationPrincipalDatabaseScope;
+    organizationId: number;
+    channelAccountId: number;
+    contactIds: readonly number[];
+  }): Promise<number[]> {
+    const waiting = await new BroadcastRepository(databaseHandle).listWaitingForChats({
+      organizationId,
+      channelAccountId,
+    });
+    if (waiting.length === 0) return [];
+    const free = await new BroadcastRecipientRepository(
+      databaseHandle,
+    ).listContactsFreeForBroadcast({ organizationId, contactIds });
+    if (free.some((contact) => !contact.is_chat_open)) {
+      for (const broadcast of waiting) {
+        await this.resolveWaitingBroadcast({
+          databaseHandle,
+          scope,
+          organizationId,
+          channelAccountId,
+          broadcast,
+        });
+      }
+    }
+    return free.filter((contact) => contact.is_chat_open).map((contact) => contact.id);
+  }
+
+  /**
+   * A waiting broadcast's conditions and what they name, for its audience SQL; `null` when its copy no
+   * longer reads (passed over) or names something gone (cancelled and told — B-08, AU-D30).
+   */
+  private async resolveWaitingBroadcast({
+    databaseHandle,
+    scope,
+    organizationId,
+    channelAccountId,
+    broadcast,
+  }: {
+    databaseHandle: ChannelPortDatabaseHandle;
+    scope: OrganizationPrincipalDatabaseScope;
+    organizationId: number;
+    channelAccountId: number;
+    broadcast: Awaited<ReturnType<BroadcastRepository['listWaitingForChats']>>[number];
+  }) {
+    if (broadcast.conditions === null) return null;
+    const conditions = this.conditionService.readStoredConditions(broadcast.conditions);
+    if (conditions === null) {
+      // Its copy no longer reads (feat-audience BS4, WC-8): passed over — never her message's
+      // failure; the end duty ends it at its end time. She may match the next one.
+      logger.warn(
+        { organizationId, broadcastId: broadcast.id },
+        'app.broadcast.chat_opened_conditions_unreadable',
+      );
+      return null;
+    }
+    const references = await resolveBroadcastAutomationsOrCancel({
+      databaseHandle,
+      scope,
+      conditionService: this.conditionService,
+      organizationId,
+      channelAccountId,
+      broadcastId: broadcast.id,
+      conditions,
+    });
+    return references === null ? null : { conditions, references };
+  }
+
+  /**
    * The "when her chat opens" hook (BC17, AC-9.6, AC-21.4, AC-21.5 — intake calls it in her
    * message's commit after the run engine, the run engine in the commit that ends her run): of the
    * account's `waiting_for_chats` broadcasts still inside their days whose copy of the audience she
@@ -588,35 +677,19 @@ export class BroadcastRecipientService {
       channelAccountId,
     });
     for (const broadcast of waiting) {
-      if (broadcast.conditions === null) continue;
-      const conditions = this.conditionService.readStoredConditions(broadcast.conditions);
-      if (conditions === null) {
-        // Its copy no longer reads (feat-audience BS4, WC-8): passed over — never her message's
-        // failure; the end duty ends it at its end time. She may match the next one.
-        logger.warn(
-          { organizationId, broadcastId: broadcast.id },
-          'app.broadcast.chat_opened_conditions_unreadable',
-        );
-        continue;
-      }
-      const references = await resolveBroadcastAutomationsOrCancel({
+      const audience = await this.resolveWaitingBroadcast({
         databaseHandle,
         scope,
-        conditionService: this.conditionService,
         organizationId,
         channelAccountId,
-        broadcastId: broadcast.id,
-        conditions,
+        broadcast,
       });
-      // An automation or custom property it names is gone: cancelled and told (B-08, AU-D30) —
-      // she is not added.
-      if (references === null) continue;
+      if (audience === null) continue;
       const [match] = await repository.listAudiencePiece({
         where: this.conditionService.buildAudienceSql({
           organizationId,
           channelAccountId,
-          conditions,
-          references,
+          ...audience,
         }),
         afterContactId: contactId - 1,
         limit: 1,
