@@ -1611,7 +1611,8 @@ export class InstagramOutgoingMessageService implements ChannelSendingPort {
 
   /**
    * Whether the account has a live fast-lane message due (fix-send-live-taps-first A): a DM answer
-   * due now and due for at most `windowMinutes`. The bulk lanes step aside while one is.
+   * due now and due for at most `windowMinutes`, that the fast lane could send now
+   * (fix-automation-delivery-and-builder #23). The bulk lanes step aside while one is.
    *
    * @remarks
    * Algorithm: one EXISTS read in the scope's unit. Failure modes: database errors propagate. Side

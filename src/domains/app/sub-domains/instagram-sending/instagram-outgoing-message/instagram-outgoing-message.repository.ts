@@ -6,6 +6,7 @@ import {
   resolveRepositoryDatabaseHandle,
 } from '@/infrastructure/database/contexts/database-context-runtime.js';
 import { generatePublicId } from '@/shared/utils/identity/public-id.util.js';
+import { MILLISECONDS_PER_MINUTE } from '@/shared/constants/ttl.constants.js';
 import { organizations } from '@/domains/tenancy/sub-domains/organization/organization.schema.js';
 import { automations } from '@/domains/app/sub-domains/automation/automation.schema.js';
 import { automation_runs } from '@/domains/app/sub-domains/automation/automation-run/automation-run.schema.js';
@@ -273,6 +274,15 @@ const CONTACT_CONVERSATION_NOT_TAKEN = sql`NOT EXISTS (
         WHERE held.organization_id = m.organization_id
           AND held.contact_id = m.contact_id
           AND held.taken_by IS NOT NULL)`;
+
+/**
+ * The account's fast lane may send now: no stop, or one already over (its test is due), and no hold
+ * of the account — the lane row's alias `l`, the account's `a`.
+ */
+function fastLaneFreeCondition(now: Date): SQL {
+  return sql`(l.stop_reason IS NULL OR l.stop_until <= ${now.toISOString()}::timestamptz)
+        AND a.paused_at IS NULL AND a.suspended_at IS NULL AND a.plan_stop_reason IS NULL`;
+}
 
 /**
  * Drizzle access to `app.instagram_outgoing_messages` (feat-instagram-dm-sending routes-final § 6.B.3, SN16):
@@ -1609,7 +1619,15 @@ export class InstagramOutgoingMessageRepository {
   /**
    * Whether the account has a fast-lane message due now that became due within the last
    * `windowMinutes` (fix-send-live-taps-first A): a waiting DM answer whose `not_before` (its
-   * `created_at` when it has none) has passed but is no older than the window.
+   * `created_at` when it has none) has passed but is no older than the window. Only one the fast lane
+   * could send now counts (fix-automation-delivery-and-builder #23): the lane and the account free, her
+   * conversation not taken, and its automation none, deleted, or live and not cancelled since
+   * (`automationHoldOf`, `instagram-fast-lane.service.ts`) — a held one would only stop the bulk
+   * lanes for nothing.
+   *
+   * @remarks
+   * Reads the account's waiting fast rows due in the window over
+   * `idx_instagram_outgoing_messages_pick` (account, lane, `not_before`), then their holds by key.
    */
   async hasLiveFastMessageDue({
     organizationId,
@@ -1622,15 +1640,28 @@ export class InstagramOutgoingMessageRepository {
     now: Date;
     windowMinutes: number;
   }): Promise<boolean> {
+    const dueSince = new Date(
+      now.getTime() - windowMinutes * MILLISECONDS_PER_MINUTE,
+    ).toISOString();
     const result = await this.db().execute(sql`
       SELECT EXISTS (
-        SELECT 1 FROM ${instagram_outgoing_messages} AS m
-        WHERE m.organization_id = ${organizationId}
-          AND m.channel_account_id = ${channelAccountId}
+        SELECT 1 FROM app.instagram_send_lanes l
+        JOIN app.channel_accounts a
+          ON a.organization_id = l.organization_id AND a.id = l.channel_account_id
+        JOIN ${instagram_outgoing_messages} AS m
+          ON m.organization_id = l.organization_id AND m.channel_account_id = l.channel_account_id
+        LEFT JOIN ${automations} AS made_by
+          ON made_by.organization_id = m.organization_id AND made_by.id = m.automation_id
+        WHERE l.organization_id = ${organizationId} AND l.channel_account_id = ${channelAccountId}
+          AND l.lane = 'fast' AND ${fastLaneFreeCondition(now)}
           AND m.lane = 'fast' AND m.status = 'waiting'
+          AND (m.not_before IS NULL OR m.not_before > ${dueSince}::timestamptz)
           AND COALESCE(m.not_before, m.created_at) <= ${now.toISOString()}::timestamptz
-          AND COALESCE(m.not_before, m.created_at)
-            > ${now.toISOString()}::timestamptz - make_interval(mins => ${windowMinutes})
+          AND COALESCE(m.not_before, m.created_at) > ${dueSince}::timestamptz
+          AND (made_by.id IS NULL OR made_by.deleted_at IS NOT NULL OR (
+            made_by.status = 'live'
+            AND (made_by.cancelled_before_at IS NULL OR m.created_at >= made_by.cancelled_before_at)))
+          AND ${CONTACT_CONVERSATION_NOT_TAKEN}
       ) AS is_due`);
     return result.rows[0]?.is_due === true;
   }
@@ -1856,8 +1887,7 @@ export class InstagramOutgoingMessageRepository {
         ORDER BY w.not_before
         LIMIT ${limit}) m
       WHERE l.organization_id = ${organizationId} AND l.lane = 'fast'
-        AND (l.stop_reason IS NULL OR l.stop_until <= ${now.toISOString()}::timestamptz)
-        AND a.paused_at IS NULL AND a.suspended_at IS NULL AND a.plan_stop_reason IS NULL
+        AND ${fastLaneFreeCondition(now)}
       ORDER BY m.not_before
       LIMIT ${limit}`);
     return rowsOf<InstagramFastTicketRow>(result).map((row) => ({

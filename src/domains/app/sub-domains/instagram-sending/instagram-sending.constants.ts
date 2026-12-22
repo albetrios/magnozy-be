@@ -400,8 +400,9 @@ export type InstagramSendResultGroup = (typeof INSTAGRAM_SEND_RESULT_GROUPS)[num
  *
  * @remarks
  * - "A private reply was already sent to this comment" is 10 / 2534023 and 10900
- *   (fix-automation-delivery-and-builder D6; both read from Meta's published answers, not yet seen
- *   from the live service): `already_sent_first`, never the code-10 fallback.
+ *   (fix-automation-delivery-and-builder D6): `already_sent_first`, never the code-10 fallback.
+ *   Both are unverified against the live service: the first comes from our QA test fake, the second
+ *   from a third-party tool's help page (Agorapulse); no page of Meta's was found that names them.
  * - `CODES_LIVE_ENDED`, `CODES_ATTACHMENT_GONE` and the "account no longer shared" code are still to
  *   be named by Meta's tests (SN5, P36): those groups have no entry yet.
  */

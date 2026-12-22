@@ -622,7 +622,9 @@ export class InstagramSendCoreService implements InstagramLaneTurnWork, Instagra
   /**
    * Live taps first (fix-send-live-taps-first A): a slow, reply or broadcast turn sends nothing
    * while the account has a fast message due — a person who just tapped or wrote waits behind no
-   * bulk send, and the bulk lanes spend none of Meta's limit before her answer. `null` = go on.
+   * bulk send, and the bulk lanes spend none of Meta's limit before her answer. A fast message that
+   * cannot go now (its lane stopped, its automation paused, her chat taken) holds nothing
+   * (fix-automation-delivery-and-builder #23). `null` = go on.
    */
   private async yieldToLiveFastMessage({
     target,
