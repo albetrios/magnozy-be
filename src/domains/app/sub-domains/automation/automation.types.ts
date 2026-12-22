@@ -4,6 +4,7 @@ import type { AutomationBackfillOutput } from './automation-backfill/automation-
 import type { OrganizationPrincipalDatabaseScope } from '@/infrastructure/database/contexts/database-context.js';
 import type { RecordDeleteReason } from '@/shared/constants/record-fields.constants.js';
 import type { EntitlementSnapshot } from '@/domains/billing/sub-domains/entitlement/entitlement.types.js';
+import type { ChannelAccountChannel } from '@/domains/app/sub-domains/channel-account/channel-account.constants.js';
 import type { ChannelFeature } from '@/domains/app/sub-domains/channel-account/channel-account-capabilities.constants.js';
 import type {
   AutomationAlsoStartFrom,
@@ -315,6 +316,32 @@ export interface AutomationOpenRunCancelInput {
  * container.
  */
 export type AutomationOpenRunCancelStep = (input: AutomationOpenRunCancelInput) => Promise<number>;
+
+/**
+ * What a live edit removed from an automation (fix-automation-delivery-and-builder #21, D9), inside
+ * the save's transaction, which holds the automation `FOR UPDATE`.
+ */
+export interface AutomationRemovedStepsCancelInput {
+  /** The route's own request scope — the run end's hook passes it on (B-08). */
+  scope: OrganizationPrincipalDatabaseScope;
+  databaseHandle: WorkerDatabaseHandle;
+  organizationId: number;
+  automationId: number;
+  channel: ChannelAccountChannel;
+  /** The steps turned off. */
+  steps: ReadonlyArray<'hello' | 'follow' | 'email' | 'phone'>;
+  /** How many list messages the edit keeps; `null` — it removed none. */
+  keptMessageCount: number | null;
+}
+
+/**
+ * Ends what waited for a live edit's removed steps and messages: their waiting messages, and the
+ * runs held at them. Answers how many runs it ended. The run engine's `cancelRunsOfRemovedSteps`
+ * (4.B), wired by the app container.
+ */
+export type AutomationRemovedStepsCancel = (
+  input: AutomationRemovedStepsCancelInput,
+) => Promise<number>;
 
 /** The scope and organization a route works in. */
 export interface AutomationScopeInput {

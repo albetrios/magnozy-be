@@ -245,6 +245,7 @@ function setup({
     listChannelAccountAutomationProblems: vi.fn(async () => []),
   };
   const cancelWaitingMessages = vi.fn(async () => 0);
+  const cancelRemovedSteps = vi.fn(async () => 0);
   const enqueueStarterQuestionSync = vi.fn(async () => undefined);
   const readStoredPostPublishedAt = vi.fn(
     async ({ mediaId, isAvailablePostOnly }: { mediaId: string; isAvailablePostOnly: boolean }) => {
@@ -271,6 +272,7 @@ function setup({
             } as unknown as ChannelSendingPorts,
           }
         : {}),
+      cancelRemovedSteps,
       ...(withStarterSync ? { starterQuestionSync: { enqueueStarterQuestionSync } } : {}),
       ...(storedPostIds === undefined ? {} : { storedPosts: { readStoredPostPublishedAt } }),
     },
@@ -281,6 +283,7 @@ function setup({
     countService,
     channelAccountPort,
     cancelWaitingMessages,
+    cancelRemovedSteps,
     enqueueStarterQuestionSync,
     readStoredPostPublishedAt,
   };
@@ -765,6 +768,73 @@ describe('AutomationService.findAutomationIdForFilter', () => {
         automationPublicId: AUTOMATION_PUBLIC_ID,
       }),
     ).resolves.toBeNull();
+  });
+});
+
+// fix-automation-delivery-and-builder #21 (D8, D9): the run engine is told what the save removed —
+// never "everything of this automation".
+describe('AutomationService.updateAutomation — what a save removes (#21)', () => {
+  const text = (body: string) => ({ kind: 'text', wait_minutes: 0, text: body }) as const;
+  const question = { on: true, wordings: ['What is it?'] };
+  const steps = {
+    email: question,
+    phone: question,
+    messages: [text('One'), text('Two'), text('Three')],
+  };
+  const stored = (status: 'live' | 'paused' | 'draft') => automationRow({ status, steps });
+  const saved = (next: object) =>
+    save({ steps: next } as Parameters<AutomationService['updateAutomation']>[0]['changes']);
+
+  it.each(['live', 'paused'] as const)(
+    'a %s one: names the steps turned off and how many messages are kept',
+    async (status) => {
+      const { service, cancelRemovedSteps, cancelWaitingMessages } = setup({
+        stored: stored(status),
+        withSendingPort: true,
+        planFeatures: CREATOR_PLAN_FEATURES,
+      });
+
+      await service.updateAutomation(
+        saved({ ...steps, email: { ...question, on: false }, messages: [text('One')] }),
+      );
+
+      expect(cancelRemovedSteps).toHaveBeenCalledTimes(1);
+      expect(cancelRemovedSteps).toHaveBeenCalledWith({
+        scope,
+        databaseHandle: expect.anything(),
+        organizationId: ORGANIZATION_ID,
+        automationId: 11,
+        channel: 'instagram',
+        steps: ['email'],
+        keptMessageCount: 1,
+      });
+      expect(cancelWaitingMessages).not.toHaveBeenCalled();
+    },
+  );
+
+  it('a step turned off with every message kept removes no list message', async () => {
+    const { service, cancelRemovedSteps } = setup({
+      stored: stored('live'),
+      planFeatures: CREATOR_PLAN_FEATURES,
+    });
+
+    await service.updateAutomation(saved({ ...steps, phone: { ...question, on: false } }));
+
+    expect(cancelRemovedSteps).toHaveBeenCalledWith(
+      expect.objectContaining({ steps: ['phone'], keptMessageCount: null }),
+    );
+  });
+
+  it('ends nothing when the save changes words, adds a message, or edits a draft', async () => {
+    const live = setup({ stored: stored('live'), planFeatures: CREATOR_PLAN_FEATURES });
+    await live.service.updateAutomation(
+      saved({ ...steps, messages: [...steps.messages, text('Four')] }),
+    );
+    expect(live.cancelRemovedSteps).not.toHaveBeenCalled();
+
+    const draft = setup({ stored: stored('draft'), planFeatures: CREATOR_PLAN_FEATURES });
+    await draft.service.updateAutomation(saved({ messages: [text('One')] }));
+    expect(draft.cancelRemovedSteps).not.toHaveBeenCalled();
   });
 });
 

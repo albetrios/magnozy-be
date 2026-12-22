@@ -74,7 +74,24 @@ reader (the contact's "what happened").
 - **One open run per automation and person** (AU23, AU37, P100): the open key's insert is the guard; it
   is deleted in the commit that ends the run. An allowed comment (another post, or "every time")
   replaces her open run (`cancelled` · `replaced`, its waiting messages skipped through the port) in the
-  same commit (P35); every other start while it is open is `run_in_progress`.
+  same commit (P35) — only when the channel says the new opening DM can go to her now
+  (`canOpeningMessageGoNow`, fix-automation-delivery-and-builder #15, D11, D12): Instagram's 24-hour person
+  rule would hold it for up to a day while the button she already has is dead, so then her first run stays
+  and the comment is `run_in_progress` like any held comment (logged, no public reply); every other start
+  while it is open is `run_in_progress`.
+- **An open run with nothing left never blocks her** (fix-automation-delivery-and-builder #21, D10): after
+  the once key and before the replace rule, a start asks the channel (`hasUnsettledRunMessage`) whether her
+  `running` run still has the message it is held at `waiting`, `sending` or `unknown`. A healthy one always
+  has — the message and the run's step share every commit, and a wait between steps, an account pause or a
+  stopped lane keep the row `waiting` — so with none the run ends `cancelled_by_owner`, its leftover
+  messages with it, and the start goes on. A `waiting` run waits for her and is never asked about.
+- **A live edit ends only who waited for what it removed** (#21, D8, D9): the save of a live or paused
+  automation calls `cancelRunsOfRemovedSteps` in its own unit; the channel cancels the waiting messages of
+  the steps turned off and of the list messages past the kept count (`cancelRemovedStepMessages`) and names
+  their runs, and those still held at that very place end `cancelled_by_owner`. A run whose first DM never
+  went loses its waiting public reply too; after a DM the reply and hide stay. A message being sent moves
+  its run on by its result, a lost nudge ends nothing, and a run waiting for her at a removed step goes on
+  past it at her answer — a follow tap or a "not following" check with the follow off goes to the next step.
 - **Results** (AU25, AU35): `sent` moves the run on; `unknown` is never sent again by itself — the run
   waits for `any` and only her next message or tap sends that step once more; `failed` fails the run;
   `skipped` cancels it with its reason (`window_closed`, `expired`, …) or fails it.
@@ -185,8 +202,8 @@ reader (the contact's "what happened").
 - **Live scopes** (AMC8): `any_live` matches every Live of the account; `next_live` locks to the first
   Live commented after go-live (`linkNextPost`) and matches nothing after it.
 - **One end path** (fix-dm-engine-hardening AU1, F31): `endRun` is the only writer of a run's ended
-  status — one locked run, or the bulk ends of the automation delete, the contact erase / pause and
-  the hourly expiry — with its event, comment log, open-key delete and the end hook in one commit;
+  status — one locked run, or the bulk ends of the automation delete, a live edit's removed steps, the
+  contact erase / pause and the hourly expiry — with its event, comment log, open-key delete and the end hook in one commit;
   with `SCALED_SWEEPS_ENABLED` the bulk ends fire the hook too (once per contact). The repository's
   plain `update` refuses an ended status; `automation-run-end-path.global.test.ts` pins the writers.
 - **The 7-day expiry** (AU2–AU4, `SCALED_SWEEPS_ENABLED`): a run waiting past `waiting_since_at + 7
@@ -207,8 +224,9 @@ or a phone) → `completed` (tags added, D45) · `failed` · `cancelled` (`autom
 `replaced`, `unsent`, `hand_over`, `cancelled_by_owner`). `cancelled_by_owner` (fix-instagram-flow-tests
 S-OFF-16): the automation paused with mode `cancel` ends its open runs in the pause's own unit through
 the delete's open-run cancel steps (`cancelAutomationOpenRuns` with the reason), so a later start is not
-blocked by an open key; their messages are cut off by `cancelled_before_at` (the paused-cancel duty and
-every lane's pick), and a step skipped `cancelled_by_owner` (its content removed) now cancels its run
+blocked by an open key — and so do a live edit that removed what a run waited for and a start that meets
+a run with nothing left to send (#21); a paused run's messages are cut off by `cancelled_before_at` (the
+paused-cancel duty and every lane's pick), and a step skipped `cancelled_by_owner` (its content removed) now cancels its run
 with that reason rather than failing it. `hand_over` (feat-launch-ui-api-gaps D9, 7-D2): a team reply in the
 inbox with the account's `is_hand_over_enabled` on stops the contact's open runs in the reply's own unit
 (`cancelContactRunsForHandOver` — her contact `FOR KEY SHARE`, the automations, the runs, before the

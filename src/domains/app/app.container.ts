@@ -990,6 +990,8 @@ function createAutomationServices({
       goLiveBackfills: automationBackfillService,
       storedPosts,
       sendingPorts: channelSendingPorts,
+      // #21: a live edit ends the runs held at what it removed; the run engine is built below.
+      cancelRemovedSteps: (input) => automationRunService.cancelRunsOfRemovedSteps(input),
       // WC-32's upload ahead of the sends (R46) — the channel's attachment service.
       attachmentUploads,
       // IA6, WC-31 (R40): the account's ice breakers rewritten after a starter automation's change.

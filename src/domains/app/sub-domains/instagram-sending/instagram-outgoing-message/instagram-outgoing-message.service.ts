@@ -22,12 +22,16 @@ import type { OrganizationPrincipalDatabaseScope } from '@/infrastructure/databa
 import type {
   AnalyticsDayCountPort,
   ChannelActivityCursor,
+  ChannelCancelledRunMessage,
   ChannelContactMessageEntry,
   ChannelFailedMessageBlock,
   ChannelFailedMessagesRetry,
   ChannelFailedMessagesSummary,
   ChannelFailedMessagesTarget,
   ChannelMessageStep,
+  ChannelOpeningMessageCheck,
+  ChannelRemovedStepSelection,
+  ChannelRunMessageSelection,
   ChannelSendingPort,
   ChannelWaitingMessageSelection,
   SaveWaitingMessageInput,
@@ -88,6 +92,8 @@ import {
   drawInstagramExtraDelayMilliseconds,
   fingerprintInstagramPayload,
   type InstagramPayloadFingerprintFields,
+  instagramMessageTypesOfSteps,
+  instagramOpeningHeldUntil,
   instagramOutgoingMessageStepOf,
   isInstagramChatWindowOpen,
   isInstagramOpeningDirectMessage,
@@ -843,6 +849,93 @@ export class InstagramOutgoingMessageService implements ChannelSendingPort {
       status: 'cancelled',
       reason: messageReasonOf(selection.reason),
     });
+  }
+
+  /**
+   * Cancels the waiting messages of what a live edit removed (#21, D9) and names their runs, so the
+   * engine ends the ones held at them in the same commit.
+   *
+   * @remarks
+   * Algorithm: one guarded update of `waiting` rows on the caller's handle; a row being sent is left
+   * to its result, a text's picture is not named (its result never moves the run). Failure modes: an
+   * unknown reason throws. Side effects: the rows.
+   */
+  async cancelRemovedStepMessages({
+    databaseHandle,
+    organizationId,
+    automationId,
+    steps,
+    keptMessageCount,
+    reason,
+  }: ChannelRemovedStepSelection): Promise<ChannelCancelledRunMessage[]> {
+    const cancelled = await new InstagramOutgoingMessageRepository(
+      databaseHandle,
+    ).cancelWaitingOfRemovedParts({
+      organizationId,
+      automationId,
+      messageTypes: instagramMessageTypesOfSteps(steps),
+      keptMessageCount,
+      reason: messageReasonOf(reason),
+    });
+    return cancelled.map((row) => ({
+      automationRunId: row.automation_run_id,
+      step: instagramOutgoingMessageStepOf(row.message_type),
+      messageNumber: row.message_number,
+    }));
+  }
+
+  /**
+   * Whether a message at that place of the run is still `waiting`, `sending` or `unknown` (#21, D10).
+   *
+   * @remarks
+   * Algorithm: one indexed read on the caller's handle. Failure modes: none of its own. Side effects:
+   * none.
+   */
+  async hasUnsettledRunMessage({
+    databaseHandle,
+    steps,
+    ...place
+  }: ChannelRunMessageSelection): Promise<boolean> {
+    return new InstagramOutgoingMessageRepository(databaseHandle).hasUnsettledOfRun({
+      ...place,
+      messageTypes: instagramMessageTypesOfSteps(steps),
+    });
+  }
+
+  /**
+   * Whether a new run's opening DM could go to her now (#15, D12): yes in an open chat or for a Live
+   * comment; as a slow private reply, only when the 24-hour person rule does not hold it
+   * ({@link instagramOpeningHeldUntil}) and no opening of hers is going out, which starts those hours.
+   *
+   * @remarks
+   * Algorithm: her openings on their way first, then her chat's times — a send's result writes both in
+   * one commit, so an opening that just went shows in one of the two. A lane's stop or quiet hours do
+   * not count: they hold every person's message alike. Failure modes: none of its own. Side effects:
+   * her waiting openings stay locked to the end of the caller's transaction.
+   */
+  async canOpeningMessageGoNow({
+    databaseHandle,
+    organizationId,
+    contactId,
+    triggerType,
+    answersEventId,
+  }: ChannelOpeningMessageCheck): Promise<boolean> {
+    const repository = new InstagramOutgoingMessageRepository(databaseHandle);
+    const isGoingOut = await repository.isOpeningMessageGoingOut({ organizationId, contactId });
+    const { lastOpeningMessageAt, ...windowFacts } = await repository.findChatWindowFacts({
+      organizationId,
+      contactId,
+    });
+    const now = serverDate();
+    const place = chooseInstagramOutgoingMessagePlace({
+      step: 'hello',
+      triggerType,
+      answersEventId,
+      isWindowOpen: isInstagramChatWindowOpen({ ...windowFacts, now }),
+    });
+    if (place.kind === 'skip') return false;
+    if (place.lane !== 'slow') return true;
+    return !isGoingOut && instagramOpeningHeldUntil({ lastOpeningMessageAt, now }) === null;
   }
 
   /**

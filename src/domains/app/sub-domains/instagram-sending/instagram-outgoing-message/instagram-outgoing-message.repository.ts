@@ -118,7 +118,7 @@ export interface InstagramOutgoingMessageRunPlace {
 export interface InstagramOutgoingMessageWaitingSelection {
   organizationId: number;
   by: 'run' | 'automation' | 'contact' | 'broadcast';
-  id: number;
+  id: number | readonly number[];
   /** At most this many, oldest first (a repair duty's piece); absent — every one. */
   limit?: number | undefined;
 }
@@ -186,7 +186,7 @@ function selectionCondition({
   const column = SELECTION_COLUMNS[by];
   return and(
     eq(instagram_outgoing_messages.organization_id, organizationId),
-    eq(column, id),
+    typeof id === 'number' ? eq(column, id) : inArray(column, [...id]),
   ) as SQL;
 }
 
@@ -349,18 +349,26 @@ export class InstagramOutgoingMessageRepository {
     return row?.trigger_type ?? null;
   }
 
-  /** Her last DM, story reply or tap — the 24-hour window's start (D8); `null` when none. */
+  /**
+   * Her chat's times: her last DM, story reply or tap and her ad-started first message (the window,
+   * D8), and her last opening DM (the 24-hour person rule); each `null` when none.
+   */
   async findChatWindowFacts({
     organizationId,
     contactId,
   }: {
     organizationId: number;
     contactId: number;
-  }): Promise<{ lastDirectMessageReceivedAt: Date | null; adConversationStartedAt: Date | null }> {
+  }): Promise<{
+    lastDirectMessageReceivedAt: Date | null;
+    adConversationStartedAt: Date | null;
+    lastOpeningMessageAt: Date | null;
+  }> {
     const [row] = await this.db()
       .select({
         lastDirectMessageReceivedAt: contact_activities.last_direct_message_received_at,
         adConversationStartedAt: contact_activities.ad_conversation_started_at,
+        lastOpeningMessageAt: contact_activities.last_opening_message_at,
       })
       .from(contact_activities)
       .where(
@@ -373,7 +381,42 @@ export class InstagramOutgoingMessageRepository {
     return {
       lastDirectMessageReceivedAt: row?.lastDirectMessageReceivedAt ?? null,
       adConversationStartedAt: row?.adConversationStartedAt ?? null,
+      lastOpeningMessageAt: row?.lastOpeningMessageAt ?? null,
     };
+  }
+
+  /**
+   * Whether an opening DM of hers ({@link isInstagramOpeningDirectMessage}) is on its way out: its row
+   * is `sending`, or a lane holds it to claim it. Her `waiting` ones stay locked to the end of the
+   * caller's transaction, so no lane claims one meanwhile; it never waits for a lane's lock.
+   */
+  async isOpeningMessageGoingOut({
+    organizationId,
+    contactId,
+  }: {
+    organizationId: number;
+    contactId: number;
+  }): Promise<boolean> {
+    const opening = and(
+      eq(instagram_outgoing_messages.organization_id, organizationId),
+      eq(instagram_outgoing_messages.contact_id, contactId),
+      or(
+        eq(instagram_outgoing_messages.message_type, 'opening_message'),
+        eq(instagram_outgoing_messages.channel, 'private_reply'),
+      ),
+    );
+    const unsent = await this.db()
+      .select({ status: instagram_outgoing_messages.status })
+      .from(instagram_outgoing_messages)
+      .where(and(opening, inArray(instagram_outgoing_messages.status, ['waiting', 'sending'])));
+    if (unsent.length === 0) return false;
+    if (unsent.some((row) => row.status === 'sending')) return true;
+    const locked = await this.db()
+      .select({ id: instagram_outgoing_messages.id })
+      .from(instagram_outgoing_messages)
+      .where(and(opening, eq(instagram_outgoing_messages.status, 'waiting')))
+      .for('update', { skipLocked: true });
+    return locked.length < unsent.length;
   }
 
   /** The row of one run place, locked `FOR UPDATE`, or `null`. */
@@ -543,6 +586,115 @@ export class InstagramOutgoingMessageRepository {
       )
       .returning({ id: instagram_outgoing_messages.id });
     return ended.length;
+  }
+
+  /**
+   * Cancels an automation's `waiting` run messages of the given types, and its list messages numbered
+   * above `keptMessageCount` (a live edit's removed parts, #21). Answers each one's run and place; a
+   * text's picture is cancelled but not answered — the text beside it speaks for the pair
+   * ({@link hasTextBeside}).
+   */
+  async cancelWaitingOfRemovedParts({
+    organizationId,
+    automationId,
+    messageTypes,
+    keptMessageCount,
+    reason,
+  }: {
+    organizationId: number;
+    automationId: number;
+    messageTypes: readonly InstagramOutgoingMessageType[];
+    keptMessageCount: number | null;
+    reason: InstagramOutgoingMessageReason;
+  }): Promise<
+    Array<{
+      automation_run_id: number;
+      message_type: InstagramOutgoingMessageType;
+      message_number: number | null;
+    }>
+  > {
+    const removed = or(
+      messageTypes.length === 0
+        ? undefined
+        : inArray(instagram_outgoing_messages.message_type, [...messageTypes]),
+      keptMessageCount === null
+        ? undefined
+        : and(
+            eq(instagram_outgoing_messages.message_type, 'message'),
+            gt(instagram_outgoing_messages.message_number, keptMessageCount),
+          ),
+    );
+    if (removed === undefined) return [];
+    const ended = await this.db()
+      .update(instagram_outgoing_messages)
+      .set({ status: 'cancelled', reason, updated_at: sql`now()` })
+      .where(
+        and(
+          selectionCondition({ organizationId, by: 'automation', id: automationId }),
+          isNotNull(instagram_outgoing_messages.automation_run_id),
+          eq(instagram_outgoing_messages.status, 'waiting'),
+          removed,
+        ),
+      )
+      .returning({
+        automation_run_id: instagram_outgoing_messages.automation_run_id,
+        message_type: instagram_outgoing_messages.message_type,
+        message_number: instagram_outgoing_messages.message_number,
+        is_picture_of_text: sql<boolean>`(
+          app.instagram_outgoing_messages.message_type = 'message'
+          AND app.instagram_outgoing_messages.message_kind = 'image'
+          AND EXISTS (
+            SELECT 1 FROM app.instagram_outgoing_messages beside
+            WHERE beside.organization_id = app.instagram_outgoing_messages.organization_id
+              AND beside.automation_run_id = app.instagram_outgoing_messages.automation_run_id
+              AND beside.automation_run_started_at = app.instagram_outgoing_messages.automation_run_started_at
+              AND beside.message_type = 'message'
+              AND beside.message_number = app.instagram_outgoing_messages.message_number
+              AND beside.message_kind = 'text'))`,
+      });
+    return ended
+      .filter((row) => !row.is_picture_of_text)
+      .map((row) => ({
+        automation_run_id: row.automation_run_id as number,
+        message_type: row.message_type as InstagramOutgoingMessageType,
+        message_number: row.message_number,
+      }));
+  }
+
+  /**
+   * Whether the run has a message of the given types (and number, when one is given) that is
+   * `waiting`, `sending` or `unknown` — one whose result can still move the run (#21, D10).
+   */
+  async hasUnsettledOfRun({
+    organizationId,
+    automationRunId,
+    automationRunStartedAt,
+    messageTypes,
+    messageNumber,
+  }: {
+    organizationId: number;
+    automationRunId: number;
+    automationRunStartedAt: Date;
+    messageTypes: readonly InstagramOutgoingMessageType[];
+    messageNumber: number | null;
+  }): Promise<boolean> {
+    const rows = await this.db()
+      .select({ id: instagram_outgoing_messages.id })
+      .from(instagram_outgoing_messages)
+      .where(
+        and(
+          eq(instagram_outgoing_messages.organization_id, organizationId),
+          eq(instagram_outgoing_messages.automation_run_id, automationRunId),
+          eq(instagram_outgoing_messages.automation_run_started_at, automationRunStartedAt),
+          inArray(instagram_outgoing_messages.message_type, [...messageTypes]),
+          messageNumber === null
+            ? undefined
+            : eq(instagram_outgoing_messages.message_number, messageNumber),
+          inArray(instagram_outgoing_messages.status, ['waiting', 'sending', 'unknown']),
+        ),
+      )
+      .limit(1);
+    return rows.length > 0;
   }
 
   /**

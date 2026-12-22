@@ -34,9 +34,16 @@ import {
 import {
   type AutomationFixtureRow,
   automationPath,
+  completeAutomationSteps,
   insertAutomation,
 } from '@/domains/app/sub-domains/automation/__tests__/factories/automation.factory.js';
+import type { AutomationSteps } from '@/domains/app/sub-domains/automation/automation-steps.dto.js';
 import {
+  insertInstagramOutgoingMessage,
+  readInstagramOutgoingMessages,
+} from '@/domains/app/sub-domains/instagram-sending/instagram-outgoing-message/__tests__/factories/instagram-outgoing-message.factory.js';
+import {
+  type AutomationRunFixtureRow,
   insertAutomationCommentLog,
   insertAutomationRun,
   readCommentLogRows,
@@ -273,6 +280,319 @@ describe('Automation runs through the routes', () => {
           }),
         }),
       ]);
+    });
+  });
+
+  // fix-automation-delivery-and-builder #21 (D8, D9): the waiting messages of what the edit removed
+  // are cancelled, and the runs held at them end in the same commit; nobody else is touched.
+  describe('PATCH /app/automations/{automation_id} ends the runs held at what it removed (#21)', () => {
+    const text = (body: string) => ({ kind: 'text', wait_minutes: 0, text: body }) as const;
+    const question = { on: true, wordings: ['What is it?'] };
+    const follow = {
+      on: true,
+      versions: [
+        {
+          text: 'Follow us',
+          profile_button_title: 'Profile',
+          following_button_title: "I'm following",
+        },
+      ],
+    };
+    const everything = () =>
+      completeAutomationSteps({
+        follow,
+        email: question,
+        phone: question,
+        messages: [text('One'), text('Two'), text('Three')],
+      });
+
+    async function editedAutomation(status: 'live' | 'paused' = 'live') {
+      return insertAutomation({
+        organizationId: team.organization.id,
+        instagramAccountId: account.id,
+        name: 'Edited',
+        status,
+        steps: everything(),
+      });
+    }
+
+    /** Someone whose run is held `running` at a step, with that step's message. */
+    async function heldRun({
+      edited,
+      username,
+      run = {},
+      message = {},
+    }: {
+      edited: AutomationFixtureRow;
+      username: string;
+      run?: Partial<AutomationRunFixtureRow>;
+      message?: Partial<Parameters<typeof insertInstagramOutgoingMessage>[0]>;
+    }): Promise<AutomationRunFixtureRow> {
+      const person = await contactOfTeam(username);
+      const row = await insertAutomationRun({
+        organizationId: team.organization.id,
+        automationId: edited.id,
+        contactId: person.id,
+        status: 'running',
+        current_step: 'messages',
+        waiting_for: null,
+        waiting_since_at: null,
+        direct_message_sent_at: new Date(),
+        ...run,
+      });
+      await insertInstagramOutgoingMessage({
+        run: row,
+        channelAccountId: account.channel_account_id,
+        status: 'waiting',
+        reason: null,
+        ...message,
+      });
+      return row;
+    }
+
+    async function editSteps(edited: AutomationFixtureRow, steps: AutomationSteps) {
+      const response = await injectAuthenticated(app, {
+        method: 'PATCH',
+        url: automationPath(edited.public_id),
+        token: team.ownerToken,
+        payload: { steps },
+      });
+      expect(response.json()).toMatchObject({ data: { id: edited.public_id } });
+    }
+
+    async function messagesOfRun(run: AutomationRunFixtureRow) {
+      return (await readInstagramOutgoingMessages(team.organization.id))
+        .filter((row) => row.automation_run_id === run.id)
+        .map((row) => [row.message_type, row.message_number, row.status, row.reason]);
+    }
+
+    const CANCELLED = { status: 'cancelled', cancel_reason: 'cancelled_by_owner' };
+
+    it.each(['live', 'paused'] as const)(
+      'fewer messages on a %s one: who waited for a removed message is ended; who waits for a kept one, or whose message is being sent, goes on',
+      async (status) => {
+        const edited = await editedAutomation(status);
+        const removed = await heldRun({
+          edited,
+          username: 'waits.for.third',
+          run: { last_message_number: 2 },
+          message: { message_number: 3 },
+        });
+        const kept = await heldRun({
+          edited,
+          username: 'waits.for.second',
+          run: { last_message_number: 1 },
+          message: { message_number: 2 },
+        });
+        const sending = await heldRun({
+          edited,
+          username: 'third.going.out',
+          run: { last_message_number: 2 },
+          message: { message_number: 3, status: 'sending', sending_at: new Date() },
+        });
+
+        await editSteps(edited, { ...everything(), messages: [text('One'), text('Two')] });
+
+        expect(await readRunRow(removed.id)).toMatchObject(CANCELLED);
+        expect(await messagesOfRun(removed)).toEqual([
+          ['message', 3, 'cancelled', 'cancelled_by_owner'],
+        ]);
+        expect(await readRunEventTrail(removed.id)).toEqual(['status_changed:cancelled']);
+        expect((await readRunRow(kept.id))?.status).toBe('running');
+        expect(await messagesOfRun(kept)).toEqual([['message', 2, 'waiting', null]]);
+        expect((await readRunRow(sending.id))?.status).toBe('running');
+        expect(await messagesOfRun(sending)).toEqual([['message', 3, 'sending', null]]);
+        expect((await readOpenRunKeys(team.organization.id)).sort()).toEqual(
+          [kept, sending].map((run) => `${edited.id}:${run.contact_id}:${run.id}`).sort(),
+        );
+      },
+    );
+
+    it('a message and its picture: the pair is cancelled, the run ended once', async () => {
+      const edited = await editedAutomation();
+      const run = await heldRun({
+        edited,
+        username: 'picture.beside',
+        run: { last_message_number: 2 },
+        message: { message_number: 3, message_kind: 'image' },
+      });
+      await insertInstagramOutgoingMessage({
+        run,
+        channelAccountId: account.channel_account_id,
+        status: 'waiting',
+        reason: null,
+        message_number: 3,
+      });
+      await editSteps(edited, { ...everything(), messages: [text('One')] });
+      expect(await readRunRow(run.id)).toMatchObject(CANCELLED);
+      expect((await messagesOfRun(run)).map((row) => row[2])).toEqual(['cancelled', 'cancelled']);
+      expect(await readRunEventTrail(run.id)).toEqual(['status_changed:cancelled']);
+    });
+
+    it.each([
+      [
+        'follow',
+        'follow_check',
+        'follow_check',
+        { channel: null, is_counted_as_direct_message: false },
+      ],
+      ['follow', 'follow_check', 'follow_request', {}],
+      ['email', 'email_collect', 'email_question', {}],
+      ['phone', 'phone_collect', 'phone_question', {}],
+    ] as const)(
+      'turning %s off ends the run held at %s by its waiting %s; a run past it goes on',
+      async (part, currentStep, messageType, columns) => {
+        const edited = await editedAutomation();
+        const held = await heldRun({
+          edited,
+          username: 'held.here',
+          run: { current_step: currentStep },
+          message: { message_type: messageType, message_number: null, ...columns },
+        });
+        const past = await heldRun({ edited, username: 'past.it' });
+        await editSteps(edited, {
+          ...everything(),
+          [part]: { ...everything()[part], on: false },
+        } as AutomationSteps);
+        expect(await readRunRow(held.id)).toMatchObject(CANCELLED);
+        expect(await messagesOfRun(held)).toEqual([
+          [messageType, null, 'cancelled', 'cancelled_by_owner'],
+        ]);
+        expect((await readRunRow(past.id))?.status).toBe('running');
+        expect(await messagesOfRun(past)).toEqual([['message', 1, 'waiting', null]]);
+      },
+    );
+
+    it('turning the hello off: a comment whose hello waits is ended with its public reply; a nudge goes, its run stays; a public reply after a DM still goes', async () => {
+      const edited = await editedAutomation();
+      const commentRun = {
+        trigger_type: 'comment' as const,
+        trigger_instagram_comment_id: nextInstagramObjectId(),
+        trigger_instagram_media_id: nextInstagramObjectId(),
+      };
+      const publicReply = {
+        message_type: 'public_reply' as const,
+        message_number: null,
+        lane: 'reply' as const,
+        channel: 'comment_reply' as const,
+        is_counted_as_direct_message: false,
+        status: 'waiting' as const,
+        reason: null,
+      };
+      const held = await heldRun({
+        edited,
+        username: 'hello.waits',
+        run: { ...commentRun, current_step: 'comment_reply', direct_message_sent_at: null },
+        message: {
+          message_type: 'opening_message',
+          message_number: null,
+          lane: 'slow',
+          channel: 'private_reply',
+        },
+      });
+      await insertInstagramOutgoingMessage({
+        run: held,
+        channelAccountId: account.channel_account_id,
+        ...publicReply,
+      });
+      await insertAutomationCommentLog({
+        organizationId: team.organization.id,
+        automationId: edited.id,
+        contactId: held.contact_id,
+        run: held,
+        overall_status: 'started',
+        public_reply_status: 'waiting',
+      });
+      const tapping = await heldRun({
+        edited,
+        username: 'has.the.button',
+        run: {
+          status: 'waiting',
+          current_step: 'comment_reply',
+          waiting_for: 'opening_message_button',
+          waiting_since_at: new Date(),
+        },
+        message: { message_type: 'nudge', message_number: null },
+      });
+      const onMessages = await heldRun({
+        edited,
+        username: 'on.messages',
+        run: { ...commentRun, trigger_instagram_comment_id: nextInstagramObjectId() },
+      });
+      await insertInstagramOutgoingMessage({
+        run: onMessages,
+        channelAccountId: account.channel_account_id,
+        ...publicReply,
+      });
+
+      await editSteps(edited, {
+        ...everything(),
+        hello: { ...everything().hello, on: false },
+      } as AutomationSteps);
+
+      expect(await readRunRow(held.id)).toMatchObject(CANCELLED);
+      expect((await messagesOfRun(held)).map((row) => [row[0], row[2]])).toEqual([
+        ['opening_message', 'cancelled'],
+        ['public_reply', 'cancelled'],
+      ]);
+      expect((await readCommentLogRows(team.organization.id))[0]).toMatchObject({
+        overall_status: 'cancelled',
+        public_reply_status: 'skipped',
+        public_reply_skip_reason: 'cancelled_by_owner',
+      });
+      expect((await readRunRow(tapping.id))?.status).toBe('waiting');
+      expect(await messagesOfRun(tapping)).toEqual([
+        ['nudge', null, 'cancelled', 'cancelled_by_owner'],
+      ]);
+      expect((await readRunRow(onMessages.id))?.status).toBe('running');
+      expect((await messagesOfRun(onMessages)).map((row) => row[2])).toEqual([
+        'waiting',
+        'waiting',
+      ]);
+    });
+
+    it('a list run ended after its first DM keeps its waiting public reply', async () => {
+      const edited = await editedAutomation();
+      const run = await heldRun({
+        edited,
+        username: 'reply.after.dm',
+        run: {
+          trigger_type: 'comment',
+          trigger_instagram_comment_id: nextInstagramObjectId(),
+          trigger_instagram_media_id: nextInstagramObjectId(),
+          last_message_number: 2,
+        },
+        message: { message_number: 3 },
+      });
+      await insertInstagramOutgoingMessage({
+        run,
+        channelAccountId: account.channel_account_id,
+        message_type: 'public_reply',
+        message_number: null,
+        lane: 'reply',
+        channel: 'comment_reply',
+        is_counted_as_direct_message: false,
+        status: 'waiting',
+        reason: null,
+      });
+      await insertAutomationCommentLog({
+        organizationId: team.organization.id,
+        automationId: edited.id,
+        contactId: run.contact_id,
+        run,
+        overall_status: 'started',
+        public_reply_status: 'waiting',
+      });
+      await editSteps(edited, { ...everything(), messages: [text('One')] });
+      expect(await readRunRow(run.id)).toMatchObject(CANCELLED);
+      expect((await messagesOfRun(run)).map((row) => [row[0], row[2]])).toEqual([
+        ['message', 'cancelled'],
+        ['public_reply', 'waiting'],
+      ]);
+      expect((await readCommentLogRows(team.organization.id))[0]).toMatchObject({
+        overall_status: 'cancelled',
+        public_reply_status: 'waiting',
+      });
     });
   });
 

@@ -59,7 +59,9 @@ export type AutomationRunWaitingFor = (typeof AUTOMATION_RUN_WAITING_FOR)[number
  * or a new allowed comment replaced it (`replaced`, P35), she took back (unsent) the message that
  * last moved it (`unsent`, fix-dm-engine-hardening WH5), or a team member answered her in the Inbox
  * while the account's hand-over is on (`hand_over`, feat-launch-ui-api-gaps 7-D2, D9), or the owner
- * paused its automation with mode `cancel` (`cancelled_by_owner`, fix-instagram-flow-tests S-OFF-16).
+ * paused its automation with mode `cancel` (`cancelled_by_owner`, fix-instagram-flow-tests S-OFF-16)
+ * or removed the step or message it waited for, or it was open with nothing left to send when she
+ * started again (both `cancelled_by_owner`, fix-automation-delivery-and-builder #21).
  * Mirrors `chk_automation_runs_cancel_reason`.
  */
 export const AUTOMATION_RUN_CANCEL_REASONS = [

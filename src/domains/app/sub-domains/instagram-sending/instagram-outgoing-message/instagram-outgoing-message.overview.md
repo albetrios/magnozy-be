@@ -124,6 +124,15 @@ No routes of its own: contacts (routes 24–26) and automations (routes 36–37)
   same version. A `no_reply` message is skipped `replied` when her newest DM, story reply or tap
   (`contact_activity.last_direct_message_received_at`) is after the row's `created_at` — checked at
   compose and again at the claim; `replied` is never a failure.
+- **A live edit's removed parts** (fix-automation-delivery-and-builder #21): `cancelRemovedStepMessages`
+  cancels the automation's `waiting` messages of the steps turned off (by message type, `invalid_email` with
+  the email) and its list messages past the kept count, and names each one's run — not for a text's picture,
+  whose text speaks for the pair. `hasUnsettledRunMessage` answers whether a run still has a message
+  `waiting`, `sending` or `unknown` at the step it is held at.
+- **Whether an opening DM can go now** (fix-automation-delivery-and-builder #15): `canOpeningMessageGoNow` —
+  yes in an open chat or for a Live comment; as a slow private reply only when the 24-hour person rule
+  (`instagramOpeningHeldUntil`, the one function the slow lane holds with too) lets it and no opening of
+  hers is `sending` or being claimed. A lane stop or quiet hours do not count.
 - **The wake after the save's commit:** a fast message gets its ticket at its `not_before` (R44); a
   slow or reply message due now marks its lane, when idle, due now with its turn ticket
   (`markIdleLaneDue`, fix-instagram-automation-test-run SN1, D28 — one dated later marks nothing: the

@@ -65,6 +65,8 @@ import type {
   AutomationRow,
   AutomationWithAccountRow,
 } from './automation.repository.js';
+import type { WorkerDatabaseHandle } from '@/infrastructure/queue/worker-runtime/worker-processor.util.js';
+import type { ChannelAccountChannel } from '@/domains/app/sub-domains/channel-account/channel-account.constants.js';
 import type { AutomationCountService } from './automation-count.service.js';
 import {
   automationExactTargetOf,
@@ -100,6 +102,7 @@ import type {
   AutomationPageOutput,
   AutomationPauseInput,
   AutomationProblem,
+  AutomationRemovedStepsCancel,
   AutomationAttachmentUploadPort,
   AutomationStarterQuestionSyncQueue,
   AutomationSuggestionOutput,
@@ -153,8 +156,10 @@ export interface AutomationServicePorts {
   starterQuestionSync?: AutomationStarterQuestionSyncQueue | undefined;
   /** The message files' upload after a go-live or a live file change (WC-32, R46). */
   attachmentUploads?: AutomationAttachmentUploadPort | undefined;
-  /** Each channel's sending port (AU35, R19–R20): the waiting messages a delete or edit ends. */
+  /** Each channel's sending port (AU35, R19–R20): the waiting messages a delete ends. */
   sendingPorts?: ChannelSendingPorts | undefined;
+  /** A live edit's removed steps: their waiting messages and the runs held at them (#21). */
+  cancelRemovedSteps?: AutomationRemovedStepsCancel | undefined;
   /** The automation's open past-comments read on its object (`open_backfill`, 4.C — R15). */
   openBackfills?: AutomationOpenBackfillReader | undefined;
   /** The go-live past-comments read (feat-backfill-recheck-and-auto-on-publish); absent → none. */
@@ -629,8 +634,8 @@ export class AutomationService {
    * B-04), the feature check on added parts, a changed `specific` post one of the account's stored
    * posts, still there and not a story (fix-lane-two D16, #51) (`409 automation_not_ready`, fix
    * B-01); the ref code free; the write (a fixed text clears a `bad_text` stop); a reply-step change
-   * empties the box; the waiting messages of the channel's removed steps end through its sending
-   * port (when wired).
+   * empties the box; the waiting messages of the removed steps end, and with them the runs held at
+   * them (`cancelled_by_owner`, #21), through the run engine (when wired).
    * Failure modes: as above. Side effects: the row, the reply state; the starter-question sync after
    * commit for such a live save.
    */
@@ -643,7 +648,7 @@ export class AutomationService {
   }: AutomationUpdateInput): Promise<AutomationWithWarningsOutput> {
     return withAppDatabaseContext({
       scope,
-      callback: async () => {
+      callback: async (databaseHandle) => {
         const organization = await this.organizationService.requireOrganizationByPublicId(
           scope.organizationPublicId,
         );
@@ -733,7 +738,13 @@ export class AutomationService {
             key: { organizationId: organization.id, automationId: stored.id },
           });
         }
-        await this.skipRemovedWaitingMessages({ stored, merged, organizationId: organization.id });
+        await this.cancelWhatWaitedForRemovedSteps({
+          scope,
+          databaseHandle,
+          stored,
+          merged,
+          organizationId: organization.id,
+        });
         if (stored.status === 'live') {
           const storedUploads = new Set(
             listAutomationUploads(storedFields.steps).map((upload) => upload.uploadPublicId),
@@ -2113,33 +2124,39 @@ export class AutomationService {
   }
 
   /**
-   * A live edit's removed steps and messages (plan §5.1 — `cancelled_by_owner`, sub-domain 6): their
-   * waiting messages end through the channel's sending port when it is wired (R19).
+   * A live or paused edit's removed steps and messages (plan §5.1 — `cancelled_by_owner`): their
+   * waiting messages and the runs held at them end in the save's own commit
+   * (fix-automation-delivery-and-builder #21, D8, D9); whoever waits for something kept goes on.
    */
-  private async skipRemovedWaitingMessages({
+  private async cancelWhatWaitedForRemovedSteps({
+    scope,
+    databaseHandle,
     stored,
     merged,
     organizationId,
   }: {
+    scope: OrganizationPrincipalDatabaseScope;
+    databaseHandle: WorkerDatabaseHandle;
     stored: AutomationRow;
     merged: AutomationWritableFields;
     organizationId: number;
   }): Promise<void> {
-    const sendingPort = this.ports.sendingPorts?.[stored.channel as keyof ChannelSendingPorts];
-    if (sendingPort === undefined || stored.status === 'draft') return;
+    if (stored.status === 'draft') return;
     const storedCount = stored.steps.messages?.length ?? 0;
     const mergedCount = merged.steps.messages?.length ?? 0;
-    const isStepRemoved = (['hello', 'follow', 'email', 'phone'] as const).some(
+    const steps = (['hello', 'follow', 'email', 'phone'] as const).filter(
       (part) => stored.steps[part]?.on === true && merged.steps[part]?.on !== true,
     );
-    if (mergedCount < storedCount || isStepRemoved) {
-      await sendingPort.cancelWaitingMessages({
-        organizationId,
-        by: 'automation',
-        id: stored.id,
-        reason: 'cancelled_by_owner',
-      });
-    }
+    if (mergedCount >= storedCount && steps.length === 0) return;
+    await this.ports.cancelRemovedSteps?.({
+      scope,
+      databaseHandle,
+      organizationId,
+      automationId: stored.id,
+      channel: stored.channel as ChannelAccountChannel,
+      steps,
+      keptMessageCount: mergedCount < storedCount ? mergedCount : null,
+    });
   }
 
   /**

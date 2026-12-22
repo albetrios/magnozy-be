@@ -45,6 +45,7 @@ import {
 } from '@/domains/app/sub-domains/automation/automation.repository.js';
 import type {
   AutomationOpenRunCancelInput,
+  AutomationRemovedStepsCancelInput,
   AutomationOpenRunCancelReason,
 } from '@/domains/app/sub-domains/automation/automation.types.js';
 import type { AutomationCountService } from '@/domains/app/sub-domains/automation/automation-count.service.js';
@@ -76,6 +77,7 @@ import {
   type AutomationRunChanges,
   AutomationRunRepository,
   type AutomationEndedRun,
+  type AutomationRunHeldAt,
   type AutomationRunRow,
   createWorkerAutomationRunRepository,
 } from './automation-run.repository.js';
@@ -289,8 +291,8 @@ type AutomationRunContactCancelReason = Extract<
 
 /**
  * Which runs one {@link AutomationRunService.endRun} ends (fix-dm-engine-hardening AU1): one locked
- * run, or the open runs of an automation (its delete) or of a contact (her erase or pause), or the
- * hourly 7-day cancel's runs (the pre-`SCALED_SWEEPS_ENABLED` path).
+ * run, or the open runs of an automation (its delete) or of a contact (her erase or pause), or those
+ * held at what a live edit removed, or the hourly 7-day cancel's runs (the pre-`SCALED_SWEEPS_ENABLED` path).
  */
 type AutomationRunEndSelection =
   | { kind: 'run'; run: AutomationRunRow }
@@ -300,7 +302,9 @@ type AutomationRunEndSelection =
       contactId: number;
       reason: AutomationRunContactCancelReason;
     }
-  | { kind: 'expired'; runIds: readonly number[]; waitingSinceBefore: Date };
+  | { kind: 'expired'; runIds: readonly number[]; waitingSinceBefore: Date }
+  /** A live edit's: the runs held at the messages it removed (#21). */
+  | { kind: 'held_at'; automationId: number; heldAt: readonly AutomationRunHeldAt[] };
 
 /**
  * What {@link AutomationRunService.endRun} works on: the repositories of the caller's unit, the
@@ -348,6 +352,34 @@ interface AutomationWaitingMessage {
 type AutomationBlockingStep = Exclude<
   ChannelMessageStep,
   'public_reply' | 'hide_comment' | 'nudge' | 'broadcast'
+>;
+
+/** The run step each blocking message holds its run at (both follow messages share one). */
+const RUN_STEP_OF_BLOCKING_STEP = {
+  hello: 'comment_reply',
+  follow: 'follow_check',
+  follow_check: 'follow_check',
+  email: 'email_collect',
+  phone: 'phone_collect',
+  messages: 'messages',
+} as const satisfies Record<AutomationBlockingStep, AutomationRunStep>;
+
+/** The run step a message holds its run at, `null` for one that never does (a nudge, a public reply, a hide). */
+function runStepHeldBy(step: ChannelMessageStep): AutomationRunStep | null {
+  return step in RUN_STEP_OF_BLOCKING_STEP
+    ? RUN_STEP_OF_BLOCKING_STEP[step as AutomationBlockingStep]
+    : null;
+}
+
+/** The messages of each part an owner can turn off: the hello's nudge and the follow's check go with it. */
+const MESSAGE_STEPS_OF_PART = {
+  hello: ['hello', 'nudge'],
+  follow: ['follow', 'follow_check'],
+  email: ['email'],
+  phone: ['phone'],
+} as const satisfies Record<
+  AutomationRemovedStepsCancelInput['steps'][number],
+  readonly ChannelMessageStep[]
 >;
 
 /** The comment log's step and status column of each run step. */
@@ -580,8 +612,9 @@ function commentMatchFieldsOf(input: AutomationCommentRunInput) {
  * - **The once rule** (AU22): the start's once key; a DM already sent for (automation, person, key)
  *   → `ignored` · `once_per_post`. **One open run** (AU23, AU37): the open-key insert is the guard —
  *   an allowed new comment (another post, or "every time") replaces her open run (`replaced`, its
- *   waiting messages skipped through the port) in the same commit; any other start while it is open
- *   is `ignored` · `run_in_progress`.
+ *   waiting messages skipped through the port) in the same commit, when the channel says its opening
+ *   DM can go to her now (#15); that comment otherwise, and any other start while it is open, is
+ *   `ignored` · `run_in_progress`.
  * - **Steps** (AU24): hello → (comments: public reply → hide, after the first DM is `sent`, or proved
  *   `sent` late after an `unknown` — fix-late-proof-public-reply B8; the public reply at the DM's
  *   save when its lane holds it — fix-instagram-flow-tests S-SEND-19, S-SEND-38) → her tap
@@ -964,6 +997,71 @@ export class AutomationRunService {
       end: { status: 'cancelled', reason },
     });
     return cancelled.length;
+  }
+
+  /**
+   * A live edit's removed steps and messages (fix-automation-delivery-and-builder #21, D8, D9) — runs
+   * inside route 30's unit, which holds the automation `FOR UPDATE`: their waiting messages are
+   * cancelled and the runs held at one of them end `cancelled` · `cancelled_by_owner` through
+   * {@link endRun}, as the pause with `cancel` ends them. Everyone else goes on: a run held at
+   * something kept, one whose message is being sent (its result moves it on), one waiting for her
+   * (her answer moves it past the removed step), one that lost only a nudge. Answers how many ended.
+   *
+   * @remarks
+   * Algorithm: the channel cancels the messages and names their runs; one guarded update ends the
+   * runs still `running` at that very place, then the end's records. An ended run whose first DM never
+   * went loses its waiting public reply too — it would promise a DM that never comes; after a DM the
+   * reply and hide stay. Lock order: the automation, the messages, the runs; an engine unit takes the
+   * automation `FOR KEY SHARE` before a run, so none is under way. Failure modes: a database error
+   * rolls the edit back. Side effects: the messages, runs, keys, events, logs and the end hook's
+   * broadcast recipients.
+   */
+  async cancelRunsOfRemovedSteps({
+    scope,
+    databaseHandle,
+    organizationId,
+    automationId,
+    channel,
+    steps,
+    keptMessageCount,
+  }: AutomationRemovedStepsCancelInput): Promise<number> {
+    const port = this.dependencies.sendingPorts[channel];
+    const cancelledMessages = await port?.cancelRemovedStepMessages?.({
+      databaseHandle,
+      organizationId,
+      automationId,
+      steps: steps.flatMap((step) => MESSAGE_STEPS_OF_PART[step]),
+      keptMessageCount,
+      reason: 'cancelled_by_owner',
+    });
+    const heldAt = (cancelledMessages ?? []).flatMap((message) => {
+      const currentStep = runStepHeldBy(message.step);
+      return currentStep === null
+        ? []
+        : [{ runId: message.automationRunId, currentStep, messageNumber: message.messageNumber }];
+    });
+    if (heldAt.length === 0) return 0;
+    const ended = await this.endRun({
+      unit: {
+        ...this.bindRepositories(databaseHandle),
+        scope,
+        organizationId,
+        now: serverDate(),
+      },
+      selection: { kind: 'held_at', automationId, heldAt },
+      end: { status: 'cancelled', reason: 'cancelled_by_owner' },
+    });
+    const withoutDirectMessage = ended.filter((run) => run.direct_message_sent_at === null);
+    if (withoutDirectMessage.length > 0) {
+      await port?.cancelWaitingMessages({
+        databaseHandle,
+        organizationId,
+        by: 'run',
+        id: withoutDirectMessage.map((run) => run.id),
+        reason: 'cancelled_by_owner',
+      });
+    }
+    return ended.length;
   }
 
   /**
@@ -2067,6 +2165,11 @@ export class AutomationRunService {
         return handlingResult({ outcome: 'run_continued', runPublicIds: [run.public_id] });
       case 'follow': {
         const tapped = await this.recordFollowTap({ unit, run: marked });
+        if (followStepOf(automation.steps) === null) {
+          // The follow step is off since she was asked (#21): on to the next, with no check.
+          await this.goOnPastRemovedFollow({ unit, run: tapped, automation });
+          return handlingResult({ outcome: 'run_continued', runPublicIds: [run.public_id] });
+        }
         await this.saveFollowCheck({ unit, run: tapped, automation });
         return handlingResult({ outcome: 'run_continued', runPublicIds: [run.public_id] });
       }
@@ -2797,6 +2900,8 @@ export class AutomationRunService {
       onceKey,
       onceReason,
       isReplaceAllowed,
+      triggerType: match.triggerType,
+      answersEventId: targets.commentId ?? null,
     });
     if (opening.kind === 'held') return opening;
     const isReplacement = opening.isReplacement;
@@ -2856,10 +2961,13 @@ export class AutomationRunService {
 
   /**
    * The open key of the automation and person before a start (AU23, AU37, P35): none → the start may
-   * go; her open run under the same once key → the once rule's name (`onceReason`, AR4); another
-   * start while it is open →
+   * go; her open run under the same once key → the once rule's name (`onceReason`, AR4); her open run
+   * with nothing left to send ({@link isRunStuck}) → it ends `cancelled_by_owner` and the start may
+   * go (#21, D10); another start while it is open →
    * `run_in_progress`, or for an allowed comment the open run is replaced (`replaced`, its waiting
-   * messages skipped) and its key deleted, in this commit.
+   * messages skipped) and its key deleted, in this commit — only when the channel says the new
+   * opening DM can go to her now; held back, it would leave her for a day with the dead button of the
+   * run it replaced, so her first run stays and the comment is `run_in_progress` (#15, D11).
    */
   private async takeOpenKey({
     unit,
@@ -2867,6 +2975,8 @@ export class AutomationRunService {
     onceKey,
     onceReason,
     isReplaceAllowed,
+    triggerType,
+    answersEventId,
   }: {
     unit: AutomationRunEventUnit;
     automation: AutomationRow;
@@ -2874,6 +2984,9 @@ export class AutomationRunService {
     /** The once rule's name of this start ({@link onceReasonOf}). */
     onceReason: AutomationRunIgnoredReason;
     isReplaceAllowed: boolean;
+    triggerType: AutomationTriggerType;
+    /** The comment the new run's opening DM would answer. */
+    answersEventId: string | null;
   }): Promise<
     { kind: 'free'; isReplacement: boolean } | { kind: 'held'; reason: AutomationRunIgnoredReason }
   > {
@@ -2892,8 +3005,32 @@ export class AutomationRunService {
     if (openRun !== null && openRun.once_key === onceKey) {
       return { kind: 'held', reason: onceReason };
     }
+    if (openRun !== null && (await this.isRunStuck({ unit, run: openRun }))) {
+      await this.endRun({
+        // No end hook: her new run starts in this commit, and its own end tells the broadcasts.
+        unit: { ...unit, databaseHandle: undefined },
+        selection: { kind: 'run', run: openRun },
+        end: { status: 'cancelled', reason: 'cancelled_by_owner' },
+      });
+      await unit.port.cancelWaitingMessages({
+        databaseHandle: unit.databaseHandle,
+        organizationId,
+        by: 'run',
+        id: openRun.id,
+        reason: 'cancelled_by_owner',
+      });
+      return { kind: 'free', isReplacement: false };
+    }
     if (!isReplaceAllowed) return { kind: 'held', reason: 'run_in_progress' };
     if (openRun !== null && (openRun.status === 'running' || openRun.status === 'waiting')) {
+      const canOpeningGoNow = await unit.port.canOpeningMessageGoNow?.({
+        databaseHandle: unit.databaseHandle,
+        organizationId,
+        contactId: unit.contact.id,
+        triggerType,
+        answersEventId,
+      });
+      if (canOpeningGoNow === false) return { kind: 'held', reason: 'run_in_progress' };
       await this.endRun({
         unit,
         selection: { kind: 'run', run: openRun },
@@ -2913,6 +3050,40 @@ export class AutomationRunService {
       });
     }
     return { kind: 'free', isReplacement: true };
+  }
+
+  /**
+   * Whether a locked open run can never move again (#21, D10): it is `running` — held at its step by
+   * that step's message — and its channel holds no such message waiting, being sent or unclear.
+   *
+   * @remarks
+   * A healthy `running` run always has one in committed state: the message and the run's step are
+   * saved in one commit, every result saves the message and moves the run in one commit, and a wait
+   * between steps, an account pause, a stopped lane or a send put back all keep the row `waiting`.
+   * Only the message of the step the run is held at counts: an earlier message left unclear, a nudge
+   * or a public reply never moves it. A `waiting` run waits for her, never for a message; a channel
+   * that cannot tell leaves the run as healthy.
+   */
+  private async isRunStuck({
+    unit,
+    run,
+  }: {
+    unit: AutomationRunEventUnit;
+    run: AutomationRunRow;
+  }): Promise<boolean> {
+    if (run.status !== 'running' || unit.port.hasUnsettledRunMessage === undefined) return false;
+    const blockingSteps = Object.keys(RUN_STEP_OF_BLOCKING_STEP) as AutomationBlockingStep[];
+    return !(await unit.port.hasUnsettledRunMessage({
+      databaseHandle: unit.databaseHandle,
+      organizationId: unit.organizationId,
+      automationRunId: run.id,
+      automationRunStartedAt: run.started_at,
+      steps:
+        run.current_step === 'keyword_match'
+          ? blockingSteps
+          : blockingSteps.filter((step) => runStepHeldBy(step) === run.current_step),
+      messageNumber: run.current_step === 'messages' ? (run.last_message_number ?? 0) + 1 : null,
+    }));
   }
 
   /** The hello, follow and list-message versions of a new run, at random (PRO only beyond 1 — AU27, AM7). */
@@ -3282,7 +3453,24 @@ export class AutomationRunService {
     });
   }
 
-  /** The run's pending step once more after an `unknown` result — only on her next message or tap (AU25). */
+  /** Moves a run on from a follow step a live edit turned off (#21): the log's follow `skipped`, then the next step. */
+  private async goOnPastRemovedFollow({
+    unit,
+    run,
+    automation,
+  }: {
+    unit: AutomationRunUnit;
+    run: AutomationRunRow;
+    automation: AutomationRow;
+  }): Promise<void> {
+    await this.updateCommentLog({ unit, run, changes: { follow_status: 'skipped' } });
+    await this.proceed({ unit, run, automation, from: 'email' });
+  }
+
+  /**
+   * The run's pending step once more after an `unknown` result — only on her next message or tap
+   * (AU25); a step a live edit turned off meanwhile is not sent again, the run goes on (#21).
+   */
   private async sendPendingStepAgain({
     unit,
     run,
@@ -3298,12 +3486,24 @@ export class AutomationRunService {
         await this.proceed({ unit, run, automation, from: 'hello' });
         return;
       case 'follow_check':
+        if (followStepOf(automation.steps) === null) {
+          await this.goOnPastRemovedFollow({ unit, run, automation });
+          return;
+        }
         await this.saveFollowAsk({ unit, run, automation });
         return;
       case 'email_collect':
+        if (automation.steps.email?.on !== true) {
+          await this.proceed({ unit, run, automation, from: 'phone' });
+          return;
+        }
         await this.askQuestion({ unit, run, automation, part: 'email' });
         return;
       case 'phone_collect':
+        if (automation.steps.phone?.on !== true) {
+          await this.proceed({ unit, run, automation, from: 'messages' });
+          return;
+        }
         await this.askQuestion({ unit, run, automation, part: 'phone' });
         return;
       case 'messages':
@@ -3431,23 +3631,8 @@ export class AutomationRunService {
     step: ChannelMessageStep;
     messageNumber: number | null;
   }): boolean {
-    switch (step) {
-      case 'hello':
-        return run.current_step === 'comment_reply';
-      case 'follow':
-      case 'follow_check':
-        return run.current_step === 'follow_check';
-      case 'email':
-        return run.current_step === 'email_collect';
-      case 'phone':
-        return run.current_step === 'phone_collect';
-      case 'messages':
-        return (
-          run.current_step === 'messages' && messageNumber === (run.last_message_number ?? 0) + 1
-        );
-      default:
-        return false;
-    }
+    if (runStepHeldBy(step) !== run.current_step) return false;
+    return step !== 'messages' || messageNumber === (run.last_message_number ?? 0) + 1;
   }
 
   /**
@@ -3603,6 +3788,15 @@ export class AutomationRunService {
       });
     }
     if (result === 'sent' && reason === 'not_following') {
+      if (followStepOf(automation.steps) === null) {
+        // Turned off while the check was out (#21): she is not asked, and the check sent her nothing.
+        await this.goOnPastRemovedFollow({
+          unit: { ...unit, answerDelay: 'none' },
+          run,
+          automation,
+        });
+        return;
+      }
       if (!isFollowAskCapReached(run.version_numbers)) {
         await this.saveFollowAsk({ unit, run, automation });
         return;
@@ -4086,6 +4280,7 @@ export class AutomationRunService {
           started_at: selection.run.started_at,
           automation_id: selection.run.automation_id,
           contact_id: selection.run.contact_id,
+          direct_message_sent_at: selection.run.direct_message_sent_at,
         },
       ];
     }
@@ -4108,6 +4303,13 @@ export class AutomationRunService {
           reason: selection.reason,
         });
         break;
+      case 'held_at':
+        ended = await unit.runs.cancelRunsHeldAt({
+          organizationId,
+          automationId: selection.automationId,
+          heldAt: selection.heldAt,
+        });
+        break;
       default:
         ended = await unit.runs.cancelExpiredWaitingRuns({
           organizationId,
@@ -4115,7 +4317,19 @@ export class AutomationRunService {
           waitingSinceBefore: selection.waitingSinceBefore,
         });
     }
-    await this.recordEndedRuns({ unit, ended, end });
+    // A live edit leaves the public reply and hide of a run whose DM went (#21): they were not removed.
+    const isCommentStepKept = (run: AutomationEndedRun) =>
+      selection.kind === 'held_at' && run.direct_message_sent_at !== null;
+    await this.recordEndedRuns({
+      unit,
+      ended: ended.filter((run) => !isCommentStepKept(run)),
+      waitingStepEnds: waitingStepEndsOfCancel(end.reason),
+    });
+    await this.recordEndedRuns({
+      unit,
+      ended: ended.filter(isCommentStepKept),
+      waitingStepEnds: { publicReply: null, hide: null },
+    });
     if (env.SCALED_SWEEPS_ENABLED && RUN_END_HOOK_CANCEL_REASONS.has(end.reason)) {
       await this.runEndHookOfEndedRuns({ unit, ended });
     }
@@ -4282,16 +4496,16 @@ export class AutomationRunService {
 
   /**
    * The keys, `status_changed` events and logs of runs a bulk statement just ended (every bulk end
-   * is a cancel); a comment step still waiting ends by the cancel's reason (fix-comment-log-run-cancel R1).
+   * is a cancel); a comment step still waiting ends by `waitingStepEnds` (fix-comment-log-run-cancel R1).
    */
   private async recordEndedRuns({
     unit,
     ended,
-    end,
+    waitingStepEnds,
   }: {
     unit: Pick<AutomationRunEndUnit, 'runEvents' | 'commentLogs' | 'openKeys' | 'organizationId'>;
     ended: readonly AutomationEndedRun[];
-    end: Extract<AutomationRunEnd, { status: 'cancelled' }>;
+    waitingStepEnds: AutomationCommentLogWaitingStepEnds;
   }): Promise<void> {
     if (ended.length === 0) return;
     const organizationId = unit.organizationId;
@@ -4307,7 +4521,7 @@ export class AutomationRunService {
     await unit.commentLogs.markRunsCancelled({
       organizationId,
       runIds: ended.map((run) => run.id),
-      waitingStepEnds: waitingStepEndsOfCancel(end.reason),
+      waitingStepEnds,
     });
   }
 }

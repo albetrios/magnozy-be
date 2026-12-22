@@ -10,6 +10,7 @@ import {
   isNull,
   lt,
   ne,
+  or,
   sql,
 } from 'drizzle-orm';
 import type { PgUpdateSetSource } from 'drizzle-orm/pg-core';
@@ -76,6 +77,15 @@ export interface AutomationEndedRun {
   started_at: Date;
   automation_id: number;
   contact_id: number;
+  /** When its first DM went; `null` — she got none. */
+  direct_message_sent_at: Date | null;
+}
+
+/** Where a run is held (#21): its id, its step and — in the list — the message it waits for. */
+export interface AutomationRunHeldAt {
+  runId: number;
+  currentStep: AutomationRunStep;
+  messageNumber: number | null;
 }
 
 /**
@@ -529,7 +539,50 @@ export class AutomationRunRepository {
         started_at: automation_runs.started_at,
         automation_id: automation_runs.automation_id,
         contact_id: automation_runs.contact_id,
+        direct_message_sent_at: automation_runs.direct_message_sent_at,
       });
+  }
+
+  /**
+   * Cancels, `cancelled_by_owner`, the given runs still `running` at the place given — a live edit
+   * removed the message each waited for (#21); a run that moved on or waits for her is left. Returns
+   * the cancelled runs.
+   */
+  async cancelRunsHeldAt({
+    organizationId,
+    automationId,
+    heldAt,
+  }: {
+    organizationId: number;
+    automationId: number;
+    heldAt: readonly AutomationRunHeldAt[];
+  }): Promise<AutomationEndedRun[]> {
+    const runIdsOfPlace = new Map<string, { place: AutomationRunHeldAt; runIds: number[] }>();
+    for (const place of heldAt) {
+      const key = `${place.currentStep}:${place.messageNumber}`;
+      const group = runIdsOfPlace.get(key) ?? { place, runIds: [] };
+      group.runIds.push(place.runId);
+      runIdsOfPlace.set(key, group);
+    }
+    if (runIdsOfPlace.size === 0) return [];
+    const isHeldThere = [...runIdsOfPlace.values()].map(({ place, runIds }) =>
+      and(
+        eq(automation_runs.current_step, place.currentStep),
+        place.messageNumber === null
+          ? undefined
+          : sql`COALESCE(${automation_runs.last_message_number}, 0) + 1 = ${place.messageNumber}`,
+        inArray(automation_runs.id, runIds),
+      ),
+    );
+    return this.cancelOpenRuns({
+      organizationId,
+      reason: 'cancelled_by_owner',
+      narrowing: and(
+        eq(automation_runs.automation_id, automationId),
+        eq(automation_runs.status, 'running'),
+        or(...isHeldThere),
+      ) as SQL,
+    });
   }
 
   /**

@@ -1,4 +1,5 @@
 import { eq, sql } from 'drizzle-orm';
+import { automations } from '@/domains/app/sub-domains/automation/automation.schema.js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { describeWithHardeningFlags } from '@/tests/helpers/hardening-flags.helper.js';
 import { generatePublicId } from '@/shared/utils/identity/public-id.util.js';
@@ -1794,6 +1795,34 @@ describe('AutomationRunService (database, recording sending port)', () => {
     ]);
   });
 
+  it('asks the channel whether the new opening DM can go now, and holds the comment when it cannot (#15, D11)', async () => {
+    const automation = await liveAutomation({ keywords: ['guide'] });
+    await comment({ mediaId: POST });
+    const [first] = await readRunRows(organization.id);
+    const canOpeningMessageGoNow = vi.fn().mockResolvedValue(false);
+    Object.assign(port, { canOpeningMessageGoNow });
+
+    // Her once rule is read first: the same post is never asked about.
+    await comment({ mediaId: POST });
+    expect(canOpeningMessageGoNow).not.toHaveBeenCalled();
+
+    expect((await comment({ mediaId: OTHER_POST })).result.outcome).toBe('comment_logged');
+    expect(canOpeningMessageGoNow).toHaveBeenCalledExactlyOnceWith({
+      databaseHandle: expect.anything(),
+      organizationId: organization.id,
+      contactId: contact.id,
+      triggerType: 'comment',
+      answersEventId: expect.any(String),
+    });
+    expect(port.skipped).toEqual([]);
+    expect(await readOpenRunKeys(organization.id)).toEqual([
+      `${automation.id}:${contact.id}:${first!.id}`,
+    ]);
+
+    canOpeningMessageGoNow.mockResolvedValue(true);
+    expect((await comment({ mediaId: OTHER_POST })).result.outcome).toBe('run_replaced');
+  });
+
   it('an opted-out person’s message no automation takes is ignored `opted_out`; she stays opted out (S-PDM-15)', async () => {
     await liveAutomation({ trigger_type: 'dm_keyword', keywords: ['price'] });
     await getOperatorDatabase().execute(
@@ -1895,6 +1924,88 @@ describe('AutomationRunService (database, recording sending port)', () => {
       'ignored',
     );
     expect(await readRunRows(organization.id)).toHaveLength(1);
+  });
+
+  // fix-automation-delivery-and-builder #21: a step turned off while her run waits at it (the edit
+  // ends only the runs held by a waiting message) neither keeps her there nor asks her again.
+  describe('a run that waits at a step a live edit turned off (#21)', () => {
+    const question = { on: true, wordings: ['Tell me?'] };
+    const everyStep = () =>
+      stepsWith({
+        hello: undefined,
+        follow: {
+          on: true,
+          versions: [
+            {
+              text: 'Follow first',
+              profile_button_title: 'Profile',
+              following_button_title: "I'm following",
+            },
+          ],
+        },
+        email: question,
+        phone: question,
+      });
+
+    async function turnOff({
+      automation,
+      parts,
+    }: {
+      automation: AutomationFixtureRow;
+      parts: ReadonlyArray<'follow' | 'email' | 'phone'>;
+    }) {
+      const steps = everyStep();
+      for (const part of parts) steps[part] = { ...steps[part], on: false } as never;
+      await getOperatorDatabase()
+        .update(automations)
+        .set({ steps })
+        .where(eq(automations.id, automation.id));
+    }
+
+    async function runAtFollowCheck() {
+      const automation = await liveAutomation({
+        trigger_type: 'story_reply',
+        keywords: [],
+        steps: everyStep(),
+      });
+      await directMessage('love it', 'story_reply', '17910000000000001');
+      const [run] = await readRunRows(organization.id);
+      return { automation, run: run! };
+    }
+
+    it('her follow tap goes on to the next step, with no check and no new ask', async () => {
+      const { automation, run } = await runAtFollowCheck();
+      await report('follow_check', 'sent', 'not_following');
+      await report('follow', 'sent');
+      await turnOff({ automation, parts: ['follow'] });
+      const result = await tap(run.public_id, automation.public_id, 'follow');
+      expect(result.outcome).toBe('run_continued');
+      expect(port.steps()).toEqual(['follow_check', 'follow', 'email']);
+    });
+
+    it('a check already out that answers "not following" asks nothing and goes on', async () => {
+      const { automation } = await runAtFollowCheck();
+      await turnOff({ automation, parts: ['follow'] });
+      await report('follow_check', 'sent', 'not_following');
+      expect(port.steps()).toEqual(['follow_check', 'email']);
+    });
+
+    it.each([
+      ['follow', ['follow'], ['follow_check', 'follow', 'email']],
+      ['email', ['email'], ['follow_check', 'email', 'phone']],
+      ['phone', ['email', 'phone'], ['follow_check', 'phone', 'messages#1']],
+    ] as const)(
+      'an unclear %s ask is not sent again on her next message: the run goes on',
+      async (step, parts, steps) => {
+        const { automation } = await runAtFollowCheck();
+        if (step === 'phone') await turnOff({ automation, parts: ['email'] });
+        await report('follow_check', 'sent', step === 'follow' ? 'not_following' : 'following');
+        await report(step, 'unknown');
+        await turnOff({ automation, parts });
+        expect((await directMessage('hello?')).outcome).toBe('run_continued');
+        expect(port.steps()).toEqual(steps);
+      },
+    );
   });
 
   it('an unknown result is never sent again by itself: the run waits for any message of hers (D17, AU25)', async () => {
