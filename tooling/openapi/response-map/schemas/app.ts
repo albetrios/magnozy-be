@@ -2582,7 +2582,16 @@ export const instagramConversationMessageSchema = {
       type: 'array',
       items: {
         type: 'object',
-        properties: { type: { type: 'string' }, url: { type: 'string', nullable: true } },
+        properties: {
+          type: { type: 'string' },
+          url: { type: 'string', nullable: true },
+          caption: {
+            type: 'string',
+            nullable: true,
+            description:
+              'A shared post’s caption, the account’s own from the Instagram app too (`null` for any other file) — fix-lane-twelve-edge-cases C3, #6.',
+          },
+        },
       },
     },
     reply_to_message_id: { type: 'string', nullable: true },

@@ -1103,7 +1103,9 @@ describe('Instagram conversation message routes (thread, reply, reaction, typing
       channelAccountId: conversation.channel_account_id,
       contactInstagramUserId,
       metaMessageId,
+      kind: 'text',
       text: 'Your order ships today.',
+      attachments: [],
       sentAt,
     });
   }

@@ -1302,10 +1302,7 @@ export class InstagramConversationMessageService implements InstagramConversatio
         }),
       },
     });
-    const hasFileToCopy = inserted.attachments.some(
-      (attachment) => attachment.meta_url !== null && attachment.upload_id === null,
-    );
-    return hasFileToCopy ? { messagePublicId: inserted.public_id, sentAt: inserted.sent_at } : null;
+    return fileCopyOf(inserted);
   }
 
   /**
@@ -1324,27 +1321,30 @@ export class InstagramConversationMessageService implements InstagramConversatio
    * reply's accepted-reply change here, in the same commit, exactly once (bug #42: a `failed` reply
    * made none, and one still `sending` has not been settled yet) — so a late echo stores no
    * `instagram_app` copy and the Instagram app never takes the conversation; then the insert, the
-   * hand-over switch, the newest message. Failure modes: a database error rolls the event back.
-   * Side effects: one message row and the conversation row; for our reply's echo, the reply row, the
-   * conversation row and the day's response count.
+   * hand-over switch, the newest message; its kind and files are stored as the echo reader read
+   * them, and the file copy is answered by the rule her message's write uses ({@link fileCopyOf}) —
+   * the intake enqueues it after the commit (fix-lane-twelve-edge-cases AF1–AF2, #6). Failure
+   * modes: a database error rolls the event back. Side effects: one message row and the
+   * conversation row; for our reply's echo, the reply row, the conversation row and the day's
+   * response count. Answers the file copy, or `null` (nothing stored, ours, or no file to copy).
    */
   async recordInstagramAppMessage(
     input: RecordInstagramAppConversationMessageInput,
-  ): Promise<void> {
+  ): Promise<InboundConversationMessageFileCopy | null> {
     const messages = new InstagramConversationMessageRepository(input.databaseHandle);
     const existing = await messages.findIdByMetaMessageId({
       organizationId: input.organizationId,
       channelAccountId: input.channelAccountId,
       metaMessageId: input.metaMessageId,
     });
-    if (existing !== null) return;
+    if (existing !== null) return null;
     const conversations = new InstagramConversationRepository(input.databaseHandle);
     const contactId = await conversations.findLiveContactId({
       organizationId: input.organizationId,
       channelAccountId: input.channelAccountId,
       contactInstagramUserId: input.contactInstagramUserId,
     });
-    if (contactId === null) return;
+    if (contactId === null) return null;
     const conversation = await conversations.lockOrCreateForContact({
       organizationId: input.organizationId,
       channelAccountId: input.channelAccountId,
@@ -1377,7 +1377,7 @@ export class InstagramConversationMessageService implements InstagramConversatio
         },
       });
     }
-    if (echo.isOurs) return;
+    if (echo.isOurs) return null;
     const inserted = await messages.insert({
       public_id: generatePublicId('instagramConversationMessage'),
       organization_id: input.organizationId,
@@ -1385,12 +1385,14 @@ export class InstagramConversationMessageService implements InstagramConversatio
       channel_account_id: input.channelAccountId,
       contact_id: contactId,
       sender_type: 'instagram_app',
-      kind: 'text',
+      // A photo sent from the app is a photo (fix-lane-twelve-edge-cases AF1–AF2, #6).
+      kind: input.kind,
       text: input.text,
+      attachments: input.attachments,
       meta_message_id: input.metaMessageId,
       sent_at: input.sentAt,
     });
-    if (inserted === null) return;
+    if (inserted === null) return null;
     // The takeover (CV4, WC-4 — ROUTE row R11): the owner typed in the Instagram app, so every
     // automation DM to her waits; a member's hold stays theirs, and each new app message refreshes
     // the Instagram app's hold (the 24-hour idle release reads `taken_at`). With the account's
@@ -1413,6 +1415,7 @@ export class InstagramConversationMessageService implements InstagramConversatio
         }),
       },
     });
+    return fileCopyOf(inserted);
   }
 
   /**
@@ -2495,6 +2498,20 @@ function isHandOverTake({
   isHandOverEnabled: boolean;
 }): boolean {
   return isHandOverEnabled && conversation.taken_by === null && membershipId !== null;
+}
+
+/**
+ * The file copy an intake write answers (WC-6, R11): the stored message when one of its files is
+ * still on Meta's link only (no copy yet), else `null` — the one check her message's write and the
+ * Instagram app's (fix-lane-twelve-edge-cases AF2) share.
+ */
+function fileCopyOf(
+  inserted: Pick<InstagramConversationMessageRow, 'public_id' | 'sent_at' | 'attachments'>,
+): InboundConversationMessageFileCopy | null {
+  const hasFileToCopy = inserted.attachments.some(
+    (attachment) => attachment.meta_url !== null && attachment.upload_id === null,
+  );
+  return hasFileToCopy ? { messagePublicId: inserted.public_id, sentAt: inserted.sent_at } : null;
 }
 
 /**

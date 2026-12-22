@@ -71,7 +71,9 @@ service.
   starter question) — the dispatch and the team inbox's typed `tap` share it (A4 IX5)
 - `instagram-webhook-conversation-message.util.ts` — the intake's reading of a saved event into a team-inbox
   message; a button, starter or quick-reply tap keeps its raw payload (`tapPayload`, at most 1,000 characters —
-  A4 IXC3)
+  A4 IXC3); an echo not ours is read by the same rules — its text, its files through the one attachment reader
+  and its kind (`readInstagramWebhookEchoMessage`), so a photo the owner sent from the Instagram app is stored as
+  a photo, and its file copy is enqueued after the commit as hers is (fix-lane-twelve-edge-cases AF1–AF2, #6)
 - `instagram-webhook.dto.ts` — route 60's `hub.*` query and the delivery / entry shapes the service
   parses after the signature passed; `instagram-webhook.types.ts` (with
   `InstagramWebhookEventPermanentError`), `instagram-webhook.constants.ts`,

@@ -84,7 +84,7 @@ import {
   readInstagramWebhookConversationMessage,
   readInstagramWebhookConversationMessageChange,
   INSTAGRAM_WEBHOOK_MESSAGE_CHANGE_EVENT_KINDS,
-  readInstagramWebhookEchoText,
+  readInstagramWebhookEchoMessage,
 } from '@/domains/app/sub-domains/instagram-webhook/instagram-webhook-conversation-message.util.js';
 import type {
   InboundConversationMessageFileCopy,
@@ -360,7 +360,10 @@ interface TransactionResult {
   runPublicIds: string[];
   /** A contact this event created — her profile is read by a low-priority task after commit. */
   newContactPublicId: string | null;
-  /** Her message's files to copy after commit (WC-6, R11). */
+  /**
+   * Her message's files — or an Instagram-app message's (fix-lane-twelve-edge-cases AF2) — to copy
+   * after commit (WC-6, R11).
+   */
   fileCopy?: InboundConversationMessageFileCopy | null;
   /** An unsent message's copied files, removed after commit (feat-instagram-inbox R11, WH5). */
   uploadPublicIdsToDelete?: string[];
@@ -1531,8 +1534,9 @@ async function runEventTransaction({
           return early ?? { outcome: decision.status, ...empty, handling: 'unsent' };
         }
         if (dispatch.inboundKind === 'owner_message') {
-          await takeInOwnerEcho({ context, prepared, dispatch, databaseHandle });
-          return { outcome: decision.status, ...empty, handling: 'owner_message' };
+          // An Instagram-app message's files are copied after the commit as hers are (AF2).
+          const fileCopy = await takeInOwnerEcho({ context, prepared, dispatch, databaseHandle });
+          return { outcome: decision.status, ...empty, handling: 'owner_message', fileCopy };
         }
         // Lock order (WH26): her contact first — the upsert locks her row.
         const isComment =
@@ -1592,8 +1596,10 @@ async function runEventTransaction({
  * @remarks
  * Algorithm: match the echo with the account's recent sends (with the fence on, fix-dm-engine-hardening
  * WH8, an echo of a send still in flight is held, never dropped); only a `none` answer records the
- * Instagram-app message. Failure modes: a database error propagates (the event's unit rolls back).
- * Side effects: the matched send's status, or one conversation message.
+ * Instagram-app message — its text, files and kind (the one echo reader, fix-lane-twelve-edge-cases
+ * AF1) — and answers its file copy, which `runAfterCommitSteps` enqueues after the commit as for her
+ * message (AF2). Failure modes: a database error propagates (the event's unit rolls back). Side
+ * effects: the matched send's status, or one conversation message. Answers the file copy, or `null`.
  */
 async function takeInOwnerEcho({
   context,
@@ -1605,7 +1611,7 @@ async function takeInOwnerEcho({
   prepared: PreparedEvent;
   dispatch: Extract<InstagramWebhookEventDispatch, { inboundKind: 'owner_message' }>;
   databaseHandle: WorkerDatabaseHandle;
-}): Promise<void> {
+}): Promise<InboundConversationMessageFileCopy | null> {
   const { scope, services } = context;
   const { account } = prepared;
   const organizationId = account.instagramAccount.organizationId;
@@ -1625,17 +1631,20 @@ async function takeInOwnerEcho({
     // must not turn our own late echo into a message the owner typed (fix-late-send-proof B3).
     echoOccurredAt: prepared.occurredAt,
   });
-  if (echoMatch !== 'none') return;
-  // Typed in the Instagram app (CV4): the inbox keeps it as the account's own message.
-  await services.instagramConversationMessageService?.recordInstagramAppMessage({
-    databaseHandle,
-    organizationId,
-    channelAccountId: account.channelAccountId,
-    contactInstagramUserId: dispatch.contactInstagramUserId,
-    metaMessageId: dispatch.instagramMessageId,
-    text: readInstagramWebhookEchoText(context.event.payload),
-    sentAt: prepared.occurredAt,
-  });
+  if (echoMatch !== 'none') return null;
+  // Typed in the Instagram app (CV4): the inbox keeps it as the account's own message — its text,
+  // files and kind (fix-lane-twelve-edge-cases AF1, #6).
+  return (
+    (await services.instagramConversationMessageService?.recordInstagramAppMessage({
+      databaseHandle,
+      organizationId,
+      channelAccountId: account.channelAccountId,
+      contactInstagramUserId: dispatch.contactInstagramUserId,
+      metaMessageId: dispatch.instagramMessageId,
+      ...readInstagramWebhookEchoMessage(context.event.payload),
+      sentAt: prepared.occurredAt,
+    })) ?? null
+  );
 }
 
 /**
@@ -2323,8 +2332,8 @@ async function runAfterCommitSteps({
   enqueueProfileRead: InstagramContactProfileReadEnqueue | null;
 }): Promise<void> {
   const { services, scope } = context;
-  // After the commit: her message's files copied into our storage (WC-6, R11), best effort —
-  // the inbox upkeep adds a lost one.
+  // After the commit: her message's files — or an Instagram-app message's (AF2) — copied into our
+  // storage (WC-6, R11), best effort; the inbox upkeep adds a lost one of hers.
   if (transaction.fileCopy != null && services.inboundFileCopyQueue !== undefined) {
     await services.inboundFileCopyQueue
       .enqueueInboundFileCopy({

@@ -206,17 +206,30 @@ export function readInstagramWebhookConversationMessage({
 }
 
 /**
- * The text of a stored echo (the account's own message to her), or `null` — the Instagram-app
- * message the intake writes when the echo is not ours (CV4).
+ * The message of a stored echo (the account's own message to her) — the Instagram-app message the
+ * intake writes when the echo is not ours (CV4): its text, its files and its kind
+ * (fix-lane-twelve-edge-cases AF1, D18), so a photo sent from the Instagram app is a photo, not an
+ * empty text.
  *
  * @remarks
- * Algorithm: the messaging item's `message.text`, cut as {@link readInstagramWebhookConversationMessage}
- * cuts it. Failure modes: none. Side effects: none; pure, never logs.
+ * Algorithm: the messaging item's `message`, read as {@link readInstagramWebhookConversationMessage}
+ * reads her plain message — the text cut the same way, the files through the one attachment
+ * reader, the kind by the plain-message rule (its first file's, else `text`); a payload without a
+ * message is a text without text or files. Failure modes: none. Side effects: none; pure, never
+ * logs (the payload holds personal data, K2).
  */
-export function readInstagramWebhookEchoText(payload: unknown): string | null {
+export function readInstagramWebhookEchoMessage(
+  payload: unknown,
+): Pick<InboundInstagramConversationMessage, 'kind' | 'text' | 'attachments'> {
   const object = asMetaObject(payload);
-  if (object === null) return null;
-  return readMessageText(asMetaObject(readMessagingItem(object).message)?.text);
+  const message = object === null ? null : asMetaObject(readMessagingItem(object).message);
+  if (message === null) return { kind: 'text', text: null, attachments: [] };
+  const attachments = readAttachments(message);
+  return {
+    kind: kindOfPlainMessage(attachments),
+    text: readMessageText(message.text),
+    attachments,
+  };
 }
 
 /**

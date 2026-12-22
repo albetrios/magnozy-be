@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   readInstagramWebhookConversationMessage,
-  readInstagramWebhookEchoText,
+  readInstagramWebhookEchoMessage,
 } from '@/domains/app/sub-domains/instagram-webhook/instagram-webhook-conversation-message.util.js';
 
 /**
@@ -190,10 +190,73 @@ describe('instagram-webhook-conversation-message.util', () => {
     ).toBeNull();
   });
 
-  it('reads an echo’s text', () => {
-    expect(readInstagramWebhookEchoText({ message: { mid: 'm', text: 'It is me' } })).toBe(
-      'It is me',
-    );
-    expect(readInstagramWebhookEchoText({ message: { mid: 'm' } })).toBeNull();
+  it('reads an echo’s text as a text message', () => {
+    expect(readInstagramWebhookEchoMessage({ message: { mid: 'm', text: 'It is me' } })).toEqual({
+      kind: 'text',
+      text: 'It is me',
+      attachments: [],
+    });
+    expect(readInstagramWebhookEchoMessage({ message: { mid: 'm' } })).toEqual({
+      kind: 'text',
+      text: null,
+      attachments: [],
+    });
+    expect(readInstagramWebhookEchoMessage(null)).toEqual({
+      kind: 'text',
+      text: null,
+      attachments: [],
+    });
+  });
+
+  it('reads an echo’s photo with its file on Meta’s link and its kind (fix-lane-twelve-edge-cases AF1)', () => {
+    expect(
+      readInstagramWebhookEchoMessage({
+        message: {
+          mid: 'm',
+          is_echo: true,
+          attachments: [{ type: 'image', payload: { url: 'https://lookaside.example/photo' } }],
+        },
+      }),
+    ).toEqual({
+      kind: 'image',
+      text: null,
+      attachments: [
+        {
+          type: 'image',
+          upload_id: null,
+          meta_url: 'https://lookaside.example/photo',
+          meta_url_expires_at: null,
+        },
+      ],
+    });
+  });
+
+  it('reads an echo’s shared post with its caption (fix-lane-twelve-edge-cases AF1)', () => {
+    expect(
+      readInstagramWebhookEchoMessage({
+        message: {
+          mid: 'm',
+          is_echo: true,
+          attachments: [
+            {
+              type: 'share',
+              payload: { url: 'https://lookaside.example/post', title: 'New drop' },
+            },
+          ],
+        },
+      }),
+    ).toEqual({
+      kind: 'shared_post',
+      text: null,
+      attachments: [
+        {
+          type: 'share',
+          upload_id: null,
+          meta_url: 'https://lookaside.example/post',
+          meta_url_expires_at: null,
+          caption: 'New drop',
+        },
+      ],
+    });
   });
 });

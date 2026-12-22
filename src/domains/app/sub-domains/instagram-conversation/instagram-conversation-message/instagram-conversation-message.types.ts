@@ -138,7 +138,10 @@ export interface RecordInboundConversationMessageInput {
   sentAt: Date;
 }
 
-/** The intake's write of an echo the account sent from the Instagram app (CV4). */
+/**
+ * The intake's write of an echo the account sent from the Instagram app (CV4) — its text, files and
+ * kind as the echo reader reads them (fix-lane-twelve-edge-cases AF1–AF2).
+ */
 export interface RecordInstagramAppConversationMessageInput {
   databaseHandle: WorkerDatabaseHandle;
   organizationId: number;
@@ -146,7 +149,11 @@ export interface RecordInstagramAppConversationMessageInput {
   /** Her Instagram-scoped id (the echo's recipient) — her live contact on the account. */
   contactInstagramUserId: string;
   metaMessageId: string;
+  /** Its first file's kind, else `text`. */
+  kind: InstagramConversationMessageKind;
   text: string | null;
+  /** Its files, on Meta's link until the copy. */
+  attachments: InstagramConversationMessageAttachment[];
   sentAt: Date;
 }
 
@@ -184,7 +191,13 @@ export interface InstagramConversationMessageRecorder {
   recordInboundMessage(
     input: RecordInboundConversationMessageInput,
   ): Promise<InboundConversationMessageFileCopy | null>;
-  recordInstagramAppMessage(input: RecordInstagramAppConversationMessageInput): Promise<void>;
+  /**
+   * Answers the Instagram-app message's file copy to add after the commit (fix-lane-twelve-edge-cases
+   * AF2), or `null` — nothing stored, ours, or no file on Meta's link.
+   */
+  recordInstagramAppMessage(
+    input: RecordInstagramAppConversationMessageInput,
+  ): Promise<InboundConversationMessageFileCopy | null>;
   recordSentMessage(input: RecordSentConversationMessageInput): Promise<void>;
   applyMessageChange(
     input: ApplyConversationMessageChangeInput,

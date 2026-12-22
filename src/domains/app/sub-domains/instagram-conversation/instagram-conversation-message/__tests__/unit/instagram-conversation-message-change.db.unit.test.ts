@@ -23,6 +23,16 @@ import { cleanupDatabase } from '@/tests/helpers/test-database.js';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
 
+/** A photo on Meta's link, as the echo reader reads an echo's file (before the copy). */
+function metaPhoto() {
+  return {
+    type: 'image',
+    upload_id: null,
+    meta_url: 'https://lookaside.fbsbx.com/ig_messaging_cdn/?asset_id=echo',
+    meta_url_expires_at: null,
+  };
+}
+
 /**
  * The team inbox's intake writes of ROUTE row R11 against the database: her edit, her unsend and
  * her read receipt applied to the messages the inbox holds (WC-2, CV9), the Instagram app's
@@ -275,6 +285,8 @@ describe('InstagramConversationMessageService — message changes and the takeov
       channelAccountId,
       contactInstagramUserId: contact.instagram_user_id ?? '',
       metaMessageId: 'm_app',
+      kind: 'text',
+      attachments: [],
       text: 'typed in the app',
       sentAt: new Date(),
     });
@@ -294,6 +306,8 @@ describe('InstagramConversationMessageService — message changes and the takeov
       channelAccountId,
       contactInstagramUserId: contact.instagram_user_id ?? '',
       metaMessageId: 'm_app_off',
+      kind: 'text',
+      attachments: [],
       text: 'typed in the app',
       sentAt: new Date(),
     });
@@ -328,6 +342,8 @@ describe('InstagramConversationMessageService — message changes and the takeov
         channelAccountId,
         contactInstagramUserId: contact.instagram_user_id ?? '',
         metaMessageId: 'm_our_reply',
+        kind: 'text',
+        attachments: [],
         text: 'On its way',
         sentAt: new Date(),
       });
@@ -387,6 +403,8 @@ describe('InstagramConversationMessageService — message changes and the takeov
       channelAccountId,
       contactInstagramUserId: contact.instagram_user_id ?? '',
       metaMessageId: 'm_our_reply',
+      kind: 'text',
+      attachments: [],
       text: 'On its way',
       sentAt: new Date(),
     });
@@ -420,11 +438,99 @@ describe('InstagramConversationMessageService — message changes and the takeov
       channelAccountId,
       contactInstagramUserId: contact.instagram_user_id ?? '',
       metaMessageId: 'm_app',
+      kind: 'text',
+      attachments: [],
       text: 'typed in the app',
       sentAt: new Date(),
     });
 
     expect(await takenBy()).toBe('team_member');
+  });
+
+  /**
+   * fix-lane-twelve-edge-cases C3 (#6, AF1–AF2, D18–D19): a message sent from the Instagram app keeps
+   * its files and kind, and its file copy is answered as hers is; an echo matched as ours stores
+   * nothing.
+   */
+  describe('the Instagram app’s files (fix-lane-twelve-edge-cases #6)', () => {
+    function appMessage({
+      metaMessageId,
+      withPhoto,
+    }: {
+      metaMessageId: string;
+      withPhoto: boolean;
+    }) {
+      return service.recordInstagramAppMessage({
+        databaseHandle: handle(),
+        organizationId,
+        channelAccountId,
+        contactInstagramUserId: contact.instagram_user_id ?? '',
+        metaMessageId,
+        kind: withPhoto ? 'image' : 'text',
+        text: withPhoto ? null : 'typed in the app',
+        attachments: withPhoto ? [metaPhoto()] : [],
+        sentAt: new Date(),
+      });
+    }
+
+    async function threadRows() {
+      return operatorQuery<
+        Array<{
+          public_id: string;
+          sender_type: string;
+          kind: string;
+          attachments: unknown[];
+          sent_at: Date;
+        }>
+      >`SELECT public_id, sender_type, kind, attachments, sent_at
+        FROM app.instagram_conversation_messages
+        WHERE instagram_conversation_id = ${conversationId} ORDER BY id`;
+    }
+
+    it('a photo sent from the Instagram app is stored as a photo with its file on Meta’s link, and its copy is answered (AF2)', async () => {
+      const copy = await appMessage({ metaMessageId: 'm_app_photo', withPhoto: true });
+
+      const [row, ...others] = await threadRows();
+      expect(others).toEqual([]);
+      expect(row).toMatchObject({
+        sender_type: 'instagram_app',
+        kind: 'image',
+        attachments: [metaPhoto()],
+      });
+      expect(copy).toEqual({ messagePublicId: row?.public_id, sentAt: row?.sent_at });
+      // The same echo delivered again stores nothing and asks for no second copy.
+      await expect(
+        appMessage({ metaMessageId: 'm_app_photo', withPhoto: true }),
+      ).resolves.toBeNull();
+      expect(await threadRows()).toHaveLength(1);
+    });
+
+    it('a text sent from the Instagram app is a text and answers no copy (AF2)', async () => {
+      await expect(
+        appMessage({ metaMessageId: 'm_app_text', withPhoto: false }),
+      ).resolves.toBeNull();
+
+      expect(await threadRows()).toMatchObject([
+        { sender_type: 'instagram_app', kind: 'text', attachments: [] },
+      ]);
+    });
+
+    it('the photo echo of our reply still `sending` settles it and stores nothing — no copy (AF2, CV5)', async () => {
+      await operatorQuery`
+        INSERT INTO app.instagram_conversation_messages (public_id, organization_id,
+          instagram_conversation_id, channel_account_id, contact_id, sender_type, kind, text,
+          attachments, sent_by_membership_id, send_status, sent_at)
+        VALUES (${generatePublicId('instagramConversationMessage')}, ${organizationId},
+          ${conversationId}, ${channelAccountId}, ${contact.id}, 'team_member', 'image', NULL,
+          ${JSON.stringify([{ type: 'image', upload_id: 'upl_ours', meta_url: null, meta_url_expires_at: null }])}::jsonb,
+          ${membershipId}, 'sending', now())`;
+
+      await expect(
+        appMessage({ metaMessageId: 'm_our_photo', withPhoto: true }),
+      ).resolves.toBeNull();
+
+      expect(await threadRows()).toMatchObject([{ sender_type: 'team_member', kind: 'image' }]);
+    });
   });
 
   /**
@@ -597,14 +703,17 @@ describe('InstagramConversationMessageService — message changes and the takeov
       metaMessageId: string;
       text: string | null;
       sentAt: Date;
-    }): Promise<void> {
+    }): Promise<unknown> {
+      // An echo without text is a photo's: its kind and its file, as the echo reader reads it.
       return countingService.recordInstagramAppMessage({
         databaseHandle: handle(),
         organizationId,
         channelAccountId,
         contactInstagramUserId: contact.instagram_user_id ?? '',
         metaMessageId,
+        kind: text === null ? 'image' : 'text',
         text,
+        attachments: text === null ? [metaPhoto()] : [],
         sentAt,
       });
     }

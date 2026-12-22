@@ -18,6 +18,10 @@ import {
   RecordingSendingPort,
   reportMessageResult,
 } from '@/domains/app/sub-domains/automation/automation-run/__tests__/factories/recording-sending-port.factory.js';
+import {
+  InstagramConversationMessageService,
+  type InstagramConversationMessageServiceDependencies,
+} from '@/domains/app/sub-domains/instagram-conversation/instagram-conversation-message/instagram-conversation-message.service.js';
 import { InstagramWebhookEventRepository } from '@/domains/app/sub-domains/instagram-webhook/instagram-webhook-event/instagram-webhook-event.repository.js';
 import { InstagramWebhookEventService } from '@/domains/app/sub-domains/instagram-webhook/instagram-webhook-event/instagram-webhook-event.service.js';
 import {
@@ -828,7 +832,7 @@ describe('processInstagramWebhookIntakeJob (database, the real run engine)', () 
           inbox.push({ kind: message.kind, text: message.text });
           return null;
         },
-        recordInstagramAppMessage: async () => undefined,
+        recordInstagramAppMessage: async () => null,
         applyMessageChange: async () => {
           throw new Error('no message change expected');
         },
@@ -1081,6 +1085,75 @@ describe('processInstagramWebhookIntakeJob (database, the real run engine)', () 
       attempt_count: 2,
       last_attempted_at: null,
     });
+  });
+
+  it('an owner echo with a photo sent from the Instagram app is stored as a photo and its file copy is enqueued after the commit (fix-lane-twelve-edge-cases AF2, #6)', async () => {
+    const contact = await insertContact({
+      organizationId: organization.id,
+      instagramAccountId: account.id,
+      instagram_user_id: SENDER,
+    });
+    const copies: Array<{ organizationPublicId: string; messagePublicId: string }> = [];
+    services = {
+      ...services,
+      instagramConversationMessageService: new InstagramConversationMessageService(
+        {} as InstagramConversationMessageServiceDependencies,
+      ),
+      inboundFileCopyQueue: {
+        enqueueInboundFileCopy: async ({ organizationPublicId, messagePublicId }) => {
+          // Enqueued after the commit: the message is already there for the copy job to read.
+          const rows = await operatorQuery`
+            SELECT 1 FROM app.instagram_conversation_messages WHERE public_id = ${messagePublicId}`;
+          expect(rows).toHaveLength(1);
+          copies.push({ organizationPublicId, messagePublicId });
+        },
+      },
+    };
+    const messageId = `m_${nextInstagramObjectId()}`;
+    const stored = await storeEvent({
+      eventKind: 'echo',
+      eventKey: `echo:${messageId}`,
+      contactInstagramUserId: SENDER,
+      payload: {
+        sender: { id: ACCOUNT_INSTAGRAM_USER_ID },
+        recipient: { id: SENDER },
+        timestamp: Date.now(),
+        message: {
+          mid: messageId,
+          is_echo: true,
+          attachments: [
+            {
+              type: 'image',
+              payload: { url: 'https://lookaside.fbsbx.com/ig_messaging_cdn/?a=1' },
+            },
+          ],
+        },
+      },
+    });
+
+    await runJob('messages');
+
+    expect((await readTestInstagramWebhookEvent(stored.id))?.status).toBe('processed');
+    const rows = await operatorQuery<
+      Array<{ public_id: string; sender_type: string; kind: string; attachments: unknown[] }>
+    >`SELECT public_id, sender_type, kind, attachments FROM app.instagram_conversation_messages
+      WHERE organization_id = ${organization.id} AND contact_id = ${contact.id}`;
+    expect(rows).toMatchObject([
+      {
+        sender_type: 'instagram_app',
+        kind: 'image',
+        attachments: [
+          {
+            type: 'image',
+            upload_id: null,
+            meta_url: 'https://lookaside.fbsbx.com/ig_messaging_cdn/?a=1',
+          },
+        ],
+      },
+    ]);
+    expect(copies).toEqual([
+      { organizationPublicId: organization.public_id, messagePublicId: rows[0]?.public_id },
+    ]);
   });
 
   /**

@@ -37,8 +37,9 @@ the message object, and ROUTE row R8 the failed team reply's retry
 - `instagram-inbound-file.util.ts` — the copy job's download of a DM file from Meta's link (`meta-cdn`, Meta's
   file hosts only, 25 MB) (R11)
 - `queues/instagram-inbound-file-copy.job.schema.ts` / `workers/instagram-inbound-file-copy.processor.ts` — the
-  `inbound-file-copy` task on `instagram-tasks`: her files copied into the `instagram-inbound-media` upload
-  purpose, added after the intake's commit and re-added by the inbox upkeep (WC-6, I-D7 — R11)
+  `inbound-file-copy` task on `instagram-tasks`: her files — and the files of a message the owner sent from the
+  Instagram app (fix-lane-twelve-edge-cases AF2, #6) — copied into the `instagram-inbound-media` upload
+  purpose, added after the intake's commit and, for hers, re-added by the inbox upkeep (WC-6, I-D7 — R11; AF3)
 - `instagram-conversation-message.controller.ts` / `.routes.ts` / `.dto.ts` / `.validator.ts` / `.serializer.ts` /
   `.types.ts` — routes 163–166 and the retry; the serializer types `tap` from the stored payload with the
   dispatcher's own parser (`readInstagramTapPayload`)
@@ -105,7 +106,9 @@ the message object, and ROUTE row R8 the failed team reply's retry
   `account_not_shared` stops, Meta's usage (`429 meta_usage_wait`); a `190` breaks the connection.
 - **An echo of ours is never stored twice**: matched by Meta's id, or by a team reply still `sending` in the last two
   minutes — that echo settles the reply `sent` and makes its conversation change; any other echo is the Instagram
-  app's message (its takeover is ROUTE row R11's).
+  app's message (its takeover is ROUTE row R11's), stored with its kind and files as the echo reader reads them,
+  its file copy answered by the one check her message's write uses (`fileCopyOf` — a file on Meta's link, not
+  copied) — fix-lane-twelve-edge-cases AF1–AF2, #6.
 - **A late echo confirms a maybe-delivered reply** (fix-lane-twelve-edge-cases D12–D14, bug #1): a reply settled
   `failed` with a reason of `INSTAGRAM_TEAM_REPLY_MAYBE_DELIVERED_REASONS` (`no_answer`, `worker_lost` — the one
   list the Retry's `confirm_resend` check reads) is matched by an echo within the same two minutes (counted back from
