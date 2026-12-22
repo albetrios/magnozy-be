@@ -27,7 +27,7 @@ describe('HealthProblemService.evaluateOrganization (database)', () => {
   let channelAccountId: number;
   let contactId: number;
   let automation: { id: number; updated_at: Date };
-  let notices: Array<{ type: string; dedupeKey: string }>;
+  let notices: Array<{ type: string; dedupeKey: string; actionPath?: string | undefined }>;
   let allStopReason: string | null;
 
   const service = () =>
@@ -39,7 +39,11 @@ describe('HealthProblemService.evaluateOrganization (database)', () => {
         readSendingState: async () => ({ all_stop_reason: allStopReason }) as never,
       },
       notify: async (input) => {
-        notices.push({ type: input.type, dedupeKey: input.dedupeKey });
+        notices.push({
+          type: input.type,
+          dedupeKey: input.dedupeKey,
+          actionPath: input.actionPath,
+        });
         return { createdCount: 1, failedCount: 0, deduplicated: false, recipientCount: 1 };
       },
     });
@@ -108,6 +112,8 @@ describe('HealthProblemService.evaluateOrganization (database)', () => {
     expect((await problems()).map((row) => row.kind)).toEqual(['delivery_stopped']);
     expect(notices.map((notice) => notice.type)).toEqual(['automation.delivery_stopped']);
     expect(notices[0]?.dedupeKey).toMatch(/^health_problem:hlpr_[a-z0-9]{21}$/);
+    // Its page in the team: the automations (contract C1, fix-lane-eight-edge-cases AC5).
+    expect(notices[0]?.actionPath).toBe('/automations');
     const row = await automationRow();
     expect(row).toMatchObject({ health_status: 'stopped', health_reason: 'delivery_stopped' });
     expect(row?.updated_at.getTime()).toBe(automation.updated_at.getTime());

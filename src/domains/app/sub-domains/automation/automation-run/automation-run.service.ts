@@ -427,6 +427,14 @@ const QUESTION_PART_OF_STEP: Partial<Record<AutomationRunStep, 'email' | 'phone'
   phone_collect: 'phone',
 };
 
+/** The waits her text answers (plan §4.3 level 1): an email, a phone, the hello's tap typed, `any`. */
+const TEXT_ANSWERED_WAITS = [
+  'email',
+  'phone',
+  'opening_message_button',
+  'any',
+] as const satisfies readonly AutomationRunWaitingFor[];
+
 /** The run's key as its statements name it. */
 function runKeyOf({ organizationId, run }: { organizationId: number; run: AutomationRunRow }) {
   return { organizationId, runId: run.id, runStartedAt: run.started_at };
@@ -1792,6 +1800,11 @@ export class AutomationRunService {
     input: AutomationDirectMessageInput;
   }): Promise<AutomationRunHandlingResult> {
     if (await this.isEventHandled(unit)) return handlingResult({ outcome: 'already_handled' });
+    const quickReplyTap = input.quickReplyTap ?? null;
+    if (quickReplyTap !== null) {
+      const tapped = await this.takeQuickReplyTap({ unit, quickReplyTap });
+      if (tapped !== null) return tapped;
+    }
     if (input.kind === 'message') {
       const answered = await this.answerWaitingRun({ unit, input });
       if (answered !== null) return answered;
@@ -1801,19 +1814,39 @@ export class AutomationRunService {
       channelAccountId: unit.channelAccountId,
       at: input.event.occurredAt,
     });
-    const match = chooseMessageAutomation({
+    const matchInput = {
+      kind: input.kind,
+      text: input.text,
+      storyId: input.storyId ?? null,
+      storyPublishedAt: input.storyPublishedAt ?? null,
+      sharedMediaId: input.sharedMediaId ?? null,
+      isStoryShare: input.isStoryShare ?? false,
+      isFirstMessage: input.isFirstMessage ?? false,
+      isOwnerChatting: input.isOwnerChatting ?? false,
+      isQuickReplyTap: quickReplyTap !== null,
+    };
+    // A story kind goes past level 3 only while no run of hers waits on a live automation for her
+    // text — read (without a lock) only when level 3 took nothing (fix-lane-eight-edge-cases D22, D28).
+    const isStoryKind = input.kind !== 'message';
+    let match = chooseMessageAutomation({
       candidates,
-      input: {
-        kind: input.kind,
-        text: input.text,
-        storyId: input.storyId ?? null,
-        storyPublishedAt: input.storyPublishedAt ?? null,
-        sharedMediaId: input.sharedMediaId ?? null,
-        isStoryShare: input.isStoryShare ?? false,
-        isFirstMessage: input.isFirstMessage ?? false,
-        isOwnerChatting: input.isOwnerChatting ?? false,
-      },
+      input: { ...matchInput, hasLiveWaitingRun: isStoryKind },
     });
+    if (
+      match === null &&
+      isStoryKind &&
+      !(await unit.runs.hasWaitingRunOfLiveAutomation({
+        organizationId: unit.organizationId,
+        contactId: unit.contact.id,
+        channelAccountId: unit.channelAccountId,
+        waitingFor: TEXT_ANSWERED_WAITS,
+      }))
+    ) {
+      match = chooseMessageAutomation({
+        candidates,
+        input: { ...matchInput, hasLiveWaitingRun: false },
+      });
+    }
     if (match === null) {
       // An opted-out person's start that no automation takes is still held for her stop word, so
       // the same start again reads `opted_out` (fix-instagram-flow-tests S-PDM-15).
@@ -1841,6 +1874,25 @@ export class AutomationRunService {
       },
       isRestart,
     });
+  }
+
+  /**
+   * Her tap on an automation's quick reply, before her text is matched (fix-lane-eight-edge-cases
+   * D25): the tap goes to the run its payload names as a button tap does ({@link tapOurButton}).
+   * When it moves that run — itself, or through the proof of its message just before
+   * (`isSendProved`, fix-late-send-proof B2) — it is handled as the tap, so no match answers it on
+   * top. `null` when it moved no run: her text goes on to levels 1–3.
+   */
+  private async takeQuickReplyTap({
+    unit,
+    quickReplyTap,
+  }: {
+    unit: AutomationRunEventUnit;
+    quickReplyTap: NonNullable<AutomationDirectMessageInput['quickReplyTap']>;
+  }): Promise<AutomationRunHandlingResult | null> {
+    const { isSendProved, ...button } = quickReplyTap;
+    const tapped = await this.tapOurButton({ unit, ...button });
+    return tapped.outcome !== 'ignored' || isSendProved ? tapped : null;
   }
 
   /**
@@ -2236,10 +2288,14 @@ export class AutomationRunService {
 
   /**
    * Her text answers her waiting run (plan §4.3 level 1): an email, a phone, the hello's tap as
-   * typed text, or `any` — at a question first read as its answer ({@link takeAnswerAfterUnknownAsk}),
+   * typed text, or `any` — at a question first read as its answer ({@link takeValidQuestionAnswer}),
    * else the step once more (D17); with none waiting, an email or phone answer that overtakes its
-   * question's send result is kept ({@link keepEarlyQuestionAnswer}). `null` when no run of hers
-   * takes it.
+   * question's send result is kept ({@link keepEarlyQuestionAnswer}). A run of a deleted automation
+   * or of another account never takes it. While its automation is not `live` (a pause that keeps
+   * its follow-ups) a run takes only a valid answer to the question it waits at — saved, and the
+   * run goes on (AU14); anything else, or any other wait, leaves that run as it is, asks nothing
+   * again and lets her DM go on to the normal matching (fix-lane-eight-edge-cases AR1, #36, D21).
+   * `null` when no run of hers takes it.
    */
   private async answerWaitingRun({
     unit,
@@ -2248,18 +2304,17 @@ export class AutomationRunService {
     unit: AutomationRunEventUnit;
     input: AutomationDirectMessageInput;
   }): Promise<AutomationRunHandlingResult | null> {
-    const waiting = await unit.runs.lockWaitingRunsOfContact({
-      organizationId: unit.organizationId,
-      contactId: unit.contact.id,
-      waitingFor: ['email', 'phone', 'opening_message_button', 'any'],
-    });
-    for (const candidate of waiting) {
-      const automation = await unit.automations.findByIdIncludingDeleted({
-        organizationId: unit.organizationId,
-        automationId: candidate.automation_id,
-      });
-      if (automation === null || automation.deleted_at !== null) continue;
-      if (automation.channel_account_id !== unit.channelAccountId) continue;
+    for (const { run: candidate, automation } of await this.listAnswerableWaits({ unit })) {
+      if (automation.status !== 'live') {
+        const answered = await this.takeValidQuestionAnswer({
+          unit,
+          run: candidate,
+          automation,
+          input,
+        });
+        if (answered !== null) return answered;
+        continue;
+      }
       const run = await this.markMovedByEvent({ unit, run: candidate });
       switch (run.waiting_for as AutomationRunWaitingFor) {
         case 'email':
@@ -2270,7 +2325,7 @@ export class AutomationRunService {
           return handlingResult({ outcome: 'run_continued', runPublicIds: [run.public_id] });
         case 'any': {
           // At a question, her valid answer proves it reached her (fix-unknown-question-reask B6).
-          const answered = await this.takeAnswerAfterUnknownAsk({ unit, run, automation, input });
+          const answered = await this.takeValidQuestionAnswer({ unit, run, automation, input });
           if (answered !== null) return answered;
           await this.sendPendingStepAgain({ unit, run, automation });
           return handlingResult({ outcome: 'run_continued', runPublicIds: [run.public_id] });
@@ -2283,14 +2338,43 @@ export class AutomationRunService {
   }
 
   /**
-   * Her message while her run waits for `any` after its email or phone question ended `unknown`
-   * (D17; fix-unknown-question-reask B6, TB-39): a valid answer proves the question reached her, so
-   * it is taken as the waiting path takes it (her contact, `email_received` / `phone_received`, the
-   * day count, the log) and the run goes on — the question is not asked again and her answer is not
-   * lost. `null` — the D17 re-ask, unchanged — when the run is held at another step, the question is
-   * off, or the text is not a valid answer.
+   * Her `waiting` runs her text could answer ({@link TEXT_ANSWERED_WAITS}), locked, in the order
+   * level 1 tries them, each with its automation — a deleted automation's run and another account's
+   * left out.
    */
-  private async takeAnswerAfterUnknownAsk({
+  private async listAnswerableWaits({
+    unit,
+  }: {
+    unit: AutomationRunEventUnit;
+  }): Promise<{ run: AutomationRunRow; automation: AutomationRow }[]> {
+    const waiting = await unit.runs.lockWaitingRunsOfContact({
+      organizationId: unit.organizationId,
+      contactId: unit.contact.id,
+      waitingFor: TEXT_ANSWERED_WAITS,
+    });
+    const answerable: { run: AutomationRunRow; automation: AutomationRow }[] = [];
+    for (const run of waiting) {
+      const automation = await unit.automations.findByIdIncludingDeleted({
+        organizationId: unit.organizationId,
+        automationId: run.automation_id,
+      });
+      if (automation === null || automation.deleted_at !== null) continue;
+      if (automation.channel_account_id !== unit.channelAccountId) continue;
+      answerable.push({ run, automation });
+    }
+    return answerable;
+  }
+
+  /**
+   * Her message as the valid answer to the email or phone question her run waits at — its own wait,
+   * or `any` after that question ended `unknown` (D17; fix-unknown-question-reask B6, TB-39): taken
+   * as the waiting path takes it (her contact, `email_received` / `phone_received`, the day count,
+   * the log) and the run goes on — the question is not asked again and her answer is not lost. A
+   * paused automation's question takes her answer only this way (fix-lane-eight-edge-cases D21).
+   * `null` — nothing written, the caller's choice goes on — when the run waits at no question, the
+   * question is off, or the text is not a valid answer.
+   */
+  private async takeValidQuestionAnswer({
     unit,
     run,
     automation,
@@ -2303,14 +2387,21 @@ export class AutomationRunService {
   }): Promise<AutomationRunHandlingResult | null> {
     const part = QUESTION_PART_OF_STEP[run.current_step as AutomationRunStep];
     if (part === undefined) return null;
+    if (run.waiting_for !== part && run.waiting_for !== 'any') return null;
     if (questionStepOf({ steps: automation.steps, part, entitlement: unit.entitlement }) === null) {
       return null;
     }
     const { answer, saved } = await this.saveQuestionAnswer({ unit, part, input });
     if (saved === null) return ignoredResult('contact_deleted');
     if (saved.outcome === 'invalid') return null;
-    await this.recordAcceptedAnswer({ unit, run, part, answer: answer ?? '' });
-    await this.proceed({ unit, run, automation, from: part === 'email' ? 'phone' : 'messages' });
+    const moved = await this.markMovedByEvent({ unit, run });
+    await this.recordAcceptedAnswer({ unit, run: moved, part, answer: answer ?? '' });
+    await this.proceed({
+      unit,
+      run: moved,
+      automation,
+      from: part === 'email' ? 'phone' : 'messages',
+    });
     return handlingResult({ outcome: 'run_continued', runPublicIds: [run.public_id] });
   }
 
@@ -2406,6 +2497,7 @@ export class AutomationRunService {
     unit: AutomationRunEventUnit;
     run: AutomationRunRow;
   }): Promise<AutomationRunRow> {
+    if (run.last_instagram_event_key === unit.event.eventKey) return run;
     return (
       (await unit.runs.update({
         ...runKeyOf({ organizationId: unit.organizationId, run }),

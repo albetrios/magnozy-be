@@ -51,7 +51,9 @@ reader (the contact's "what happened").
   fix-instagram-automation-test-run AR4): `once_per_post` (comment, ad comment, Live, shared post),
   `once_per_story` (story reply, mention, repost), `once_per_day` (keyword DM, starter question, link,
   default reply), `once_per_mention`, `once_per_ad`, `once_per_person`, `once_per_tag_event`. The
-  account's "once per person per post" switch off keys by the event's own id.
+  account's "once per person per post" switch off keys by the event's own id. A story mention or
+  repost whose event names no story is keyed by the event (`mention:<event id>` / `repost:<event id>`),
+  so each new one is thanked and only a replayed event is held (fix-lane-eight-edge-cases AR3, #45).
 - **Why nothing started is handed back** (AR4): every `ignored` answer, and a comment logged without
   a run, carries `ignoredReason` (one of `AUTOMATION_RUN_IGNORED_REASONS` — the once rules, the holds
   `run_in_progress`, `contact_excluded`, `opted_out`, `contact_deleted`, `automation_not_live`, the
@@ -147,6 +149,30 @@ reader (the contact's "what happened").
   the waiting path takes it (her contact, `email_received` / `phone_received`, the day count, the log), and the
   run goes on — the question is not asked again (TB-39). Invalid text keeps the D17 re-ask; the question's late
   `sent` then finds the run past that step and changes nothing.
+- **A paused automation leaves her DM to the live ones** (fix-lane-eight-edge-cases AR1, #36, D21): a
+  waiting run takes her typed DM as before only while its automation is `live`. Paused with "keep
+  follow-ups", a run at its email or phone question (its own wait, or `any` after an `unknown` ask)
+  takes only her valid answer — saved, and the run goes on, so its open run finishes (AU14); her other
+  text, and her text at any other wait, leave the run as it is, ask nothing again and go on to the
+  normal matching. Her taps on its own buttons and quick replies still answer it (at an `any` wait the
+  pending step goes again, D26). The 7-day wait expiry reads no status: a pause longer than that ends
+  the run `wait_expired` — so does a paused run whose question was turned off (or whose plan lost the
+  email / phone ask) while paused: it takes no answer at all and waits out the week.
+- **Story kinds reach the welcome and the catch-all** (fix-lane-eight-edge-cases AR2, #46 #47): a story
+  reply, story mention or shared post that no level-3 automation takes goes on to "first message" (when
+  it is her first message to the account) and "no other automation answered", as a typed DM does —
+  the owner-chatting quiet and the catch-all's own once key unchanged. Not while a run of hers waits on
+  a live automation for her text (D22): her typed DM would be that run's answer, so a story kind stops
+  after level 3 and the catch-all never lands mid-question. That wait is read without a lock, and only
+  when level 3 took nothing (`hasWaitingRunOfLiveAutomation`, D28); a waiting run of another account or
+  of a deleted automation does not hold her back.
+- **Her tap on an automation's quick reply** (fix-lane-eight-edge-cases AC4, #41, D25, D26): her message
+  carries `quickReplyTap` (the payload's ids, the tapped step, whether her tap just proved its message
+  `sent`). The tap goes to its run first, as a button tap (`tapOurButton`); when it moves that run —
+  itself or through the proof — it is the event's answer, nothing matched on top. Otherwise her text is
+  matched like a typed DM, levels 1–3 only — a menu's title can start another automation's keyword,
+  never the welcome or the catch-all. It counts where her reply counts (`replies_received`, the
+  automation's `replied`), not in the hello's `taps` or `links_tapped` (a list message has no button).
 - **PRO at run time** (AU26, D57): without the plan's switch the email and phone asks are skipped,
   "Reply like a person" works as off, only version 1 is picked.
 - **List message versions** (feat-automation-messages AMC7, M-D6): at the run's start each list message

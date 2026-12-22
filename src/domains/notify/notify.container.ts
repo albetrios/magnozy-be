@@ -67,7 +67,10 @@ export function createNotifyContainer({
 
   configureNotificationDispatch(createNotificationDispatch(notificationRepository));
   configureNotificationRecipients(membershipService);
-  configureNotificationNotices({ notificationService, localePort: organizationSettingsService });
+  configureNotificationNotices({
+    notificationService,
+    localePort: organizationSettingsService,
+  });
   registerNotifyEventHandlers({ webhookService });
 
   return {

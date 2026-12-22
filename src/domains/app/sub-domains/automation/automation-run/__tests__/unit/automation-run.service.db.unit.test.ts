@@ -222,7 +222,7 @@ describe('AutomationRunService (database, recording sending port)', () => {
 
   async function directMessage(
     text: string,
-    kind: 'message' | 'story_reply' = 'message',
+    kind: 'message' | 'story_reply' | 'story_mention' | 'shared_post' = 'message',
     storyId?: string,
   ) {
     return service.handleDirectMessage({
@@ -252,6 +252,39 @@ describe('AutomationRunService (database, recording sending port)', () => {
       automationPublicId,
       runPublicId,
       ...(tappedStep === undefined ? {} : { tappedStep }),
+    });
+  }
+
+  /**
+   * Her tap on an automation's quick reply: her `text` with the tap the channel read from its
+   * payload (fix-lane-eight-edge-cases D25) — `isSendProved` when the tap just proved its message.
+   */
+  async function quickReplyTap({
+    run,
+    automation,
+    text,
+    isSendProved = false,
+  }: {
+    run: { public_id: string };
+    automation: { public_id: string };
+    text: string;
+    isSendProved?: boolean;
+  }) {
+    return service.handleDirectMessage({
+      scope: scope(),
+      channelAccountPublicId: account.public_id,
+      contact: await freshContact(),
+      event: event(`message:m_${nextInstagramObjectId()}`),
+      kind: 'message',
+      text,
+      quickReplyPayload: null,
+      attachmentEmail: null,
+      quickReplyTap: {
+        automationPublicId: automation.public_id,
+        runPublicId: run.public_id,
+        tappedStep: 'messages',
+        isSendProved,
+      },
     });
   }
 
@@ -1880,6 +1913,260 @@ describe('AutomationRunService (database, recording sending port)', () => {
     expect((await readRunRow(run!.id))?.status).toBe('running');
   });
 
+  it('a run waiting on a paused automation (keep) leaves her DM to the live ones; the run stays waiting (fix-lane-eight-edge-cases AR1, #36)', async () => {
+    const paused = await liveAutomation({ trigger_type: 'dm_keyword', keywords: ['alpha'] });
+    expect((await directMessage('alpha')).outcome).toBe('run_started');
+    const [heldRun] = await readRunRows(organization.id);
+    await report('hello', 'sent');
+    await getOperatorDatabase().execute(
+      sql`UPDATE app.automations SET status = 'paused' WHERE id = ${paused.id}`,
+    );
+    const live = await liveAutomation({ trigger_type: 'dm_keyword', keywords: ['beta'] });
+
+    expect((await directMessage('beta')).outcome).toBe('run_started');
+    expect(port.steps()).toEqual(['hello', 'hello']);
+    const runs = await readRunRows(organization.id);
+    expect(runs.find((run) => run.automation_id === live.id)).toMatchObject({ status: 'running' });
+    expect(await readRunRow(heldRun!.id)).toMatchObject({
+      status: 'waiting',
+      waiting_for: 'opening_message_button',
+    });
+    expect(await readRunEventTrail(heldRun!.id)).not.toContain('hello_tapped:-');
+  });
+
+  it('each story mention or repost with no story id starts its own run; the same event again is kept once (fix-lane-eight-edge-cases AR3, #45)', async () => {
+    const thanks: AutomationSteps = {
+      messages: [{ kind: 'text', wait_minutes: 0, text: 'Thanks for sharing!' }],
+    };
+    const storyEvent = async ({ isRepost, eventKey }: { isRepost: boolean; eventKey: string }) =>
+      service.handleDirectMessage({
+        scope: scope(),
+        channelAccountPublicId: account.public_id,
+        contact: await freshContact(),
+        event: event(eventKey),
+        kind: isRepost ? 'message' : 'story_mention',
+        text: null,
+        quickReplyPayload: null,
+        attachmentEmail: null,
+        ...(isRepost ? { isStoryShare: true } : {}),
+      });
+    for (const isRepost of [false, true]) {
+      const automation = await liveAutomation({
+        trigger_type: isRepost ? 'story_repost' : 'story_mention',
+        keywords: [],
+        steps: thanks,
+      });
+      const [first, second] = [nextInstagramObjectId(), nextInstagramObjectId()];
+      for (const mid of [first, second]) {
+        expect((await storyEvent({ isRepost, eventKey: `message:${mid}` })).outcome).toBe(
+          'run_started',
+        );
+        await report('messages', 'sent');
+      }
+      expect((await storyEvent({ isRepost, eventKey: `message:${first}` })).outcome).toBe(
+        'already_handled',
+      );
+      const prefix = isRepost ? 'repost' : 'mention';
+      const runs = (await readRunRows(organization.id)).filter(
+        (run) => run.automation_id === automation.id,
+      );
+      expect(runs.map((run) => [run.status, run.once_key])).toEqual([
+        ['completed', `${prefix}:${first}`],
+        ['completed', `${prefix}:${second}`],
+      ]);
+    }
+  });
+
+  describe('a paused automation’s waiting run (fix-lane-eight-edge-cases AR1, D21)', () => {
+    const pauseAutomation = (automationId: number) =>
+      getOperatorDatabase().execute(
+        sql`UPDATE app.automations SET status = 'paused' WHERE id = ${automationId}`,
+      );
+
+    /** Each question's step, its valid answer and where her contact keeps it. */
+    const QUESTIONS: Record<
+      'email' | 'phone',
+      { steps: Partial<AutomationSteps>; answer: string; contactField: 'email' | 'phone' }
+    > = {
+      email: {
+        steps: { email: { on: true, wordings: ['Your email?'] } },
+        answer: 'jordan@example.com',
+        contactField: 'email',
+      },
+      phone: {
+        steps: { phone: { on: true, wordings: ['Your phone?'] } },
+        answer: '+14155550123',
+        contactField: 'phone',
+      },
+    };
+
+    /** A DM run waiting at its question — for the answer (`sent`) or for `any` (`unknown`). */
+    async function pausedRunAtQuestion({
+      part,
+      askResult,
+    }: {
+      part: 'email' | 'phone';
+      askResult: 'sent' | 'unknown';
+    }) {
+      const paused = await liveAutomation({
+        trigger_type: 'dm_keyword',
+        keywords: ['price'],
+        steps: stepsWith({ hello: { on: false, versions: [] }, ...QUESTIONS[part].steps }),
+      });
+      await directMessage('price');
+      const [run] = await readRunRows(organization.id);
+      await report(part, askResult);
+      expect(await readRunRow(run!.id)).toMatchObject({
+        status: 'waiting',
+        waiting_for: askResult === 'sent' ? part : 'any',
+      });
+      await pauseAutomation(paused.id);
+      await liveAutomation({ trigger_type: 'dm_keyword', keywords: ['beta'] });
+      return run!;
+    }
+
+    for (const part of ['email', 'phone'] as const) {
+      for (const askResult of ['sent', 'unknown'] as const) {
+        it(`its ${part} question (ask ${askResult}) takes only her valid answer: other text goes on to the live automation and nothing is asked again`, async () => {
+          const run = await pausedRunAtQuestion({ part, askResult });
+
+          expect((await directMessage('beta')).outcome).toBe('run_started');
+          expect(port.steps()).toEqual([part, 'hello']);
+          expect(await readRunRow(run.id)).toMatchObject({
+            status: 'waiting',
+            version_numbers: expect.objectContaining({ [`${part}_asks`]: 1 }),
+          });
+
+          const { answer, contactField } = QUESTIONS[part];
+          expect(await directMessage(answer)).toMatchObject({
+            outcome: 'run_continued',
+            runPublicIds: [run.public_id],
+          });
+          expect((await freshContact())[contactField]).toBe(answer);
+          expect(await readRunEventTrail(run.id)).toContain(`${part}_received:-`);
+          expect(port.steps()).toEqual([part, 'hello', 'messages#1']);
+        });
+      }
+    }
+
+    it('a tap on its own button still answers it', async () => {
+      const paused = await liveAutomation({ trigger_type: 'dm_keyword', keywords: ['alpha'] });
+      await directMessage('alpha');
+      const [run] = await readRunRows(organization.id);
+      await report('hello', 'sent');
+      await pauseAutomation(paused.id);
+
+      expect((await tap(run!.public_id, paused.public_id)).outcome).toBe('run_continued');
+      expect(port.steps()).toEqual(['hello', 'messages#1']);
+    });
+
+    it('a tap on its own button at an `any` wait sends the pending hello again — its open run finishes (AU14, D26)', async () => {
+      const paused = await liveAutomation({ trigger_type: 'dm_keyword', keywords: ['alpha'] });
+      await directMessage('alpha');
+      const [run] = await readRunRows(organization.id);
+      await report('hello', 'unknown');
+      await pauseAutomation(paused.id);
+
+      expect((await tap(run!.public_id, paused.public_id)).outcome).toBe('run_continued');
+      expect(port.steps()).toEqual(['hello', 'hello']);
+    });
+
+    it('a tap on its own quick reply at an `any` wait (no proof) sends the pending message again — as a button tap does (AU14, D26)', async () => {
+      const paused = await liveAutomation({
+        trigger_type: 'dm_keyword',
+        keywords: ['alpha'],
+        steps: stepsWith({
+          hello: { on: false, versions: [] },
+          messages: [
+            { kind: 'quick_replies', wait_minutes: 0, text: 'Which size?', replies: ['Small'] },
+            { kind: 'text', wait_minutes: 0, text: 'Noted!' },
+          ],
+        }),
+      });
+      await directMessage('alpha');
+      const [run] = await readRunRows(organization.id);
+      await report('messages', 'unknown');
+      await pauseAutomation(paused.id);
+
+      expect(await quickReplyTap({ run: run!, automation: paused, text: 'Small' })).toMatchObject({
+        outcome: 'run_continued',
+        runPublicIds: [run!.public_id],
+      });
+      expect(port.steps()).toEqual(['messages#1', 'messages#1']);
+    });
+  });
+
+  describe('a story kind while a run of hers waits (fix-lane-eight-edge-cases D22)', () => {
+    /** The catch-all that answers every message nothing else takes. */
+    const catchAll = () =>
+      liveAutomation({
+        trigger_type: 'default_reply',
+        default_reply_mode: 'every_time',
+        steps: { messages: [{ kind: 'text', wait_minutes: 0, text: 'We will get back to you' }] },
+      });
+
+    for (const kind of ['story_reply', 'story_mention', 'shared_post'] as const) {
+      it(`a ${kind} leaves a live automation’s waiting run alone and reaches no catch-all while it waits`, async () => {
+        const waitingOn = await liveAutomation({ trigger_type: 'dm_keyword', keywords: ['alpha'] });
+        await directMessage('alpha');
+        const [run] = await readRunRows(organization.id);
+        await report('hello', 'sent');
+        await catchAll();
+
+        expect((await directMessage('love it', kind, nextInstagramObjectId())).outcome).toBe(
+          'nothing_matched',
+        );
+        expect(port.steps()).toEqual(['hello']);
+        expect(await readRunRow(run!.id)).toMatchObject({
+          status: 'waiting',
+          waiting_for: 'opening_message_button',
+        });
+
+        // With no live automation's run waiting on her, the catch-all answers it (AR2).
+        await getOperatorDatabase().execute(
+          sql`UPDATE app.automations SET status = 'paused' WHERE id = ${waitingOn.id}`,
+        );
+        expect((await directMessage('love it', kind, nextInstagramObjectId())).outcome).toBe(
+          'run_started',
+        );
+        expect(port.steps()).toEqual(['hello', 'messages#1']);
+      });
+    }
+
+    for (const holder of ['another account', 'a deleted automation'] as const) {
+      it(`a run waiting on ${holder} does not hold a story reply back from the catch-all`, async () => {
+        const holderAccount =
+          holder === 'another account'
+            ? await insertInstagramAccount({ organizationId: organization.id })
+            : account;
+        const waitingOn = await insertAutomation({
+          organizationId: organization.id,
+          channelAccountId: holderAccount.channel_account_id,
+          status: 'live',
+          trigger_type: 'dm_keyword',
+          keywords: ['alpha'],
+          steps: stepsWith(),
+        });
+        if (holder === 'a deleted automation') {
+          await getOperatorDatabase().execute(
+            sql`UPDATE app.automations SET deleted_at = now() WHERE id = ${waitingOn.id}`,
+          );
+        }
+        await insertAutomationRun({
+          organizationId: organization.id,
+          automationId: waitingOn.id,
+          contactId: contact.id,
+        });
+        await catchAll();
+
+        expect(
+          (await directMessage('love it', 'story_reply', nextInstagramObjectId())).outcome,
+        ).toBe('run_started');
+        expect(port.steps()).toEqual(['messages#1']);
+      });
+    }
+  });
+
   describe('an email or phone answer that overtakes its question’s send result (fix-early-question-answer)', () => {
     /** A DM run whose first step is the email ask (and, when asked, the phone ask): its result pending. */
     async function runAtEmailQuestion(extra: Partial<AutomationSteps> = {}) {
@@ -2076,6 +2363,71 @@ describe('AutomationRunService (database, recording sending port)', () => {
         status: 'running',
         current_step: 'messages',
       });
+    });
+  });
+
+  describe("her tap on an automation's quick reply (fix-lane-eight-edge-cases AC4, #41, D25)", () => {
+    /** SIZE asks "Which size?" with two quick replies, then says "Noted!"; MEDIUM starts on "medium". */
+    async function sizeAndMedium() {
+      const size = await liveAutomation({
+        trigger_type: 'dm_keyword',
+        keywords: ['size'],
+        steps: stepsWith({
+          hello: { on: false, versions: [] },
+          messages: [
+            {
+              kind: 'quick_replies',
+              wait_minutes: 0,
+              text: 'Which size?',
+              replies: ['Small', 'Medium'],
+            },
+            { kind: 'text', wait_minutes: 0, text: 'Noted!' },
+          ],
+        }),
+      });
+      const medium = await liveAutomation({ trigger_type: 'dm_keyword', keywords: ['medium'] });
+      await liveAutomation({
+        trigger_type: 'default_reply',
+        default_reply_mode: 'every_time',
+        steps: { messages: [{ kind: 'text', wait_minutes: 0, text: 'We will get back to you' }] },
+      });
+      await directMessage('size');
+      const [run] = await readRunRows(organization.id);
+      return { size, medium, run: run! };
+    }
+
+    const runsOf = async (automationId: number) =>
+      (await readRunRows(organization.id)).filter((row) => row.automation_id === automationId);
+
+    it('its message left `unknown`, proved `sent` by the tap: never sent again, the next message goes, and her text starts nothing on top', async () => {
+      const { size, medium, run } = await sizeAndMedium();
+      await report('messages', 'unknown');
+      expect(await readRunRow(run.id)).toMatchObject({ status: 'waiting', waiting_for: 'any' });
+
+      // Her tap's unit: the tapped message proved `sent` (told to the run), then the tap itself.
+      await report('messages', 'sent');
+      expect(
+        await quickReplyTap({ run, automation: size, text: 'Medium', isSendProved: true }),
+      ).toMatchObject({ outcome: 'ignored', ignoredReason: 'run_not_waiting' });
+
+      expect(port.steps()).toEqual(['messages#1', 'messages#2']);
+      expect(await runsOf(medium.id)).toEqual([]);
+    });
+
+    it('a tap that moves no run is her text up to level 3: a keyword starts its automation, the catch-all never answers', async () => {
+      const { size, medium, run } = await sizeAndMedium();
+      await report('messages', 'sent');
+      await report('messages', 'sent');
+      expect(await readRunRow(run.id)).toMatchObject({ status: 'completed' });
+
+      expect(await quickReplyTap({ run, automation: size, text: 'Medium' })).toMatchObject({
+        outcome: 'run_started',
+      });
+      expect(await runsOf(medium.id)).toHaveLength(1);
+      expect(await quickReplyTap({ run, automation: size, text: 'Small' })).toMatchObject({
+        outcome: 'nothing_matched',
+      });
+      expect(port.steps()).toEqual(['messages#1', 'messages#2', 'hello']);
     });
   });
 

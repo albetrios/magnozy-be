@@ -122,18 +122,23 @@ export class InstagramSendDriver {
       });
   }
 
-  /** Makes the next call of `kind` answer Graph's error `code` (400; queued, one per call). */
+  /**
+   * Makes the next call of `kind` answer Graph's error `code` (queued, one per call) — with HTTP 400,
+   * or `httpStatus` (a 5xx: the call may have reached her, so a DM settles `unknown`, D17).
+   */
   refuseNext({
     kind,
     code,
     subcode,
+    httpStatus = 400,
   }: {
     kind: MetaSendCall['kind'];
     code: number;
     subcode?: number;
+    httpStatus?: number;
   }): void {
     this.refusals[kind].push({
-      status: 400,
+      status: httpStatus,
       body: {
         error: {
           message: 'Instagram refused the call',

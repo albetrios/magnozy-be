@@ -391,6 +391,8 @@ describe('the account set-up (WC-30, AC-1.7)', () => {
         dedupeKey: 'setup-chain-failed',
         notification: expect.objectContaining({
           type: 'instagram.reconnect_required',
+          // The team's connected accounts (contract C1, fix-lane-eight-edge-cases AC5, D27).
+          actionPage: '/automations#settings/organization/connected-accounts',
           channels: ['in_app', 'email'],
         }),
       }),

@@ -8,11 +8,11 @@ import {
   runOrganizationScopedWorkerJob,
 } from '@/infrastructure/queue/worker-runtime/worker-processor.util.js';
 import { env } from '@/shared/config/env.config.js';
-import { DEFAULT_FRONTEND_URL } from '@/shared/constants/index.js';
 import { MILLISECONDS_PER_MINUTE } from '@/shared/constants/ttl.constants.js';
 import { logger } from '@/shared/utils/infrastructure/logger.util.js';
 import { redisConnection } from '@/infrastructure/cache/redis.client.js';
 import {
+  INSTAGRAM_ACCOUNT_FRONTEND_PATH,
   INSTAGRAM_OPTIONAL_FIELD_REFUSED_KEY_PREFIX,
   INSTAGRAM_OPTIONAL_FIELD_REFUSED_TTL_SECONDS,
 } from '@/domains/app/sub-domains/instagram-account/instagram-account.constants.js';
@@ -70,7 +70,6 @@ import {
   decideInstagramMessagesWebhookCheckStep,
   isInstagramMessagesWebhookMissing,
 } from '@/domains/app/sub-domains/instagram-account/instagram-messages-webhook-watch.util.js';
-import { buildInstagramReconnectNoticeActionUrl } from './instagram-reconnect-notice.processor.js';
 import type { InstagramReconnectNoticeServices } from './instagram-reconnect-notice.processor.js';
 import { classifyChannelConnectionTokenCheckFailure } from '@/domains/app/sub-domains/channel-connection/workers/channel-connection-token-check.processor.js';
 import type { ChannelAccountService } from '@/domains/app/sub-domains/channel-account/channel-account.service.js';
@@ -476,9 +475,7 @@ async function notifyAccountManagers({
             ...plainText,
             username: target.account.username ?? '',
           }),
-          actionUrl: buildInstagramReconnectNoticeActionUrl(
-            env.FRONTEND_URL ?? DEFAULT_FRONTEND_URL,
-          ),
+          actionPage: INSTAGRAM_ACCOUNT_FRONTEND_PATH,
           channels: ['in_app', 'email'],
           locale,
         },

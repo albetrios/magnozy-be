@@ -87,7 +87,7 @@ export async function processNotificationContactDetailsJob({
           values: { count: counted.count, username: counted.username },
         },
         dedupeKey: `contact-details:${channelAccountPublicId}:${String(windowStartedAt.getTime())}`,
-        actionPath: '/contacts',
+        actionPath: '/audience',
         data: { count: counted.count, channel_account_id: channelAccountPublicId },
       });
       return { outcome: 'sent', count: counted.count, notifiedCount: notified.createdCount };

@@ -19,10 +19,13 @@ export type InstagramAccountBrokenConnectionStatus = 'expired' | 'error';
 export const INSTAGRAM_ACCOUNT_AUDIT_RESOURCE_TYPE = 'instagram_account';
 
 /**
- * The frontend's Instagram page (magnozy-fe), where the reconnect card lives — the link of the
- * reconnect notice (IA9), joined to `FRONTEND_URL` so the email's button works too.
+ * The website's connected-accounts settings (magnozy-fe), where an account is reconnected — the
+ * page in the team (contract C1, fix-lane-eight-edge-cases) of the reconnect, token check, owner
+ * problem and missed-comment check notices; notify's `buildNotificationActionUrl` makes it absolute
+ * with the team's slug, so the email's button works too.
  */
-export const INSTAGRAM_ACCOUNT_FRONTEND_PATH = '/instagram';
+export const INSTAGRAM_ACCOUNT_FRONTEND_PATH =
+  '/automations#settings/organization/connected-accounts';
 
 /**
  * The fewest seconds between two Meta probes of one account's "Allow access to messages" on the

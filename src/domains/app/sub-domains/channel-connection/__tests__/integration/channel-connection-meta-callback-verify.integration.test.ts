@@ -166,17 +166,25 @@ describe('Meta callbacks — verify before revoke (R20)', () => {
   function dutyServices({
     debugToken,
     notices,
+    pages = [],
   }: {
     debugToken: NonNullable<ChannelConnectionTokenCheckServices['debugToken']>;
     notices: Array<{ type: string; key: string }>;
+    /** The page in the team each notice links to (contract C1). */
+    pages?: Array<string | undefined>;
   }): ChannelConnectionTokenCheckServices {
     return {
       connectionService: app.appDomain.channelConnectionService,
       accountPort: app.appDomain.channelAccountService,
       metaCallbackService: app.appDomain.channelConnectionMetaCallbackService,
       debugToken,
-      notifyOrganization: (async (input: { type: string; copy: { key: string } }) => {
+      notifyOrganization: (async (input: {
+        type: string;
+        copy: { key: string };
+        actionPath?: string;
+      }) => {
         notices.push({ type: input.type, key: input.copy.key });
+        pages.push(input.actionPath);
         return { recipientCount: 1 };
       }) as never,
     };
@@ -259,9 +267,10 @@ describe('Meta callbacks — verify before revoke (R20)', () => {
     });
     await postCallback({ url: META_DEAUTHORIZE_PATH, userId: CONNECTING_PERSON_ID });
     const notices: Array<{ type: string; key: string }> = [];
+    const pages: Array<string | undefined> = [];
 
     const result = await runChannelConnectionCallbackChecks({
-      services: dutyServices({ debugToken: async () => ({ isValid: false }), notices }),
+      services: dutyServices({ debugToken: async () => ({ isValid: false }), notices, pages }),
       requestId: 'test-callback-checks',
     });
 
@@ -275,6 +284,8 @@ describe('Meta callbacks — verify before revoke (R20)', () => {
     expect(notices).toEqual([
       { type: 'instagram.reconnect_required', key: 'metaAppRemovedConnectionRevoked' },
     ]);
+    // The team's connected accounts (contract C1, fix-lane-eight-edge-cases AC5).
+    expect(pages).toEqual(['/automations#settings/organization/connected-accounts']);
   });
 
   it('Meta calling the old token invalid revokes nothing after a reconnect: the check stays pending (fix-check-reconnect-race, AC-4)', async () => {

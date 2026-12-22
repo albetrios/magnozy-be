@@ -169,16 +169,19 @@ export class NotificationRepository {
   }
 
   /**
-   * The internal id of the organization with this public id, or `null` — read under the caller's
-   * organization scope (the organization's own row is visible there).
+   * The internal id and the slug of the organization with this public id, or `null` — read under
+   * the caller's organization scope (the organization's own row is visible there). The slug makes
+   * a notice's link (fix-lane-eight-edge-cases C1, D27); a personal organization has none.
    */
-  async findOrganizationIdByPublicId(organization_public_id: string): Promise<number | null> {
+  async findOrganizationIdAndSlugByPublicId(
+    organization_public_id: string,
+  ): Promise<{ id: number; slug: string | null } | null> {
     const rows = await this.db()
-      .select({ id: organizations.id })
+      .select({ id: organizations.id, slug: organizations.slug })
       .from(organizations)
       .where(eq(organizations.public_id, organization_public_id))
       .limit(1);
-    return rows[0]?.id ?? null;
+    return rows[0] ?? null;
   }
 
   /**
