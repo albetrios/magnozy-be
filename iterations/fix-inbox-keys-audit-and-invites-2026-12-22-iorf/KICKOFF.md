@@ -43,10 +43,10 @@ No screen features (the website's are in its own iteration). Flow features:
 
 | # | Work item | Kind | Depends on | Skill/driver | Acceptance | Assignee | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| R1 | Bug 12: replies and retries of one conversation go out one at a time ([routes-final § 1](plans/routes-final.md), IM1–IM3) | sub-domain | none | `/be-build-requirement` (CHANGE) + `be-idempotency-guard` | AC1–AC3 | Claude | todo |
-| R2 | Bug 34: rotating a turned-off API key is refused ([routes-final § 2](plans/routes-final.md), AK1) | sub-domain | none | `/be-build-requirement` (CHANGE) + `be-i18n-message-guard` | AC4–AC5 | Claude | todo |
-| R3 | Bug 36: audit rows keep the event's time and order ([routes-final § 3](plans/routes-final.md), AL1–AL2) | sub-domain | none | `/be-worker-complete` | AC6–AC7 | Claude | todo |
-| R4 | Bug 38: the first invite of a re-invited person reads revoked ([routes-final § 4](plans/routes-final.md), MI1–MI2) | sub-domain | R3 | `/be-build-requirement` (CHANGE) + `be-db-migration-maintainer` | AC8–AC9 | Claude | todo |
+| R1 | Bug 12: replies and retries of one conversation go out one at a time ([routes-final § 1](plans/routes-final.md), IM1–IM3) | sub-domain | none | `/be-build-requirement` (CHANGE) + `be-idempotency-guard` | AC1–AC3 | Claude | done |
+| R2 | Bug 34: rotating a turned-off API key is refused ([routes-final § 2](plans/routes-final.md), AK1) | sub-domain | none | `/be-build-requirement` (CHANGE) + `be-i18n-message-guard` | AC4–AC5 | Claude | done |
+| R3 | Bug 36: audit rows keep the event's time and order ([routes-final § 3](plans/routes-final.md), AL1–AL2) | sub-domain | none | `/be-worker-complete` | AC6–AC7 | Claude | done |
+| R4 | Bug 38: the first invite of a re-invited person reads revoked ([routes-final § 4](plans/routes-final.md), MI1–MI2) | sub-domain | R3 | `/be-build-requirement` (CHANGE) + `be-db-migration-maintainer` | AC8–AC9 | Claude | done |
 | R5 | Acceptance: `plans/acceptance.md`, the relevant tests across R1–R4 | flow | R1–R4 | be-kickoff-iteration › Close | AC1–AC9 | Claude | todo |
 
 ## 6. Requirements index
