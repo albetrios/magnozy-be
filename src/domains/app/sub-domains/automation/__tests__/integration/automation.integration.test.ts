@@ -446,7 +446,13 @@ describe('Automation routes 27–35 (shared automations, § 4.A)', () => {
           trigger_type: 'comment',
           ...columns,
         });
-      await own('A next post', { target_scope: 'next' });
+      // A live next-post automation keeps its go-live time in target_starts_at (AU20).
+      await own('A next post', {
+        status: 'live',
+        target_scope: 'next',
+        target_starts_at: new Date('2026-12-20T09:00:00.000Z'),
+        next_post_status: 'waiting',
+      });
       await own('B date range', {
         target_scope: 'between',
         target_starts_at: new Date('2026-12-01T00:00:00.000Z'),
@@ -461,7 +467,7 @@ describe('Automation routes 27–35 (shared automations, § 4.A)', () => {
       expect(
         rows.map((row) => [row.name, row.target_scope, row.target_starts_at, row.target_ends_at]),
       ).toEqual([
-        ['A next post', 'next', null, null],
+        ['A next post', 'next', '2026-12-20T09:00:00.000Z', null],
         ['B date range', 'between', '2026-12-01T00:00:00.000Z', '2026-12-31T23:59:00.000Z'],
         ['C any post', 'any', null, null],
       ]);

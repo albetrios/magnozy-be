@@ -244,7 +244,10 @@ export interface AutomationListRowOutput {
    * `any`) or `next_live`.
    */
   target_scope: AutomationTargetScope;
-  /** The start of a `between` range or `from_post`'s post time (ISO 8601); `null` otherwise. */
+  /**
+   * The start of a `between` range, `from_post`'s post time, or the go-live time of a live or
+   * paused `next` / `next_live` (ISO 8601); `null` otherwise — a draft `next` among them.
+   */
   target_starts_at: string | null;
   /** The end of a `between` range (ISO 8601); `null` otherwise. */
   target_ends_at: string | null;

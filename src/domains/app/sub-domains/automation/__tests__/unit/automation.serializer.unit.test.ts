@@ -253,10 +253,25 @@ describe('the list row post scope (fix-partly-fixed-bugs AL1, bug 20)', () => {
     return { target_scope, target_starts_at, target_ends_at };
   };
 
-  it('names a next-post automation next, with no dates', () => {
+  it('names a draft next-post automation next, with no dates', () => {
     expect(scopeOf({ trigger_type: 'comment', target_scope: 'next' })).toEqual({
       target_scope: 'next',
       target_starts_at: null,
+      target_ends_at: null,
+    });
+  });
+
+  it('keeps the go-live time of a live next-post automation, as the one-automation read does', () => {
+    expect(
+      scopeOf({
+        trigger_type: 'comment',
+        target_scope: 'next',
+        status: 'live',
+        target_starts_at: new Date('2026-12-20T09:00:00.000Z'),
+      }),
+    ).toEqual({
+      target_scope: 'next',
+      target_starts_at: '2026-12-20T09:00:00.000Z',
       target_ends_at: null,
     });
   });

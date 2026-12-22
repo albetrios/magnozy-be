@@ -2040,6 +2040,42 @@ describe('AutomationRunService (database, recording sending port)', () => {
       expect(result.outcome).toBe('run_started');
       expect(port.steps()).toEqual(['hello']);
     });
+
+    it("the automation's own way to start decides: a keyword DM started by a story reply keeps its hello (D8)", async () => {
+      await liveAutomation({
+        trigger_type: 'dm_keyword',
+        keywords: ['guide'],
+        also_start_from: ['story_reply'],
+        steps: hiddenHello,
+      });
+      const result = await directMessage('guide please', 'story_reply', nextInstagramObjectId());
+      expect(result.outcome).toBe('run_started');
+      expect(port.steps()).toEqual(['hello']);
+    });
+
+    it('a story run already waiting on a hello sent before the fix carries on at her tap (D9)', async () => {
+      // The run started while its hello was still sent; the automation is then the story start
+      // an automation saved before 22 Dec 2026 is.
+      const automation = await liveAutomation({
+        trigger_type: 'dm_keyword',
+        keywords: ['love'],
+        steps: hiddenHello,
+      });
+      await directMessage('love this');
+      await report('hello', 'sent');
+      const [run] = await readRunRows(organization.id);
+      expect(run).toMatchObject({ status: 'waiting', waiting_for: 'opening_message_button' });
+      await getOperatorDatabase().execute(
+        sql`UPDATE app.automations SET trigger_type = 'story_reply', keywords = '{}'::text[]
+            WHERE id = ${automation.id}`,
+      );
+
+      const result = await tap(run!.public_id, automation.public_id);
+
+      expect(result.outcome).toBe('run_continued');
+      expect(port.steps()).toEqual(['hello', 'messages#1']);
+      expect((await countsOf(automation.id)).tapsByVersion).toEqual({ 'hello.1': 1 });
+    });
   });
 
   describe('a paused automation’s waiting run (fix-lane-eight-edge-cases AR1, D21)', () => {
