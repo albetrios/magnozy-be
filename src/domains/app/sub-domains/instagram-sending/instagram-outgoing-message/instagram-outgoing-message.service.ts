@@ -910,13 +910,14 @@ export class InstagramOutgoingMessageService implements ChannelSendingPort {
    * comment; as a slow private reply, only when the 24-hour person rule does not hold it
    * ({@link instagramOpeningHeldUntil}), no opening of hers is going out and none of another run waits
    * for a lane that would send it: that one goes first and starts those hours. One its lane leaves
-   * alone (its automation paused) holds nobody; sent later, it waits out the hours itself.
+   * alone (its automation paused) holds nobody; sent later, it waits out the hours itself. No in any
+   * lane while a person has taken her conversation: the claim refuses every DM to her until the release.
    *
    * @remarks
-   * Algorithm: her openings on their way first, then her chat's times — a send's result writes both in
-   * one commit, so an opening that just went shows in one of the two. A lane's stop or quiet hours do
-   * not count: they hold every person's message alike. Failure modes: none of its own. Side effects:
-   * her waiting openings stay locked to the end of the caller's transaction.
+   * Algorithm: the hand-off hold, then her openings on their way, then her chat's times — a send's
+   * result writes both in one commit, so an opening that just went shows in one of the two. A lane's
+   * stop or quiet hours do not count: they hold every person's message alike. Failure modes: none of
+   * its own. Side effects: her waiting openings stay locked to the end of the caller's transaction.
    */
   async canOpeningMessageGoNow({
     databaseHandle,
@@ -927,6 +928,7 @@ export class InstagramOutgoingMessageService implements ChannelSendingPort {
     replacedRunId,
   }: ChannelOpeningMessageCheck): Promise<boolean> {
     const repository = new InstagramOutgoingMessageRepository(databaseHandle);
+    if (await repository.isContactConversationTaken({ organizationId, contactId })) return false;
     const isGoingOut = await repository.isOpeningMessageGoingOut({
       organizationId,
       contactId,

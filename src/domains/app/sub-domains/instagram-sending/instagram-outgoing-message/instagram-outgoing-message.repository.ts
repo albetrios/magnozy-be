@@ -420,10 +420,11 @@ export class InstagramOutgoingMessageRepository {
    *
    * @remarks
    * A waiting opening its lane leaves alone goes to nobody, so it holds nobody: each lane's own rule
-   * on its automation (paused, stopped, deleted, cut off by a cancel) and, for both, a conversation a
-   * person has taken. A row left out so is still tried for its lock with the others: a lane that locked
-   * it before the pause may yet send it. Her `waiting` ones stay locked to the end of the caller's
-   * transaction, so no lane claims one meanwhile; it never waits for a lane's lock.
+   * on its automation (paused, stopped, deleted, cut off by a cancel). A row left out so is still tried
+   * for its lock with the others: a lane that locked it before the pause may yet send it. A taken
+   * conversation is the caller's check ({@link isContactConversationTaken}): it holds every DM to her.
+   * Her `waiting` ones stay locked to the end of the caller's transaction, so no lane claims one
+   * meanwhile; it never waits for a lane's lock.
    */
   async isOpeningMessageGoingOut({
     organizationId,
@@ -442,8 +443,7 @@ export class InstagramOutgoingMessageRepository {
           m.automation_run_id IS DISTINCT FROM ${replacedRunId}
           AND CASE WHEN m.lane = 'slow'
             THEN ${slowLaneAutomationCondition(sql`made_by`)} AND ${slowLaneCancelCondition(sql`made_by`)}
-            ELSE ${fastLaneAutomationCondition(sql`made_by`)} END
-          AND ${CONTACT_CONVERSATION_NOT_TAKEN})) IS TRUE AS is_going_out
+            ELSE ${fastLaneAutomationCondition(sql`made_by`)} END)) IS TRUE AS is_going_out
       FROM ${instagram_outgoing_messages} AS m
       LEFT JOIN ${automations} AS made_by
         ON made_by.organization_id = m.organization_id AND made_by.id = m.automation_id
@@ -2007,7 +2007,8 @@ export class InstagramOutgoingMessageRepository {
   }
 
   /**
-   * Whether her conversation is taken (feat-instagram-inbox CV4, WC-14): the claim's hand-off hold.
+   * Whether her conversation is taken (feat-instagram-inbox CV4, WC-14): the claim's hand-off hold, and
+   * why a new opening DM cannot go now (fix-automation-delivery-and-builder #15).
    */
   async isContactConversationTaken({
     organizationId,

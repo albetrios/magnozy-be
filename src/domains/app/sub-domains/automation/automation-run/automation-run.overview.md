@@ -78,7 +78,7 @@ reader (the contact's "what happened").
   (`canOpeningMessageGoNow`, fix-automation-delivery-and-builder #15, D11, D12): Instagram's 24-hour person
   rule would hold it for up to a day while the button she already has is dead — also when another
   automation's opening DM still waits to go to her first (not one of a paused or stopped automation,
-  which goes to nobody) — so then her first run stays and the comment is `run_in_progress` like any held comment (logged, no public reply); every other start
+  which goes to nobody), or while a person has taken her conversation — so then her first run stays and the comment is `run_in_progress` like any held comment (logged, no public reply); every other start
   while it is open is `run_in_progress`.
 - **An open run with nothing left never blocks her** (fix-automation-delivery-and-builder #21, D10):
   before her open run's once key and the replace rule are looked at, a start asks the channel
