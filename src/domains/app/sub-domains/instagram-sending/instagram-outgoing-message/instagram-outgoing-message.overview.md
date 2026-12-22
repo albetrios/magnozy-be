@@ -99,9 +99,12 @@ No routes of its own: contacts (routes 24–26) and automations (routes 36–37)
   (TB-39). Such a row among several candidates answers `in_flight`: ours, unclear which — nothing settled,
   nothing taken over. A `waiting` row with `asks` 0 is a candidate only
   while it waits for the retry of a private reply Meta may have delivered (an attempt `try_later` or `no_answer`) and
-  the echo is that call's — the fingerprint kept on the attempt with its answer, or a template, which nobody types; it
+  the echo is that call's — the fingerprint kept on the attempt with its answer, or, for a template echo, the reply being a
+  template itself by its automation's steps; it
   settles as a sent result does, its month count added again, and the retry never goes
-  (fix-automation-delivery-and-builder #22). A text the owner typed meanwhile stays the owner's. Only a private reply
+  (fix-automation-delivery-and-builder #22). An echo whose id one of our messages already holds is that message's and
+  settles nothing else. The echo locks as the claim does — the message, then the month — and a claim that finds the
+  message settled counts nothing. A text the owner typed meanwhile stays the owner's. Only a private reply
   waits so: any other DM with no clear answer is `unknown` at once. With the fence on, the open
   earlier call holds the echo and net 3 (`settleProvenResend`) settles the re-ask at its claim.
 - **Sent, with no Meta id** (fix-automation-delivery-and-builder #22): a private reply Meta refuses as "already
