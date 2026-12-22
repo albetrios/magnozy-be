@@ -1017,7 +1017,7 @@ sequenceDiagram
   Intake->>Inbox: recordInboundMessage — the conversation created once (upsert on her contact), the message once per Meta id
   Inbox->>DB: unread +1; her newest message only: waiting_on_us, a closed or snoozed one reopened (a late, older one leaves the state)
   Team->>DB: list / counts (the organization's, or one account's) / changes poll, take (the automations wait) or release, notes, mark read or unread
-  Team->>Inbox: route 165 — the reply saved `sending`, sent to Meta after the commit (window, stops, Meta usage guards), then `sent`, `failed`, or removed when nothing reached Meta
+  Team->>Inbox: route 165 — at its turn in the conversation (one reply or retry at a time, a Redis lock) the reply saved `sending`, sent to Meta after the commit (window, stops, Meta usage guards), then `sent`, `failed`, or removed when nothing reached Meta
   Inbox->>DB: hand-over on — her open automation runs cancelled `hand_over` in the reply's first commit
   Inbox->>DB: only once Instagram took it, in the commit that settles it `sent` — waiting_on_contact, the times, one response, the take (hand-over on)
   Intake->>DB: our reply's echo matched by Meta's id (never stored twice), or settling our `sending` reply with that change; an echo we did not send → the Instagram app takes the conversation (hand-over on)
@@ -1055,6 +1055,9 @@ sequenceDiagram
   `429 meta_usage_wait`; Meta down → `503 instagram_unavailable` and no reply kept (bug #34): the 503 frees the
   idempotency key, so the page's resend with the same key is the one copy and no `failed` copy is left for a Retry to
   send twice. A Retry Meta fails again keeps its one row `failed`.
+- **A reply or a retry whose turn does not come within 15 seconds** (bug 12: one at a time per conversation, stamped at
+  its turn, so the thread's order is the order Instagram got them) → `503 instagram_unavailable`, nothing saved or
+  sent, a retried reply still `failed`; a transient Redis error on the lock lets the reply go without it.
 - **A contact erase, Meta's data deletion or the organization delete** → her conversations, messages, notes and
   copied files go (R13); message and note text never reaches a log (K2). Her comments and mentions
   (feat-instagram-engage) keep their place on a contact erase but lose her text, username and Instagram id; they

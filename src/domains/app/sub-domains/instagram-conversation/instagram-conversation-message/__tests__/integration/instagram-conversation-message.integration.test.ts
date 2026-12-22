@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import nock from 'nock';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { metaGraphCircuit } from '@/infrastructure/resilience/circuit-breaker.js';
 import {
   META_GRAPH_BASE_URL,
@@ -38,6 +38,22 @@ import {
   insertSavedReply,
   readSavedReplyRow,
 } from '@/domains/app/sub-domains/saved-reply/__tests__/factories/saved-reply.factory.js';
+
+/** How long a reply waits for its turn: the real 15 seconds unless a test shortens it. */
+const replyWait = vi.hoisted(() => ({ milliseconds: null as number | null }));
+
+vi.mock(
+  '@/domains/app/sub-domains/instagram-conversation/instagram-conversation-message/instagram-conversation-message.constants.js',
+  async (importOriginal) => {
+    const actual = await importOriginal<Record<string, unknown>>();
+    return {
+      ...actual,
+      get INSTAGRAM_TEAM_REPLY_LOCK_WAIT_MILLISECONDS() {
+        return replyWait.milliseconds ?? actual.INSTAGRAM_TEAM_REPLY_LOCK_WAIT_MILLISECONDS;
+      },
+    };
+  },
+);
 
 const CONVERSATIONS_PATH = testApiPath('/app/social/instagram/conversations');
 
@@ -78,7 +94,7 @@ let accountSequence = 0;
  * `sending` → `sent` with Meta's id, the conversation waiting on the contact and auto-assigned, the
  * audit entry), its window, its 503 keeping no reply (the same key's resend is the one copy, bug
  * #34), a send Instagram did not take changing nothing on the conversation (bug #42), its 400s and
- * the API-key 403; the reaction;
+ * the API-key 403; one reply at a time per conversation (bug 12); the reaction;
  * the typing indicator and its closed window; the Viewer's refused writes; another organization's
  * conversation (404, nothing written).
  */
@@ -131,6 +147,7 @@ describe('Instagram conversation message routes (thread, reply, reaction, typing
   });
 
   afterEach(async () => {
+    replyWait.milliseconds = null;
     nock.cleanAll();
     await metaGraphCircuit.reset();
   });
@@ -1049,6 +1066,185 @@ describe('Instagram conversation message routes (thread, reply, reaction, typing
     expect(response.statusCode).toBe(404);
     expect(errorOf(response).reason).toBe('instagram_conversation_not_found');
     expect((await readReply(replyId))?.send_status).toBe('failed');
+  });
+
+  describe('one reply at a time per conversation (bug 12, IM1–IM3)', () => {
+    /** The texts whose Meta call began, and those Instagram has taken — each in its own order. */
+    let begun: string[];
+    let taken: string[];
+
+    /** Meta's held answer: a send waiting on it is taken only once the test (or its end) releases it. */
+    let held: { promise: Promise<void>; resolve: () => void };
+
+    /** Meta for every send of the account: a text named in `slow` is taken only after its delay. */
+    function metaTaking(slow: Record<string, number | Promise<void>>): void {
+      nock(META_GRAPH_BASE_URL)
+        .persist()
+        .post(`/${META_GRAPH_VERSION}/${instagramUserId}/messages`)
+        .query(true)
+        .reply(async (sent: Request) => {
+          const { message, recipient } = (await sent.json()) as {
+            message: { text: string };
+            recipient: { id: string };
+          };
+          begun.push(message.text);
+          const delay = slow[message.text] ?? 0;
+          await (typeof delay === 'number'
+            ? new Promise((resolve) => setTimeout(resolve, delay))
+            : delay);
+          taken.push(message.text);
+          return [200, { message_id: `mid.${message.text}`, recipient_id: recipient.id }];
+        });
+    }
+
+    beforeEach(() => {
+      begun = [];
+      taken = [];
+      let release = (): void => undefined;
+      const promise = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      held = { promise, resolve: release };
+    });
+
+    afterEach(() => {
+      held.resolve();
+    });
+
+    function send({
+      text,
+      to = conversation.public_id,
+      idempotencyKey = randomUUID(),
+    }: {
+      text: string;
+      to?: string;
+      idempotencyKey?: string;
+    }): Promise<InjectHttpResult> {
+      return request({
+        method: 'POST',
+        url: conversationPath(to, 'messages'),
+        payload: { text },
+        idempotencyKey,
+      });
+    }
+
+    function retry(messagePublicId: string): Promise<InjectHttpResult> {
+      return request({
+        method: 'POST',
+        url: retryPath(messagePublicId),
+        payload: {},
+        idempotencyKey: randomUUID(),
+      });
+    }
+
+    async function untilBegun(text: string): Promise<void> {
+      await vi.waitFor(() => expect(begun).toContain(text), { timeout: 5_000, interval: 10 });
+    }
+
+    /** The thread's texts, oldest first — as the page shows them. */
+    async function threadTexts(): Promise<(string | null)[]> {
+      const thread = await request({
+        method: 'GET',
+        url: conversationPath(conversation.public_id, 'messages'),
+      });
+      return dataOf<MessageAnswer[]>(thread)
+        .map((message) => message.text)
+        .reverse();
+    }
+
+    it('two replies, the first slow at Meta: Instagram gets them in order and the thread lists them so (AC1)', async () => {
+      metaTaking({ first: 500 });
+      const first = send({ text: 'first' });
+      await untilBegun('first');
+      const answers = await Promise.all([first, send({ text: 'second' })]);
+
+      expect(answers.map((answer) => answer.statusCode)).toEqual([200, 200]);
+      expect(taken).toEqual(['first', 'second']);
+      expect(await threadTexts()).toEqual(['first', 'second']);
+    });
+
+    it('a reply in another conversation is not held up by a slow one (AC2)', async () => {
+      const [account] = await operatorQuery<Array<{ id: string }>>`
+        SELECT id::text FROM app.instagram_accounts
+        WHERE channel_account_id = ${conversation.channel_account_id}`;
+      const otherContact = await insertContact({
+        organizationId: team.organization.id,
+        instagramAccountId: Number(account?.id),
+        instagram_user_id: `${contactInstagramUserId.slice(0, -1)}${(Number(contactInstagramUserId.slice(-1)) + 1) % 10}`,
+        username: 'other.person',
+        last_direct_message_received_at: new Date(),
+      });
+      const other = await insertInstagramConversation({
+        organizationId: team.organization.id,
+        channelAccountId: conversation.channel_account_id,
+        contactId: otherContact.id,
+        state: 'waiting_on_us',
+        unread_count: 1,
+      });
+      metaTaking({ slow: held.promise });
+      const slow = send({ text: 'slow' });
+      await untilBegun('slow');
+
+      expect((await send({ text: 'elsewhere', to: other.public_id })).statusCode).toBe(200);
+      expect(taken).toEqual(['elsewhere']);
+      held.resolve();
+      expect((await slow).statusCode).toBe(200);
+    });
+
+    it('a retry waits for a reply being sent (AC3)', async () => {
+      const failedId = await insertFailedReply();
+      metaTaking({ reply: 500 });
+      const reply = send({ text: 'reply' });
+      await untilBegun('reply');
+      const answers = await Promise.all([reply, retry(failedId)]);
+
+      expect(answers.map((answer) => answer.statusCode)).toEqual([200, 200]);
+      expect(taken).toEqual(['reply', 'Your order ships today.']);
+      expect(await threadTexts()).toEqual(['reply', 'Your order ships today.']);
+    });
+
+    it('a reply waits for a retry being sent (AC3)', async () => {
+      const failedId = await insertFailedReply();
+      metaTaking({ 'Your order ships today.': 500 });
+      const retried = retry(failedId);
+      await untilBegun('Your order ships today.');
+      const answers = await Promise.all([retried, send({ text: 'reply' })]);
+
+      expect(answers.map((answer) => answer.statusCode)).toEqual([200, 200]);
+      expect(taken).toEqual(['Your order ships today.', 'reply']);
+      expect(await threadTexts()).toEqual(['Your order ships today.', 'reply']);
+    });
+
+    it('no turn in time: 503 instagram_unavailable, nothing saved or sent, a failed reply left as it was — and the same key works afterwards (IM3)', async () => {
+      replyWait.milliseconds = 300;
+      const failedId = await insertFailedReply();
+      const failedBefore = await readReply(failedId);
+      metaTaking({ slow: held.promise });
+      const slow = send({ text: 'slow' });
+      await untilBegun('slow');
+      const messagesBefore = await countMessages();
+      const idempotencyKey = randomUUID();
+
+      const [refused, refusedRetry] = await Promise.all([
+        send({ text: 'late', idempotencyKey }),
+        retry(failedId),
+      ]);
+
+      for (const answer of [refused, refusedRetry]) {
+        expect(answer.statusCode, answer.body).toBe(503);
+        expect(errorOf(answer).reason).toBe('instagram_unavailable');
+      }
+      expect(begun).toEqual(['slow']);
+      expect(await countMessages()).toBe(messagesBefore);
+      expect(await readReply(failedId)).toEqual(failedBefore);
+
+      held.resolve();
+      expect((await slow).statusCode).toBe(200);
+      const resend = await send({ text: 'late', idempotencyKey });
+      expect(resend.statusCode, resend.body).toBe(200);
+      expect(resend.headers['x-idempotency-replay']).toBeUndefined();
+      expect(taken).toEqual(['slow', 'late']);
+    });
   });
 
   it("answers 404 for another organization's conversation on every route and writes nothing", async () => {

@@ -1,5 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PRINCIPAL_SCOPE } from '@/infrastructure/database/contexts/database-context.js';
+import { logger } from '@/shared/utils/infrastructure/logger.util.js';
+import { serverDate } from '@/shared/utils/infrastructure/server-clock.util.js';
 import { MetaGraphApiError } from '@/domains/app/sub-domains/channel-connection/channel-connection-meta/meta-graph-error.util.js';
 import { CONTACT_CHAT_WINDOW_MS } from '@/domains/app/sub-domains/contact/contact.constants.js';
 import type { InstagramConversationViewRow } from '@/domains/app/sub-domains/instagram-conversation/instagram-conversation.repository.js';
@@ -33,6 +35,13 @@ const mocks = vi.hoisted(() => ({
   untested: { features: ['mark_seen'] as string[] },
   /** A result group forced onto the real reading, for a group no Meta code maps to today. */
   classifier: { group: null as string | null },
+  /** The Redis of the reply lock: the keys held now, behind `SET NX` and the compare-and-del. */
+  lockRedis: { held: new Map<string, string>(), set: vi.fn(), eval: vi.fn() },
+}));
+
+vi.mock('@/infrastructure/cache/redis.client.js', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  redisConnection: mocks.lockRedis,
 }));
 
 vi.mock('@/infrastructure/database/contexts/database-context.js', async (importOriginal) => {
@@ -238,8 +247,8 @@ function replyInput(overrides: Record<string, unknown> = {}) {
  * The team inbox's message service decisions (feat-instagram-inbox routes-final § 2.B, ROUTE row
  * R8, I-D9, I-D10) with every repository, the send access and Meta mocked: the team reply's guards
  * (the window, the account's stops, Meta's usage), its direct send and saved result, the saved-reply
- * use, the thread list, reactions and typing inside the window, and mark seen behind its setting
- * and Meta's test.
+ * use, one reply at a time per conversation (bug 12), the thread list, reactions and typing inside
+ * the window, and mark seen behind its setting and Meta's test.
  */
 describe('InstagramConversationMessageService', () => {
   let dependencies: {
@@ -279,6 +288,18 @@ describe('InstagramConversationMessageService', () => {
     for (const group of [mocks.conversations, mocks.messages, mocks.savedReplies]) {
       for (const fn of Object.values(group)) fn.mockReset();
     }
+    const { lockRedis } = mocks;
+    lockRedis.held.clear();
+    lockRedis.set.mockReset().mockImplementation(async (key: string, nonce: string) => {
+      if (lockRedis.held.has(key)) return null;
+      lockRedis.held.set(key, nonce);
+      return 'OK';
+    });
+    lockRedis.eval
+      .mockReset()
+      .mockImplementation(async (_script: string, _keyCount: number, key: string, nonce: string) =>
+        lockRedis.held.get(key) === nonce && lockRedis.held.delete(key) ? 1 : 0,
+      );
     mocks.conversations.findViewByPublicId.mockResolvedValue(conversationRow());
     mocks.conversations.findActiveMembershipIdOfUser.mockResolvedValue(61);
     mocks.conversations.findActiveMembershipId.mockResolvedValue(61);
@@ -912,6 +933,193 @@ describe('InstagramConversationMessageService', () => {
       expect(mocks.messages.deleteUnsentTeamReply).not.toHaveBeenCalled();
       expect(mocks.conversations.update).not.toHaveBeenCalled();
       expect(dayCounts).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('one reply at a time per conversation (bug 12, IM1–IM3)', () => {
+    const LOCK_KEY = `app:instagram_conversation_reply_lock:${ORGANIZATION_PUBLIC_ID}:${CONVERSATION_PUBLIC_ID}`;
+    const failedReply = messageRow({
+      send_status: 'failed',
+      failure_reason: 'try_later',
+      meta_message_id: null,
+    });
+
+    beforeEach(() => {
+      mocks.messages.claimFailedTeamReply.mockResolvedValue({
+        ...failedReply,
+        send_status: 'sending',
+      });
+    });
+
+    function sendText(text: string) {
+      return service().sendTeamReply({
+        caller,
+        conversationPublicId: CONVERSATION_PUBLIC_ID,
+        input: replyInput({ text }),
+      });
+    }
+
+    function retry() {
+      return service().retryTeamReply({
+        caller,
+        conversationPublicId: CONVERSATION_PUBLIC_ID,
+        messagePublicId: MESSAGE_PUBLIC_ID,
+        input: { confirmResend: false },
+      });
+    }
+
+    it('holds the conversation’s lock over the save, the send and the settlement, then releases it', async () => {
+      const heldAt: Record<string, boolean> = {};
+      const note = (step: string) => {
+        heldAt[step] = mocks.lockRedis.held.has(LOCK_KEY);
+      };
+      dependencies.sendAccessService.readSendAccess.mockImplementation(async () => {
+        note('guards');
+        return access;
+      });
+      mocks.messages.insert.mockImplementation(async () => {
+        note('save');
+        return { id: 51, public_id: MESSAGE_PUBLIC_ID };
+      });
+      dependencies.metaClient.sendMessage.mockImplementation(async () => {
+        note('send');
+        return { messageId: 'm_meta_1' };
+      });
+      mocks.messages.finishTeamReply.mockImplementation(async () => {
+        note('settlement');
+        return true;
+      });
+
+      await sendText('On its way');
+
+      expect(heldAt).toEqual({ guards: false, save: true, send: true, settlement: true });
+      expect(mocks.lockRedis.set).toHaveBeenCalledWith(
+        LOCK_KEY,
+        expect.any(String),
+        'EX',
+        60,
+        'NX',
+      );
+      expect(mocks.lockRedis.held.size).toBe(0);
+    });
+
+    it('stamps a waiting reply at its own turn: after the one before it was settled', async () => {
+      let settledAt = 0;
+      dependencies.metaClient.sendMessage.mockImplementationOnce(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        return { messageId: 'm_meta_1' };
+      });
+      mocks.messages.insert
+        .mockResolvedValueOnce({ id: 51, public_id: MESSAGE_PUBLIC_ID })
+        .mockResolvedValueOnce({ id: 52, public_id: MESSAGE_PUBLIC_ID });
+      mocks.messages.finishTeamReply.mockImplementation(
+        async ({ messageId }: { messageId: number }) => {
+          if (messageId === 51) settledAt = serverDate().getTime();
+          return true;
+        },
+      );
+
+      const first = sendText('First');
+      await vi.waitFor(() => expect(dependencies.metaClient.sendMessage).toHaveBeenCalledOnce());
+      await Promise.all([first, sendText('Second')]);
+
+      const saved = mocks.messages.insert.mock.calls.map(
+        ([row]) => row as { text: string; sent_at: Date },
+      );
+      expect(saved.map((row) => row.text)).toEqual(['First', 'Second']);
+      expect(saved[1]!.sent_at.getTime()).toBeGreaterThanOrEqual(settledAt);
+    });
+
+    describe('the turn does not come within 15 seconds', () => {
+      beforeEach(() => {
+        mocks.lockRedis.held.set(LOCK_KEY, 'another reply');
+        vi.useFakeTimers();
+      });
+      afterEach(() => {
+        vi.useRealTimers();
+      });
+
+      /** The refusal of a reply whose lock never frees, and that it came only after 15 seconds. */
+      async function refusalAfterTheWait(reply: Promise<unknown>) {
+        let refusal: unknown = null;
+        const done = reply.catch((error: unknown) => {
+          refusal = error;
+        });
+        await vi.advanceTimersByTimeAsync(14_000);
+        expect(refusal).toBeNull();
+        await vi.advanceTimersByTimeAsync(1_500);
+        await done;
+        return refusal;
+      }
+
+      it('answers a reply 503 instagram_unavailable: nothing saved, no run stopped, nothing sent', async () => {
+        const handOverPort = vi.fn(async () => 1);
+        (dependencies as unknown as { handOverPort: typeof handOverPort }).handOverPort =
+          handOverPort;
+
+        expect(await refusalAfterTheWait(sendText('Too late'))).toMatchObject({
+          statusCode: 503,
+          reason: 'instagram_unavailable',
+        });
+
+        expect(handOverPort).not.toHaveBeenCalled();
+        expect(mocks.messages.insert).not.toHaveBeenCalled();
+        expect(dependencies.metaClient.sendMessage).not.toHaveBeenCalled();
+        // The other reply's lock is left alone.
+        expect(mocks.lockRedis.held.get(LOCK_KEY)).toBe('another reply');
+      });
+
+      it('answers a retry the same and leaves its reply failed as it was', async () => {
+        mocks.messages.findViewByPublicId.mockResolvedValue(failedReply);
+
+        expect(await refusalAfterTheWait(retry())).toMatchObject({
+          statusCode: 503,
+          reason: 'instagram_unavailable',
+        });
+
+        expect(mocks.messages.claimFailedTeamReply).not.toHaveBeenCalled();
+        expect(mocks.messages.finishTeamReply).not.toHaveBeenCalled();
+        expect(dependencies.metaClient.sendMessage).not.toHaveBeenCalled();
+      });
+    });
+
+    it('sends without the lock on a transient Redis error — fail open, logged by the lock key only', async () => {
+      mocks.lockRedis.set.mockRejectedValueOnce(new Error('connect ECONNREFUSED'));
+      const warn = vi.spyOn(logger, 'warn');
+
+      expect(await sendText('On its way')).toMatchObject({ send_status: 'sent' });
+
+      expect(dependencies.metaClient.sendMessage).toHaveBeenCalledOnce();
+      expect(warn).toHaveBeenCalledWith(
+        { key: LOCK_KEY, errorName: 'Error' },
+        'redis-lock.acquire.failed_open',
+      );
+      warn.mockRestore();
+    });
+
+    it('releases the lock after a send that reached nothing, once the reply is removed', async () => {
+      dependencies.metaClient.sendMessage.mockRejectedValue(new Error('connect ECONNREFUSED'));
+      mocks.messages.deleteUnsentTeamReply.mockImplementation(async () => {
+        expect(mocks.lockRedis.held.has(LOCK_KEY)).toBe(true);
+        return true;
+      });
+
+      await expect(sendText('On its way')).rejects.toMatchObject({ statusCode: 503 });
+
+      expect(mocks.messages.deleteUnsentTeamReply).toHaveBeenCalledOnce();
+      expect(mocks.lockRedis.held.size).toBe(0);
+    });
+
+    it('takes no lock for a reaction or typing', async () => {
+      await service().reactToMessage({
+        caller,
+        conversationPublicId: CONVERSATION_PUBLIC_ID,
+        messagePublicId: MESSAGE_PUBLIC_ID,
+        input: { reaction: 'love' },
+      });
+      await service().sendTyping({ caller, conversationPublicId: CONVERSATION_PUBLIC_ID });
+
+      expect(mocks.lockRedis.set).not.toHaveBeenCalled();
     });
   });
 
