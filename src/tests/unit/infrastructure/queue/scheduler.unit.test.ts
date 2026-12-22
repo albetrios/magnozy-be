@@ -540,6 +540,14 @@ describe('infrastructure queue scheduler', () => {
     expect(queueCloseMock).toHaveBeenCalledTimes(109);
     await schedulerHandle.close();
     expect(queueCloseMock).toHaveBeenCalledTimes(109);
+
+    // One attempt dead-lettered every cron that started during a few seconds of database outage.
+    for (const [, , template] of upsertJobSchedulerMock.mock.calls) {
+      expect(template.opts).toMatchObject({
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 15_000 },
+      });
+    }
   });
 
   it('registerScheduledJobs does not instantiate queues when SCHEDULER_ENABLED is false', async () => {

@@ -67,6 +67,37 @@ describe('resolveTracesSampleRate (head / tracesSampler)', () => {
     ).toBe(0);
   });
 
+  it.each([
+    { name: 'bzpopmin localhost:6379', op: 'db.query' },
+    { name: 'redis-connect', op: 'db' },
+    { name: 'get error-count', op: 'db.query' },
+  ])('does not sample a root span that is itself a database call ($name)', ({ name, op }) => {
+    expect(
+      resolveTracesSampleRate({
+        samplingContext: {
+          name,
+          attributes: { 'sentry.op': op },
+          inheritOrSampleWith: (fallbackRate) => fallbackRate,
+        },
+        defaultTracesSampleRate: 1,
+        slowTransactionThresholdMs: SLOW_MS,
+      }),
+    ).toBe(0);
+  });
+
+  it('still samples a request root span', () => {
+    expect(
+      resolveTracesSampleRate({
+        samplingContext: {
+          name: 'GET /api/v1/tenancy/organizations',
+          attributes: { 'sentry.op': 'http.server' },
+        },
+        defaultTracesSampleRate: 1,
+        slowTransactionThresholdMs: SLOW_MS,
+      }),
+    ).toBe(1);
+  });
+
   it('returns baseline rate for ordinary successful requests', () => {
     expect(
       resolveTracesSampleRate({
