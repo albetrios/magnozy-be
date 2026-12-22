@@ -286,6 +286,17 @@ const SERVER_VARS = {
         'Overload-guard shed threshold: how long the oldest unit of work may wait for a pooled connection before new requests get a 503.',
     },
   }),
+  // Diagnosis, not protection: a stall shorter than the shed threshold already costs every request in
+  // flight its length, and the shed 503s alone never say which code held the loop. 200 sits above the
+  // tens of ms of normal load and below the 250 ms shed default, so a stall is named before it sheds.
+  EVENT_LOOP_STALL_LOG_MS: envVar({
+    schema: z.coerce.number().int().min(0).max(60_000).default(200),
+    meta: {
+      allowed: 'integer 0–60000 (ms; 0 disables)',
+      description:
+        'Event-loop delay (ms, the max over a 10-second window) at which the API logs one event_loop.stall warning naming the routes in flight, with CPU and heap use.',
+    },
+  }),
   DATABASE_POOL_ACQUIRE_TIMEOUT_MS: envVar({
     schema: z.coerce.number().int().min(0).max(60_000).default(10_000),
     meta: {

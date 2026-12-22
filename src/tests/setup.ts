@@ -225,6 +225,10 @@ process.env.REDIS_KEY_PREFIX = testRedisKeyPrefix(REDIS_KEY_PREFIX_STEM);
 // (overload-guard.middleware.unit.test.ts, which sets its own thresholds), and the DB-pool shed
 // condition (OVERLOAD_DB_POOL_SHED_RATIO) stays active.
 process.env.OVERLOAD_MAX_EVENT_LOOP_DELAY_MS = '60000';
+// The same test-runner stalls would log `event_loop.stall` warnings into suites that assert the exact
+// warnings a request logs: the stall log is off here, and its unit suite
+// (event-loop-stall-monitor.unit.test.ts) drives the monitor with its own threshold.
+process.env.EVENT_LOOP_STALL_LOG_MS = '0';
 delete process.env.WEBHOOK_URL_ALLOWLIST;
 // CAPTCHA mirrors CI (`reusable-vitest-postgres-redis.yml` leaves CAPTCHA_PROVIDER unset →
 // schema default `disabled`). A developer `.env.local` that enables Cloudflare Turnstile

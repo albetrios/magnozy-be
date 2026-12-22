@@ -443,16 +443,6 @@ The canonical exports live under [src/shared/constants/](src/shared/constants/) 
   - Increasing → a wider read per store unit, for no repeat Meta can send.
 - **Last reviewed**: 2026-12-14
 
-## OVERLOAD_SHED_LAST_FACTOR
-
-- **Value**: 2 (times each overload threshold)
-- **Source**: [src/shared/middlewares/core/overload-guard.middleware.ts](src/shared/middlewares/core/overload-guard.middleware.ts)
-- **Rationale**: A route marked `config.overloadShedLast` — today Meta's Instagram webhook delivery only (feat-instagram-dm-sending S10, P97) — is shed by the overload guard only at twice its event-loop, pool-queue and connection-wait thresholds, so under load the UI sheds first and Meta's deliveries keep their slice: Meta slows, then disables, a subscription that keeps failing.
-- **Consequences of change**:
-  - Decreasing toward 1 → the webhook sheds with the UI again.
-  - Increasing → the webhook keeps being served deeper into an overload, with less headroom for the process itself.
-- **Last reviewed**: 2026-11-24
-
 ## INSTAGRAM_WEBHOOK_CHALLENGE_MAX_LENGTH
 
 - **Value**: 256 characters

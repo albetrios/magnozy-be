@@ -5,7 +5,7 @@
 
 Allowed values + description come from the explicit registry; the **default** and **required/optional**
 status are read from each Zod field, so this can never disagree with what boots. Registry coverage:
-**33 / 270** variables migrated to an explicit `{ allowed, description }` entry.
+**34 / 271** variables migrated to an explicit `{ allowed, description }` entry.
 
 | Variable | Allowed values | Default | In registry | Description |
 | --- | --- | --- | :---: | --- |
@@ -83,6 +83,7 @@ status are read from each Zod field, so this can never disagree with what boots.
 | `ENABLE_QUEUE_DASHBOARD` | — | `false` |  | — |
 | `ENABLE_QUEUE_DASHBOARD_MUTATIONS` | — | `false` |  | — |
 | `ENABLE_RESPONSE_ENCRYPTION` | — | `false` |  | — |
+| `EVENT_LOOP_STALL_LOG_MS` | integer 0–60000 (ms; 0 disables) | `200` | ✓ | Event-loop delay (ms, the max over a 10-second window) at which the API logs one event_loop.stall warning naming the routes in flight, with CPU and heap use. |
 | `FAIR_SENDING_ENABLED` | true \| false (or 1 \| 0) | `false` | ✓ | Step 5 of the DM engine hardening: admission before enqueue, jittered backoff, the organization-scoped app-limit stop, per-conversation intake and the fair webhook store. Off keeps the previous behaviour. |
 | `FASTIFY_CONNECTION_TIMEOUT_MS` | integer 0–600000 (optional; unset or 0 disables) | — *(optional)* | ✓ | Socket inactivity timeout in milliseconds; when set, at least DATABASE_POOL_ACQUIRE_TIMEOUT_MS + STRIPE_HTTP_TIMEOUT_MS. |
 | `FASTIFY_HEADERS_TIMEOUT_MS` | integer 1000–600000 (optional) | — *(optional)* | ✓ | Fastify headers timeout in milliseconds. |

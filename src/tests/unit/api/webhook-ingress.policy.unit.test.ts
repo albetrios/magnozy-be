@@ -82,6 +82,14 @@ describe('Webhook ingress policy', () => {
     expect(source).toContain('bodyLimit: WEBHOOK_INGRESS_BODY_LIMIT_BYTES');
   });
 
+  it('the overload guard never sheds the Instagram delivery route (Meta retries are not timely)', () => {
+    const instagramReceiver = RECEIVERS.find((receiver) => receiver.name === 'Instagram');
+    const source = readFileSync(join(PROJECT_ROOT, instagramReceiver?.routesFile ?? ''), 'utf8');
+    const deliveryRoute = source.slice(source.indexOf('zodApplication.post('));
+
+    expect(deliveryRoute).toContain('overloadNeverShed: true');
+  });
+
   it.each(RECEIVERS)(
     '$name refuses a request without its signature before its body is read (D53)',
     (receiver) => {

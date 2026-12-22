@@ -30,8 +30,8 @@ import { PLAN_GATE_OPEN_REASON } from '@/domains/billing/sub-domains/entitlement
  *   `instagramWebhookIngressPlugin` registered before it (WH4), the raw body kept unparsed for
  *   `x-hub-signature-256` through the shared raw-body registry (WH2), the shared 5 MB body limit,
  *   `INSTAGRAM_WEBHOOK_RATE_LIMIT` (no per-IP cap on the route; the plugin counts unsigned traffic
- *   only — 1,200 a minute per IP, S9), `overloadShedLast` (its own slice above the overload guard's
- *   thresholds, the UI sheds first — S10), `OK` as `text/plain`. Fastify's `text/plain` parser is
+ *   only — 1,200 a minute per IP, S9), `overloadNeverShed` (the overload guard never answers it 503:
+ *   Meta's retries are not timely), `OK` as `text/plain`. Fastify's `text/plain` parser is
  *   removed there, so a body that is not `application/json` is a `415` (5.A.9). No `schema.body` —
  *   nothing is parsed before the signature passes, and a request without the header is refused
  *   before its body is read (D53).
@@ -78,7 +78,7 @@ export function instagramWebhookRoutes({
             captureRawBody: true,
             rawBodySignatureHeader: INSTAGRAM_WEBHOOK_SIGNATURE_HEADER,
             raw_response: true,
-            overloadShedLast: true,
+            overloadNeverShed: true,
             planGate: { open: PLAN_GATE_OPEN_REASON.META_CALLBACK },
           },
           bodyLimit: WEBHOOK_INGRESS_BODY_LIMIT_BYTES,
