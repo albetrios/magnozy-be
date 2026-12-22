@@ -38,7 +38,7 @@ service.
 - `instagram-webhook.routes.ts` — the routes plugin mounted by `app.routes.ts`: route 60
   (`GET /social/channel-connections/meta/webhooks/instagram`), route 61 (`POST` on the same path, in
   its own encapsulated context with the signature hook and JSON-only parsing, no per-IP cap of its
-  own and `overloadShedLast`) and the nested `instagram-webhook-event.routes.ts` (route 62)
+  own and `overloadNeverShed`) and the nested `instagram-webhook-event.routes.ts` (route 62)
 - `instagram-webhook.controller.ts` — the two handlers; both answer `200 text/plain` (the echoed
   challenge, `OK`) with `raw_response`
 - `instagram-webhook.service.ts` — the subscription check (WH4) and the save of a delivery (WH9):
@@ -162,9 +162,10 @@ service.
   global limiter (`INSTAGRAM_WEBHOOK_RATE_LIMIT` is `rateLimit: false`); the plugin counts each
   missing or wrong signature against `INSTAGRAM_WEBHOOK_UNSIGNED_RATE_LIMIT_OPTIONS` (`429` past
   1,200 a minute per IP), so a validly signed burst from Meta is never refused.
-- **The UI sheds first** (S10, P97): route 61 is `overloadShedLast` — the overload guard sheds it
-  only at twice each threshold (`OVERLOAD_SHED_LAST_FACTOR`). No pool of its own (WH2): the API and
-  the workers already run in separate processes.
+- **Never shed** (replacing S10's shed-last slice after a production overload shed Meta's
+  deliveries with the UI's requests): route 61 is `overloadNeverShed` — the overload guard never
+  answers it 503, whatever its signals read, because Meta's retries are not timely. No pool of its
+  own (WH2): the API and the workers already run in separate processes.
 - **Saved once, before the answer; saved only** (WH9, P32): one account's entries of a delivery in
   batches of up to 250 events (`INSTAGRAM_WEBHOOK_STORE_BATCH_EVENTS`, fix-webhook-intake-load — one
   organization lookup, one unit and one multi-row key and event insert per batch, so a 1,000-entry

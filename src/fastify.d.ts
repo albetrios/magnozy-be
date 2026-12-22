@@ -54,13 +54,12 @@ declare module 'fastify' {
      */
     raw_response?: boolean;
     /**
-     * The route keeps its own slice above the overload guard's thresholds — the guard sheds it only
-     * at `OVERLOAD_SHED_LAST_FACTOR` times each one, so under load the UI sheds first and this
-     * route is still served (`overload-guard.middleware.ts`). Today Meta's Instagram webhook
-     * delivery only (feat-instagram-dm-sending S10, P97): Meta disables a subscription that keeps
-     * failing.
+     * The overload guard never sheds this route (`overload-guard.middleware.ts`), however far its
+     * event-loop, pool-queue and connection-wait signals read — as for the health and metrics
+     * paths. Today Meta's Instagram webhook delivery only: Meta's retries are not timely, and it
+     * disables a subscription that keeps failing.
      */
-    overloadShedLast?: boolean;
+    overloadNeverShed?: boolean;
   }
 
   interface FastifyRequest {

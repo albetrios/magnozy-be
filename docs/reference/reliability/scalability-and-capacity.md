@@ -66,7 +66,8 @@ waiting for a connection as well as running. The wait condition covers a slow
 database: holds of seconds keep the queue short but undrained, so the ratio never
 trips while each waiter would otherwise fail slowly at
 `DATABASE_POOL_ACQUIRE_TIMEOUT_MS`. Liveness, readiness and metrics paths bypass
-this guard.
+this guard, and so does a route marked `config.overloadNeverShed` — today Meta's
+Instagram webhook delivery only, whose retries are not timely enough to shed it.
 
 The default pool of 30 therefore admits 300 in-flight units of work: a
 synchronized burst of 240 distinct users queues for a connection (bounded by
@@ -91,6 +92,18 @@ reasons remain absent from the HTTP error body. A calm event loop therefore does
 not rule out deliberate database-pressure shedding. Compare checkout pressure,
 transaction duration and PostgreSQL activity before diagnosing the bottleneck;
 the connection gauge named `waiting` is not an application pool queue count.
+
+### Finding the code that stalled the loop
+
+A shed 503 and a `request.complete.slow` line say that the loop stalled, not what
+held it. When a 10-second window's event-loop delay reaches
+`EVENT_LOOP_STALL_LOG_MS` (default 200 ms; 0 disables), the guard logs one
+`event_loop.stall` warning: the window's max and p99 delay, its length, the
+process CPU spent in it (user and system ms — process-wide, never per request),
+the heap in use, and the requests in flight by method and route pattern (count
+and oldest age, the 20 oldest routes). CPU close to the window's length points at
+synchronous code on the named routes; a long delay with little CPU points at a
+garbage-collection pause or blocking I/O.
 
 In the historical single-instance ladder the event-loop valve **never fired**;
 in the oversubscribed cluster it fired ~4,900 times. See

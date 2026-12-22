@@ -1,30 +1,22 @@
-import type { FastifyPluginAsync } from 'fastify';
+import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import fp from 'fastify-plugin';
 import { env } from '@/shared/config/env.config.js';
 import { ServiceUnavailableError } from '@/shared/errors/index.js';
 import { getSharedEventLoopHistogram } from '@/shared/utils/infrastructure/event-loop-monitor.js';
+import { createEventLoopStallMonitor } from '@/shared/utils/infrastructure/event-loop-stall-monitor.js';
 import {
   getActiveOrganizationRlsCheckoutCount,
   getOldestConnectionWaitMs,
 } from '@/infrastructure/database/pool/organization-rls-checkout-counter.js';
+
+/** Nanoseconds in one millisecond — the histogram records nanoseconds. */
+const NANOSECONDS_PER_MILLISECOND = 1_000_000;
 
 /** Sampling cadence for the event-loop-delay probe (ms). */
 const OVERLOAD_SAMPLE_INTERVAL_MS = 500;
 
 /** `Retry-After` (seconds) advertised on a shed 503 so clients back off instead of hot-looping. */
 const OVERLOAD_RETRY_AFTER_SECONDS = 1;
-
-/**
- * How many times each shed threshold a route marked `config.overloadShedLast` is allowed before it
- * is shed (feat-instagram-dm-sending S10, P97): its own slice of the pool's queue and of the
- * event-loop delay above the UI's, so under load every other route sheds first.
- *
- * @remarks
- * Two — the webhook still sheds when the process is twice as saturated as the point where the UI
- * stopped being served, so the slice is bounded and never starves the process. Rationale:
- * `src/POLICIES.md`.
- */
-export const OVERLOAD_SHED_LAST_FACTOR = 2;
 
 /**
  * Paths never shed: liveness/readiness must answer so the orchestrator does not kill or de-route a
@@ -44,14 +36,14 @@ const OVERLOAD_ALLOWLISTED_PATHS = new Set(['/livez', '/readyz', '/metrics']);
  * loop idle) OR the oldest unit of work still waiting for a connection has waited
  * `connectionWaitShedMs` (a slow database: the queue is short but does not drain).
  * `dbCheckoutShedThreshold <= 0` / `connectionWaitShedMs <= 0` disable those conditions. A route
- * marked `config.overloadShedLast` (`isShedLast`) is held to {@link OVERLOAD_SHED_LAST_FACTOR} times
- * each threshold, so the UI sheds first (S10). Extracted as
- * a pure function so the decision is unit-testable without driving the real event loop or fake timers.
+ * marked `config.overloadNeverShed` (`isNeverShed`) is never shed, like the allowlisted paths.
+ * Extracted as a pure function so the decision is unit-testable without driving the real event
+ * loop or fake timers.
  */
 export function shouldShedRequest(options: {
   path: string;
-  /** The route is marked `config.overloadShedLast` — each threshold × {@link OVERLOAD_SHED_LAST_FACTOR}. */
-  isShedLast?: boolean;
+  /** The route is marked `config.overloadNeverShed` — served whatever the signals read. */
+  isNeverShed?: boolean;
   recentEventLoopDelayMs: number;
   thresholdMs: number;
   activeDbCheckouts: number;
@@ -64,22 +56,21 @@ export function shouldShedRequest(options: {
 
 /** Why a request is shed ({@link shouldShedRequest}), or `null` when it is served. */
 function resolveShedReason(options: Parameters<typeof shouldShedRequest>[0]) {
-  if (OVERLOAD_ALLOWLISTED_PATHS.has(options.path)) {
+  if (options.isNeverShed === true || OVERLOAD_ALLOWLISTED_PATHS.has(options.path)) {
     return null;
   }
-  const factor = options.isShedLast === true ? OVERLOAD_SHED_LAST_FACTOR : 1;
-  if (options.recentEventLoopDelayMs >= options.thresholdMs * factor) {
+  if (options.recentEventLoopDelayMs >= options.thresholdMs) {
     return 'event_loop_overload';
   }
   if (
     options.dbCheckoutShedThreshold > 0 &&
-    options.activeDbCheckouts >= options.dbCheckoutShedThreshold * factor
+    options.activeDbCheckouts >= options.dbCheckoutShedThreshold
   ) {
     return 'database_pool_overload';
   }
   if (
     options.connectionWaitShedMs > 0 &&
-    options.oldestConnectionWaitMs >= options.connectionWaitShedMs * factor
+    options.oldestConnectionWaitMs >= options.connectionWaitShedMs
   ) {
     return 'database_pool_wait_overload';
   }
@@ -101,8 +92,8 @@ function resolveShedReason(options: Parameters<typeof shouldShedRequest>[0]) {
  *   (3) A slow database: the oldest unit of work still waiting for a connection has waited
  *   `env.OVERLOAD_DB_ACQUIRE_WAIT_SHED_MS` — new requests get a fast 503 instead of queuing behind
  *   it until `DATABASE_POOL_ACQUIRE_TIMEOUT_MS` fails them slowly. A route marked
- *   `config.overloadShedLast` (Meta's Instagram webhook delivery, S10) is shed only at
- *   {@link OVERLOAD_SHED_LAST_FACTOR} times each threshold, so the UI sheds first. All throw
+ *   `config.overloadNeverShed` (Meta's Instagram webhook delivery) is never shed: Meta's retries
+ *   are not timely, and a shed delivery is a comment answered late. All throw
  *   {@link ServiceUnavailableError} with `Retry-After`.
  * - **Why:** without a valve, a backlog grows an unbounded queue and tail latency runs to multiple
  *   seconds. Shedding bounds the tail — requests the box cannot serve promptly get a fast, cheap
@@ -118,9 +109,16 @@ function resolveShedReason(options: Parameters<typeof shouldShedRequest>[0]) {
  *   tunes independently.
  * - **Failure modes:** none surfaced to healthy traffic — at sane thresholds the guard is dormant
  *   under normal load. Allowlisted health/metrics paths are never shed.
+ * - **Stall log:** each sample's max and p99 also feed the event-loop stall monitor
+ *   (`createEventLoopStallMonitor`, `env.EVENT_LOOP_STALL_LOG_MS`, 0 disables): a window whose
+ *   delay reaches that threshold logs one `event_loop.stall` warning naming the requests in flight
+ *   by method and route pattern — tracked here from `onRequest` (once served, health and metrics
+ *   paths left out) to `onResponse` / `onRequestAbort` — so the code that held the loop can be found
+ *   (the Dec 22 overload logged only the shed 503s and the slow completions).
  * - **Side effects:** one shared `monitorEventLoopDelay` histogram + one unref'd interval timer
  *   (both cleared on `onClose`); the histogram is reset on `onReady` so the boot's own stall is
- *   never sampled as load; reads an in-process counter; throws on shed.
+ *   never sampled as load; reads an in-process counter; one map entry per request in flight while
+ *   the stall log is on; throws on shed.
  */
 const overloadGuardMiddleware: FastifyPluginAsync = async (application) => {
   const shedThresholdMs = env.OVERLOAD_MAX_EVENT_LOOP_DELAY_MS;
@@ -132,8 +130,19 @@ const overloadGuardMiddleware: FastifyPluginAsync = async (application) => {
   let recentEventLoopDelayMs = 0;
   const histogram = getSharedEventLoopHistogram();
 
+  // The stall log (`EVENT_LOOP_STALL_LOG_MS`, 0 disables) reads the same samples before each reset.
+  const stallMonitor =
+    env.EVENT_LOOP_STALL_LOG_MS > 0
+      ? createEventLoopStallMonitor({ stallLogThresholdMs: env.EVENT_LOOP_STALL_LOG_MS })
+      : null;
+
   const sampleTimer = setInterval(() => {
-    recentEventLoopDelayMs = histogram.percentile(99) / 1_000_000;
+    recentEventLoopDelayMs = histogram.percentile(99) / NANOSECONDS_PER_MILLISECOND;
+    stallMonitor?.recordSample({
+      maxDelayMs: histogram.max / NANOSECONDS_PER_MILLISECOND,
+      percentileDelayMs: recentEventLoopDelayMs,
+      nowMs: performance.now(),
+    });
     histogram.reset();
   }, OVERLOAD_SAMPLE_INTERVAL_MS);
   sampleTimer.unref();
@@ -149,10 +158,19 @@ const overloadGuardMiddleware: FastifyPluginAsync = async (application) => {
     clearInterval(sampleTimer);
   });
 
+  if (stallMonitor !== null) {
+    const forgetRequest = async (request: FastifyRequest) => {
+      stallMonitor.trackRequestEnd(request.id);
+    };
+    application.addHook('onResponse', forgetRequest);
+    application.addHook('onRequestAbort', forgetRequest);
+  }
+
   application.addHook('onRequest', async (request) => {
+    const path = request.url.split('?', 1)[0] ?? '';
     const shedReason = resolveShedReason({
-      path: request.url.split('?', 1)[0] ?? '',
-      isShedLast: request.routeOptions.config?.overloadShedLast === true,
+      path,
+      isNeverShed: request.routeOptions.config?.overloadNeverShed === true,
       recentEventLoopDelayMs,
       thresholdMs: shedThresholdMs,
       activeDbCheckouts: getActiveOrganizationRlsCheckoutCount(),
@@ -166,6 +184,14 @@ const overloadGuardMiddleware: FastifyPluginAsync = async (application) => {
       throw new ServiceUnavailableError()
         .withLogReason(shedReason)
         .withRetryAfter(OVERLOAD_RETRY_AFTER_SECONDS);
+    }
+    if (stallMonitor !== null && !OVERLOAD_ALLOWLISTED_PATHS.has(path)) {
+      stallMonitor.trackRequestStart({
+        requestId: request.id,
+        method: request.method,
+        route: request.routeOptions.url,
+        nowMs: performance.now(),
+      });
     }
   });
 };

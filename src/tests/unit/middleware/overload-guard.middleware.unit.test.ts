@@ -7,7 +7,6 @@ import {
 } from '@/infrastructure/database/pool/organization-rls-checkout-counter.js';
 import errorHandlerMiddleware from '@/shared/middlewares/core/error-handler.middleware.js';
 import overloadGuardMiddleware, {
-  OVERLOAD_SHED_LAST_FACTOR,
   shouldShedRequest,
 } from '@/shared/middlewares/core/overload-guard.middleware.js';
 import {
@@ -35,6 +34,9 @@ vi.mock('@/shared/config/env.config.js', async (importOriginal) => {
       OVERLOAD_DB_POOL_SHED_RATIO: 0.9,
       OVERLOAD_MAX_EVENT_LOOP_DELAY_MS: 250,
       OVERLOAD_DB_ACQUIRE_WAIT_SHED_MS: 2_000,
+      // The stall log has its own suite (overload-guard-in-flight.middleware.unit.test.ts); off here
+      // so the exact-warning assertions below never see an `event_loop.stall` line.
+      EVENT_LOOP_STALL_LOG_MS: 0,
     },
   };
 });
@@ -78,25 +80,15 @@ describe('overload-guard.middleware', () => {
       }
     });
 
-    it("holds a shed-last route (Meta's webhook, S10) to twice each threshold — the UI sheds first", () => {
+    it("never sheds a never-shed route (Meta's webhook), even far over every threshold", () => {
       const overloaded = {
         ...baseShedOptions,
-        recentEventLoopDelayMs: 300,
-        activeDbCheckouts: 20,
-        oldestConnectionWaitMs: 2_500,
+        recentEventLoopDelayMs: 9_999,
+        activeDbCheckouts: 9_999,
+        oldestConnectionWaitMs: 60_000,
       };
-      expect(OVERLOAD_SHED_LAST_FACTOR).toBe(2);
       expect(shouldShedRequest(overloaded)).toBe(true);
-      expect(shouldShedRequest({ ...overloaded, isShedLast: true })).toBe(false);
-      expect(
-        shouldShedRequest({ ...baseShedOptions, isShedLast: true, activeDbCheckouts: 36 }),
-      ).toBe(true);
-      expect(
-        shouldShedRequest({ ...baseShedOptions, isShedLast: true, recentEventLoopDelayMs: 500 }),
-      ).toBe(true);
-      expect(
-        shouldShedRequest({ ...baseShedOptions, isShedLast: true, oldestConnectionWaitMs: 4_000 }),
-      ).toBe(true);
+      expect(shouldShedRequest({ ...overloaded, isNeverShed: true })).toBe(false);
     });
 
     it('does not shed when both signals are below threshold', () => {
@@ -198,6 +190,29 @@ describe('overload-guard.middleware', () => {
         ]);
       } finally {
         vi.restoreAllMocks();
+        resetOrganizationRlsCheckoutCountForTests();
+        await app.close();
+      }
+    });
+
+    it("serves a never-shed route (Meta's webhook) while every other route is shed", async () => {
+      resetOrganizationRlsCheckoutCountForTests();
+      for (let checkout = 0; checkout < 40; checkout++) {
+        incrementOrganizationRlsCheckoutCount();
+      }
+      const app = Fastify();
+      app.decorateRequest(
+        't',
+        ((key: string) => key) as unknown as NonNullable<Parameters<typeof app.decorateRequest>[1]>,
+      );
+      await app.register(errorHandlerMiddleware);
+      await app.register(overloadGuardMiddleware);
+      app.get('/x', async () => ({ ok: true }));
+      app.post('/webhook', { config: { overloadNeverShed: true } }, async () => ({ ok: true }));
+      try {
+        expect((await app.inject({ method: 'GET', url: '/x' })).statusCode).toBe(503);
+        expect((await app.inject({ method: 'POST', url: '/webhook' })).statusCode).toBe(200);
+      } finally {
         resetOrganizationRlsCheckoutCountForTests();
         await app.close();
       }
