@@ -142,6 +142,49 @@ describe('instagram-conversation-message.serializer', () => {
     });
   });
 
+  it('shows her newest reaction on the message she reacted to; a reaction row keeps its own; unsent or without Meta’s id none (fix-lane-twelve-edge-cases RE1, #4)', () => {
+    const contactReactions = new Map([['mid.1', '❤️']]);
+
+    expect(
+      serializeInstagramConversationMessage({
+        row: rowOf(),
+        now: NOW,
+        contact_reactions: contactReactions,
+      }).reaction,
+    ).toEqual({ emoji: '❤️' });
+    expect(
+      serializeInstagramConversationMessage({
+        row: rowOf({
+          sender_type: 'contact',
+          kind: 'reaction',
+          text: null,
+          meta_message_id: null,
+          reaction: { emoji: '😂', target_meta_message_id: 'mid.1' },
+        }),
+        now: NOW,
+        contact_reactions: contactReactions,
+      }).reaction,
+    ).toEqual({ emoji: '😂' });
+    expect(
+      serializeInstagramConversationMessage({
+        row: rowOf({ is_unsent: true }),
+        now: NOW,
+        contact_reactions: contactReactions,
+      }).reaction,
+    ).toBeNull();
+    expect(
+      serializeInstagramConversationMessage({
+        row: rowOf({ meta_message_id: null }),
+        now: NOW,
+        contact_reactions: contactReactions,
+      }).reaction,
+    ).toBeNull();
+    expect(
+      serializeInstagramConversationMessage({ row: rowOf({ meta_message_id: 'mid.2' }), now: NOW })
+        .reaction,
+    ).toBeNull();
+  });
+
   it('cuts the list preview to whole characters, and has none for a file', () => {
     expect(conversationMessagePreview({ text: 'abcdef', maxCharacters: 3 })).toBe('abc');
     expect(conversationMessagePreview({ text: '😀😀😀', maxCharacters: 2 })).toBe('😀😀');

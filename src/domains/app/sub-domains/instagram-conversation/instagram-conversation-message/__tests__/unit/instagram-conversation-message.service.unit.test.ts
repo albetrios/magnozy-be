@@ -25,6 +25,7 @@ const mocks = vi.hoisted(() => ({
     claimFailedTeamReply: vi.fn(),
     findViewByPublicId: vi.fn(),
     findTapNames: vi.fn(),
+    findContactReactions: vi.fn(),
   },
   savedReplies: {
     findByPublicId: vi.fn(),
@@ -291,6 +292,7 @@ describe('InstagramConversationMessageService', () => {
       automations: new Map(),
       broadcasts: new Map(),
     });
+    mocks.messages.findContactReactions.mockResolvedValue(new Map());
     dependencies = {
       organizationService: {
         requireOrganizationByPublicId: vi.fn(async () => ({ id: 7, type: 'TEAM' })),
@@ -941,6 +943,49 @@ describe('InstagramConversationMessageService', () => {
         items: [{ id: MESSAGE_PUBLIC_ID }],
       });
     });
+
+    it('reads her newest reaction to the page’s messages from the oldest of them on — never for a reaction row, an unsent message or one without Meta’s id (fix-lane-twelve-edge-cases RE1–RE2)', async () => {
+      const older = new Date('2026-11-27T08:00:00.000Z');
+      mocks.messages.list.mockResolvedValue({
+        items: [
+          messageRow({ public_id: 'igcm_newer', meta_message_id: 'm_newer' }),
+          messageRow({ public_id: 'igcm_older', meta_message_id: 'm_older', sent_at: older }),
+          messageRow({ public_id: 'igcm_unsent', meta_message_id: 'm_unsent', is_unsent: true }),
+          messageRow({ public_id: 'igcm_without_id', meta_message_id: null }),
+          messageRow({
+            public_id: 'igcm_reaction',
+            kind: 'reaction',
+            meta_message_id: 'm_reaction',
+            sent_at: new Date('2026-11-27T07:00:00.000Z'),
+            reaction: { emoji: '😮', target_meta_message_id: 'm_newer' },
+          }),
+        ],
+        limit: 25,
+        has_more: false,
+        next_cursor: null,
+      });
+      mocks.messages.findContactReactions.mockResolvedValue(new Map([['m_older', '❤️']]));
+
+      const page = await service().listMessages({
+        scope,
+        conversationPublicId: CONVERSATION_PUBLIC_ID,
+        query: { kind: undefined, senderType: undefined, limit: 25, after: undefined },
+      });
+
+      expect(mocks.messages.findContactReactions).toHaveBeenCalledWith({
+        organizationId: 7,
+        conversationId: 31,
+        targetMetaMessageIds: ['m_newer', 'm_older'],
+        since: older,
+      });
+      expect(page.items.map((item) => [item.id, item.reaction])).toEqual([
+        ['igcm_newer', null],
+        ['igcm_older', { emoji: '❤️' }],
+        ['igcm_unsent', null],
+        ['igcm_without_id', null],
+        ['igcm_reaction', { emoji: '😮' }],
+      ]);
+    });
   });
 
   describe('reactToMessage (route 166) and sendTyping (route 163)', () => {
@@ -955,6 +1000,22 @@ describe('InstagramConversationMessageService', () => {
       expect(dependencies.metaClient.sendReaction).toHaveBeenCalledWith(
         expect.objectContaining({ metaMessageId: 'm_meta_1', reaction: 'love' }),
       );
+    });
+
+    it('answers the message with her own reaction to it (fix-lane-twelve-edge-cases RE3)', async () => {
+      mocks.messages.findContactReactions.mockResolvedValue(new Map([['m_meta_1', '❤️']]));
+
+      const answer = await service().reactToMessage({
+        caller,
+        conversationPublicId: CONVERSATION_PUBLIC_ID,
+        messagePublicId: MESSAGE_PUBLIC_ID,
+        input: { reaction: 'love' },
+      });
+
+      expect(mocks.messages.findContactReactions).toHaveBeenCalledWith(
+        expect.objectContaining({ organizationId: 7, targetMetaMessageIds: ['m_meta_1'] }),
+      );
+      expect(answer.reaction).toEqual({ emoji: '❤️' });
     });
 
     it('answers 404 for a message without Meta’s id, and 409 window closed outside the window', async () => {

@@ -13,16 +13,16 @@ No route is added, removed or renamed, and no success status, access rule, idemp
 
 | # | Change | Method | Path | Access | Operation | Source | Built |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| RC-1 | CHANGED | GET | `/api/v1/app/social/instagram/conversations/{instagram_conversation_id}/messages` | contact · read (team only) | route 164 — the message page: a late-confirmed reply (C1), each message's `reaction` (C2), an Instagram-app message's files and kind (C3), a story reply's story (C4) | [BRIEF.md:7-10](../intake-files/BRIEF.md) | R1 (C1): unchanged path; a late-confirmed reply reads `sent` — [AS-BUILT R1](../AS-BUILT.md) |
-| RC-2 | CHANGED | POST | `/api/v1/app/social/instagram/conversations/{instagram_conversation_id}/messages/{instagram_conversation_message_id}/reactions` | contact · update (team only) | route 166 — the message we reacted to, answered with her reaction (C2) | [BRIEF.md:8](../intake-files/BRIEF.md), [D15](decisions.md) | — |
+| RC-1 | CHANGED | GET | `/api/v1/app/social/instagram/conversations/{instagram_conversation_id}/messages` | contact · read (team only) | route 164 — the message page: a late-confirmed reply (C1), each message's `reaction` (C2), an Instagram-app message's files and kind (C3), a story reply's story (C4) | [BRIEF.md:7-10](../intake-files/BRIEF.md) | R1 (C1): unchanged path; a late-confirmed reply reads `sent` — [AS-BUILT R1](../AS-BUILT.md) (`d9c4f0a`); R2 (C2): `reaction` = her newest reaction (`findContactReactions`) — [AS-BUILT R2](../AS-BUILT.md) |
+| RC-2 | CHANGED | POST | `/api/v1/app/social/instagram/conversations/{instagram_conversation_id}/messages/{instagram_conversation_message_id}/reactions` | contact · update (team only) | route 166 — the message we reacted to, answered with her reaction (C2) | [BRIEF.md:8](../intake-files/BRIEF.md), [D15](decisions.md) | R2: the message we reacted to answered with her newest reaction — [AS-BUILT R2](../AS-BUILT.md) |
 
 ## Instagram conversations
 
 | # | Change | Method | Path | Access | Operation | Source | Built |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| RC-3 | CHANGED | GET | `/api/v1/app/social/instagram/conversations` | contact · read (team only) | route 155 — `last_message.preview` of a reaction (C2) | [BRIEF.md:8](../intake-files/BRIEF.md), [:20](../intake-files/BRIEF.md) | — |
-| RC-4 | CHANGED | GET | `/api/v1/app/social/instagram/conversations/{instagram_conversation_id}` | contact · read (team only) | route 158 — `last_message.preview` of a reaction (C2) | [BRIEF.md:20](../intake-files/BRIEF.md) | — |
-| RC-5 | CHANGED | GET | `/api/v1/app/social/instagram/conversations/changes` | contact · read (team only) | route 157 — `last_message.preview` of a reaction (C2) | [BRIEF.md:20](../intake-files/BRIEF.md) | — |
+| RC-3 | CHANGED | GET | `/api/v1/app/social/instagram/conversations` | contact · read (team only) | route 155 — `last_message.preview` of a reaction (C2) | [BRIEF.md:8](../intake-files/BRIEF.md), [:20](../intake-files/BRIEF.md) | R2: `last_message.preview` the emoji for a reaction, written at intake — [AS-BUILT R2](../AS-BUILT.md) |
+| RC-4 | CHANGED | GET | `/api/v1/app/social/instagram/conversations/{instagram_conversation_id}` | contact · read (team only) | route 158 — `last_message.preview` of a reaction (C2) | [BRIEF.md:20](../intake-files/BRIEF.md) | R2: `last_message.preview` the emoji for a reaction, written at intake — [AS-BUILT R2](../AS-BUILT.md) |
+| RC-5 | CHANGED | GET | `/api/v1/app/social/instagram/conversations/changes` | contact · read (team only) | route 157 — `last_message.preview` of a reaction (C2) | [BRIEF.md:20](../intake-files/BRIEF.md) | R2: `last_message.preview` the emoji for a reaction, written at intake — [AS-BUILT R2](../AS-BUILT.md) |
 
 Every other route that answers the conversation object (routes 159–162 and mark unread: change, take, release, read, unread) reads the same stored preview, so it shows the emoji too; the shape does not change.
 

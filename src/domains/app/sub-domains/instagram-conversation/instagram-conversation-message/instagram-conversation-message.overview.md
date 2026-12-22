@@ -53,6 +53,14 @@ the message object, and ROUTE row R8 the failed team reply's retry
   message from her: the intake adds no unread, moves no state and counts no reply for them; route
   162's recount and the analytics and automation-outcome reply fills (`uncountedMessageKindsSql()` in the
   repository) leave them out too.
+- **Her reaction shows on the message she reacted to** (fix-lane-twelve-edge-cases RE1–RE4, D15–D17, bug #4): a
+  message's `reaction` is her newest `reaction` row (`sender_type` `contact`) whose target is its Meta id — Meta
+  keeps one reaction of hers per message — read for routes 164 and 166 by a second bounded query in the page's unit
+  (`findContactReactions`: the page's Meta ids, from the oldest of them on, newest per target, on the thread
+  index); `null` with none, no Meta id or unsent. A reaction row keeps its own emoji and stays in the page as kind
+  `reaction`. As the newest message, a reaction's preview is its emoji (`recordInboundMessage` →
+  `newestMessageChange`). Taking a reaction back (`unreact`) is skipped by the intake, so a heart she took back
+  still shows.
 - **A saved reply** (route 165's `saved_reply_id`, R10): its text when none is typed, `{first_name}` /
   `{username}` filled from her, its use counted once with the reply that is kept (its settlement's commit; a reply
   removed because nothing reached Meta counts none); another organization's is `404 saved_reply_not_found` and

@@ -255,6 +255,45 @@ describe('Instagram conversation message routes (thread, reply, reaction, typing
     expect(dataOf<MessageAnswer[]>(filtered)).toHaveLength(1);
   });
 
+  it('shows her newest heart on the message she hearted; her reaction rows stay listed (164, fix-lane-twelve-edge-cases #4, AC2)', async () => {
+    const now = Date.now();
+    const hearted = await insertInstagramConversationMessage({
+      conversation,
+      sentAt: new Date(now - 120_000),
+      senderType: 'automation',
+      metaMessageId: 'm_ours',
+    });
+    await insertInstagramConversationMessage({
+      conversation,
+      sentAt: new Date(now - 60_000),
+      kind: 'reaction',
+      overrides: { reaction: { emoji: '😮', target_meta_message_id: 'm_ours' } },
+    });
+    await insertInstagramConversationMessage({
+      conversation,
+      sentAt: new Date(now),
+      kind: 'reaction',
+      overrides: { reaction: { emoji: '❤️', target_meta_message_id: 'm_ours' } },
+    });
+
+    const thread = await request({
+      method: 'GET',
+      url: conversationPath(conversation.public_id, 'messages'),
+      token: team.viewerToken,
+    });
+
+    expect(thread.statusCode).toBe(200);
+    expect(
+      dataOf<Array<MessageAnswer & { reaction: { emoji: string } | null }>>(thread).map(
+        (message) => ({ id: message.id, kind: message.kind, reaction: message.reaction }),
+      ),
+    ).toEqual([
+      { id: expect.any(String), kind: 'reaction', reaction: { emoji: '❤️' } },
+      { id: expect.any(String), kind: 'reaction', reaction: { emoji: '😮' } },
+      { id: hearted, kind: 'text', reaction: { emoji: '❤️' } },
+    ]);
+  });
+
   it('returns what an automation sent and her typed taps, never the raw payload (164, A4 IX2, IX5)', async () => {
     const automation = await insertAutomation({
       organizationId: team.organization.id,
@@ -686,6 +725,13 @@ describe('Instagram conversation message routes (thread, reply, reaction, typing
       conversation,
       sentAt: new Date(),
     });
+    // She hearted this message too (fix-lane-twelve-edge-cases RE3): the answer shows her reaction.
+    await insertInstagramConversationMessage({
+      conversation,
+      sentAt: new Date(),
+      kind: 'reaction',
+      overrides: { reaction: { emoji: '❤️', target_meta_message_id: 'mid.contact.1' } },
+    });
     const reacted = metaSend().reply(200, { recipient_id: contactInstagramUserId });
     const response = await request({
       method: 'POST',
@@ -694,6 +740,10 @@ describe('Instagram conversation message routes (thread, reply, reaction, typing
     });
     expect(response.statusCode).toBe(200);
     expect(reacted.isDone()).toBe(true);
+    expect(dataOf<{ id: string; reaction: { emoji: string } | null }>(response)).toMatchObject({
+      id: withId,
+      reaction: { emoji: '❤️' },
+    });
     const missing = await request({
       method: 'POST',
       url: `${conversationPath(conversation.public_id, 'messages')}/${withoutId}/reactions`,

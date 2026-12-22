@@ -1,4 +1,4 @@
-import { and, eq, getTableColumns, inArray, type SQL, sql } from 'drizzle-orm';
+import { and, desc, eq, getTableColumns, gte, inArray, type SQL, sql } from 'drizzle-orm';
 import {
   type RequestScopedPostgresDatabase,
   resolveRepositoryDatabaseHandle,
@@ -339,6 +339,52 @@ export class InstagramConversationMessageRepository {
       automations: new Map(automationRows.map((row) => [row.public_id, row.name])),
       broadcasts: new Map(broadcastRows.map((row) => [row.public_id, row.name])),
     };
+  }
+
+  /**
+   * Her newest reaction to each of these messages (fix-lane-twelve-edge-cases RE1–RE2, D15–D16):
+   * the emoji of her newest `reaction` row of this conversation (`sender_type` `contact`) whose
+   * target is one of `targetMetaMessageIds`, keyed by that Meta id — Meta keeps one reaction of hers
+   * per message, so the newest row is the current one. Only rows from `since` on are read (a
+   * reaction comes after the message it reacts to, so older month parts are never read); none read
+   * when no target is given.
+   */
+  async findContactReactions({
+    organizationId,
+    conversationId,
+    targetMetaMessageIds,
+    since,
+  }: {
+    organizationId: number;
+    conversationId: number;
+    targetMetaMessageIds: readonly string[];
+    /** The oldest target message's `sent_at` — the scan's lower bound on the split key. */
+    since: Date;
+  }): Promise<Map<string, string>> {
+    if (targetMetaMessageIds.length === 0) return new Map();
+    const target = sql<string>`${instagram_conversation_messages.reaction} ->> 'target_meta_message_id'`;
+    const rows = await this.db()
+      .selectDistinctOn([target], {
+        target_meta_message_id: target,
+        emoji: sql<string>`${instagram_conversation_messages.reaction} ->> 'emoji'`,
+      })
+      .from(instagram_conversation_messages)
+      .where(
+        and(
+          eq(instagram_conversation_messages.organization_id, organizationId),
+          eq(instagram_conversation_messages.instagram_conversation_id, conversationId),
+          gte(instagram_conversation_messages.sent_at, since),
+          eq(instagram_conversation_messages.sender_type, 'contact'),
+          eq(instagram_conversation_messages.kind, 'reaction'),
+          inArray(target, [...targetMetaMessageIds]),
+        ),
+      )
+      .orderBy(
+        target,
+        desc(instagram_conversation_messages.sent_at),
+        desc(instagram_conversation_messages.id),
+      );
+    return new Map(rows.map((row) => [row.target_meta_message_id, row.emoji]));
   }
 
   /** One message of this conversation by its `igcm_…` id, with its view columns, or `null`. */

@@ -379,8 +379,9 @@ export class InstagramConversationMessageService implements InstagramConversatio
    *
    * @remarks
    * Algorithm: one unit — the read check, the conversation (404), the keyset page, the names its
-   * taps show (A4 IX5). Failure modes: `404 instagram_conversation_not_found`, `404
-   * team_organization_required`. Side effects: none.
+   * taps show (A4 IX5), her newest reaction to each of its messages (fix-lane-twelve-edge-cases
+   * RE1–RE2: a second bounded read from the page's oldest message on). Failure modes: `404
+   * instagram_conversation_not_found`, `404 team_organization_required`. Side effects: none.
    */
   async listMessages({
     scope,
@@ -414,6 +415,11 @@ export class InstagramConversationMessageService implements InstagramConversatio
         });
         const named = await this.nameSenders(page.items);
         const tapNames = await this.readTapNames({ organizationId, rows: page.items });
+        const contactReactions = await this.readContactReactions({
+          organizationId,
+          conversationId: conversation.id,
+          rows: page.items,
+        });
         return {
           items: named.map((row) =>
             serializeInstagramConversationMessage({
@@ -421,6 +427,7 @@ export class InstagramConversationMessageService implements InstagramConversatio
               now,
               copy_links: copyLinks,
               tap_names: tapNames,
+              contact_reactions: contactReactions,
             }),
           ),
           limit: page.limit,
@@ -1033,12 +1040,14 @@ export class InstagramConversationMessageService implements InstagramConversatio
 
   /**
    * Reacts to one of her messages, or takes the reaction back (route 166) — sent to Meta only;
-   * nothing is stored.
+   * nothing is stored. Answers the message with her own newest reaction to it, as route 164 shows it
+   * (fix-lane-twelve-edge-cases RE3).
    *
    * @remarks
    * Algorithm: the write check, the conversation, her message with Meta's id (404 otherwise), the
-   * window, the account guards, Meta's call. Failure modes: as the class lists. Side effects: one
-   * Meta call. Notes: ⚠️ Meta's reaction set is owner test I1.
+   * window, the account guards, Meta's call, then one unit for the names its tap shows and her
+   * reaction to it. Failure modes: as the class lists. Side effects: one Meta call. Notes: ⚠️ Meta's
+   * reaction set is owner test I1.
    */
   async reactToMessage({
     caller,
@@ -1088,13 +1097,19 @@ export class InstagramConversationMessageService implements InstagramConversatio
     });
     if (outcome.kind === 'failed') throw outcome.error ?? instagramUnavailableError(undefined);
     const [named] = await this.nameSenders([prepared.message]);
-    const tapNames = await withAppDatabaseContext({
+    const { tapNames, contactReactions } = await withAppDatabaseContext({
       scope,
-      callback: () =>
-        this.readTapNames({
+      callback: async () => ({
+        tapNames: await this.readTapNames({
           organizationId: prepared.conversation.organization_id,
           rows: [prepared.message],
         }),
+        contactReactions: await this.readContactReactions({
+          organizationId: prepared.conversation.organization_id,
+          conversationId: prepared.conversation.id,
+          rows: [prepared.message],
+        }),
+      }),
     });
     // Without its files' links: a key on route 166 is optional, and Meta's signed link must never
     // sit in the idempotency cache (route 164 serves the links).
@@ -1112,6 +1127,7 @@ export class InstagramConversationMessageService implements InstagramConversatio
         : { ...withoutLinks, sent_by_first_name: null, sent_by_last_name: null },
       now: serverDate(),
       tap_names: tapNames,
+      contact_reactions: contactReactions,
     });
   }
 
@@ -1196,7 +1212,8 @@ export class InstagramConversationMessageService implements InstagramConversatio
    * effects: one message row and the conversation row; answers the file copy for after the commit
    * (WC-6, R11). Notes: a reaction is stored as a `reaction` message; like every kind in
    * `INSTAGRAM_CONVERSATION_UNCOUNTED_MESSAGE_KINDS` it neither counts as unread nor moves the state —
-   * the same list route 162's recount leaves out. A late message — sent before the conversation's
+   * the same list route 162's recount leaves out — and, as the newest message, its emoji is the
+   * conversation's preview (fix-lane-twelve-edge-cases RE4). A late message — sent before the conversation's
    * newest message, processed after it — is stored and counted unread but leaves the state and the
    * snooze as they are (fix-late-inbound-reopen).
    */
@@ -1264,11 +1281,16 @@ export class InstagramConversationMessageService implements InstagramConversatio
       conversationId: conversation.id,
       change: {
         ...change,
+        // A reaction's preview is its emoji (fix-lane-twelve-edge-cases RE4, D17): the list says
+        // what she reacted with, not "an attachment".
         ...newestMessageChange({
           conversation,
           sentAt: input.sentAt,
           senderType: 'contact',
-          text: input.message.text,
+          text:
+            input.message.kind === 'reaction'
+              ? (input.message.reaction?.emoji ?? null)
+              : input.message.text,
         }),
       },
     });
@@ -1873,6 +1895,35 @@ export class InstagramConversationMessageService implements InstagramConversatio
       organizationId,
       automationPublicIds,
       broadcastPublicIds,
+    });
+  }
+
+  /**
+   * Her newest reaction to each of the rows by its Meta id (fix-lane-twelve-edge-cases RE1–RE2,
+   * D15–D16), inside the caller's unit: the rows that can carry one — not a reaction, not unsent,
+   * with Meta's id — read from the oldest of them on; none read when no row can.
+   */
+  private readContactReactions({
+    organizationId,
+    conversationId,
+    rows,
+  }: {
+    organizationId: number;
+    conversationId: number;
+    rows: readonly InstagramConversationMessageViewRow[];
+  }): Promise<ReadonlyMap<string, string>> {
+    const targets = rows.flatMap((row) =>
+      row.kind === 'reaction' || row.is_unsent || row.meta_message_id === null
+        ? []
+        : [{ metaMessageId: row.meta_message_id, sentAt: row.sent_at }],
+    );
+    if (targets.length === 0) return Promise.resolve(new Map());
+    const since = new Date(Math.min(...targets.map((target) => target.sentAt.getTime())));
+    return new InstagramConversationMessageRepository().findContactReactions({
+      organizationId,
+      conversationId,
+      targetMetaMessageIds: targets.map((target) => target.metaMessageId),
+      since,
     });
   }
 

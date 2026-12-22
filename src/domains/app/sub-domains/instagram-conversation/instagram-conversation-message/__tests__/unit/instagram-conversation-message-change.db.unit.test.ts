@@ -1,10 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { RequestScopedPostgresDatabase } from '@/infrastructure/database/contexts/database-context-runtime.js';
 import type { WorkerDatabaseHandle } from '@/infrastructure/queue/worker-runtime/worker-processor.util.js';
 import { generatePublicId } from '@/shared/utils/identity/public-id.util.js';
 import {
   InstagramConversationMessageService,
   type InstagramConversationMessageServiceDependencies,
 } from '@/domains/app/sub-domains/instagram-conversation/instagram-conversation-message/instagram-conversation-message.service.js';
+import { InstagramConversationMessageRepository } from '@/domains/app/sub-domains/instagram-conversation/instagram-conversation-message/instagram-conversation-message.repository.js';
 import { addAnalyticsDayCounts } from '@/domains/app/sub-domains/instagram-analytics/instagram-analytics.service.js';
 import {
   insertContact,
@@ -423,6 +425,113 @@ describe('InstagramConversationMessageService — message changes and the takeov
     });
 
     expect(await takenBy()).toBe('team_member');
+  });
+
+  /**
+   * fix-lane-twelve-edge-cases C2 (#4, RE1–RE4, D15–D17): her newest reaction read for the message
+   * she reacted to, and a reaction's emoji as the conversation's preview.
+   */
+  describe('her reaction (fix-lane-twelve-edge-cases #4)', () => {
+    function recordReaction({
+      emoji,
+      targetMetaMessageId,
+      sentAt,
+    }: {
+      emoji: string;
+      targetMetaMessageId: string;
+      sentAt: Date;
+    }) {
+      return service.recordInboundMessage({
+        databaseHandle: handle(),
+        organizationId,
+        channelAccountId,
+        contactId: contact.id,
+        message: {
+          metaMessageId: null,
+          kind: 'reaction',
+          text: null,
+          attachments: [],
+          replyToMetaMessageId: null,
+          reaction: { emoji, target_meta_message_id: targetMetaMessageId },
+        },
+        sentAt,
+      });
+    }
+
+    const repository = () =>
+      new InstagramConversationMessageRepository(
+        getOperatorDatabase() as unknown as RequestScopedPostgresDatabase,
+      );
+
+    it('reads her newest reaction per message, never another conversation’s or one before the bound (RE2, AC2)', async () => {
+      const now = Date.now();
+      await recordReaction({
+        emoji: '😮',
+        targetMetaMessageId: 'm_hearted',
+        sentAt: new Date(now - 60_000),
+      });
+      await recordReaction({ emoji: '❤️', targetMetaMessageId: 'm_hearted', sentAt: new Date(now) });
+      await recordReaction({
+        emoji: '👍',
+        targetMetaMessageId: 'm_old',
+        sentAt: new Date(now - 3 * 60 * 60 * 1000),
+      });
+      // Another contact's conversation on the account, with her reaction to the same Meta id.
+      const account = await operatorQuery<Array<{ id: string }>>`
+        SELECT id::text FROM app.instagram_accounts WHERE channel_account_id = ${channelAccountId}`;
+      const otherContact = await insertContact({
+        organizationId,
+        instagramAccountId: Number(account[0]?.id),
+      });
+      const otherRows = await operatorQuery<Array<{ id: string }>>`
+        INSERT INTO app.instagram_conversations (public_id, organization_id, channel_account_id,
+          contact_id, last_message_at, last_message_sender_type)
+        VALUES (${generatePublicId('instagramConversation')}, ${organizationId}, ${channelAccountId},
+          ${otherContact.id}, now(), 'contact')
+        RETURNING id::text`;
+      await operatorQuery`
+        INSERT INTO app.instagram_conversation_messages (public_id, organization_id,
+          instagram_conversation_id, channel_account_id, contact_id, sender_type, kind, reaction,
+          sent_at)
+        VALUES (${generatePublicId('instagramConversationMessage')}, ${organizationId},
+          ${Number(otherRows[0]?.id)}, ${channelAccountId}, ${otherContact.id}, 'contact', 'reaction',
+          ${JSON.stringify({ emoji: '😡', target_meta_message_id: 'm_other' })}::jsonb, now())`;
+
+      const reactions = await repository().findContactReactions({
+        organizationId,
+        conversationId,
+        targetMetaMessageIds: ['m_hearted', 'm_old', 'm_other', 'm_none'],
+        since: new Date(now - 60 * 60 * 1000),
+      });
+
+      expect(reactions).toEqual(new Map([['m_hearted', '❤️']]));
+      await expect(
+        repository().findContactReactions({
+          organizationId,
+          conversationId,
+          targetMetaMessageIds: [],
+          since: new Date(now),
+        }),
+      ).resolves.toEqual(new Map());
+    });
+
+    it('her reaction as the newest message: kind reaction, preview its emoji, no unread (RE4, AC2)', async () => {
+      await recordReaction({ emoji: '❤️', targetMetaMessageId: 'm_hearted', sentAt: new Date() });
+
+      const [row] = await operatorQuery<
+        Array<{
+          last_message_sender_type: string;
+          last_message_preview: string | null;
+          unread_count: number;
+        }>
+      >`SELECT last_message_sender_type, last_message_preview, unread_count
+        FROM app.instagram_conversations WHERE id = ${conversationId}`;
+      expect(row).toEqual({
+        last_message_sender_type: 'contact',
+        last_message_preview: '❤️',
+        unread_count: 0,
+      });
+    });
   });
 
   /**
