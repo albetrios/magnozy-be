@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PRINCIPAL_SCOPE } from '@/infrastructure/database/contexts/database-context.js';
+import {
+  resetShutdownBudgetForTests,
+  startShutdownBudget,
+} from '@/infrastructure/queue/worker-runtime/shutdown-timing.util.js';
 import { logger } from '@/shared/utils/infrastructure/logger.util.js';
 import { serverDate } from '@/shared/utils/infrastructure/server-clock.util.js';
 import { MetaGraphApiError } from '@/domains/app/sub-domains/channel-connection/channel-connection-meta/meta-graph-error.util.js';
@@ -1081,6 +1085,44 @@ describe('InstagramConversationMessageService', () => {
         expect(mocks.messages.finishTeamReply).not.toHaveBeenCalled();
         expect(dependencies.metaClient.sendMessage).not.toHaveBeenCalled();
       });
+    });
+
+    it('counts what the request already took against the 15 seconds', async () => {
+      mocks.lockRedis.held.set(LOCK_KEY, 'another reply');
+      vi.useFakeTimers();
+      try {
+        dependencies.sendAccessService.readSendAccess.mockImplementation(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 10_000));
+          return access;
+        });
+        let refusal: unknown = null;
+        const done = sendText('Slow start').catch((error: unknown) => {
+          refusal = error;
+        });
+        await vi.advanceTimersByTimeAsync(14_000);
+        expect(refusal).toBeNull();
+        await vi.advanceTimersByTimeAsync(1_500);
+        await done;
+        expect(refusal).toMatchObject({ statusCode: 503, reason: 'instagram_unavailable' });
+        expect(mocks.messages.insert).not.toHaveBeenCalled();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('saves and sends nothing once the process is closing down', async () => {
+      startShutdownBudget();
+      try {
+        await expect(sendText('Too late')).rejects.toMatchObject({
+          statusCode: 503,
+          reason: 'instagram_unavailable',
+        });
+        expect(mocks.messages.insert).not.toHaveBeenCalled();
+        expect(dependencies.metaClient.sendMessage).not.toHaveBeenCalled();
+        expect(mocks.lockRedis.held.size).toBe(0);
+      } finally {
+        resetShutdownBudgetForTests();
+      }
     });
 
     it('sends without the lock on a transient Redis error — fail open, logged by the lock key only', async () => {

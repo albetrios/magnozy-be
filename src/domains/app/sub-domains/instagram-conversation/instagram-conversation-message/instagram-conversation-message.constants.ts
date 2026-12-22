@@ -170,15 +170,15 @@ export const INSTAGRAM_INBOUND_FILE_COPY_RETURN_DELAY_MILLISECONDS = 15_000;
 export const INSTAGRAM_TEAM_REPLY_LOCK_TTL_SECONDS = 60;
 
 /**
- * How long a team reply or a retry waits for the reply before it in its conversation (bug 12, IM3);
- * after it: `503 instagram_unavailable`, nothing saved and nothing sent.
+ * How long after its request began a team reply or a retry still waits for the reply before it in its
+ * conversation (bug 12, IM3) — the guards and the file's upload count; after it: `503 instagram_unavailable`, nothing saved and nothing sent.
  *
  * @remarks
  * Rationale: longer than one slow Meta call (10 s), short enough that the member sees an answer.
  * Consequences of change: the request's `X-Idempotency-Key` placeholder lives 60 s
- * (`IDEMPOTENCY_PLACEHOLDER_TTL_SECONDS`) and must outlast the file's Meta upload (10 s), this wait
- * (15 s) and the send (20 s) — 45 s of the 60 — so an increase needs a longer placeholder; decreasing →
- * a reply behind a slow one is refused sooner. Last reviewed: 2026-12-22.
+ * (`IDEMPOTENCY_PLACEHOLDER_TTL_SECONDS`) and must outlast this wait (15 s, the file's Meta upload
+ * within it) and the send (20 s) — 35 s of the 60, which leaves 25 s for a slow database — so an
+ * increase needs a longer placeholder; decreasing → a reply behind a slow one is refused sooner. Last reviewed: 2026-12-22.
  */
 export const INSTAGRAM_TEAM_REPLY_LOCK_WAIT_MILLISECONDS = 15_000;
 

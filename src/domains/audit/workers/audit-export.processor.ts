@@ -54,12 +54,12 @@ function exportPrefix(): string {
   return env.AUDIT_EXPORT_S3_PREFIX.replace(/\/$/, '');
 }
 
-/** Whether an event staged before `end` is not in `audit.logs` yet (the outbox's own context reads it). */
-async function isAwaitingDrainBefore(end: Date): Promise<boolean> {
+/** Whether an event of the day is not in `audit.logs` yet (the outbox's own context reads it). */
+async function isAwaitingDrain(day: { start: Date; end: Date }): Promise<boolean> {
   return withMaintenanceDatabaseContext({
     scope: MAINTENANCE_SCOPE.AUDIT_OUTBOX_DRAIN,
     callback: (databaseHandle) =>
-      createDrainAuditOutboxRepository(databaseHandle).hasPendingRowCreatedBefore(end),
+      createDrainAuditOutboxRepository(databaseHandle).hasPendingRowCreatedBetween(day),
   });
 }
 
@@ -139,7 +139,7 @@ export function buildManifestKey(options: {
 export async function runAuditExportJob(
   options: {
     runInDatabaseContext?: AuditExportDatabaseRunner;
-    isDayAwaitingDrain?: (end: Date) => Promise<boolean>;
+    isDayAwaitingDrain?: (day: { start: Date; end: Date }) => Promise<boolean>;
     lookbackDays?: number;
     referenceDate?: Date;
   } = {},
@@ -152,7 +152,7 @@ export async function runAuditExportJob(
     return { exportedOrganizations: 0, skipped: 0 };
   }
   const runInDatabaseContext = options.runInDatabaseContext ?? runGlobalRetentionWorkerJob;
-  const isDayAwaitingDrain = options.isDayAwaitingDrain ?? isAwaitingDrainBefore;
+  const isDayAwaitingDrain = options.isDayAwaitingDrain ?? isAwaitingDrain;
   const referenceDate = options.referenceDate ?? new Date();
   const lookbackDays = options.lookbackDays ?? AUDIT_EXPORT_LOOKBACK_DAYS;
 
@@ -160,9 +160,15 @@ export async function runAuditExportJob(
   let skipped = 0;
   for (let daysAgo = 1; daysAgo <= lookbackDays; daysAgo += 1) {
     const range = utcDayRange({ referenceDate, daysAgo });
-    if (daysAgo < lookbackDays && (await isDayAwaitingDrain(range.end))) {
-      logger.warn({ dateLabel: range.dateLabel }, 'audit-export.day_held — outbox not drained');
-      continue;
+    if (await isDayAwaitingDrain(range)) {
+      if (daysAgo < lookbackDays) {
+        logger.warn({ dateLabel: range.dateLabel }, 'audit-export.day_held — outbox not drained');
+        continue;
+      }
+      logger.error(
+        { dateLabel: range.dateLabel },
+        'audit-export.day_closed_incomplete — outbox not drained, last chance to export',
+      );
     }
     const day = await exportAuditDay({ runInDatabaseContext, ...range });
     exportedOrganizations += day.exportedOrganizations;

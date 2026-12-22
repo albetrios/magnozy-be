@@ -613,7 +613,7 @@ export class MembershipInvitationService {
    *
    * @remarks
    * - **Algorithm:** the invitation; the invitee's email must match it; it must still be open;
-   *   then revoked (one-shot: a concurrent accept wins and this refuses).
+   *   then revoked (one-shot: a concurrent accept or new invitation wins and this refuses).
    * - **Failure modes:** `NotFoundError`; `ForbiddenError('errors:invitationEmailMismatch')`;
    *   `ValidationError` `invitation_revoked` / `invitation_already_accepted`.
    * - **Notes:** MUST run inside the invitation's organization context.
@@ -633,9 +633,11 @@ export class MembershipInvitationService {
     await this.assertInvitationOpen(row);
     const revoked = await this.invitationRepository.revoke(invitation_public_id);
     if (!revoked) {
-      throw new ValidationError('errors:validation.invitationAlreadyAccepted').withReason(
-        'invitation_already_accepted',
-      );
+      // Accepted, or replaced by a new invitation, since the read above: say which.
+      const current = await this.invitationRepository.findByPublicId(invitation_public_id);
+      if (!current) throw new NotFoundError(MEMBERSHIP_INVITATION_RESOURCE);
+      await this.assertInvitationOpen(current);
+      throw new ConflictError();
     }
     return revoked;
   }

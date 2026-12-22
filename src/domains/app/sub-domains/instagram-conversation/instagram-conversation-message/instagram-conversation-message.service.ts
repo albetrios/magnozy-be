@@ -19,6 +19,7 @@ import {
   fieldValidationError,
 } from '@/shared/errors/index.js';
 import { generatePublicId } from '@/shared/utils/identity/public-id.util.js';
+import { hasShutdownStarted } from '@/infrastructure/queue/worker-runtime/shutdown-timing.util.js';
 import { logger } from '@/shared/utils/infrastructure/logger.util.js';
 import { isBlankText } from '@/shared/utils/text/blank-text.util.js';
 import type { InstagramAccountExtensionService } from '@/domains/app/sub-domains/instagram-account/instagram-account-extension.service.js';
@@ -505,7 +506,7 @@ export class InstagramConversationMessageService implements InstagramConversatio
     conversationPublicId: string;
     input: InstagramTeamReplyInput;
   }): Promise<InstagramConversationMessageOutput> {
-    const { scope } = caller;
+    const [{ scope }, startedAt] = [caller, serverNow()];
     const prepared = await withAppDatabaseContext({
       scope,
       callback: async () => {
@@ -530,6 +531,7 @@ export class InstagramConversationMessageService implements InstagramConversatio
     const { saved, settlement, isSettled } = await this.withReplyTurn({
       scope,
       conversationPublicId,
+      startedAt,
       fn: async () => {
         const sentAt = serverDate();
         const saved = await withAppDatabaseContext({
@@ -637,10 +639,11 @@ export class InstagramConversationMessageService implements InstagramConversatio
    * @remarks
    * - **Algorithm:** `app:instagram_conversation_reply_lock:<org_…>:<igcv_…>` (`withRedisLock`,
    *   `SET NX EX` {@link INSTAGRAM_TEAM_REPLY_LOCK_TTL_SECONDS}), polled up to
-   *   {@link INSTAGRAM_TEAM_REPLY_LOCK_WAIT_MILLISECONDS}, held over the time stamp, the save (or the
+   *   {@link INSTAGRAM_TEAM_REPLY_LOCK_WAIT_MILLISECONDS} after `startedAt`, held over the time stamp, the save (or the
    *   retry's claim), Meta's send and the settlement (or the removal). The guards, the reads and the
    *   file's Meta id come before it; no database connection is held while it waits.
-   * - **Failure modes:** no turn in time → `503 instagram_unavailable` before `fn` runs: nothing saved,
+   * - **Failure modes:** no turn in time (logged `reply_turn_timed_out`), or the process closing down
+   *   when the turn comes → `503 instagram_unavailable` before `fn` runs: nothing saved,
    *   nothing sent, a retried reply `failed` as it was; a transient Redis error while acquiring → the
    *   reply goes without the lock (fail open, logged `redis-lock.acquire.failed_open`): a rare swap is
    *   better than a lost reply.
@@ -652,10 +655,13 @@ export class InstagramConversationMessageService implements InstagramConversatio
   private async withReplyTurn<T>({
     scope,
     conversationPublicId,
+    startedAt,
     fn,
   }: {
     scope: OrganizationPrincipalDatabaseScope;
     conversationPublicId: string;
+    /** When the request's work began: what it already took shortens the wait. */
+    startedAt: number;
     fn: () => Promise<T>;
   }): Promise<T> {
     try {
@@ -666,14 +672,27 @@ export class InstagramConversationMessageService implements InstagramConversatio
             conversationPublicId,
           }),
           ttlSeconds: INSTAGRAM_TEAM_REPLY_LOCK_TTL_SECONDS,
-          waitTimeoutMs: INSTAGRAM_TEAM_REPLY_LOCK_WAIT_MILLISECONDS,
+          waitTimeoutMs: Math.max(
+            0,
+            INSTAGRAM_TEAM_REPLY_LOCK_WAIT_MILLISECONDS - (serverNow() - startedAt),
+          ),
           pollIntervalMs: INSTAGRAM_TEAM_REPLY_LOCK_POLL_MILLISECONDS,
           failOpen: true,
         },
-        fn,
+        fn: async () => {
+          // A process closing down may be ended before Meta answers: nothing is saved or sent yet.
+          if (hasShutdownStarted()) throw instagramUnavailableError(undefined);
+          return fn();
+        },
       });
     } catch (error) {
-      if (error instanceof RedisLockUnavailableError) throw instagramUnavailableError(undefined);
+      if (error instanceof RedisLockUnavailableError) {
+        logger.warn(
+          { organizationPublicId: scope.organizationPublicId, conversationPublicId },
+          'app.instagram_conversation.reply_turn_timed_out',
+        );
+        throw instagramUnavailableError(undefined);
+      }
       throw error;
     }
   }
@@ -1015,7 +1034,7 @@ export class InstagramConversationMessageService implements InstagramConversatio
     messagePublicId: string;
     input: InstagramTeamReplyRetryInput;
   }): Promise<InstagramConversationMessageOutput> {
-    const { scope } = caller;
+    const [{ scope }, startedAt] = [caller, serverNow()];
     const prepared = await withAppDatabaseContext({
       scope,
       callback: async () => {
@@ -1050,6 +1069,7 @@ export class InstagramConversationMessageService implements InstagramConversatio
     const { saved, settlement, isSettled } = await this.withReplyTurn({
       scope,
       conversationPublicId,
+      startedAt,
       fn: async () => {
         const retryAt = serverDate();
         const claimed = await withAppDatabaseContext({

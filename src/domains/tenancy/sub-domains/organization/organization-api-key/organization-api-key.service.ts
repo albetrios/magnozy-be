@@ -291,7 +291,7 @@ export class OrganizationApiKeyService {
    * Renames a key, or turns it off (`REVOKED`) or on (`ACTIVE`).
    *
    * @remarks
-   * - **Algorithm:** inside the organization context — the live key read `FOR UPDATE`, role ordering
+   * - **Algorithm:** inside the organization context — the live key read `FOR NO KEY UPDATE`, role ordering
    *   over its creator ({@link OrganizationApiKeyService.assertCallerOutranksKeyCreator}), the grant
    *   check when the locked row is off and the change turns it on
    *   ({@link OrganizationApiKeyService.assertCanReactivate}), then the write.
@@ -539,7 +539,7 @@ export class OrganizationApiKeyService {
    * Rotates a key: retires it and mints its replacement with the same name, scopes and expiry.
    *
    * @remarks
-   * - **Algorithm:** inside the organization context — the live key read `FOR UPDATE`, role ordering
+   * - **Algorithm:** inside the organization context — the live key read `FOR NO KEY UPDATE`, role ordering
    *   over its creator ({@link OrganizationApiKeyService.assertCallerOutranksKeyCreator}), the
    *   expiry check, the status check, then the guarded retire and
    *   {@link OrganizationApiKeyService.create}.

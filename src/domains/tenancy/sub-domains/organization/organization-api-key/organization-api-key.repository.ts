@@ -151,12 +151,13 @@ export class OrganizationApiKeyRepository {
   }
 
   /**
-   * Like {@link findByPublicId} but takes a `FOR UPDATE` row lock, so a change that depends on the
+   * Like {@link findByPublicId} but takes a `FOR NO KEY UPDATE` row lock, so a change that depends on the
    * key's `status` or `expires_at` decides on the row as it stands (bug 34, AK1).
    *
    * @remarks
-   * - **Algorithm:** the same read plus `.for('update')`; must run inside the organization
-   *   transaction opened by `withAppDatabaseContext`.
+   * - **Algorithm:** the same read plus `.for('no key update')`, which does not wait for the
+   *   audit drain (its rows of the key's calls share-lock the key); must run inside the
+   *   organization transaction opened by `withAppDatabaseContext`.
    * - **Failure modes:** none beyond Postgres errors; `null` when the key is absent or deleted,
    *   also when the unit it waited behind deleted it.
    * - **Side effects:** a row lock held until the surrounding transaction commits.
@@ -178,7 +179,7 @@ export class OrganizationApiKeyRepository {
         ),
       )
       .limit(1)
-      .for('update');
+      .for('no key update');
     return (rows[0] ?? null) as OrganizationApiKeyRow | null;
   }
 

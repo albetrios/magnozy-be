@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, lt, sql as drizzleSql } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, lt, sql as drizzleSql } from 'drizzle-orm';
 import { cursorTimestampSelection } from '@/shared/utils/http/pagination.util.js';
 import { truncateUserAgent } from '@/shared/utils/http/user-agent.util.js';
 import { withMaintenanceDatabaseContext } from '@/infrastructure/database/contexts/database-context.js';
@@ -245,14 +245,26 @@ export function createDrainAuditOutboxRepository(databaseHandle: RequestScopedPo
     },
 
     /**
-     * Whether an event staged before `before` still waits to be drained — the daily export's check
+     * Whether an event staged in `[start, end)` still waits to be drained — the daily export's check
      * that a day is complete (served by `idx_audit_outbox_status_created_at`).
      */
-    async hasPendingRowCreatedBefore(before: Date): Promise<boolean> {
+    async hasPendingRowCreatedBetween({
+      start,
+      end,
+    }: {
+      start: Date;
+      end: Date;
+    }): Promise<boolean> {
       const rows = await databaseHandle
         .select({ id: audit_outbox.id })
         .from(audit_outbox)
-        .where(and(eq(audit_outbox.status, 'PENDING'), lt(audit_outbox.created_at, before)))
+        .where(
+          and(
+            eq(audit_outbox.status, 'PENDING'),
+            gte(audit_outbox.created_at, start),
+            lt(audit_outbox.created_at, end),
+          ),
+        )
         .limit(1);
       return rows.length > 0;
     },

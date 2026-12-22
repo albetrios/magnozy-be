@@ -320,6 +320,21 @@ describe('audit-export.worker — S3 NDJSON export', () => {
     });
     expect(putObjectMock).not.toHaveBeenCalled();
 
+    // Only that day waits: the day before it is exported.
+    const dayBefore = generatePublicId('auditLog');
+    await getOperatorDatabase()
+      .insert(logs)
+      .values({
+        public_id: dayBefore,
+        organization_id: organization.id,
+        actor_user_id: user.id,
+        action: 'organization.updated',
+        resource_type: 'organization',
+        created_at: new Date(createdAt.getTime() - 86_400_000),
+      });
+    expect((await runAuditExportJob({ lookbackDays: 3 })).exportedOrganizations).toBe(1);
+    await getOperatorDatabase().delete(logs).where(eq(logs.public_id, dayBefore));
+
     // The day is about to leave the look-back window: what is there is exported, late row or not.
     expect((await runAuditExportJob({ lookbackDays: 1 })).exportedOrganizations).toBe(1);
 
