@@ -302,7 +302,7 @@ Production defaults (override with `SENTRY_TRACES_SAMPLE_RATE` / `SENTRY_PROFILE
 - Routes under **`/api/v1/billing`** and **Stripe webhook** paths
 - Requests slower than **`SENTRY_SLOW_TRANSACTION_MS`** (default **3000** ms)
 
-Health-check transactions are dropped. Fast successful requests use deterministic baseline sampling (~5% prod) so error and slow paths stay fully covered at lower volume.
+Health-check transactions are dropped, and so is a trace whose root is itself a Redis or database call: BullMQ's polls, lock renewals and queue gauges run outside any request, and tracing each one used up the span quota. Redis calls inside a request stay in that request's trace. Fast successful requests use deterministic baseline sampling (~5% prod) so error and slow paths stay fully covered at lower volume.
 
 Unit tests: `src/infrastructure/observability/__tests__/unit/sentry.unit.test.ts`.
 
