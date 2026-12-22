@@ -4398,17 +4398,17 @@ export class AutomationRunService {
         });
       }
     }
+    const waitingStepEnds =
+      end.status === 'cancelled' && end.isCommentStepKept !== true
+        ? waitingStepEndsOfCancel(end.reason)
+        : { publicReply: null, hide: null };
     await this.updateCommentLog({
       unit,
       run,
       // fix-comment-log-run-cancel R2: a cancel ends a waiting reply and hide as the bulk end does.
       changes:
         end.status === 'cancelled'
-          ? cancelledCommentLogChanges(
-              end.isCommentStepKept === true
-                ? { publicReply: null, hide: null }
-                : waitingStepEndsOfCancel(end.reason),
-            )
+          ? cancelledCommentLogChanges(waitingStepEnds)
           : {
               overall_status: end.status,
               waiting_for: null,
