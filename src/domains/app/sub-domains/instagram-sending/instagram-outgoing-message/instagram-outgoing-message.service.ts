@@ -8,6 +8,7 @@ import { logger } from '@/shared/utils/infrastructure/logger.util.js';
 import { env } from '@/shared/config/env.config.js';
 import { recordDuplicateDelivery } from '@/infrastructure/observability/metrics/prometheus-metrics.js';
 import { MILLISECONDS_PER_MINUTE } from '@/shared/constants/ttl.constants.js';
+import { AutomationRepository } from '@/domains/app/sub-domains/automation/automation.repository.js';
 import { ChannelAccountRepository } from '@/domains/app/sub-domains/channel-account/channel-account.repository.js';
 import { InstagramAccountSettingsRepository } from '@/domains/app/sub-domains/instagram-account/instagram-account-settings/instagram-account-settings.repository.js';
 import { InstagramSendLaneRepository } from '@/domains/app/sub-domains/instagram-sending/instagram-send-lane.repository.js';
@@ -60,6 +61,7 @@ import {
   type InstagramOutgoingMessageReason,
   type InstagramOutgoingMessageType,
 } from './instagram-outgoing-message.constants.js';
+import { isInstagramTemplateMessage } from './instagram-outgoing-message-compose.util.js';
 import type { InstagramConversationMessageKind } from '@/domains/app/sub-domains/instagram-conversation/instagram-conversation-message/instagram-conversation-message.constants.js';
 import type { RecordSentConversationMessageInput } from '@/domains/app/sub-domains/instagram-conversation/instagram-conversation-message/instagram-conversation-message.types.js';
 import {
@@ -124,8 +126,9 @@ function messageReasonOf(reason: string): InstagramOutgoingMessageReason {
 }
 
 /**
- * The fingerprint an echo is matched by with the fence off; `null` for a template — nobody types one
- * by hand, so one echoed is ours whatever its fields (fix-automation-delivery-and-builder #22).
+ * The fingerprint an echo is matched by with the fence off; `null` for a template — which of its
+ * fields Meta echoes is not verified, so it is matched with our own templates only
+ * (`listEchoCandidates`, fix-automation-delivery-and-builder #22).
  */
 function unfencedEchoFingerprintOf(fields: InstagramPayloadFingerprintFields): string | null {
   return fields.attachmentType?.toLowerCase() === 'template'
@@ -905,7 +908,8 @@ export class InstagramOutgoingMessageService implements ChannelSendingPort {
   /**
    * Whether a new run's opening DM could go to her now (#15, D12): yes in an open chat or for a Live
    * comment; as a slow private reply, only when the 24-hour person rule does not hold it
-   * ({@link instagramOpeningHeldUntil}) and no opening of hers is going out, which starts those hours.
+   * ({@link instagramOpeningHeldUntil}), no opening of hers is going out and none of another run waits:
+   * that one goes first and starts those hours.
    *
    * @remarks
    * Algorithm: her openings on their way first, then her chat's times — a send's result writes both in
@@ -919,9 +923,14 @@ export class InstagramOutgoingMessageService implements ChannelSendingPort {
     contactId,
     triggerType,
     answersEventId,
+    replacedRunId,
   }: ChannelOpeningMessageCheck): Promise<boolean> {
     const repository = new InstagramOutgoingMessageRepository(databaseHandle);
-    const isGoingOut = await repository.isOpeningMessageGoingOut({ organizationId, contactId });
+    const isGoingOut = await repository.isOpeningMessageGoingOut({
+      organizationId,
+      contactId,
+      replacedRunId,
+    });
     const { lastOpeningMessageAt, ...windowFacts } = await repository.findChatWindowFacts({
       organizationId,
       contactId,
@@ -1183,6 +1192,73 @@ export class InstagramOutgoingMessageService implements ChannelSendingPort {
   };
 
   /**
+   * What an echo may be one of with the fence off: her unconfirmed direct messages
+   * (`listUnconfirmedDirectMessagesSince`). A template echo (`echoFingerprint` `null`) says nothing
+   * of its text, so one waiting for its retry, or already `sent`, stays only when it is itself a
+   * template by its automation's steps (fix-automation-delivery-and-builder #22).
+   */
+  private async listEchoCandidates({
+    databaseHandle,
+    ...query
+  }: Parameters<InstagramOutgoingMessageRepository['listUnconfirmedDirectMessagesSince']>[0] & {
+    databaseHandle: RequestScopedPostgresDatabase;
+  }): Promise<InstagramOutgoingMessageRow[]> {
+    const candidates = await new InstagramOutgoingMessageRepository(
+      databaseHandle,
+    ).listUnconfirmedDirectMessagesSince(query);
+    if (query.echoFingerprint !== null) return candidates;
+    const automations = new AutomationRepository(databaseHandle);
+    const matching: InstagramOutgoingMessageRow[] = [];
+    for (const message of candidates) {
+      const isTemplateNeeded =
+        message.status === 'sent' || (message.status === 'waiting' && message.asks === 0);
+      if (isTemplateNeeded && message.automation_id !== null) {
+        const automation = await automations.findByIdIncludingDeleted({
+          organizationId: query.organizationId,
+          automationId: message.automation_id,
+        });
+        if (
+          automation === null ||
+          !isInstagramTemplateMessage({ message, steps: automation.steps })
+        ) {
+          continue;
+        }
+      }
+      matching.push(message);
+    }
+    return matching;
+  }
+
+  /**
+   * The answer to an echo of ours that settles nothing (fence off): one of our messages already
+   * holds its id (`confirmed`), or one to her is still being sent (`in_flight`); else `null`. Called
+   * after the candidates' read, so a send saved in between is found by its id.
+   */
+  private async answerUnsettledEcho({
+    databaseHandle,
+    candidates,
+    organizationId,
+    channelAccountId,
+    instagramMessageId,
+  }: {
+    databaseHandle: RequestScopedPostgresDatabase;
+    candidates: readonly InstagramOutgoingMessageRow[];
+    organizationId: number;
+    channelAccountId: number;
+    instagramMessageId: string;
+  }): Promise<'confirmed' | 'in_flight' | null> {
+    const holders = await new InstagramOutgoingMessageRepository(
+      databaseHandle,
+    ).findOwnSentMessageIds({
+      organizationId,
+      channelAccountId,
+      messageIds: [instagramMessageId],
+    });
+    if (holders.length > 0) return 'confirmed';
+    return candidates.some((candidate) => candidate.status === 'sending') ? 'in_flight' : null;
+  }
+
+  /**
    * An echo of the owner's chat to her that may be one of our own messages whose send was not saved
    * with Meta's id yet (WH10, WHQ1 / P62): her direct messages `sending` or `unknown` without an id,
    * changed in the `withinMinutes` before the echo's own time (`echoOccurredAt` — a webhook backlog
@@ -1195,14 +1271,16 @@ export class InstagramOutgoingMessageService implements ChannelSendingPort {
    * re-opened it, D17) → `sent` with the echo's id, reported proved sent, the re-ask never sent
    * (`confirmed` — fix-unknown-question-reask B5; a claim that won first → `in_flight`); a private
    * reply waiting for its retry after a call with no clear answer settles the same way, before the
-   * retry, when the echo is that call's by its fingerprint or is a template
-   * (fix-automation-delivery-and-builder #22); one still
+   * retry, when the echo is that call's by its fingerprint, or both are templates
+   * (fix-automation-delivery-and-builder #22); an echo whose id one of our messages already holds is
+   * that message's (`confirmed`) and settles nothing else; one still
    * `sending`, or a re-opened row among several → `in_flight` (the echo is ours); otherwise `none` —
    * the owner typed it by hand.
    *
    * @remarks
-   * Algorithm: joins intake's open unit (the event's one transaction): one read of at most 2 rows,
-   * then the guarded write (the `unknown`'s id; a re-opened row's `sent` and its proved-sent report
+   * Algorithm: joins intake's open unit (the event's one transaction): the candidates' read, then
+   * the message that holds the echo's id (in this order, so a send saved between the two reads is seen
+   * by one of them), then the guarded write (the `unknown`'s id; a re-opened row's `sent` and its proved-sent report
    * in the same commit, as the result save does). Failure modes: a database error rolls the event
    * back. Side effects: the message row, the run's next step or the broadcast recipient (its numbers and next message), the
    * conversation message and its `dms_sent`. Notes: no message text is stored, so the
@@ -1256,7 +1334,8 @@ export class InstagramOutgoingMessageService implements ChannelSendingPort {
       scope,
       callback: async (databaseHandle) => {
         const repository = new InstagramOutgoingMessageRepository(databaseHandle);
-        const candidates = await repository.listUnconfirmedDirectMessagesSince({
+        const candidates = await this.listEchoCandidates({
+          databaseHandle,
           organizationId,
           channelAccountId,
           contactInstagramUserId,
@@ -1267,7 +1346,14 @@ export class InstagramOutgoingMessageService implements ChannelSendingPort {
             attachmentType: echoAttachmentType ?? null,
           }),
         });
-        if (candidates.some((candidate) => candidate.status === 'sending')) return 'in_flight';
+        const answer = await this.answerUnsettledEcho({
+          databaseHandle,
+          candidates,
+          organizationId,
+          channelAccountId,
+          instagramMessageId,
+        });
+        if (answer !== null) return answer;
         const [only] = candidates;
         if (only === undefined) return 'none';
         if (candidates.length !== 1) {
@@ -1658,13 +1744,8 @@ export class InstagramOutgoingMessageService implements ChannelSendingPort {
     databaseHandle: RequestScopedPostgresDatabase;
     message: InstagramOutgoingMessageRow;
   }): Promise<void> {
-    await this.recordSettledMessage({
-      input: { scope, reason: null },
-      status: 'sent',
-      message,
-      databaseHandle,
-    });
-    await this.recordConversationMessage({ message, sent: null, databaseHandle });
+    // The month right after the message and before the day, her contact and the run: the order the
+    // claim and the result save lock in.
     if (message.asks === 0 && message.is_counted_as_direct_message) {
       await this.options.addMonthMessages?.({
         scope,
@@ -1673,6 +1754,13 @@ export class InstagramOutgoingMessageService implements ChannelSendingPort {
         count: 1,
       });
     }
+    await this.recordSettledMessage({
+      input: { scope, reason: null },
+      status: 'sent',
+      message,
+      databaseHandle,
+    });
+    await this.recordConversationMessage({ message, sent: null, databaseHandle });
   }
 
   /**

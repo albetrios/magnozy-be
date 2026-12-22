@@ -1,6 +1,7 @@
 import {
   type SQL,
   and,
+  desc,
   eq,
   exists,
   gt,
@@ -302,6 +303,9 @@ function fastLaneFreeCondition(now: Date): SQL {
         AND a.paused_at IS NULL AND a.suspended_at IS NULL AND a.plan_stop_reason IS NULL`;
 }
 
+/** The most messages one echo is compared with: more unconfirmed ones to one person are unclear anyway. */
+const ECHO_CANDIDATES_MAX = 20;
+
 /**
  * Drizzle access to `app.instagram_outgoing_messages` (feat-instagram-dm-sending routes-final § 6.B.3, SN16):
  * the waiting rows the run engine and broadcasts write through the sending port, the guarded moves
@@ -387,15 +391,18 @@ export class InstagramOutgoingMessageRepository {
 
   /**
    * Whether an opening DM of hers ({@link isInstagramOpeningDirectMessage}) is on its way out: its row
-   * is `sending`, or a lane holds it to claim it. Her `waiting` ones stay locked to the end of the
+   * is `sending`, waits for another run than `replacedRunId`, or a lane holds it to claim it. Her `waiting` ones stay locked to the end of the
    * caller's transaction, so no lane claims one meanwhile; it never waits for a lane's lock.
    */
   async isOpeningMessageGoingOut({
     organizationId,
     contactId,
+    replacedRunId,
   }: {
     organizationId: number;
     contactId: number;
+    /** The run about to end: its own waiting opening ends with it. */
+    replacedRunId: number;
   }): Promise<boolean> {
     const opening = and(
       eq(instagram_outgoing_messages.organization_id, organizationId),
@@ -406,11 +413,16 @@ export class InstagramOutgoingMessageRepository {
       ),
     );
     const unsent = await this.db()
-      .select({ status: instagram_outgoing_messages.status })
+      .select({
+        status: instagram_outgoing_messages.status,
+        automationRunId: instagram_outgoing_messages.automation_run_id,
+      })
       .from(instagram_outgoing_messages)
       .where(and(opening, inArray(instagram_outgoing_messages.status, ['waiting', 'sending'])));
     if (unsent.length === 0) return false;
-    if (unsent.some((row) => row.status === 'sending')) return true;
+    if (unsent.some((row) => row.status === 'sending' || row.automationRunId !== replacedRunId)) {
+      return true;
+    }
     const locked = await this.db()
       .select({ id: instagram_outgoing_messages.id })
       .from(instagram_outgoing_messages)
@@ -1162,10 +1174,11 @@ export class InstagramOutgoingMessageRepository {
    * after a send without Meta's id (`asks` above 0: her next action re-opened it, D17 —
    * fix-unknown-question-reask B5) or for the retry of a call Meta may have delivered
    * (fix-automation-delivery-and-builder #22), changed since `since` — what an echo of the owner's
-   * chat may be one of (WH10, P62); at most 2 rows (the caller only needs "exactly one"). One waiting
+   * chat may be one of (WH10, P62); one being sent first, at most
+   * {@link ECHO_CANDIDATES_MAX} rows. One waiting
    * for that retry, or `sent` because Meta said "already sent", counts only when such a call's
-   * payload fingerprint is the echo's (`echoFingerprint`; `null` takes any): the owner may type to
-   * her meanwhile.
+   * payload fingerprint is the echo's (`echoFingerprint`; `null` takes any, for a template echo the
+   * caller checks itself): the owner may type to her meanwhile.
    */
   async listUnconfirmedDirectMessagesSince({
     organizationId,
@@ -1243,7 +1256,8 @@ export class InstagramOutgoingMessageRepository {
           gte(instagram_outgoing_messages.updated_at, since),
         ),
       )
-      .limit(2);
+      .orderBy(desc(eq(instagram_outgoing_messages.status, 'sending')))
+      .limit(ECHO_CANDIDATES_MAX);
   }
 
   /**

@@ -3029,6 +3029,7 @@ export class AutomationRunService {
         contactId: unit.contact.id,
         triggerType,
         answersEventId,
+        replacedRunId: openRun.id,
       });
       if (canOpeningGoNow === false) return { kind: 'held', reason: 'run_in_progress' };
       await this.endRun({

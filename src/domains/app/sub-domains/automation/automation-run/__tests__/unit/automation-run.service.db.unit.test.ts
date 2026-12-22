@@ -1813,6 +1813,7 @@ describe('AutomationRunService (database, recording sending port)', () => {
       contactId: contact.id,
       triggerType: 'comment',
       answersEventId: expect.any(String),
+      replacedRunId: first!.id,
     });
     expect(port.skipped).toEqual([]);
     expect(await readOpenRunKeys(organization.id)).toEqual([
