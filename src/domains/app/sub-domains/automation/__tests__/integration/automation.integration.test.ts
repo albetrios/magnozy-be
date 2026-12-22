@@ -436,6 +436,38 @@ describe('Automation routes 27–35 (shared automations, § 4.A)', () => {
     });
   });
 
+  describe('route 27 — which posts a row answers (fix-partly-fixed-bugs AL1, bug 20)', () => {
+    it('gives a next-post, a date-range and an any-post comment row its target_scope and dates', async () => {
+      const own = (name: string, columns: Record<string, unknown>) =>
+        insertAutomation({
+          organizationId: team.organization.id,
+          channelAccountId: account.channel_account_id,
+          name,
+          trigger_type: 'comment',
+          ...columns,
+        });
+      await own('A next post', { target_scope: 'next' });
+      await own('B date range', {
+        target_scope: 'between',
+        target_starts_at: new Date('2026-12-01T00:00:00.000Z'),
+        target_ends_at: new Date('2026-12-31T23:59:00.000Z'),
+      });
+      await own('C any post', { target_scope: 'any' });
+
+      const response = await list(`channel_account_id=${account.public_id}&sort=name&order=asc`);
+
+      expect(response.statusCode).toBe(200);
+      const rows = dataOf<Array<Record<string, unknown>>>(response);
+      expect(
+        rows.map((row) => [row.name, row.target_scope, row.target_starts_at, row.target_ends_at]),
+      ).toEqual([
+        ['A next post', 'next', null, null],
+        ['B date range', 'between', '2026-12-01T00:00:00.000Z', '2026-12-31T23:59:00.000Z'],
+        ['C any post', 'any', null, null],
+      ]);
+    });
+  });
+
   describe('route 27 — the list summary (feat-launch-ui-api-remainder 5-D1, 5-D2, D15, A-6)', () => {
     it('summarises the hello on or off, versions, cards, quick replies and an empty draft', async () => {
       const own = (name: string, columns: Record<string, unknown>) =>

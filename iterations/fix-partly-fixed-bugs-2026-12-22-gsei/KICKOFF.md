@@ -42,7 +42,7 @@ No screen features (the website's sibling iteration owns them). Flow features:
 
 | # | Work item | Kind | Depends on | Skill/driver | Acceptance | Assignee | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| R1 | Automation list row: `target_scope`, `target_starts_at`, `target_ends_at` ([routes-final § 1](plans/routes-final.md), AL1, bug 20) | sub-domain | none | `/be-build-requirement` (CHANGE) + `be-api-contract-guard` → `be-route-schema-doc-guard` → `be-route-catalog` | AC1 | Claude | open |
+| R1 | Automation list row: `target_scope`, `target_starts_at`, `target_ends_at` ([routes-final § 1](plans/routes-final.md), AL1, bug 20) | sub-domain | none | `/be-build-requirement` (CHANGE) + `be-api-contract-guard` → `be-route-schema-doc-guard` → `be-route-catalog` | AC1 | Claude | done |
 | R2 | Automation run: no hello for link, starter and story starts ([routes-final § 2](plans/routes-final.md), AR1, bug 35) | background | none | `/be-build-requirement` (CHANGE) + `be-workers-events` | AC2, AC3 | Claude | open |
 | R3 | Instagram conversation search: `q` checked once; contacts checked ([routes-final § 3](plans/routes-final.md), IC1–IC2, bug 65) | sub-domain | none | `/be-build-requirement` (CHANGE) + `be-api-contract-guard` → `be-route-schema-doc-guard` | AC4, AC5 | Claude | open |
 | R4 | Acceptance: `plans/acceptance.md`; lint, type check and every test | flow | R1–R3 | be-kickoff-iteration › Close | AC1–AC5 | Claude | open |

@@ -243,6 +243,54 @@ describe('the list row post (fix-design-ditto BR1)', () => {
   });
 });
 
+describe('the list row post scope (fix-partly-fixed-bugs AL1, bug 20)', () => {
+  const scopeOf = (overrides: Parameters<typeof listRow>[0]) => {
+    const { target_scope, target_starts_at, target_ends_at } = serializeAutomationListRow({
+      automation: listRow(overrides),
+      channel_account_public_id: 'cha_x',
+      counts: undefined,
+    });
+    return { target_scope, target_starts_at, target_ends_at };
+  };
+
+  it('names a next-post automation next, with no dates', () => {
+    expect(scopeOf({ trigger_type: 'comment', target_scope: 'next' })).toEqual({
+      target_scope: 'next',
+      target_starts_at: null,
+      target_ends_at: null,
+    });
+  });
+
+  it('names a date-range automation between, with its start and end', () => {
+    expect(
+      scopeOf({
+        trigger_type: 'comment',
+        target_scope: 'between',
+        target_starts_at: new Date('2026-12-01T00:00:00.000Z'),
+        target_ends_at: new Date('2026-12-31T23:59:00.000Z'),
+      }),
+    ).toEqual({
+      target_scope: 'between',
+      target_starts_at: '2026-12-01T00:00:00.000Z',
+      target_ends_at: '2026-12-31T23:59:00.000Z',
+    });
+  });
+
+  it('names one post specific and any post any, as the one-automation read does', () => {
+    expect(
+      scopeOf({ trigger_type: 'comment', target_scope: 'specific', target_instagram_media_id: '1' })
+        .target_scope,
+    ).toBe('specific');
+    expect(scopeOf({ trigger_type: 'comment', target_scope: 'any' }).target_scope).toBe('any');
+  });
+
+  it("reads a Live comment's stored any as any_live, as the one-automation read does", () => {
+    expect(scopeOf({ trigger_type: 'live_comment', target_scope: 'any' }).target_scope).toBe(
+      'any_live',
+    );
+  });
+});
+
 describe('the list row counts and the suggestions (feat-launch-ui-api-gaps § 12)', () => {
   it('A-9: sums followers_gained and messages_sent over the slots, per automation (12-D4)', () => {
     const totals = sumAutomationListTotals([

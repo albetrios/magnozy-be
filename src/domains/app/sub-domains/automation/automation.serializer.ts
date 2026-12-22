@@ -239,7 +239,9 @@ export function serializeAutomation({
  * `runs_started` and `tapped_percent` (D61) from the summed slot rows, and its `followers_count` and
  * `messages_count` (feat-launch-ui-api-gaps 12-D4 — 0 before any); its `summary` — keywords, first
  * message, first button title and message count, from the columns the list's query computed
- * (feat-launch-ui-api-remainder 5-D1, 5-D2); a draft's `updated_at` ("edited 1h ago").
+ * (feat-launch-ui-api-remainder 5-D1, 5-D2); which posts it answers — `target_scope` and its dates,
+ * as the one-automation read shapes them (fix-partly-fixed-bugs AL1); a draft's `updated_at`
+ * ("edited 1h ago").
  *
  * @remarks
  * Pure.
@@ -279,6 +281,10 @@ export function serializeAutomationListRow({
       message_count: automation.summary_message_count,
     },
     target_instagram_media_id: automation.target_instagram_media_id,
+    // Which posts it answers, as the one-automation read shapes it (fix-partly-fixed-bugs AL1).
+    target_scope: storedAutomationTargetScopeOf(automation),
+    target_starts_at: toIso(automation.target_starts_at),
+    target_ends_at: toIso(automation.target_ends_at),
     last_triggered_at: toIso(automation.last_triggered_at),
     updated_at: automation.updated_at.toISOString(),
     created_at: automation.created_at.toISOString(),

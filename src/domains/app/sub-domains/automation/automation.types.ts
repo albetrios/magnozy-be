@@ -237,6 +237,16 @@ export interface AutomationListRowOutput {
    * `null` otherwise — so the list can show that post's picture.
    */
   target_instagram_media_id: string | null;
+  /**
+   * Which posts it answers, as the one-automation read names them (fix-partly-fixed-bugs AL1, bug
+   * 20): `any`, `specific`, `next`, `between`, `from_post`, `any_live` (a Live comment's stored
+   * `any`) or `next_live`.
+   */
+  target_scope: AutomationTargetScope;
+  /** The start of a `between` range or `from_post`'s post time (ISO 8601); `null` otherwise. */
+  target_starts_at: string | null;
+  /** The end of a `between` range (ISO 8601); `null` otherwise. */
+  target_ends_at: string | null;
   last_triggered_at: string | null;
   updated_at: string;
   created_at: string;
