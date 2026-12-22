@@ -632,6 +632,46 @@ describe('InstagramOutgoingMessageService (database)', () => {
       });
     });
 
+    it("another automation's opening DM still waits for her: held, for that one goes first and starts the 24 hours", async () => {
+      const first = await firstRun({ openedHoursAgo: 25 });
+      const other = await insertAutomation({
+        organizationId: organization.id,
+        channelAccountId: account.channel_account_id,
+        status: 'live',
+        keywords: ['price'],
+      });
+      const otherRun = await insertAutomationRun({
+        organizationId: organization.id,
+        automationId: other.id,
+        contactId: contact.id,
+        status: 'running',
+        current_step: 'keyword_match',
+        waiting_for: null,
+        waiting_since_at: null,
+      });
+      const waiting = await insertInstagramOutgoingMessage({
+        run: otherRun,
+        channelAccountId: account.channel_account_id,
+        message_type: 'opening_message',
+        message_number: null,
+        lane: 'slow',
+        channel: 'private_reply',
+        status: 'waiting',
+        reason: null,
+      });
+      expect((await commentOn(contact, OTHER_POST)).outcome).toBe('comment_logged');
+      expect((await readCommentLogRows(organization.id)).at(-1)).toMatchObject({
+        ignored_reason: 'run_in_progress',
+      });
+      expect(await readRunRow(first.id)).toMatchObject({ status: 'waiting', cancel_reason: null });
+
+      // It ended without going: nothing holds her new opening DM any more.
+      await operatorQuery`
+        UPDATE app.instagram_outgoing_messages
+           SET status = 'cancelled', reason = 'cancelled_by_owner' WHERE id = ${waiting.id}`;
+      expect((await commentOn(contact, OTHER_POST)).outcome).toBe('run_replaced');
+    });
+
     it('her chat is open: replaced as before, whatever went today', async () => {
       const first = await firstRun({ openedHoursAgo: 2 });
       await operatorQuery`
@@ -642,7 +682,7 @@ describe('InstagramOutgoingMessageService (database)', () => {
     });
 
     it('a Live comment is answered in the fast lane, which has no 24-hour person rule: it can go now', async () => {
-      await firstRun({ openedHoursAgo: 2 });
+      const first = await firstRun({ openedHoursAgo: 2 });
       const canGoNow = (triggerType: string) =>
         withAppDatabaseContext({
           scope: scope(),
@@ -653,6 +693,7 @@ describe('InstagramOutgoingMessageService (database)', () => {
               contactId: contact.id,
               triggerType,
               answersEventId: nextInstagramObjectId(),
+              replacedRunId: first.id,
             }),
         });
       expect(await canGoNow('live_comment')).toBe(true);

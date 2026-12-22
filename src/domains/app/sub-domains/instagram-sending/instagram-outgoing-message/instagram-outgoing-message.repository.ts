@@ -391,15 +391,18 @@ export class InstagramOutgoingMessageRepository {
 
   /**
    * Whether an opening DM of hers ({@link isInstagramOpeningDirectMessage}) is on its way out: its row
-   * is `sending`, or a lane holds it to claim it. Her `waiting` ones stay locked to the end of the
+   * is `sending`, waits for another run than `replacedRunId`, or a lane holds it to claim it. Her `waiting` ones stay locked to the end of the
    * caller's transaction, so no lane claims one meanwhile; it never waits for a lane's lock.
    */
   async isOpeningMessageGoingOut({
     organizationId,
     contactId,
+    replacedRunId,
   }: {
     organizationId: number;
     contactId: number;
+    /** The run about to end: its own waiting opening ends with it. */
+    replacedRunId: number;
   }): Promise<boolean> {
     const opening = and(
       eq(instagram_outgoing_messages.organization_id, organizationId),
@@ -410,11 +413,16 @@ export class InstagramOutgoingMessageRepository {
       ),
     );
     const unsent = await this.db()
-      .select({ status: instagram_outgoing_messages.status })
+      .select({
+        status: instagram_outgoing_messages.status,
+        automationRunId: instagram_outgoing_messages.automation_run_id,
+      })
       .from(instagram_outgoing_messages)
       .where(and(opening, inArray(instagram_outgoing_messages.status, ['waiting', 'sending'])));
     if (unsent.length === 0) return false;
-    if (unsent.some((row) => row.status === 'sending')) return true;
+    if (unsent.some((row) => row.status === 'sending' || row.automationRunId !== replacedRunId)) {
+      return true;
+    }
     const locked = await this.db()
       .select({ id: instagram_outgoing_messages.id })
       .from(instagram_outgoing_messages)

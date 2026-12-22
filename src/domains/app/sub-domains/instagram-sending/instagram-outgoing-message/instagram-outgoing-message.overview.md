@@ -134,8 +134,9 @@ No routes of its own: contacts (routes 24–26) and automations (routes 36–37)
   `waiting`, `sending` or `unknown` at the step it is held at.
 - **Whether an opening DM can go now** (fix-automation-delivery-and-builder #15): `canOpeningMessageGoNow` —
   yes in an open chat or for a Live comment; as a slow private reply only when the 24-hour person rule
-  (`instagramOpeningHeldUntil`, the one function the slow lane holds with too) lets it and no opening of
-  hers is `sending` or being claimed. A lane stop or quiet hours do not count.
+  (`instagramOpeningHeldUntil`, the one function the slow lane holds with too) lets it, no opening of
+  hers is `sending` or being claimed, and none of another run waits (it goes first and starts the 24 hours; the
+  replaced run's own, `replacedRunId`, ends with it). A lane stop or quiet hours do not count.
 - **The wake after the save's commit:** a fast message gets its ticket at its `not_before` (R44); a
   slow or reply message due now marks its lane, when idle, due now with its turn ticket
   (`markIdleLaneDue`, fix-instagram-automation-test-run SN1, D28 — one dated later marks nothing: the

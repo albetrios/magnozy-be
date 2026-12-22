@@ -908,7 +908,8 @@ export class InstagramOutgoingMessageService implements ChannelSendingPort {
   /**
    * Whether a new run's opening DM could go to her now (#15, D12): yes in an open chat or for a Live
    * comment; as a slow private reply, only when the 24-hour person rule does not hold it
-   * ({@link instagramOpeningHeldUntil}) and no opening of hers is going out, which starts those hours.
+   * ({@link instagramOpeningHeldUntil}), no opening of hers is going out and none of another run waits:
+   * that one goes first and starts those hours.
    *
    * @remarks
    * Algorithm: her openings on their way first, then her chat's times — a send's result writes both in
@@ -922,9 +923,14 @@ export class InstagramOutgoingMessageService implements ChannelSendingPort {
     contactId,
     triggerType,
     answersEventId,
+    replacedRunId,
   }: ChannelOpeningMessageCheck): Promise<boolean> {
     const repository = new InstagramOutgoingMessageRepository(databaseHandle);
-    const isGoingOut = await repository.isOpeningMessageGoingOut({ organizationId, contactId });
+    const isGoingOut = await repository.isOpeningMessageGoingOut({
+      organizationId,
+      contactId,
+      replacedRunId,
+    });
     const { lastOpeningMessageAt, ...windowFacts } = await repository.findChatWindowFacts({
       organizationId,
       contactId,
