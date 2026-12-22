@@ -26,7 +26,11 @@ import {
   invitedMembershipPublicId,
   pendingInvitationPublicId,
 } from '@/tests/helpers/membership-invite.helper.js';
-import { getOperatorDatabase } from '@/tests/helpers/operator-database.js';
+import {
+  getOperatorDatabase,
+  waitForLockWait,
+  withOperatorTransaction,
+} from '@/tests/helpers/operator-database.js';
 import { testApiPath } from '@/tests/helpers/test-api-prefix.helper.js';
 import { createTestApp } from '@/tests/helpers/test-app.js';
 import { generateTestToken } from '@/tests/helpers/test-auth.js';
@@ -649,6 +653,30 @@ describe('Members and invitations — invite several, preview, counts per role (
           second.invitationPublicId,
         ]);
         expect((await act({ link: second, bearer, action: 'accept' })).statusCode).toBe(200);
+      });
+
+      it('a decline already waiting when a new invite replaces its link never ends the membership', async () => {
+        const context = await invitedAccount();
+        const before = await readMembership(context.membershipPublicId);
+        let declining: ReturnType<typeof act> | undefined;
+        // The new invite's unit: it holds the first invitation, revokes it and commits only once
+        // the decline, which read the link as still open, waits on that row.
+        await withOperatorTransaction(async (transaction) => {
+          await transaction`UPDATE tenancy.membership_invitations SET revoked_at = now()
+            WHERE public_id = ${context.invitationPublicId}`;
+          declining = act({ link: context, bearer: context.bearer, action: 'decline' });
+          await waitForLockWait({
+            tableName: 'membership_invitations',
+            failureMessage: 'the decline did not wait on the invitation',
+          });
+        });
+
+        const refused = await declining!;
+        expect(refused.statusCode, refused.body).toBe(400);
+        expect((refused.json() as { error: { reason?: string } }).error.reason).toBe(
+          'invitation_revoked',
+        );
+        expect(await readMembership(context.membershipPublicId)).toEqual(before);
       });
 
       it('a declined invite stays revoked after the person is invited again', async () => {

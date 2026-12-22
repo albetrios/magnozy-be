@@ -472,8 +472,8 @@ export class InstagramConversationMessageService implements InstagramConversatio
    *
    * @remarks
    * Algorithm: the guards (see the class); the account's hand-over switch (`is_hand_over_enabled`,
-   * no settings row → on — feat-launch-ui-api-gaps D9, 7-D2, 7-D3); the file's Meta id (kept or
-   * uploaded); then, one reply of the conversation at a time (bug 12, {@link withReplyTurn}):
+   * no settings row → on — feat-launch-ui-api-gaps D9, 7-D2, 7-D3); then, one reply of the
+   * conversation at a time (bug 12, {@link withReplyTurn}): the file's Meta id (kept or uploaded);
    * `sent_at` stamped at its turn; one unit saving the reply `sending` — with hand-over on, the
    * contact's open automation runs cancelled `hand_over` first (the hand-over port,
    * before the conversation lock: contact →
@@ -524,15 +524,16 @@ export class InstagramConversationMessageService implements InstagramConversatio
       this.readHandOverSwitch({ scope, conversation: prepared.conversation }),
       this.readGuardedAccess({ scope, conversation: prepared.conversation }),
     ]);
-    const file =
-      input.uploadPublicId === undefined
-        ? null
-        : await this.resolveFile({ scope, access, uploadPublicId: input.uploadPublicId });
     const { saved, settlement, isSettled } = await this.withReplyTurn({
       scope,
       conversationPublicId,
       startedAt,
       fn: async () => {
+        // At its turn, not before it: while a file goes to Meta, a later reply must not pass it.
+        const file =
+          input.uploadPublicId === undefined
+            ? null
+            : await this.resolveFile({ scope, access, uploadPublicId: input.uploadPublicId });
         const sentAt = serverDate();
         const saved = await withAppDatabaseContext({
           scope,
@@ -639,9 +640,9 @@ export class InstagramConversationMessageService implements InstagramConversatio
    * @remarks
    * - **Algorithm:** `app:instagram_conversation_reply_lock:<org_…>:<igcv_…>` (`withRedisLock`,
    *   `SET NX EX` {@link INSTAGRAM_TEAM_REPLY_LOCK_TTL_SECONDS}), polled up to
-   *   {@link INSTAGRAM_TEAM_REPLY_LOCK_WAIT_MILLISECONDS} after `startedAt`, held over the time stamp, the save (or the
-   *   retry's claim), Meta's send and the settlement (or the removal). The guards, the reads and the
-   *   file's Meta id come before it; no database connection is held while it waits.
+   *   {@link INSTAGRAM_TEAM_REPLY_LOCK_WAIT_MILLISECONDS} after `startedAt`, held over the file's Meta id, the time
+   *   stamp, the save (or the retry's claim), Meta's send and the settlement (or the removal). The
+   *   guards and the reads come before it; no database connection is held while it waits.
    * - **Failure modes:** no turn in time (logged `reply_turn_timed_out`), or the process closing down
    *   when the turn comes → `503 instagram_unavailable` before `fn` runs: nothing saved,
    *   nothing sent, a retried reply `failed` as it was; a transient Redis error while acquiring → the
@@ -1005,9 +1006,9 @@ export class InstagramConversationMessageService implements InstagramConversatio
    *   and the message (`404`), a failed team reply (`409 instagram_message_not_retryable`), a
    *   `no_answer` or `worker_lost` failure only with `confirm_resend`
    *   (`409 instagram_message_maybe_delivered`), her
-   *   24-hour window (`409 instagram_conversation_window_closed`); the account guards, the hand-over
-   *   switch and the file's Meta id as for a reply; then, at its turn in the conversation (bug 12,
-   *   {@link withReplyTurn}), one guarded update takes the row (`sending`,
+   *   24-hour window (`409 instagram_conversation_window_closed`); the account guards and the hand-over
+   *   switch as for a reply; then, at its turn in the conversation (bug 12,
+   *   {@link withReplyTurn}), the file's Meta id and one guarded update takes the row (`sending`,
    *   `sent_at` = the retry time — of two retries at once only one takes it, the other `409`);
    *   Meta's send after the commit; the settlement as a reply's — `sent` keeps the retry time and,
    *   since a failed try changed nothing on the conversation (bug #42), makes the accepted reply's
@@ -1065,12 +1066,12 @@ export class InstagramConversationMessageService implements InstagramConversatio
       this.readHandOverSwitch({ scope, conversation }),
       this.readGuardedAccess({ scope, conversation }),
     ]);
-    const file = await this.resolveRetryFile({ scope, access, message });
     const { saved, settlement, isSettled } = await this.withReplyTurn({
       scope,
       conversationPublicId,
       startedAt,
       fn: async () => {
+        const file = await this.resolveRetryFile({ scope, access, message });
         const retryAt = serverDate();
         const claimed = await withAppDatabaseContext({
           scope,

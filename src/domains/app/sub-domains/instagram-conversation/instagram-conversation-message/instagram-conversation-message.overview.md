@@ -73,8 +73,8 @@ the message object, and ROUTE row R8 the failed team reply's retry
 - **One reply at a time per conversation** (bug 12, IM1–IM3): a team reply and a retry take
   `app:instagram_conversation_reply_lock:<org_…>:<igcv_…>` (`withRedisLock`, 60 s at most, asked every 200 ms) over
   their time stamp, save (or claim), Meta send and settlement, so `sent_at` order — the thread's — is the order
-  Instagram got them; another conversation never waits. The guards and the file's Meta upload come before it, and no
-  database connection is held while waiting. No turn within 15 seconds → `503 instagram_unavailable`, nothing saved or
+  Instagram got them; another conversation never waits. The guards come before it, a file's
+  Meta upload inside it (a later text must not pass it), and no database connection is held while waiting. No turn within 15 seconds → `503 instagram_unavailable`, nothing saved or
   sent, a retried reply `failed` as it was; a transient Redis error → the reply goes without the lock (`failOpen`).
   The lock polls, so several waiting replies are not served first-come: the website queues its own. Reactions, typing,
   automations and broadcasts take no turn.

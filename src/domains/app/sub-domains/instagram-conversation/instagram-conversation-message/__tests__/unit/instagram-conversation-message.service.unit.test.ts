@@ -1034,6 +1034,30 @@ describe('InstagramConversationMessageService', () => {
       expect(saved[1]!.sent_at.getTime()).toBeGreaterThanOrEqual(settledAt);
     });
 
+    it('takes its turn before its file goes to Instagram, so a later text never passes it', async () => {
+      dependencies.filePort.findUsableMessageFile.mockResolvedValue({ content_type: 'image/png' });
+      dependencies.attachmentService.findOrUploadAttachment.mockImplementation(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        return { status: 'ready', attachmentId: 'att_1' };
+      });
+      mocks.messages.insert.mockResolvedValue({ id: 51, public_id: MESSAGE_PUBLIC_ID });
+
+      const file = service().sendTeamReply({
+        caller,
+        conversationPublicId: CONVERSATION_PUBLIC_ID,
+        input: replyInput({ text: null, uploadPublicId: 'upl_a1b2c3d4e5f6g7h8i9j0k' }),
+      });
+      await vi.waitFor(() =>
+        expect(dependencies.attachmentService.findOrUploadAttachment).toHaveBeenCalledOnce(),
+      );
+      await Promise.all([file, sendText('Second')]);
+
+      const sent = dependencies.metaClient.sendMessage.mock.calls.map(
+        ([call]) => (call as { message: { text?: string } }).message.text ?? 'file',
+      );
+      expect(sent).toEqual(['file', 'Second']);
+    });
+
     describe('the turn does not come within 15 seconds', () => {
       beforeEach(() => {
         mocks.lockRedis.held.set(LOCK_KEY, 'another reply');
