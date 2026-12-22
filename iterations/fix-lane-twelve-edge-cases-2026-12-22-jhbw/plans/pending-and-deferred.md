@@ -33,6 +33,13 @@ None planned: every ROUTE row R1–R4 is in scope; R5 (acceptance) is the Close'
   after Meta delivered it (its echo's webhook processed more than 15 minutes late) can still miss a reaction
   made in between.
 
+- **One copy per story reply ([D33](decisions.md)).** Each story reply copies the story it answers into its own
+  upload, so N replies to one story are N downloads and N objects on `instagram-tasks`. Deduplicating per channel
+  account and `reply_to.story.id` (one copy, every reply pointing at it) is a follow-up.
+- **The owner's reply to her story from the Instagram app (out of scope, [D20](decisions.md)).** The echo reader
+  (`readInstagramWebhookEchoMessage`, R3) reads the echo's text and files but not `reply_to.story`, so an
+  Instagram-app reply to her story is stored without the story; D20 covers her story replies only.
+
 ## Deploy steps
 
 - **Apply `20261222104605_app_instagram_conversation_messages_contact_reactions.sql` off-peak ([D32](decisions.md)).**

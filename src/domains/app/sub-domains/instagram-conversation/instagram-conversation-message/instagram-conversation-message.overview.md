@@ -107,8 +107,8 @@ the message object, and ROUTE row R8 the failed team reply's retry
 - **An echo of ours is never stored twice**: matched by Meta's id, or by a team reply still `sending` in the last two
   minutes — that echo settles the reply `sent` and makes its conversation change; any other echo is the Instagram
   app's message (its takeover is ROUTE row R11's), stored with its kind and files as the echo reader reads them,
-  its file copy answered by the one check her message's write uses (`fileCopyOf` — a file on Meta's link, not
-  copied) — fix-lane-twelve-edge-cases AF1–AF2, #6.
+  its file copy answered by the copy job's own check (`isCopyPending` — a file on Meta's link, not copied, not
+  refused), which her message's write uses too — fix-lane-twelve-edge-cases AF1–AF2, #6.
 - **A late echo confirms a maybe-delivered reply** (fix-lane-twelve-edge-cases D12–D14, bug #1): a reply settled
   `failed` with a reason of `INSTAGRAM_TEAM_REPLY_MAYBE_DELIVERED_REASONS` (`no_answer`, `worker_lost` — the one
   list the Retry's `confirm_resend` check reads) is matched by an echo within the same two minutes (counted back from

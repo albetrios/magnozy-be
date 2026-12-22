@@ -244,8 +244,9 @@ export interface InstagramWebhookIntakeServices {
    */
   instagramCommentRecorder?: InstagramCommentRecorder | undefined;
   /**
-   * The inbox's file copy (WC-6 — ROUTE row R11): her message's files, added after the event's
-   * commit; absent → the inbox upkeep adds them later.
+   * The inbox's file copy (WC-6 — ROUTE row R11): her message's files — or an Instagram-app
+   * message's (fix-lane-twelve-edge-cases AF2) — added after the event's commit; absent → the inbox
+   * upkeep adds hers later (hers only; an Instagram-app copy is not re-added — D19).
    */
   inboundFileCopyQueue?:
     | {
@@ -2312,12 +2313,14 @@ async function takeInStoryInsight({
 }
 
 /**
- * The after-commit steps of one taken-in event (WH12 step 5): her message's files copied, an unsent
- * message's copied files removed, and the new contact's profile read — each best effort.
+ * The after-commit steps of one taken-in event (WH12 step 5): her message's files (or an
+ * Instagram-app message's) copied, an unsent message's copied files removed, and the new contact's
+ * profile read — each best effort.
  *
  * @remarks
- * Failure modes: an enqueue error is logged and swallowed (the inbox upkeep re-adds a lost copy; a
- * lost profile read is not recovered); a file removal error propagates to the caller's catch.
+ * Failure modes: an enqueue error is logged and swallowed (the inbox upkeep re-adds a lost copy —
+ * hers only; an Instagram-app copy is not re-added, D19 — and a lost profile read is not recovered);
+ * a file removal error propagates to the caller's catch.
  * Side effects: up to two task enqueues and the removal of copied upload files.
  */
 async function runAfterCommitSteps({
@@ -2333,7 +2336,8 @@ async function runAfterCommitSteps({
 }): Promise<void> {
   const { services, scope } = context;
   // After the commit: her message's files — or an Instagram-app message's (AF2) — copied into our
-  // storage (WC-6, R11), best effort; the inbox upkeep adds a lost one of hers.
+  // storage (WC-6, R11), best effort; the inbox upkeep re-adds a lost one of hers only — an
+  // Instagram-app copy is not re-added (D19).
   if (transaction.fileCopy != null && services.inboundFileCopyQueue !== undefined) {
     await services.inboundFileCopyQueue
       .enqueueInboundFileCopy({

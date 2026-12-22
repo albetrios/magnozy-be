@@ -127,7 +127,11 @@ const UNAVAILABLE_GROUPS: ReadonlySet<string> = new Set([
   'app_limit',
 ]);
 
-/** Whether a file of her message still waits for its copy: on Meta's link, not copied, not refused. */
+/**
+ * Whether a message's file still waits for its copy: on Meta's link, not copied, not refused — the
+ * one check of the copy job and of the intake writes that ask for it (her message, an Instagram-app
+ * message — fix-lane-twelve-edge-cases AF2).
+ */
 function isCopyPending(attachment: InstagramConversationMessageAttachment): boolean {
   return (
     attachment.upload_id === null &&
@@ -1302,7 +1306,8 @@ export class InstagramConversationMessageService implements InstagramConversatio
         }),
       },
     });
-    return fileCopyOf(inserted);
+    const hasFileToCopy = inserted.attachments.some(isCopyPending);
+    return hasFileToCopy ? { messagePublicId: inserted.public_id, sentAt: inserted.sent_at } : null;
   }
 
   /**
@@ -1322,8 +1327,9 @@ export class InstagramConversationMessageService implements InstagramConversatio
    * made none, and one still `sending` has not been settled yet) — so a late echo stores no
    * `instagram_app` copy and the Instagram app never takes the conversation; then the insert, the
    * hand-over switch, the newest message; its kind and files are stored as the echo reader read
-   * them, and the file copy is answered by the rule her message's write uses ({@link fileCopyOf}) —
-   * the intake enqueues it after the commit (fix-lane-twelve-edge-cases AF1–AF2, #6). Failure
+   * them, and the file copy is answered by the check her message's write and the copy job use
+   * (`isCopyPending`: a file on Meta's link, not copied, not refused) — the intake enqueues it after
+   * the commit (fix-lane-twelve-edge-cases AF1–AF2, #6). Failure
    * modes: a database error rolls the event back. Side effects: one message row and the
    * conversation row; for our reply's echo, the reply row, the conversation row and the day's
    * response count. Answers the file copy, or `null` (nothing stored, ours, or no file to copy).
@@ -1415,7 +1421,9 @@ export class InstagramConversationMessageService implements InstagramConversatio
         }),
       },
     });
-    return fileCopyOf(inserted);
+    // The copy job's own check (`isCopyPending`) — the one her message's write uses (AF2).
+    const hasFileToCopy = inserted.attachments.some(isCopyPending);
+    return hasFileToCopy ? { messagePublicId: inserted.public_id, sentAt: inserted.sent_at } : null;
   }
 
   /**
@@ -2498,20 +2506,6 @@ function isHandOverTake({
   isHandOverEnabled: boolean;
 }): boolean {
   return isHandOverEnabled && conversation.taken_by === null && membershipId !== null;
-}
-
-/**
- * The file copy an intake write answers (WC-6, R11): the stored message when one of its files is
- * still on Meta's link only (no copy yet), else `null` — the one check her message's write and the
- * Instagram app's (fix-lane-twelve-edge-cases AF2) share.
- */
-function fileCopyOf(
-  inserted: Pick<InstagramConversationMessageRow, 'public_id' | 'sent_at' | 'attachments'>,
-): InboundConversationMessageFileCopy | null {
-  const hasFileToCopy = inserted.attachments.some(
-    (attachment) => attachment.meta_url !== null && attachment.upload_id === null,
-  );
-  return hasFileToCopy ? { messagePublicId: inserted.public_id, sentAt: inserted.sent_at } : null;
 }
 
 /**
