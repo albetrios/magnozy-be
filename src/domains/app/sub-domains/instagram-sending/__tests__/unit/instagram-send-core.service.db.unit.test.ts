@@ -909,6 +909,12 @@ describe('InstagramSendCoreService (database)', () => {
 
   describe('"a private reply was already sent to this comment" (fix-automation-delivery-and-builder #22)', () => {
     const ALREADY_SENT = { error: { code: 10, error_subcode: 2_534_023 } };
+    /** Every form of the answer we know. */
+    const ALREADY_SENT_FORMS = [
+      ALREADY_SENT,
+      { error: { code: 10_900 } },
+      { error: { code: 100, error_subcode: 2_534_023 } },
+    ];
 
     /** Three people's waiting opening private replies, each of her own run. */
     async function threeWaitingOpenings() {
@@ -949,11 +955,11 @@ describe('InstagramSendCoreService (database)', () => {
           isOn,
           run: async () => {
             await threeWaitingOpenings();
-            for (let person = 0; person < 3; person += 1) {
+            for (const alreadySent of ALREADY_SENT_FORMS) {
               // The fence settles a 5xx `unknown`; Meta's code 2 with a 4xx is as unclear and retried.
               metaAnswers(isOn ? 400 : 500, { error: { code: 2 } });
               await turn('slow');
-              metaAnswers(400, ALREADY_SENT);
+              metaAnswers(400, alreadySent);
               await turn('slow');
             }
             const rows = await readInstagramOutgoingMessages(organization.id);
@@ -978,7 +984,7 @@ describe('InstagramSendCoreService (database)', () => {
 
     it('three people in a row with no earlier try: skipped as duplicates, no stop', async () => {
       await threeWaitingOpenings();
-      for (const body of [ALREADY_SENT, { error: { code: 10_900 } }, ALREADY_SENT]) {
+      for (const body of ALREADY_SENT_FORMS) {
         metaAnswers(400, body);
         await turn('slow');
       }

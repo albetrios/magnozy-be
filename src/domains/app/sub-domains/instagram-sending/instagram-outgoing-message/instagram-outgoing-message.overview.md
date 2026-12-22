@@ -97,12 +97,17 @@ No routes of its own: contacts (routes 24–26) and automations (routes 36–37)
   (`markWaitingSent`, guarded by `waiting` — a claim that won first answers `in_flight`) and is reported as
   any late proof, so the re-ask is never sent and the echo is never stored as a message the owner typed
   (TB-39). Such a row among several candidates answers `in_flight`: ours, unclear which — nothing settled,
-  nothing taken over. A never-sent `waiting` row (`asks` 0) is no candidate. With the fence on, the open
+  nothing taken over. A `waiting` row with `asks` 0 is a candidate only
+  while it waits for the retry of a private reply Meta may have delivered (an attempt `try_later` or `no_answer`) and
+  the echo is that call's — the fingerprint kept on the attempt with its answer, or a template, which nobody types; it
+  settles as a sent result does, its month count added again, and the retry never goes
+  (fix-automation-delivery-and-builder #22). A text the owner typed meanwhile stays the owner's. Only a private reply
+  waits so: any other DM with no clear answer is `unknown` at once. With the fence on, the open
   earlier call holds the echo and net 3 (`settleProvenResend`) settles the re-ask at its claim.
 - **Sent, with no Meta id** (fix-automation-delivery-and-builder #22): a private reply Meta refuses as "already
   sent to this comment" after an unclear try of ours is saved `sent` with no id and no text in the thread. Its late
   echo adds the id and reports nothing again: by the first call's fingerprint with the fence on (the refused call is
-  no open call), by time with it off.
+  no open call) and with it off (so a text the owner types after it stays the owner's).
 - **The lane rule:** a comment's first DM is a slow private reply while her chat is closed, a fast DM
   once it is open, a fast private reply for a Live comment; public replies and hides wait in the reply
   lane; a follow check is a channel-less read in the fast lane; any other DM whose chat is closed is

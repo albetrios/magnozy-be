@@ -399,10 +399,11 @@ export type InstagramSendResultGroup = (typeof INSTAGRAM_SEND_RESULT_GROUPS)[num
  * 100) or `try_later` (any other code) — `classifyInstagramSendError`.
  *
  * @remarks
- * - "A private reply was already sent to this comment" is 10 / 2534023 and 10900
- *   (fix-automation-delivery-and-builder D6): `already_sent_first`, never the code-10 fallback.
- *   Both are unverified against the live service: the first comes from our QA test fake, the second
- *   from a third-party tool's help page (Agorapulse); no page of Meta's was found that names them.
+ * - "A private reply was already sent to this comment" is 10 / 2534023, 100 / 2534023 and 10900
+ *   (fix-automation-delivery-and-builder D6): `already_sent_first`, never the code-10 or code-100
+ *   fallback. All are unverified against the live service: the 2534023 forms come from our QA test
+ *   fake, 10900 from a third-party tool's help page (Agorapulse); no page of Meta's was found that
+ *   names them.
  * - `CODES_LIVE_ENDED`, `CODES_ATTACHMENT_GONE` and the "account no longer shared" code are still to
  *   be named by Meta's tests (SN5, P36): those groups have no entry yet.
  */
@@ -435,6 +436,7 @@ export const INSTAGRAM_SEND_ERROR_CODE_GROUPS: readonly {
   { code: 1_545_041, subcode: 'any', group: 'person' },
   { code: 10, subcode: 2_018_108, group: 'person' },
   { code: 10, subcode: 2_534_023, group: 'already_sent_first' },
+  { code: 100, subcode: 2_534_023, group: 'already_sent_first' },
   { code: 10_900, subcode: 'any', group: 'already_sent_first' },
   { code: 100, subcode: 2_534_014, group: 'person' },
   { code: 100, subcode: 2_018_001, group: 'person' },

@@ -84,6 +84,7 @@ describe('instagram send error groups (SNC4)', () => {
     // fix-automation-delivery-and-builder D6: "a private reply was already sent to this comment".
     [{ code: 10, subcode: 2_534_023 }, 'already_sent_first'],
     [{ code: 10_900 }, 'already_sent_first'],
+    [{ code: 100, subcode: 2_534_023 }, 'already_sent_first'],
     [{ code: 10_900, subcode: 7 }, 'already_sent_first'],
     [{ code: 10, subcode: 1 }, 'wrong_permission'],
     [{ code: 10 }, 'wrong_permission'],

@@ -1,4 +1,18 @@
-import { type SQL, and, eq, gt, gte, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm';
+import {
+  type SQL,
+  and,
+  eq,
+  exists,
+  gt,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  ne,
+  not,
+  or,
+  sql,
+} from 'drizzle-orm';
 import type { WorkerDatabaseHandle } from '@/infrastructure/queue/worker-runtime/worker-processor.util.js';
 import {
   type RequestScopedPostgresDatabase,
@@ -18,7 +32,10 @@ import { broadcasts } from '@/domains/app/sub-domains/broadcast/broadcast.schema
 import { contact_activities } from '@/domains/app/sub-domains/contact/contact-activity.schema.js';
 import { instagram_conversations } from '@/domains/app/sub-domains/instagram-conversation/instagram-conversation.schema.js';
 import { contactChatWindowOpenSql } from '@/domains/app/sub-domains/contact/contact-chat-window.repository.js';
-import type { InstagramSendLane } from '@/domains/app/sub-domains/instagram-sending/instagram-sending.constants.js';
+import {
+  INSTAGRAM_MAYBE_DELIVERED_RESULT_GROUPS,
+  type InstagramSendLane,
+} from '@/domains/app/sub-domains/instagram-sending/instagram-sending.constants.js';
 import {
   INSTAGRAM_COMMENT_REPLY_EXPIRY_MILLISECONDS,
   INSTAGRAM_MESSAGE_KEEP_DAYS,
@@ -31,6 +48,7 @@ import {
   type InstagramOutgoingMessageType,
 } from './instagram-outgoing-message.constants.js';
 import { instagram_outgoing_messages } from './instagram-outgoing-message.schema.js';
+import { instagram_send_attempts } from './instagram-send-attempt.schema.js';
 
 /**
  * The fenced result save's guard (fix-dm-engine-hardening SNM2): the claim stamps `sending_at` and
@@ -990,21 +1008,56 @@ export class InstagramOutgoingMessageRepository {
    * Her direct messages of the account that are `sending`, `unknown` or `sent` without Meta's id
    * (her tap proved it first — fix-instagram-automation-test-run Close verify), or `waiting` again
    * after a send without Meta's id (`asks` above 0: her next action re-opened it, D17 —
-   * fix-unknown-question-reask B5), changed since `since` — what an echo of the owner's chat may be
-   * one of (WH10, P62); at most 2 rows (the caller only needs "exactly one").
+   * fix-unknown-question-reask B5) or for the retry of a call Meta may have delivered
+   * (fix-automation-delivery-and-builder #22), changed since `since` — what an echo of the owner's
+   * chat may be one of (WH10, P62); at most 2 rows (the caller only needs "exactly one"). One waiting
+   * for that retry, or `sent` because Meta said "already sent", counts only when such a call's
+   * payload fingerprint is the echo's (`echoFingerprint`; `null` takes any): the owner may type to
+   * her meanwhile.
    */
   async listUnconfirmedDirectMessagesSince({
     organizationId,
     channelAccountId,
     contactInstagramUserId,
     since,
+    echoFingerprint,
   }: {
     organizationId: number;
     channelAccountId: number;
     /** Her Instagram id — the contact is found by it (an echo carries no contact of ours). */
     contactInstagramUserId: string;
     since: Date;
+    /** The echo's payload fingerprint; `null` = a form only our own sends have (a template). */
+    echoFingerprint: string | null;
   }): Promise<InstagramOutgoingMessageRow[]> {
+    const attemptOfMessage = and(
+      eq(instagram_send_attempts.organization_id, organizationId),
+      eq(instagram_send_attempts.instagram_message_id, instagram_outgoing_messages.id),
+    );
+    const isEchoOfUnclearCall = exists(
+      this.db()
+        .select({ id: instagram_send_attempts.id })
+        .from(instagram_send_attempts)
+        .where(
+          and(
+            attemptOfMessage,
+            inArray(instagram_send_attempts.result_group, [
+              ...INSTAGRAM_MAYBE_DELIVERED_RESULT_GROUPS,
+            ]),
+            echoFingerprint === null
+              ? undefined
+              : eq(instagram_send_attempts.payload_fingerprint, echoFingerprint),
+          ),
+        ),
+    );
+    const isSaidAlreadySent = exists(
+      this.db()
+        .select({ id: instagram_send_attempts.id })
+        .from(instagram_send_attempts)
+        .where(
+          and(attemptOfMessage, eq(instagram_send_attempts.result_group, 'already_sent_first')),
+        ),
+    );
     return this.db()
       .select()
       .from(instagram_outgoing_messages)
@@ -1021,11 +1074,16 @@ export class InstagramOutgoingMessageRepository {
           ),
           or(
             // `sent` with no Meta id: her tap proved it before its echo came (the echo writes the id).
-            inArray(instagram_outgoing_messages.status, ['sending', 'unknown', 'sent']),
-            // Re-opened before its echo came: the echo proves the earlier call (B5).
+            inArray(instagram_outgoing_messages.status, ['sending', 'unknown']),
+            and(
+              eq(instagram_outgoing_messages.status, 'sent'),
+              or(not(isSaidAlreadySent), isEchoOfUnclearCall),
+            ),
+            // Re-opened, or put back for its retry, before its echo came: the echo proves the
+            // earlier call (B5, #22).
             and(
               eq(instagram_outgoing_messages.status, 'waiting'),
-              gt(instagram_outgoing_messages.asks, 0),
+              or(gt(instagram_outgoing_messages.asks, 0), isEchoOfUnclearCall),
             ),
           ),
           inArray(instagram_outgoing_messages.channel, ['direct', 'private_reply']),

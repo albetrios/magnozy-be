@@ -1644,12 +1644,14 @@ export class InstagramSendCoreService implements InstagramLaneTurnWork, Instagra
       instagramMessageId = null,
       durationMilliseconds = null,
       sent,
+      payloadFingerprint = null,
     }: {
       reading: InstagramSendErrorReading;
       outcome?: InstagramSendOutcome | undefined;
       instagramMessageId?: string | null | undefined;
       durationMilliseconds?: number | null | undefined;
       sent?: InstagramSendResultInput['sent'];
+      payloadFingerprint?: string | null | undefined;
     }) => {
       const outcome =
         givenOutcome ?? (await this.decideOutcome({ target, message, reading, context }));
@@ -1670,6 +1672,7 @@ export class InstagramSendCoreService implements InstagramLaneTurnWork, Instagra
           giveBack: outcome.isGivenBack ? giveBack : null,
           isConnectionFailure: outcome.isConnectionFailure === true,
           sent,
+          payloadFingerprint,
         },
         outcome,
         message,
@@ -1781,6 +1784,7 @@ export class InstagramSendCoreService implements InstagramLaneTurnWork, Instagra
       instagramMessageId?: string | null | undefined;
       durationMilliseconds?: number | null | undefined;
       sent?: InstagramSendResultInput['sent'];
+      payloadFingerprint?: string | null | undefined;
     }) => Promise<InstagramSendResult>;
     context: InstagramSendTicketContext;
     isIdRecordedFirst?: boolean;
@@ -1831,6 +1835,7 @@ export class InstagramSendCoreService implements InstagramLaneTurnWork, Instagra
       instagramMessageId,
       durationMilliseconds,
       sent: { text: sentText, uploadPublicId, content: composition.content ?? null },
+      payloadFingerprint: composition.payloadFingerprint,
     });
     const automationId = message.automation_id;
     await this.applyStops({ target, access, outcome, reading, callError, context, automationId });

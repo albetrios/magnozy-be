@@ -365,6 +365,84 @@ describe('Flow — a comment becomes a DM (e2e)', () => {
         expect(runs.map((run) => run.status)).toEqual(fans.map(() => 'completed'));
         expect(await monthCount()).toBe(6);
       });
+
+      describe('and the echo of that delivered DM comes before the retry', () => {
+        /** Our account's DM to her comes back from Meta (an echo). */
+        async function deliverEcho(message: Record<string, unknown>): Promise<void> {
+          await flow.deliver({
+            messaging: [
+              {
+                sender: { id: flow.account.instagramUserId },
+                recipient: { id: riya.instagramUserId },
+                timestamp: Date.now(),
+                message: { is_echo: true, ...message },
+              },
+            ],
+          });
+          await flow.processEvents();
+        }
+
+        /** What the inbox holds of messages typed in the Instagram app, and who took her chat. */
+        async function ownerTyped() {
+          const [row] = await operatorQuery<Array<{ typed: number; taken: number }>>`
+            SELECT
+              (SELECT count(*)::int FROM app.instagram_conversation_messages
+                WHERE organization_id = ${flow.team.organization.id}
+                  AND sender_type = 'instagram_app') AS typed,
+              (SELECT count(*)::int FROM app.instagram_conversations
+                WHERE organization_id = ${flow.team.organization.id}
+                  AND taken_by IS NOT NULL) AS taken`;
+          return row!;
+        }
+
+        /** Her hello delivered by Meta, answered with an unclear error: it waits for its retry. */
+        async function helloWaitingForItsRetry() {
+          const automation = await guide();
+          driver.refuseNext({ kind: 'direct_message', code: 2, httpStatus: isOn ? 400 : 500 });
+          await flow.commentAndProcess({ person: riya, postId, text: 'GUIDE' });
+          await driver.drain({ passTime: true, horizonMilliseconds: 1_000 });
+          expect((await driver.messages())[0]).toMatchObject({ status: 'waiting', tries: 1 });
+          return automation;
+        }
+
+        // Which fields Meta echoes of a button message is not verified: either form must be ours.
+        // With the fence on only the template form matches (its fingerprint, A3).
+        for (const form of isOn ? (['template'] as const) : (['template', 'text'] as const)) {
+          it(`is matched to it (echoed as ${form}): sent with its id, no second send, no owner's message, and a tap goes on`, async () => {
+            const automation = await helloWaitingForItsRetry();
+            const hello = driver.directMessages[0]!;
+            await deliverEcho({
+              mid: 'mid.delivered',
+              ...(form === 'template'
+                ? { attachments: [{ type: 'template', payload: {} }] }
+                : { text: InstagramSendDriver.textOf(hello) }),
+            });
+            await driver.drain({ passTime: true });
+            expect(driver.directMessages).toHaveLength(1);
+            expect((await driver.messages())[0]).toMatchObject({
+              status: 'sent',
+              instagram_message_id: 'mid.delivered',
+            });
+            expect(await ownerTyped()).toEqual({ typed: 0, taken: 0 });
+            expect(await monthCount()).toBe(1);
+            await driver.tapLastButton(riya);
+            await driver.drain({ passTime: true });
+            expect(driver.directMessages).toHaveLength(2);
+            expect((await flow.runsOf(automation)).map((run) => run.status)).toEqual(['completed']);
+            expect(await monthCount()).toBe(2);
+          });
+        }
+
+        it("a text the owner typed meanwhile stays the owner's", async () => {
+          await helloWaitingForItsRetry();
+          await deliverEcho({ mid: 'mid.typed', text: 'Hi Riya, it is me' });
+          expect((await driver.messages())[0]).toMatchObject({
+            status: 'waiting',
+            instagram_message_id: null,
+          });
+          expect(await ownerTyped()).toMatchObject({ typed: 1 });
+        });
+      });
     },
   });
 

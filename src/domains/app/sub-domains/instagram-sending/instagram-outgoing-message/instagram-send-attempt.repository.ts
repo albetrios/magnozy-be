@@ -93,6 +93,7 @@ export class InstagramSendAttemptRepository {
     errorCode,
     errorSubcode,
     durationMilliseconds,
+    payloadFingerprint = null,
   }: {
     key: InstagramSendAttemptKey;
     resultGroup: string;
@@ -100,6 +101,8 @@ export class InstagramSendAttemptRepository {
     errorCode: number | null;
     errorSubcode: number | null;
     durationMilliseconds: number | null;
+    /** The called payload's fingerprint, when the claim did not write it (the fence off). */
+    payloadFingerprint?: string | null | undefined;
   }): Promise<boolean> {
     const finished = await this.db()
       .update(instagram_send_attempts)
@@ -109,6 +112,7 @@ export class InstagramSendAttemptRepository {
         error_code: errorCode,
         error_subcode: errorSubcode,
         duration_milliseconds: durationMilliseconds,
+        ...(payloadFingerprint === null ? {} : { payload_fingerprint: payloadFingerprint }),
       })
       .where(
         and(
