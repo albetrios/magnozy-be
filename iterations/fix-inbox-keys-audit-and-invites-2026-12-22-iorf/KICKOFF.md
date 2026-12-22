@@ -47,7 +47,7 @@ No screen features (the website's are in its own iteration). Flow features:
 | R2 | Bug 34: rotating a turned-off API key is refused ([routes-final § 2](plans/routes-final.md), AK1) | sub-domain | none | `/be-build-requirement` (CHANGE) + `be-i18n-message-guard` | AC4–AC5 | Claude | done |
 | R3 | Bug 36: audit rows keep the event's time and order ([routes-final § 3](plans/routes-final.md), AL1–AL2) | sub-domain | none | `/be-worker-complete` | AC6–AC7 | Claude | done |
 | R4 | Bug 38: the first invite of a re-invited person reads revoked ([routes-final § 4](plans/routes-final.md), MI1–MI2) | sub-domain | R3 | `/be-build-requirement` (CHANGE) + `be-db-migration-maintainer` | AC8–AC9 | Claude | done |
-| R5 | Acceptance: `plans/acceptance.md`, the relevant tests across R1–R4 | flow | R1–R4 | be-kickoff-iteration › Close | AC1–AC9 | Claude | todo |
+| R5 | Acceptance: `plans/acceptance.md`, the relevant tests across R1–R4 | flow | R1–R4 | be-kickoff-iteration › Close | AC1–AC9 | Claude | done |
 
 ## 6. Requirements index
 
