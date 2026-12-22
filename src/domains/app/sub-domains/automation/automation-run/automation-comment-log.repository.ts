@@ -6,6 +6,7 @@ import {
   assertWorkerDatabaseContext,
   resolveRepositoryDatabaseHandle,
 } from '@/infrastructure/database/contexts/database-context-runtime.js';
+import { sqlArrayParameter } from '@/infrastructure/database/utils/sql-array.util.js';
 import { databaseUpdatedAtTimestamp } from '@/shared/utils/infrastructure/database-timestamp.util.js';
 import { generatePublicId } from '@/shared/utils/identity/public-id.util.js';
 import { runInsertWithPublicIdentifierRetry } from '@/shared/utils/infrastructure/postgres-error.util.js';
@@ -300,7 +301,7 @@ export class AutomationCommentLogRepository {
       .where(
         and(
           eq(automation_comment_logs.organization_id, organizationId),
-          inArray(automation_comment_logs.automation_run_id, [...runIds]),
+          sql`${automation_comment_logs.automation_run_id} = ANY(${sqlArrayParameter({ type: 'bigint', values: runIds })})`,
         ),
       )
       .returning({ id: automation_comment_logs.id });

@@ -18,6 +18,7 @@ import {
   assertWorkerDatabaseContext,
   resolveRepositoryDatabaseHandle,
 } from '@/infrastructure/database/contexts/database-context-runtime.js';
+import { sqlArrayParameter } from '@/infrastructure/database/utils/sql-array.util.js';
 import type { WorkerDatabaseHandle } from '@/infrastructure/queue/worker-runtime/worker-processor.util.js';
 import {
   type BatchDeleteResult,
@@ -389,6 +390,31 @@ export class BroadcastRecipientRepository {
       )
       .limit(1);
     return row !== undefined;
+  }
+
+  /** Of the given contacts, those whose chat is open now — {@link listAudiencePiece}'s rule — in id order. */
+  async listContactsWithOpenChat({
+    organizationId,
+    contactIds,
+  }: {
+    organizationId: number;
+    contactIds: readonly number[];
+  }): Promise<number[]> {
+    const rows = await this.db()
+      .select({ contact_id: contact_activities.contact_id })
+      .from(contact_activities)
+      .where(
+        and(
+          eq(contact_activities.organization_id, organizationId),
+          sql`${contact_activities.contact_id} = ANY(${sqlArrayParameter({ type: 'bigint', values: contactIds })})`,
+          contactChatWindowOpenSql({
+            lastDirectMessageReceivedAt: sql`${contact_activities.last_direct_message_received_at}`,
+            adConversationStartedAt: sql`${contact_activities.ad_conversation_started_at}`,
+          }),
+        ),
+      )
+      .orderBy(asc(contact_activities.contact_id));
+    return rows.map((row) => row.contact_id);
   }
 
   /**

@@ -20,6 +20,7 @@ import {
   assertWorkerDatabaseContext,
   resolveRepositoryDatabaseHandle,
 } from '@/infrastructure/database/contexts/database-context-runtime.js';
+import { sqlArrayParameter } from '@/infrastructure/database/utils/sql-array.util.js';
 import {
   databaseNowTimestamp,
   databaseUpdatedAtTimestamp,
@@ -571,7 +572,7 @@ export class AutomationRunRepository {
         place.messageNumber === null
           ? undefined
           : sql`COALESCE(${automation_runs.last_message_number}, 0) + 1 = ${place.messageNumber}`,
-        inArray(automation_runs.id, runIds),
+        sql`${automation_runs.id} = ANY(${sqlArrayParameter({ type: 'bigint', values: runIds })})`,
       ),
     );
     return this.cancelOpenRuns({

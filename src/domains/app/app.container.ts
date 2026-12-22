@@ -1034,6 +1034,7 @@ function createAutomationServices({
     // Plan §27.15 rule 1 (R56): her run's end makes her "when her chat opens" recipient row.
     runEndedHook: (input) =>
       broadcastRecipientService.handleChatOpened({ ...input, isOwnerChatting: false }),
+    listRunEndedHookContacts: (input) => broadcastRecipientService.listChatOpenedCandidates(input),
     // Taps, emails and phones on the account's day (feat-instagram-insights AN1, WC-4).
     dayCounts: addAnalyticsDayCounts,
     // fix-dm-engine-hardening AU3: her answer still waiting in Instagram's intake holds the 7-day expiry.

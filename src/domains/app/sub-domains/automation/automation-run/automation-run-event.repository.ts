@@ -5,6 +5,7 @@ import {
   assertWorkerDatabaseContext,
   resolveRepositoryDatabaseHandle,
 } from '@/infrastructure/database/contexts/database-context-runtime.js';
+import { sqlArrayParameter } from '@/infrastructure/database/utils/sql-array.util.js';
 import type { AutomationRunEventType, AutomationRunStatus } from './automation-run.constants.js';
 import { automation_run_events } from './automation-run-event.schema.js';
 import type { AutomationRunKey } from './automation-run.types.js';
@@ -52,20 +53,27 @@ export class AutomationRunEventRepository {
     return resolveRepositoryDatabaseHandle(this.databaseHandle);
   }
 
-  /** Appends run events in one insert; nothing to append is a no-op. */
+  /**
+   * Appends run events in one insert, one array per column (a live edit may end any number of runs,
+   * #21); nothing to append is a no-op.
+   */
   async insertMany(events: readonly AutomationRunEventValues[]): Promise<void> {
     if (events.length === 0) return;
-    await this.db()
-      .insert(automation_run_events)
-      .values(
-        events.map((event) => ({
-          organization_id: event.organizationId,
-          automation_run_id: event.runId,
-          automation_run_started_at: event.runStartedAt,
-          event_type: event.eventType,
-          status: event.status ?? null,
-        })),
-      );
+    const organizationIds = events.map((event) => event.organizationId);
+    const runIds = events.map((event) => event.runId);
+    const runStarts = events.map((event) => event.runStartedAt.toISOString());
+    const eventTypes = events.map((event) => event.eventType);
+    const statuses = events.map((event) => event.status ?? null);
+    await this.db().execute(sql`
+      INSERT INTO ${automation_run_events}
+        (organization_id, automation_run_id, automation_run_started_at, event_type, status)
+      SELECT * FROM unnest(
+        ${sqlArrayParameter({ type: 'bigint', values: organizationIds })},
+        ${sqlArrayParameter({ type: 'bigint', values: runIds })},
+        ${sqlArrayParameter({ type: 'timestamptz', values: runStarts })},
+        ${sqlArrayParameter({ type: 'text', values: eventTypes })},
+        ${sqlArrayParameter({ type: 'text', values: statuses })}
+      )`);
   }
 
   /**

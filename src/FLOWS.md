@@ -878,7 +878,7 @@ sequenceDiagram
 
   Worker->>Engine: startCommentRun (the account, the contact, the comment)
   Engine->>DB: lock her contact, the automations of her open runs; the choice (post-linked first, newest go-live — change-automation-lifecycle AL5); every other match logged comment_already_answered
-  Engine->>DB: the gates — own comment, a reply under a comment with the switch off (thread_reply_off), paused (contact_excluded), the once key (once_per_post), her open run (nothing left to send → it ends and the start goes on; same key → once_per_post; else replaced, P35, or run_in_progress while the 24-hour person rule would hold the new opening DM)
+  Engine->>DB: the gates — own comment, a reply under a comment with the switch off (thread_reply_off), paused (contact_excluded), the once key (once_per_post), her open run (nothing left to send → it ends and the start goes on; same key → once_per_post; else replaced, P35, or run_in_progress while her new opening DM could not go out now: the 24-hour person rule, another automation's opening DM still waiting for her, or a conversation a person has taken)
   Engine->>DB: the run, its open key, runs_started (+ hello version), her first run, the comment log
   Engine->>Port: saveWaitingMessage — hello (answers the comment), content by reference
   Engine->>Port: the public reply at once when the port answers the hello held by its lane (a stop, quiet hours, replies ahead — fix-instagram-flow-tests S-SEND-19, S-SEND-38, S-SEND-45)

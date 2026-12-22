@@ -20,6 +20,7 @@ import {
   assertWorkerDatabaseContext,
   resolveRepositoryDatabaseHandle,
 } from '@/infrastructure/database/contexts/database-context-runtime.js';
+import { sqlArrayParameter } from '@/infrastructure/database/utils/sql-array.util.js';
 import { generatePublicId } from '@/shared/utils/identity/public-id.util.js';
 import { MILLISECONDS_PER_MINUTE } from '@/shared/constants/ttl.constants.js';
 import { organizations } from '@/domains/tenancy/sub-domains/organization/organization.schema.js';
@@ -187,7 +188,9 @@ function selectionCondition({
   const column = SELECTION_COLUMNS[by];
   return and(
     eq(instagram_outgoing_messages.organization_id, organizationId),
-    typeof id === 'number' ? eq(column, id) : inArray(column, [...id]),
+    typeof id === 'number'
+      ? eq(column, id)
+      : sql`${column} = ANY(${sqlArrayParameter({ type: 'bigint', values: id })})`,
   ) as SQL;
 }
 

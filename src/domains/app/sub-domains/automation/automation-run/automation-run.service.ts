@@ -184,6 +184,11 @@ export interface AutomationRunServiceDependencies {
    */
   runEndedHook?: AutomationRunEndedHook;
   /**
+   * Whom of a bulk end's contacts {@link runEndedHook} could do anything for — asked once per account,
+   * so a save that ends thousands of runs calls the hook for those only (#21). Absent → everyone.
+   */
+  listRunEndedHookContacts?: AutomationRunEndedHookContacts;
+  /**
    * A tap, an email or a phone `+1` on the account's day (feat-instagram-insights AN1, WC-4) — in
    * the commit that saves the run event, with the run's automation and post. Absent → nothing.
    */
@@ -220,6 +225,19 @@ export type AutomationRunEndedHook = (input: {
   channelAccountId: number;
   contactId: number;
 }) => Promise<number>;
+
+/**
+ * Of `contactIds`, those the run-ended hook could do anything for; read on the unit's handle.
+ *
+ * @remarks
+ * Notes: the app container passes the broadcasts' `listChatOpenedCandidates`. It only leaves people
+ * out: the hook still decides for each one it names.
+ */
+export type AutomationRunEndedHookContacts = (
+  input: Omit<Parameters<AutomationRunEndedHook>[0], 'scope' | 'contactId'> & {
+    contactIds: readonly number[];
+  },
+) => Promise<number[]>;
 
 /**
  * The cancel reasons after which her chat may still take a "when her chat opens" broadcast — the
@@ -4428,7 +4446,8 @@ export class AutomationRunService {
 
   /**
    * The end hook of a bulk end (fix-dm-engine-hardening AU1, F31): once per contact and account of
-   * the ended runs, on the unit's handle — none without one.
+   * the ended runs, on the unit's handle — none without one, nor for a contact it could do nothing
+   * for ({@link AutomationRunServiceDependencies.listRunEndedHookContacts}).
    */
   private async runEndHookOfEndedRuns({
     unit,
@@ -4441,7 +4460,7 @@ export class AutomationRunService {
     if (unit.databaseHandle === undefined || hook === undefined || ended.length === 0) return;
     const { databaseHandle, scope } = unit;
     const accountOfAutomation = new Map<number, number | null>();
-    const told = new Set<string>();
+    const contactsOfAccount = new Map<number, Set<number>>();
     for (const run of ended) {
       if (!accountOfAutomation.has(run.automation_id)) {
         const automation = await unit.automations.findByIdIncludingDeleted({
@@ -4451,16 +4470,16 @@ export class AutomationRunService {
         accountOfAutomation.set(run.automation_id, automation?.channel_account_id ?? null);
       }
       const channelAccountId = accountOfAutomation.get(run.automation_id) ?? null;
-      const contactKey = `${channelAccountId}:${run.contact_id}`;
-      if (channelAccountId === null || told.has(contactKey)) continue;
-      told.add(contactKey);
-      await hook({
-        databaseHandle,
-        scope,
-        organizationId: unit.organizationId,
-        channelAccountId,
-        contactId: run.contact_id,
-      });
+      if (channelAccountId === null) continue;
+      const contactIds = contactsOfAccount.get(channelAccountId) ?? new Set<number>();
+      contactIds.add(run.contact_id);
+      contactsOfAccount.set(channelAccountId, contactIds);
+    }
+    for (const [channelAccountId, contacts] of contactsOfAccount) {
+      const account = { databaseHandle, organizationId: unit.organizationId, channelAccountId };
+      const contactIds = [...contacts];
+      const listed = await this.dependencies.listRunEndedHookContacts?.({ ...account, contactIds });
+      for (const contactId of listed ?? contactIds) await hook({ ...account, scope, contactId });
     }
   }
 

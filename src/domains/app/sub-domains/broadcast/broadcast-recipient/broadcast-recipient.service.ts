@@ -545,6 +545,36 @@ export class BroadcastRecipientService {
   }
 
   /**
+   * Of the given contacts, those {@link handleChatOpened} could add to a broadcast: nobody while the
+   * account has no `waiting_for_chats` broadcast inside its days, else those whose chat is open — its
+   * audience read takes no other. A bulk end of runs asks once instead of once per person (#21).
+   *
+   * @remarks
+   * Algorithm: two reads on the caller's handle. Failure modes: none of its own. Side effects: none.
+   */
+  async listChatOpenedCandidates({
+    databaseHandle,
+    organizationId,
+    channelAccountId,
+    contactIds,
+  }: {
+    databaseHandle: ChannelPortDatabaseHandle;
+    organizationId: number;
+    channelAccountId: number;
+    contactIds: readonly number[];
+  }): Promise<number[]> {
+    const waiting = await new BroadcastRepository(databaseHandle).listWaitingForChats({
+      organizationId,
+      channelAccountId,
+    });
+    if (waiting.length === 0) return [];
+    return new BroadcastRecipientRepository(databaseHandle).listContactsWithOpenChat({
+      organizationId,
+      contactIds,
+    });
+  }
+
+  /**
    * The "when her chat opens" hook (BC17, AC-9.6, AC-21.4, AC-21.5 — intake calls it in her
    * message's commit after the run engine, the run engine in the commit that ends her run): of the
    * account's `waiting_for_chats` broadcasts still inside their days whose copy of the audience she
