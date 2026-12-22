@@ -1,6 +1,6 @@
 {
   "name": "magnozy-be",
-  "version": "9.8.0",
+  "version": "9.9.0",
   "description": "Node.js API with Fastify, Drizzle ORM, and BullMQ",
   "license": "MIT",
   "private": true,
