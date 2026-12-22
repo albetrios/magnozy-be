@@ -208,8 +208,8 @@ reader (the contact's "what happened").
 - **One end path** (fix-dm-engine-hardening AU1, F31): `endRun` is the only writer of a run's ended
   status — one locked run, or the bulk ends of the automation delete, a live edit's removed steps, the
   contact erase / pause and the hourly expiry — with its event, comment log, open-key delete and the end hook in one commit;
-  with `SCALED_SWEEPS_ENABLED` the bulk ends fire the hook too (once per contact `listRunEndedHookContacts`
-  names: nobody without a broadcast waiting for chats, else whose chat is open). A bulk end takes any number
+  with `SCALED_SWEEPS_ENABLED` the bulk ends fire the hook too (`prepareRunEndedHook` once per account, then
+  the hook for the people it names: none without a broadcast waiting for chats, else whose chat is open). A bulk end takes any number
   of runs: its statements bind one array per column (`sqlArrayParameter`), never one parameter per run. The repository's
   plain `update` refuses an ended status; `automation-run-end-path.global.test.ts` pins the writers.
 - **The 7-day expiry** (AU2–AU4, `SCALED_SWEEPS_ENABLED`): a run waiting past `waiting_since_at + 7

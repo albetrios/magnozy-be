@@ -184,10 +184,11 @@ export interface AutomationRunServiceDependencies {
    */
   runEndedHook?: AutomationRunEndedHook;
   /**
-   * Whom of a bulk end's contacts {@link runEndedHook} could do anything for — asked once per account,
-   * so a save that ends thousands of runs calls the hook for those only (#21). Absent → everyone.
+   * Before a bulk end calls {@link runEndedHook} person by person: does once per account what the hook
+   * would do for each ended person whose chat is closed, and names the others — a save may end
+   * thousands of runs (#21). Absent → the hook is called for everyone.
    */
-  listRunEndedHookContacts?: AutomationRunEndedHookContacts;
+  prepareRunEndedHook?: AutomationRunEndedHookPreparation;
   /**
    * A tap, an email or a phone `+1` on the account's day (feat-instagram-insights AN1, WC-4) — in
    * the commit that saves the run event, with the run's automation and post. Absent → nothing.
@@ -227,14 +228,15 @@ export type AutomationRunEndedHook = (input: {
 }) => Promise<number>;
 
 /**
- * Of `contactIds`, those the run-ended hook could do anything for; read on the unit's handle.
+ * The once-per-account part of the run-ended hook over all the `contactIds` a bulk end ended, on the
+ * unit's handle; answers whom of them the hook itself must still be called for.
  *
  * @remarks
- * Notes: the app container passes the broadcasts' `listChatOpenedCandidates`. It only leaves people
- * out: the hook still decides for each one it names.
+ * Notes: the app container passes the broadcasts' `prepareChatOpenedForEndedRuns`, which may cancel a
+ * broadcast whose automation is gone (B-08) and tell its owner — hence the unit's own `scope`.
  */
-export type AutomationRunEndedHookContacts = (
-  input: Omit<Parameters<AutomationRunEndedHook>[0], 'scope' | 'contactId'> & {
+export type AutomationRunEndedHookPreparation = (
+  input: Omit<Parameters<AutomationRunEndedHook>[0], 'contactId'> & {
     contactIds: readonly number[];
   },
 ) => Promise<number[]>;
@@ -4446,8 +4448,8 @@ export class AutomationRunService {
 
   /**
    * The end hook of a bulk end (fix-dm-engine-hardening AU1, F31): once per contact and account of
-   * the ended runs, on the unit's handle — none without one, nor for a contact it could do nothing
-   * for ({@link AutomationRunServiceDependencies.listRunEndedHookContacts}).
+   * the ended runs, on the unit's handle — none without one, nor for a contact
+   * {@link AutomationRunServiceDependencies.prepareRunEndedHook} already covered.
    */
   private async runEndHookOfEndedRuns({
     unit,
@@ -4476,10 +4478,15 @@ export class AutomationRunService {
       contactsOfAccount.set(channelAccountId, contactIds);
     }
     for (const [channelAccountId, contacts] of contactsOfAccount) {
-      const account = { databaseHandle, organizationId: unit.organizationId, channelAccountId };
+      const account = {
+        databaseHandle,
+        scope,
+        organizationId: unit.organizationId,
+        channelAccountId,
+      };
       const contactIds = [...contacts];
-      const listed = await this.dependencies.listRunEndedHookContacts?.({ ...account, contactIds });
-      for (const contactId of listed ?? contactIds) await hook({ ...account, scope, contactId });
+      const remaining = await this.dependencies.prepareRunEndedHook?.({ ...account, contactIds });
+      for (const contactId of remaining ?? contactIds) await hook({ ...account, contactId });
     }
   }
 

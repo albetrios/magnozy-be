@@ -39,6 +39,7 @@ import {
 } from '@/domains/app/sub-domains/contact/__tests__/factories/contact.factory.js';
 import {
   type AutomationFixtureRow,
+  automationActionPath,
   automationPath,
   completeAutomationSteps,
   insertAutomation,
@@ -125,6 +126,58 @@ describe('Automation runs through the routes', () => {
     expect(response.statusCode).toBe(200);
     return (response.json() as { data: Array<{ id: string }> }).data.map((row) => row.id).sort();
   }
+
+  /** A broadcast (to the leads by default) that waits a day for their chats; answers its id. */
+  async function waitingBroadcast(
+    conditions: (typeof broadcasts.$inferInsert)['conditions'] = {
+      op: 'and',
+      items: [{ field: 'tags', match: 'any', values: ['lead'] }],
+    },
+  ): Promise<number> {
+    const [row] = await getOperatorDatabase()
+      .insert(broadcasts)
+      .values({
+        public_id: generatePublicId('broadcast'),
+        organization_id: team.organization.id,
+        channel_account_id: account.channel_account_id,
+        name: 'Drop',
+        status: 'waiting_for_chats',
+        mode: 'when_chat_opens',
+        conditions,
+        messages: [{ kind: 'text', wait_minutes: 0, text: 'New drop' }],
+        started_at: new Date(),
+        ends_at: new Date(Date.now() + 86_400_000),
+      })
+      .returning();
+    if (row === undefined) throw new Error('broadcast insert returned no row');
+    return row.id;
+  }
+
+  /** A waiting broadcast whose conditions name an automation purged since the send (B-08). */
+  function broadcastOfGoneAutomation(): Promise<number> {
+    return waitingBroadcast({
+      op: 'and',
+      items: [
+        { field: 'automation', automation_id: generatePublicId('automation'), state: 'never' },
+      ],
+    });
+  }
+
+  /** The broadcast's status and the most notices of a stopped one that anybody got. */
+  async function broadcastOutcome(broadcastId: number) {
+    const [row] = await operatorQuery<
+      Array<{ status: string; cancel_reason: string | null; notices: number }>
+    >`
+      SELECT status, cancel_reason,
+             (SELECT coalesce(max(count), 0)::int FROM (
+                SELECT count(*) FROM notify.notifications
+                 WHERE type = 'broadcast.stopped' GROUP BY user_id) AS told) AS notices
+        FROM app.broadcasts WHERE id = ${broadcastId}`;
+    return row;
+  }
+
+  const STOPPED_AND_TOLD = { status: 'cancelled', cancel_reason: 'automation_gone', notices: 1 };
+  const STILL_WAITING = { status: 'waiting_for_chats', cancel_reason: null, notices: 0 };
 
   function deleteAutomation(automationPublicId: string): Promise<InjectHttpResult> {
     return injectAuthenticated(app, {
@@ -287,6 +340,63 @@ describe('Automation runs through the routes', () => {
         }),
       ]);
     });
+  });
+
+  // B-08 at a bulk end (fix-automation-delivery-and-builder #21): the ended people's chats are closed.
+  describe('a bulk end and a waiting broadcast whose automation is gone', () => {
+    const ends = {
+      delete: () => deleteAutomation(automation.public_id),
+      'pause with cancel': () =>
+        injectAuthenticated(app, {
+          method: 'POST',
+          url: automationActionPath({
+            automationPublicId: automation.public_id,
+            action: 'pause',
+          }),
+          token: team.ownerToken,
+          payload: { mode: 'cancel' },
+        }),
+    };
+    const endings = Object.keys(ends) as Array<keyof typeof ends>;
+
+    async function openRunOf(person: ContactFixtureRow, of = automation) {
+      return insertAutomationRun({
+        organizationId: team.organization.id,
+        automationId: of.id,
+        contactId: person.id,
+      });
+    }
+
+    it.each(endings)('%s: the broadcast is cancelled, its owner told once', async (ending) => {
+      const gone = await broadcastOfGoneAutomation();
+      const healthy = await waitingBroadcast();
+      const runs = [await openRunOf(contact), await openRunOf(await contactOfTeam('second'))];
+      expect((await ends[ending]()).statusCode).toBeLessThan(300);
+      for (const run of runs) expect((await readRunRow(run.id))?.status).toBe('cancelled');
+      expect(await broadcastOutcome(gone)).toEqual(STOPPED_AND_TOLD);
+      expect(await broadcastOutcome(healthy)).toMatchObject({ status: 'waiting_for_chats' });
+      expect(await operatorQuery`SELECT id FROM app.broadcast_recipients`).toEqual([]);
+    });
+
+    it.each(endings)(
+      '%s: nothing is checked while each ended person has another open run or a waiting broadcast message',
+      async (ending) => {
+        const gone = await broadcastOfGoneAutomation();
+        const sending = await waitingBroadcast();
+        const awaited = await contactOfTeam('has.a.recipient');
+        await operatorQuery`
+          INSERT INTO app.broadcast_recipients
+            (public_id, organization_id, channel_account_id, broadcast_id, broadcast_started_at,
+             contact_id, status)
+          VALUES (${generatePublicId('broadcastRecipient')}, ${team.organization.id},
+                  ${account.channel_account_id}, ${sending}, now(), ${awaited.id}, 'waiting')`;
+        await openRunOf(contact);
+        await openRunOf(contact, otherAutomation);
+        await openRunOf(awaited);
+        expect((await ends[ending]()).statusCode).toBeLessThan(300);
+        expect(await broadcastOutcome(gone)).toEqual(STILL_WAITING);
+      },
+    );
   });
 
   // fix-automation-delivery-and-builder #21 (D8, D9): the waiting messages of what the edit removed
@@ -609,27 +719,6 @@ describe('Automation runs through the routes', () => {
       });
     });
 
-    /** A broadcast to the leads whose chat opens within its day; answers its id. */
-    async function waitingBroadcast(): Promise<number> {
-      const [row] = await getOperatorDatabase()
-        .insert(broadcasts)
-        .values({
-          public_id: generatePublicId('broadcast'),
-          organization_id: team.organization.id,
-          channel_account_id: account.channel_account_id,
-          name: 'Drop',
-          status: 'waiting_for_chats',
-          mode: 'when_chat_opens',
-          conditions: { op: 'and', items: [{ field: 'tags', match: 'any', values: ['lead'] }] },
-          messages: [{ kind: 'text', wait_minutes: 0, text: 'New drop' }],
-          started_at: new Date(),
-          ends_at: new Date(Date.now() + 86_400_000),
-        })
-        .returning();
-      if (row === undefined) throw new Error('broadcast insert returned no row');
-      return row.id;
-    }
-
     it('a broadcast that waits for chats takes whom the save freed, when her chat is open', async () => {
       const edited = await editedAutomation();
       const broadcastId = await waitingBroadcast();
@@ -643,6 +732,15 @@ describe('Automation runs through the routes', () => {
           SELECT contact_id::int, status FROM app.broadcast_recipients
            WHERE broadcast_id = ${broadcastId}`,
       ).toEqual([{ contact_id: open.contact_id, status: 'waiting' }]);
+    });
+
+    it('a waiting broadcast whose automation is gone is cancelled, its owner told once', async () => {
+      const edited = await editedAutomation();
+      const gone = await broadcastOfGoneAutomation();
+      const third = { run: { last_message_number: 2 }, message: { message_number: 3 } };
+      for (const username of ['first', 'second']) await heldRun({ edited, username, ...third });
+      await editSteps(edited, { ...everything(), messages: [text('One')] });
+      expect(await broadcastOutcome(gone)).toEqual(STOPPED_AND_TOLD);
     });
 
     /**

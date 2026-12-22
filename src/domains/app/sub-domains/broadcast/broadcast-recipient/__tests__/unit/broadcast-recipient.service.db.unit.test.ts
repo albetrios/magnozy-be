@@ -572,7 +572,7 @@ describe('BroadcastRecipientService (database)', () => {
       },
     );
 
-    it('names whom an opened chat could add: nobody without a waiting broadcast, else the open chats (fix-automation-delivery-and-builder #21)', async () => {
+    it('after a bulk end names whom an opened chat could add: nobody without a waiting broadcast, else the open chats (fix-automation-delivery-and-builder #21)', async () => {
       const open = await lead();
       const closed = await lead({
         last_direct_message_received_at: new Date(Date.now() - 30 * HOUR),
@@ -581,8 +581,9 @@ describe('BroadcastRecipientService (database)', () => {
       const service = new BroadcastRecipientService({ sendingPorts: { instagram: port } });
       const candidates = () =>
         inUnit((databaseHandle) =>
-          service.listChatOpenedCandidates({
+          service.prepareChatOpenedForEndedRuns({
             databaseHandle,
+            scope: scope(),
             organizationId: organization.id,
             channelAccountId: account.channel_account_id,
             contactIds: [closed.id, open.id],

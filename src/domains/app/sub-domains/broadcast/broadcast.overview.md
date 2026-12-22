@@ -167,7 +167,9 @@ the flag.
   no message of it waiting or sending, so follow-up messages 2–3 go first, B-09), both on `instagram-tasks`;
   `BroadcastRecipientService.handleChatOpened` (BC17 — intake's hook after her chat event, and, since R56, the run
   engine's `runEndedHook` in the commit that ends her run; the oldest matching broadcast only, none while one of hers
-  waits; `listChatOpenedCandidates` first narrows a bulk end's contacts to those it could take). The `broadcast.done` note carries sent, skipped and replies (R56). The "audience built" mark is R46's
+  waits; after a bulk end `prepareChatOpenedForEndedRuns` checks each waiting
+  broadcast once for everyone whose chat is closed — one whose automation is gone is still cancelled and told, B-08 —
+  and only the people with an open chat take the hook). The `broadcast.done` note carries sent, skipped and replies (R56). The "audience built" mark is R46's
   `audience_built_at`; until that column is in, no `sending` broadcast is ended (P319).
 - The broadcast lane (R45) sends what the recipients saved; the purge and the recipients' 90-day
   clean-up (R50).
