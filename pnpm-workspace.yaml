@@ -31,6 +31,9 @@ overrides:
   # with a cap, down) without anyone choosing that. An entry no longer needed is removed — check
   # by deleting it and re-resolving (`pnpm install --lockfile-only`), then `pnpm deps:audit`.
   #
+  # hono <4.13.26 — GHSA-fchq-xxfc-3c5m (low, the AWS Lambda adapters put the Host header into the
+  # request URL unchecked; fixed 4.13.26). @modelcontextprotocol/sdk and @hono/node-server resolve 4.13.21/24.
+  'hono@<4.13.26': '^4.13.26'
   # js-yaml <4.3.2 — CVE-2026-59870 (high, !!omap quadratic CPU, fixed 4.3.1) and the
   # maxTotalMergeKeys CPU advisory (high, fixed 4.3.2). openapi-to-postmanv2 pins 4.3.0.
   'js-yaml@<4.3.2': '^4.3.2'
