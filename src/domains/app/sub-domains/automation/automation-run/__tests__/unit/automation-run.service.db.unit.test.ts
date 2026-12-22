@@ -1977,6 +1977,71 @@ describe('AutomationRunService (database, recording sending port)', () => {
     }
   });
 
+  describe('no hidden hello on a link, starter or story start (fix-partly-fixed-bugs AR1, bug 35)', () => {
+    /** The steps saved before 22 Dec 2026: the hello on, though the builder shows no hello step. */
+    const hiddenHello = stepsWith();
+
+    it('a link automation with a stored hello on sends its first list message, never the hello', async () => {
+      await liveAutomation({
+        trigger_type: 'ref_link',
+        keywords: [],
+        ref_code: 'spring',
+        steps: hiddenHello,
+      });
+      const result = await service.handleButtonClick({
+        scope: scope(),
+        channelAccountPublicId: account.public_id,
+        contact: await freshContact(),
+        event: event(`referral:${nextInstagramObjectId()}`),
+        kind: 'ref_link',
+        refCode: 'spring',
+      });
+      expect(result.outcome).toBe('run_started');
+      expect(port.steps()).toEqual(['messages#1']);
+      expect(port.last('messages')).toMatchObject({ messageNumber: 1, messageKind: 'text' });
+      const [run] = await readRunRows(organization.id);
+      expect(run?.version_numbers).not.toHaveProperty('hello');
+    });
+
+    it('a conversation-starter automation with a stored hello on sends no hello', async () => {
+      await liveAutomation({
+        trigger_type: 'starter_question',
+        keywords: [],
+        starter_questions: ['Where is my order?'],
+        steps: hiddenHello,
+      });
+      const result = await service.handleButtonClick({
+        scope: scope(),
+        channelAccountPublicId: account.public_id,
+        contact: await freshContact(),
+        event: event(`postback:${nextInstagramObjectId()}`),
+        kind: 'starter_question',
+        starterQuestion: 'Where is my order?',
+      });
+      expect(result.outcome).toBe('run_started');
+      expect(port.steps()).toEqual(['messages#1']);
+    });
+
+    it.each(['story_reply', 'story_mention'] as const)(
+      'a %s automation with a stored hello on sends no hello',
+      async (triggerType) => {
+        await liveAutomation({ trigger_type: triggerType, keywords: [], steps: hiddenHello });
+        // A story reply names the story she answered; a mention may come without one.
+        const storyId = triggerType === 'story_reply' ? nextInstagramObjectId() : undefined;
+        const result = await directMessage('love this', triggerType, storyId);
+        expect(result.outcome).toBe('run_started');
+        expect(port.steps()).toEqual(['messages#1']);
+      },
+    );
+
+    it('a keyword DM automation with the hello on still sends its hello first', async () => {
+      await liveAutomation({ trigger_type: 'dm_keyword', keywords: ['guide'], steps: hiddenHello });
+      const result = await directMessage('guide please');
+      expect(result.outcome).toBe('run_started');
+      expect(port.steps()).toEqual(['hello']);
+    });
+  });
+
   describe('a paused automation’s waiting run (fix-lane-eight-edge-cases AR1, D21)', () => {
     const pauseAutomation = (automationId: number) =>
       getOperatorDatabase().execute(

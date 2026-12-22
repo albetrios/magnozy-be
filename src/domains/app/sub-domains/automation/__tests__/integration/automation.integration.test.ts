@@ -565,6 +565,46 @@ describe('Automation routes 27–35 (shared automations, § 4.A)', () => {
       // The list row never carries the steps object (5-D2).
       expect(rows.every((row) => !('steps' in row))).toBe(true);
     });
+
+    it('skips the stored hello of a link, starter or story start, as the run does (fix-partly-fixed-bugs AR1, bug 35)', async () => {
+      const own = (name: string, columns: Record<string, unknown>) =>
+        insertAutomation({
+          organizationId: team.organization.id,
+          channelAccountId: account.channel_account_id,
+          name,
+          steps: completeAutomationSteps(),
+          ...columns,
+        });
+      await own('A link', { trigger_type: 'ref_link', ref_code: 'spring' });
+      await own('B starter', { trigger_type: 'starter_question', starter_questions: ['Price?'] });
+      await own('C story reply', { trigger_type: 'story_reply' });
+      await own('D dm keyword', { trigger_type: 'dm_keyword', keywords: ['menu'] });
+
+      const response = await list(`channel_account_id=${account.public_id}&sort=name&order=asc`);
+
+      expect(response.statusCode).toBe(200);
+      const rows = dataOf<Array<Record<string, unknown>>>(response);
+      const listMessage = {
+        first_message: 'Here you go',
+        first_button_title: 'Shop',
+        message_count: 1,
+      };
+      expect(rows.map((row) => [row.name, row.summary])).toEqual([
+        ['A link', { keywords: [], ...listMessage }],
+        ['B starter', { keywords: [], ...listMessage }],
+        ['C story reply', { keywords: [], ...listMessage }],
+        // A DM keyword start still sends its hello, so the summary still shows it.
+        [
+          'D dm keyword',
+          {
+            keywords: ['menu'],
+            first_message: 'Thanks for your comment!',
+            first_button_title: 'Send it',
+            message_count: 2,
+          },
+        ],
+      ]);
+    });
   });
 
   describe('GET /app/automations/suggestions — the ways to start an account does not use (feat-launch-ui-api-gaps D25, 12-D5, A-17)', () => {

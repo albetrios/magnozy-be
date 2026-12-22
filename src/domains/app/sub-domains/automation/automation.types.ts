@@ -200,13 +200,14 @@ export interface AutomationListSummaryOutput {
   /** The automation's keywords as saved; `[]` for a way to start without keywords. */
   keywords: string[];
   /**
-   * The hello's first version text when the hello is on, else the first message's text (a `text` or
+   * The hello's first version text when the hello is on and its way to start sends one (never a link,
+   * conversation-starter or story start — fix-partly-fixed-bugs AR1), else the first message's text (a `text` or
    * `quick_replies` message, its first version's when it has versions); `null` when none.
    */
   first_message: string | null;
   /** That message's first button (link button, card button or quick reply); `null` when none. */
   first_button_title: string | null;
-  /** The messages in its list, plus one when the hello is on; `0` for a draft without any. */
+  /** The messages in its list, plus one when that hello is sent; `0` for a draft without any. */
   message_count: number;
 }
 
