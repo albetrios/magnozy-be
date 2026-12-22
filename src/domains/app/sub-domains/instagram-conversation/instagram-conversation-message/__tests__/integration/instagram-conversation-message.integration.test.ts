@@ -300,6 +300,37 @@ describe('Instagram conversation message routes (thread, reply, reaction, typing
     ]);
   });
 
+  it('shows her heart on our message stored after it — a late send proof stores our copy up to the echo hold after Meta delivered it (164, fix-lane-twelve-edge-cases D16, #4)', async () => {
+    const now = Date.now();
+    // Meta delivered our automation's message at about now − 6 minutes; she hearted it at now − 5
+    // minutes; the send was proven (and our copy stored) at now.
+    await insertInstagramConversationMessage({
+      conversation,
+      sentAt: new Date(now - 5 * 60_000),
+      kind: 'reaction',
+      overrides: { reaction: { emoji: '❤️', target_meta_message_id: 'm_proven_late' } },
+    });
+    const proven = await insertInstagramConversationMessage({
+      conversation,
+      sentAt: new Date(now),
+      senderType: 'automation',
+      metaMessageId: 'm_proven_late',
+    });
+
+    const thread = await request({
+      method: 'GET',
+      url: `${conversationPath(conversation.public_id, 'messages')}?kind=text`,
+      token: team.viewerToken,
+    });
+
+    expect(thread.statusCode).toBe(200);
+    expect(
+      dataOf<Array<MessageAnswer & { reaction: { emoji: string } | null }>>(thread).map(
+        (message) => ({ id: message.id, reaction: message.reaction }),
+      ),
+    ).toEqual([{ id: proven, reaction: { emoji: '❤️' } }]);
+  });
+
   it('returns what an automation sent and her typed taps, never the raw payload (164, A4 IX2, IX5)', async () => {
     const automation = await insertAutomation({
       organizationId: team.organization.id,

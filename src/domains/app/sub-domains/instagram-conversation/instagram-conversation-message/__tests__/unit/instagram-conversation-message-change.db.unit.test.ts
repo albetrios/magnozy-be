@@ -515,6 +515,30 @@ describe('InstagramConversationMessageService — message changes and the takeov
       ).resolves.toEqual(new Map());
     });
 
+    it('reads her newest reaction across month parts: a target from an earlier month, reacted to then and now (RE2, R2 review)', async () => {
+      const now = Date.now();
+      const lastMonth = new Date(now - 35 * 24 * 60 * 60 * 1000);
+      await recordReaction({
+        emoji: '😮',
+        targetMetaMessageId: 'm_last_month',
+        sentAt: new Date(lastMonth.getTime() + 60_000),
+      });
+      await recordReaction({
+        emoji: '❤️',
+        targetMetaMessageId: 'm_last_month',
+        sentAt: new Date(now),
+      });
+
+      const reactions = await repository().findContactReactions({
+        organizationId,
+        conversationId,
+        targetMetaMessageIds: ['m_last_month'],
+        since: lastMonth,
+      });
+
+      expect(reactions).toEqual(new Map([['m_last_month', '❤️']]));
+    });
+
     it('her reaction as the newest message: kind reaction, preview its emoji, no unread (RE4, AC2)', async () => {
       await recordReaction({ emoji: '❤️', targetMetaMessageId: 'm_hearted', sentAt: new Date() });
 

@@ -2,7 +2,10 @@ import type {
   AnalyticsDayCountAdd,
   AnalyticsDayCountPort,
 } from '@/domains/app/app.channel-ports.js';
-import { MILLISECONDS_PER_SECOND } from '@/shared/constants/ttl.constants.js';
+import {
+  MILLISECONDS_PER_MINUTE,
+  MILLISECONDS_PER_SECOND,
+} from '@/shared/constants/ttl.constants.js';
 import {
   type OrganizationPrincipalDatabaseScope,
   withAppDatabaseContext,
@@ -37,6 +40,7 @@ import { createWorkerInstagramAccountSettingsRepository } from '@/domains/app/su
 import type { InstagramAccountSettingsService } from '@/domains/app/sub-domains/instagram-account/instagram-account-settings/instagram-account-settings.service.js';
 import type { InstagramAttachmentService } from '@/domains/app/sub-domains/instagram-sending/instagram-attachment/instagram-attachment.service.js';
 import type { InstagramAttachmentFilePort } from '@/domains/app/sub-domains/instagram-sending/instagram-attachment/instagram-attachment.types.js';
+import { INSTAGRAM_ECHO_HOLD_MINUTES } from '@/domains/app/sub-domains/instagram-sending/instagram-outgoing-message/instagram-outgoing-message.constants.js';
 import { isInstagramChatWindowOpen } from '@/domains/app/sub-domains/instagram-sending/instagram-outgoing-message/instagram-outgoing-message.util.js';
 import type { InstagramSendAccessService } from '@/domains/app/sub-domains/instagram-sending/instagram-send-access.service.js';
 import type { InstagramSendBreakPort } from '@/domains/app/sub-domains/instagram-sending/instagram-send-core.service.js';
@@ -1905,7 +1909,10 @@ export class InstagramConversationMessageService implements InstagramConversatio
   /**
    * Her newest reaction to each of the rows by its Meta id (fix-lane-twelve-edge-cases RE1–RE2,
    * D15–D16), inside the caller's unit: the rows that can carry one — not a reaction, not unsent,
-   * with Meta's id — read from the oldest of them on; none read when no row can.
+   * with Meta's id — read from the oldest of them less `INSTAGRAM_ECHO_HOLD_MINUTES` on (an
+   * automation's or a broadcast's copy is stored at its settle time, which a late send proof puts
+   * up to that long after Meta delivered it, so her reaction can be older than its target's
+   * `sent_at` — R2 review, D16); none read when no row can.
    */
   private readContactReactions({
     organizationId,
@@ -1922,7 +1929,10 @@ export class InstagramConversationMessageService implements InstagramConversatio
         : [{ metaMessageId: row.meta_message_id, sentAt: row.sent_at }],
     );
     if (targets.length === 0) return Promise.resolve(new Map());
-    const since = new Date(Math.min(...targets.map((target) => target.sentAt.getTime())));
+    const since = new Date(
+      Math.min(...targets.map((target) => target.sentAt.getTime())) -
+        INSTAGRAM_ECHO_HOLD_MINUTES * MILLISECONDS_PER_MINUTE,
+    );
     return new InstagramConversationMessageRepository().findContactReactions({
       organizationId,
       conversationId,

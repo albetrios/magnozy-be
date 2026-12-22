@@ -1005,7 +1005,7 @@ describe('InstagramConversationMessageService', () => {
       });
     });
 
-    it('reads her newest reaction to the page’s messages from the oldest of them on — never for a reaction row, an unsent message or one without Meta’s id (fix-lane-twelve-edge-cases RE1–RE2)', async () => {
+    it('reads her newest reaction to the page’s messages from the oldest of them, less the echo hold, on — never for a reaction row, an unsent message or one without Meta’s id (fix-lane-twelve-edge-cases RE1–RE2)', async () => {
       const older = new Date('2026-11-27T08:00:00.000Z');
       mocks.messages.list.mockResolvedValue({
         items: [
@@ -1037,7 +1037,8 @@ describe('InstagramConversationMessageService', () => {
         organizationId: 7,
         conversationId: 31,
         targetMetaMessageIds: ['m_newer', 'm_older'],
-        since: older,
+        // The oldest target less the echo hold: a late send proof stores our copy up to then (D16).
+        since: new Date(older.getTime() - 15 * 60_000),
       });
       expect(page.items.map((item) => [item.id, item.reaction])).toEqual([
         ['igcm_newer', null],

@@ -201,6 +201,11 @@ function instagramConversationMessageKeysAndIndexes(
     index('idx_instagram_conversation_messages_sent_by_membership')
       .on(table.organization_id, table.sent_by_membership_id)
       .where(sql`${table.sent_by_membership_id} IS NOT NULL`),
+    // Her reactions by conversation and time: the message page's reaction read
+    // (fix-lane-twelve-edge-cases RE2, D16).
+    index('idx_instagram_conversation_messages_contact_reactions')
+      .on(table.instagram_conversation_id, table.sent_at.desc())
+      .where(sql`${table.kind} = 'reaction' AND ${table.sender_type} = 'contact'`),
   ];
 }
 

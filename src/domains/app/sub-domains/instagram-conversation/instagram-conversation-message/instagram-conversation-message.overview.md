@@ -20,9 +20,9 @@ the message object, and ROUTE row R8 the failed team reply's retry
 
 - `instagram-conversation-message.schema.ts` — the table, split by month of `sent_at`: the conversation key
   (`CASCADE`) and the sending member; copies of the account, contact, automation, run, broadcast and ledger ids; the
-  thread keyset, once-per-Meta-id, stuck-`sending` and key indexes; the checks; RLS; what we sent (`sent_content`,
-  a JSON object of at most 16 KB) and a tap's raw payload (`tap_payload`) — feat-notifications-links-tags-and-inbox
-  ROUTE row R6 (IXC1)
+  thread keyset, once-per-Meta-id, stuck-`sending`, her-reactions (fix-lane-twelve-edge-cases D32) and key indexes;
+  the checks; RLS; what we sent (`sent_content`, a JSON object of at most 16 KB) and a tap's raw payload
+  (`tap_payload`) — feat-notifications-links-tags-and-inbox ROUTE row R6 (IXC1)
 - `instagram-conversation-message.constants.ts` — kinds, send statuses, the text, file, `sent_content` and
   `tap_payload` caps, the 365-day keep
 - `instagram-conversation-message.repository.ts` — the thread's keyset page, one message, the once-per-Meta-id
@@ -56,8 +56,10 @@ the message object, and ROUTE row R8 the failed team reply's retry
 - **Her reaction shows on the message she reacted to** (fix-lane-twelve-edge-cases RE1–RE4, D15–D17, bug #4): a
   message's `reaction` is her newest `reaction` row (`sender_type` `contact`) whose target is its Meta id — Meta
   keeps one reaction of hers per message — read for routes 164 and 166 by a second bounded query in the page's unit
-  (`findContactReactions`: the page's Meta ids, from the oldest of them on, newest per target, on the thread
-  index); `null` with none, no Meta id or unsent. A reaction row keeps its own emoji and stays in the page as kind
+  (`findContactReactions`: the page's Meta ids, from the oldest of them less `INSTAGRAM_ECHO_HOLD_MINUTES` on —
+  our automation's or broadcast's copy is stored at its settle time, which a late send proof puts up to that long
+  after Meta delivered it (D31) — newest per target, on the partial index of her reactions
+  `idx_instagram_conversation_messages_contact_reactions`, D32); `null` with none, no Meta id or unsent. A reaction row keeps its own emoji and stays in the page as kind
   `reaction`. As the newest message, a reaction's preview is its emoji (`recordInboundMessage` →
   `newestMessageChange`). Taking a reaction back (`unreact`) is skipped by the intake, so a heart she took back
   still shows.

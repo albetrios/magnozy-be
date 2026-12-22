@@ -28,6 +28,18 @@ None planned: every ROUTE row R1–R4 is in scope; R5 (acceptance) is the Close'
   `text_not_sent`; when the lost worker had in fact sent the caption too, the caption's echo is taken as ours
   (`isOurs`) but does not clear the reason.
 
+- **A reaction made before a send proof later than the echo hold ([D31](decisions.md)).** The reaction read
+  reaches back `INSTAGRAM_ECHO_HOLD_MINUTES` before the page's oldest message; a send proven later than that
+  after Meta delivered it (its echo's webhook processed more than 15 minutes late) can still miss a reaction
+  made in between.
+
+## Deploy steps
+
+- **Apply `20261222104605_app_instagram_conversation_messages_contact_reactions.sql` off-peak ([D32](decisions.md)).**
+  A partitioned index cannot be built `CONCURRENTLY`: the build holds writes to `app.instagram_conversation_messages`
+  (team replies, the intake's message writes — the webhook receiver keeps saving events to its own table) while it
+  reads each month part once. Check for long transactions first, as `docs/reference/data/migrations.md` says.
+
 ## Website side (magnozy-fe's iteration of the same name)
 
 #2, #3, #5, #7, #8, #10 and the website part of #4 (hide the reaction rows, show her emoji on the message,

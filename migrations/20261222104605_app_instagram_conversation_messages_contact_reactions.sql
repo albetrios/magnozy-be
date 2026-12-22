@@ -1,0 +1,22 @@
+-- Migration: app_instagram_conversation_messages_contact_reactions
+-- Created: 2026-12-22T10:46:05.127Z
+-- Reference: docs/reference/data/migrations.md
+-- migration-safety: allow create_index_without_concurrently reason="app.instagram_conversation_messages is split by month and a partitioned index cannot be built CONCURRENTLY; the partial index reads each part once and holds only her reaction rows, and the webhook receiver keeps saving events meanwhile (its own table) — apply off-peak, as the broadcast recipients' report index was"
+--
+-- fix-lane-twelve-edge-cases-2026-12-22-jhbw, ROUTE row R2's review (routes-final § 2, RE2; decision
+-- D16): the message page (route 164) and the reaction answer (route 166) read her newest reaction to
+-- each message shown. That read now walks her reactions only — by conversation, newest first, from
+-- the page's oldest message (less the settle lag) on — instead of every message of the conversation
+-- since then on the thread index.
+--
+--   idx_instagram_conversation_messages_contact_reactions   (instagram_conversation_id, sent_at DESC)
+--                                                            WHERE kind = 'reaction'
+--                                                              AND sender_type = 'contact'
+--
+-- No column, constraint, row or policy changes; RLS unchanged (organization arm + retention arm in
+-- USING, organization arm in WITH CHECK). The previous release reads and writes as before while this
+-- file applies (writes to the table wait for the build) and after a rollback (the index is unused).
+
+CREATE INDEX IF NOT EXISTS idx_instagram_conversation_messages_contact_reactions
+  ON app.instagram_conversation_messages USING btree (instagram_conversation_id, sent_at DESC)
+  WHERE kind = 'reaction' AND sender_type = 'contact';

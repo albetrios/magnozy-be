@@ -346,9 +346,12 @@ export class InstagramConversationMessageRepository {
    * Her newest reaction to each of these messages (fix-lane-twelve-edge-cases RE1–RE2, D15–D16):
    * the emoji of her newest `reaction` row of this conversation (`sender_type` `contact`) whose
    * target is one of `targetMetaMessageIds`, keyed by that Meta id — Meta keeps one reaction of hers
-   * per message, so the newest row is the current one. Only rows from `since` on are read (a
-   * reaction comes after the message it reacts to, so older month parts are never read); none read
-   * when no target is given.
+   * per message, so the newest row is the current one. Only rows from `since` on are read, through
+   * the partial index `idx_instagram_conversation_messages_contact_reactions` (her reactions by
+   * conversation and time — the scan reads her reactions only, never the thread's other messages,
+   * and older month parts are pruned); none read when no target is given. The `kind` and
+   * `sender_type` tests are written as literals so a generic plan still proves the index's
+   * predicate.
    */
   async findContactReactions({
     organizationId,
@@ -359,7 +362,10 @@ export class InstagramConversationMessageRepository {
     organizationId: number;
     conversationId: number;
     targetMetaMessageIds: readonly string[];
-    /** The oldest target message's `sent_at` — the scan's lower bound on the split key. */
+    /**
+     * The scan's lower bound on the split key — the caller's oldest target's `sent_at`, less the
+     * longest a target's stored time can trail her reaction (`readContactReactions`).
+     */
     since: Date;
   }): Promise<Map<string, string>> {
     if (targetMetaMessageIds.length === 0) return new Map();
@@ -375,8 +381,8 @@ export class InstagramConversationMessageRepository {
           eq(instagram_conversation_messages.organization_id, organizationId),
           eq(instagram_conversation_messages.instagram_conversation_id, conversationId),
           gte(instagram_conversation_messages.sent_at, since),
-          eq(instagram_conversation_messages.sender_type, 'contact'),
-          eq(instagram_conversation_messages.kind, 'reaction'),
+          sql`${instagram_conversation_messages.kind} = 'reaction'`,
+          sql`${instagram_conversation_messages.sender_type} = 'contact'`,
           inArray(target, [...targetMetaMessageIds]),
         ),
       )
