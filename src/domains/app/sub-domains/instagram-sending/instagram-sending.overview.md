@@ -186,7 +186,12 @@ instagram_not_connected` for another organization's, a revoked or a non-Instagra
   the stops (lanes by ladder — a group of lanes stopped by one answer shares one time, at the step of the group's
   highest `stop_count` of that reason, fix-too-fast-group-ladder —, the connection's break on 190, the account's break, the app limit, "in a row" from the
   attempts — and an automation's 5 refused texts in a row, `bad_text`, stop it through `automationStopPort` and tell
-  its owners, R54), the test's end and half speed, the next tickets. Each lane's own rules plug in through
+  its owners, R54), the test's end and half speed, the next tickets. **"Already sent to this comment"** (Meta's
+  10 / 2534023 and 10900, `already_sent_first`, fix-automation-delivery-and-builder #22): Meta takes one private reply
+  per comment, so after an earlier try of ours with no clear answer (`no_answer` or `try_later` in the message's
+  attempts — never `tries`, which a refused file also uses) the message is `sent` with no Meta id: its run goes on and
+  it counts once, as any sent one; with no such try it is `skipped` · `duplicate`. It starts no stop, is never counted
+  in a row, and passes no account test. Each lane's own rules plug in through
   `InstagramSendLaneRules` (R43–R45; the fast lane's `checkFastMessage` before its claim, R44); a lane without rules
   sends nothing. A test that says nothing about the
   account (that person, that text) tests again up to 3 turns (`testMaxTurns`), then the stop waits its time again.

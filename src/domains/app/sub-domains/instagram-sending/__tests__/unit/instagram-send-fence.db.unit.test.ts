@@ -1,4 +1,5 @@
 import nock from 'nock';
+import { withHardeningFlags } from '@/tests/helpers/hardening-flags.helper.js';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PRINCIPAL_SCOPE } from '@/infrastructure/database/contexts/database-context.js';
 import { recordDuplicateDelivery } from '@/infrastructure/observability/metrics/prometheus-metrics.js';
@@ -578,6 +579,31 @@ describe('the fenced send (database)', () => {
       instagram_message_id: 'mid.first',
     });
   });
+
+  for (const isOn of [true, false]) {
+    it(`a message sent by "already sent to this comment" takes its id from the late echo (#22; hardening flags on: ${isOn})`, async () => {
+      await withHardeningFlags({
+        isOn,
+        run: async () => {
+          await waitingDirectMessage();
+          for (const error of [{ code: 2 }, { code: 10, error_subcode: 2_534_023 }]) {
+            nock(META_GRAPH_BASE_URL)
+              .post(`/v27.0/${igUserId()}/messages`)
+              .query(true)
+              .reply(400, { error });
+            await turn(buildCore());
+          }
+          const [sent] = await readInstagramOutgoingMessages(organization.id);
+          expect(sent).toMatchObject({ status: 'sent', instagram_message_id: null });
+          expect(await echo('mid.late')).toBe('confirmed');
+          const [settled] = await readInstagramOutgoingMessages(organization.id);
+          expect(settled).toMatchObject({ status: 'sent', instagram_message_id: 'mid.late' });
+          expect(await heldEchoes()).toEqual([]);
+          expect(duplicateNets()).toEqual([]);
+        },
+      });
+    });
+  }
 
   it('net 3: a reopened unknown whose earlier call’s echo is held is settled sent and never sent again (SNM5)', async () => {
     await waitingDirectMessage();

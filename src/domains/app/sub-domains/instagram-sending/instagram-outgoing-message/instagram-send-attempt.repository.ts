@@ -1,11 +1,14 @@
-import { and, desc, eq, gte, isNotNull, isNull, ne, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm';
 import {
   type RequestScopedPostgresDatabase,
   assertWorkerDatabaseContext,
   resolveRepositoryDatabaseHandle,
 } from '@/infrastructure/database/contexts/database-context-runtime.js';
 import type { WorkerDatabaseHandle } from '@/infrastructure/queue/worker-runtime/worker-processor.util.js';
-import type { InstagramSendLane } from '@/domains/app/sub-domains/instagram-sending/instagram-sending.constants.js';
+import {
+  INSTAGRAM_MAYBE_DELIVERED_RESULT_GROUPS,
+  type InstagramSendLane,
+} from '@/domains/app/sub-domains/instagram-sending/instagram-sending.constants.js';
 import type { InstagramSendAttemptCountGroup } from './instagram-outgoing-message.constants.js';
 import { instagram_send_attempts } from './instagram-send-attempt.schema.js';
 
@@ -259,7 +262,9 @@ export class InstagramSendAttemptRepository {
   /**
    * Her attempts of the account whose call began since `since` with one payload fingerprint — what
    * an echo with that fingerprint can belong to (SNM4, the duplicate nets): our message's id, its
-   * attempt key and Meta's id when written. At most 20, newest first.
+   * attempt key and Meta's id when written. At most 20, newest first. A call Meta refused as
+   * "already sent" delivered nothing, so it is left out: the earlier call the echo proves stays the
+   * only open one (fix-automation-delivery-and-builder #22).
    */
   async listFingerprintMatches({
     organizationId,
@@ -292,6 +297,10 @@ export class InstagramSendAttemptRepository {
           eq(instagram_send_attempts.payload_fingerprint, payloadFingerprint),
           gte(instagram_send_attempts.started_at, since),
           isNotNull(instagram_send_attempts.call_started_at),
+          or(
+            isNull(instagram_send_attempts.result_group),
+            ne(instagram_send_attempts.result_group, 'already_sent_first'),
+          ),
         ),
       )
       .orderBy(desc(instagram_send_attempts.started_at), desc(instagram_send_attempts.id))
@@ -301,6 +310,35 @@ export class InstagramSendAttemptRepository {
       messageId: row.instagram_message_id,
       providerMessageId: row.provider_message_id,
     }));
+  }
+
+  /**
+   * Whether a finished call for one message had no clear answer
+   * ({@link INSTAGRAM_MAYBE_DELIVERED_RESULT_GROUPS}), so Meta may have delivered it — what makes a
+   * later "already sent" ours (fix-automation-delivery-and-builder #22). The call in flight is not
+   * finished, so it never counts (`idx_instagram_send_attempts_message`).
+   */
+  async hasMaybeDeliveredAttempt({
+    organizationId,
+    messageId,
+  }: {
+    organizationId: number;
+    messageId: number;
+  }): Promise<boolean> {
+    const rows = await this.db()
+      .select({ id: instagram_send_attempts.id })
+      .from(instagram_send_attempts)
+      .where(
+        and(
+          eq(instagram_send_attempts.organization_id, organizationId),
+          eq(instagram_send_attempts.instagram_message_id, messageId),
+          inArray(instagram_send_attempts.result_group, [
+            ...INSTAGRAM_MAYBE_DELIVERED_RESULT_GROUPS,
+          ]),
+        ),
+      )
+      .limit(1);
+    return rows.length > 0;
   }
 
   /**

@@ -907,6 +907,146 @@ describe('InstagramSendCoreService (database)', () => {
     ]);
   });
 
+  describe('"a private reply was already sent to this comment" (fix-automation-delivery-and-builder #22)', () => {
+    const ALREADY_SENT = { error: { code: 10, error_subcode: 2_534_023 } };
+
+    /** Three people's waiting opening private replies, each of her own run. */
+    async function threeWaitingOpenings() {
+      const messages = [];
+      for (let index = 0; index < 3; index += 1) {
+        const contact = await insertContact({
+          organizationId: organization.id,
+          instagramAccountId: account.id,
+        });
+        const personRun = await insertAutomationRun({
+          organizationId: organization.id,
+          automationId: run.automation_id,
+          contactId: contact.id,
+        });
+        messages.push(await waitingOpeningMessage(account, personRun));
+      }
+      return messages;
+    }
+
+    async function resultGroups(): Promise<string[]> {
+      const rows = await operatorQuery<Array<{ result_group: string }>>`
+        SELECT result_group FROM app.instagram_send_attempts
+        WHERE channel_account_id = ${account.channel_account_id} ORDER BY id`;
+      return rows.map((row) => row.result_group);
+    }
+
+    /** One waiting opening whose earlier call (made here) answered `status` / `body`. */
+    async function openingAfter(status: number, body: object) {
+      const message = await waitingOpeningMessage();
+      metaAnswers(status, body);
+      await turn('slow');
+      return message;
+    }
+
+    for (const isOn of [false, true]) {
+      it(`three people in a row after a 5xx: sent with no Meta id, counted once, no stop (hardening flags on: ${isOn})`, async () => {
+        await withHardeningFlags({
+          isOn,
+          run: async () => {
+            await threeWaitingOpenings();
+            for (let person = 0; person < 3; person += 1) {
+              // The fence settles a 5xx `unknown`; Meta's code 2 with a 4xx is as unclear and retried.
+              metaAnswers(isOn ? 400 : 500, { error: { code: 2 } });
+              await turn('slow');
+              metaAnswers(400, ALREADY_SENT);
+              await turn('slow');
+            }
+            const rows = await readInstagramOutgoingMessages(organization.id);
+            expect(rows.map((row) => [row.status, row.reason, row.instagram_message_id])).toEqual([
+              ['sent', null, null],
+              ['sent', null, null],
+              ['sent', null, null],
+            ]);
+            expect(rows.every((row) => row.sent_at !== null)).toBe(true);
+            expect(await resultGroups()).toEqual(
+              Array.from({ length: 3 }, () => ['try_later', 'already_sent_first']).flat(),
+            );
+            expect(recorded.map(({ result, reason }) => ({ result, reason }))).toEqual(
+              Array.from({ length: 3 }, () => ({ result: 'sent', reason: null })),
+            );
+            expect(await monthUsed()).toBe(3);
+            expect(await readStopRows(account.channel_account_id)).toEqual([]);
+          },
+        });
+      });
+    }
+
+    it('three people in a row with no earlier try: skipped as duplicates, no stop', async () => {
+      await threeWaitingOpenings();
+      for (const body of [ALREADY_SENT, { error: { code: 10_900 } }, ALREADY_SENT]) {
+        metaAnswers(400, body);
+        await turn('slow');
+      }
+      const rows = await readInstagramOutgoingMessages(organization.id);
+      expect(rows.map((row) => [row.status, row.reason])).toEqual([
+        ['skipped', 'duplicate'],
+        ['skipped', 'duplicate'],
+        ['skipped', 'duplicate'],
+      ]);
+      expect(await readStopRows(account.channel_account_id)).toEqual([]);
+    });
+
+    it('a real permission error for three people in a row still stops every lane', async () => {
+      await threeWaitingOpenings();
+      for (let person = 0; person < 3; person += 1) {
+        metaAnswers(400, { error: { code: 10 } });
+        await turn('slow');
+      }
+      for (const lane of ['slow', 'fast', 'reply', 'broadcast'] as const) {
+        expect((await laneRow(account, lane)).stop_reason).toBe('wrong_permission');
+      }
+    });
+
+    // A refused file uses a try but reached nobody, so `tries` alone would call it delivered.
+    for (const { group, tries } of [
+      { group: 'too_fast', tries: 0 },
+      { group: 'attachment', tries: 1 },
+    ]) {
+      it(`an earlier sure refusal is no unclear try: ${group}, then "already sent" is a duplicate`, async () => {
+        const message = await openingAfter(400, { error: { code: 2 } });
+        await operatorQuery`
+          UPDATE app.instagram_send_attempts SET result_group = ${group}
+          WHERE instagram_message_id = ${message.id}`;
+        await operatorQuery`
+          UPDATE app.instagram_outgoing_messages SET tries = ${tries} WHERE id = ${message.id}`;
+        metaAnswers(400, ALREADY_SENT);
+        await turn('slow');
+        const [row] = await readInstagramOutgoingMessages(organization.id);
+        expect(row).toMatchObject({ status: 'skipped', reason: 'duplicate' });
+      });
+    }
+
+    it("the owner's retry of a failed message, its tries back at 0, still reads its unclear tries", async () => {
+      const message = await openingAfter(400, { error: { code: 2 } });
+      await operatorQuery`
+        UPDATE app.instagram_outgoing_messages SET tries = 0, asks = 1, owner_retry_at = now()
+        WHERE id = ${message.id}`;
+      metaAnswers(400, ALREADY_SENT);
+      await turn('slow');
+      const [row] = await readInstagramOutgoingMessages(organization.id);
+      expect(row).toMatchObject({ status: 'sent', reason: null, tries: 0 });
+    });
+
+    it("as an account's test it says nothing about the account: the stop is not ended", async () => {
+      const message = await openingAfter(400, { error: { code: 2 } });
+      await operatorQuery`
+        UPDATE app.instagram_send_lanes
+        SET state = 'stopped', stop_reason = 'blocked', stop_count = 1,
+            stop_until = now() - interval '1 minute', next_run_at = NULL
+        WHERE channel_account_id = ${account.channel_account_id} AND lane = 'slow'`;
+      metaAnswers(400, ALREADY_SENT);
+      await turn('slow');
+      const [row] = await readInstagramOutgoingMessages(organization.id);
+      expect(row).toMatchObject({ public_id: message.public_id, status: 'sent' });
+      expect((await laneRow(account, 'slow')).stop_reason).toBe('blocked');
+    });
+  });
+
   /** A waiting opening DM on the sister account (her own contact, automation and run). */
   async function sisterWaitingOpeningMessage() {
     const sisterContact = await insertContact({

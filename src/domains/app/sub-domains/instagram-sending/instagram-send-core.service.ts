@@ -140,10 +140,11 @@ const ALL_TEST_DUE = 'all_test_due';
 
 /**
  * The all-accounts test's outcome from its send (plan §33.4's table, §33.6 rule 2): sent → good; a
- * stop's group → bad; no clear answer → unclear; a refusal or that person or text → none.
+ * stop's group → bad; no clear answer → unclear; a refusal, that person or text, or "already sent"
+ * (an earlier call's delivery) → none.
  */
 function allTestOutcomeOf(result: InstagramSendResult): AllAccountsTestOutcome {
-  if (result.kind === 'refused') return 'none';
+  if (result.kind === 'refused' || result.group === 'already_sent_first') return 'none';
   if (result.status === 'sent' || result.group === 'sent') return 'good';
   if (UNCLEAR_GROUPS.includes(result.group)) return 'unclear';
   return ALL_TEST_BAD_GROUPS.includes(result.group) ? 'bad' : 'none';
@@ -2537,7 +2538,8 @@ export class InstagramSendCoreService implements InstagramLaneTurnWork, Instagra
   /**
    * A test's end (plan §33.4): good → the stop ends (`test`) and half speed starts (24 h after a
    * block, else 1 h); a stop → its new stop already started; unclear → the same time again; a
-   * problem with that person or text → the next turn tests again.
+   * problem with that person or text, or "already sent" (it proves an earlier call, not this one) →
+   * the next turn tests again.
    */
   private async finishTest({
     target,
@@ -2558,7 +2560,11 @@ export class InstagramSendCoreService implements InstagramLaneTurnWork, Instagra
       await this.endTest({ target, access, lane, context });
       return;
     }
-    if (result.kind === 'done' && result.status === 'sent') {
+    if (
+      result.kind === 'done' &&
+      result.status === 'sent' &&
+      result.group !== 'already_sent_first'
+    ) {
       await this.untilSaved({
         context,
         what: 'test passed',
@@ -2923,7 +2929,8 @@ export class InstagramSendCoreService implements InstagramLaneTurnWork, Instagra
    * One answer's outcome (SN4): `decideInstagramSendOutcome` with the message's tries and its
    * `connection_failures` (a sure "not sent" waits by them, with the flag or without) and, with
    * `FAIR_SENDING_ENABLED`, the deadline its jittered backoff may not pass (fix-dm-engine-hardening
-   * SN8, K4; fix-never-connected-retry-and-attachment-claim).
+   * SN8, K4; fix-never-connected-retry-and-attachment-claim). "Already sent" to a private reply also
+   * reads whether an earlier try of ours was unclear (fix-automation-delivery-and-builder #22).
    */
   private async decideOutcome({
     target,
@@ -2945,9 +2952,42 @@ export class InstagramSendCoreService implements InstagramLaneTurnWork, Instagra
       lane: message.lane as InstagramSendLane,
       channel: message.channel as InstagramOutgoingMessageChannel | null,
       tries: message.tries,
+      hasUnclearEarlierTry:
+        reading.group === 'already_sent_first' && message.channel === 'private_reply'
+          ? await this.hasUnclearEarlierTry({ target, message, context })
+          : false,
       connectionFailures: message.connection_failures,
       retryDeadlineAt,
     });
+  }
+
+  /**
+   * Whether an earlier call for this message may have delivered it, read from its attempts; when the
+   * read fails, its used tries say it (the closest fact at hand).
+   */
+  private async hasUnclearEarlierTry({
+    target,
+    message,
+    context,
+  }: {
+    target: InstagramSendLaneTarget;
+    message: InstagramOutgoingMessageRow;
+    context: InstagramSendTicketContext;
+  }): Promise<boolean> {
+    const isUnclear = await this.untilSaved({
+      context,
+      what: 'earlier tries',
+      callback: () =>
+        withAppDatabaseContext({
+          scope: target.scope,
+          callback: () =>
+            new InstagramSendAttemptRepository().hasMaybeDeliveredAttempt({
+              organizationId: target.organizationId,
+              messageId: message.id,
+            }),
+        }),
+    });
+    return isUnclear ?? message.tries > 0;
   }
 
   /**

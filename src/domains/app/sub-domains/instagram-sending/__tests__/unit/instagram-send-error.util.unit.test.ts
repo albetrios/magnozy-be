@@ -81,7 +81,12 @@ describe('instagram send error groups (SNC4)', () => {
     // feat-never-silent RG1: Meta's Business Agent or another app owns the conversation.
     [{ code: 100, subcode: 2_534_037 }, 'conversation_owned_elsewhere'],
     [{ code: 100, subcode: 33 }, 'comment_gone'],
+    // fix-automation-delivery-and-builder D6: "a private reply was already sent to this comment".
+    [{ code: 10, subcode: 2_534_023 }, 'already_sent_first'],
+    [{ code: 10_900 }, 'already_sent_first'],
+    [{ code: 10_900, subcode: 7 }, 'already_sent_first'],
     [{ code: 10, subcode: 1 }, 'wrong_permission'],
+    [{ code: 10 }, 'wrong_permission'],
     [{ code: 230 }, 'wrong_permission'],
     [{ code: 100, subcode: 9 }, 'bad_text'],
     [{ code: 1 }, 'try_later'],
@@ -394,6 +399,37 @@ describe('instagram send error groups (SNC4)', () => {
     });
     expect(settle('bad_text')).toMatchObject({ status: 'failed', reason: 'bad_text' });
     expect(settle('live_ended')).toMatchObject({ status: 'expired', reason: 'live_ended' });
+  });
+
+  it('reads "already sent to this comment" as sent after an unclear try of ours, else as a duplicate (fix-automation-delivery-and-builder #22, D5)', () => {
+    const alreadySent = (
+      input: Partial<Parameters<typeof decideInstagramSendOutcome>[0]>,
+    ): ReturnType<typeof decideInstagramSendOutcome> =>
+      decideInstagramSendOutcome({
+        reading: reading('already_sent_first'),
+        lane: 'slow',
+        channel: 'private_reply',
+        tries: 1,
+        ...input,
+      });
+    // Settled for good, no stop, the claim's counts kept (Meta was tried), no try more.
+    const settled = { isTryUsed: false, isGivenBack: false, stop: null };
+    expect(alreadySent({ hasUnclearEarlierTry: true })).toMatchObject({
+      status: 'sent',
+      reason: null,
+      ...settled,
+    });
+    // `tries` alone is no proof: a refused file uses a try too.
+    expect(alreadySent({ hasUnclearEarlierTry: false })).toMatchObject({
+      status: 'skipped',
+      reason: 'duplicate',
+      ...settled,
+    });
+    expect(alreadySent({ tries: 0 })).toMatchObject({ status: 'skipped', reason: 'duplicate' });
+    // Only a private reply answers a comment once: any other channel stays a duplicate.
+    expect(
+      alreadySent({ lane: 'fast', channel: 'direct', hasUnclearEarlierTry: true }),
+    ).toMatchObject({ status: 'skipped', reason: 'duplicate' });
   });
 
   it('times the stops by their ladders (6.A.10)', () => {

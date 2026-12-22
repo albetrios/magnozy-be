@@ -12,6 +12,7 @@ import {
   INSTAGRAM_SEND_SLOW_QUEUE_NAME,
   instagramSendLaneTurnJobId,
 } from '@/domains/app/sub-domains/instagram-sending/queues/instagram-send-slow.queue.js';
+import { runInstagramOwnerProblemEmailJob } from '@/domains/app/sub-domains/instagram-sending/workers/instagram-owner-problem-email.processor.js';
 import { initializeI18nextForBackgroundWork } from '@/shared/middlewares/core/i18n.middleware.js';
 import { seedAllPermissions } from '@/domains/tenancy/__tests__/factories/permission.factory.js';
 import { createTestSubscription } from '@/domains/billing/__tests__/factories/subscription.factory.js';
@@ -305,6 +306,66 @@ describe('Flow — a comment becomes a DM (e2e)', () => {
       expect(InstagramSendDriver.textOf(driver.directMessages.at(-1)!)).toBe('Here is the guide');
       expect((await flow.runsOf(automation))[0]).toMatchObject({ status: 'completed' });
     });
+  });
+
+  describeWithHardeningFlags({
+    title:
+      '"a private reply was already sent to this comment" (fix-automation-delivery-and-builder #22)',
+    body: (isOn) => {
+      it('three people in a row whose first try was unclear: no stop, no notice, and a tap continues each run', async () => {
+        const automation = await guide({
+          is_public_reply_enabled: true,
+          public_reply_texts: ['Check your inbox'],
+        });
+        const fans = [0, 1, 2].map((index) => flow.instagram.person(`fan${index}`));
+        const payloads: string[] = [];
+        for (const fan of fans) {
+          // Meta delivers it and answers "try later" (a 5xx is `unknown` with the fence on).
+          driver.refuseNext({ kind: 'direct_message', code: 2, httpStatus: isOn ? 400 : 500 });
+          driver.refuseNext({ kind: 'direct_message', code: 10, subcode: 2_534_023 });
+          await flow.commentAndProcess({ person: fan, postId, text: 'GUIDE' });
+          await driver.drain({ passTime: true });
+          payloads.push(driver.lastButtonPayload());
+        }
+        const openings = (await driver.messages()).filter(
+          (row) => row.message_type === 'opening_message',
+        );
+        expect(openings.map((row) => [row.status, row.instagram_message_id])).toEqual(
+          fans.map(() => ['sent', null]),
+        );
+        const stops = await operatorQuery`
+          SELECT reason FROM app.instagram_send_stops
+          WHERE channel_account_id = ${flow.account.channelAccountId}`;
+        expect(stops).toEqual([]);
+        // The owner-notice job tells of no problem, half an hour on either.
+        for (const minutes of [0, 31]) {
+          const told = await runInstagramOwnerProblemEmailJob({
+            now: new Date(Date.now() + minutes * 60_000),
+          });
+          expect(told).toMatchObject({ toldCount: 0, failedCount: 0 });
+        }
+        // The run went on as after any sent hello: her comment has its public reply, the tap is awaited.
+        const replies = (await driver.messages()).filter(
+          (row) => row.message_type === 'public_reply',
+        );
+        expect(replies.map((row) => row.status)).toEqual(fans.map(() => 'sent'));
+        for (const [index, fan] of fans.entries()) {
+          await driver.deliverMessaging({
+            person: fan,
+            item: {
+              postback: { mid: `m_tap_${index}`, title: 'the button', payload: payloads[index] },
+            },
+          });
+          await driver.drain({ passTime: true });
+          expect(InstagramSendDriver.textOf(driver.directMessages.at(-1)!)).toBe(
+            'Here is the guide',
+          );
+        }
+        const runs = await flow.runsOf(automation);
+        expect(runs.map((run) => run.status)).toEqual(fans.map(() => 'completed'));
+        expect(await monthCount()).toBe(6);
+      });
+    },
   });
 
   describe("the tag step and the owner's tag change at the same moment (fix-tag-step-lost-update, B-03)", () => {
