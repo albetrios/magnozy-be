@@ -3186,6 +3186,7 @@ src/
     │   │   ├── audit-request-context.util.ts
     │   │   ├── database-timestamp.util.ts
     │   │   ├── event-loop-monitor.ts
+    │   │   ├── event-loop-stall-monitor.ts
     │   │   ├── gzip.util.ts
     │   │   ├── health-operational-metrics.util.ts
     │   │   ├── list-cap.util.ts
@@ -3981,6 +3982,7 @@ src/
     │   │   ├── metrics.middleware.unit.test.ts
     │   │   ├── middleware-order.unit.test.ts
     │   │   ├── ops.middleware.unit.test.ts
+    │   │   ├── overload-guard-in-flight.middleware.unit.test.ts
     │   │   ├── overload-guard.middleware.unit.test.ts
     │   │   ├── rate-limit-fallback-store.unit.test.ts
     │   │   ├── rate-limit-presets.constants.unit.test.ts
@@ -4161,6 +4163,7 @@ src/
     │   │   │   └── uuid.util.unit.test.ts
     │   │   ├── infrastructure/
     │   │   │   ├── audit-request-context.util.unit.test.ts
+    │   │   │   ├── event-loop-stall-monitor.unit.test.ts
     │   │   │   ├── list-cap.util.unit.test.ts
     │   │   │   ├── logger.util.unit.test.ts
     │   │   │   ├── postgres-error.util.unit.test.ts
