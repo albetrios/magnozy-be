@@ -436,6 +436,44 @@ describe('Automation routes 27–35 (shared automations, § 4.A)', () => {
     });
   });
 
+  describe('route 27 — which posts a row answers (fix-partly-fixed-bugs AL1, bug 20)', () => {
+    it('gives a next-post, a date-range and an any-post comment row its target_scope and dates', async () => {
+      const own = (name: string, columns: Record<string, unknown>) =>
+        insertAutomation({
+          organizationId: team.organization.id,
+          channelAccountId: account.channel_account_id,
+          name,
+          trigger_type: 'comment',
+          ...columns,
+        });
+      // A live next-post automation keeps its go-live time in target_starts_at (AU20).
+      await own('A next post', {
+        status: 'live',
+        target_scope: 'next',
+        target_starts_at: new Date('2026-12-20T09:00:00.000Z'),
+        next_post_status: 'waiting',
+      });
+      await own('B date range', {
+        target_scope: 'between',
+        target_starts_at: new Date('2026-12-01T00:00:00.000Z'),
+        target_ends_at: new Date('2026-12-31T23:59:00.000Z'),
+      });
+      await own('C any post', { target_scope: 'any' });
+
+      const response = await list(`channel_account_id=${account.public_id}&sort=name&order=asc`);
+
+      expect(response.statusCode).toBe(200);
+      const rows = dataOf<Array<Record<string, unknown>>>(response);
+      expect(
+        rows.map((row) => [row.name, row.target_scope, row.target_starts_at, row.target_ends_at]),
+      ).toEqual([
+        ['A next post', 'next', '2026-12-20T09:00:00.000Z', null],
+        ['B date range', 'between', '2026-12-01T00:00:00.000Z', '2026-12-31T23:59:00.000Z'],
+        ['C any post', 'any', null, null],
+      ]);
+    });
+  });
+
   describe('route 27 — the list summary (feat-launch-ui-api-remainder 5-D1, 5-D2, D15, A-6)', () => {
     it('summarises the hello on or off, versions, cards, quick replies and an empty draft', async () => {
       const own = (name: string, columns: Record<string, unknown>) =>
@@ -532,6 +570,46 @@ describe('Automation routes 27–35 (shared automations, § 4.A)', () => {
       ]);
       // The list row never carries the steps object (5-D2).
       expect(rows.every((row) => !('steps' in row))).toBe(true);
+    });
+
+    it('skips the stored hello of a link, starter or story start, as the run does (fix-partly-fixed-bugs AR1, bug 35)', async () => {
+      const own = (name: string, columns: Record<string, unknown>) =>
+        insertAutomation({
+          organizationId: team.organization.id,
+          channelAccountId: account.channel_account_id,
+          name,
+          steps: completeAutomationSteps(),
+          ...columns,
+        });
+      await own('A link', { trigger_type: 'ref_link', ref_code: 'spring' });
+      await own('B starter', { trigger_type: 'starter_question', starter_questions: ['Price?'] });
+      await own('C story reply', { trigger_type: 'story_reply' });
+      await own('D dm keyword', { trigger_type: 'dm_keyword', keywords: ['menu'] });
+
+      const response = await list(`channel_account_id=${account.public_id}&sort=name&order=asc`);
+
+      expect(response.statusCode).toBe(200);
+      const rows = dataOf<Array<Record<string, unknown>>>(response);
+      const listMessage = {
+        first_message: 'Here you go',
+        first_button_title: 'Shop',
+        message_count: 1,
+      };
+      expect(rows.map((row) => [row.name, row.summary])).toEqual([
+        ['A link', { keywords: [], ...listMessage }],
+        ['B starter', { keywords: [], ...listMessage }],
+        ['C story reply', { keywords: [], ...listMessage }],
+        // A DM keyword start still sends its hello, so the summary still shows it.
+        [
+          'D dm keyword',
+          {
+            keywords: ['menu'],
+            first_message: 'Thanks for your comment!',
+            first_button_title: 'Send it',
+            message_count: 2,
+          },
+        ],
+      ]);
     });
   });
 

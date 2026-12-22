@@ -1,5 +1,6 @@
 import { fieldValidationError } from '@/shared/errors/index.js';
 import { parseWithSchema } from '@/shared/utils/validation/parse-with-schema.util.js';
+import { dropLeadingAtAndSpaces } from '@/shared/utils/validation/validation.util.js';
 import {
   emptyInstagramConversationActionBodyDto,
   instagramConversationChangesQueryDto,
@@ -20,12 +21,15 @@ function flagOf(value: 'true' | 'false' | undefined): boolean | undefined {
 }
 
 /**
- * Parses route 155's query (2.A.8) with the strict {@link listInstagramConversationsQueryDto}.
+ * Parses route 155's query (2.A.8) with the strict {@link listInstagramConversationsQueryDto}, then
+ * drops one leading `@` from `q` with the spaces it leaves ({@link dropLeadingAtAndSpaces}, C2).
  *
  * @remarks
  * Failure modes: `ValidationError` (`400`, `errors[].field` the parameter) on a bad `state`,
- * `assignee`, flag, `channel_account_id`, `tag`, a `q` outside 2–64, a bad `limit` or an unknown
- * parameter.
+ * `assignee`, flag, `channel_account_id`, `tag`, a `q` outside 2–64 as typed, a bad `limit` or an
+ * unknown parameter. The `@` is dropped here, once, after the length check — the route has already
+ * parsed the query with the same schema, so the schema itself must not rewrite `q` (a second check
+ * of `@q` rewritten to `q` answered 400 — fix-partly-fixed-bugs IC1, bug 65).
  */
 export function validateListInstagramConversationsQuery(
   data: unknown,
@@ -38,7 +42,7 @@ export function validateListInstagramConversationsQuery(
     isWindowClosing: flagOf(parsed.is_window_closing),
     channelAccountPublicId: parsed.channel_account_id,
     tag: parsed.tag,
-    q: parsed.q,
+    q: parsed.q === undefined ? undefined : dropLeadingAtAndSpaces(parsed.q),
     limit: parsed.limit,
     after: parsed.after,
   };

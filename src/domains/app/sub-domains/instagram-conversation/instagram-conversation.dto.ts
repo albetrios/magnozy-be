@@ -2,11 +2,7 @@ import { z } from 'zod';
 import { cursorPaginationSchema } from '@/shared/utils/http/pagination.util.js';
 import { publicIdPatternFor } from '@/shared/utils/identity/public-id.util.js';
 import { expectedUpdatedAtSchema } from '@/shared/utils/validation/record-fields.util.js';
-import {
-  dropLeadingAtAndSpaces,
-  trimmedString,
-  trimmedStringMinMax,
-} from '@/shared/utils/validation/validation.util.js';
+import { trimmedString, trimmedStringMinMax } from '@/shared/utils/validation/validation.util.js';
 import { CONTACT_TAG_MAX_LENGTH } from '@/domains/app/sub-domains/contact/contact.constants.js';
 import {
   INSTAGRAM_CONVERSATION_ASSIGNEE_KEYWORDS,
@@ -34,9 +30,11 @@ const channelAccountIdSchema = z
 /**
  * Query of `GET /app/social/instagram/conversations` (route 155, 2.A.8): cursor paging (`limit`
  * 1–100, `after`), `state`, `assignee` (`me`, `none` or a `mem_…` id), `is_unread`,
- * `is_window_closing`, `channel_account_id`, `tag` and `q` (a username, 2–64 as typed; then one
- * leading `@` dropped with the spaces it leaves — {@link dropLeadingAtAndSpaces},
- * fix-lane-nine-edge-cases C2 — so `@ ana` searches `ana`). Strict.
+ * `is_window_closing`, `channel_account_id`, `tag` and `q` (a username, 2–64 as typed, with no
+ * rewrite: the route parses this query and the controller parses the result again, so `q` must read
+ * the same both times — fix-partly-fixed-bugs IC1, bug 65; the validator then drops one leading `@`
+ * with the spaces it leaves, once — {@link validateListInstagramConversationsQuery},
+ * fix-lane-nine-edge-cases C2 — so `@ ana` searches `ana` and `@q` searches `q`). Strict.
  */
 export const listInstagramConversationsQueryDto = cursorPaginationSchema
   .extend({
@@ -48,11 +46,11 @@ export const listInstagramConversationsQueryDto = cursorPaginationSchema
     is_window_closing: queryFlagSchema.optional(),
     channel_account_id: channelAccountIdSchema.optional(),
     tag: trimmedString().min(1).max(CONTACT_TAG_MAX_LENGTH).optional(),
-    // The length rule reads the typed text, so `@` alone still answers 400 (C2).
+    // The length rule reads the typed text, so `@` alone still answers 400 (C2); no rewrite here,
+    // so the second parse reads the same text (bug 65).
     q: trimmedString()
       .min(INSTAGRAM_CONVERSATION_SEARCH_MIN_CHARACTERS)
       .max(INSTAGRAM_CONVERSATION_SEARCH_MAX_CHARACTERS)
-      .overwrite(dropLeadingAtAndSpaces)
       .optional(),
   })
   .strict();
