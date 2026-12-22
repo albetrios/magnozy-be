@@ -42,6 +42,13 @@ None planned: every ROUTE row R1–R4 is in scope; R5 (acceptance) is the Close'
   takes a file echo (no text) as the echo of any maybe-delivered file reply in the 2-minute window, as D13 says — so a
   photo the owner sends from the Instagram app inside that window could confirm a failed PDF reply. Since R3 the echo
   carries its kind; requiring the candidate's kind to equal the echo's is a one-line tightening with its own test.
+- **The test harness's rate limit yields to a machine's env file ([D39](decisions.md)).** `src/tests/setup.ts` sets
+  `RATE_LIMIT_MAX ??= '1000'`, so a local env file scaffolded from `.env.example` (100) makes the auth-enforcement security
+  test answer `429`. Hard-set it, as `ALLOWED_ORIGINS` is, in a tooling PR (it reaches every test).
+- **A flaky tenancy race test ([D40](decisions.md)).** `membership-ownership-transfer.integration.test.ts` › "two transfers
+  sent at once leave exactly one Owner" failed once in the Close gate and passed 3 of 3 alone.
+- **Two dev-only advisories ([D41](decisions.md)).** parse5 (via `@scalar/cli`) and es-toolkit (via `@commitlint/cli`), high,
+  in the non-blocking full-tree report; overrides on the same major (or confined to the parent) clear them.
 
 ## Deploy steps
 
