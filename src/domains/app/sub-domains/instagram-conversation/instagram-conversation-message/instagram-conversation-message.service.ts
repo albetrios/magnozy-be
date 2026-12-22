@@ -386,7 +386,7 @@ export class InstagramConversationMessageService implements InstagramConversatio
    * @remarks
    * Algorithm: one unit — the read check, the conversation (404), the keyset page, the names its
    * taps show (A4 IX5), her newest reaction to each of its messages (fix-lane-twelve-edge-cases
-   * RE1–RE2: a second bounded read from the page's oldest message on). Failure modes: `404
+   * RE1–RE2: a second bounded read from the page's oldest message, less the echo hold, on — D31). Failure modes: `404
    * instagram_conversation_not_found`, `404 team_organization_required`. Side effects: none.
    */
   async listMessages({
@@ -1926,7 +1926,7 @@ export class InstagramConversationMessageService implements InstagramConversatio
    * with Meta's id — read from the oldest of them less `INSTAGRAM_ECHO_HOLD_MINUTES` on (an
    * automation's or a broadcast's copy is stored at its settle time, which a late send proof puts
    * up to that long after Meta delivered it, so her reaction can be older than its target's
-   * `sent_at` — R2 review, D16); none read when no row can.
+   * `sent_at` — R2 review, D31); none read when no row can.
    */
   private readContactReactions({
     organizationId,

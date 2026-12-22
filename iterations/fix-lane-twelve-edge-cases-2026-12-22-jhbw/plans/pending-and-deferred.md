@@ -38,6 +38,10 @@ None planned: every ROUTE row R1–R4 is in scope; R5 (acceptance) is the Close'
 - **The owner's reply to her story from the Instagram app (out of scope, [D20](decisions.md)).** The echo reader
   (`readInstagramWebhookEchoMessage`, R3) reads the echo's text and files but not `reply_to.story`, so an
   Instagram-app reply to her story is stored without the story; D20 covers her story replies only.
+- **An echo without text confirms a failed file reply of any kind ([D38](decisions.md)).** `matchTeamReplyEcho`
+  takes a file echo (no text) as the echo of any maybe-delivered file reply in the 2-minute window, as D13 says — so a
+  photo the owner sends from the Instagram app inside that window could confirm a failed PDF reply. Since R3 the echo
+  carries its kind; requiring the candidate's kind to equal the echo's is a one-line tightening with its own test.
 
 ## Deploy steps
 
