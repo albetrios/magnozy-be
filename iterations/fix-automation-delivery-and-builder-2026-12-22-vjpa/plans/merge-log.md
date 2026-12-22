@@ -9,3 +9,4 @@ Every merge of a lane into lane A (the iteration branch), or of `origin/main` in
 | 2026-12-22 20:47 | `lane-target` (`ff4d624`: #17) → lane A | none | — |
 | 2026-12-22 21:36 | `lane-sending` (`e36838e`, `add3911`: review fixes #22, #15) → lane A | none | — |
 | 2026-12-22 21:38 | `lane-runs` (`48843bb`: review fixes #21) → lane A | none | — |
+| 2026-12-22 23:21 | `lane-runs` (`030980f`, `955acfa`, `014cea1`: last review fixes #15, #22) → lane A | none | — |
