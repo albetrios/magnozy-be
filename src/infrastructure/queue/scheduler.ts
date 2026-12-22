@@ -5,6 +5,7 @@
 
 import { Queue } from 'bullmq';
 import { SEVEN_DAYS_SECONDS } from '@/shared/constants/ttl.constants.js';
+import { QUEUE_RETRY_JITTER_RATIO } from '@/infrastructure/queue/queue.constants.js';
 import {
   getBullMQConnectionOptions,
   getBullMQKeyPrefix,
@@ -930,8 +931,14 @@ function getInstagramSendingWatchScheduledJobs(timezone: string | undefined): Sc
  * crons grew Redis indefinitely. Numbers chosen to leave enough recent
  * history for debugging while staying inside maxmemory on a small shared
  * instance.
+ *
+ * Three attempts, 15 and 30 seconds apart: with one, a database or Redis blip of a few seconds
+ * dead-lettered every cron that started in it. Every cron is safe to run twice (queue-and-worker
+ * rules, §7), and the stalled-job check already runs one again.
  */
 const SCHEDULED_QUEUE_DEFAULT_JOB_OPTIONS = {
+  attempts: 3,
+  backoff: { type: 'exponential', delay: 15_000, jitter: QUEUE_RETRY_JITTER_RATIO },
   removeOnComplete: { count: 100, age: SEVEN_DAYS_SECONDS },
   removeOnFail: { count: 200, age: SEVEN_DAYS_SECONDS },
 } as const;

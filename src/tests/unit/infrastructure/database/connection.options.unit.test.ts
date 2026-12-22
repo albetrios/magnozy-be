@@ -1,3 +1,4 @@
+import { getDefaultAutoSelectFamilyAttemptTimeout } from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   buildPostgresOptions,
@@ -11,12 +12,27 @@ import {
   resetShutdownBudgetForTests,
   startShutdownBudget,
 } from '@/infrastructure/queue/worker-runtime/shutdown-timing.util.js';
+import {
+  CONNECT_ATTEMPT_TIMEOUT_MS,
+  DEFAULT_DATABASE_POOL_CONNECT_TIMEOUT_SECONDS,
+} from '@/infrastructure/database/pool/pool.constants.js';
 import { env } from '@/shared/config/env.config.js';
 
 describe('postgres connection options', () => {
   afterEach(() => {
     vi.unstubAllEnvs();
     vi.useRealTimers();
+  });
+
+  it('gives each address of a host longer than Node’s 250 ms to connect', () => {
+    // At 250 ms a slow connect to Neon was dropped on every IPv4 address and ended on an
+    // unreachable IPv6 one: ETIMEDOUT with a healthy database.
+    expect(getDefaultAutoSelectFamilyAttemptTimeout()).toBe(CONNECT_ATTEMPT_TIMEOUT_MS);
+    // Longer than a resent SYN takes (1 s), and Neon's three addresses fit in the pool's timeout.
+    expect(CONNECT_ATTEMPT_TIMEOUT_MS).toBeGreaterThan(1_000);
+    expect(CONNECT_ATTEMPT_TIMEOUT_MS * 3).toBeLessThan(
+      DEFAULT_DATABASE_POOL_CONNECT_TIMEOUT_SECONDS * 1_000,
+    );
   });
 
   describe('buildPostgresOptions', () => {
