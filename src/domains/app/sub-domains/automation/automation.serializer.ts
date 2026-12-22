@@ -7,6 +7,7 @@ import {
   type AutomationNextPostStatus,
   type AutomationStatus,
   type AutomationTriggerType,
+  effectiveAutomationTargetIds,
   storedAutomationTargetScopeOf,
 } from './automation.constants.js';
 import {
@@ -191,8 +192,8 @@ export function serializeAutomation({
     also_start_from: [...automation.also_start_from] as AutomationAlsoStartFrom[],
     // A stored `any` on a Live comment reads as `any_live` (feat-automation-messages M-D24).
     target_scope: storedAutomationTargetScopeOf(automation),
-    target_instagram_media_id: automation.target_instagram_media_id,
-    target_instagram_story_id: automation.target_instagram_story_id,
+    // An id left from an earlier choice reads as none (#17).
+    ...effectiveAutomationTargetIds(automation),
     target_starts_at: toIso(automation.target_starts_at),
     target_ends_at: toIso(automation.target_ends_at),
     next_post_status: automation.next_post_status as AutomationNextPostStatus | null,
@@ -278,7 +279,7 @@ export function serializeAutomationListRow({
       first_button_title: automation.summary_first_button_title,
       message_count: automation.summary_message_count,
     },
-    target_instagram_media_id: automation.target_instagram_media_id,
+    target_instagram_media_id: effectiveAutomationTargetIds(automation).target_instagram_media_id,
     last_triggered_at: toIso(automation.last_triggered_at),
     updated_at: automation.updated_at.toISOString(),
     created_at: automation.created_at.toISOString(),
