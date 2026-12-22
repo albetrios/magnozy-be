@@ -920,6 +920,66 @@ describe('InstagramConversationMessageService — message changes and the takeov
       ]);
     });
 
+    it('the caption’s late echo of a reply its file’s echo saved text_not_sent clears the reason — no app copy, the change once (D35)', async () => {
+      await insertFailedReply({
+        text: 'Here is your order',
+        kind: 'image',
+        failureReason: 'worker_lost',
+        sentAt: new Date(),
+      });
+
+      await lateEcho({ metaMessageId: 'm_late_file', text: null, sentAt: new Date() });
+      await lateEcho({
+        metaMessageId: 'm_late_caption',
+        text: 'Here is your order',
+        sentAt: new Date(),
+      });
+
+      expect(await threadMessages()).toEqual([
+        {
+          sender_type: 'team_member',
+          send_status: 'sent',
+          failure_reason: null,
+          meta_message_id: 'm_late_file',
+        },
+      ]);
+      expect(await takenBy()).toBe('team_member');
+      expect(await responses()).toBe(1);
+    });
+
+    it('a retyped reply’s echo settles the new reply still `sending`, never the failed one with the same text — one reply sent, the change once (D34)', async () => {
+      // The failed reply 30 seconds ago; the team member typed its text again as a new reply.
+      await insertFailedReply({
+        text: 'On its way',
+        failureReason: 'no_answer',
+        sentAt: new Date(Date.now() - 30_000),
+      });
+      await insertFailedReply({
+        text: 'On its way',
+        failureReason: null,
+        sendStatus: 'sending',
+        sentAt: new Date(),
+      });
+
+      await lateEcho({ metaMessageId: 'm_retyped', text: 'On its way', sentAt: new Date() });
+
+      expect(await threadMessages()).toEqual([
+        {
+          sender_type: 'team_member',
+          send_status: 'failed',
+          failure_reason: 'no_answer',
+          meta_message_id: null,
+        },
+        {
+          sender_type: 'team_member',
+          send_status: 'sent',
+          failure_reason: null,
+          meta_message_id: 'm_retyped',
+        },
+      ]);
+      expect(await responses()).toBe(1);
+    });
+
     it('a reply confirmed late after a newer reply never moves the team and response times back (D29)', async () => {
       const olderReplyAt = new Date(Date.now() - 30_000);
       const newerReplyAt = new Date();

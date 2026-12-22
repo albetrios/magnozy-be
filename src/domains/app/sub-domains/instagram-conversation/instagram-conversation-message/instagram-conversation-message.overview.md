@@ -117,7 +117,10 @@ the message object, and ROUTE row R8 the failed team reply's retry
   confirms a captioned reply, whose caption never left (D28) — and in that commit makes the accepted reply's change
   once (a `failed` reply made none; the team and response times never move back behind a newer reply's, D29): no
   `instagram_app` copy is stored and the Instagram app takes nothing. A later Retry answers `409 instagram_message_not_retryable`, as for every sent reply. A reply Meta refused
-  never reached her and is never matched; an echo with other text stays the Instagram app's message.
+  never reached her and is never matched; an echo with other text stays the Instagram app's message. Of several
+  candidates the echo takes the reply it looks like first, then one still `sending`, then the oldest — a failed
+  reply's text typed again as a new reply gets the new reply's echo, so only one ends `sent` (D34). The caption's
+  echo of a file reply saved `text_not_sent` clears that reason: the caption did leave (no second change, D35).
 - **Hand-over** (feat-launch-ui-api-gaps D9, 7-D2–7-D4): the account's `is_hand_over_enabled` (no settings row →
   on). On, a team reply stops the contact's open automation runs (`hand_over`) through the hand-over port
   (`InstagramConversationHandOverPort`, late-bound by the app container to the run service) in the reply's first

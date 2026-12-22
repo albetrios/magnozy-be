@@ -692,7 +692,10 @@ export class InstagramConversationMessageService implements InstagramConversatio
     settlement: TeamReplySettlement;
     /** What the conversation's change reads once Instagram took the reply. */
     accepted: AcceptedTeamReply;
-    /** A failed retry's original `sent_at`, put back (A4 IX3). */
+    /**
+     * A failed retry's first `sent_at`, put back only when the retry reached nothing (A4 IX3); a
+     * retry that may have reached her keeps the retry time (fix-lane-twelve-edge-cases D26).
+     */
     restoreSentAt?: Date | undefined;
     /** A first try's saved reply (SR4) — a retry counts none. */
     savedReplyId?: number | null | undefined;

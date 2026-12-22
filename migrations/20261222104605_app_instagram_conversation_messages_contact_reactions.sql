@@ -16,6 +16,14 @@
 -- No column, constraint, row or policy changes; RLS unchanged (organization arm + retention arm in
 -- USING, organization arm in WITH CHECK). The previous release reads and writes as before while this
 -- file applies (writes to the table wait for the build) and after a rollback (the index is unused).
+--
+-- RELEASE-TIME CHECK (fix-lane-twelve-edge-cases decision D36): this is the first non-concurrent index
+-- build on the live message table — the build holds a SHARE lock on every month part, so team replies
+-- and inbound messages wait for it, and the runner's 5-minute statement_timeout fails the deploy if it
+-- runs longer. Before the production release, measure app.instagram_conversation_messages (rows and
+-- size per part); if the build would take more than about a minute, replace this file with
+-- CREATE INDEX ON ONLY + per-part CREATE INDEX CONCURRENTLY + ATTACH PARTITION in a non-transactional
+-- migration (docs/reference/data/migrations.md › Non-transactional migrations); apply off-peak.
 
 CREATE INDEX IF NOT EXISTS idx_instagram_conversation_messages_contact_reactions
   ON app.instagram_conversation_messages USING btree (instagram_conversation_id, sent_at DESC)

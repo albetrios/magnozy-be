@@ -1118,13 +1118,11 @@ describe('Instagram conversation message routes (thread, reply, reaction, typing
     // The first try failed ten minutes ago: far outside the echo's two minutes.
     const replyId = await insertFailedReply({ sentByMembershipId: editor.id });
     const before = await readReply(replyId);
-    metaSend().once().reply(200, 'not json at all');
-    const response = await request({
-      method: 'POST',
-      url: retryPath(replyId),
-      payload: {},
-      idempotencyKey: randomUUID(),
-    });
+    const sent = metaSend().once().reply(200, 'not json at all');
+    const idempotencyKey = randomUUID();
+    const retry = () =>
+      request({ method: 'POST', url: retryPath(replyId), payload: {}, idempotencyKey });
+    const response = await retry();
     expect(response.statusCode, response.body).toBe(200);
     expect(dataOf<MessageAnswer>(response)).toMatchObject({
       send_status: 'failed',
@@ -1143,6 +1141,12 @@ describe('Instagram conversation message routes (thread, reply, reaction, typing
       failure_reason: null,
       meta_message_id: 'mid.retry.late',
     });
+    expect(await countMessages()).toBe(1);
+    // The same key again replays the saved answer: Meta is called once, never a second send.
+    const repeat = await retry();
+    expect(repeat.statusCode, repeat.body).toBe(200);
+    expect(repeat.headers['x-idempotency-replay']).toBe('true');
+    expect(sent.isDone()).toBe(true);
     expect(await countMessages()).toBe(1);
     expect(await readReplyEffects()).toMatchObject({
       state: 'waiting_on_contact',

@@ -422,10 +422,10 @@ export class InstagramConversationMessageRepository {
   }
 
   /**
-   * Our team reply's echo (CV5): the oldest reply of this conversation since `since` that the echo
-   * settles takes the echo's Meta id (kept when it already had one), becomes `sent` with no failure
-   * reason — so the inbox upkeep never settles a delivered reply `failed` (WC-12) — and is answered
-   * as `settled`, for its accepted-reply change in the echo's commit. A reply still `sending` is
+   * Our team reply's echo (CV5): one reply of this conversation since `since` that the echo settles
+   * takes the echo's Meta id (kept when it already had one), becomes `sent` with no failure reason —
+   * so the inbox upkeep never settles a delivered reply `failed` (WC-12) — and is answered as
+   * `settled`, for its accepted-reply change in the echo's commit. A reply still `sending` is
    * matched by time alone (it is in flight); a reply already settled `failed` with a maybe-delivered
    * reason (`INSTAGRAM_TEAM_REPLY_MAYBE_DELIVERED_REASONS` — `no_answer`, `worker_lost`) is matched
    * only when the echo looks like it: the same text, or, an echo without text, a reply that carried
@@ -433,7 +433,15 @@ export class InstagramConversationMessageRepository {
    * is never taken for a reply that did not leave. A `failed` file reply with a caption that an echo
    * without text confirms saves `text_not_sent`, as on time: its send failed on the file, before
    * the caption left (D28). A file reply already `sent` since `since` with another Meta id also
-   * matches (`isOurs`, nothing settled): a file + text reply echoes twice.
+   * matches (`isOurs`, nothing settled): a file + text reply echoes twice — and when that echo
+   * carries the caption of a reply saved `text_not_sent`, the caption did leave, so the reason is
+   * cleared (no second accepted-reply change, D35).
+   *
+   * @remarks
+   * Of several candidates the one the echo looks like is taken first, then one still `sending`
+   * before a `failed` one, then the oldest (D34): a team member who retypes a failed reply's text
+   * as a new reply gets the new reply's echo on the new reply, never on the failed one — else both
+   * would end `sent` and the accepted-reply change would count twice.
    */
   async matchTeamReplyEcho({
     organizationId,
@@ -453,6 +461,9 @@ export class InstagramConversationMessageRepository {
       [...INSTAGRAM_TEAM_REPLY_MAYBE_DELIVERED_REASONS].map((reason) => sql`${reason}`),
       sql`, `,
     );
+    // The echo looks like the reply: the same text, or an echo of a file alone for a file reply.
+    const looksLikeEcho = sql`(candidate.text = ${text}::text
+      OR (${text}::text IS NULL AND candidate.kind <> 'text'))`;
     const settled = rowsOf(
       await this.db().execute(sql`
         UPDATE app.instagram_conversation_messages AS message
@@ -470,9 +481,9 @@ export class InstagramConversationMessageRepository {
             AND (candidate.send_status = 'sending'
               OR (candidate.send_status = 'failed'
                 AND candidate.failure_reason IN (${maybeDeliveredReasons})
-                AND (candidate.text = ${text}::text
-                  OR (${text}::text IS NULL AND candidate.kind <> 'text'))))
-          ORDER BY candidate.sent_at, candidate.id
+                AND ${looksLikeEcho}))
+          ORDER BY ${looksLikeEcho} IS TRUE DESC, candidate.send_status = 'sending' DESC,
+            candidate.sent_at, candidate.id
           LIMIT 1)
         RETURNING message.sent_at, message.text,
           message.sent_by_membership_id::text AS sent_by_membership_id`),
@@ -492,6 +503,25 @@ export class InstagramConversationMessageRepository {
             reply.sent_by_membership_id === null ? null : Number(reply.sent_by_membership_id),
         },
       };
+    }
+    if (text !== null) {
+      // The caption's echo of a file reply saved `text_not_sent`: the caption did leave (D35).
+      const captioned = await this.db().execute(sql`
+        UPDATE app.instagram_conversation_messages AS message SET failure_reason = NULL
+        WHERE (message.id, message.sent_at) IN (
+          SELECT reply.id, reply.sent_at FROM app.instagram_conversation_messages AS reply
+          WHERE reply.organization_id = ${organizationId}
+            AND reply.instagram_conversation_id = ${conversationId}
+            AND reply.sender_type = 'team_member'
+            AND reply.send_status = 'sent'
+            AND reply.failure_reason = ${INSTAGRAM_TEAM_REPLY_TEXT_NOT_SENT_REASON}
+            AND reply.text = ${text}::text
+            AND reply.meta_message_id IS DISTINCT FROM ${metaMessageId}
+            AND reply.sent_at >= ${since.toISOString()}::timestamptz
+          ORDER BY reply.sent_at, reply.id
+          LIMIT 1)
+        RETURNING message.id`);
+      if (rowsOf(captioned).length > 0) return { isOurs: true, settled: null };
     }
     const fileReplies = await this.db().execute(sql`
       SELECT 1 FROM app.instagram_conversation_messages AS reply
@@ -553,7 +583,9 @@ export class InstagramConversationMessageRepository {
   /**
    * A team reply's send result (CV5): `sent` with Meta's id, or `failed` with the reason; `true` when
    * it settled a reply still `sending` (one already settled, or gone, changes nothing). A failed
-   * retry puts its `sent_at` back (`restoreSentAt`, A4 IX3 — only a retry that went through moves).
+   * retry that reached nothing puts its first `sent_at` back (`restoreSentAt`, A4 IX3); a retry
+   * Instagram took, or one that failed but may have reached her, keeps the retry time
+   * (fix-lane-twelve-edge-cases D26, `retrySave` in the service).
    */
   async finishTeamReply({
     organizationId,

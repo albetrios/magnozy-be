@@ -24,9 +24,8 @@ None planned: every ROUTE row R1–R4 is in scope; R5 (acceptance) is the Close'
   her, the first echo confirms the reply and the second — another Meta id, the same text — is stored as an
   Instagram-app message (the matcher takes one echo per reply). Telling it from a message the owner typed in the
   app needs more than the text; left for a later inbox iteration.
-- **A `worker_lost` captioned file reply confirmed by its file's echo ([D28](decisions.md)).** It saves
-  `text_not_sent`; when the lost worker had in fact sent the caption too, the caption's echo is taken as ours
-  (`isOurs`) but does not clear the reason.
+- ~~**A `worker_lost` captioned file reply confirmed by its file's echo ([D28](decisions.md)).**~~ **Fixed at the
+  pre-merge review** ([D35](decisions.md)): the caption's echo now clears the `text_not_sent` its file's echo saved.
 
 - **A reaction made before a send proof later than the echo hold ([D31](decisions.md)).** The reaction read
   reaches back `INSTAGRAM_ECHO_HOLD_MINUTES` before the page's oldest message; a send proven later than that
@@ -46,6 +45,12 @@ None planned: every ROUTE row R1–R4 is in scope; R5 (acceptance) is the Close'
   A partitioned index cannot be built `CONCURRENTLY`: the build holds writes to `app.instagram_conversation_messages`
   (team replies, the intake's message writes — the webhook receiver keeps saving events to its own table) while it
   reads each month part once. Check for long transactions first, as `docs/reference/data/migrations.md` says.
+- **Release-time check of that build ([D36](decisions.md)).** It is the first non-concurrent index build on the live
+  message table: a SHARE lock on every month part, and the runner's 5-minute `statement_timeout` fails the deploy
+  past it. Before the production release, measure `app.instagram_conversation_messages` (rows and size per part); if
+  the build would take more than about a minute, replace the file with `CREATE INDEX ON ONLY` + per-part
+  `CREATE INDEX CONCURRENTLY` + `ATTACH PARTITION` in a non-transactional migration
+  (`docs/reference/data/migrations.md` › Non-transactional migrations); apply off-peak.
 
 ## Website side (magnozy-fe's iteration of the same name)
 
