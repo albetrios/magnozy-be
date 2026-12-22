@@ -84,6 +84,7 @@ function buildService() {
   const apiKeyRepository = {
     findByOrganizationId: vi.fn().mockResolvedValue({ items: [KEY_ROW], next_cursor: null }),
     findByPublicId: vi.fn().mockResolvedValue(KEY_ROW),
+    findByPublicIdForUpdate: vi.fn().mockResolvedValue(KEY_ROW),
     // sec-r5-followup-ratelimit-dos-1: create() now consults this guard
     // before insert. Default to 0 so existing tests still reach the create
     // path; the cap regression lives in `per-organization-row-caps.unit.test.ts`.
@@ -354,7 +355,7 @@ describe('OrganizationApiKeyService lifecycle', () => {
 
     it('throws NotFoundError when the key does not exist', async () => {
       const { service, apiKeyRepository } = buildService();
-      apiKeyRepository.findByPublicId.mockResolvedValueOnce(null);
+      apiKeyRepository.findByPublicIdForUpdate.mockResolvedValueOnce(null);
       await expect(
         service.update({
           scope: asScope('org_public'),
@@ -395,7 +396,7 @@ describe('OrganizationApiKeyService lifecycle', () => {
 
       it('runs the grant guard over the key scopes for the acting user', async () => {
         const { service, apiKeyRepository } = buildService();
-        apiKeyRepository.findByPublicId.mockResolvedValueOnce(REVOKED_ROW);
+        apiKeyRepository.findByPublicIdForUpdate.mockResolvedValueOnce(REVOKED_ROW);
         vi.mocked(assertCallerCanGrantPermissionCodes).mockClear();
 
         await service.update({
@@ -417,7 +418,7 @@ describe('OrganizationApiKeyService lifecycle', () => {
 
       it('refuses (and writes nothing) when the caller cannot grant every scope on the key', async () => {
         const { service, apiKeyRepository } = buildService();
-        apiKeyRepository.findByPublicId.mockResolvedValueOnce(REVOKED_ROW);
+        apiKeyRepository.findByPublicIdForUpdate.mockResolvedValueOnce(REVOKED_ROW);
         vi.mocked(assertCallerCanGrantPermissionCodes).mockRejectedValueOnce(
           new ForbiddenError('errors:cannotGrantPermissionNotHeld'),
         );
@@ -435,7 +436,7 @@ describe('OrganizationApiKeyService lifecycle', () => {
 
       it('passes no acting user for an API-key principal, so the guard refuses it', async () => {
         const { service, apiKeyRepository } = buildService();
-        apiKeyRepository.findByPublicId.mockResolvedValueOnce(REVOKED_ROW);
+        apiKeyRepository.findByPublicIdForUpdate.mockResolvedValueOnce(REVOKED_ROW);
         vi.mocked(assertCallerCanGrantPermissionCodes).mockClear();
 
         await service.update({
@@ -456,21 +457,21 @@ describe('OrganizationApiKeyService lifecycle', () => {
         const { service, apiKeyRepository } = buildService();
         vi.mocked(assertCallerCanGrantPermissionCodes).mockClear();
 
-        apiKeyRepository.findByPublicId.mockResolvedValueOnce(REVOKED_ROW);
+        apiKeyRepository.findByPublicIdForUpdate.mockResolvedValueOnce(REVOKED_ROW);
         await service.update({
           scope: asScope('org_public'),
           api_key_public_id: 'apikey_public',
           body: { name: 'X' },
           updated_by_user_public_id: 'user_pub',
         });
-        apiKeyRepository.findByPublicId.mockResolvedValueOnce(KEY_ROW);
+        apiKeyRepository.findByPublicIdForUpdate.mockResolvedValueOnce(KEY_ROW);
         await service.update({
           scope: asScope('org_public'),
           api_key_public_id: 'apikey_public',
           body: { status: 'REVOKED' },
           updated_by_user_public_id: 'user_pub',
         });
-        apiKeyRepository.findByPublicId.mockResolvedValueOnce(KEY_ROW);
+        apiKeyRepository.findByPublicIdForUpdate.mockResolvedValueOnce(KEY_ROW);
         await service.update({
           scope: asScope('org_public'),
           api_key_public_id: 'apikey_public',
@@ -575,7 +576,7 @@ describe('OrganizationApiKeyService lifecycle', () => {
 
     it('throws NotFoundError when the key to rotate is missing', async () => {
       const { service, apiKeyRepository } = buildService();
-      apiKeyRepository.findByPublicId.mockResolvedValueOnce(null);
+      apiKeyRepository.findByPublicIdForUpdate.mockResolvedValueOnce(null);
       await expect(
         service.rotate({
           scope: asScope('org_public'),
@@ -619,7 +620,7 @@ describe('OrganizationApiKeyService lifecycle', () => {
       const { service, apiKeyRepository } = buildService();
       // Still in the future whenever the suite runs: an expired key is not rotated (AK3).
       const originalExpiry = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
-      apiKeyRepository.findByPublicId.mockResolvedValueOnce({
+      apiKeyRepository.findByPublicIdForUpdate.mockResolvedValueOnce({
         ...KEY_ROW,
         expires_at: originalExpiry,
       });
@@ -636,7 +637,7 @@ describe('OrganizationApiKeyService lifecycle', () => {
 
     it('refuses an expired key with 409 api_key_expired after the role ordering and retires nothing (#22, AK3)', async () => {
       const { service, apiKeyRepository } = buildService();
-      apiKeyRepository.findByPublicId.mockResolvedValueOnce({
+      apiKeyRepository.findByPublicIdForUpdate.mockResolvedValueOnce({
         ...KEY_ROW,
         expires_at: new Date(Date.now() - 1000),
       });
@@ -656,9 +657,52 @@ describe('OrganizationApiKeyService lifecycle', () => {
       expect(apiKeyRepository.create).not.toHaveBeenCalled();
     });
 
+    it('refuses a turned-off key with 409 api_key_revoked and retires nothing (bug 34, AK1)', async () => {
+      const { service, apiKeyRepository } = buildService();
+      apiKeyRepository.findByPublicIdForUpdate.mockResolvedValueOnce({
+        ...KEY_ROW,
+        status: 'REVOKED',
+      });
+
+      await expect(
+        service.rotate({
+          scope: asScope('org_public'),
+          api_key_public_id: 'apikey_public',
+          created_by_user_public_id: 'user_public',
+        }),
+      ).rejects.toMatchObject({
+        statusCode: 409,
+        messageKey: 'errors:apiKeyRevoked',
+        reason: 'api_key_revoked',
+      });
+      expect(apiKeyRepository.softDelete).not.toHaveBeenCalled();
+      expect(apiKeyRepository.create).not.toHaveBeenCalled();
+    });
+
+    it('answers api_key_expired for a key both expired and turned off: turning it on would not help (AK1)', async () => {
+      const { service, apiKeyRepository } = buildService();
+      apiKeyRepository.findByPublicIdForUpdate.mockResolvedValueOnce({
+        ...KEY_ROW,
+        status: 'REVOKED',
+        expires_at: new Date(Date.now() - 1000),
+      });
+
+      await expect(
+        service.rotate({
+          scope: asScope('org_public'),
+          api_key_public_id: 'apikey_public',
+          created_by_user_public_id: 'user_public',
+        }),
+      ).rejects.toMatchObject({ statusCode: 409, reason: 'api_key_expired' });
+      expect(apiKeyRepository.softDelete).not.toHaveBeenCalled();
+    });
+
     it('rotates a non-expiring key into another non-expiring key', async () => {
       const { service, apiKeyRepository } = buildService();
-      apiKeyRepository.findByPublicId.mockResolvedValueOnce({ ...KEY_ROW, expires_at: null });
+      apiKeyRepository.findByPublicIdForUpdate.mockResolvedValueOnce({
+        ...KEY_ROW,
+        expires_at: null,
+      });
 
       await service.rotate({
         scope: asScope('org_public'),

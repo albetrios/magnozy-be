@@ -287,6 +287,19 @@ export class OrganizationApiKeyService {
     });
   }
 
+  /**
+   * Renames a key, or turns it off (`REVOKED`) or on (`ACTIVE`).
+   *
+   * @remarks
+   * - **Algorithm:** inside the organization context — the live key read `FOR UPDATE`, role ordering
+   *   over its creator ({@link OrganizationApiKeyService.assertCallerOutranksKeyCreator}), the grant
+   *   check when the locked row is off and the change turns it on
+   *   ({@link OrganizationApiKeyService.assertCanReactivate}), then the write.
+   * - **Failure modes:** `NotFoundError('Organization' | 'API key')`; `ForbiddenError` from the role
+   *   ordering or the grant check.
+   * - **Side effects:** holds the key's row lock until commit, so a turn-off, turn-on or rotate of
+   *   the same key at the same time waits and decides on the row this one left (bug 34, AK1).
+   */
   async update({
     scope,
     api_key_public_id,
@@ -308,7 +321,11 @@ export class OrganizationApiKeyService {
         const organization =
           await this.organizationRepository.findByPublicId(organization_public_id);
         if (!organization) throw new NotFoundError('Organization');
-        const row = await this.apiKeyRepository.findByPublicId(api_key_public_id, organization.id);
+        // Locked, so a turn-off that commits first is seen here and the turn-on below is checked.
+        const row = await this.apiKeyRepository.findByPublicIdForUpdate(
+          api_key_public_id,
+          organization.id,
+        );
         if (!row) throw new NotFoundError('API key');
         await this.assertCallerOutranksKeyCreator({
           organizationPublicId: organization_public_id,
@@ -446,6 +463,8 @@ export class OrganizationApiKeyService {
    *   ({@link OrganizationApiKeyService.assertCallerOutranksKeyCreator}), then the soft delete.
    * - **Failure modes:** `NotFoundError('Organization' | 'API key')`; `ForbiddenError` when the
    *   key's creator holds a code the caller does not (B2-11).
+   * - **Notes:** no `FOR UPDATE` read — nothing here depends on `status` or `expires_at`, and the
+   *   soft delete itself waits on the row and matches a live key only.
    */
   async delete({
     scope,
@@ -520,14 +539,19 @@ export class OrganizationApiKeyService {
    * Rotates a key: retires it and mints its replacement with the same name, scopes and expiry.
    *
    * @remarks
-   * - **Algorithm:** inside the organization context — the live key, role ordering over its creator
-   *   ({@link OrganizationApiKeyService.assertCallerOutranksKeyCreator}), the expiry check, then
-   *   the guarded retire and {@link OrganizationApiKeyService.create}.
+   * - **Algorithm:** inside the organization context — the live key read `FOR UPDATE`, role ordering
+   *   over its creator ({@link OrganizationApiKeyService.assertCallerOutranksKeyCreator}), the
+   *   expiry check, the status check, then the guarded retire and
+   *   {@link OrganizationApiKeyService.create}.
    * - **Failure modes:** `NotFoundError('Organization' | 'API key')`; `ForbiddenError` when the
    *   key's creator holds a code the caller does not (B2-11); `ConflictError('errors:apiKeyExpired')`
    *   reason `api_key_expired` when `expires_at` has passed — nothing is retired
-   *   (fix-lane-seven-edge-cases AK3); `ConflictError('errors:apiKeyRotationConflict')` when a
-   *   concurrent rotate or revoke retired it first.
+   *   (fix-lane-seven-edge-cases AK3); `ConflictError('errors:apiKeyRevoked')` reason
+   *   `api_key_revoked` when the key is turned off — nothing is retired; an expired key answers
+   *   `api_key_expired` first (fix-inbox-keys-audit-and-invites AK1); a
+   *   rotate that waited behind another rotate or a revoke finds no key (`NotFoundError`);
+   *   `ConflictError('errors:apiKeyRotationConflict')` is the backstop when the retire matches
+   *   nothing.
    */
   async rotate({
     scope,
@@ -545,7 +569,8 @@ export class OrganizationApiKeyService {
         const organization =
           await this.organizationRepository.findByPublicId(organization_public_id);
         if (!organization) throw new NotFoundError('Organization');
-        const existing = await this.apiKeyRepository.findByPublicId(
+        // Locked: the expiry and status checks below hold until the retire (bug 34, AK1).
+        const existing = await this.apiKeyRepository.findByPublicIdForUpdate(
           api_key_public_id,
           organization.id,
         );
@@ -563,10 +588,15 @@ export class OrganizationApiKeyService {
         if (existing.expires_at !== null && existing.expires_at <= new Date()) {
           throw new ConflictError('errors:apiKeyExpired').withReason('api_key_expired');
         }
-        // Atomic guard against a concurrent-rotation race: softDelete only retires a not-yet-deleted
-        // key (WHERE deleted_at IS NULL) and returns null if another rotate/revoke already won. Only
-        // the rotation that wins the retire mints the single replacement; the loser conflicts rather
-        // than minting a duplicate replacement key.
+        // A turned-off key comes back only through `update`, which checks the caller may grant its
+        // scopes; its replacement would be ACTIVE. After the expiry check: turning an expired key on
+        // would not make it rotatable, so "create a new key" is the answer that helps (bug 34, AK1).
+        if (existing.status !== 'ACTIVE') {
+          throw new ConflictError('errors:apiKeyRevoked').withReason('api_key_revoked');
+        }
+        // Only the rotation that retires the key mints the replacement. The row lock above already
+        // makes a second rotate or a revoke wait (it then finds no key: 404); the guard stays so a
+        // retire that matched nothing can never mint a duplicate.
         const retired = await this.apiKeyRepository.softDelete(api_key_public_id, organization.id);
         if (!retired) {
           throw new ConflictError('errors:apiKeyRotationConflict');

@@ -2058,6 +2058,7 @@ src/
     │   │   │   ├── membership-row.factory.ts
     │   │   │   └── permission.factory.ts
     │   │   ├── integration/
+    │   │   │   ├── organization-api-key-race.integration.test.ts
     │   │   │   ├── tenancy-audit-trail.integration.test.ts
     │   │   │   ├── tenancy-detail-happy.integration.test.ts
     │   │   │   ├── tenancy-idempotency.integration.test.ts

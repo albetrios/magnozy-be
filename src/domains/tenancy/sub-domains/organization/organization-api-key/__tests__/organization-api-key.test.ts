@@ -8,6 +8,7 @@ import {
 import { eq } from 'drizzle-orm';
 import { cleanupDatabase } from '@/tests/helpers/test-database.js';
 import { getOperatorDatabase } from '@/tests/helpers/operator-database.js';
+import { audit_outbox } from '@/domains/audit/audit-outbox.schema.js';
 import { api_keys } from '@/domains/tenancy/sub-domains/organization/organization-api-key/organization-api-key.schema.js';
 import { createTestUser } from '@/tests/factories/user.factory.js';
 import { createTestOrganization } from '@/tests/factories/organization.factory.js';
@@ -711,6 +712,68 @@ describe('Tenancy Organization API Key Sub-Domain — Integration', () => {
         token,
       });
       expect(revokeResponse.statusCode).toBe(204);
+    });
+
+    it('refuses to rotate a turned-off key (409 api_key_revoked) and changes nothing; turned on, it rotates (bug 34, AK1)', async () => {
+      const { token } = await createAuthorizedOrganizationContext([
+        TENANCY_PERMISSIONS.API_KEY_READ,
+        TENANCY_PERMISSIONS.API_KEY_MANAGE,
+      ]);
+      const createResponse = await injectAuthenticated(app, {
+        method: 'POST',
+        url: API_KEYS_COLLECTION_PATH,
+        token,
+        payload: { name: 'Turned Off Source', scopes: ['api-key:read'] },
+      });
+      expect(createResponse.statusCode).toBe(200);
+      const apiKeyPublicId = (createResponse.json() as { data: { api_key: { id: string } } }).data
+        .api_key.id;
+      const setStatus = (status: 'ACTIVE' | 'REVOKED') =>
+        injectAuthenticated(app, {
+          method: 'PATCH',
+          url: apiKeysResourcePath(apiKeyPublicId),
+          token,
+          payload: { status },
+        });
+      const rotate = () =>
+        injectAuthenticated(app, {
+          method: 'POST',
+          url: `${apiKeysResourcePath(apiKeyPublicId)}/rotate`,
+          token,
+        });
+      expect((await setStatus('REVOKED')).statusCode).toBe(200);
+
+      const refused = await rotate();
+      expect(refused.statusCode, refused.body).toBe(409);
+      const error = (refused.json() as ErrorBody).error;
+      expect(error.reason).toBe('api_key_revoked');
+      expect(['errors:apiKeyRevoked', enErrors.apiKeyRevoked]).toContain(error.detail);
+      expect(refused.body).not.toContain('raw_key');
+      expect(refused.body).not.toContain('ak_');
+
+      const listed = await injectAuthenticated(app, { url: API_KEYS_COLLECTION_PATH, token });
+      const listedKeys = (listed.json() as { data: Array<{ id: string; status: string }> }).data;
+      expect(listedKeys.map(({ id, status }) => ({ id, status }))).toEqual([
+        { id: apiKeyPublicId, status: 'REVOKED' },
+      ]);
+      // Every row, retired ones included: nothing was deleted and nothing was made.
+      const storedKeys = await getOperatorDatabase()
+        .select({ public_id: api_keys.public_id, deleted_at: api_keys.deleted_at })
+        .from(api_keys);
+      expect(storedKeys).toEqual([{ public_id: apiKeyPublicId, deleted_at: null }]);
+      const rotationAuditRows = () =>
+        getOperatorDatabase()
+          .select({ id: audit_outbox.id })
+          .from(audit_outbox)
+          .where(eq(audit_outbox.action, 'organization.api_key.rotate'));
+      expect(await rotationAuditRows()).toEqual([]);
+
+      expect((await setStatus('ACTIVE')).statusCode).toBe(200);
+      const rotated = await rotate();
+      expect(rotated.statusCode, rotated.body).toBe(200);
+      expect((rotated.json() as ApiKeyWithSecretBody).data.raw_key).toMatch(/^ak_/);
+      // The same read sees a rotation that happened, so the empty answer above means none was written.
+      expect(await rotationAuditRows()).toHaveLength(1);
     });
 
     it('rejects concurrent rotations of the same key: one replacement, rest 4xx, no 5xx', async () => {
