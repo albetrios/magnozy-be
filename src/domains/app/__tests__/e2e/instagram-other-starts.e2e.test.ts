@@ -146,7 +146,8 @@ describe('Flow — every other way to start (e2e)', () => {
       await riyaWrites('PRICE', {
         reply_to: { story: { id: storyId, url: 'https://example.com/story' } },
       });
-      expect(hellosSent()).toEqual(['ST1 hello']);
+      // ST1 answers with its message: a story start sends no hello (fix-partly-fixed-bugs AR1).
+      expect(hellosSent()).toEqual(['ST1 message']);
     });
 
     it('a starter-question tap is answered by its starter automation, not the DM keyword in it (AC-20.2)', async () => {
@@ -162,7 +163,8 @@ describe('Flow — every other way to start (e2e)', () => {
         },
       });
       await driver.drain({ passTime: true });
-      expect(hellosSent()).toEqual(['PRICES hello']);
+      // PRICES answers with its message: a starter start sends no hello (fix-partly-fixed-bugs AR1).
+      expect(hellosSent()).toEqual(['PRICES message']);
     });
 
     it('"PRICE" twice on one day: the first runs, the second sends nothing and the search ends there; the next day it runs again (AC-20.3)', async () => {
@@ -398,15 +400,16 @@ describe('Flow — every other way to start (e2e)', () => {
   });
 
   describe('the nudge, refs and ads (AC-20.4, AC-20.5, AC-20.6)', () => {
-    it('a story reply gets the hello in the fast lane; with no tap the nudge goes 60 minutes later with the same version; a tap after it counts for that version; a tap before it cancels it (AC-20.4)', async () => {
+    // A story reply sends no hello since fix-partly-fixed-bugs AR1 (bug 35), so a DM keyword
+    // — a start that still sends one — carries the nudge here.
+    it('a DM keyword gets the hello in the fast lane; with no tap the nudge goes 60 minutes later with the same version; a tap after it counts for that version; a tap before it cancels it (AC-20.4)', async () => {
       const story = await flow.createAutomation({
         name: 'STORY',
-        trigger_type: 'story_reply',
+        trigger_type: 'dm_keyword',
+        keywords: ['love'],
         steps: helloSteps({ text: 'STORY', versions: ['Version A', 'Version B'] }),
       });
-      await riyaWrites('love it', {
-        reply_to: { story: { id: nextInstagramObjectId(), url: 'https://example.com/s' } },
-      });
+      await riyaWrites('love it');
       const [hello] = await driver.messages();
       expect(hello).toMatchObject({
         message_type: 'opening_message',
@@ -437,17 +440,11 @@ describe('Flow — every other way to start (e2e)', () => {
           AND taps > 0`;
       expect(counts?.taps_by_version).toEqual({ [`hello.${hello!.version_number}`]: 1 });
 
-      // Another story reply the tap answers before the nudge: the nudge is cancelled.
+      // Another DM the tap answers before the nudge: the nudge is cancelled.
       const other = flow.instagram.person('sam');
       await driver.deliverMessaging({
         person: other,
-        item: {
-          message: {
-            mid: `m_${randomUUID()}`,
-            text: 'nice',
-            reply_to: { story: { id: nextInstagramObjectId(), url: 'https://example.com/s' } },
-          },
-        },
+        item: { message: { mid: `m_${randomUUID()}`, text: 'love this' } },
       });
       await driver.drain({ passTime: true });
       await driver.tapLastButton(other);
@@ -475,13 +472,12 @@ describe('Flow — every other way to start (e2e)', () => {
         });
       };
       await scan();
-      const [hello] = await driver.messages();
-      expect(hello).toMatchObject({ lane: 'fast', status: 'waiting' });
-      expect(hello!.not_before!.getTime() - hello!.created_at.getTime()).toBeLessThan(3_000);
+      const [first] = await driver.messages();
+      expect(first).toMatchObject({ lane: 'fast', status: 'waiting' });
+      expect(first!.not_before!.getTime() - first!.created_at.getTime()).toBeLessThan(3_000);
       await driver.drain({ passTime: true });
-      expect(hellosSent()).toEqual(['COUNTER hello']);
-      await driver.tapLastButton(riya);
-      await driver.drain({ passTime: true });
+      // Its message at once: a link or QR start sends no hello (fix-partly-fixed-bugs AR1).
+      expect(hellosSent()).toEqual(['COUNTER message']);
       expect((await flow.runsOf(counter))[0]).toMatchObject({ status: 'completed' });
 
       // Held by its once key `ref:<day>`, not by an open run.
