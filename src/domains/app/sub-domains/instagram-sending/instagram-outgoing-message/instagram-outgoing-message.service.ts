@@ -1745,8 +1745,15 @@ export class InstagramOutgoingMessageService implements ChannelSendingPort {
     databaseHandle: RequestScopedPostgresDatabase;
     message: InstagramOutgoingMessageRow;
   }): Promise<void> {
-    // The month right after the message and before the day, her contact and the run: the order the
-    // claim and the result save lock in.
+    // The message, the month, then the day and the run: the order the result save locks in, and the
+    // claim its message and month. A fast or broadcast claim holds her contact before them, though
+    // (`busyRefusal`), so one rare meeting can cross: the check before a resend settles one message of
+    // hers here and holds the month, and her run's next step writes her contact (its tags), while a
+    // claim of another message to her holds her contact and waits for the month. One side then ends
+    // (a deadlock, or the claim's 1 s lock timeout) and rolls back whole, before any call to Meta: its
+    // message stays `waiting`, a lane turn picks it again, and a fast ticket, which fails, is added
+    // again by the repair a minute later (WC-13). An echo's webhook event locks her contact first, so
+    // such a claim steps aside; its unit is tried again on a lock error (WH12).
     if (message.asks === 0 && message.is_counted_as_direct_message) {
       await this.options.addMonthMessages?.({
         scope,
