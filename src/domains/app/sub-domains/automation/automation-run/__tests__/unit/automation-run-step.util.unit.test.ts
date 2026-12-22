@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildOnceKey,
   helloHasNextButton,
+  helloStepOf,
   helloWaitMillisecondsOf,
   organizationDayOf,
   pickVersionNumber,
@@ -211,5 +212,44 @@ describe('helloWaitMillisecondsOf (feat-automation-messages AM6, M-D10)', () => 
 
   it('`slow` is 5 min', () => {
     expect(helloWaitMillisecondsOf({ hello: hello('slow'), drawInteger: () => 0 })).toBe(300_000);
+  });
+});
+
+describe('helloStepOf — the hello a run sends (fix-partly-fixed-bugs AR1, bug 35)', () => {
+  const steps = {
+    hello: { on: true, versions: [{ text: 'Say hello', buttons: [] }] },
+    messages: [{ kind: 'text' as const, wait_minutes: 0, text: 'The real message' }],
+  };
+
+  it.each([
+    'ref_link',
+    'starter_question',
+    'story_reply',
+    'story_mention',
+    'story_repost',
+  ] as const)('a %s start never sends its stored hello', (triggerType) => {
+    expect(helloStepOf({ steps, triggerType })).toBeNull();
+  });
+
+  it.each(['comment', 'mention', 'dm_keyword'] as const)(
+    'a %s start still sends its hello when it is on',
+    (triggerType) => {
+      expect(helloStepOf({ steps, triggerType })).toBe(steps.hello);
+    },
+  );
+
+  it('a hello that is off, or has no versions, is never sent', () => {
+    expect(
+      helloStepOf({
+        steps: { ...steps, hello: { ...steps.hello, on: false } },
+        triggerType: 'comment',
+      }),
+    ).toBeNull();
+    expect(
+      helloStepOf({
+        steps: { ...steps, hello: { on: true, versions: [] } },
+        triggerType: 'comment',
+      }),
+    ).toBeNull();
   });
 });

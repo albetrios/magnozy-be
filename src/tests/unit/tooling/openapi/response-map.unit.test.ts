@@ -5,7 +5,11 @@ import {
   wrapSuccess,
   wrapUncountedPaginated,
 } from '@tooling/openapi/response-map/building-blocks.js';
-import { instagramConversationSchema } from '@tooling/openapi/response-map/schemas/app.js';
+import {
+  automationListRowExample,
+  automationListRowSchema,
+  instagramConversationSchema,
+} from '@tooling/openapi/response-map/schemas/app.js';
 import { apiKeyExample, apiKeySchema } from '@tooling/openapi/response-map/schemas/tenancy.js';
 import type { ContactChatWindowKind } from '@/domains/app/sub-domains/contact/contact-chat-window.util.js';
 import { serializeOrganizationApiKey } from '@/domains/tenancy/sub-domains/organization/organization-api-key/organization-api-key.serializer.js';
@@ -107,5 +111,15 @@ describe('response-map', () => {
     expect(Object.keys(apiKeySchema.properties).sort()).toEqual(answeredKeys);
     expect(Object.keys(apiKeyExample).sort()).toEqual(answeredKeys);
     expect(apiKeySchema.properties.can_manage.type).toBe('boolean');
+  });
+
+  it('documents which posts an automation list row answers, schema and example (fix-partly-fixed-bugs AL1, bug 20)', () => {
+    const scopeFields = ['target_scope', 'target_starts_at', 'target_ends_at'];
+    expect(Object.keys(automationListRowSchema.properties)).toEqual(
+      expect.arrayContaining(scopeFields),
+    );
+    expect(Object.keys(automationListRowExample).sort()).toEqual(
+      Object.keys(automationListRowSchema.properties).sort(),
+    );
   });
 });

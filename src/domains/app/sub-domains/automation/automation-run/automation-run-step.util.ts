@@ -8,6 +8,7 @@ import {
   AUTOMATION_HELLO_WAIT_HUMAN_MAX_SECONDS,
   AUTOMATION_HELLO_WAIT_HUMAN_MIN_SECONDS,
   AUTOMATION_HELLO_WAIT_SLOW_SECONDS,
+  AUTOMATION_NO_HELLO_TRIGGER_TYPES,
   AUTOMATION_SHE_MESSAGED_FIRST_TRIGGER_TYPES,
   type AutomationTriggerType,
 } from '@/domains/app/sub-domains/automation/automation.constants.js';
@@ -28,8 +29,20 @@ import {
  */
 export type AutomationRandomSource = (maxExclusive: number) => number;
 
-/** The hello step when it is on with at least one version (D30). */
-export function helloStepOf(steps: AutomationSteps) {
+/**
+ * The hello step when it is on with at least one version (D30) — never for a way to start whose
+ * builder shows no hello step ({@link AUTOMATION_NO_HELLO_TRIGGER_TYPES}, fix-partly-fixed-bugs
+ * AR1, bug 35): an older save's hidden hello there is skipped, the run starting with its next step.
+ * `triggerType` is the automation's own way to start (D8), the one its builder shows.
+ */
+export function helloStepOf({
+  steps,
+  triggerType,
+}: {
+  steps: AutomationSteps;
+  triggerType: AutomationTriggerType;
+}) {
+  if (AUTOMATION_NO_HELLO_TRIGGER_TYPES.includes(triggerType)) return null;
   const hello = steps.hello;
   return hello?.on === true && hello.versions.length > 0 ? hello : null;
 }
