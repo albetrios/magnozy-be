@@ -43,12 +43,16 @@ None planned: every ROUTE row R1–R4 is in scope; R5 (acceptance) is the Close'
 
 - **Apply `20261222104605_app_instagram_conversation_messages_contact_reactions.sql` off-peak ([D32](decisions.md)).**
   A partitioned index cannot be built `CONCURRENTLY`: the build holds writes to `app.instagram_conversation_messages`
-  (team replies, the intake's message writes — the webhook receiver keeps saving events to its own table) while it
+  (team replies and retries fail fast with `409 resource_busy`, the intake's message writes retry — the webhook
+  receiver keeps saving events to its own table) while it
   reads each month part once. Check for long transactions first, as `docs/reference/data/migrations.md` says.
 - **Release-time check of that build ([D36](decisions.md)).** It is the first non-concurrent index build on the live
-  message table: a SHARE lock on every month part, and the runner's 5-minute `statement_timeout` fails the deploy
-  past it. Before the production release, measure `app.instagram_conversation_messages` (rows and size per part); if
-  the build would take more than about a minute, replace the file with `CREATE INDEX ON ONLY` + per-part
+  message table: a SHARE lock on every month part. Writes do not simply wait — an HTTP write gives up after
+  `DATABASE_LOCK_TIMEOUT_MS` (3 s), so every team reply and retry answers `409 resource_busy` while the build runs past
+  3 s, and each webhook intake attempt holds a worker slot until its lock wait ends, then retries; the runner's
+  5-minute `statement_timeout` fails the deploy past it ([D37](decisions.md)). Before the production release, measure
+  `app.instagram_conversation_messages` (rows and size per part); if the build would take more than about 2 seconds,
+  replace the file with `CREATE INDEX ON ONLY` + per-part
   `CREATE INDEX CONCURRENTLY` + `ATTACH PARTITION` in a non-transactional migration
   (`docs/reference/data/migrations.md` › Non-transactional migrations); apply off-peak.
 

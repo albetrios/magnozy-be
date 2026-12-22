@@ -53,7 +53,7 @@ No screen features (server only). Flow features, each independent:
 | R2 | Instagram conversation message and conversation — her reaction: the page's bounded reaction read, the serializer, route 166, the reaction's preview at intake ([routes-final § 2](plans/routes-final.md), RE1–RE4, REC1–REC6, #4) | sub-domain | none | `/be-route-complete` + `be-sql-design-guard` | AC2 | Claude | done |
 | R3 | Instagram conversation message and webhook — the Instagram app's files: the echo message reader, the write's files and kind, the after-commit copy ([routes-final § 3](plans/routes-final.md), AF1–AF3, AFC1–AFC6, #6) | sub-domain | none (built after R1: both change `recordInstagramAppMessage`, [D3](plans/decisions.md)) | `/be-worker-complete` | AC3 | Claude | done |
 | R4 | Instagram webhook — the story a reply answers: `reply_to.story.url` as the first attachment ([routes-final § 4](plans/routes-final.md), SR1, SRC1–SRC3, #9) | sub-domain | none (built after R3: both change the webhook message reader, [D3](plans/decisions.md)) | `/be-build-requirement` (CHANGE) | AC4 | Claude | done |
-| R5 | Acceptance: `plans/acceptance.md`, the tests the changes reach across R1–R4 | flow | R1–R4 | be-kickoff-iteration › Close | AC1–AC4 | Claude | open |
+| R5 | Acceptance: `plans/acceptance.md`, the tests the changes reach across R1–R4 | flow | R1–R4 | be-kickoff-iteration › Close | AC1–AC4 | Claude | done |
 
 ## 6. Requirements index
 

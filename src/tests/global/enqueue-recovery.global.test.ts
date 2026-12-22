@@ -127,7 +127,10 @@ const JOB_NAME_RECOVERY: Readonly<Record<string, Recovery>> = {
   'notification-contact-details': {
     reason: 'not recovered — the account’s next contact detail opens a new window (UN13)',
   },
-  // feat-instagram-inbox WC-6: the message row's copy state is the outbox, re-added once late.
+  // feat-instagram-inbox WC-6: the message row's copy state is the outbox, re-added once late —
+  // for her (contact) messages only. fix-lane-twelve-edge-cases D19: an Instagram-app message's
+  // copy enqueue (the intake's second producer) is not re-added; a lost one leaves the file on
+  // Meta's link until it expires (a recorded follow-up).
   'inbound-file-copy': { sweep: 'repair-inbox-upkeep' },
   // feat-instagram-insights R5: the daily sweep re-adds every connected account not yet snapshotted.
   'instagram-insight-snapshot': { sweep: 'sweep-instagram-insight-snapshots' },

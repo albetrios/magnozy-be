@@ -14,16 +14,20 @@
 --                                                              AND sender_type = 'contact'
 --
 -- No column, constraint, row or policy changes; RLS unchanged (organization arm + retention arm in
--- USING, organization arm in WITH CHECK). The previous release reads and writes as before while this
--- file applies (writes to the table wait for the build) and after a rollback (the index is unused).
+-- USING, organization arm in WITH CHECK). The previous release reads as before while this file
+-- applies; writes to the table are blocked by the build (see the check below) and work as before
+-- after a rollback (the index is unused).
 --
 -- RELEASE-TIME CHECK (fix-lane-twelve-edge-cases decision D36): this is the first non-concurrent index
--- build on the live message table — the build holds a SHARE lock on every month part, so team replies
--- and inbound messages wait for it, and the runner's 5-minute statement_timeout fails the deploy if it
--- runs longer. Before the production release, measure app.instagram_conversation_messages (rows and
--- size per part); if the build would take more than about a minute, replace this file with
--- CREATE INDEX ON ONLY + per-part CREATE INDEX CONCURRENTLY + ATTACH PARTITION in a non-transactional
--- migration (docs/reference/data/migrations.md › Non-transactional migrations); apply off-peak.
+-- build on the live message table — the build holds a SHARE lock on every month part. Writes do not
+-- simply wait: an HTTP write gives up after DATABASE_LOCK_TIMEOUT_MS (3 s), so every team reply and
+-- retry answers 409 resource_busy while the build runs past 3 s, and each webhook intake attempt holds
+-- a worker slot until its own lock wait ends and then retries; the runner's 5-minute statement_timeout
+-- fails the deploy if the build runs longer. Before the production release, measure
+-- app.instagram_conversation_messages (rows and size per part); if the build would take more than
+-- about 2 seconds, replace this file with CREATE INDEX ON ONLY + per-part CREATE INDEX CONCURRENTLY +
+-- ATTACH PARTITION in a non-transactional migration (docs/reference/data/migrations.md ›
+-- Non-transactional migrations); apply off-peak either way.
 
 CREATE INDEX IF NOT EXISTS idx_instagram_conversation_messages_contact_reactions
   ON app.instagram_conversation_messages USING btree (instagram_conversation_id, sent_at DESC)
