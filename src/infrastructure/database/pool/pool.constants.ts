@@ -23,6 +23,19 @@ export const DEFAULT_DATABASE_POOL_IDLE_TIMEOUT_SECONDS = 300;
 export const DEFAULT_DATABASE_POOL_CONNECT_TIMEOUT_SECONDS = 10;
 
 /**
+ * How long Node waits for one address of a multi-address host before it tries the next
+ * (`net.setDefaultAutoSelectFamilyAttemptTimeout`), in milliseconds.
+ *
+ * Neon answers with IPv4 and IPv6 addresses and the Railway containers have no IPv6 route. At Node's
+ * default of 250 ms, a connect that took longer — one lost packet, one busy moment — was dropped on
+ * every IPv4 address in turn and ended on an unreachable IPv6 one: `AggregateError` `ETIMEDOUT`
+ * after half a second, with the database healthy. Three seconds outlasts a resent SYN (sent after
+ * one second), and three addresses still fit in
+ * {@link DEFAULT_DATABASE_POOL_CONNECT_TIMEOUT_SECONDS}.
+ */
+export const CONNECT_ATTEMPT_TIMEOUT_MS = 3_000;
+
+/**
  * `Retry-After` (seconds) on the 503 a unit of work gets when no pooled connection arrives before
  * `DATABASE_POOL_ACQUIRE_TIMEOUT_MS`, or when its connection cannot be opened: long enough for a
  * failover or a cold start to finish, short enough that a client retries soon after the database

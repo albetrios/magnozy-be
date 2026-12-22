@@ -1,3 +1,4 @@
+import { setDefaultAutoSelectFamilyAttemptTimeout } from 'node:net';
 import pg from 'pg';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { THIRTY_SECONDS_MS } from '@/shared/constants/ttl.constants.js';
@@ -10,6 +11,7 @@ import {
 } from '@/infrastructure/database/utils/connection-url.util.js';
 
 import {
+  CONNECT_ATTEMPT_TIMEOUT_MS,
   DEFAULT_DATABASE_POOL_CONNECT_TIMEOUT_SECONDS,
   DEFAULT_DATABASE_POOL_IDLE_TIMEOUT_SECONDS,
   DEFAULT_DATABASE_POOL_MAX,
@@ -17,6 +19,9 @@ import {
 } from '@/infrastructure/database/pool/pool.constants.js';
 
 export { DEFAULT_DATABASE_POOL_MAX };
+
+// Process-wide (node-postgres takes no per-pool setting), so set before the first pool opens.
+setDefaultAutoSelectFamilyAttemptTimeout(CONNECT_ATTEMPT_TIMEOUT_MS);
 
 /**
  * Builds the node-postgres pool config for `databaseUrl`: TLS decided from the URL's `sslmode`

@@ -51,6 +51,22 @@ export function isErrorLikeTransactionName(transactionName: string): boolean {
   return /error/i.test(transactionName);
 }
 
+/**
+ * Recognises a trace whose root is itself a database or Redis call — a command sent outside any
+ * request or job.
+ *
+ * @remarks
+ * The sampler runs for root spans only, so a `db` operation here has no caller to explain. The
+ * Postgres integration never starts such a root, but the Redis one does (ioredis 5.11+ publishes its
+ * own diagnostics channel, and the SDK's subscriber has no parent check): every BullMQ poll, lock
+ * renewal and queue gauge became its own trace, tens per second in an idle worker, and used up the
+ * Sentry span quota. Redis spans inside a request's trace are children and are unaffected.
+ */
+export function isParentlessDatabaseSpan(samplingContext: TracesSamplingContext): boolean {
+  const operation = samplingContext.attributes?.['sentry.op'];
+  return typeof operation === 'string' && /^db(\.|$)/.test(operation);
+}
+
 function readNumericAttribute(value: unknown): number | undefined {
   if (typeof value === 'number' && Number.isFinite(value)) {
     return value;
@@ -104,7 +120,8 @@ export function getTransactionDurationMs(input: TransactionTailInput): number | 
 
 /**
  * Head sampling: baseline `defaultTracesSampleRate`, always sample errors,
- * 5xx, slow requests, and billing/webhook routes. Health checks are not sampled.
+ * 5xx, slow requests, and billing/webhook routes. Health checks and database or Redis calls made
+ * outside any request or job ({@link isParentlessDatabaseSpan}) are not sampled.
  */
 export function resolveTracesSampleRate({
   samplingContext,
@@ -117,7 +134,7 @@ export function resolveTracesSampleRate({
 }): number {
   const transactionName = samplingContext.name ?? '';
 
-  if (isHealthCheckTransaction(transactionName)) {
+  if (isHealthCheckTransaction(transactionName) || isParentlessDatabaseSpan(samplingContext)) {
     return 0;
   }
 

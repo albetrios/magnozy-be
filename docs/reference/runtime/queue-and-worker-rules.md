@@ -75,7 +75,8 @@ what to do, why, and what enforces it. The mechanisms behind the rules are expla
    `QUEUE_RETRY_JITTER_RATIO` (a `custom` backoff needs the worker's `settings.backoffStrategy`), and
    capped `removeOnComplete` / `removeOnFail` (`DEFAULT_JOB_RETENTION_COUNT`, `SEVEN_DAYS_SECONDS`).
    There is no global default; cron queues get `SCHEDULED_QUEUE_DEFAULT_JOB_OPTIONS` from the
-   scheduler.
+   scheduler: three attempts, about 15 and 30 seconds apart, so a short database or Redis outage does
+   not dead-letter the crons that started in it.
 4. **Pick the job's identity on purpose**:
 
    | Contract | Use |
