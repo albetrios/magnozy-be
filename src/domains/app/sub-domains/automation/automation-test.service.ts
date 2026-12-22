@@ -475,7 +475,8 @@ export class AutomationTestService {
   /**
    * Her once rule's hold (AT3): the engine's once key, then a sent run under it, then her open run —
    * read without a lock; `null` = a run would start. A comment replaces her other open run (P35);
-   * any other start waits for it (`run_in_progress`).
+   * any other start waits for it (`run_in_progress`). Not looked at: whether the channel would hold
+   * that comment's opening DM back now (#15) — the engine asks its sending port when she comments.
    */
   private async heldReasonOf({
     organizationId,

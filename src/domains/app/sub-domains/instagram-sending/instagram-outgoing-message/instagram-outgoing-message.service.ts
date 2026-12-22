@@ -29,6 +29,7 @@ import type {
   ChannelFailedMessagesSummary,
   ChannelFailedMessagesTarget,
   ChannelMessageStep,
+  ChannelOpeningMessageCheck,
   ChannelRemovedStepSelection,
   ChannelRunMessageSelection,
   ChannelSendingPort,
@@ -91,6 +92,7 @@ import {
   drawInstagramExtraDelayMilliseconds,
   fingerprintInstagramPayload,
   instagramMessageTypesOfSteps,
+  instagramOpeningHeldUntil,
   instagramOutgoingMessageStepOf,
   isInstagramChatWindowOpen,
   isInstagramOpeningDirectMessage,
@@ -880,6 +882,42 @@ export class InstagramOutgoingMessageService implements ChannelSendingPort {
       ...place,
       messageTypes: instagramMessageTypesOfSteps(steps),
     });
+  }
+
+  /**
+   * Whether a new run's opening DM could go to her now (#15, D12): yes in an open chat or for a Live
+   * comment; as a slow private reply, only when the 24-hour person rule does not hold it
+   * ({@link instagramOpeningHeldUntil}) and no opening of hers is going out, which starts those hours.
+   *
+   * @remarks
+   * Algorithm: her openings on their way first, then her chat's times — a send's result writes both in
+   * one commit, so an opening that just went shows in one of the two. A lane's stop or quiet hours do
+   * not count: they hold every person's message alike. Failure modes: none of its own. Side effects:
+   * her waiting openings stay locked to the end of the caller's transaction.
+   */
+  async canOpeningMessageGoNow({
+    databaseHandle,
+    organizationId,
+    contactId,
+    triggerType,
+    answersEventId,
+  }: ChannelOpeningMessageCheck): Promise<boolean> {
+    const repository = new InstagramOutgoingMessageRepository(databaseHandle);
+    const isGoingOut = await repository.isOpeningMessageGoingOut({ organizationId, contactId });
+    const { lastOpeningMessageAt, ...windowFacts } = await repository.findChatWindowFacts({
+      organizationId,
+      contactId,
+    });
+    const now = serverDate();
+    const place = chooseInstagramOutgoingMessagePlace({
+      step: 'hello',
+      triggerType,
+      answersEventId,
+      isWindowOpen: isInstagramChatWindowOpen({ ...windowFacts, now }),
+    });
+    if (place.kind === 'skip') return false;
+    if (place.lane !== 'slow') return true;
+    return !isGoingOut && instagramOpeningHeldUntil({ lastOpeningMessageAt, now }) === null;
   }
 
   /**

@@ -377,13 +377,31 @@ describe('Flow — a comment becomes a DM (e2e)', () => {
   });
 
   describe('the replacement rule and "every time" (AC-19.6, AC-19.7; P35)', () => {
-    it('a comment on a second post cancels her open run (replaced) with its waiting messages and starts a new one; a second comment on that post is ignored once_per_post (AC-19.6)', async () => {
+    it('a comment on a second post leaves her open run and its button while the new opening DM would wait out the 24-hour person rule; after that it cancels her run (replaced) with its waiting messages and starts a new one, and one more comment on that post is ignored once_per_post (AC-19.6; fix-automation-delivery-and-builder #15)', async () => {
       const automation = await guide({ is_email_collection_enabled: true });
       await riyaComments('GUIDE');
       const [first] = await flow.runsOf(automation);
       expect(first).toMatchObject({ status: 'waiting', waiting_for: 'opening_message_button' });
 
       const secondPost = nextInstagramObjectId();
+      const held = await flow.commentAndProcess({
+        person: riya,
+        postId: secondPost,
+        text: 'GUIDE',
+      });
+      expect(await flow.logOf({ commentId: held, automation })).toMatchObject({
+        overall_status: 'ignored',
+        ignored_reason: 'run_in_progress',
+      });
+      const kept = await flow.runsOf(automation);
+      expect(kept).toHaveLength(1);
+      expect(kept[0]).toMatchObject({ status: 'waiting', waiting_for: 'opening_message_button' });
+
+      // A day after her opening DM the new one can go: the same comment replaces the run.
+      await operatorQuery`
+        UPDATE app.contact_activities
+           SET last_opening_message_at = last_opening_message_at - interval '25 hours'
+         WHERE contact_id = ${first!.contact_id}`;
       await flow.commentAndProcess({ person: riya, postId: secondPost, text: 'GUIDE' });
       const runs = await flow.runsOf(automation);
       expect(runs).toHaveLength(2);

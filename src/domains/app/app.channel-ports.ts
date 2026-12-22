@@ -152,6 +152,17 @@ export interface ChannelRunMessageSelection {
   messageNumber: number | null;
 }
 
+/** The opening DM a start would send her (fix-automation-delivery-and-builder #15, D12). */
+export interface ChannelOpeningMessageCheck {
+  databaseHandle: ChannelPortDatabaseHandle;
+  organizationId: number;
+  contactId: number;
+  /** The run's way to start. */
+  triggerType: string;
+  /** The comment it would answer; `null` — none. */
+  answersEventId: string | null;
+}
+
 /** A message's final result, reported to the engine in the same commit (AU35, AU25). */
 export type ChannelMessageResult = 'sent' | 'failed' | 'skipped' | 'unknown';
 
@@ -310,6 +321,12 @@ export interface ChannelSendingPort {
    * result can still move the run (#21, D10). Absent → the caller takes every run as healthy.
    */
   hasUnsettledRunMessage?(input: ChannelRunMessageSelection): Promise<boolean>;
+  /**
+   * Whether the opening DM of a new run could go to her now, as far as her own limits say (#15, D12) —
+   * `false` while a channel rule about her holds it back, or an earlier opening of hers is going out
+   * and will. Absent → the caller takes it as yes.
+   */
+  canOpeningMessageGoNow?(input: ChannelOpeningMessageCheck): Promise<boolean>;
   /** Her messages of about the last 30 days, newest first, after the cursor (route 24, CT14). */
   listContactMessages(input: {
     scope: OrganizationPrincipalDatabaseScope;

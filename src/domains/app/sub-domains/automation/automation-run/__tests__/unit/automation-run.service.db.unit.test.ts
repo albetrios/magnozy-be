@@ -1795,6 +1795,34 @@ describe('AutomationRunService (database, recording sending port)', () => {
     ]);
   });
 
+  it('asks the channel whether the new opening DM can go now, and holds the comment when it cannot (#15, D11)', async () => {
+    const automation = await liveAutomation({ keywords: ['guide'] });
+    await comment({ mediaId: POST });
+    const [first] = await readRunRows(organization.id);
+    const canOpeningMessageGoNow = vi.fn().mockResolvedValue(false);
+    Object.assign(port, { canOpeningMessageGoNow });
+
+    // Her once rule is read first: the same post is never asked about.
+    await comment({ mediaId: POST });
+    expect(canOpeningMessageGoNow).not.toHaveBeenCalled();
+
+    expect((await comment({ mediaId: OTHER_POST })).result.outcome).toBe('comment_logged');
+    expect(canOpeningMessageGoNow).toHaveBeenCalledExactlyOnceWith({
+      databaseHandle: expect.anything(),
+      organizationId: organization.id,
+      contactId: contact.id,
+      triggerType: 'comment',
+      answersEventId: expect.any(String),
+    });
+    expect(port.skipped).toEqual([]);
+    expect(await readOpenRunKeys(organization.id)).toEqual([
+      `${automation.id}:${contact.id}:${first!.id}`,
+    ]);
+
+    canOpeningMessageGoNow.mockResolvedValue(true);
+    expect((await comment({ mediaId: OTHER_POST })).result.outcome).toBe('run_replaced');
+  });
+
   it('an opted-out person’s message no automation takes is ignored `opted_out`; she stays opted out (S-PDM-15)', async () => {
     await liveAutomation({ trigger_type: 'dm_keyword', keywords: ['price'] });
     await getOperatorDatabase().execute(

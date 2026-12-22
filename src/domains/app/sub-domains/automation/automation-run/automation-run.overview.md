@@ -74,7 +74,11 @@ reader (the contact's "what happened").
 - **One open run per automation and person** (AU23, AU37, P100): the open key's insert is the guard; it
   is deleted in the commit that ends the run. An allowed comment (another post, or "every time")
   replaces her open run (`cancelled` · `replaced`, its waiting messages skipped through the port) in the
-  same commit (P35); every other start while it is open is `run_in_progress`.
+  same commit (P35) — only when the channel says the new opening DM can go to her now
+  (`canOpeningMessageGoNow`, fix-automation-delivery-and-builder #15, D11, D12): Instagram's 24-hour person
+  rule would hold it for up to a day while the button she already has is dead, so then her first run stays
+  and the comment is `run_in_progress` like any held comment (logged, no public reply); every other start
+  while it is open is `run_in_progress`.
 - **An open run with nothing left never blocks her** (fix-automation-delivery-and-builder #21, D10): after
   the once key and before the replace rule, a start asks the channel (`hasUnsettledRunMessage`) whether her
   `running` run still has the message it is held at `waiting`, `sending` or `unknown`. A healthy one always

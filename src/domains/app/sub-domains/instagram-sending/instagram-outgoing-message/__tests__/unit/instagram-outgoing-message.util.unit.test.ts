@@ -5,6 +5,7 @@ import {
   chooseInstagramOutgoingMessagePlace,
   drawInstagramExtraDelayMilliseconds,
   instagramMessageTypesOfSteps,
+  instagramOpeningHeldUntil,
   instagramOutgoingMessageStepOf,
   isInstagramChatWindowOpen,
   isTextPictureCandidate,
@@ -129,6 +130,21 @@ describe('chooseInstagramOutgoingMessagePlace (SN22)', () => {
       'opening_message',
     ]);
     expect(instagramMessageTypesOfSteps([])).toEqual([]);
+  });
+});
+
+describe('instagramOpeningHeldUntil — the 24-hour person rule (D8, SN4; #15 D12)', () => {
+  const HOUR = 60 * 60 * 1000;
+  const now = new Date('2026-12-22T12:00:00.000Z');
+  const hoursAgo = (hours: number) => new Date(now.getTime() - hours * HOUR);
+
+  it('holds an opening until 24 hours after her last one, and not a moment longer', () => {
+    expect(instagramOpeningHeldUntil({ lastOpeningMessageAt: null, now })).toBeNull();
+    expect(instagramOpeningHeldUntil({ lastOpeningMessageAt: hoursAgo(2), now })).toEqual(
+      new Date(now.getTime() + 22 * HOUR),
+    );
+    expect(instagramOpeningHeldUntil({ lastOpeningMessageAt: hoursAgo(24), now })).toBeNull();
+    expect(instagramOpeningHeldUntil({ lastOpeningMessageAt: hoursAgo(25), now })).toBeNull();
   });
 });
 

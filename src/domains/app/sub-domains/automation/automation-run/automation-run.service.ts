@@ -612,8 +612,9 @@ function commentMatchFieldsOf(input: AutomationCommentRunInput) {
  * - **The once rule** (AU22): the start's once key; a DM already sent for (automation, person, key)
  *   → `ignored` · `once_per_post`. **One open run** (AU23, AU37): the open-key insert is the guard —
  *   an allowed new comment (another post, or "every time") replaces her open run (`replaced`, its
- *   waiting messages skipped through the port) in the same commit; any other start while it is open
- *   is `ignored` · `run_in_progress`.
+ *   waiting messages skipped through the port) in the same commit, when the channel says its opening
+ *   DM can go to her now (#15); that comment otherwise, and any other start while it is open, is
+ *   `ignored` · `run_in_progress`.
  * - **Steps** (AU24): hello → (comments: public reply → hide, after the first DM is `sent`, or proved
  *   `sent` late after an `unknown` — fix-late-proof-public-reply B8; the public reply at the DM's
  *   save when its lane holds it — fix-instagram-flow-tests S-SEND-19, S-SEND-38) → her tap
@@ -2899,6 +2900,8 @@ export class AutomationRunService {
       onceKey,
       onceReason,
       isReplaceAllowed,
+      triggerType: match.triggerType,
+      answersEventId: targets.commentId ?? null,
     });
     if (opening.kind === 'held') return opening;
     const isReplacement = opening.isReplacement;
@@ -2962,7 +2965,9 @@ export class AutomationRunService {
    * with nothing left to send ({@link isRunStuck}) → it ends `cancelled_by_owner` and the start may
    * go (#21, D10); another start while it is open →
    * `run_in_progress`, or for an allowed comment the open run is replaced (`replaced`, its waiting
-   * messages skipped) and its key deleted, in this commit.
+   * messages skipped) and its key deleted, in this commit — only when the channel says the new
+   * opening DM can go to her now; held back, it would leave her for a day with the dead button of the
+   * run it replaced, so her first run stays and the comment is `run_in_progress` (#15, D11).
    */
   private async takeOpenKey({
     unit,
@@ -2970,6 +2975,8 @@ export class AutomationRunService {
     onceKey,
     onceReason,
     isReplaceAllowed,
+    triggerType,
+    answersEventId,
   }: {
     unit: AutomationRunEventUnit;
     automation: AutomationRow;
@@ -2977,6 +2984,9 @@ export class AutomationRunService {
     /** The once rule's name of this start ({@link onceReasonOf}). */
     onceReason: AutomationRunIgnoredReason;
     isReplaceAllowed: boolean;
+    triggerType: AutomationTriggerType;
+    /** The comment the new run's opening DM would answer. */
+    answersEventId: string | null;
   }): Promise<
     { kind: 'free'; isReplacement: boolean } | { kind: 'held'; reason: AutomationRunIgnoredReason }
   > {
@@ -3013,6 +3023,14 @@ export class AutomationRunService {
     }
     if (!isReplaceAllowed) return { kind: 'held', reason: 'run_in_progress' };
     if (openRun !== null && (openRun.status === 'running' || openRun.status === 'waiting')) {
+      const canOpeningGoNow = await unit.port.canOpeningMessageGoNow?.({
+        databaseHandle: unit.databaseHandle,
+        organizationId,
+        contactId: unit.contact.id,
+        triggerType,
+        answersEventId,
+      });
+      if (canOpeningGoNow === false) return { kind: 'held', reason: 'run_in_progress' };
       await this.endRun({
         unit,
         selection: { kind: 'run', run: openRun },

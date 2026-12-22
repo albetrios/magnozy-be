@@ -56,7 +56,11 @@ import {
 } from '@/domains/app/sub-domains/instagram-sending/instagram-outgoing-message/__tests__/factories/instagram-outgoing-message.factory.js';
 import { automation_run_open_keys } from '@/domains/app/sub-domains/automation/automation-run/automation-run-open-key.schema.js';
 import { createTestOrganization } from '@/tests/factories/organization.factory.js';
-import { getOperatorDatabase, operatorQuery } from '@/tests/helpers/operator-database.js';
+import {
+  getOperatorDatabase,
+  operatorQuery,
+  withOperatorTransaction,
+} from '@/tests/helpers/operator-database.js';
 import { createTestUser } from '@/tests/factories/user.factory.js';
 import { cleanupDatabase } from '@/tests/helpers/test-database.js';
 import { entitlementServiceOf } from '@/domains/app/__tests__/factories/entitlement.factory.js';
@@ -130,10 +134,10 @@ describe('InstagramOutgoingMessageService (database)', () => {
     });
   });
 
-  async function commentOn(who: ContactFixtureRow) {
+  async function commentOn(who: ContactFixtureRow, mediaId = '17900000000000001') {
     const commentId = nextInstagramObjectId();
     const fresh = await readContactRow(who.id);
-    await engine.startCommentRun({
+    return engine.startCommentRun({
       scope: scope(),
       channelAccountPublicId: account.public_id,
       contact: fresh!,
@@ -145,7 +149,7 @@ describe('InstagramOutgoingMessageService (database)', () => {
       },
       kind: 'comment',
       commentId,
-      mediaId: '17900000000000001',
+      mediaId,
       parentCommentId: null,
       text: 'guide please',
       commenterUsername: who.username ?? 'someone',
@@ -473,6 +477,235 @@ describe('InstagramOutgoingMessageService (database)', () => {
       expect((await readCommentLogRows(organization.id)).map((log) => log.overall_status)).toEqual([
         'started',
       ]);
+    });
+  });
+
+  /**
+   * fix-automation-delivery-and-builder #15 (D11, D12): her comment on another post replaces her open
+   * run only when the new opening DM can go now. Held behind the 24-hour person rule it could not,
+   * and the replaced run's button — the one she has — would be dead for a day.
+   */
+  describe('her comment on another post while her first run is open (#15, D11, D12)', () => {
+    const OTHER_POST = '17900000000000002';
+
+    /** Her first comment's run with its public reply on, and its opening DM as sent `openedHoursAgo`. */
+    async function firstRun({
+      openedHoursAgo,
+      steps,
+    }: {
+      /** `null` — still waiting in the slow lane; `sending` — claimed, no result yet. */
+      openedHoursAgo: number | null | 'sending';
+      steps?: Parameters<typeof insertAutomation>[0]['steps'];
+    }) {
+      await insertAutomation({
+        organizationId: organization.id,
+        channelAccountId: account.channel_account_id,
+        status: 'live',
+        keywords: ['guide'],
+        is_public_reply_enabled: true,
+        public_reply_texts: ['Sent you a DM!'],
+        steps: steps ?? {
+          hello: {
+            on: true,
+            versions: [{ text: 'Hi!', buttons: [{ title: 'Go', action: 'next' }] }],
+          },
+          messages: [{ kind: 'text', wait_minutes: 0, text: 'Here it is' }],
+        },
+      });
+      expect((await commentOn(contact)).outcome).toBe('run_started');
+      const [opening] = await readInstagramOutgoingMessages(organization.id);
+      if (openedHoursAgo !== null) {
+        const claimed = await messages.claimMessage({
+          scope: scope(),
+          key: keyOf(opening!),
+          lane: 'slow',
+          channel: 'private_reply',
+          countGroup: 'open',
+        });
+        if (openedHoursAgo !== 'sending') {
+          await messages.saveSendResult({
+            scope: scope(),
+            key: keyOf(opening!),
+            attempt: { organizationId: organization.id, ...claimed!.attempt },
+            status: 'sent',
+            reason: null,
+            instagramMessageId: `mid-${opening!.public_id}`,
+            errorCode: null,
+            errorSubcode: null,
+            resultGroup: 'sent',
+            httpStatus: 200,
+            durationMilliseconds: 100,
+          });
+          await operatorQuery`
+            UPDATE app.contact_activities
+               SET last_opening_message_at = now() - make_interval(hours => ${openedHoursAgo})
+             WHERE organization_id = ${organization.id} AND contact_id = ${contact.id}`;
+        }
+      }
+      const [run] = await readRunRows(organization.id);
+      return run!;
+    }
+
+    async function expectFirstRunKept(first: AutomationRunFixtureRow) {
+      expect(await readRunRows(organization.id)).toHaveLength(1);
+      expect(await readRunRow(first.id)).toMatchObject({
+        status: first.status,
+        waiting_for: first.waiting_for,
+        cancel_reason: null,
+      });
+      expect(await readOpenRunKeys(organization.id)).toEqual([
+        `${first.automation_id}:${contact.id}:${first.id}`,
+      ]);
+      // As any held comment: logged with its reason, with no run and no public reply of its own.
+      const [, second] = await readCommentLogRows(organization.id);
+      expect(second).toMatchObject({
+        instagram_media_id: OTHER_POST,
+        ignored_reason: 'run_in_progress',
+        automation_run_id: null,
+        public_reply_status: 'off',
+      });
+      const replies = (await readInstagramOutgoingMessages(organization.id)).filter(
+        (row) => row.message_type === 'public_reply' && row.automation_run_id !== first.id,
+      );
+      expect(replies).toEqual([]);
+    }
+
+    it('her opening DM went 2 hours ago: the second comment is held, and her tap on the first button still works', async () => {
+      const first = await firstRun({ openedHoursAgo: 2 });
+      expect(first).toMatchObject({ status: 'waiting', waiting_for: 'opening_message_button' });
+
+      expect((await commentOn(contact, OTHER_POST)).outcome).toBe('comment_logged');
+
+      await expectFirstRunKept(first);
+      await operatorQuery`
+        UPDATE app.contact_activities SET last_direct_message_received_at = now()
+        WHERE organization_id = ${organization.id} AND contact_id = ${contact.id}`;
+      const [automation] = await operatorQuery<Array<{ public_id: string }>>`
+        SELECT public_id FROM app.automations WHERE id = ${first.automation_id}`;
+      const tapId = nextInstagramObjectId();
+      const tap = await engine.handleButtonClick({
+        scope: scope(),
+        channelAccountPublicId: account.public_id,
+        contact: (await readContactRow(contact.id))!,
+        event: {
+          eventKey: `postback:${tapId}`,
+          eventId: tapId,
+          occurredAt: new Date(),
+          isLastAttempt: false,
+        },
+        kind: 'postback',
+        automationPublicId: automation!.public_id,
+        runPublicId: first.public_id,
+      });
+      expect(tap.outcome).toBe('run_continued');
+      expect(await readRunRow(first.id)).toMatchObject({
+        status: 'running',
+        current_step: 'messages',
+      });
+    });
+
+    it('her opening DM is being sent right now: held too — its result starts the 24 hours', async () => {
+      const first = await firstRun({ openedHoursAgo: 'sending' });
+      expect((await commentOn(contact, OTHER_POST)).outcome).toBe('comment_logged');
+      await expectFirstRunKept(first);
+    });
+
+    it('a first DM that is no hello is an opening too: held while it is being sent', async () => {
+      const first = await firstRun({
+        openedHoursAgo: 'sending',
+        steps: { messages: [{ kind: 'text', wait_minutes: 0, text: 'Here it is' }] },
+      });
+      expect(first).toMatchObject({ status: 'running', current_step: 'messages' });
+      expect((await commentOn(contact, OTHER_POST)).outcome).toBe('comment_logged');
+      await expectFirstRunKept(first);
+    });
+
+    it.each([
+      ['no opening DM went yet (the first one still waits)', null],
+      ['her opening DM went 25 hours ago', 25],
+    ] as const)('%s: replaced as before', async (_label, openedHoursAgo) => {
+      const first = await firstRun({ openedHoursAgo });
+      expect((await commentOn(contact, OTHER_POST)).outcome).toBe('run_replaced');
+      expect(await readRunRow(first.id)).toMatchObject({
+        status: 'cancelled',
+        cancel_reason: 'replaced',
+      });
+    });
+
+    it('her chat is open: replaced as before, whatever went today', async () => {
+      const first = await firstRun({ openedHoursAgo: 2 });
+      await operatorQuery`
+        UPDATE app.contact_activities SET last_direct_message_received_at = now()
+        WHERE organization_id = ${organization.id} AND contact_id = ${contact.id}`;
+      expect((await commentOn(contact, OTHER_POST)).outcome).toBe('run_replaced');
+      expect((await readRunRow(first.id))?.cancel_reason).toBe('replaced');
+    });
+
+    it('a Live comment is answered in the fast lane, which has no 24-hour person rule: it can go now', async () => {
+      await firstRun({ openedHoursAgo: 2 });
+      const canGoNow = (triggerType: string) =>
+        withAppDatabaseContext({
+          scope: scope(),
+          callback: (databaseHandle) =>
+            messages.canOpeningMessageGoNow({
+              databaseHandle,
+              organizationId: organization.id,
+              contactId: contact.id,
+              triggerType,
+              answersEventId: nextInstagramObjectId(),
+            }),
+        });
+      expect(await canGoNow('live_comment')).toBe(true);
+      expect(await canGoNow('comment')).toBe(false);
+    });
+
+    it('another comment on the same post stays `once_per_post`', async () => {
+      await firstRun({ openedHoursAgo: 2 });
+      await commentOn(contact);
+      expect((await readCommentLogRows(organization.id)).map((log) => log.ignored_reason)).toEqual([
+        null,
+        'once_per_post',
+      ]);
+    });
+
+    it('a first DM with no button finished its run: the second comment starts a new one', async () => {
+      const first = await firstRun({
+        openedHoursAgo: 2,
+        steps: { messages: [{ kind: 'text', wait_minutes: 0, text: 'Here it is' }] },
+      });
+      expect(first.status).toBe('completed');
+      expect((await commentOn(contact, OTHER_POST)).outcome).toBe('run_started');
+    });
+
+    it('a stuck run is freed first, even while a new opening DM would wait', async () => {
+      const first = await firstRun({ openedHoursAgo: 2 });
+      await operatorQuery`
+        UPDATE app.automation_runs SET status = 'running', current_step = 'messages',
+          waiting_for = NULL, waiting_since_at = NULL WHERE id = ${first.id}`;
+      expect((await commentOn(contact, OTHER_POST)).outcome).toBe('run_started');
+      expect((await readRunRow(first.id))?.cancel_reason).toBe('cancelled_by_owner');
+    });
+
+    it('two comments at once on other posts keep the one first run', async () => {
+      const first = await firstRun({ openedHoursAgo: 2 });
+      const results = await Promise.all([
+        commentOn(contact, OTHER_POST),
+        commentOn(contact, '17900000000000003'),
+      ]);
+      expect(results.map((result) => result.outcome)).toEqual(['comment_logged', 'comment_logged']);
+      expect(await readRunRows(organization.id)).toHaveLength(1);
+      expect((await readRunRow(first.id))?.status).toBe('waiting');
+    });
+
+    it('the lane is taking her first DM (its row locked): held, never waited on', async () => {
+      const first = await firstRun({ openedHoursAgo: null });
+      const [opening] = await readInstagramOutgoingMessages(organization.id);
+      await withOperatorTransaction(async (transaction) => {
+        await transaction`
+          SELECT id FROM app.instagram_outgoing_messages WHERE id = ${opening!.id} FOR UPDATE`;
+        expect((await commentOn(contact, OTHER_POST)).outcome).toBe('comment_logged');
+      });
+      expect((await readRunRow(first.id))?.status).toBe('running');
     });
   });
 

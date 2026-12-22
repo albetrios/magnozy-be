@@ -321,18 +321,26 @@ export class InstagramOutgoingMessageRepository {
     return row?.trigger_type ?? null;
   }
 
-  /** Her last DM, story reply or tap — the 24-hour window's start (D8); `null` when none. */
+  /**
+   * Her chat's times: her last DM, story reply or tap and her ad-started first message (the window,
+   * D8), and her last opening DM (the 24-hour person rule); each `null` when none.
+   */
   async findChatWindowFacts({
     organizationId,
     contactId,
   }: {
     organizationId: number;
     contactId: number;
-  }): Promise<{ lastDirectMessageReceivedAt: Date | null; adConversationStartedAt: Date | null }> {
+  }): Promise<{
+    lastDirectMessageReceivedAt: Date | null;
+    adConversationStartedAt: Date | null;
+    lastOpeningMessageAt: Date | null;
+  }> {
     const [row] = await this.db()
       .select({
         lastDirectMessageReceivedAt: contact_activities.last_direct_message_received_at,
         adConversationStartedAt: contact_activities.ad_conversation_started_at,
+        lastOpeningMessageAt: contact_activities.last_opening_message_at,
       })
       .from(contact_activities)
       .where(
@@ -345,7 +353,42 @@ export class InstagramOutgoingMessageRepository {
     return {
       lastDirectMessageReceivedAt: row?.lastDirectMessageReceivedAt ?? null,
       adConversationStartedAt: row?.adConversationStartedAt ?? null,
+      lastOpeningMessageAt: row?.lastOpeningMessageAt ?? null,
     };
+  }
+
+  /**
+   * Whether an opening DM of hers ({@link isInstagramOpeningDirectMessage}) is on its way out: its row
+   * is `sending`, or a lane holds it to claim it. Her `waiting` ones stay locked to the end of the
+   * caller's transaction, so no lane claims one meanwhile; it never waits for a lane's lock.
+   */
+  async isOpeningMessageGoingOut({
+    organizationId,
+    contactId,
+  }: {
+    organizationId: number;
+    contactId: number;
+  }): Promise<boolean> {
+    const opening = and(
+      eq(instagram_outgoing_messages.organization_id, organizationId),
+      eq(instagram_outgoing_messages.contact_id, contactId),
+      or(
+        eq(instagram_outgoing_messages.message_type, 'opening_message'),
+        eq(instagram_outgoing_messages.channel, 'private_reply'),
+      ),
+    );
+    const unsent = await this.db()
+      .select({ status: instagram_outgoing_messages.status })
+      .from(instagram_outgoing_messages)
+      .where(and(opening, inArray(instagram_outgoing_messages.status, ['waiting', 'sending'])));
+    if (unsent.length === 0) return false;
+    if (unsent.some((row) => row.status === 'sending')) return true;
+    const locked = await this.db()
+      .select({ id: instagram_outgoing_messages.id })
+      .from(instagram_outgoing_messages)
+      .where(and(opening, eq(instagram_outgoing_messages.status, 'waiting')))
+      .for('update', { skipLocked: true });
+    return locked.length < unsent.length;
   }
 
   /** The row of one run place, locked `FOR UPDATE`, or `null`. */

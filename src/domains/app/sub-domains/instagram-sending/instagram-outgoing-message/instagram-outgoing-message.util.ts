@@ -5,7 +5,11 @@ import type {
   ChannelMessageStep,
   SaveWaitingMessageInput,
 } from '@/domains/app/app.channel-ports.js';
-import type { InstagramSendLane } from '@/domains/app/sub-domains/instagram-sending/instagram-sending.constants.js';
+import {
+  type InstagramSendLane,
+  SLOW_LANE_SETTINGS,
+} from '@/domains/app/sub-domains/instagram-sending/instagram-sending.constants.js';
+import { MILLISECONDS_PER_HOUR } from '@/shared/constants/ttl.constants.js';
 import {
   INSTAGRAM_DIRECT_MESSAGE_TYPES,
   INSTAGRAM_MESSAGE_TYPE_OF_STEP,
@@ -131,6 +135,28 @@ export function isInstagramOpeningDirectMessage({
   channel: string | null;
 }): boolean {
   return messageType === 'opening_message' || channel === 'private_reply';
+}
+
+/**
+ * The 24-hour person rule (D8, SN4): until when a private reply that opens a chat with her is held,
+ * since her last opening DM — `null` when it may go at `now`.
+ *
+ * @remarks
+ * Pure, and the rule's one home: the slow lane holds a due message with it, and the sending port
+ * answers with it whether a new opening could go (fix-automation-delivery-and-builder #15, D12).
+ */
+export function instagramOpeningHeldUntil({
+  lastOpeningMessageAt,
+  now,
+}: {
+  lastOpeningMessageAt: Date | null;
+  now: Date;
+}): Date | null {
+  if (lastOpeningMessageAt === null) return null;
+  const heldUntil = new Date(
+    lastOpeningMessageAt.getTime() + SLOW_LANE_SETTINGS.personGapHours * MILLISECONDS_PER_HOUR,
+  );
+  return heldUntil.getTime() > now.getTime() ? heldUntil : null;
 }
 
 /** The list-message steps whose text may carry a picture (a run's message list, a broadcast's). */
