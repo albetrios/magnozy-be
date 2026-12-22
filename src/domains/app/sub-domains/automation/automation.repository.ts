@@ -776,6 +776,42 @@ export class AutomationRepository {
   }
 
   /**
+   * A disconnect's pause (fix-account-disconnect-readd CAC1, D3, D6): every `live` automation of the
+   * channel account `paused` in one guarded update, as the owner's keep-mode pause leaves it — health
+   * cleared, the 10-second lock started, `updated_at` moved; the last editor and
+   * `cancelled_before_at` kept (D9). Answers how many were paused.
+   */
+  async pauseLiveOfChannelAccount({
+    organizationId,
+    channelAccountId,
+  }: {
+    organizationId: number;
+    channelAccountId: number;
+  }): Promise<number> {
+    const rows = await this.db()
+      .update(automations)
+      .set({
+        status: 'paused',
+        health_status: null,
+        health_reason: null,
+        health_since: null,
+        // A real status change starts the 10-second lock (AL4).
+        state_changed_at: sql`now()`,
+        updated_at: automationUpdatedAtTimestamp,
+      })
+      .where(
+        and(
+          eq(automations.organization_id, organizationId),
+          eq(automations.channel_account_id, channelAccountId),
+          eq(automations.status, 'live'),
+          LIVE_AUTOMATION,
+        ),
+      )
+      .returning({ id: automations.id });
+    return rows.length;
+  }
+
+  /**
    * Soft-deletes a live automation (route 31, AU16): `deleted_at`, the optional reason and note, the
    * caller as last editor. `null` when it was already deleted.
    */

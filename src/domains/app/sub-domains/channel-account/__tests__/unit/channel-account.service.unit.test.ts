@@ -48,6 +48,17 @@ vi.mock('@/infrastructure/database/contexts/database-context.js', async (importO
   };
 });
 
+const { pauseLiveOfChannelAccount } = vi.hoisted(() => ({
+  /** The disconnect's pause of the account's live automations (bug 10); its SQL is in the integration test. */
+  pauseLiveOfChannelAccount: vi.fn(async () => 0),
+}));
+
+vi.mock('@/domains/app/sub-domains/automation/automation.repository.js', () => ({
+  AutomationRepository: vi.fn(function automationRepository() {
+    return { pauseLiveOfChannelAccount };
+  }),
+}));
+
 // The account object's shape has its own test (`channel-account.serializer.unit.test.ts`).
 vi.mock('@/domains/app/sub-domains/channel-account/channel-account.serializer.js', () => ({
   serializeChannelAccount: vi.fn(({ account }: { account: ChannelAccountRow }) => ({
@@ -279,6 +290,10 @@ describe('ChannelAccountService.disconnectAccount (route 8)', () => {
     expect(instagramAccountService.unsubscribeWebhookFieldsBestEffort).toHaveBeenCalledTimes(1);
     expect(unitOfWork.openCountAtOutsideCalls).toEqual([0, 0]);
     expect(accountRepository.revoke).toHaveBeenCalledWith({
+      organizationId: ORGANIZATION_ID,
+      channelAccountId: 5,
+    });
+    expect(pauseLiveOfChannelAccount).toHaveBeenCalledWith({
       organizationId: ORGANIZATION_ID,
       channelAccountId: 5,
     });

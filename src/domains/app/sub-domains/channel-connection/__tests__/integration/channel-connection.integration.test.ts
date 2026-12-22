@@ -1221,7 +1221,7 @@ describe('Channel connection routes', () => {
       expect(audit).toHaveLength(1);
     });
 
-    it("stops every account's sending lanes and keeps their automations, contacts and history (AC-1.10, MC8)", async () => {
+    it("stops every account's sending lanes, pauses their live automations and keeps their contacts and history (AC-1.10, MC8, bug 10)", async () => {
       await useCreatorPlan();
       const { channelConnectionPublicId } = await connectInstagramAccountsThroughRoutes({
         app,
@@ -1294,9 +1294,15 @@ describe('Channel connection routes', () => {
         for (const lane of lanes) {
           expect(lane).toMatchObject({ state: 'stopped', working_turn: null, next_run_at: null });
         }
-        expect(await readAutomationRow(account.automation?.public_id ?? '')).toEqual(
-          account.automation,
-        );
+        // Bug 10: a disconnect pauses the account's live automations; the rest of the row stays.
+        const automationAfter = await readAutomationRow(account.automation?.public_id ?? '');
+        expect(automationAfter?.status).toBe('paused');
+        expect({
+          ...automationAfter,
+          status: account.automation?.status,
+          state_changed_at: account.automation?.state_changed_at,
+          updated_at: account.automation?.updated_at,
+        }).toEqual(account.automation);
         expect(await readContactRow(account.contact?.id ?? 0)).toEqual(account.contact);
         expect(await readRunRow(account.run?.id ?? 0)).toEqual(account.run);
         expect(await readStopRows(account.channelAccountId)).toEqual(account.stops);

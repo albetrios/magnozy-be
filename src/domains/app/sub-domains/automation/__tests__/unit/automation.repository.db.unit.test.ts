@@ -230,6 +230,53 @@ describe('AutomationRepository and AutomationCountRepository (database)', () => 
     expect(names.sort()).toEqual([active.name, always.name].sort());
   });
 
+  it("pauses only the account's live automations on a disconnect, keeping the last editor (fix-account-disconnect-readd CAC1)", async () => {
+    const editor = await createTestUser();
+    const live = await insertOwn({
+      status: 'live',
+      name: 'Live',
+      updated_by_user_id: editor.id,
+      health_status: 'degraded',
+      health_reason: 'token_expired',
+      health_since: new Date('2026-12-01T00:00:00.000Z'),
+    });
+    const draft = await insertOwn({ name: 'Draft' });
+    const paused = await insertOwn({ status: 'paused', name: 'Paused' });
+    const deleted = await insertOwn({ status: 'live', name: 'Deleted', deleted_at: new Date() });
+    const other = await insertInstagramAccount({ organizationId: organization.id });
+    const otherLive = await insertAutomation({
+      organizationId: organization.id,
+      channelAccountId: other.channel_account_id,
+      status: 'live',
+    });
+    const pausedBefore = await readAutomationRow(paused.public_id);
+
+    const count = await withAppDatabaseContext({
+      scope: scope(),
+      callback: () =>
+        new AutomationRepository().pauseLiveOfChannelAccount({
+          organizationId: organization.id,
+          channelAccountId: account.channel_account_id,
+        }),
+    });
+
+    expect(count).toBe(1);
+    const after = await readAutomationRow(live.public_id);
+    expect(after).toMatchObject({
+      status: 'paused',
+      health_status: null,
+      health_reason: null,
+      health_since: null,
+      updated_by_user_id: editor.id,
+      cancelled_before_at: null,
+    });
+    expect(after?.state_changed_at).not.toBeNull();
+    expect((await readAutomationRow(draft.public_id))?.status).toBe('draft');
+    expect(await readAutomationRow(paused.public_id)).toEqual(pausedBefore);
+    expect((await readAutomationRow(deleted.public_id))?.status).toBe('live');
+    expect((await readAutomationRow(otherLive.public_id))?.status).toBe('live');
+  });
+
   it('sums the 16 count slots and keeps them after the run is gone (AU19, AC-6.22 groundwork)', async () => {
     const automation = await insertOwn({ status: 'live', steps: completeAutomationSteps() });
     const contact = await insertContact({

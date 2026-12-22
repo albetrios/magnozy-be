@@ -216,11 +216,17 @@ describe('Instagram acceptance across features (e2e)', () => {
     });
 
     it.each([
-      { way: 'a disconnect (route 4)', disconnect: disconnectOverRoute },
-      { way: "Meta's deauthorize (route 7)", disconnect: deauthorizeOnInstagram },
+      // Bug 10 (fix-account-disconnect-readd): the owner's disconnect pauses the live automation,
+      // as its box promises; Meta's deauthorize does not pass through the account revoke.
+      { way: 'a disconnect (route 4)', disconnect: disconnectOverRoute, isLivePaused: true },
+      {
+        way: "Meta's deauthorize (route 7)",
+        disconnect: deauthorizeOnInstagram,
+        isLivePaused: false,
+      },
     ])(
-      '$way cancels no run and leaves every automation live; the waiting runs go on once the same account is back',
-      async ({ disconnect }) => {
+      '$way cancels no run (the live automation paused: $isLivePaused); the waiting runs go on once the same account is back',
+      async ({ disconnect, isLivePaused }) => {
         const automation = await leaveTwoRunsWaiting();
         const draft = await flow.createAutomation({ name: 'Draft', status: 'inactive' });
         const before = await readAutomationState(flow);
@@ -230,8 +236,19 @@ describe('Instagram acceptance across features (e2e)', () => {
 
         expect(await flow.connectionStatus()).toBe('revoked');
         expect(await readInstagramTokenCiphertexts(flow.team.organization.id)).toEqual([]);
-        expect(await readAutomationState(flow)).toEqual(before);
-        expect((await flow.readAutomation(automation.public_id)).status).toBe('live');
+        const afterDisconnect = await readAutomationState(flow);
+        // No run, run event or comment log changes; only the live automation's status may.
+        expect({ ...afterDisconnect, automations: [] }).toEqual({ ...before, automations: [] });
+        expect(
+          afterDisconnect.automations.map(
+            ({ status, state_changed_at, updated_at, ...rest }) => rest,
+          ),
+        ).toEqual(
+          before.automations.map(({ status, state_changed_at, updated_at, ...rest }) => rest),
+        );
+        expect((await flow.readAutomation(automation.public_id)).status).toBe(
+          isLivePaused ? 'paused' : 'live',
+        );
         expect((await flow.readAutomation(draft.public_id)).status).toBe('paused');
 
         // Nothing runs while no account is connected: the click reaches nobody.
@@ -246,7 +263,7 @@ describe('Instagram acceptance across features (e2e)', () => {
         await flow.processEvents();
         expect(await countStoredEvents(flow)).toBe(storedEvents);
         expect(instagram.calls).toHaveLength(sentBefore);
-        expect(await readAutomationState(flow)).toEqual(before);
+        expect(await readAutomationState(flow)).toEqual(afterDisconnect);
 
         const reconnected = await reconnectSameAccount({ app, flow });
 
@@ -254,13 +271,19 @@ describe('Instagram acceptance across features (e2e)', () => {
           is_new_connection: false,
           instagram_account: { id: accountPublicId, connection_status: 'connected' },
         });
-        expect(await readAutomationState(flow)).toEqual(before);
+        expect(await readAutomationState(flow)).toEqual(afterDisconnect);
 
         // Each waiting run's next event — a click, an answer — goes on with that very run.
         await finishBothRuns(automation);
-        // And the automations are live again for new people.
         const morgan = instagram.person('morgan.kim');
+        const runCount = (await readAutomationState(flow)).runs.length;
         await flow.commentAndProcess({ person: morgan, postId, text: 'guide' });
+        if (isLivePaused) {
+          // Paused until the owner resumes it: a new person's comment starts no run (bug 10).
+          expect((await readAutomationState(flow)).runs).toHaveLength(runCount);
+          return;
+        }
+        // And the automations are live again for new people.
         expect(await runOfPerson({ flow, automation, person: morgan })).toMatchObject({
           status: 'waiting',
           waiting_for: 'opening_message_button',

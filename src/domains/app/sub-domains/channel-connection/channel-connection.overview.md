@@ -184,3 +184,11 @@ apart (MCC10). Team organizations only: a write on a personal one is `422`, a re
   exchange send the same; there is no `META_REDIRECT_URI`.
 - **A reconnect moves accounts** (MC6): every not-revoked account of the organization the business still assigns is
   attached to the connection and goes `connected`; a connection a move left without accounts is revoked with its token.
+- **Reconnected means a live business** (fix-account-disconnect-readd DC1, bug 7): the callback answers
+  `outcome: reconnected` and `is_reconnect: true` only when the organization had a live connection of the business
+  before the login (`isBusinessConnected` — route 40's bound connection or one not revoked — read once before the
+  commit, the same read the nothing-shared refusal uses). A business whose connection was revoked (its last account
+  disconnected, or "Disconnect business") reuses its row and public id but answers `connected`, its accounts `free`
+  to pick; the audit event follows `is_reconnect`.
+- **"Disconnect business" pauses automations** (fix-account-disconnect-readd DC2): every account is revoked through
+  the account sub-domain's revoke, which pauses its live automations; contacts and history stay.

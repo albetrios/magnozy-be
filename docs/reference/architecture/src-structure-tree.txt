@@ -326,6 +326,7 @@ src/
     │   │   │   │   │   └── channel-account.factory.ts
     │   │   │   │   ├── integration/
     │   │   │   │   │   ├── channel-account-capabilities.integration.test.ts
+    │   │   │   │   │   ├── channel-account-disconnect-automations.integration.test.ts
     │   │   │   │   │   └── channel-account.integration.test.ts
     │   │   │   │   └── unit/
     │   │   │   │   │   ├── channel-account-capabilities.constants.unit.test.ts
@@ -359,6 +360,7 @@ src/
     │   │   │   │   │   └── channel-connection.factory.ts
     │   │   │   │   ├── integration/
     │   │   │   │   │   ├── channel-connection-ad-picker.integration.test.ts
+    │   │   │   │   │   ├── channel-connection-disconnect-readd.integration.test.ts
     │   │   │   │   │   ├── channel-connection-meta-callback-verify.integration.test.ts
     │   │   │   │   │   ├── channel-connection-meta-callback.integration.test.ts
     │   │   │   │   │   ├── channel-connection-token-check.integration.test.ts
