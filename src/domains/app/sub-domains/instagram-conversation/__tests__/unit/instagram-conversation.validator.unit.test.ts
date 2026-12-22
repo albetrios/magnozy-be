@@ -7,6 +7,7 @@ import {
   validateMarkInstagramConversationReadBody,
   validateUpdateInstagramConversationBody,
 } from '@/domains/app/sub-domains/instagram-conversation/instagram-conversation.validator.js';
+import { listInstagramConversationsQueryDto } from '@/domains/app/sub-domains/instagram-conversation/instagram-conversation.dto.js';
 
 const NOW = new Date('2026-11-27T09:00:00.000Z');
 
@@ -65,6 +66,17 @@ describe('instagram-conversation.validator', () => {
       expect(validateListInstagramConversationsQuery({ q: '@ ana' }).q).toBe('ana');
       expect(validateListInstagramConversationsQuery({ q: '@\t ana_shop' }).q).toBe('ana_shop');
       expect(fieldsOf(() => validateListInstagramConversationsQuery({ q: '@ ' }))).toEqual(['q']);
+    });
+
+    it('reads q the same when the route has already parsed it — "@q" is checked once, as typed (fix-partly-fixed-bugs IC1, bug 65)', () => {
+      // Fastify parses the query with the route's schema, then the controller validates the result.
+      const twice = (q: string) =>
+        validateListInstagramConversationsQuery(listInstagramConversationsQueryDto.parse({ q })).q;
+      expect(twice('@q')).toBe('q');
+      expect(twice('@ q')).toBe('q');
+      expect(twice('@ana')).toBe('ana');
+      expect(twice('ana')).toBe('ana');
+      expect(() => listInstagramConversationsQueryDto.parse({ q: '@' })).toThrow();
     });
 
     it('refuses a q outside 2–64, a bad state and an unknown parameter', () => {
