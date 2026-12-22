@@ -1020,7 +1020,7 @@ sequenceDiagram
   Team->>Inbox: route 165 — the reply saved `sending`, sent to Meta after the commit (window, stops, Meta usage guards), then `sent`, `failed`, or removed when nothing reached Meta
   Inbox->>DB: hand-over on — her open automation runs cancelled `hand_over` in the reply's first commit
   Inbox->>DB: only once Instagram took it, in the commit that settles it `sent` — waiting_on_contact, the times, one response, the take (hand-over on)
-  Intake->>DB: our reply's echo matched by Meta's id (never stored twice), or settling our `sending` reply with that change; an echo we did not send → the Instagram app takes the conversation (hand-over on)
+  Intake->>DB: our reply's echo matched by Meta's id (never stored twice), or settling our `sending` reply — or our maybe-delivered `failed` one it looks like (late echo) — with that change; an echo we did not send → the Instagram app takes the conversation (hand-over on)
 ```
 
 ### Side effects
@@ -1044,6 +1044,10 @@ sequenceDiagram
   on the account's day and the take happen once, in the commit that moves the reply from `sending` to `sent`: the
   reply's settlement (conversation lock, then the message) or its echo when that comes first. A reply Meta refused,
   may have taken (`no_answer`) or never reached changes none of them; a later Retry Instagram takes makes them then.
+  A maybe-delivered reply (`no_answer`, `worker_lost`) whose echo arrives after it was settled `failed` — the same
+  text, or a file reply's echo without text, within two minutes of Meta's time — is confirmed `sent` by that echo,
+  which makes the change then: never an Instagram-app copy, never the Instagram app's take (fix-lane-twelve-edge-cases
+  C1, bug #1).
 - **Mark unread** (feat-launch-ui-api-gaps 8-D1, D23) — the read's mirror: the unread count becomes at least 1 (an
   unread conversation keeps its count), `last_read_at` stays, `updated_at` moves for the poll, and nothing goes to
   Meta; a later read sets it back to 0 and sends `mark_seen` when the account's switch is on.

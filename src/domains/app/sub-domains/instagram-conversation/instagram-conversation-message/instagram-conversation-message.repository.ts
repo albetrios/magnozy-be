@@ -12,7 +12,10 @@ import { memberships } from '@/domains/tenancy/sub-domains/membership/membership
 import { automations } from '@/domains/app/sub-domains/automation/automation.schema.js';
 import { broadcasts } from '@/domains/app/sub-domains/broadcast/broadcast.schema.js';
 import { instagram_conversation_messages } from './instagram-conversation-message.schema.js';
-import { INSTAGRAM_CONVERSATION_UNCOUNTED_MESSAGE_KINDS } from './instagram-conversation-message.constants.js';
+import {
+  INSTAGRAM_CONVERSATION_UNCOUNTED_MESSAGE_KINDS,
+  INSTAGRAM_TEAM_REPLY_MAYBE_DELIVERED_REASONS,
+} from './instagram-conversation-message.constants.js';
 
 /**
  * The month split key `sent_at` matched within its millisecond: a key read back into a JS `Date`
@@ -67,8 +70,9 @@ export interface InstagramConversationMessagePage {
 }
 
 /**
- * An echo matched against our team replies (CV5): whether it is ours, and the reply it moved from
- * `sending` to `sent` — what that reply's accepted-reply change reads — or `null` when it moved none.
+ * An echo matched against our team replies (CV5): whether it is ours, and the reply it moved to
+ * `sent` — from `sending`, or from `failed` with a maybe-delivered reason (fix-lane-twelve-edge-cases
+ * D12) — what that reply's accepted-reply change reads, or `null` when it moved none.
  */
 export interface InstagramConversationTeamReplyEcho {
   isOurs: boolean;
@@ -365,34 +369,51 @@ export class InstagramConversationMessageRepository {
   }
 
   /**
-   * Our team reply's echo (CV5): the oldest reply of this conversation still `sending` since `since`
-   * takes the echo's Meta id and becomes `sent` — so the inbox upkeep never settles a delivered reply
-   * `failed` (WC-12) — and is answered as `settled`, for its accepted-reply change in the echo's
-   * commit. A file reply already `sent` since `since` with another Meta id also matches (`isOurs`,
-   * nothing settled): a file + text reply echoes twice.
+   * Our team reply's echo (CV5): the oldest reply of this conversation since `since` that the echo
+   * settles takes the echo's Meta id (kept when it already had one), becomes `sent` with no failure
+   * reason — so the inbox upkeep never settles a delivered reply `failed` (WC-12) — and is answered
+   * as `settled`, for its accepted-reply change in the echo's commit. A reply still `sending` is
+   * matched by time alone (it is in flight); a reply already settled `failed` with a maybe-delivered
+   * reason (`INSTAGRAM_TEAM_REPLY_MAYBE_DELIVERED_REASONS` — `no_answer`, `worker_lost`) is matched
+   * only when the echo looks like it: the same text, or, an echo without text, a reply that carried
+   * a file (fix-lane-twelve-edge-cases D12–D14) — so a message the owner typed in the Instagram app
+   * is never taken for a reply that did not leave. A file reply already `sent` since `since` with
+   * another Meta id also matches (`isOurs`, nothing settled): a file + text reply echoes twice.
    */
   async matchTeamReplyEcho({
     organizationId,
     conversationId,
     since,
     metaMessageId,
+    text,
   }: {
     organizationId: number;
     conversationId: number;
     since: Date;
     metaMessageId: string;
+    /** The echo's text — `null` for an echo of a file alone. */
+    text: string | null;
   }): Promise<InstagramConversationTeamReplyEcho> {
+    const maybeDeliveredReasons = sql.join(
+      [...INSTAGRAM_TEAM_REPLY_MAYBE_DELIVERED_REASONS].map((reason) => sql`${reason}`),
+      sql`, `,
+    );
     const settled = rowsOf(
       await this.db().execute(sql`
         UPDATE app.instagram_conversation_messages AS message
-        SET send_status = 'sent', meta_message_id = COALESCE(message.meta_message_id, ${metaMessageId})
+        SET send_status = 'sent', meta_message_id = COALESCE(message.meta_message_id, ${metaMessageId}),
+          failure_reason = NULL
         WHERE (message.id, message.sent_at) IN (
           SELECT candidate.id, candidate.sent_at FROM app.instagram_conversation_messages AS candidate
           WHERE candidate.organization_id = ${organizationId}
             AND candidate.instagram_conversation_id = ${conversationId}
             AND candidate.sender_type = 'team_member'
-            AND candidate.send_status = 'sending'
             AND candidate.sent_at >= ${since.toISOString()}::timestamptz
+            AND (candidate.send_status = 'sending'
+              OR (candidate.send_status = 'failed'
+                AND candidate.failure_reason IN (${maybeDeliveredReasons})
+                AND (candidate.text = ${text}::text
+                  OR (${text}::text IS NULL AND candidate.kind <> 'text'))))
           ORDER BY candidate.sent_at, candidate.id
           LIMIT 1)
         RETURNING message.sent_at, message.text,

@@ -40,6 +40,28 @@ export const INSTAGRAM_CONVERSATION_MESSAGE_SEND_STATUSES = ['sending', 'sent', 
 export type InstagramConversationMessageSendStatus =
   (typeof INSTAGRAM_CONVERSATION_MESSAGE_SEND_STATUSES)[number];
 
+/**
+ * Meta's answers after which a team reply may have been delivered (D17's "maybe sent"): route 165
+ * answers the reply saved `failed` with this reason as a `200`, so the idempotency key replays it
+ * and a retry never sends it twice — the paced sender's `unknown` rule.
+ */
+export const INSTAGRAM_TEAM_REPLY_MAYBE_DELIVERED_GROUPS: ReadonlySet<string> = new Set([
+  'no_answer',
+]);
+
+/**
+ * The failure reasons of a team reply that may have reached her (fix-lane-twelve-edge-cases D12):
+ * Meta's "maybe sent" answer ({@link INSTAGRAM_TEAM_REPLY_MAYBE_DELIVERED_GROUPS}) and `worker_lost`
+ * — the inbox upkeep (WC-12) settled a reply left `sending`, so the call may have reached Meta
+ * before the request ended. The one list both readers share: a retry (A4 IX4) re-sends such a reply
+ * only with `confirm_resend`, and a late echo of it confirms it `sent` (`matchTeamReplyEcho`). A
+ * reply Meta refused never reached her, so it is not here.
+ */
+export const INSTAGRAM_TEAM_REPLY_MAYBE_DELIVERED_REASONS: ReadonlySet<string> = new Set([
+  ...INSTAGRAM_TEAM_REPLY_MAYBE_DELIVERED_GROUPS,
+  'worker_lost',
+]);
+
 /** A message's text: at most this many characters (Meta's DM limit, 2.B.3). */
 export const INSTAGRAM_CONVERSATION_MESSAGE_TEXT_MAX_CHARACTERS = INSTAGRAM_TEXT_MAX_CHARACTERS;
 

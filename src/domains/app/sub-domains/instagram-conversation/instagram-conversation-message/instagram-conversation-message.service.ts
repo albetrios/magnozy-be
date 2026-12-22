@@ -66,7 +66,11 @@ import {
   conversationMessagePreview,
   tapPublicIdsOf,
 } from './instagram-conversation-message.util.js';
-import { INSTAGRAM_CONVERSATION_UNCOUNTED_MESSAGE_KINDS } from './instagram-conversation-message.constants.js';
+import {
+  INSTAGRAM_CONVERSATION_UNCOUNTED_MESSAGE_KINDS,
+  INSTAGRAM_TEAM_REPLY_MAYBE_DELIVERED_GROUPS,
+  INSTAGRAM_TEAM_REPLY_MAYBE_DELIVERED_REASONS,
+} from './instagram-conversation-message.constants.js';
 import type {
   InstagramConversationMessageListInput,
   InstagramConversationMessageOutput,
@@ -108,7 +112,7 @@ const TEAM_REPLY_STOP_REASONS: ReadonlySet<string> = new Set([
 /**
  * Meta's answers that mean "Meta is down or busy": `503 instagram_unavailable`. All but
  * `no_answer` mean nothing reached Meta; `no_answer` (a timeout, a cut connection, an answer we
- * cannot read) may have been delivered — {@link MAYBE_DELIVERED_GROUPS}.
+ * cannot read) may have been delivered — {@link INSTAGRAM_TEAM_REPLY_MAYBE_DELIVERED_GROUPS}.
  */
 const UNAVAILABLE_GROUPS: ReadonlySet<string> = new Set([
   'never_connected',
@@ -116,23 +120,6 @@ const UNAVAILABLE_GROUPS: ReadonlySet<string> = new Set([
   'try_later',
   'too_fast',
   'app_limit',
-]);
-
-/**
- * Meta's answers after which the reply may have been delivered (D17's "maybe sent"): route 165
- * answers the reply saved `failed` with this reason as a `200`, so the idempotency key replays it
- * and a retry never sends it twice — the paced sender's `unknown` rule.
- */
-const MAYBE_DELIVERED_GROUPS: ReadonlySet<string> = new Set(['no_answer']);
-
-/**
- * The failure reasons a retry (A4 IX4) re-sends only with `confirm_resend`: Meta's "maybe sent"
- * answer, and `worker_lost` — the inbox upkeep (WC-12) settled a reply left `sending`, so the call
- * may have reached Meta before the request ended (the paced sender never resends it either).
- */
-const RETRY_CONFIRM_REASONS: ReadonlySet<string> = new Set([
-  ...MAYBE_DELIVERED_GROUPS,
-  'worker_lost',
 ]);
 
 /** A team reply whose file reached Meta but whose text did not: `sent`, with this reason. */
@@ -194,11 +181,15 @@ function answersWithError(
   return (
     outcome.kind === 'failed' &&
     outcome.error !== null &&
-    !MAYBE_DELIVERED_GROUPS.has(outcome.group)
+    !INSTAGRAM_TEAM_REPLY_MAYBE_DELIVERED_GROUPS.has(outcome.group)
   );
 }
 
-/** How long an outbound `sending` team reply counts as ours when its echo comes first (CV5). */
+/**
+ * How long before an echo's time a team reply counts as ours (CV5): one still `sending`, or one
+ * settled `failed` with a maybe-delivered reason that the echo looks like (fix-lane-twelve-edge-cases
+ * D13) — counted back from Meta's time of the echo, so a webhook backlog changes nothing.
+ */
 const TEAM_REPLY_ECHO_GRACE_MILLISECONDS = 2 * 60 * 1000;
 
 /** The request id of every direct inbox call to Meta (tracing only). */
@@ -943,7 +934,7 @@ export class InstagramConversationMessageService implements InstagramConversatio
         }
         if (
           message.failure_reason !== null &&
-          RETRY_CONFIRM_REASONS.has(message.failure_reason) &&
+          INSTAGRAM_TEAM_REPLY_MAYBE_DELIVERED_REASONS.has(message.failure_reason) &&
           !input.confirmResend
         ) {
           throw messageMaybeDeliveredError();
@@ -1289,18 +1280,23 @@ export class InstagramConversationMessageService implements InstagramConversatio
 
   /**
    * The intake's write of an echo the account sent from the Instagram app (CV4) — a message of
-   * `sender_type: instagram_app`, unless it is ours (a team reply's echo matched by Meta's id, or one
-   * still `sending` in the last two minutes) — and the Instagram app takes the conversation unless a
-   * team member holds it (CV4, ROUTE row R11) or the account's `is_hand_over_enabled` is off
-   * (feat-launch-ui-api-gaps 7-D4, 7-C4; no settings row → on). It never stops a run (7-Q4).
+   * `sender_type: instagram_app`, unless it is ours (a team reply's echo matched by Meta's id, one
+   * still `sending` in the last two minutes, or one settled `failed` with a maybe-delivered reason in
+   * the last two minutes that the echo looks like — fix-lane-twelve-edge-cases D12–D14) — and the
+   * Instagram app takes the conversation unless a team member holds it (CV4, ROUTE row R11) or the
+   * account's `is_hand_over_enabled` is off (feat-launch-ui-api-gaps 7-D4, 7-C4; no settings row →
+   * on). It never stops a run (7-Q4).
    *
    * @remarks
    * Algorithm: the Meta-id look-up, her live contact (none → nothing stored), the lock-or-create,
-   * the in-flight team reply check — an echo that moves our reply from `sending` to `sent` makes
-   * that reply's accepted-reply change here, in the same commit (bug #42: it came before the reply's
-   * own settlement) — the insert, the hand-over switch, the newest message. Failure modes: a
-   * database error rolls the event back. Side effects: one message row and the conversation row;
-   * for our reply's echo, the reply row, the conversation row and the day's response count.
+   * the team reply check (`matchTeamReplyEcho`, given the echo's text) — an echo that moves our reply
+   * to `sent` (from `sending`, or from a maybe-delivered `failed` its echo came after) makes that
+   * reply's accepted-reply change here, in the same commit, exactly once (bug #42: a `failed` reply
+   * made none, and one still `sending` has not been settled yet) — so a late echo stores no
+   * `instagram_app` copy and the Instagram app never takes the conversation; then the insert, the
+   * hand-over switch, the newest message. Failure modes: a database error rolls the event back.
+   * Side effects: one message row and the conversation row; for our reply's echo, the reply row, the
+   * conversation row and the day's response count.
    */
   async recordInstagramAppMessage(
     input: RecordInstagramAppConversationMessageInput,
@@ -1332,11 +1328,13 @@ export class InstagramConversationMessageService implements InstagramConversatio
       conversationId: conversation.id,
       since: new Date(input.sentAt.getTime() - TEAM_REPLY_ECHO_GRACE_MILLISECONDS),
       metaMessageId: input.metaMessageId,
+      text: input.text,
     });
     if (echo.settled !== null) {
-      // Its echo came before the reply's own settlement: Instagram took it, so the accepted reply's
-      // change is made here, in the commit that moved it to `sent` (bug #42) — the settlement then
-      // finds it settled and changes nothing.
+      // Its echo came before the reply's own settlement, or after a maybe-delivered failure
+      // (fix-lane-twelve-edge-cases D14): Instagram took it, so the accepted reply's change is made
+      // here, in the commit that moved it to `sent` (bug #42) — a settlement still to come finds it
+      // settled and changes nothing, and a `failed` reply made no change.
       await this.applyAcceptedTeamReply({
         databaseHandle: input.databaseHandle,
         conversations,

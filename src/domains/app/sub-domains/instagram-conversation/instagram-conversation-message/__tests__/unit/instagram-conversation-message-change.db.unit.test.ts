@@ -426,6 +426,232 @@ describe('InstagramConversationMessageService — message changes and the takeov
   });
 
   /**
+   * fix-lane-twelve-edge-cases C1 (#1, D12–D14): a late echo of a team reply settled `failed` with a
+   * maybe-delivered reason confirms it — never an Instagram-app copy, never the Instagram app's take.
+   */
+  describe('a late echo of a maybe-delivered failed reply (fix-lane-twelve-edge-cases #1)', () => {
+    const countingService = new InstagramConversationMessageService({
+      dayCounts: addAnalyticsDayCounts,
+    } as unknown as InstagramConversationMessageServiceDependencies);
+
+    async function insertFailedReply({
+      text,
+      kind = 'text',
+      failureReason,
+      sentAt,
+    }: {
+      text: string | null;
+      kind?: 'text' | 'image';
+      failureReason: string;
+      sentAt: Date;
+    }): Promise<void> {
+      await operatorQuery`
+        INSERT INTO app.instagram_conversation_messages (public_id, organization_id,
+          instagram_conversation_id, channel_account_id, contact_id, sender_type, kind, text,
+          sent_by_membership_id, send_status, failure_reason, sent_at)
+        VALUES (${generatePublicId('instagramConversationMessage')}, ${organizationId},
+          ${conversationId}, ${channelAccountId}, ${contact.id}, 'team_member', ${kind}, ${text},
+          ${membershipId}, 'failed', ${failureReason}, ${sentAt})`;
+    }
+
+    function lateEcho({
+      metaMessageId,
+      text,
+      sentAt,
+    }: {
+      metaMessageId: string;
+      text: string | null;
+      sentAt: Date;
+    }): Promise<void> {
+      return countingService.recordInstagramAppMessage({
+        databaseHandle: handle(),
+        organizationId,
+        channelAccountId,
+        contactInstagramUserId: contact.instagram_user_id ?? '',
+        metaMessageId,
+        text,
+        sentAt,
+      });
+    }
+
+    async function threadMessages() {
+      return operatorQuery<
+        Array<{
+          sender_type: string;
+          send_status: string | null;
+          failure_reason: string | null;
+          meta_message_id: string | null;
+        }>
+      >`SELECT sender_type, send_status, failure_reason, meta_message_id
+        FROM app.instagram_conversation_messages
+        WHERE instagram_conversation_id = ${conversationId} ORDER BY sent_at, id`;
+    }
+
+    async function responses(): Promise<number> {
+      const [counted] = await operatorQuery<Array<{ responses: number }>>`
+        SELECT coalesce(sum(responses), 0)::int AS responses
+        FROM app.instagram_analytics_day_counts
+        WHERE organization_id = ${organizationId} AND channel_account_id = ${channelAccountId}`;
+      return counted?.responses ?? 0;
+    }
+
+    beforeEach(async () => {
+      // Her message a minute before our reply: the reply answers her.
+      await operatorQuery`
+        UPDATE app.instagram_conversations SET last_message_at = now() - interval '1 minute'
+        WHERE id = ${conversationId}`;
+    });
+
+    it('a `no_answer` reply its echo comes after turns sent with the echo’s id; no app copy; the accepted change once — waiting on her, taken by the replier, one response (AC1)', async () => {
+      const replySentAt = new Date();
+      await insertFailedReply({
+        text: 'On its way',
+        failureReason: 'no_answer',
+        sentAt: replySentAt,
+      });
+      const echo = () =>
+        lateEcho({ metaMessageId: 'm_late_echo', text: 'On its way', sentAt: new Date() });
+
+      await echo();
+      // Meta delivers the echo again: the reply is already confirmed, nothing more changes.
+      await echo();
+
+      expect(await threadMessages()).toEqual([
+        {
+          sender_type: 'team_member',
+          send_status: 'sent',
+          failure_reason: null,
+          meta_message_id: 'm_late_echo',
+        },
+      ]);
+      const [row] = await operatorQuery<
+        Array<{
+          state: string;
+          taken_by: string | null;
+          taken_by_membership_id: string | null;
+          first_response_at: Date | null;
+          last_message_sender_type: string;
+        }>
+      >`SELECT state, taken_by, taken_by_membership_id::text, first_response_at,
+          last_message_sender_type
+        FROM app.instagram_conversations WHERE id = ${conversationId}`;
+      expect(row).toMatchObject({
+        state: 'waiting_on_contact',
+        taken_by: 'team_member',
+        taken_by_membership_id: String(membershipId),
+        last_message_sender_type: 'team_member',
+      });
+      expect(row?.first_response_at?.getTime()).toBe(replySentAt.getTime());
+      expect(await responses()).toBe(1);
+    });
+
+    it('a `worker_lost` file reply is confirmed by its echo without text; with the hand-over off nothing is taken (AC1)', async () => {
+      await operatorQuery`
+        INSERT INTO app.instagram_account_settings (organization_id, channel_account_id,
+          is_hand_over_enabled)
+        VALUES (${organizationId}, ${channelAccountId}, false)`;
+      await insertFailedReply({
+        text: null,
+        kind: 'image',
+        failureReason: 'worker_lost',
+        sentAt: new Date(),
+      });
+
+      await lateEcho({ metaMessageId: 'm_late_photo', text: null, sentAt: new Date() });
+
+      expect(await threadMessages()).toEqual([
+        {
+          sender_type: 'team_member',
+          send_status: 'sent',
+          failure_reason: null,
+          meta_message_id: 'm_late_photo',
+        },
+      ]);
+      const [row] = await operatorQuery<Array<{ state: string; taken_by: string | null }>>`
+        SELECT state, taken_by FROM app.instagram_conversations WHERE id = ${conversationId}`;
+      expect(row).toEqual({ state: 'waiting_on_contact', taken_by: null });
+      expect(await responses()).toBe(1);
+    });
+
+    it('a held conversation keeps its holder when a late echo confirms the reply (AC1)', async () => {
+      await operatorQuery`
+        UPDATE app.instagram_conversations
+        SET taken_by = 'team_member', taken_by_membership_id = ${membershipId}, taken_at = now()
+        WHERE id = ${conversationId}`;
+      await insertFailedReply({
+        text: 'On its way',
+        failureReason: 'no_answer',
+        sentAt: new Date(),
+      });
+
+      await lateEcho({ metaMessageId: 'm_late_held', text: 'On its way', sentAt: new Date() });
+
+      expect(await takenBy()).toBe('team_member');
+      expect((await threadMessages()).map((message) => message.sender_type)).toEqual([
+        'team_member',
+      ]);
+    });
+
+    it('an echo with other text is the Instagram app’s message; the failed reply stays failed (AC1)', async () => {
+      await insertFailedReply({
+        text: 'On its way',
+        failureReason: 'no_answer',
+        sentAt: new Date(),
+      });
+
+      await lateEcho({ metaMessageId: 'm_typed', text: 'typed in the app', sentAt: new Date() });
+
+      expect(await threadMessages()).toEqual([
+        {
+          sender_type: 'team_member',
+          send_status: 'failed',
+          failure_reason: 'no_answer',
+          meta_message_id: null,
+        },
+        {
+          sender_type: 'instagram_app',
+          send_status: null,
+          failure_reason: null,
+          meta_message_id: 'm_typed',
+        },
+      ]);
+      expect(await takenBy()).toBe('instagram_app');
+      expect(await responses()).toBe(0);
+    });
+
+    it('a reply Meta refused is never matched, even by an echo with its text (AC1)', async () => {
+      await insertFailedReply({
+        text: 'On its way',
+        failureReason: 'window_closed',
+        sentAt: new Date(),
+      });
+
+      await lateEcho({ metaMessageId: 'm_same_text', text: 'On its way', sentAt: new Date() });
+
+      expect((await threadMessages()).map((message) => message.send_status)).toEqual([
+        'failed',
+        null,
+      ]);
+      expect(await takenBy()).toBe('instagram_app');
+    });
+
+    it('a failed reply older than the echo’s two minutes is never matched (AC1)', async () => {
+      await insertFailedReply({
+        text: 'On its way',
+        failureReason: 'no_answer',
+        sentAt: new Date(Date.now() - 3 * 60 * 1000),
+      });
+
+      await lateEcho({ metaMessageId: 'm_too_late', text: 'On its way', sentAt: new Date() });
+
+      expect((await threadMessages()).map((message) => message.sender_type)).toEqual([
+        'team_member',
+        'instagram_app',
+      ]);
+    });
+  });
+
+  /**
    * fix-late-inbound-reopen AC-1–AC-5: only her newest message moves the conversation's state and
    * snooze; a late one — sent before the conversation's newest message, processed after it — is
    * stored and counted unread, and leaves both as they are.

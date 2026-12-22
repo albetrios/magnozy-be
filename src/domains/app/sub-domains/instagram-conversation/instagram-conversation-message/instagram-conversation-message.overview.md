@@ -83,7 +83,7 @@ the message object, and ROUTE row R8 the failed team reply's retry
   (`button` · `quick_reply` · `starter`), `title`, the automation or broadcast it names; a quick-reply tap stays
   `kind: text`; an older tap shows its title only.
 - **A failed team reply is retried on the same row** (A4 IX3, IX4): only `team_member` + `failed`, her window open,
-  a `no_answer` failure only with `confirm_resend`; one guarded update takes it (`sending`, `sent_at` = the retry
+  a `no_answer` or `worker_lost` failure only with `confirm_resend`; one guarded update takes it (`sending`, `sent_at` = the retry
   time, so its echo and the stuck-`sending` upkeep read the retry), then it settles as a reply does — `sent` keeps
   the retry time and makes the accepted reply's change (the newest message, `waiting_on_contact`, the times, the
   response, the take by the reply's member); `failed` puts `sent_at` back and changes nothing else (the row is
@@ -93,6 +93,14 @@ the message object, and ROUTE row R8 the failed team reply's retry
 - **An echo of ours is never stored twice**: matched by Meta's id, or by a team reply still `sending` in the last two
   minutes — that echo settles the reply `sent` and makes its conversation change; any other echo is the Instagram
   app's message (its takeover is ROUTE row R11's).
+- **A late echo confirms a maybe-delivered reply** (fix-lane-twelve-edge-cases D12–D14, bug #1): a reply settled
+  `failed` with a reason of `INSTAGRAM_TEAM_REPLY_MAYBE_DELIVERED_REASONS` (`no_answer`, `worker_lost` — the one
+  list the Retry's `confirm_resend` check reads) is matched by an echo within the same two minutes (counted back from
+  Meta's time of the echo) that looks like it — the same text, or an echo without text for a reply that carried a
+  file. The reply turns `sent` with the echo's Meta id and no failure reason, and in that commit makes the accepted
+  reply's change once (a `failed` reply made none): no `instagram_app` copy is stored and the Instagram app takes
+  nothing. A later Retry answers `409 instagram_message_not_retryable`, as for every sent reply. A reply Meta refused
+  never reached her and is never matched; an echo with other text stays the Instagram app's message.
 - **Hand-over** (feat-launch-ui-api-gaps D9, 7-D2–7-D4): the account's `is_hand_over_enabled` (no settings row →
   on). On, a team reply stops the contact's open automation runs (`hand_over`) through the hand-over port
   (`InstagramConversationHandOverPort`, late-bound by the app container to the run service) in the reply's first
