@@ -156,6 +156,7 @@ function exportOptions(handle: FakeDatabaseHandle, lookbackDays = 1) {
     runInDatabaseContext: <TResult>(
       work: (databaseHandle: ReturnType<typeof asWorkerHandle>) => Promise<TResult>,
     ) => work(asWorkerHandle(handle)),
+    isDayAwaitingDrain: async () => false,
     lookbackDays,
   };
 }

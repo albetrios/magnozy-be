@@ -189,6 +189,9 @@ describe('audit-outbox.repository (database)', () => {
       stagedIds.slice(0, 2),
     );
 
+    // The batch itself comes back oldest first — the order the drain writes it in.
+    expect(claimed.map((row) => outboxRowId(row))).toEqual(stagedIds.slice(0, 2));
+
     // The three unclaimed rows are untouched — still PENDING at attempt_count 0.
     const remaining = await database
       .select()
@@ -196,6 +199,29 @@ describe('audit-outbox.repository (database)', () => {
       .where(eq(audit_outbox.attempt_count, 0))
       .orderBy(asc(audit_outbox.id));
     expect(remaining.map((row) => row.id)).toEqual(stagedIds.slice(2));
+  });
+
+  it('claimPendingBatch breaks a tie on one created_at by id, for the pick and for the order', async () => {
+    const stagedIds: number[] = [];
+    for (let index = 0; index < 4; index += 1) {
+      stagedIds.push(await stagePendingRow(`user.tied.${index}`));
+    }
+    // One shared time, written newest id first, so neither the heap nor the index holds id order.
+    const sharedTime = new Date(Date.now() - 60_000);
+    for (const id of [...stagedIds].reverse()) {
+      await database
+        .update(audit_outbox)
+        .set({ created_at: sharedTime })
+        .where(eq(audit_outbox.id, id));
+    }
+
+    const claimed = await withMaintenanceDatabaseContext({
+      scope: MAINTENANCE_SCOPE.AUDIT_OUTBOX_DRAIN,
+      callback: (databaseHandle) =>
+        createDrainAuditOutboxRepository(databaseHandle).claimPendingBatch(3),
+    });
+
+    expect(claimed.map((row) => outboxRowId(row))).toEqual(stagedIds.slice(0, 3));
   });
 
   /**
