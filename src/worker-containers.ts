@@ -129,6 +129,13 @@ export function createDomainContainers(
     webhookPayloadErasure: notifyDomain.webhookService,
   });
 
+  // fix-lane-nine-edge-cases C5: a membership's ending (the invitation expiry, an account deletion)
+  // releases the conversations it holds — the app's part of tenancy's leave step (as the API).
+  tenancyDomain.membershipService.wireLeaveStep({
+    releaseEndedMembership: (input) =>
+      appDomain.instagramConversationService.releaseEndedMembership(input),
+  });
+
   // feat-instagram-dm-sending UN1: the organization chooser's counts are the app's — a port, wired
   // here because the app is built after tenancy (no container cycle).
   tenancyDomain.organizationService.wireOrganizationCounts(appDomain.channelAccountService);

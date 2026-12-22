@@ -111,6 +111,7 @@
     "contactBulkTag": "Send a tag for the tag actions, and none for the pause actions",
     "invalidPaymentMethodId": "Must be a Stripe card id: pm_ and 1 to 250 letters or digits",
     "segmentMessageNumber": "Send message_number with got_message, and only with it",
+    "segmentAutomationDays": "Send days only with ran or gave_details",
     "instagramConversationSnooze": "Set a snooze time in the future, at most {{days}} days ahead",
     "instagramConversationCursor": "The conversations cursor is not valid. Reload the list.",
     "instagramConversationMember": "Choose an active member of this organization",

@@ -1,22 +1,31 @@
 import { decodeListCursor } from '@/shared/utils/http/pagination.util.js';
 import { Queue } from 'bullmq';
 import type { FastifyInstance } from 'fastify';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { describeWithHardeningFlags } from '@/tests/helpers/hardening-flags.helper.js';
 import {
   getBullMQConnectionOptions,
   getBullMQKeyPrefix,
 } from '@/infrastructure/queue/connection.js';
-import { seedAllPermissions } from '@/domains/tenancy/__tests__/factories/permission.factory.js';
+import {
+  createMembership,
+  createRoleWithPermissions,
+  seedAllPermissions,
+} from '@/domains/tenancy/__tests__/factories/permission.factory.js';
 import { APP_PERMISSIONS } from '@/domains/app/app.permissions.js';
 import {
   CONTACT_AD_CHAT_WINDOW_MS,
   CONTACT_CHAT_WINDOW_MS,
 } from '@/domains/app/sub-domains/contact/contact.constants.js';
-import { operatorQuery } from '@/tests/helpers/operator-database.js';
+import {
+  operatorQuery,
+  waitForLockWait,
+  withOperatorTransaction,
+} from '@/tests/helpers/operator-database.js';
 import { createTestApp } from '@/tests/helpers/test-app.js';
 import { cleanupDatabase } from '@/tests/helpers/test-database.js';
 import { testApiPath } from '@/tests/helpers/test-api-prefix.helper.js';
+import { generateTestToken } from '@/tests/helpers/test-auth.js';
 import {
   injectAuthenticated,
   type InjectHttpResult,
@@ -38,6 +47,7 @@ import {
   readInstagramConversationRow,
   readMembership,
 } from '@/domains/app/sub-domains/instagram-conversation/__tests__/factories/instagram-conversation.factory.js';
+import { INSTAGRAM_CONVERSATION_CHANGES_SETTLE_SECONDS } from '@/domains/app/sub-domains/instagram-conversation/instagram-conversation.constants.js';
 import { insertAutomation } from '@/domains/app/sub-domains/automation/__tests__/factories/automation.factory.js';
 import { insertAutomationRun } from '@/domains/app/sub-domains/automation/automation-run/__tests__/factories/automation-run.factory.js';
 import { insertInstagramOutgoingMessage } from '@/domains/app/sub-domains/instagram-sending/instagram-outgoing-message/__tests__/factories/instagram-outgoing-message.factory.js';
@@ -182,6 +192,8 @@ describe('Instagram conversation routes (list, counts, changes, open, change, ta
         ['tag=vip', 1],
         ['tag=other', 0],
         ['q=jane', 1],
+        // A leading @ is dropped after the length check (fix-lane-nine-edge-cases C2, AC6).
+        ['q=%40jane', 1],
         ['q=nobody', 0],
         [`channel_account_id=${account.public_id}`, 1],
         ['channel_account_id=cha_000000000000000000000', 0],
@@ -191,6 +203,38 @@ describe('Instagram conversation routes (list, counts, changes, open, change, ta
         expect(page.statusCode, query).toBe(200);
         expect(dataOf<unknown[]>(page), query).toHaveLength(expected);
       }
+    });
+
+    it('matches the tag filter as typed and single-spaced: a legacy two-space tag finds both spellings (fix-lane-nine-edge-cases C4, #56)', async () => {
+      // One contact tagged before the one-space rule, one since.
+      const conversationTagged = async (tags: string[]) => {
+        const contact = await insertContact({
+          organizationId: team.organization.id,
+          instagramAccountId: account.id,
+          tags,
+        });
+        return insertInstagramConversation({
+          organizationId: team.organization.id,
+          channelAccountId: account.channel_account_id,
+          contactId: contact.id,
+        });
+      };
+      const legacy = await conversationTagged(['sale  2026']);
+      const spaced = await conversationTagged(['sale 2026']);
+      const listedIds = async (tag: string) => {
+        const page = await request({
+          method: 'GET',
+          url: `${CONVERSATIONS_PATH}?tag=${encodeURIComponent(tag)}`,
+        });
+        expect(page.statusCode, tag).toBe(200);
+        return dataOf<ConversationAnswer[]>(page)
+          .map((item) => item.id)
+          .sort();
+      };
+
+      expect(await listedIds('sale  2026')).toEqual([legacy.public_id, spaced.public_id].sort());
+      expect(await listedIds('sale 2026')).toEqual([spaced.public_id]);
+      expect(await listedIds('vip')).toEqual([conversation.public_id]);
     });
 
     it('lists the window closing within 2 hours', async () => {
@@ -281,8 +325,8 @@ describe('Instagram conversation routes (list, counts, changes, open, change, ta
       ]);
     });
 
-    it('refuses a short q and an unknown parameter with 400', async () => {
-      for (const query of ['q=j', 'sort=name']) {
+    it('refuses a short q (an @ alone too — the length reads the typed text) and an unknown parameter with 400', async () => {
+      for (const query of ['q=j', 'q=%40', 'sort=name']) {
         const page = await request({ method: 'GET', url: `${CONVERSATIONS_PATH}?${query}` });
         expect(page.statusCode, query).toBe(400);
       }
@@ -452,6 +496,38 @@ describe('Instagram conversation routes (list, counts, changes, open, change, ta
       });
       expect(malformed.statusCode).toBe(400);
       expect(errorOf(malformed).errors?.[0]?.field).toBe('since');
+    });
+
+    it("asks for a reload when since is later than the server's time — a device clock ahead — then polls from that next_since as usual (fix-lane-nine-edge-cases C3, AC5)", async () => {
+      const ahead = await request({
+        method: 'GET',
+        url: `${CONVERSATIONS_PATH}/changes?since=${new Date(Date.now() + 60 * 60_000).toISOString()}`,
+      });
+
+      expect(ahead.statusCode, ahead.body).toBe(200);
+      const aheadBody = ahead.json() as {
+        data: ConversationAnswer[];
+        meta: { next_since: string; is_full_reload_needed: boolean };
+      };
+      expect(aheadBody.meta.is_full_reload_needed).toBe(true);
+      expect(aheadBody.data).toHaveLength(0);
+      // next_since is the server's now minus the settle window, not the time the device sent.
+      const nextAt = Date.parse(decodeListCursor(aheadBody.meta.next_since)?.created_at ?? '');
+      const settledNow = Date.now() - INSTAGRAM_CONVERSATION_CHANGES_SETTLE_SECONDS * 1_000;
+      expect(Math.abs(nextAt - settledNow)).toBeLessThan(5_000);
+
+      await request({ method: 'POST', url: conversationPath(conversation.public_id, 'take') });
+      const polled = await request({
+        method: 'GET',
+        url: `${CONVERSATIONS_PATH}/changes?since=${encodeURIComponent(aheadBody.meta.next_since)}`,
+      });
+      expect(polled.statusCode, polled.body).toBe(200);
+      expect(
+        (polled.json() as { meta: { is_full_reload_needed: boolean } }).meta.is_full_reload_needed,
+      ).toBe(false);
+      expect(dataOf<ConversationAnswer[]>(polled).map((item) => item.taken_by)).toEqual([
+        'team_member',
+      ]);
     });
 
     it('opens one conversation, and answers 404 instagram_conversation_not_found once its contact is erased', async () => {
@@ -778,6 +854,174 @@ describe('Instagram conversation routes (list, counts, changes, open, change, ta
       expect((await readInstagramConversationRow(conversation.id))?.unread_count).toBe(2);
     });
 
+    it("leaving releases the leaver's conversations — another member's stays held, the released one counts unassigned (fix-lane-nine-edge-cases C5, AC4)", async () => {
+      const other = await insertContact({
+        organizationId: team.organization.id,
+        instagramAccountId: account.id,
+      });
+      const adminHeld = await insertInstagramConversation({
+        organizationId: team.organization.id,
+        channelAccountId: account.channel_account_id,
+        contactId: other.id,
+      });
+      await request({ method: 'POST', url: conversationPath(conversation.public_id, 'take') });
+      await request({
+        method: 'POST',
+        url: conversationPath(adminHeld.public_id, 'take'),
+        token: team.adminToken,
+      });
+
+      const left = await request({
+        method: 'POST',
+        url: testApiPath('/tenancy/organization/leave'),
+      });
+
+      expect(left.statusCode, left.body).toBe(200);
+      const released = await request({
+        method: 'GET',
+        url: conversationPath(conversation.public_id),
+        token: team.ownerToken,
+      });
+      expect(dataOf<ConversationAnswer>(released)).toMatchObject({
+        taken_by: null,
+        taken_by_member_id: null,
+      });
+      const kept = await request({
+        method: 'GET',
+        url: conversationPath(adminHeld.public_id),
+        token: team.ownerToken,
+      });
+      expect(dataOf<ConversationAnswer>(kept).taken_by).toBe('team_member');
+      expect(dataOf<ConversationAnswer>(kept).taken_by_member_id).not.toBeNull();
+      const counts = await request({
+        method: 'GET',
+        url: `${CONVERSATIONS_PATH}/counts`,
+        token: team.ownerToken,
+      });
+      expect(dataOf<{ unassigned: number }>(counts).unassigned).toBe(1);
+    });
+
+    it('deleting the account releases the conversations its memberships hold in every team organization (fix-lane-nine-edge-cases C5, #58)', async () => {
+      // The editor holds this team's conversation, and one of a second team they belong to.
+      await request({ method: 'POST', url: conversationPath(conversation.public_id, 'take') });
+      const otherTeam = await createInstagramTeam();
+      const otherMembership = await createMembership({
+        userId: team.editor.id,
+        organizationId: otherTeam.organization.id,
+        roleId: (
+          await createRoleWithPermissions({
+            organizationId: otherTeam.organization.id,
+            permissionCodes: [],
+          })
+        ).id,
+      });
+      const otherAccount = await insertInstagramAccount({
+        organizationId: otherTeam.organization.id,
+      });
+      const otherContact = await insertContact({
+        organizationId: otherTeam.organization.id,
+        instagramAccountId: otherAccount.id,
+      });
+      const otherHeld = await insertInstagramConversation({
+        organizationId: otherTeam.organization.id,
+        channelAccountId: otherAccount.channel_account_id,
+        contactId: otherContact.id,
+        taken_by: 'team_member',
+        taken_by_membership_id: otherMembership.id,
+        taken_at: new Date(),
+      });
+      expect(await readInstagramConversationRow(conversation.id)).toMatchObject({
+        taken_by: 'team_member',
+      });
+
+      const deleted = await injectAuthenticated(app, {
+        method: 'DELETE',
+        url: testApiPath('/users/me'),
+        token: await generateTestToken({ userId: team.editor.public_id, stepUp: true }),
+      });
+
+      expect(deleted.statusCode, deleted.body).toBe(204);
+      for (const conversationId of [conversation.id, otherHeld.id]) {
+        expect(await readInstagramConversationRow(conversationId)).toMatchObject({
+          taken_by: null,
+          taken_by_membership_id: null,
+          taken_at: null,
+        });
+      }
+    });
+
+    /**
+     * Ends `membershipId` in an operator transaction held open until `send`'s write is queued behind
+     * it on the membership row, then commits — the race of fix-lane-nine-edge-cases C5: a write that
+     * stores a holder must wait for an ending in flight, then see it.
+     */
+    async function sendDuringMembershipEnding({
+      membershipId,
+      send,
+    }: {
+      membershipId: number;
+      send: () => Promise<InjectHttpResult>;
+    }): Promise<InjectHttpResult> {
+      const { pending } = await withOperatorTransaction(async (transaction) => {
+        await transaction`
+          UPDATE tenancy.memberships SET deleted_at = now(), updated_at = now()
+          WHERE id = ${membershipId}`;
+        const queued = send();
+        await waitForLockWait({
+          tableName: 'memberships',
+          statementPatterns: ['%for share%'],
+          failureMessage: 'the write never waited for the membership ending in flight',
+        });
+        return { pending: queued };
+      });
+      return pending;
+    }
+
+    it("a take racing the taker's removal waits for it, then answers 403 — no hold on an ended membership (fix-lane-nine-edge-cases C5, #58)", async () => {
+      const editorMembership = await readMembership({
+        organizationId: team.organization.id,
+        userId: team.editor.id,
+      });
+
+      const taken = await sendDuringMembershipEnding({
+        membershipId: editorMembership.id,
+        send: () =>
+          request({ method: 'POST', url: conversationPath(conversation.public_id, 'take') }),
+      });
+
+      expect(taken.statusCode, taken.body).toBe(403);
+      expect(errorOf(taken).reason).toBe('membership_required');
+      expect(await readInstagramConversationRow(conversation.id)).toMatchObject({
+        taken_by: null,
+        taken_by_membership_id: null,
+      });
+    });
+
+    it("an assign racing the new holder's removal waits for it, then answers 400 — no hold on an ended membership (fix-lane-nine-edge-cases C5, #58)", async () => {
+      const viewerMembership = await readMembership({
+        organizationId: team.organization.id,
+        userId: team.viewer.id,
+      });
+
+      const assigned = await sendDuringMembershipEnding({
+        membershipId: viewerMembership.id,
+        send: () =>
+          request({
+            method: 'PATCH',
+            url: conversationPath(conversation.public_id),
+            token: team.ownerToken,
+            payload: { taken_by_member_id: viewerMembership.public_id },
+          }),
+      });
+
+      expect(assigned.statusCode, assigned.body).toBe(400);
+      expect(errorOf(assigned).errors?.map((error) => error.field)).toEqual(['taken_by_member_id']);
+      expect(await readInstagramConversationRow(conversation.id)).toMatchObject({
+        taken_by: null,
+        taken_by_membership_id: null,
+      });
+    });
+
     it("refuses the Viewer's change, take and release with 403", async () => {
       for (const [method, action, payload] of [
         ['PATCH', undefined, { state: 'closed' }],
@@ -937,6 +1181,83 @@ describe('Instagram conversation routes (list, counts, changes, open, change, ta
 
         expect(unassigned.statusCode, unassigned.body).toBe(200);
         expect(dataOf<ConversationAnswer>(unassigned).taken_by).toBeNull();
+        await expectHeldMessagesWoken();
+      });
+
+      it('an ending that fails after the release rolls the release back and wakes nothing (fix-lane-nine-edge-cases C5, #58)', async () => {
+        const editorMembership = await readMembership({
+          organizationId: team.organization.id,
+          userId: team.editor.id,
+        });
+        const slowLane = async () =>
+          (await readLaneRows(account.channel_account_id)).find((lane) => lane.lane === 'slow');
+        const slowLaneBefore = await slowLane();
+        // The release runs (spied, not replaced); the ending's last step — its `membership.deleted`
+        // event — then fails inside the same real unit.
+        const release = vi.spyOn(
+          app.appDomain.instagramConversationService,
+          'releaseEndedMembership',
+        );
+        const failingEvents = vi
+          .spyOn(app.tenancyDomain.membershipService, 'emitMembershipEvents')
+          .mockRejectedValueOnce(new Error('the ending fails after the release'));
+        const waker = vi.spyOn(
+          app.appDomain.instagramConversationService as unknown as {
+            wakeHeldMessages: (input: unknown) => Promise<void>;
+          },
+          'wakeHeldMessages',
+        );
+
+        try {
+          const removed = await request({
+            method: 'DELETE',
+            url: testApiPath(
+              `/tenancy/organization/memberships/${editorMembership.public_id}?reason=not_needed`,
+            ),
+            token: team.ownerToken,
+          });
+
+          expect(removed.statusCode, removed.body).toBe(500);
+          expect(release).toHaveBeenCalledTimes(1);
+          await expect(release.mock.results[0]?.value).resolves.toBeUndefined();
+          expect(failingEvents).toHaveBeenCalledTimes(1);
+          expect(waker).not.toHaveBeenCalled();
+        } finally {
+          release.mockRestore();
+          failingEvents.mockRestore();
+          waker.mockRestore();
+        }
+        const stillHeld = await readInstagramConversationRow(conversation.id);
+        expect(stillHeld?.taken_by).toBe('team_member');
+        expect(Number(stillHeld?.taken_by_membership_id)).toBe(editorMembership.id);
+        const [membership] = await operatorQuery<Array<{ deleted_at: Date | null }>>`
+          SELECT deleted_at FROM tenancy.memberships WHERE id = ${editorMembership.id}`;
+        expect(membership?.deleted_at).toBeNull();
+        // Her held fast DM still waits out its hold; the slow lane got no turn.
+        expect(await (await fastQueue.getJob(heldFastJobId))?.getState()).toBe('delayed');
+        expect(await slowLane()).toEqual(slowLaneBefore);
+      });
+
+      it("a membership's ending — the holder removed — releases her conversation and wakes them (fix-lane-nine-edge-cases C5, AC4)", async () => {
+        const editorMembership = await readMembership({
+          organizationId: team.organization.id,
+          userId: team.editor.id,
+        });
+
+        const removed = await request({
+          method: 'DELETE',
+          url: testApiPath(
+            `/tenancy/organization/memberships/${editorMembership.public_id}?reason=not_needed`,
+          ),
+          token: team.ownerToken,
+        });
+
+        expect(removed.statusCode, removed.body).toBe(204);
+        expect(await readInstagramConversationRow(conversation.id)).toMatchObject({
+          taken_by: null,
+          taken_by_membership_id: null,
+          taken_at: null,
+        });
         await expectHeldMessagesWoken();
       });
     },

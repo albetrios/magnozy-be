@@ -62,7 +62,7 @@ counts' account filter.
 | --- | --- | --- | --- |
 | 155 | GET | `` (root) — the list, newest message first | `contact:read` |
 | 156 | GET | `/counts?channel_account_id=` — unread, mine, unassigned, waiting on us; of one account with the optional filter (an unknown one → all 0), else the organization's (8-R2) | `contact:read` |
-| 157 | GET | `/changes?since=` — the poll (CV7) | `contact:read` |
+| 157 | GET | `/changes?since=` — the poll (CV7); a `since` older than 24 hours or later than the server's now (a device clock ahead — fix-lane-nine-edge-cases C3) answers `is_full_reload_needed` with `next_since` at the server's now minus the settle window (`INSTAGRAM_CONVERSATION_CHANGES_SETTLE_SECONDS`) | `contact:read` |
 | 158 | GET | `/{instagram_conversation_id}` | `contact:read` |
 | 159 | PATCH | `/{instagram_conversation_id}` — state, holder, snooze | `contact:update` |
 | 160 | POST | `/{instagram_conversation_id}/take` | `contact:update` |
@@ -91,6 +91,14 @@ R8) — live in the nested [messages](instagram-conversation-message/instagram-c
 - **The holder in step** (CV4): no take time without a holder; the Instagram app never names a member.
 - **Take is not a steal**: another member's conversation answers `409 instagram_conversation_taken` (reassign
   through route 159); the Instagram app's is taken over; a repeat take changes nothing.
+- **A membership's ending releases its holds** (fix-lane-nine-edge-cases C5, #58): tenancy's leave step
+  (`MembershipLeavePort`, wired in both composition roots) calls the service's `releaseEndedMembership` inside
+  the ending's own transaction — a removal, leaving, a cancelled, declined or expired invitation, an account
+  deletion — so every conversation that membership holds is unassigned with it (`releaseHeldByMembership`) and
+  its held messages are woken after the commit; the Instagram app's holds and other members' stay. A hold
+  that lands later re-reads its membership `FOR SHARE` in its own commit — the assign (route 159), the take, and
+  a team reply's hand-over take in the commit that settles the reply (lock order: conversation, message,
+  membership) — so an ending in flight is waited for and a membership ended since takes nothing (RF12).
 - **Every change bumps `updated_at`** — route 157's poll reads `(updated_at, id)` over
   `idx_instagram_conversations_changes`; every later writer (the intake, the senders, R8–R13) must bump it too.
 - **An erased contact's conversation reads as absent** — every read joins the live contact; the contact erase
@@ -103,7 +111,8 @@ R8) — live in the nested [messages](instagram-conversation-message/instagram-c
 - **The hand-off hold (R11, CV4):** while a conversation is taken — by a member or by the Instagram app (an echo
   we did not send) — no automation or broadcast DM goes to her: the slow and broadcast picks skip her, the claim
   refuses `conversation_taken`, a fast ticket comes back in 5 minutes. A release — route 161, the PATCH that
-  unassigns or closes a held one, or the 24-hour idle release — wakes her held messages right after its commit
+  unassigns or closes a held one, the holder's membership ending (C5) or the 24-hour idle release — wakes her
+  held messages right after its commit
   (fix-instagram-automation-test-run IA2; the routes register it as an after-commit task, run after the response;
   the upkeep runs it outside its database slot, in the release unit's scope): the service's
   `InstagramConversationHeldMessageWaker` port and the

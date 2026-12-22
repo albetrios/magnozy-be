@@ -53,6 +53,20 @@ describe('instagram-conversation.validator', () => {
       ).toEqual(['assignee']);
     });
 
+    it('drops one leading @ from q after the 2–64 check — "@" alone is still too short (fix-lane-nine-edge-cases C2)', () => {
+      expect(validateListInstagramConversationsQuery({ q: '@ana' }).q).toBe('ana');
+      expect(validateListInstagramConversationsQuery({ q: ' @ja ' }).q).toBe('ja');
+      expect(validateListInstagramConversationsQuery({ q: '@a' }).q).toBe('a');
+      expect(validateListInstagramConversationsQuery({ q: 'ana@shop' }).q).toBe('ana@shop');
+      expect(fieldsOf(() => validateListInstagramConversationsQuery({ q: '@' }))).toEqual(['q']);
+    });
+
+    it('trims the spaces a leading @ leaves — "@ ana" searches "ana", "@ " is still too short (fix-lane-nine-edge-cases C2, #65)', () => {
+      expect(validateListInstagramConversationsQuery({ q: '@ ana' }).q).toBe('ana');
+      expect(validateListInstagramConversationsQuery({ q: '@\t ana_shop' }).q).toBe('ana_shop');
+      expect(fieldsOf(() => validateListInstagramConversationsQuery({ q: '@ ' }))).toEqual(['q']);
+    });
+
     it('refuses a q outside 2–64, a bad state and an unknown parameter', () => {
       expect(fieldsOf(() => validateListInstagramConversationsQuery({ q: 'j' }))).toEqual(['q']);
       expect(

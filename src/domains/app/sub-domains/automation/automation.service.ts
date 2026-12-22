@@ -15,6 +15,7 @@ import {
 } from '@/domains/tenancy/sub-domains/organization/organization-capability.js';
 import { ConflictError, NotFoundError, fieldValidationError } from '@/shared/errors/index.js';
 import { assertRecordNotChangedSince } from '@/shared/utils/validation/record-fields.util.js';
+import { dropLeadingAt } from '@/shared/utils/validation/validation.util.js';
 import { logger } from '@/shared/utils/infrastructure/logger.util.js';
 import { getPostgresConstraintName } from '@/shared/utils/infrastructure/postgres-error.util.js';
 import {
@@ -1571,7 +1572,7 @@ export class AutomationService {
             key: 'automationStopped',
             values: {
               automationName: stopped.name,
-              username: stopped.accountDisplayName.replace(/^@/, ''),
+              username: dropLeadingAt(stopped.accountDisplayName),
             },
           },
           dedupeKey: `automation-stopped:${stopped.publicId}:bad_text`,

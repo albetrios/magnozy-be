@@ -114,6 +114,10 @@ in pages through `ContactService.readExportPage` (`ContactRepository.listExportP
   remove's names too) with `contactTagKey`, the one form a tag's spellings share — an add skips a tag she holds
   in any case and a remove (route 20, route 21's `remove_tag`) takes it off in whatever capitals she holds it
   (fix-lane-three-and-five-edge-cases CT1, CT2, D11, D12)
+- `contact-tag-spelling.util.ts` — the one tag-name spacing rule (fix-lane-nine-edge-cases C4):
+  `contactTagText` and the spellings a filter value matches (`contactTagSpellings` — the `tags` condition, the
+  list's `tags`, the inbox's `tag`); a plain module, so the schema, the validator, the automation tag list and the
+  repositories read one rule without importing a DTO
 - `contact-chat-window.util.ts` / `contact-chat-window.repository.ts` — the one messaging-window rule
   (feat-automation-health AW3): 24 hours after her last DM or 7 days after her ad-started message, whichever
   ends later, each less 15 minutes — the end, open and start-of-the-later-window forms in TypeScript, and the
@@ -217,12 +221,22 @@ in pages through `ContactService.readExportPage` (`ContactRepository.listExportP
   of 1–64 with no stray dot, plus addresses accepted (P19), domain labels of 1–63 letters, digits or
   inner hyphens, ending in letters or punycode `xn--…` (fix-lane-seven-edge-cases D8, Round 1 #46);
   `chk_contacts_email` holds the coarser shape (D9); phone an
-  optional `+` and 10–15 digits; tags 1–50 characters without a comma, each run of inner whitespace squeezed to one space (`tidyContactTagName`,
+  optional `+` and 10–15 digits; tags 1–50 characters without a comma, each run of inner whitespace squeezed to one space (`contactTagText`,
   fix-tag-inner-spaces TS1–TS3, bug 56 — on one contact `contactTagKey` reads "Sale  2026" and "Sale 2026" as one tag). A typed tag (route 20's lists, route 21's
   bulk tag, the tag create and rename — one schema, `contactTagNameSchema`) over 50 characters, or of only spaces and
   invisible characters, is refused with `400` "Write a tag name of 1 to 50 characters", never cut
   (fix-lane-three-and-five-edge-cases CT3, CT4); `normalizeContactTag` still cuts the names nobody types now — an
-  automation's tag step and the names read back for the tag list.
+  automation's tag step and the names read back for the tag list. One spacing rule, `contactTagText`
+  (fix-lane-nine-edge-cases C4): a comma becomes a space, every run of white space one space, the ends are trimmed —
+  in the schema, `normalizeContactTag` and `contactTagKey`, so a look-alike saved before it (`sale  2026`) is the same
+  tag as `sale 2026` for a contact's add and remove; the list's tag filter and the `tags` condition keep their values
+  as typed (D14) and match each in both spellings — as typed and single-spaced — so a value naming `sale  2026`
+  finds the contacts tagged before the rule and the ones tagged since, and `none` keeps both out; saved names are not
+  rewritten (D13). A tag route's job (a rename, merge or delete — `isTagRoute` on the job and its stored selection)
+  selects its holders as stored (the internal `ContactFilter.tagsAsStored`) and its removal takes off that name only,
+  in any case: deleting the look-alike `sale  2026` never strips `sale 2026`, and deleting `sale 2026` leaves
+  `sale  2026` on the contacts that hold both. Route 21's add and remove keep the one key. The contacts `q` is
+  checked as typed and kept so in a stored bulk or export filter; `readContactFilter` drops its leading `@`.
 - **The erase anonymises in place (CT11):** lock, then `eraseLockedContact` (feat-audience CTC16 —
   the one body the bulk erase shares): every registered `ContactErasureStep` (her tag
   events deleted, 3.B; her run copies, 4.B), then the
@@ -234,7 +248,10 @@ in pages through `ContactService.readExportPage` (`ContactRepository.listExportP
   writes `422`; gates `contact:read` (18, 19, 22), `contact:update` (20, 21 — Owner, Admin, Editor,
   P20) and `contact:delete` (23, the bulk erase and its restore — Owner, Admin).
 - **The list** searches username, full name, email and phone in one trigram expression led by the
-  account (≥ 3 characters, every word, any case, a 2 s statement timeout — S6), filters by tags
+  account (≥ 3 characters as typed, then one leading `@` dropped with the spaces after it —
+  `@ana_shop` and `@ ana_shop` find `ana_shop` (fix-lane-nine-edge-cases C2, the shared
+  `dropLeadingAtAndSpaces`) — and ≥ 2 left, so `@ a` is a `400`; every word, any case, a 2 s statement
+  timeout — S6), filters by tags
   (with `tags_match`), follower range (`followers_min` / `followers_max`), email, phone, follow
   status, opt-out, pause, how she came in, her first automation, first-seen range, automation
   (`automation_id` — had a run of it), "in a flow" (`is_in_automation` — holds an open run,

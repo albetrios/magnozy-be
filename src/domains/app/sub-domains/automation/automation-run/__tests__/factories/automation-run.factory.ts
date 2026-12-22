@@ -6,6 +6,7 @@ import { automation_run_events } from '@/domains/app/sub-domains/automation/auto
 import { automation_comment_logs } from '@/domains/app/sub-domains/automation/automation-run/automation-comment-log.schema.js';
 import { automation_run_open_keys } from '@/domains/app/sub-domains/automation/automation-run/automation-run-open-key.schema.js';
 import type { AutomationRunService } from '@/domains/app/sub-domains/automation/automation-run/automation-run.service.js';
+import type { AutomationRunEventType } from '@/domains/app/sub-domains/automation/automation-run/automation-run.constants.js';
 import { runAutomationRunWaitExpiryDuty } from '@/domains/app/sub-domains/automation/automation-run/workers/automation-run-wait-expiry.processor.js';
 import { getOperatorDatabase } from '@/tests/helpers/operator-database.js';
 
@@ -78,23 +79,35 @@ export async function insertAutomationRun({
   return run;
 }
 
-/** Appends one `status_changed` run event through the operator (the run's history, AU27). */
+/**
+ * Appends one run event through the operator (the run's history, AU27): a `status_changed` with
+ * its `status` by default, or another `eventType` (an `email_received`, a `phone_received`, …) with
+ * no status; `createdAt` when it happened (now by default).
+ */
 export async function insertAutomationRunEvent({
   organizationId,
   run,
   status,
+  eventType = 'status_changed',
+  createdAt,
 }: {
   organizationId: number;
   run: Pick<AutomationRunFixtureRow, 'id' | 'started_at'>;
-  status: AutomationRunFixtureRow['status'];
+  /** The run's new status — for `status_changed` only. */
+  status?: AutomationRunFixtureRow['status'];
+  eventType?: AutomationRunEventType;
+  createdAt?: Date;
 }): Promise<void> {
-  await getOperatorDatabase().insert(automation_run_events).values({
-    organization_id: organizationId,
-    automation_run_id: run.id,
-    automation_run_started_at: run.started_at,
-    event_type: 'status_changed',
-    status,
-  });
+  await getOperatorDatabase()
+    .insert(automation_run_events)
+    .values({
+      organization_id: organizationId,
+      automation_run_id: run.id,
+      automation_run_started_at: run.started_at,
+      event_type: eventType,
+      status: status ?? null,
+      ...(createdAt === undefined ? {} : { created_at: createdAt }),
+    });
 }
 
 /** Every run event of an organization as `<run id>:<event_type>:<status>`, read as the operator. */

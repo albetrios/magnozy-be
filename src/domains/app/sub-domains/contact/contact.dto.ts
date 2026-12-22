@@ -7,11 +7,13 @@ import {
   instantSchema,
 } from '@/shared/utils/validation/record-fields.util.js';
 import {
+  dropLeadingAtAndSpaces,
   storableJsonValue,
   storableString,
   trimmedString,
   trimmedStringMinMax,
 } from '@/shared/utils/validation/validation.util.js';
+import { contactTagText } from './contact-tag-spelling.util.js';
 import {
   CONTACT_ACTIVITY_LIMIT_MAX,
   CONTACT_ROUTE_BULK_ACTIONS,
@@ -22,6 +24,7 @@ import {
   CONTACT_LIST_TAGS_FILTER_MAX_COUNT,
   CONTACT_NOTE_MAX_CHARACTERS,
   CONTACT_SEARCH_MIN_LENGTH,
+  CONTACT_SEARCH_MIN_LENGTH_AFTER_AT,
   CONTACT_SORT_FIELDS,
   CONTACT_TAG_CHANGE_MAX_COUNT,
   CONTACT_TAG_LIST_MAX_COUNT,
@@ -49,7 +52,8 @@ const automationIdSchema = z
 
 /**
  * The `tags` filter: up to ten tags, comma-separated, each 1–50 characters once trimmed — matched
- * as `tags_match` says, every one held by default (route 18, feat-audience CT5).
+ * as `tags_match` says, every one held by default (route 18, feat-audience CT5), each as typed or
+ * single-spaced (fix-lane-nine-edge-cases C4).
  */
 const contactTagsFilterSchema = storableString()
   .max(CONTACT_LIST_TAGS_FILTER_MAX_COUNT * (CONTACT_TAG_MAX_LENGTH + 1))
@@ -64,7 +68,7 @@ const contactTagsFilterSchema = storableString()
     { message: 'errors:validation.contactTagsFilter' },
   )
   .meta({
-    description: `Up to ${CONTACT_LIST_TAGS_FILTER_MAX_COUNT} tags, comma-separated, each 1–${CONTACT_TAG_MAX_LENGTH} characters; matched as tags_match says — by default a contact must hold every one.`,
+    description: `Up to ${CONTACT_LIST_TAGS_FILTER_MAX_COUNT} tags, comma-separated, each 1–${CONTACT_TAG_MAX_LENGTH} characters; matched as tags_match says — by default a contact must hold every one. A tag with a run of spaces also matches its spelling with one space.`,
     example: 'vip,giveaway',
   });
 
@@ -110,12 +114,27 @@ const cameInViaFilterSchema = z
     example: 'comment,dm_keyword',
   });
 
-/** The `q` search: 3–200 characters once trimmed, no NUL (S6, P97 — {@link trimmedString}). */
+/**
+ * The `q` search: 3–200 characters once trimmed, no NUL (S6, P97 — {@link trimmedString}), and at
+ * least 2 characters besides its leading `@` signs and spaces ({@link dropLeadingAtAndSpaces},
+ * `CONTACT_SEARCH_MIN_LENGTH_AFTER_AT`, fix-lane-nine-edge-cases C2, #57): `@ab` is a search, `@ a`
+ * a `400`. The text stays as typed — `readContactFilter` drops the `@` — so a stored bulk or export
+ * filter, re-read through this schema, passes the same checks (`@ab` is never stored as `ab`, which
+ * the 3-character rule would refuse). The first rule aborts, so a short `q` gets one message.
+ */
 const contactSearchSchema = trimmedString()
-  .min(CONTACT_SEARCH_MIN_LENGTH, 'errors:validation.contactSearchTooShort')
+  .min(CONTACT_SEARCH_MIN_LENGTH, {
+    message: 'errors:validation.contactSearchTooShort',
+    abort: true,
+  })
   .max(200)
+  .refine(
+    // Every leading `@` and space counted out — `@ @` (which keeps its `@`s) would search `%@%`.
+    (text) => text.replace(/^[@\s]+/, '').length >= CONTACT_SEARCH_MIN_LENGTH_AFTER_AT,
+    'errors:validation.contactSearchTooShort',
+  )
   .meta({
-    description: `Username, full name, email or phone — at least ${CONTACT_SEARCH_MIN_LENGTH} characters, any case, every word anywhere.`,
+    description: `Username, full name, email or phone — at least ${CONTACT_SEARCH_MIN_LENGTH} characters, any case, every word anywhere; a leading @ and the spaces after it are dropped (after the length check; not when another @ follows them), and at least ${CONTACT_SEARCH_MIN_LENGTH_AFTER_AT} characters other than leading @ signs and spaces must remain.`,
   });
 
 /**
@@ -141,15 +160,16 @@ const isInAutomationFilterSchema = queryFlagSchema.meta({
 
 /**
  * The `username` filter (feat-launch-ui-api-remainder 4-D1, D14): her Instagram handle contains it,
- * any case — trimmed and a leading `@` dropped, then 1–30 characters; the twin of the `username`
- * condition `contains`.
+ * any case — trimmed and a leading `@` dropped with the spaces it leaves (`@ ana` reads `ana`,
+ * fix-lane-nine-edge-cases C2), then 1–30 characters; the twin of the `username` condition
+ * `contains`.
  */
 const usernameFilterSchema = trimmedString()
-  .overwrite((handle) => handle.replace(/^@/, ''))
+  .overwrite(dropLeadingAtAndSpaces)
   .min(1)
   .max(SEGMENT_USERNAME_MAX_LENGTH)
   .meta({
-    description: `Contacts whose Instagram handle contains this, any case; a leading @ is dropped — 1–${SEGMENT_USERNAME_MAX_LENGTH} characters after it. A contact without a username never matches.`,
+    description: `Contacts whose Instagram handle contains this, any case; a leading @ and the spaces after it are dropped (not when another @ follows them), then 1–${SEGMENT_USERNAME_MAX_LENGTH} characters. A contact without a username never matches.`,
     example: 'ana',
   });
 
@@ -315,41 +335,27 @@ const CONTACT_TAG_NAME_MESSAGE_KEY = 'errors:validation.contactTagName';
 const CONTACT_TAG_RAW_MAX_LENGTH = 200;
 
 /**
- * A tag name tidied the one way every writer of a tag shares: each comma read as a space, every run
- * of whitespace inside the name (spaces, tabs, line breaks, no-break spaces) squeezed to one space,
- * the ends trimmed — so "Sale, 2026" and "Sale 2026" are one tag (fix-tag-inner-spaces TS1, TS2,
- * D7; bug 56). Case is kept; nothing is cut.
- *
- * @remarks
- * The request schema below, the stored-name rule (`normalizeContactTag`) and the per-contact key
- * (`contactTagKey`) all call it, so a name typed, run by an automation or compared on one contact is
- * read the same way. Never throws; no side effects.
- */
-export function tidyContactTagName(value: string): string {
-  return value.replaceAll(',', ' ').replaceAll(/\s+/g, ' ').trim();
-}
-
-/**
  * One tag name the team types — a tag to add or remove (route 20, CT5), the bulk tag (route 21) and
- * a new or renamed tag (`POST /app/contact-tags`, route 3, L-D42): a comma read as a space, every run
- * of inner whitespace squeezed to one space, the ends trimmed ({@link tidyContactTagName}), then 1–50
- * characters with case kept. A longer name is refused, never cut, and so is one
- * that shows nothing — spaces and invisible characters only, such as U+200B ({@link trimmedString},
- * which reads it with Lane 1's `isBlankText`) — both at the field with "Write a tag name of 1 to 50
- * characters" (fix-lane-three-and-five-edge-cases CT3, CT4, D17, D18). A NUL is refused too.
+ * a new or renamed tag (`POST /app/contact-tags`, route 3, L-D42): spaced by {@link contactTagText}
+ * (a comma read as a space, every run of white space one space, the ends trimmed —
+ * fix-lane-nine-edge-cases C4), then 1–50 characters with case kept. A longer name is refused, never
+ * cut, and so is one that shows nothing — spaces and invisible characters only, such as U+200B
+ * ({@link trimmedString}, which reads it with Lane 1's `isBlankText`) — both at the field with
+ * "Write a tag name of 1 to 50 characters" (fix-lane-three-and-five-edge-cases CT3, CT4, D17, D18).
+ * A NUL is refused too.
  */
 export const contactTagNameSchema = z
   .string()
   // A bound on the raw text before any work on it, with the same message (the create's old cap).
   .max(CONTACT_TAG_RAW_MAX_LENGTH, { message: CONTACT_TAG_NAME_MESSAGE_KEY })
-  .transform(tidyContactTagName)
+  .transform(contactTagText)
   .pipe(
     trimmedString()
       .min(1, { message: CONTACT_TAG_NAME_MESSAGE_KEY })
       .max(CONTACT_TAG_MAX_LENGTH, { message: CONTACT_TAG_NAME_MESSAGE_KEY }),
   )
   .meta({
-    description: `1–${CONTACT_TAG_MAX_LENGTH} characters once a comma becomes a space, every run of spaces is squeezed to one and the ends are trimmed; case is kept. A longer name, or one of only spaces and invisible characters, is refused — never cut.`,
+    description: `1–${CONTACT_TAG_MAX_LENGTH} characters once a comma becomes a space, a run of spaces becomes one and the ends are trimmed; case is kept. A longer name, or one of only spaces and invisible characters, is refused — never cut.`,
   });
 
 /** 1–20 tags of one change (CT5). */

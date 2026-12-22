@@ -85,6 +85,10 @@ const EVERY_FIELD = [
   { field: 'automation', state: 'ran' },
   { field: 'automation', state: 'never' },
   { field: 'automation', state: 'got_message', message_number: 1 },
+  // fix-lane-nine-edge-cases C1: ran within days, and gave_details with and without days.
+  { field: 'automation', automation_id: AUTOMATION_ID, state: 'ran', days: 7 },
+  { field: 'automation', state: 'gave_details' },
+  { field: 'automation', automation_id: AUTOMATION_ID, state: 'gave_details', days: 365 },
   // feat-launch-ui-api-remainder 3-D2: the handle, contains or is.
   { field: 'username', match: 'contains', value: 'ana' },
   { field: 'username', match: 'is', value: 'ana.lopez_' },
@@ -228,6 +232,24 @@ describe('broadcast-segment condition schema', () => {
       { field: 'automation', automation_id: 'aut_1', state: 'ran' },
       'items.0.automation_id',
     ],
+    // fix-lane-nine-edge-cases C1, D10: days go with ran and gave_details only, 1–365.
+    [
+      'days on started',
+      { field: 'automation', automation_id: AUTOMATION_ID, state: 'started', days: 7 },
+      'items.0.days',
+    ],
+    ['days on never', { field: 'automation', state: 'never', days: 30 }, 'items.0.days'],
+    ['zero days on ran', { field: 'automation', state: 'ran', days: 0 }, 'items.0.days'],
+    [
+      '366 days on gave_details',
+      { field: 'automation', state: 'gave_details', days: 366 },
+      'items.0.days',
+    ],
+    [
+      'a number on gave_details',
+      { field: 'automation', state: 'gave_details', message_number: 1 },
+      'items.0.message_number',
+    ],
     // The segment fields' own rules (BC12): a refused refinement or an out-of-range value names its
     // key; a rule over the whole condition (`active`'s one window) reports on the condition itself.
     [
@@ -332,6 +354,17 @@ describe('broadcast-segment condition schema', () => {
     expect(refusal(tree([condition])).map((issue) => issue.path)).toContain(path);
   });
 
+  it('answers days with another automation state with its own message, at days (fix-lane-nine-edge-cases D10)', () => {
+    for (const state of ['started', 'finished', 'in_progress', 'never', 'tapped_hello']) {
+      expect(refusal(tree([{ field: 'automation', state, days: 7 }]))).toEqual([
+        { path: 'items.0.days', message: 'errors:validation.segmentAutomationDays' },
+      ]);
+    }
+    expect(
+      refusal(tree([{ field: 'automation', state: 'got_message', message_number: 1, days: 7 }])),
+    ).toEqual([{ path: 'items.0.days', message: 'errors:validation.segmentAutomationDays' }]);
+  });
+
   it('refuses an unknown key on the tree and on a group', () => {
     expect(
       refusal({ ...(tree([{ field: 'has_email', value: true }]) as object), extra: 1 }),
@@ -416,6 +449,27 @@ describe('broadcast-segment condition schema', () => {
     expect(
       segmentConditionsSchema.parse(tree([{ field: 'username', match: 'contains', value: '@@x' }]))
         .items[0],
-    ).toEqual({ field: 'username', match: 'contains', value: '@x' });
+    ).toEqual({ field: 'username', match: 'contains', value: '@@x' });
+  });
+
+  it('trims the spaces a leading @ leaves — "@ ana" reads "ana"; "@" and "@ " alone are refused (fix-lane-nine-edge-cases C2, #57)', () => {
+    const usernameRead = (value: string) =>
+      segmentConditionsSchema.parse(tree([{ field: 'username', match: 'is', value }])).items[0];
+    expect(usernameRead('@ ana')).toEqual({ field: 'username', match: 'is', value: 'ana' });
+    expect(usernameRead(` @  ${'a'.repeat(30)}`)).toEqual({
+      field: 'username',
+      match: 'is',
+      value: 'a'.repeat(30),
+    });
+    for (const value of ['@', '@ ', ' @  ']) {
+      const result = segmentConditionsSchema.safeParse(
+        tree([{ field: 'username', match: 'contains', value }]),
+      );
+      expect(result.success, value).toBe(false);
+      expect(
+        result.error?.issues.map((issue) => issue.path.join('.')),
+        value,
+      ).toContain('items.0.value');
+    }
   });
 });

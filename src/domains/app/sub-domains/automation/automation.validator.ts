@@ -78,6 +78,7 @@ import type {
   AutomationWritableFields,
 } from './automation.types.js';
 import { serverDate } from '@/shared/utils/infrastructure/server-clock.util.js';
+import { contactTagKey } from '@/domains/app/sub-domains/contact/contact.validator.js';
 
 /** The writable fields of either body, as the DTOs parse them (every one optional here). */
 type ParsedWritableFields = Omit<UpdateAutomationInput, 'expected_updated_at'>;
@@ -748,9 +749,11 @@ function listWordProblems(fields: AutomationWritableFields): AutomationProblem[]
       problems.push(problem({ field: 'starter_questions', reason: 'too_many' }));
     }
   }
+  // The trigger's own tag in its tag step, by the key a tag event matches on (`contactTagKey`, C4).
+  const triggerTag = fields.trigger_tag;
   if (
-    fields.trigger_tag !== null &&
-    fields.steps.tags?.list.some((tag) => tag.trim() === fields.trigger_tag)
+    triggerTag !== null &&
+    fields.steps.tags?.list.some((tag) => contactTagKey(tag) === contactTagKey(triggerTag))
   ) {
     problems.push(problem({ field: 'steps.tags.list', reason: 'trigger_tag_in_tags' }));
   }

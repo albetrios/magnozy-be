@@ -366,6 +366,46 @@ describe('InstagramConversationMessageService — message changes and the takeov
     expect(counted?.responses).toBe(1);
   });
 
+  it('the echo of a reply whose member was removed before it settled takes nothing; the rest of its change stays (fix-lane-nine-edge-cases C5, #58)', async () => {
+    await operatorQuery`
+      INSERT INTO app.instagram_conversation_messages (public_id, organization_id,
+        instagram_conversation_id, channel_account_id, contact_id, sender_type, kind, text,
+        sent_by_membership_id, send_status, sent_at)
+      VALUES (${generatePublicId('instagramConversationMessage')}, ${organizationId},
+        ${conversationId}, ${channelAccountId}, ${contact.id}, 'team_member', 'text', 'On its way',
+        ${membershipId}, 'sending', now())`;
+    // The member's removal commits while the reply is still `sending` (its release found nothing).
+    await operatorQuery`
+      UPDATE tenancy.memberships SET deleted_at = now(), updated_at = now()
+      WHERE id = ${membershipId}`;
+
+    await service.recordInstagramAppMessage({
+      databaseHandle: handle(),
+      organizationId,
+      channelAccountId,
+      contactInstagramUserId: contact.instagram_user_id ?? '',
+      metaMessageId: 'm_our_reply',
+      text: 'On its way',
+      sentAt: new Date(),
+    });
+
+    const [row] = await operatorQuery<
+      Array<{
+        state: string;
+        taken_by: string | null;
+        taken_by_membership_id: string | null;
+        last_message_sender_type: string;
+      }>
+    >`SELECT state, taken_by, taken_by_membership_id::text, last_message_sender_type
+      FROM app.instagram_conversations WHERE id = ${conversationId}`;
+    expect(row).toEqual({
+      state: 'waiting_on_contact',
+      taken_by: null,
+      taken_by_membership_id: null,
+      last_message_sender_type: 'team_member',
+    });
+  });
+
   it('a member’s hold stays the member’s when the Instagram app echoes', async () => {
     await operatorQuery`
       UPDATE app.instagram_conversations

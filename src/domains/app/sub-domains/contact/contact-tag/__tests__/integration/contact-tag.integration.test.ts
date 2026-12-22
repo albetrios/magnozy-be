@@ -983,6 +983,118 @@ describe('Contact tag routes (list rows, rename, merge, delete)', () => {
       expect((await readContactRow(contact.id))?.tags).toEqual([]);
     });
   });
+  describe('One space in a tag name (fix-lane-nine-edge-cases routes-final § 1, C4, ROUTE row R2, #56)', () => {
+    it('takes a name that differs only in its white space as the same name: 409 contact_tag_name_taken', async () => {
+      const first = await createTag({
+        payload: { channel_account_id: account.public_id, name: 'Sale  2026', color: 'red' },
+      });
+      expect(first.statusCode, first.body).toBe(200);
+      expect(first.json()).toMatchObject({ data: { name: 'Sale 2026' } });
+
+      for (const name of ['sale\t2026', 'sale 2026', ' sale \n\u00A0 2026 ']) {
+        const response = await createTag({
+          payload: { channel_account_id: account.public_id, name, color: 'blue' },
+        });
+        expect(response.statusCode, JSON.stringify(name)).toBe(409);
+        expect(errorOf(response).reason).toBe('contact_tag_name_taken');
+      }
+      expect(await tagRowNames()).toEqual(['Sale 2026']);
+    });
+
+    it('lists a look-alike her contacts hold from before the rule, so its owners can merge it (D13)', async () => {
+      await contactOfTeam(['sale  2026']);
+      await contactOfTeam(['sale 2026']);
+
+      const tags = await tagList();
+
+      expect(tags.map((each) => [each.name, each.contact_count]).sort()).toEqual([
+        ['sale  2026', 1],
+        ['sale 2026', 1],
+      ]);
+    });
+
+    it('deleting a look-alike strips only that name: the holders of `sale 2026` keep it and get no removed event (D13, #56)', async () => {
+      const legacy = await contactOfTeam(['sale  2026', 'lead']);
+      const spaced = await contactOfTeam(['sale 2026']);
+      const both = await contactOfTeam(['sale  2026', 'sale 2026']);
+      const lookAlike = await tagNamed('sale  2026');
+
+      const response = await deleteTag(lookAlike.id);
+
+      expect(response.statusCode, response.body).toBe(204);
+      await runQueuedPieces();
+      expect((await readContactRow(legacy.id))?.tags).toEqual(['lead']);
+      expect((await readContactRow(both.id))?.tags).toEqual(['sale 2026']);
+      expect((await readContactRow(spaced.id))?.tags).toEqual(['sale 2026']);
+      expect(await tagEventsOf(spaced.id)).toEqual([]);
+      expect(await tagEventsOf(legacy.id)).toEqual([{ tag: 'sale  2026', kind: 'removed' }]);
+      expect(await tagEventsOf(both.id)).toEqual([{ tag: 'sale  2026', kind: 'removed' }]);
+      expect(await tagNamed('sale 2026')).toMatchObject({ contact_count: 2 });
+    });
+
+    it('renaming a look-alike counts and renames its holders only — the `sale 2026` holders stay as they are (D13, #56)', async () => {
+      const legacy = await contactOfTeam(['sale  2026']);
+      const spaced = await contactOfTeam(['sale 2026', 'lead']);
+      const lookAlike = await tagNamed('sale  2026');
+
+      const response = await patchTag({
+        contactTagPublicId: lookAlike.id,
+        payload: { name: 'Spring sale' },
+      });
+
+      expect(response.statusCode, response.body).toBe(200);
+      expect(response.json()).toMatchObject({
+        data: { id: lookAlike.id, name: 'Spring sale', job: { is_queued: true, matched_count: 1 } },
+      });
+      await runQueuedPieces();
+      expect((await readContactRow(legacy.id))?.tags).toEqual(['Spring sale']);
+      expect((await readContactRow(spaced.id))?.tags).toEqual(['sale 2026', 'lead']);
+      expect(await tagNamed('sale 2026')).toMatchObject({ contact_count: 1 });
+    });
+
+    it('deleting `sale 2026` strips only that name: a held look-alike `sale  2026` stays, with no removed event, and keeps its row (D13, #56)', async () => {
+      const both = await contactOfTeam(['sale 2026', 'sale  2026', 'lead']);
+      const legacy = await contactOfTeam(['sale  2026']);
+      const spaced = await contactOfTeam(['sale 2026']);
+      const canonical = await tagNamed('sale 2026');
+      expect(await tagRowNames()).toEqual(['lead', 'sale  2026', 'sale 2026']);
+
+      const response = await deleteTag(canonical.id);
+
+      expect(response.statusCode, response.body).toBe(204);
+      await runQueuedPieces();
+      expect((await readContactRow(both.id))?.tags).toEqual(['sale  2026', 'lead']);
+      expect((await readContactRow(legacy.id))?.tags).toEqual(['sale  2026']);
+      expect((await readContactRow(spaced.id))?.tags).toEqual([]);
+      expect(await tagEventsOf(both.id)).toEqual([{ tag: 'sale 2026', kind: 'removed' }]);
+      expect(await tagEventsOf(spaced.id)).toEqual([{ tag: 'sale 2026', kind: 'removed' }]);
+      expect(await tagEventsOf(legacy.id)).toEqual([]);
+      expect(await tagRowNames()).toEqual(['lead', 'sale  2026']);
+      expect(await tagNamed('sale  2026')).toMatchObject({ contact_count: 2 });
+    });
+
+    it('renaming `sale 2026` counts and renames its holders only — a held look-alike `sale  2026` stays as it is (D13, #56)', async () => {
+      const both = await contactOfTeam(['sale 2026', 'sale  2026']);
+      const legacy = await contactOfTeam(['sale  2026', 'lead']);
+      const spaced = await contactOfTeam(['sale 2026']);
+      const canonical = await tagNamed('sale 2026');
+
+      const response = await patchTag({
+        contactTagPublicId: canonical.id,
+        payload: { name: 'Spring sale' },
+      });
+
+      expect(response.statusCode, response.body).toBe(200);
+      expect(response.json()).toMatchObject({
+        data: { id: canonical.id, name: 'Spring sale', job: { is_queued: true, matched_count: 2 } },
+      });
+      await runQueuedPieces();
+      expect((await readContactRow(both.id))?.tags).toEqual(['Spring sale', 'sale  2026']);
+      expect((await readContactRow(spaced.id))?.tags).toEqual(['Spring sale']);
+      expect((await readContactRow(legacy.id))?.tags).toEqual(['sale  2026', 'lead']);
+      expect(await tagNamed('sale  2026')).toMatchObject({ contact_count: 2 });
+    });
+  });
 
   describe('Inner spaces in a tag name (fix-tag-inner-spaces routes-final § 1, TS1–TS3, bug 56)', () => {
     it("'Sale, 2026' on one contact and 'Sale 2026' on another are one tag 'Sale 2026' counting 2 (TS1, AC1)", async () => {

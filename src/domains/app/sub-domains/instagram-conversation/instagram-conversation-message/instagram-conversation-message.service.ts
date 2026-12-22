@@ -165,7 +165,11 @@ interface TeamReplySettlement {
  * {@link teamReplyChange} in the commit that moves the reply from `sending` to `sent`.
  */
 interface AcceptedTeamReply {
-  /** The reply's member — the take's holder; `null` once the member's user was purged. */
+  /**
+   * The reply's member as stored at the send — the take's holder; `null` once the member's user was
+   * purged. The settle re-reads it `FOR SHARE` and takes with `null` when its membership ended before
+   * the reply settled (fix-lane-nine-edge-cases C5).
+   */
   membershipId: number | null;
   text: string | null;
   /** When the reply was sent (a retry's: the retry time) — the times and the response count read it. */
@@ -773,7 +777,9 @@ export class InstagramConversationMessageService implements InstagramConversatio
   /**
    * A team reply Instagram accepted, on its conversation (bug #42) — in the commit that moved the
    * reply from `sending` to `sent`, behind the conversation lock that commit holds: one response on
-   * the account's day when it answers her, then {@link teamReplyChange}.
+   * the account's day when it answers her, then {@link teamReplyChange}. When the reply would take
+   * the conversation, its member is re-read `FOR SHARE` first: one removed since the reply was sent
+   * (the release already ran) takes nothing (fix-lane-nine-edge-cases C5).
    */
   private async applyAcceptedTeamReply({
     databaseHandle,
@@ -787,12 +793,28 @@ export class InstagramConversationMessageService implements InstagramConversatio
     reply: AcceptedTeamReply;
   }): Promise<void> {
     await this.countTeamResponse({ databaseHandle, conversation, sentAt: reply.sentAt });
+    // Re-read only for a take: the conversation is free under this commit's lock, so a removal's
+    // release never waits on it while this waits on the membership row.
+    const replyMembershipId = reply.membershipId;
+    const membershipId =
+      replyMembershipId !== null &&
+      isHandOverTake({
+        conversation,
+        membershipId: replyMembershipId,
+        isHandOverEnabled: reply.isHandOverEnabled,
+      })
+        ? await conversations.findActiveMembershipId({
+            organizationId: conversation.organization_id,
+            membership: { id: replyMembershipId },
+            isShareLocked: true,
+          })
+        : replyMembershipId;
     await conversations.update({
       organizationId: conversation.organization_id,
       conversationId: conversation.id,
       change: teamReplyChange({
         conversation,
-        membershipId: reply.membershipId,
+        membershipId,
         text: reply.text,
         sentAt: reply.sentAt,
         isHandOverEnabled: reply.isHandOverEnabled,
@@ -2396,6 +2418,23 @@ function newestMessageChange({
 }
 
 /**
+ * Whether a team reply takes its conversation (the hand-over — feat-launch-ui-api-gaps D9, 7-D2):
+ * the account's switch on, nobody holding it, and the reply has a member. Read by
+ * {@link teamReplyChange} and by the settlement, which re-reads the member only when this holds.
+ */
+function isHandOverTake({
+  conversation,
+  membershipId,
+  isHandOverEnabled,
+}: {
+  conversation: InstagramConversationRow;
+  membershipId: number | null;
+  isHandOverEnabled: boolean;
+}): boolean {
+  return isHandOverEnabled && conversation.taken_by === null && membershipId !== null;
+}
+
+/**
  * A team reply's change of its conversation once Instagram accepted it (CV5, CV6, bug #42): waiting
  * on her, the times, and — with the account's hand-over on (feat-launch-ui-api-gaps D9, 7-D2, 7-D3) —
  * taken by the replier when nobody holds it; with it off nothing is taken (a hold already there
@@ -2417,15 +2456,17 @@ export function teamReplyChange({
   isHandOverEnabled,
 }: {
   conversation: InstagramConversationRow;
-  /** The reply's member, or `null` once the member's user was purged (no take then). */
+  /**
+   * The reply's member, or `null` once the member's user was purged, or `null` when its membership
+   * ended before the reply settled (no take then).
+   */
   membershipId: number | null;
   text: string | null;
   sentAt: Date;
   /** The account's `is_hand_over_enabled` (no settings row → `true`). */
   isHandOverEnabled: boolean;
 }): InstagramConversationChange {
-  const isNobodyHolding =
-    isHandOverEnabled && conversation.taken_by === null && membershipId !== null;
+  const isNobodyHolding = isHandOverTake({ conversation, membershipId, isHandOverEnabled });
   return {
     ...newestMessageChange({ conversation, sentAt, senderType: 'team_member', text }),
     ...(isNewestMessage({ conversation, sentAt })

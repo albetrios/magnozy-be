@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { PAGINATION } from '@/shared/constants/pagination.constants.js';
 import {
+  dropLeadingAt,
   trimmedString,
   trimmedStringMinMax,
   isTraversalFreeStorageKey,
@@ -36,7 +37,7 @@ export const dataExportIdParamsDto = z
 const instagramHandleSchema = z
   .string()
   .trim()
-  .transform((handle) => handle.replace(/^@/, '').toLowerCase())
+  .transform((handle) => dropLeadingAt(handle).toLowerCase())
   .pipe(
     z
       .string()

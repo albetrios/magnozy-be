@@ -63,6 +63,15 @@ function membershipRequiredError(): ForbiddenError {
   return new ForbiddenError('errors:forbidden').withReason('membership_required');
 }
 
+/**
+ * What a held-message wake reads of a released conversation: its organization, account and contact
+ * — a locked row of a route's release, or the keys an ended membership's release returned (C5).
+ */
+type HeldMessageWakeKeys = Pick<
+  InstagramConversationViewRow,
+  'organization_id' | 'channel_account_id' | 'channel_account_public_id' | 'contact_id'
+>;
+
 /** The parsed route 157 cursor: the change time (microsecond text) and the id after it. */
 interface ChangesCursor {
   changedAfter: string;
@@ -134,9 +143,18 @@ function encodeChangesCursor(cursor: { cursor_created_at: string; id: number }):
 }
 
 /**
+ * Route 157's settle horizon: `now` − `INSTAGRAM_CONVERSATION_CHANGES_SETTLE_SECONDS`, the newest
+ * moment a cursor may stand at, so a change still committing is read again. The next cursor of a
+ * page and of a reload both trail by it (fix-lane-nine-edge-cases C3).
+ */
+function changesSettleHorizon(now: Date): Date {
+  return new Date(now.getTime() - INSTAGRAM_CONVERSATION_CHANGES_SETTLE_SECONDS * 1_000);
+}
+
+/**
  * Route 157's next cursor: past the last row while the page was full (more wait), else the last row
- * or the settle horizon (now − `INSTAGRAM_CONVERSATION_CHANGES_SETTLE_SECONDS`), whichever is
- * earlier, so a change still committing is read again — never before the cursor it was given.
+ * or the settle horizon ({@link changesSettleHorizon}), whichever is earlier, so a change still
+ * committing is read again — never before the cursor it was given.
  */
 function nextChangesCursor({
   cursor,
@@ -151,7 +169,7 @@ function nextChangesCursor({
 }): { cursor_created_at: string; id: number } {
   if (last !== undefined && isPageFull)
     return { cursor_created_at: last.cursor_updated_at, id: last.id };
-  const horizon = now.getTime() - INSTAGRAM_CONVERSATION_CHANGES_SETTLE_SECONDS * 1_000;
+  const horizon = changesSettleHorizon(now).getTime();
   const given = { cursor_created_at: cursor.changedAfter, id: cursor.afterId };
   if (new Date(cursor.changedAfter).getTime() >= horizon) return given;
   if (last !== undefined && new Date(last.cursor_updated_at).getTime() < horizon) {
@@ -163,7 +181,8 @@ function nextChangesCursor({
 /**
  * The team inbox's conversations (feat-instagram-inbox routes-final § 2.A, routes 155–162; mark
  * unread and the counts' account filter — feat-launch-ui-api-gaps § 8): the list, the badge counts,
- * the changes poll, one conversation, its change, take, release, read and unread.
+ * the changes poll, one conversation, its change, take, release, read and unread; and the release of
+ * an ended membership's conversations (tenancy's leave step — fix-lane-nine-edge-cases C5).
  *
  * @remarks
  * - **Algorithm:** each route is one `withAppDatabaseContext` unit: the team check (a read's
@@ -179,8 +198,9 @@ function nextChangesCursor({
  *   157's poll reads it). Mark unread (8-R1) sends nothing to Meta (D23). Route 162's mark seen
  *   on open reaches Meta through the message service
  *   ({@link InstagramConversationMarkSeenSender}); typing is the message routes' (ROUTE row R8).
- *   A release — route 161, or route 159 unassigning or closing a held one — wakes her held
- *   messages after the commit ({@link InstagramConversationHeldMessageWaker}, IA2).
+ *   A release — route 161, route 159 unassigning or closing a held one, or the holder's
+ *   membership ending ({@link InstagramConversationService.releaseEndedMembership}, C5) — wakes
+ *   her held messages after the commit ({@link InstagramConversationHeldMessageWaker}, IA2).
  * - **Notes:** a conversation held by the Instagram app (CV4) may be taken by a member — it is not
  *   another member's.
  */
@@ -239,7 +259,7 @@ export class InstagramConversationService {
               ? await this.findCallerMembershipId({ organizationId, caller })
               : await this.conversationRepository.findActiveMembershipId({
                   organizationId,
-                  membershipPublicId: query.assignee,
+                  membership: { publicId: query.assignee },
                 });
           if (membershipId === null) return empty;
           takenByMembershipId = membershipId;
@@ -329,9 +349,13 @@ export class InstagramConversationService {
    *
    * @remarks
    * Algorithm: one unit — the team check, the cursor (or a first poll's ISO time); a cursor older
-   * than 24 hours answers `is_full_reload_needed` with no list and a fresh cursor at now; otherwise
-   * the page and `next_since` — past its last row while more pages wait, else trailing the newest
-   * change by the settle horizon (`INSTAGRAM_CONVERSATION_CHANGES_SETTLE_SECONDS`), never back.
+   * than 24 hours, or later than the server's now (a device clock running ahead —
+   * fix-lane-nine-edge-cases C3, no tolerance), answers `is_full_reload_needed` with no list and a
+   * fresh cursor at the server's now (`serverDate()`) minus the settle window
+   * (`INSTAGRAM_CONVERSATION_CHANGES_SETTLE_SECONDS`), so a change committing during the reload is
+   * polled again; otherwise the page and `next_since` — past
+   * its last row while more pages wait, else trailing the newest change by the settle horizon
+   * (`INSTAGRAM_CONVERSATION_CHANGES_SETTLE_SECONDS`), never back.
    * Failure modes: `400 invalid_field` on `since`; `404 team_organization_required`. Side effects:
    * none.
    */
@@ -353,10 +377,18 @@ export class InstagramConversationService {
         const now = serverDate();
         const oldest =
           now.getTime() - INSTAGRAM_CONVERSATION_CHANGES_MAX_AGE_HOURS * HOUR_MILLISECONDS;
-        if (new Date(cursor.changedAfter).getTime() < oldest) {
+        const changedAfter = new Date(cursor.changedAfter).getTime();
+        // Too old, or later than the server's now (a device clock ahead — fix-lane-nine-edge-cases
+        // C3, D20: no tolerance; clamping would drop the changes made since the list loaded). The
+        // reload's cursor trails by the settle window, as a page's does: a change committing while
+        // the website refetches is polled again (the website merges rows by id).
+        if (changedAfter < oldest || changedAfter > now.getTime()) {
           return {
             items: [],
-            next_since: encodeChangesCursor({ cursor_created_at: now.toISOString(), id: 0 }),
+            next_since: encodeChangesCursor({
+              cursor_created_at: changesSettleHorizon(now).toISOString(),
+              id: 0,
+            }),
             is_full_reload_needed: true,
           };
         }
@@ -470,9 +502,11 @@ export class InstagramConversationService {
           typeof input.takenByMemberPublicId === 'string' &&
           input.takenByMemberPublicId !== locked.taken_by_membership_public_id
         ) {
+          // Locked FOR SHARE: a removal of this member in flight is waited for (C5).
           const membershipId = await this.conversationRepository.findActiveMembershipId({
             organizationId,
-            membershipPublicId: input.takenByMemberPublicId,
+            membership: { publicId: input.takenByMemberPublicId },
+            isShareLocked: true,
           });
           if (membershipId === null) {
             throw fieldValidationError({
@@ -541,7 +575,12 @@ export class InstagramConversationService {
           scope: caller.scope,
           isWrite: true,
         });
-        const membershipId = await this.findCallerMembershipId({ organizationId, caller });
+        // Locked FOR SHARE: the caller's removal in flight is waited for (C5).
+        const membershipId = await this.findCallerMembershipId({
+          organizationId,
+          caller,
+          isShareLocked: true,
+        });
         if (membershipId === null) throw membershipRequiredError();
         const locked = await this.lockConversation({ organizationId, conversationPublicId });
         const now = serverDate();
@@ -606,6 +645,52 @@ export class InstagramConversationService {
         });
         await this.wakeHeldMessagesAfterCommit({ scope: caller.scope, conversation: locked });
         return this.readConversation({ organizationId, conversationPublicId, now: serverDate() });
+      },
+    });
+  }
+
+  /**
+   * Releases every conversation an ended membership holds (fix-lane-nine-edge-cases C5, #58) —
+   * tenancy's leave step (`MembershipLeavePort`), wired in both composition roots, so a removed,
+   * departed or deleted member's chats become unassigned and the messages they held go out.
+   *
+   * @remarks
+   * - **Algorithm:** one `withAppDatabaseContext` in the ending organization's `scope` — the same
+   *   organization as the ending's own unit, so it joins that transaction and commits or rolls
+   *   back with it; one write clears the holder, its membership and the taken time of every
+   *   conversation the membership holds and moves their change time; each released
+   *   conversation's held messages woken after the commit (IA2's after-commit wake).
+   * - **Failure modes:** a database error propagates and rolls the whole ending back (the port's
+   *   contract); a failed wake is logged, never the ending's error.
+   * - **Side effects:** the held conversations' rows (route 157's poll reports them, the counts
+   *   read them unassigned); after the commit, her held fast tickets promoted and the account's
+   *   lanes woken — never on a rollback.
+   * - **Notes:** no team check — an ending in any organization runs it, and an invited membership
+   *   or a personal organization holds nothing, so nothing changes. The Instagram app's holds and
+   *   other members' stay; `take` keeps its rule (D18).
+   */
+  async releaseEndedMembership({
+    scope,
+    organizationId,
+    membershipId,
+  }: {
+    scope: OrganizationPrincipalDatabaseScope;
+    organizationId: number;
+    membershipId: number;
+  }): Promise<void> {
+    await withAppDatabaseContext({
+      scope,
+      callback: async () => {
+        const released = await this.conversationRepository.releaseHeldByMembership({
+          organizationId,
+          membershipId,
+        });
+        for (const keys of released) {
+          await this.wakeHeldMessagesAfterCommit({
+            scope,
+            conversation: { organization_id: organizationId, ...keys },
+          });
+        }
       },
     });
   }
@@ -731,7 +816,7 @@ export class InstagramConversationService {
     conversation,
   }: {
     scope: OrganizationPrincipalDatabaseScope;
-    conversation: InstagramConversationViewRow;
+    conversation: HeldMessageWakeKeys;
   }): Promise<void> {
     if (this.heldMessageWaker === undefined) return;
     await runEnqueueAfterCommit(() => this.wakeHeldMessages({ scope, conversation }));
@@ -743,7 +828,7 @@ export class InstagramConversationService {
     conversation,
   }: {
     scope: OrganizationPrincipalDatabaseScope;
-    conversation: InstagramConversationViewRow;
+    conversation: HeldMessageWakeKeys;
   }): Promise<void> {
     await this.heldMessageWaker
       ?.wakeContactHeldMessages({
@@ -800,18 +885,24 @@ export class InstagramConversationService {
     });
   }
 
-  /** The caller's active membership here, or `null` (an API key, or no membership). */
+  /**
+   * The caller's active membership here, or `null` (an API key, or no membership); `isShareLocked`
+   * for a write that stores it (the take — C5).
+   */
   private findCallerMembershipId({
     organizationId,
     caller,
+    isShareLocked = false,
   }: {
     organizationId: number;
     caller: InstagramConversationCaller;
+    isShareLocked?: boolean;
   }): Promise<number | null> {
     if (caller.userPublicId === null) return Promise.resolve(null);
     return this.conversationRepository.findActiveMembershipIdOfUser({
       organizationId,
       userPublicId: caller.userPublicId,
+      isShareLocked,
     });
   }
 

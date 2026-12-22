@@ -23,9 +23,14 @@ export const CONTACT_BULK_ACTION_RESUME_AFTER_SECONDS = 120;
  * every tag or pause piece — and, for a `delete`, `selectedAt`: the click, when its snapshot
  * (`selected_contact_ids`) was taken (CB5, AU-A21, AU-D34). A delete's pieces never read the
  * selection: they erase the snapshot's ids. A row written before feat-audience R1 (the old
- * camelCase filter) no longer reads and fails (AU-A25).
+ * camelCase filter) no longer reads and fails (AU-A25). A tag route's row (route 3, 4 or 5) also
+ * holds `isTagRoute: true` (fix-lane-nine-edge-cases D13, #56), which the resume duty carries into
+ * the re-queued piece — an optional key of the jsonb, so a row written before it still reads.
  */
-export type ContactBulkActionSelection = ContactSelection;
+export interface ContactBulkActionSelection extends ContactSelection {
+  /** `true` for a tag route's job: its pieces select and remove the tag exactly as stored. */
+  isTagRoute?: boolean;
+}
 
 /**
  * One running action the resume duty found stalled (CT2), with its organization's state (K12) and
