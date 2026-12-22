@@ -111,6 +111,74 @@ describe('instagram-webhook-conversation-message.util', () => {
     }
   });
 
+  it('keeps the story a story reply answers as its first file, her own files after it (fix-lane-twelve-edge-cases SR1, #9)', () => {
+    const storyUrl = 'https://lookaside.fbsbx.com/ig_messaging_cdn/?asset_id=story';
+    const storyFile = {
+      type: 'story_reply',
+      upload_id: null,
+      meta_url: storyUrl,
+      meta_url_expires_at: null,
+    };
+    expect(
+      readInstagramWebhookConversationMessage({
+        eventKind: 'story_reply',
+        payload: {
+          message: {
+            mid: 'mid.story',
+            text: 'love it',
+            reply_to: { story: { id: '17910000000000001', url: storyUrl } },
+          },
+        },
+      }),
+    ).toMatchObject({ kind: 'story_reply', text: 'love it', attachments: [storyFile] });
+    // Her own file comes after the story; the ten-file cap counts the story.
+    const read = readInstagramWebhookConversationMessage({
+      eventKind: 'story_reply',
+      payload: {
+        message: {
+          mid: 'mid.story.files',
+          reply_to: { story: { id: '17910000000000001', url: storyUrl } },
+          attachments: Array.from({ length: 10 }, (_, index) => ({
+            type: 'image',
+            payload: { url: `https://cdn.example.test/${index}.jpg` },
+          })),
+        },
+      },
+    });
+    expect(read?.attachments).toHaveLength(10);
+    expect(read?.attachments[0]).toEqual(storyFile);
+    expect(read?.attachments[1]).toMatchObject({
+      type: 'image',
+      meta_url: 'https://cdn.example.test/0.jpg',
+    });
+  });
+
+  it('keeps no story file without a link, with a link past 2 KB, or outside a story reply (SR1)', () => {
+    for (const story of [
+      { id: '17910000000000001' },
+      { url: `https://x.test/${'a'.repeat(2048)}` },
+    ]) {
+      expect(
+        readInstagramWebhookConversationMessage({
+          eventKind: 'story_reply',
+          payload: { message: { mid: 'mid.no.story', text: 'Nice', reply_to: { story } } },
+        })?.attachments,
+      ).toEqual([]);
+    }
+    expect(
+      readInstagramWebhookConversationMessage({
+        eventKind: 'message',
+        payload: {
+          message: {
+            mid: 'mid.plain',
+            text: 'Hi',
+            reply_to: { story: { url: 'https://x.test/s' } },
+          },
+        },
+      })?.attachments,
+    ).toEqual([]);
+  });
+
   it('reads a button tap as button_tap with its title, and a reaction with its target', () => {
     expect(
       readInstagramWebhookConversationMessage({

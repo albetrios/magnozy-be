@@ -978,6 +978,52 @@ describe('processInstagramWebhookIntakeJob (database, the real run engine)', () 
     });
   });
 
+  it('a story reply keeps the story she answered as its first file and asks for its copy after the commit (fix-lane-twelve-edge-cases SR1, #9)', async () => {
+    const copies: string[] = [];
+    services = {
+      ...services,
+      instagramConversationMessageService: new InstagramConversationMessageService(
+        {} as InstagramConversationMessageServiceDependencies,
+      ),
+      inboundFileCopyQueue: {
+        enqueueInboundFileCopy: async ({ messagePublicId }) => {
+          copies.push(messagePublicId);
+        },
+      },
+    };
+    const messageId = `m_${nextInstagramObjectId()}`;
+    const storyUrl = 'https://lookaside.fbsbx.com/ig_messaging_cdn/?asset_id=story';
+    const stored = await storeEvent({
+      eventKind: 'story_reply',
+      eventKey: `message:${messageId}`,
+      payload: {
+        sender: { id: SENDER },
+        timestamp: Date.now(),
+        message: {
+          mid: messageId,
+          text: 'love it',
+          reply_to: { story: { id: '17910000000000001', url: storyUrl } },
+        },
+      },
+    });
+
+    await runJob();
+
+    expect((await readTestInstagramWebhookEvent(stored.id))?.status).toBe('processed');
+    const rows = await operatorQuery<
+      Array<{ public_id: string; kind: string; text: string | null; attachments: unknown[] }>
+    >`SELECT public_id, kind, text, attachments FROM app.instagram_conversation_messages
+      WHERE organization_id = ${organization.id}`;
+    expect(rows).toMatchObject([
+      {
+        kind: 'story_reply',
+        text: 'love it',
+        attachments: [{ type: 'story_reply', upload_id: null, meta_url: storyUrl }],
+      },
+    ]);
+    expect(copies).toEqual([rows[0]?.public_id]);
+  });
+
   it('an event stored skipped never runs, even after the switch is back on', async () => {
     const skipped = await storeEvent({
       eventKind: 'message',
