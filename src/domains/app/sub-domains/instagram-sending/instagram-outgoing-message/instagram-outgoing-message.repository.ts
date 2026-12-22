@@ -295,6 +295,30 @@ const CONTACT_CONVERSATION_NOT_TAKEN = sql`NOT EXISTS (
           AND held.taken_by IS NOT NULL)`;
 
 /**
+ * The slow lane sends for this automation (its pick's rule, plan §28.2): live, not deleted and not
+ * stopped by the system — `automation` is the table's alias.
+ */
+function slowLaneAutomationCondition(automation: SQL): SQL {
+  return sql`${automation}.status = 'live' AND ${automation}.deleted_at IS NULL AND ${automation}.stopped_reason IS NULL`;
+}
+
+/** The slow lane's message `m` was made after its automation's pause with cancel, if it had one. */
+function slowLaneCancelCondition(automation: SQL): SQL {
+  return sql`(${automation}.cancelled_before_at IS NULL OR m.created_at > ${automation}.cancelled_before_at)`;
+}
+
+/**
+ * The fast lane sends the message `m` as far as its automation goes: it has none, a deleted one, or
+ * a live one that did not cancel it since (`automationHoldOf`, `instagram-fast-lane.service.ts`) —
+ * `automation` is the alias of the left-joined table.
+ */
+function fastLaneAutomationCondition(automation: SQL): SQL {
+  return sql`(${automation}.id IS NULL OR ${automation}.deleted_at IS NOT NULL OR (
+            ${automation}.status = 'live'
+            AND (${automation}.cancelled_before_at IS NULL OR m.created_at >= ${automation}.cancelled_before_at)))`;
+}
+
+/**
  * The account's fast lane may send now: no stop, or one already over (its test is due), and no hold
  * of the account — the lane row's alias `l`, the account's `a`.
  */
@@ -391,8 +415,15 @@ export class InstagramOutgoingMessageRepository {
 
   /**
    * Whether an opening DM of hers ({@link isInstagramOpeningDirectMessage}) is on its way out: its row
-   * is `sending`, waits for another run than `replacedRunId`, or a lane holds it to claim it. Her `waiting` ones stay locked to the end of the
-   * caller's transaction, so no lane claims one meanwhile; it never waits for a lane's lock.
+   * is `sending`; it waits for another run than `replacedRunId` and the lane that holds it would send
+   * it; or a lane holds the row to claim it.
+   *
+   * @remarks
+   * A waiting opening its lane leaves alone goes to nobody, so it holds nobody: each lane's own rule
+   * on its automation (paused, stopped, deleted, cut off by a cancel) and, for both, a conversation a
+   * person has taken. A row left out so is still tried for its lock with the others: a lane that locked
+   * it before the pause may yet send it. Her `waiting` ones stay locked to the end of the caller's
+   * transaction, so no lane claims one meanwhile; it never waits for a lane's lock.
    */
   async isOpeningMessageGoingOut({
     organizationId,
@@ -404,31 +435,26 @@ export class InstagramOutgoingMessageRepository {
     /** The run about to end: its own waiting opening ends with it. */
     replacedRunId: number;
   }): Promise<boolean> {
-    const opening = and(
-      eq(instagram_outgoing_messages.organization_id, organizationId),
-      eq(instagram_outgoing_messages.contact_id, contactId),
-      or(
-        eq(instagram_outgoing_messages.message_type, 'opening_message'),
-        eq(instagram_outgoing_messages.channel, 'private_reply'),
-      ),
-    );
-    const unsent = await this.db()
-      .select({
-        status: instagram_outgoing_messages.status,
-        automationRunId: instagram_outgoing_messages.automation_run_id,
-      })
-      .from(instagram_outgoing_messages)
-      .where(and(opening, inArray(instagram_outgoing_messages.status, ['waiting', 'sending'])));
-    if (unsent.length === 0) return false;
-    if (unsent.some((row) => row.status === 'sending' || row.automationRunId !== replacedRunId)) {
-      return true;
-    }
-    const locked = await this.db()
-      .select({ id: instagram_outgoing_messages.id })
-      .from(instagram_outgoing_messages)
-      .where(and(opening, eq(instagram_outgoing_messages.status, 'waiting')))
-      .for('update', { skipLocked: true });
-    return locked.length < unsent.length;
+    const hers = sql`m.organization_id = ${organizationId} AND m.contact_id = ${contactId}
+        AND (m.message_type = 'opening_message' OR m.channel = 'private_reply')`;
+    const unsent = await this.db().execute(sql`
+      SELECT (m.status = 'sending' OR (
+          m.automation_run_id IS DISTINCT FROM ${replacedRunId}
+          AND CASE WHEN m.lane = 'slow'
+            THEN ${slowLaneAutomationCondition(sql`made_by`)} AND ${slowLaneCancelCondition(sql`made_by`)}
+            ELSE ${fastLaneAutomationCondition(sql`made_by`)} END
+          AND ${CONTACT_CONVERSATION_NOT_TAKEN})) IS TRUE AS is_going_out
+      FROM ${instagram_outgoing_messages} AS m
+      LEFT JOIN ${automations} AS made_by
+        ON made_by.organization_id = m.organization_id AND made_by.id = m.automation_id
+      WHERE ${hers} AND m.status IN ('waiting', 'sending')`);
+    if (unsent.rows.length === 0) return false;
+    if (unsent.rows.some((row) => row.is_going_out === true)) return true;
+    const locked = await this.db().execute(sql`
+      SELECT m.id FROM ${instagram_outgoing_messages} AS m
+      WHERE ${hers} AND m.status = 'waiting'
+      FOR UPDATE SKIP LOCKED`);
+    return locked.rows.length < unsent.rows.length;
   }
 
   /** The row of one run place, locked `FOR UPDATE`, or `null`. */
@@ -1808,7 +1834,7 @@ export class InstagramOutgoingMessageRepository {
         AND m.automation_id = live.id
         AND m.lane = 'slow' AND m.status = 'waiting'
         AND (m.not_before IS NULL OR m.not_before <= ${now.toISOString()}::timestamptz)
-        AND (live.cancelled_before_at IS NULL OR m.created_at > live.cancelled_before_at)
+        AND ${slowLaneCancelCondition(sql`live`)}
         AND ${CONTACT_CONVERSATION_NOT_TAKEN}
         AND ${
           isNew
@@ -1822,7 +1848,7 @@ export class InstagramOutgoingMessageRepository {
       WITH live AS (
         SELECT a.id, a.cancelled_before_at FROM ${automations} AS a
         WHERE a.organization_id = ${organizationId} AND a.channel_account_id = ${channelAccountId}
-          AND a.status = 'live' AND a.deleted_at IS NULL AND a.stopped_reason IS NULL
+          AND ${slowLaneAutomationCondition(sql`a`)}
       ), newest AS (
         SELECT 'new' AS place, picked.* FROM live CROSS JOIN LATERAL (${waitingOf(true)}) AS picked
         ORDER BY picked.trigger_occurred_at DESC LIMIT 1
@@ -1882,9 +1908,7 @@ export class InstagramOutgoingMessageRepository {
           AND (m.not_before IS NULL OR m.not_before > ${dueSince}::timestamptz)
           AND COALESCE(m.not_before, m.created_at) <= ${now.toISOString()}::timestamptz
           AND COALESCE(m.not_before, m.created_at) > ${dueSince}::timestamptz
-          AND (made_by.id IS NULL OR made_by.deleted_at IS NOT NULL OR (
-            made_by.status = 'live'
-            AND (made_by.cancelled_before_at IS NULL OR m.created_at >= made_by.cancelled_before_at)))
+          AND ${fastLaneAutomationCondition(sql`made_by`)}
           AND ${CONTACT_CONVERSATION_NOT_TAKEN}
       ) AS is_due`);
     return result.rows[0]?.is_due === true;

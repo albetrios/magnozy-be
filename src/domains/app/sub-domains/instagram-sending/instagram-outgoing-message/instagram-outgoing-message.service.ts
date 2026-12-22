@@ -908,8 +908,9 @@ export class InstagramOutgoingMessageService implements ChannelSendingPort {
   /**
    * Whether a new run's opening DM could go to her now (#15, D12): yes in an open chat or for a Live
    * comment; as a slow private reply, only when the 24-hour person rule does not hold it
-   * ({@link instagramOpeningHeldUntil}), no opening of hers is going out and none of another run waits:
-   * that one goes first and starts those hours.
+   * ({@link instagramOpeningHeldUntil}), no opening of hers is going out and none of another run waits
+   * for a lane that would send it: that one goes first and starts those hours. One its lane leaves
+   * alone (its automation paused) holds nobody; sent later, it waits out the hours itself.
    *
    * @remarks
    * Algorithm: her openings on their way first, then her chat's times — a send's result writes both in
