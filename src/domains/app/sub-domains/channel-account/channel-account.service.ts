@@ -90,6 +90,7 @@ import type {
   ChannelFeatureProblem,
 } from './channel-account.types.js';
 import { serverNow } from '@/shared/utils/infrastructure/server-clock.util.js';
+import { dropLeadingAt } from '@/shared/utils/validation/validation.util.js';
 
 /**
  * The organization's week as {@link ChannelAccountService.readWeeklySummary} answers it — the shape
@@ -1370,7 +1371,7 @@ export class ChannelAccountService
     return {
       accounts: read.accounts.map((account) => ({
         channelAccountPublicId: account.channelAccountPublicId,
-        username: account.displayName.replace(/^@/, ''),
+        username: dropLeadingAt(account.displayName),
         runsStarted: account.runsStarted,
         directMessagesSent: account.directMessagesSent,
         tappedPercent:

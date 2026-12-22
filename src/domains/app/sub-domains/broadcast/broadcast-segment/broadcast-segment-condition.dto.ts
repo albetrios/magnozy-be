@@ -1,7 +1,11 @@
 import { z } from 'zod';
 import { publicIdPatternFor } from '@/shared/utils/identity/public-id.util.js';
 import { instantSchema } from '@/shared/utils/validation/record-fields.util.js';
-import { storableString, trimmedString } from '@/shared/utils/validation/validation.util.js';
+import {
+  dropLeadingAtAndSpaces,
+  storableString,
+  trimmedString,
+} from '@/shared/utils/validation/validation.util.js';
 import { INSTAGRAM_ID_REGEX } from '@/shared/constants/instagram.constants.js';
 import {
   CONTACT_FOLLOWERS_COUNT_MAX,
@@ -9,6 +13,7 @@ import {
 } from '@/domains/app/sub-domains/contact/contact.constants.js';
 import {
   CONDITIONS_MAX_CHARACTERS,
+  SEGMENT_AUTOMATION_DAYS_STATES,
   SEGMENT_AUTOMATION_STATES,
   SEGMENT_CAME_IN_REF_MAX_LENGTH,
   SEGMENT_CAME_IN_VIAS,
@@ -54,10 +59,12 @@ const tagsConditionSchema = z
 
 /**
  * `automation`: what she did with one of the account's automations — over its runs of the last 90
- * days for the six states, over every stored run for `ran` (BC12, feat-audience R1); without
- * `automation_id`, the same over the runs of any automation of the account
- * (feat-launch-ui-api-remainder 3-D1, D13); `message_number` goes with `got_message` only, and is
- * required there.
+ * days for the six states; for `ran` over the runs started within `days`, else every stored run
+ * (BC12, feat-audience R1); for `gave_details` an email or phone she gave through a run within
+ * `days`, else in any stored run (fix-lane-nine-edge-cases C1, D9, D11); without `automation_id`,
+ * the same over the runs of any automation of the account (feat-launch-ui-api-remainder 3-D1,
+ * D13). `message_number` goes with `got_message` only, and is required there; `days` (1–365) goes
+ * with `ran` and `gave_details` only (D10).
  */
 const automationConditionSchema = z
   .object({
@@ -65,12 +72,19 @@ const automationConditionSchema = z
     automation_id: automationIdSchema.optional(),
     state: z.enum(SEGMENT_AUTOMATION_STATES),
     message_number: z.number().int().min(1).max(SEGMENT_MESSAGE_NUMBER_MAX).optional(),
+    days: daysSchema.optional(),
   })
   .strict()
   .refine((value) => (value.state === 'got_message') === (value.message_number !== undefined), {
     path: ['message_number'],
     message: 'errors:validation.segmentMessageNumber',
-  });
+  })
+  .refine(
+    (value) =>
+      value.days === undefined ||
+      (SEGMENT_AUTOMATION_DAYS_STATES as readonly string[]).includes(value.state),
+    { path: ['days'], message: 'errors:validation.segmentAutomationDays' },
+  );
 
 /**
  * `came_in`: how she came in (BC12); `value` is the automation (`aut_…`, required) for
@@ -95,15 +109,16 @@ const cameInConditionSchema = z
 
 /**
  * `username`: her Instagram handle contains (`contains`) or is (`is`) `value`, in any case
- * (feat-launch-ui-api-remainder 3-D2, D14). `value` is trimmed and a leading `@` dropped, then
- * 1–30 characters (Instagram's handle limit); a contact without a username never matches.
+ * (feat-launch-ui-api-remainder 3-D2, D14). `value` is trimmed and a leading `@` dropped with the
+ * spaces it leaves (`@ ana` reads `ana`, fix-lane-nine-edge-cases C2), then 1–30 characters
+ * (Instagram's handle limit); a contact without a username never matches.
  */
 const usernameConditionSchema = z
   .object({
     field: z.literal('username'),
     match: z.enum(SEGMENT_USERNAME_MATCHES),
     value: trimmedString()
-      .overwrite((handle) => handle.replace(/^@/, ''))
+      .overwrite(dropLeadingAtAndSpaces)
       .min(1)
       .max(SEGMENT_USERNAME_MAX_LENGTH),
   })

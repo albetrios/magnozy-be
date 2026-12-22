@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { PRINCIPAL_SCOPE } from '@/infrastructure/database/contexts/database-context.js';
+import {
+  PRINCIPAL_SCOPE,
+  withAppDatabaseContext,
+} from '@/infrastructure/database/contexts/database-context.js';
 import type { OrganizationService } from '@/domains/tenancy/sub-domains/organization/organization.service.js';
 import {
   ConflictError,
@@ -12,6 +15,8 @@ import type {
   InstagramConversationViewRow,
 } from '@/domains/app/sub-domains/instagram-conversation/instagram-conversation.repository.js';
 import { InstagramConversationService } from '@/domains/app/sub-domains/instagram-conversation/instagram-conversation.service.js';
+import { INSTAGRAM_CONVERSATION_CHANGES_SETTLE_SECONDS } from '@/domains/app/sub-domains/instagram-conversation/instagram-conversation.constants.js';
+import { decodeListCursor, encodeListCursor } from '@/shared/utils/http/pagination.util.js';
 import type {
   InstagramConversationListQuery,
   InstagramConversationUpdateInput,
@@ -155,6 +160,7 @@ describe('InstagramConversationService', () => {
       findMessageSentAt: vi.fn(async () => at),
       countContactMessagesAfter: vi.fn(async () => 1),
       update: vi.fn(async () => true),
+      releaseHeldByMembership: vi.fn(async () => []),
     };
   });
 
@@ -162,9 +168,11 @@ describe('InstagramConversationService', () => {
     it('lists with the organization id and the caller as "me"', async () => {
       await service().listConversations({ caller, query: listQuery({ assignee: 'me' }) });
 
+      // A read never locks the membership row (C5 locks only the take and the assign).
       expect(repository.findActiveMembershipIdOfUser).toHaveBeenCalledWith({
         organizationId: 7,
         userPublicId: caller.userPublicId,
+        isShareLocked: false,
       });
       expect(repository.list).toHaveBeenCalledWith({
         organizationId: 7,
@@ -251,6 +259,36 @@ describe('InstagramConversationService', () => {
       expect(repository.listChangedAfter).toHaveBeenCalledTimes(1);
     });
 
+    it("asks for a full reload with next_since at the server's now minus the settle window — for a cursor too old and one later than now, a device clock ahead (fix-lane-nine-edge-cases C3, D20)", async () => {
+      const now = new Date('2026-12-21T10:00:00.000Z');
+      const settled = new Date(
+        now.getTime() - INSTAGRAM_CONVERSATION_CHANGES_SETTLE_SECONDS * 1_000,
+      ).toISOString();
+      vi.useFakeTimers({ now, toFake: ['Date'] });
+      try {
+        for (const since of [
+          new Date(now.getTime() + 60 * 60_000).toISOString(),
+          new Date(now.getTime() + 1_000).toISOString(),
+          new Date(now.getTime() - 25 * 60 * 60_000).toISOString(),
+        ]) {
+          const reload = await service().listChanges({ caller, since });
+          expect(reload, since).toMatchObject({ items: [], is_full_reload_needed: true });
+          expect(decodeListCursor(reload.next_since)?.created_at, since).toBe(settled);
+        }
+        expect(repository.listChangedAfter).not.toHaveBeenCalled();
+
+        // The server's own cursor polls as usual; so does a since exactly at now.
+        const reloaded = await service().listChanges({
+          caller,
+          since: encodeListCursor({ created_at: now.toISOString() }),
+        });
+        expect(reloaded.is_full_reload_needed).toBe(false);
+        expect(repository.listChangedAfter).toHaveBeenCalledTimes(1);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it('refuses a malformed cursor with 400 on since', async () => {
       await expect(service().listChanges({ caller, since: 'not-a-cursor' })).rejects.toBeInstanceOf(
         ValidationError,
@@ -295,6 +333,12 @@ describe('InstagramConversationService', () => {
           taken_by: 'team_member',
           taken_by_membership_id: 12,
         }),
+      });
+      // The new holder's membership is locked FOR SHARE: a removal in flight is waited for (C5).
+      expect(repository.findActiveMembershipId).toHaveBeenCalledWith({
+        organizationId: 7,
+        membership: { publicId: 'mem_abcdefghij0123456789k' },
+        isShareLocked: true,
       });
     });
 
@@ -343,6 +387,12 @@ describe('InstagramConversationService', () => {
         organizationId: 7,
         conversationId: 4,
         change: expect.objectContaining({ taken_by: 'team_member', taken_by_membership_id: 11 }),
+      });
+      // The caller's membership is locked FOR SHARE: their removal in flight is waited for (C5).
+      expect(repository.findActiveMembershipIdOfUser).toHaveBeenCalledWith({
+        organizationId: 7,
+        userPublicId: caller.userPublicId,
+        isShareLocked: true,
       });
     });
 
@@ -413,6 +463,92 @@ describe('InstagramConversationService', () => {
           service().releaseConversation({ caller, conversationPublicId: CONVERSATION_PUBLIC_ID }),
         ),
       ).toBe('instagram_conversation_not_taken');
+    });
+  });
+
+  describe("a membership's ending — its holds released (fix-lane-nine-edge-cases C5, #58)", () => {
+    const wakeContactHeldMessages = vi.fn(async () => undefined);
+    const endingInput = { scope, organizationId: 7, membershipId: 11 };
+
+    function serviceWithWaker() {
+      return new InstagramConversationService(
+        repository as unknown as InstagramConversationRepository,
+        organizationService,
+        { sendMarkSeenOnOpen: markSeen },
+        { wakeContactHeldMessages },
+      );
+    }
+
+    beforeEach(() => {
+      wakeContactHeldMessages.mockClear();
+      vi.mocked(withAppDatabaseContext).mockClear();
+      vi.mocked(organizationService.requireOrganizationByPublicId).mockClear();
+    });
+
+    it('releases every conversation the membership holds in the ending scope and wakes each one', async () => {
+      repository.releaseHeldByMembership?.mockResolvedValueOnce([
+        {
+          channel_account_id: 3,
+          channel_account_public_id: 'cha_abcdefghij0123456789k',
+          contact_id: 9,
+        },
+        {
+          channel_account_id: 5,
+          channel_account_public_id: 'cha_bcdefghij0123456789kl',
+          contact_id: 10,
+        },
+      ]);
+
+      await serviceWithWaker().releaseEndedMembership(endingInput);
+
+      expect(withAppDatabaseContext).toHaveBeenCalledWith(expect.objectContaining({ scope }));
+      expect(repository.releaseHeldByMembership).toHaveBeenCalledWith({
+        organizationId: 7,
+        membershipId: 11,
+      });
+      expect(wakeContactHeldMessages).toHaveBeenCalledTimes(2);
+      expect(wakeContactHeldMessages).toHaveBeenCalledWith({
+        scope,
+        organizationId: 7,
+        channelAccountId: 3,
+        channelAccountPublicId: 'cha_abcdefghij0123456789k',
+        contactId: 9,
+      });
+      expect(wakeContactHeldMessages).toHaveBeenCalledWith({
+        scope,
+        organizationId: 7,
+        channelAccountId: 5,
+        channelAccountPublicId: 'cha_bcdefghij0123456789kl',
+        contactId: 10,
+      });
+      // No team check: an ending in any organization runs it.
+      expect(organizationService.requireOrganizationByPublicId).not.toHaveBeenCalled();
+    });
+
+    it('wakes nothing when the membership holds no conversation (an invited member)', async () => {
+      await serviceWithWaker().releaseEndedMembership(endingInput);
+      expect(repository.releaseHeldByMembership).toHaveBeenCalledTimes(1);
+      expect(wakeContactHeldMessages).not.toHaveBeenCalled();
+    });
+
+    it('lets a failed release reject, so the ending rolls back', async () => {
+      repository.releaseHeldByMembership?.mockRejectedValueOnce(new Error('connection lost'));
+      await expect(serviceWithWaker().releaseEndedMembership(endingInput)).rejects.toThrow(
+        'connection lost',
+      );
+      expect(wakeContactHeldMessages).not.toHaveBeenCalled();
+    });
+
+    it('logs a failed wake and never fails the ending', async () => {
+      repository.releaseHeldByMembership?.mockResolvedValueOnce([
+        {
+          channel_account_id: 3,
+          channel_account_public_id: 'cha_abcdefghij0123456789k',
+          contact_id: 9,
+        },
+      ]);
+      wakeContactHeldMessages.mockRejectedValueOnce(new Error('redis down'));
+      await expect(serviceWithWaker().releaseEndedMembership(endingInput)).resolves.toBeUndefined();
     });
   });
 

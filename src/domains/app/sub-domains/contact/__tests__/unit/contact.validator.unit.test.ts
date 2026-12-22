@@ -177,6 +177,50 @@ describe('validateListContactsQuery (route 18)', () => {
     expect(listQuery({ q: '555' }).q).toBe('555');
   });
 
+  it('drops one leading @ from q after its length check (fix-lane-nine-edge-cases C2, #57)', () => {
+    expect(listQuery({ q: '@ana_shop' }).q).toBe('ana_shop');
+    expect(listQuery({ q: '  @ana_shop ' }).q).toBe('ana_shop');
+    expect(listQuery({ q: '@ab' }).q).toBe('ab');
+    expect(listQuery({ q: '@@ana' }).q).toBe('@@ana');
+    expect(listQuery({ q: 'ana@shop.com' }).q).toBe('ana@shop.com');
+    expect(refusedFields({ q: '@a' })).toEqual(['q']);
+    expect(refusedFields({ q: `@${'x'.repeat(200)}` })).toEqual(['q']);
+  });
+
+  it('trims the spaces a leading @ leaves — "@ ana_shop" searches "ana_shop" (fix-lane-nine-edge-cases C2, #65)', () => {
+    expect(listQuery({ q: '@ ana_shop' }).q).toBe('ana_shop');
+    expect(listQuery({ q: '@  ab' }).q).toBe('ab');
+    expect(refusedFields({ q: '@ ' })).toEqual(['q']);
+  });
+
+  it('keeps at least 2 characters of q after the @ and its spaces go — "@ a" is refused, "@ab" searches "ab" (fix-lane-nine-edge-cases C2, #57)', () => {
+    expect(refusedFields({ q: '@ a' })).toEqual(['q']);
+    expect(refusedFields({ q: '@  a' })).toEqual(['q']);
+    // `@ @` keeps its `@`s (another would lead) — still refused, never a `%@%` search.
+    for (const q of ['@ @', '@@ a', '@ @a', '@@@']) expect(refusedFields({ q })).toEqual(['q']);
+    expect(listQuery({ q: '@@ab' }).q).toBe('@@ab');
+    expect(listQuery({ q: '@ab' }).q).toBe('ab');
+    expect(listQuery({ q: '@ ab' }).q).toBe('ab');
+    expect(() => listQuery({ q: '@ a' })).toThrow(ValidationError);
+  });
+
+  it('gives a short q one message, never the same one twice (fix-lane-nine-edge-cases C2, #57)', () => {
+    for (const q of ['a', '@a', '@', '@ ', '@ a']) {
+      let messages: string[] = [];
+      try {
+        listQuery({ q });
+      } catch (error) {
+        messages = ((error as ValidationError).errors ?? []).map((item) => item.message ?? '');
+      }
+      expect(messages).toHaveLength(1);
+      expect(messages[0]).not.toContain(', ');
+    }
+  });
+
+  it('reads a tag filter value as typed — its spaces are not collapsed (fix-lane-nine-edge-cases D14)', () => {
+    expect(listQuery({ tags: 'sale  2026, vip' }).tags).toEqual(['sale  2026', 'vip']);
+  });
+
   it('reads the automation filter (CT5)', () => {
     expect(listQuery({ automation_id: 'aut_k7x9m2pqr4w8n1v3a1b2c' }).automationPublicId).toBe(
       'aut_k7x9m2pqr4w8n1v3a1b2c',
@@ -254,6 +298,14 @@ describe('validateListContactsQuery (route 18)', () => {
     expect(listQuery({ username: 'a'.repeat(30) }).username).toBe('a'.repeat(30));
   });
 
+  it('trims the spaces a leading @ leaves in username — "@ ana" reads "ana" (fix-lane-nine-edge-cases C2, #57)', () => {
+    expect(listQuery({ username: '@ ana' }).username).toBe('ana');
+    expect(listQuery({ username: ' @ \t Ana ' }).username).toBe('Ana');
+    expect(listQuery({ username: 'ana @shop' }).username).toBe('ana @shop');
+    expect(refusedFields({ username: '@ ' })).toContain('username');
+    expect(refusedFields({ username: '@' })).toContain('username');
+  });
+
   it.each([
     [{ username: '' }, 'username'],
     [{ username: '@' }, 'username'],
@@ -329,6 +381,20 @@ describe('validateUpdateContactBody (route 20)', () => {
 
   it('accepts a note of exactly 2,000 characters', () => {
     expect(validateUpdateContactBody({ note: 'x'.repeat(2000) }).note).toHaveLength(2000);
+  });
+
+  it('collapses every run of white space in a typed tag to one space (fix-lane-nine-edge-cases C4, #56)', () => {
+    expect(
+      validateUpdateContactBody({
+        add_tags: ['Sale  2026', 'gift\tcard', ' a ,\n b '],
+        remove_tags: ['old\u00A0\u00A0tag'],
+      }),
+    ).toMatchObject({ addTags: ['Sale 2026', 'gift card', 'a b'], removeTags: ['old tag'] });
+    expect(
+      validateUpdateContactBody({
+        add_tags: [`${'x'.repeat(25)}${' '.repeat(30)}${'y'.repeat(24)}`],
+      }).addTags,
+    ).toEqual([`${'x'.repeat(25)} ${'y'.repeat(24)}`]);
   });
 
   describe('a typed tag is checked, never cut (fix-lane-three-and-five-edge-cases CT3, CT4, #38, #39)', () => {
@@ -487,6 +553,26 @@ describe('validateContactBulkActionBody (route 21)', () => {
       username: 'ana',
       inAnyAutomation: false,
     });
+  });
+
+  it('stores q and username as typed, so a stored filter reads back the same search (fix-lane-nine-edge-cases C2, #57)', () => {
+    const filter = validateContactBulkActionBody({
+      channel_account_id: ACCOUNT_ID,
+      action: 'add_tag',
+      tag: 'vip',
+      filter: { q: '@ab', username: '@@ana' },
+    }).filter;
+    expect(filter).toEqual({ q: '@ab', username: '@@ana' });
+    // Stored as `ab`, the 3-character rule would refuse it and fail every piece (filter_unreadable).
+    const stored = readStoredContactFilter(JSON.parse(JSON.stringify(filter)));
+    expect(stored).toMatchObject({ q: 'ab', username: '@@ana' });
+    const storedAgain = validateContactBulkActionBody({
+      channel_account_id: ACCOUNT_ID,
+      action: 'add_tag',
+      tag: 'vip',
+      filter: JSON.parse(JSON.stringify(filter)),
+    }).filter;
+    expect(storedAgain).toEqual(filter);
   });
 
   it.each<[Record<string, unknown>, string]>([
@@ -691,6 +777,19 @@ describe('normalizeContactPhone (CT9)', () => {
 });
 
 describe('normalizeContactTag (CT9)', () => {
+  it('turns a comma into a space, every run of white space into one space, and trims (fix-lane-nine-edge-cases C4, #56)', () => {
+    expect(normalizeContactTag('  Spring sale, DM ')).toBe('Spring sale DM');
+    expect(normalizeContactTag('sale  2026')).toBe('sale 2026');
+    expect(normalizeContactTag('sale\t\n\u00A0 2026')).toBe('sale 2026');
+    expect(normalizeContactTag('sale\u200B2026')).toBe('sale\u200B2026');
+  });
+
+  it('cuts after the spaces are collapsed, so a spaced-out 50-letter name is kept whole', () => {
+    expect(normalizeContactTag(`${'x'.repeat(25)}${' '.repeat(10)}${'y'.repeat(24)}`)).toBe(
+      `${'x'.repeat(25)} ${'y'.repeat(24)}`,
+    );
+  });
+
   it('turns a comma into a space, squeezes the inner spaces and trims (fix-tag-inner-spaces TS2)', () => {
     expect(normalizeContactTag('  Spring sale, DM ')).toBe('Spring sale DM');
     expect(normalizeContactTag('Sale  \t 2026')).toBe('Sale 2026');
@@ -740,6 +839,14 @@ describe('mergeContactTags (addContactTags, CT9)', () => {
     });
   });
 
+  it('skips a new tag a legacy look-alike already stands for — one chip (fix-lane-nine-edge-cases C4, #56)', () => {
+    expect(mergeContactTags({ heldTags: ['sale  2026'], newTags: ['Sale 2026'] })).toEqual({
+      tags: ['sale  2026'],
+      addedTags: [],
+      droppedTags: [],
+    });
+  });
+
   it('stores a tag step\'s "Sale, 2026" as "Sale 2026" and skips it on a contact holding an old "Sale  2026" (fix-tag-inner-spaces TS2, TS3)', () => {
     expect(mergeContactTags({ heldTags: [], newTags: ['Sale, 2026'] }).tags).toEqual(['Sale 2026']);
     expect(mergeContactTags({ heldTags: ['Sale  2026'], newTags: ['Sale 2026'] })).toEqual({
@@ -781,6 +888,12 @@ describe('contactTagKey (fix-lane-three-and-five-edge-cases CT1, CT2)', () => {
     expect(contactTagKey('Sale')).toBe(contactTagKey('sale'));
     expect(contactTagKey('VIP')).toBe('vip');
     expect(contactTagKey('Sale')).not.toBe(contactTagKey('Sales'));
+  });
+
+  it('gives a look-alike saved before the one-space rule the key of its single-spaced name (fix-lane-nine-edge-cases C4, #56)', () => {
+    expect(contactTagKey('sale  2026')).toBe(contactTagKey('Sale 2026'));
+    expect(contactTagKey('sale\t2026')).toBe('sale 2026');
+    expect(contactTagKey('sale 2026')).not.toBe(contactTagKey('sale2026'));
   });
 
   it('gives a name saved with inner double spaces the same form as its squeezed spelling (fix-tag-inner-spaces TS3, D6)', () => {

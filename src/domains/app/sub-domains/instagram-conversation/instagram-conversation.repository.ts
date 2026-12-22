@@ -1,7 +1,7 @@
 import { contactChatWindowClosingSql } from '@/domains/app/sub-domains/contact/contact-chat-window.repository.js';
 import {
   and,
-  arrayContains,
+  arrayOverlaps,
   asc,
   eq,
   getTableColumns,
@@ -33,12 +33,14 @@ import { MEMBERSHIP_STATUS } from '@/domains/tenancy/sub-domains/membership/memb
 import { users } from '@/domains/user/user.schema.js';
 import { channel_accounts } from '@/domains/app/sub-domains/channel-account/channel-account.schema.js';
 import { contacts } from '@/domains/app/sub-domains/contact/contact.schema.js';
+import { contactTagSpellings } from '@/domains/app/sub-domains/contact/contact-tag-spelling.util.js';
 import { contact_activities } from '@/domains/app/sub-domains/contact/contact-activity.schema.js';
 import { instagram_conversation_messages } from './instagram-conversation-message/instagram-conversation-message.schema.js';
 import { INSTAGRAM_CONVERSATION_UNCOUNTED_MESSAGE_KINDS } from './instagram-conversation-message/instagram-conversation-message.constants.js';
 import { instagram_conversations } from './instagram-conversation.schema.js';
 import { INSTAGRAM_CONVERSATION_WINDOW_CLOSING_LEAD_MILLISECONDS } from './instagram-conversation-notice.constants.js';
 import type { InstagramConversationRepositoryListQuery } from './instagram-conversation.types.js';
+import type { InstagramConversationReleasedKeys } from './instagram-conversation-upkeep.repository.js';
 
 /**
  * `updated_at` for every change of a conversation: `clock_timestamp()` — the moment of the write,
@@ -188,7 +190,10 @@ function listFilters(query: InstagramConversationRepositoryListQuery): SQL | und
   if (query.channelAccountId !== undefined) {
     conditions.push(eq(instagram_conversations.channel_account_id, query.channelAccountId));
   }
-  if (query.tag !== undefined) conditions.push(arrayContains(contacts.tags, [query.tag]));
+  if (query.tag !== undefined) {
+    // As typed or single-spaced — a tag saved before the one-space rule still matches (C4, #56).
+    conditions.push(arrayOverlaps(contacts.tags, contactTagSpellings(query.tag)));
+  }
   if (query.q !== undefined) {
     conditions.push(ilike(contacts.username, buildContainsLikePattern(query.q)));
   }
@@ -236,50 +241,77 @@ export class InstagramConversationRepository {
     return rows[0]?.id ?? null;
   }
 
-  /** The organization's active membership with this `mem_…` id, or `null`. */
+  /**
+   * The organization's active membership — named by its `mem_…` id (a request's) or its internal id
+   * (a stored reference: a team reply's member) — or `null`. `isShareLocked` (a write that stores the
+   * membership on a conversation — the assign of route 159, a settling reply's hand-over take) locks
+   * the row `FOR SHARE` until the unit ends: a membership ending in flight is waited for, then its
+   * `deleted_at` seen, so a hold never lands on an ended membership after its release
+   * (fix-lane-nine-edge-cases C5).
+   */
   async findActiveMembershipId({
     organizationId,
-    membershipPublicId,
+    membership,
+    isShareLocked = false,
   }: {
     organizationId: number;
-    membershipPublicId: string;
+    membership: { publicId: string } | { id: number };
+    /** Lock the row `FOR SHARE` until the unit ends — a write that stores it (C5); a read omits it. */
+    isShareLocked?: boolean;
   }): Promise<number | null> {
-    const rows = await this.db()
+    const query = this.db()
       .select({ id: memberships.id })
       .from(memberships)
       .where(
         and(
           eq(memberships.organization_id, organizationId),
-          eq(memberships.public_id, membershipPublicId),
+          'id' in membership
+            ? eq(memberships.id, membership.id)
+            : eq(memberships.public_id, membership.publicId),
           eq(memberships.status, MEMBERSHIP_STATUS.ACTIVE),
           isNull(memberships.deleted_at),
         ),
       )
       .limit(1);
+    // Only `memberships` is in FROM, so a bare `FOR SHARE` locks that row alone (Drizzle 0.45's
+    // `of: memberships` prints the schema-qualified name, which Postgres refuses — 42601).
+    const rows = await (isShareLocked ? query.for('share') : query);
     return rows[0]?.id ?? null;
   }
 
-  /** The caller's active membership of the organization (by `usr_…`), or `null`. */
+  /**
+   * The caller's active membership of the organization (by `usr_…`), or `null`. `isShareLocked` (the
+   * take of route 160) locks the membership row `FOR SHARE` until the unit ends, as
+   * {@link InstagramConversationRepository.findActiveMembershipId} does (fix-lane-nine-edge-cases C5).
+   */
   async findActiveMembershipIdOfUser({
     organizationId,
     userPublicId,
+    isShareLocked = false,
   }: {
     organizationId: number;
     userPublicId: string;
+    /** Lock the row `FOR SHARE` until the unit ends — a write that stores it (C5); a read omits it. */
+    isShareLocked?: boolean;
   }): Promise<number | null> {
-    const rows = await this.db()
+    // The user is read in a sub-select, so a `FOR SHARE` locks the membership row only — never the
+    // user's row, which an account deletion writes.
+    const query = this.db()
       .select({ id: memberships.id })
       .from(memberships)
-      .innerJoin(users, eq(users.id, memberships.user_id))
       .where(
         and(
           eq(memberships.organization_id, organizationId),
-          eq(users.public_id, userPublicId),
+          inArray(
+            memberships.user_id,
+            this.db().select({ id: users.id }).from(users).where(eq(users.public_id, userPublicId)),
+          ),
           eq(memberships.status, MEMBERSHIP_STATUS.ACTIVE),
           isNull(memberships.deleted_at),
         ),
       )
       .limit(1);
+    const rows = await (isShareLocked ? query.for('share') : query);
     return rows[0]?.id ?? null;
   }
 
@@ -642,6 +674,43 @@ export class InstagramConversationRepository {
       )
       .returning({ id: instagram_conversations.id });
     return rows.length > 0;
+  }
+
+  /**
+   * Releases every conversation an ended membership holds (fix-lane-nine-edge-cases C5): the
+   * holder, its membership and the taken time cleared, the change time moved (route 157's poll
+   * reports them); the released conversations' account and contact keys, for the held-message wake.
+   * The Instagram app's holds and other members' are untouched; served by
+   * `idx_instagram_conversations_taken_by_membership`.
+   */
+  async releaseHeldByMembership({
+    organizationId,
+    membershipId,
+  }: {
+    organizationId: number;
+    membershipId: number;
+  }): Promise<InstagramConversationReleasedKeys[]> {
+    return this.db()
+      .update(instagram_conversations)
+      .set({
+        taken_by: null,
+        taken_by_membership_id: null,
+        taken_at: null,
+        updated_at: conversationChangeTimestamp,
+      })
+      .from(channel_accounts)
+      .where(
+        and(
+          eq(instagram_conversations.organization_id, organizationId),
+          eq(instagram_conversations.taken_by_membership_id, membershipId),
+          CHANNEL_ACCOUNT_JOIN,
+        ),
+      )
+      .returning({
+        channel_account_id: instagram_conversations.channel_account_id,
+        channel_account_public_id: channel_accounts.public_id,
+        contact_id: instagram_conversations.contact_id,
+      });
   }
 
   /**

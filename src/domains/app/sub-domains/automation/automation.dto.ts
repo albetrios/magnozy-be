@@ -9,6 +9,7 @@ import {
   valueListSchema,
 } from '@/shared/utils/validation/record-fields.util.js';
 import { trimmedStringMinMax } from '@/shared/utils/validation/validation.util.js';
+import { contactTagText } from '@/domains/app/sub-domains/contact/contact-tag-spelling.util.js';
 import {
   RECORD_DELETE_REASON_VALUES,
   type RecordDeleteReason,
@@ -86,7 +87,13 @@ const automationWritableShape = {
     .array(trimmedStringMinMax({ min: 1, max: AUTOMATION_STARTER_QUESTION_MAX_LENGTH }))
     .max(AUTOMATION_STARTER_QUESTIONS_MAX_COUNT),
   ad_id: instagramIdSchema.nullable(),
-  trigger_tag: trimmedStringMinMax({ min: 1, max: AUTOMATION_TAG_MAX_LENGTH }).nullable(),
+  // A tag trigger's tag, spaced by the one tag-name rule before its length check, as a contact's
+  // tag is (`contactTagText` — fix-lane-nine-edge-cases C4): `Sale  2026` is saved `Sale 2026`.
+  trigger_tag: z
+    .string()
+    .transform(contactTagText)
+    .pipe(trimmedStringMinMax({ min: 1, max: AUTOMATION_TAG_MAX_LENGTH }))
+    .nullable(),
   // A `mention` automation's sources (feat-instagram-engage IM3): 1–2, no repeat.
   mention_sources: z
     .array(z.enum(AUTOMATION_MENTION_SOURCES))

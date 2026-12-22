@@ -231,6 +231,7 @@ describe('MembershipService — the invitation endings and a departing login (la
         delete_note: null,
       });
       expect(leaveStep.releaseEndedMembership).toHaveBeenCalledWith({
+        scope: expect.objectContaining({ organizationPublicId: organization.public_id }),
         organizationId: organization.id,
         membershipId: endedRow.id,
       });
@@ -337,6 +338,7 @@ describe('MembershipService — the invitation endings and a departing login (la
         delete_note: null,
       });
       expect(leaveStep.releaseEndedMembership).toHaveBeenCalledWith({
+        scope: expect.objectContaining({ organizationPublicId: organization.public_id }),
         organizationId: organization.id,
         membershipId: endedRow.id,
       });
@@ -432,6 +434,7 @@ describe('MembershipService — the invitation endings and a departing login (la
         delete_note: null,
       });
       expect(leaveStep.releaseEndedMembership).toHaveBeenCalledWith({
+        scope: expect.objectContaining({ organizationPublicId: 'org_team' }),
         organizationId: organization.id,
         membershipId: 3,
       });

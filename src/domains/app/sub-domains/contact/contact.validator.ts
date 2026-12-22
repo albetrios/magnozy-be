@@ -1,6 +1,7 @@
 import { INTERNATIONAL_PHONE_NUMBER_PATTERN } from '@/shared/constants/record-fields.constants.js';
 import { parseWithSchema } from '@/shared/utils/validation/parse-with-schema.util.js';
 import { queryInstantRange } from '@/shared/utils/validation/record-fields.util.js';
+import { dropLeadingAtAndSpaces } from '@/shared/utils/validation/validation.util.js';
 import {
   type ContactAssignee,
   CONTACT_ACTIVITY_LIMIT_DEFAULT,
@@ -18,9 +19,9 @@ import {
   contactBulkFilterSchema,
   listContactTagsQueryDto,
   listContactsQueryDto,
-  tidyContactTagName,
   updateContactBodyDto,
 } from './contact.dto.js';
+import { contactTagText } from './contact-tag-spelling.util.js';
 import type {
   ContactBulkActionInput,
   ContactFilter,
@@ -85,13 +86,15 @@ function splitList(value: string | undefined): string[] {
 
 /**
  * The parsed filters as the service reads them (CT12): lists split, flags as booleans, dates, the
- * tag mode and the follower range as sent (feat-audience CT5, CT6), and the raw `conditions` text
- * (feat-audience CTC3) — the service parses it through the audience port.
+ * tag mode and the follower range as sent (feat-audience CT5, CT6), the raw `conditions` text
+ * (feat-audience CTC3) — the service parses it through the audience port — and `q` without one
+ * leading `@` and the spaces after it (fix-lane-nine-edge-cases C2, #57): the schema checks `q` as
+ * typed, so a stored filter keeps the typed text and every read drops the `@` the same way.
  */
 export function readContactFilter(parsed: ParsedContactFilter): ContactFilter {
   const firstSeen = queryInstantRange({ from: parsed.first_seen_from, to: parsed.first_seen_to });
   return {
-    q: parsed.q,
+    q: parsed.q === undefined ? undefined : dropLeadingAtAndSpaces(parsed.q),
     tags: splitList(parsed.tags),
     tagsMatch: parsed.tags_match,
     hasEmail: readQueryFlag(parsed.has_email),
@@ -311,9 +314,9 @@ export function normalizeContactPhone(value: string): string | null {
 }
 
 /**
- * One tag as a contact stores it (CT9): tidied by {@link tidyContactTagName} — a comma turned into a
- * space, every run of inner whitespace squeezed to one space (fix-tag-inner-spaces TS2), trimmed —
- * then cut to 50 characters; `null` when nothing is left.
+ * One tag as a contact stores it (CT9): spaced by `contactTagText` (a comma turned into a space,
+ * every run of white space one space, trimmed — fix-lane-nine-edge-cases C4), cut to 50 characters;
+ * `null` when nothing is left.
  *
  * @remarks
  * - **Why the cut stays:** a name the team types never reaches it — the request schema
@@ -328,7 +331,7 @@ export function normalizeContactPhone(value: string): string | null {
  * - **Failure modes:** none — never throws. **Side effects:** none.
  */
 export function normalizeContactTag(value: string): string | null {
-  const normalized = tidyContactTagName(value).slice(0, CONTACT_TAG_MAX_LENGTH).trim();
+  const normalized = contactTagText(value).slice(0, CONTACT_TAG_MAX_LENGTH).trim();
   return normalized === '' ? null : normalized;
 }
 
@@ -354,11 +357,10 @@ export function isStorableContactTagName(name: string): boolean {
 
 /**
  * The form every spelling of one tag shares (fix-lane-three-and-five-edge-cases CT1, CT2, D11,
- * D12; fix-tag-inner-spaces TS3, D6): the name tidied by {@link tidyContactTagName} and in lower
- * case, so "Sale", "SALE", "sale" and an old "Sale  2026" saved with two spaces beside "Sale 2026"
- * are one tag on a contact. The tag
- * steps compare a contact's tags by it — the add keeps one spelling per tag, the remove takes the
- * tag off whatever capitals she holds it in.
+ * D12): the name spaced by `contactTagText` and in lower case, so "Sale", "SALE" and "sale" are one
+ * tag on a contact, and so are "sale 2026" and a look-alike "sale  2026" saved before the one-space
+ * rule (fix-lane-nine-edge-cases C4). The tag steps compare a contact's tags by it — the add keeps
+ * one spelling per tag, the remove takes the tag off whatever capitals and spacing she holds it in.
  *
  * @remarks
  * JavaScript's `toLowerCase()`: the catalog's reads fold with Postgres `lower()` instead, which
@@ -366,7 +368,7 @@ export function isStorableContactTagName(name: string): boolean {
  * the account's spelling is read from the catalog. Never throws; no side effects.
  */
 export function contactTagKey(name: string): string {
-  return tidyContactTagName(name).toLowerCase();
+  return contactTagText(name).toLowerCase();
 }
 
 /**

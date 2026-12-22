@@ -117,15 +117,23 @@ type SerializingOrganization = Pick<OrganizationMembershipContext, 'public_id' |
  *
  * @remarks
  * - **Algorithm:** {@link MembershipService} calls `releaseEndedMembership` inside the same
- *   organization transaction that ends the membership — for a removal, for leaving and for a
- *   deleted account alike — so what the person *does now* is cleared and what is *theirs alone*
- *   goes in one step, while what they *did* stays.
+ *   organization transaction that ends the membership — for a removal, for leaving, for a
+ *   cancelled, declined or expired invitation and for a deleted account alike — with the ending
+ *   organization's scope (`scope`), so its unit joins the ending's: what the person *does now* is
+ *   cleared and what is *theirs alone* goes in one step, while what they *did* stays.
  * - **Failure modes:** an error rolls the whole leave back — the membership is not ended.
- * - **Notes:** late-wired via {@link MembershipService.wireLeaveStep}, so tenancy does not import
- *   a product domain; without it (today, and in a minimal harness) only the membership ends.
+ * - **Notes:** late-wired via {@link MembershipService.wireLeaveStep} in both composition roots
+ *   (the API's and the worker's) to the app's conversation release (fix-lane-nine-edge-cases C5),
+ *   so tenancy does not import a product domain; without it (a minimal harness) only the
+ *   membership ends.
  */
 export type MembershipLeavePort = {
-  releaseEndedMembership(options: { organizationId: number; membershipId: number }): Promise<void>;
+  releaseEndedMembership(options: {
+    /** The ending organization's scope — the app's unit joins the ending's transaction. */
+    scope: OrganizationPrincipalDatabaseScope;
+    organizationId: number;
+    membershipId: number;
+  }): Promise<void>;
 };
 
 /**
@@ -367,6 +375,9 @@ export class MembershipService {
       organizationId: options.organization.id,
     });
     await this.leaveStep?.releaseEndedMembership({
+      // The organization this ending runs in (every caller holds its context), so the app's unit
+      // joins this transaction (fix-lane-nine-edge-cases C5).
+      scope: PRINCIPAL_SCOPE.VERIFIED({ organizationPublicId: options.organization.public_id }),
       organizationId: options.organization.id,
       membershipId: ended.id,
     });
