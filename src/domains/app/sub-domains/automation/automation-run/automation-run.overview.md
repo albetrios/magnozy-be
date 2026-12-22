@@ -235,7 +235,7 @@ with that reason rather than failing it. `hand_over` (feat-launch-ui-api-gaps D9
 inbox with the account's `is_hand_over_enabled` on stops the contact's open runs in the reply's own unit
 (`cancelContactRunsForHandOver` — her contact `FOR KEY SHARE`, the automations, the runs, before the
 reply locks its conversation); their waiting DMs stay `waiting` under the take-over hold (7-D5) and the
-end hook does not fire. Step order: hello → (comments: public reply, then hide, after the first DM is `sent`;
+end hook does not fire. Step order: hello (never for a link, conversation-starter or story start — `helloStepOf` skips a stored one, fix-partly-fixed-bugs AR1) → (comments: public reply, then hide, after the first DM is `sent`;
 the public reply at the DM's save when the channel answers it held by its lane — a stop, quiet hours,
 replies ahead — fix-instagram-flow-tests S-SEND-19, S-SEND-38, S-SEND-45) → her
 tap or any text (a nudge after 60 min when she messaged first) → follow check → follow ask → email →

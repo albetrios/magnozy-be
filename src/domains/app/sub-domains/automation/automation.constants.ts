@@ -389,6 +389,20 @@ export const AUTOMATION_MESSAGE_VERSIONS_MAX_COUNT = 3;
 /** The longest text that carries buttons — Meta's button template (`BUTTON_TEXT_MAX_CHARS`). */
 export const AUTOMATION_BUTTON_TEXT_MAX_LENGTH = 640;
 
+/**
+ * The ways to start whose stored hello is never sent (fix-partly-fixed-bugs AR1, bug 35, D5–D6): a
+ * link (ref / QR), a conversation starter and the story starts. Their builder shows no "Say hello
+ * first" step, yet automations saved before 22 Dec 2026 hold one switched on; the run engine skips
+ * it, so no stored row changes. Every other way to start sends its hello as saved.
+ */
+export const AUTOMATION_NO_HELLO_TRIGGER_TYPES: readonly AutomationTriggerType[] = [
+  'ref_link',
+  'starter_question',
+  'story_reply',
+  'story_mention',
+  'story_repost',
+];
+
 /** The most hello buttons (`HELLO_BUTTONS_MAX`). */
 export const AUTOMATION_HELLO_BUTTONS_MAX_COUNT = 3;
 

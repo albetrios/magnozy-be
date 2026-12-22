@@ -3111,7 +3111,10 @@ export class AutomationRunService {
     versionExtras: AutomationRunVersionNumbers;
   }): AutomationRunVersionNumbers {
     const versionNumbers: AutomationRunVersionNumbers = { ...versionExtras };
-    const hello = helloStepOf(automation.steps);
+    const hello = helloStepOf({
+      steps: automation.steps,
+      triggerType: automation.trigger_type as AutomationTriggerType,
+    });
     if (hello !== null) {
       versionNumbers.hello = pickVersionNumber({
         count: hello.versions.length,
@@ -3183,7 +3186,10 @@ export class AutomationRunService {
     const versions = run.version_numbers;
     switch (stage) {
       case 'hello': {
-        const hello = helloStepOf(steps);
+        const hello = helloStepOf({
+          steps,
+          triggerType: automation.trigger_type as AutomationTriggerType,
+        });
         if (hello === null) return false;
         await this.saveBlockingMessage({
           unit,

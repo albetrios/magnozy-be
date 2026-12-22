@@ -7,6 +7,7 @@ import {
   getTableColumns,
   gt,
   inArray,
+  notInArray,
   isNotNull,
   isNull,
   lt,
@@ -50,6 +51,7 @@ import { CHANNEL_ACCOUNT_STATUS } from '@/domains/app/sub-domains/channel-accoun
 import {
   AUTOMATION_LAST_TRIGGERED_UPDATE_SECONDS,
   AUTOMATION_NEXT_TARGET_SCOPES,
+  AUTOMATION_NO_HELLO_TRIGGER_TYPES,
   type AutomationStatus,
   type AutomationTargetIds,
   type AutomationTriggerType,
@@ -82,8 +84,12 @@ const AUTOMATION_LIST_COLUMNS = (() => {
   return columns;
 })();
 
-/** Whether the hello ("Say hello first") is on — its `on` flag, absent read as off. */
-const HELLO_ON = sql`coalesce((${automations.steps} -> 'hello' ->> 'on')::boolean, false)`;
+/**
+ * Whether the hello ("Say hello first") is on — its `on` flag, absent read as off — and its way to
+ * start sends one: a link, conversation-starter or story automation's stored hello is never sent
+ * (`AUTOMATION_NO_HELLO_TRIGGER_TYPES`, fix-partly-fixed-bugs AR1, bug 35), so the summary skips it.
+ */
+const HELLO_ON = sql`(coalesce((${automations.steps} -> 'hello' ->> 'on')::boolean, false) AND ${notInArray(automations.trigger_type, [...AUTOMATION_NO_HELLO_TRIGGER_TYPES])})`;
 
 /** The hello's first version (`null` when none). */
 const HELLO_FIRST_VERSION = sql`(${automations.steps} -> 'hello' -> 'versions' -> 0)`;
@@ -97,13 +103,14 @@ const FIRST_MESSAGE_BODY = sql`coalesce(${FIRST_MESSAGE} -> 'versions' -> 0, ${F
 /**
  * The summary of a list row (feat-launch-ui-api-remainder 5-D1, 5-D2, D15) as computed columns of
  * the list's one query — no per-row read, the steps object never shipped (K6):
- * - `summary_first_message` — the hello's first version text when the hello is on, else the first
+ * - `summary_first_message` — the hello's first version text when `HELLO_ON` (the hello is on and
+ *   its way to start sends one), else the first
  *   message's text (its first version's when it has versions) for a `text` or `quick_replies`
  *   message; `null` for another kind, no message or an empty text.
  * - `summary_first_button_title` — that message's first button: the hello's first button, a text
  *   message's first link button, a cards message's first card button or a quick-replies message's
  *   first reply; `null` when none or empty.
- * - `summary_message_count` — the messages in `steps.messages`, plus one when the hello is on.
+ * - `summary_message_count` — the messages in `steps.messages`, plus one when `HELLO_ON`.
  */
 const AUTOMATION_LIST_SUMMARY_COLUMNS = {
   summary_first_message: sql<string | null>`nullif(CASE

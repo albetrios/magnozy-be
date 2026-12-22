@@ -1775,6 +1775,10 @@ export const automationListRowSchema = {
     },
     // fix-design-ditto BR1: the post or reel it listens to, for the list's picture.
     target_instagram_media_id: { type: 'string', nullable: true },
+    // fix-partly-fixed-bugs AL1 (bug 20): which posts it answers, as the one-automation read.
+    target_scope: { type: 'string', enum: [...AUTOMATION_TARGET_SCOPES] },
+    target_starts_at: { type: 'string', format: 'date-time', nullable: true },
+    target_ends_at: { type: 'string', format: 'date-time', nullable: true },
     last_triggered_at: { type: 'string', format: 'date-time', nullable: true },
     updated_at: { type: 'string', format: 'date-time' },
     created_at: { type: 'string', format: 'date-time' },
@@ -1804,6 +1808,9 @@ export const automationListRowExample = {
     message_count: 2,
   },
   target_instagram_media_id: null,
+  target_scope: 'any',
+  target_starts_at: null,
+  target_ends_at: null,
   last_triggered_at: '2026-11-21T09:00:00.000Z',
   updated_at: '2026-11-21T08:30:00.000Z',
   created_at: '2026-11-21T08:00:00.000Z',
