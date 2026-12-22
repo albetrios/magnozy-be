@@ -41,9 +41,13 @@ import {
 } from '@/domains/app/sub-domains/contact/__tests__/factories/contact.factory.js';
 import { insertAutomation } from '@/domains/app/sub-domains/automation/__tests__/factories/automation.factory.js';
 import {
+  type AutomationRunFixtureRow,
   insertAutomationRun,
   nextInstagramObjectId,
+  readCommentLogRows,
+  readOpenRunKeys,
   readRunRow,
+  readRunRows,
 } from '@/domains/app/sub-domains/automation/automation-run/__tests__/factories/automation-run.factory.js';
 import {
   insertInstagramOutgoingMessage,
@@ -301,6 +305,173 @@ describe('InstagramOutgoingMessageService (database)', () => {
       expect(await rowsOf(contact.id)).toEqual([
         ['opening_message', 'slow', 'waiting'],
         ['public_reply', 'reply', 'waiting'],
+      ]);
+    });
+  });
+
+  /**
+   * fix-automation-delivery-and-builder #21 (D10): a start that meets her open run asks whether the
+   * run still has a message to come. Nothing left → that run ends `cancelled_by_owner` and the start
+   * goes on; one waiting, being sent or unclear → the run is healthy and holds the start as before.
+   */
+  describe('a start that meets an open run with nothing left to send (#21, D10)', () => {
+    /** A story-reply automation (its starts never replace) and her run held at list message 2. */
+    async function runHeldAtSecondMessage(run: Partial<AutomationRunFixtureRow> = {}) {
+      const automation = await insertAutomation({
+        organizationId: organization.id,
+        channelAccountId: account.channel_account_id,
+        status: 'live',
+        trigger_type: 'story_reply',
+        keywords: [],
+        steps: {
+          messages: [
+            { kind: 'text', wait_minutes: 0, text: 'One' },
+            { kind: 'text', wait_minutes: 0, text: 'Two' },
+          ],
+        },
+      });
+      const held = await insertAutomationRun({
+        organizationId: organization.id,
+        automationId: automation.id,
+        contactId: contact.id,
+        status: 'running',
+        current_step: 'messages',
+        last_message_number: 1,
+        waiting_for: null,
+        waiting_since_at: null,
+        ...run,
+      });
+      return { automation, held };
+    }
+
+    function message(
+      run: AutomationRunFixtureRow,
+      columns: Partial<Parameters<typeof insertInstagramOutgoingMessage>[0]>,
+    ) {
+      return insertInstagramOutgoingMessage({
+        run,
+        channelAccountId: account.channel_account_id,
+        message_number: 2,
+        ...columns,
+      });
+    }
+
+    async function storyReply(storyId = nextInstagramObjectId()) {
+      await operatorQuery`
+        UPDATE app.contact_activities SET last_direct_message_received_at = now()
+        WHERE organization_id = ${organization.id} AND contact_id = ${contact.id}`;
+      const eventId = `m_${nextInstagramObjectId()}`;
+      return engine.handleDirectMessage({
+        scope: scope(),
+        channelAccountPublicId: account.public_id,
+        contact: (await readContactRow(contact.id))!,
+        event: {
+          eventKey: `message:${eventId}`,
+          eventId,
+          occurredAt: new Date(),
+          isLastAttempt: false,
+        },
+        kind: 'story_reply',
+        text: 'love it',
+        quickReplyPayload: null,
+        attachmentEmail: null,
+        storyId,
+      });
+    }
+
+    it('ends the stuck run `cancelled_by_owner` with its leftover messages, and the start goes on', async () => {
+      const { held } = await runHeldAtSecondMessage();
+      await message(held, { status: 'cancelled', reason: 'cancelled_by_owner' });
+      // An earlier message's unclear result was answered long ago: it no longer holds the run.
+      await message(held, { message_number: 1, status: 'unknown', reason: null });
+      await message(held, {
+        message_type: 'nudge',
+        message_number: null,
+        status: 'waiting',
+        reason: null,
+      });
+
+      expect((await storyReply()).outcome).toBe('run_started');
+
+      const [old, started] = await readRunRows(organization.id);
+      expect(old).toMatchObject({
+        id: held.id,
+        status: 'cancelled',
+        cancel_reason: 'cancelled_by_owner',
+      });
+      expect(started).toMatchObject({ status: 'running' });
+      expect(await readOpenRunKeys(organization.id)).toEqual([
+        `${held.automation_id}:${contact.id}:${started!.id}`,
+      ]);
+      const leftover = (await readInstagramOutgoingMessages(organization.id)).filter(
+        (row) => row.automation_run_id === held.id && row.status === 'waiting',
+      );
+      expect(leftover).toEqual([]);
+    });
+
+    it.each([
+      ['waiting for its time', { status: 'waiting', not_before: new Date(Date.now() + 6 * HOUR) }],
+      ['being sent', { status: 'sending', sending_at: new Date() }],
+      ['unclear', { status: 'unknown' }],
+    ] as const)(
+      'a run whose message is %s is healthy: the start is held',
+      async (_label, state) => {
+        const { held } = await runHeldAtSecondMessage();
+        await message(held, { reason: null, ...state });
+        expect(await storyReply()).toMatchObject({
+          outcome: 'ignored',
+          ignoredReason: 'run_in_progress',
+        });
+        expect((await readRunRow(held.id))?.status).toBe('running');
+        expect(await readRunRows(organization.id)).toHaveLength(1);
+      },
+    );
+
+    it('a run waiting for her answer has no message to come and is never ended by it', async () => {
+      const { held } = await runHeldAtSecondMessage({
+        status: 'waiting',
+        waiting_for: 'email',
+        waiting_since_at: new Date(),
+        current_step: 'email_collect',
+      });
+      await storyReply();
+      expect((await readRunRow(held.id))?.cancel_reason).not.toBe('cancelled_by_owner');
+    });
+
+    it('two starts at once on a stuck run leave one new run and one key', async () => {
+      const { held } = await runHeldAtSecondMessage();
+      const results = await Promise.all([storyReply(), storyReply()]);
+      expect(results.map((result) => result.outcome).sort()).toEqual(['ignored', 'run_started']);
+      const runs = await readRunRows(organization.id);
+      expect(runs.map((run) => [run.id === held.id, run.status])).toEqual([
+        [true, 'cancelled'],
+        [false, 'running'],
+      ]);
+      expect(await readOpenRunKeys(organization.id)).toHaveLength(1);
+    });
+
+    it('a comment on another post frees the stuck run first, it does not replace it', async () => {
+      const automation = await liveCommentAutomation();
+      const stuck = await insertAutomationRun({
+        organizationId: organization.id,
+        automationId: automation.id,
+        contactId: contact.id,
+        status: 'running',
+        current_step: 'comment_reply',
+        waiting_for: null,
+        waiting_since_at: null,
+        trigger_type: 'comment',
+        trigger_instagram_comment_id: nextInstagramObjectId(),
+        trigger_instagram_media_id: '17900000000000009',
+        once_key: '17900000000000009',
+      });
+      await commentOn(contact);
+      expect(await readRunRow(stuck.id)).toMatchObject({
+        status: 'cancelled',
+        cancel_reason: 'cancelled_by_owner',
+      });
+      expect((await readCommentLogRows(organization.id)).map((log) => log.overall_status)).toEqual([
+        'started',
       ]);
     });
   });

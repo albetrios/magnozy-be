@@ -22,12 +22,15 @@ import type { OrganizationPrincipalDatabaseScope } from '@/infrastructure/databa
 import type {
   AnalyticsDayCountPort,
   ChannelActivityCursor,
+  ChannelCancelledRunMessage,
   ChannelContactMessageEntry,
   ChannelFailedMessageBlock,
   ChannelFailedMessagesRetry,
   ChannelFailedMessagesSummary,
   ChannelFailedMessagesTarget,
   ChannelMessageStep,
+  ChannelRemovedStepSelection,
+  ChannelRunMessageSelection,
   ChannelSendingPort,
   ChannelWaitingMessageSelection,
   SaveWaitingMessageInput,
@@ -87,6 +90,7 @@ import {
   chooseInstagramOutgoingMessagePlace,
   drawInstagramExtraDelayMilliseconds,
   fingerprintInstagramPayload,
+  instagramMessageTypesOfSteps,
   instagramOutgoingMessageStepOf,
   isInstagramChatWindowOpen,
   isInstagramOpeningDirectMessage,
@@ -824,6 +828,57 @@ export class InstagramOutgoingMessageService implements ChannelSendingPort {
       selection,
       status: 'cancelled',
       reason: messageReasonOf(selection.reason),
+    });
+  }
+
+  /**
+   * Cancels the waiting messages of what a live edit removed (#21, D9) and names their runs, so the
+   * engine ends the ones held at them in the same commit.
+   *
+   * @remarks
+   * Algorithm: one guarded update of `waiting` rows on the caller's handle; a row being sent is left
+   * to its result, a text's picture is not named (its result never moves the run). Failure modes: an
+   * unknown reason throws. Side effects: the rows.
+   */
+  async cancelRemovedStepMessages({
+    databaseHandle,
+    organizationId,
+    automationId,
+    steps,
+    keptMessageCount,
+    reason,
+  }: ChannelRemovedStepSelection): Promise<ChannelCancelledRunMessage[]> {
+    const cancelled = await new InstagramOutgoingMessageRepository(
+      databaseHandle,
+    ).cancelWaitingOfRemovedParts({
+      organizationId,
+      automationId,
+      messageTypes: instagramMessageTypesOfSteps(steps),
+      keptMessageCount,
+      reason: messageReasonOf(reason),
+    });
+    return cancelled.map((row) => ({
+      automationRunId: row.automation_run_id,
+      step: instagramOutgoingMessageStepOf(row.message_type),
+      messageNumber: row.message_number,
+    }));
+  }
+
+  /**
+   * Whether a message at that place of the run is still `waiting`, `sending` or `unknown` (#21, D10).
+   *
+   * @remarks
+   * Algorithm: one indexed read on the caller's handle. Failure modes: none of its own. Side effects:
+   * none.
+   */
+  async hasUnsettledRunMessage({
+    databaseHandle,
+    steps,
+    ...place
+  }: ChannelRunMessageSelection): Promise<boolean> {
+    return new InstagramOutgoingMessageRepository(databaseHandle).hasUnsettledOfRun({
+      ...place,
+      messageTypes: instagramMessageTypesOfSteps(steps),
     });
   }
 

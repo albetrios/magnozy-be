@@ -9,6 +9,7 @@ import type { InstagramSendLane } from '@/domains/app/sub-domains/instagram-send
 import {
   INSTAGRAM_DIRECT_MESSAGE_TYPES,
   INSTAGRAM_MESSAGE_TYPE_OF_STEP,
+  INSTAGRAM_MESSAGE_TYPES,
   type InstagramOutgoingMessageChannel,
   type InstagramOutgoingMessageFinalStatus,
   type InstagramOutgoingMessageType,
@@ -184,6 +185,15 @@ export function instagramOutgoingMessageStepOf(
     ([, type]) => type === messageType,
   );
   return entry![0] as ChannelMessageStep;
+}
+
+/** Every message type a step's messages have — an email's second ask after a wrong answer included. */
+export function instagramMessageTypesOfSteps(
+  steps: readonly ChannelMessageStep[],
+): InstagramOutgoingMessageType[] {
+  return INSTAGRAM_MESSAGE_TYPES.filter((type) =>
+    steps.includes(instagramOutgoingMessageStepOf(type)),
+  );
 }
 
 /** A final status as the engine's result (AU35): `expired` arrives as `skipped` with its reason. */

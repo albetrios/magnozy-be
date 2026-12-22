@@ -4,6 +4,7 @@ import {
   channelResultOf,
   chooseInstagramOutgoingMessagePlace,
   drawInstagramExtraDelayMilliseconds,
+  instagramMessageTypesOfSteps,
   instagramOutgoingMessageStepOf,
   isInstagramChatWindowOpen,
   isTextPictureCandidate,
@@ -116,6 +117,18 @@ describe('chooseInstagramOutgoingMessagePlace (SN22)', () => {
     expect(instagramOutgoingMessageStepOf('invalid_email')).toBe('email');
     expect(channelResultOf('expired')).toBe('skipped');
     expect(channelResultOf('unknown')).toBe('unknown');
+  });
+
+  it('names every type of the steps given — an email includes its ask after a wrong answer (#21)', () => {
+    expect(instagramMessageTypesOfSteps(['email'])).toEqual(
+      expect.arrayContaining(['email_question', 'invalid_email']),
+    );
+    expect(instagramMessageTypesOfSteps(['email'])).toHaveLength(2);
+    expect(instagramMessageTypesOfSteps(['hello', 'nudge']).sort()).toEqual([
+      'nudge',
+      'opening_message',
+    ]);
+    expect(instagramMessageTypesOfSteps([])).toEqual([]);
   });
 });
 

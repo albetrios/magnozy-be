@@ -111,10 +111,45 @@ export interface ChannelWaitingMessageSelection {
   databaseHandle?: ChannelPortDatabaseHandle | undefined;
   organizationId: number;
   by: 'run' | 'automation' | 'contact' | 'broadcast';
-  id: number;
+  /** One internal id, or several of the same kind (the runs one live edit ended). */
+  id: number | readonly number[];
   reason: string;
   /** At most this many, oldest first (a repair duty's piece, WC-29); absent — every one. */
   limit?: number | undefined;
+}
+
+/**
+ * What a live edit took out of an automation (fix-automation-delivery-and-builder #21, D9): the
+ * steps turned off, and the list messages past the ones it keeps.
+ */
+export interface ChannelRemovedStepSelection {
+  /** The edit's transaction — the cancel joins its commit. */
+  databaseHandle: ChannelPortDatabaseHandle;
+  organizationId: number;
+  automationId: number;
+  /** Every message of these steps. */
+  steps: readonly ChannelMessageStep[];
+  /** The list messages numbered above this; `null` — no list message was removed. */
+  keptMessageCount: number | null;
+  reason: string;
+}
+
+/** The run a cancelled message belonged to, and the message's place in it. */
+export interface ChannelCancelledRunMessage {
+  automationRunId: number;
+  step: ChannelMessageStep;
+  messageNumber: number | null;
+}
+
+/** One place of a run whose message is looked for ({@link ChannelSendingPort.hasUnsettledRunMessage}). */
+export interface ChannelRunMessageSelection {
+  databaseHandle: ChannelPortDatabaseHandle;
+  organizationId: number;
+  automationRunId: number;
+  automationRunStartedAt: Date;
+  steps: readonly ChannelMessageStep[];
+  /** The list message's number; `null` — any number. */
+  messageNumber: number | null;
 }
 
 /** A message's final result, reported to the engine in the same commit (AU35, AU25). */
@@ -262,6 +297,19 @@ export interface ChannelSendingPort {
   cancelWaitingMessages(input: ChannelWaitingMessageSelection): Promise<number>;
   /** Skips the selected waiting messages (`skipped` with the reason) — live edits, P35's `replaced`. */
   skipWaitingMessages(input: ChannelWaitingMessageSelection): Promise<number>;
+  /**
+   * Cancels the waiting messages of what a live edit removed and names the runs they belonged to, one
+   * entry per message that can move its run (#21, D9); a message being sent is left to its result.
+   * Absent → the messages stay and each ends as it comes due.
+   */
+  cancelRemovedStepMessages?(
+    input: ChannelRemovedStepSelection,
+  ): Promise<ChannelCancelledRunMessage[]>;
+  /**
+   * Whether a message at that place of the run is still waiting, being sent or unclear — so its
+   * result can still move the run (#21, D10). Absent → the caller takes every run as healthy.
+   */
+  hasUnsettledRunMessage?(input: ChannelRunMessageSelection): Promise<boolean>;
   /** Her messages of about the last 30 days, newest first, after the cursor (route 24, CT14). */
   listContactMessages(input: {
     scope: OrganizationPrincipalDatabaseScope;
