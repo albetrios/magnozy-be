@@ -565,6 +565,51 @@ describe('Flow — a comment becomes a DM (e2e)', () => {
       });
     });
 
+    it('while a team member holds her conversation a comment on a second post leaves her open run; her tap on its button is answered on the release (fix-automation-delivery-and-builder #15)', async () => {
+      const automation = await guide();
+      await riyaComments('GUIDE');
+      const [first] = await flow.runsOf(automation);
+      expect(first).toMatchObject({ status: 'waiting', waiting_for: 'opening_message_button' });
+      await operatorQuery`
+        UPDATE app.contact_activities
+           SET last_opening_message_at = last_opening_message_at - interval '25 hours'
+         WHERE contact_id = ${first!.contact_id}`;
+      const [conversation] = await operatorQuery<Array<{ public_id: string }>>`
+        SELECT public_id FROM app.instagram_conversations WHERE contact_id = ${first!.contact_id}`;
+      const changeHold = async (action: 'take' | 'release') => {
+        const response = await injectAuthenticated(app, {
+          method: 'POST',
+          url: testApiPath(
+            `/app/social/instagram/conversations/${conversation!.public_id}/${action}`,
+          ),
+          token: flow.team.ownerToken,
+          payload: {},
+        });
+        expect(response.statusCode, response.body).toBe(200);
+      };
+      await changeHold('take');
+
+      const commentId = await flow.commentAndProcess({
+        person: riya,
+        postId: nextInstagramObjectId(),
+        text: 'GUIDE',
+      });
+      expect(await flow.logOf({ commentId, automation })).toMatchObject({
+        overall_status: 'ignored',
+        ignored_reason: 'run_in_progress',
+      });
+      const sentBefore = driver.directMessages.length;
+      await driver.tapLastButton(riya);
+      await driver.drain({ passTime: true, horizonMilliseconds: 1_000 });
+      expect(driver.directMessages).toHaveLength(sentBefore);
+
+      await changeHold('release');
+      await driver.drain({ passTime: true });
+      expect(driver.directMessages).toHaveLength(sentBefore + 1);
+      const runs = await flow.runsOf(automation);
+      expect(runs.map((run) => [run.id, run.status])).toEqual([[first!.id, 'completed']]);
+    });
+
     it('with once per person per post OFF, her second comment on the same post the next day starts a new run once the first ended, and with her window open its hello goes as a normal DM (AC-19.7)', async () => {
       await operatorQuery`
         UPDATE app.instagram_account_settings SET is_once_per_person_per_post_enabled = false

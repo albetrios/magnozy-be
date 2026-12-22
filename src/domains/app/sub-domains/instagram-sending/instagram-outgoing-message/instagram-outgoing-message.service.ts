@@ -908,14 +908,16 @@ export class InstagramOutgoingMessageService implements ChannelSendingPort {
   /**
    * Whether a new run's opening DM could go to her now (#15, D12): yes in an open chat or for a Live
    * comment; as a slow private reply, only when the 24-hour person rule does not hold it
-   * ({@link instagramOpeningHeldUntil}), no opening of hers is going out and none of another run waits:
-   * that one goes first and starts those hours.
+   * ({@link instagramOpeningHeldUntil}), no opening of hers is going out and none of another run waits
+   * for a lane that would send it: that one goes first and starts those hours. One its lane leaves
+   * alone (its automation paused) holds nobody; sent later, it waits out the hours itself. No in any
+   * lane while a person has taken her conversation: the claim refuses every DM to her until the release.
    *
    * @remarks
-   * Algorithm: her openings on their way first, then her chat's times — a send's result writes both in
-   * one commit, so an opening that just went shows in one of the two. A lane's stop or quiet hours do
-   * not count: they hold every person's message alike. Failure modes: none of its own. Side effects:
-   * her waiting openings stay locked to the end of the caller's transaction.
+   * Algorithm: the hand-off hold, then her openings on their way, then her chat's times — a send's
+   * result writes both in one commit, so an opening that just went shows in one of the two. A lane's
+   * stop or quiet hours do not count: they hold every person's message alike. Failure modes: none of
+   * its own. Side effects: her waiting openings stay locked to the end of the caller's transaction.
    */
   async canOpeningMessageGoNow({
     databaseHandle,
@@ -926,6 +928,7 @@ export class InstagramOutgoingMessageService implements ChannelSendingPort {
     replacedRunId,
   }: ChannelOpeningMessageCheck): Promise<boolean> {
     const repository = new InstagramOutgoingMessageRepository(databaseHandle);
+    if (await repository.isContactConversationTaken({ organizationId, contactId })) return false;
     const isGoingOut = await repository.isOpeningMessageGoingOut({
       organizationId,
       contactId,
@@ -1744,8 +1747,15 @@ export class InstagramOutgoingMessageService implements ChannelSendingPort {
     databaseHandle: RequestScopedPostgresDatabase;
     message: InstagramOutgoingMessageRow;
   }): Promise<void> {
-    // The month right after the message and before the day, her contact and the run: the order the
-    // claim and the result save lock in.
+    // The message, the month, then the day and the run: the order the result save locks in, and the
+    // claim its message and month. A fast or broadcast claim holds her contact before them, though
+    // (`busyRefusal`), so one rare meeting can cross: the check before a resend settles one message of
+    // hers here and holds the month, and her run's next step writes her contact (its tags), while a
+    // claim of another message to her holds her contact and waits for the month. One side then ends
+    // (a deadlock, or the claim's 1 s lock timeout) and rolls back whole, before any call to Meta: its
+    // message stays `waiting`, a lane turn picks it again, and a fast ticket, which fails, is added
+    // again by the repair a minute later (WC-13). An echo's webhook event locks her contact first, so
+    // such a claim steps aside; its unit is tried again on a lock error (WH12).
     if (message.asks === 0 && message.is_counted_as_direct_message) {
       await this.options.addMonthMessages?.({
         scope,

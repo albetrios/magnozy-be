@@ -39,6 +39,7 @@ import {
   insertInstagramAccount,
   readContactRow,
 } from '@/domains/app/sub-domains/contact/__tests__/factories/contact.factory.js';
+import { insertInstagramConversation } from '@/domains/app/sub-domains/instagram-conversation/__tests__/factories/instagram-conversation.factory.js';
 import { insertAutomation } from '@/domains/app/sub-domains/automation/__tests__/factories/automation.factory.js';
 import {
   type AutomationRunFixtureRow,
@@ -632,13 +633,20 @@ describe('InstagramOutgoingMessageService (database)', () => {
       });
     });
 
-    it("another automation's opening DM still waits for her: held, for that one goes first and starts the 24 hours", async () => {
-      const first = await firstRun({ openedHoursAgo: 25 });
+    /** Another automation's opening DM to her, `waiting` in the slow lane unless told otherwise. */
+    async function otherOpening({
+      automation = {},
+      message = {},
+    }: {
+      automation?: Partial<Parameters<typeof insertAutomation>[0]>;
+      message?: Partial<Parameters<typeof insertInstagramOutgoingMessage>[0]>;
+    } = {}) {
       const other = await insertAutomation({
         organizationId: organization.id,
         channelAccountId: account.channel_account_id,
         status: 'live',
         keywords: ['price'],
+        ...automation,
       });
       const otherRun = await insertAutomationRun({
         organizationId: organization.id,
@@ -649,7 +657,7 @@ describe('InstagramOutgoingMessageService (database)', () => {
         waiting_for: null,
         waiting_since_at: null,
       });
-      const waiting = await insertInstagramOutgoingMessage({
+      return insertInstagramOutgoingMessage({
         run: otherRun,
         channelAccountId: account.channel_account_id,
         message_type: 'opening_message',
@@ -658,7 +666,13 @@ describe('InstagramOutgoingMessageService (database)', () => {
         channel: 'private_reply',
         status: 'waiting',
         reason: null,
+        ...message,
       });
+    }
+
+    it("another automation's opening DM still waits for her: held, for that one goes first and starts the 24 hours", async () => {
+      const first = await firstRun({ openedHoursAgo: 25 });
+      const waiting = await otherOpening();
       expect((await commentOn(contact, OTHER_POST)).outcome).toBe('comment_logged');
       expect((await readCommentLogRows(organization.id)).at(-1)).toMatchObject({
         ignored_reason: 'run_in_progress',
@@ -670,6 +684,120 @@ describe('InstagramOutgoingMessageService (database)', () => {
         UPDATE app.instagram_outgoing_messages
            SET status = 'cancelled', reason = 'cancelled_by_owner' WHERE id = ${waiting.id}`;
       expect((await commentOn(contact, OTHER_POST)).outcome).toBe('run_replaced');
+    });
+
+    const stoppedBySystem = {
+      status: 'live',
+      stopped_reason: 'bad_text',
+      stopped_at: new Date(),
+    } as const;
+    const inFastLane = { lane: 'fast', channel: 'private_reply' } as const;
+    const madeBeforeCancel = { cancelled_before_at: new Date(Date.now() + HOUR) };
+
+    it.each([
+      ['paused with keep', { automation: { status: 'paused' } }],
+      ['stopped by the system', { automation: stoppedBySystem }],
+      ['deleted', { automation: { deleted_at: new Date() } }],
+      ['cut off by a pause with cancel', { automation: madeBeforeCancel }],
+      ['paused, in the fast lane', { automation: { status: 'paused' }, message: inFastLane }],
+      [
+        'cut off by a pause with cancel, in the fast lane',
+        { automation: madeBeforeCancel, message: inFastLane },
+      ],
+    ] as const)(
+      "another automation's waiting opening its lane does not send holds nobody: %s",
+      async (_label, other) => {
+        const first = await firstRun({ openedHoursAgo: 25 });
+        await otherOpening(other);
+        expect((await commentOn(contact, OTHER_POST)).outcome).toBe('run_replaced');
+        expect((await readRunRow(first.id))?.cancel_reason).toBe('replaced');
+      },
+    );
+
+    /** A person takes her conversation; answers the release. */
+    async function takeConversation() {
+      const conversation = await insertInstagramConversation({
+        organizationId: organization.id,
+        channelAccountId: account.channel_account_id,
+        contactId: contact.id,
+        taken_by: 'instagram_app',
+        taken_at: new Date(),
+      });
+      return () => operatorQuery`
+        UPDATE app.instagram_conversations SET taken_by = NULL, taken_at = NULL
+        WHERE id = ${conversation.id}`;
+    }
+
+    it.each([
+      ['her chat window closed (the slow lane)', false],
+      ['her chat window open (the fast lane)', true],
+    ] as const)(
+      'a person has taken her conversation, %s: the first run stays until the release, then she is answered as before',
+      async (_label, isWindowOpen) => {
+        const first = await firstRun({ openedHoursAgo: 25 });
+        if (isWindowOpen) {
+          await operatorQuery`
+            UPDATE app.contact_activities SET last_direct_message_received_at = now()
+            WHERE organization_id = ${organization.id} AND contact_id = ${contact.id}`;
+        }
+        const release = await takeConversation();
+        expect((await commentOn(contact, OTHER_POST)).outcome).toBe('comment_logged');
+        await expectFirstRunKept(first);
+
+        await release();
+        expect((await commentOn(contact, OTHER_POST)).outcome).toBe('run_replaced');
+        expect((await readRunRow(first.id))?.cancel_reason).toBe('replaced');
+      },
+    );
+
+    it('a taken conversation: a person with no open run starts as before', async () => {
+      await takeConversation();
+      await firstRun({ openedHoursAgo: null });
+    });
+
+    it('a taken conversation: a stuck run is still freed', async () => {
+      const first = await firstRun({ openedHoursAgo: 25 });
+      await operatorQuery`
+        UPDATE app.automation_runs SET status = 'running', current_step = 'messages',
+          waiting_for = NULL, waiting_since_at = NULL WHERE id = ${first.id}`;
+      await takeConversation();
+      expect((await commentOn(contact, OTHER_POST)).outcome).toBe('run_started');
+      expect((await readRunRow(first.id))?.cancel_reason).toBe('cancelled_by_owner');
+    });
+
+    it.each([
+      [
+        'paused, but its opening is being sent',
+        {
+          automation: { status: 'paused' },
+          message: { status: 'sending', sending_at: new Date() },
+        },
+      ],
+      ['live, in the fast lane', { message: inFastLane }],
+      // The fast lane's own rule: a stop by the system and a delete do not hold it.
+      [
+        'stopped by the system, in the fast lane',
+        { automation: stoppedBySystem, message: inFastLane },
+      ],
+      [
+        'deleted, in the fast lane',
+        { automation: { deleted_at: new Date() }, message: inFastLane },
+      ],
+    ] as const)("another automation's opening still holds her: %s", async (_label, other) => {
+      const first = await firstRun({ openedHoursAgo: 25 });
+      await otherOpening(other);
+      expect((await commentOn(contact, OTHER_POST)).outcome).toBe('comment_logged');
+      expect(await readRunRow(first.id)).toMatchObject({ status: 'waiting', cancel_reason: null });
+    });
+
+    it("a lane that locked the paused automation's opening just before the pause may still send it: held", async () => {
+      await firstRun({ openedHoursAgo: 25 });
+      const waiting = await otherOpening({ automation: { status: 'paused' } });
+      await withOperatorTransaction(async (transaction) => {
+        await transaction`
+          SELECT id FROM app.instagram_outgoing_messages WHERE id = ${waiting.id} FOR UPDATE`;
+        expect((await commentOn(contact, OTHER_POST)).outcome).toBe('comment_logged');
+      });
     });
 
     it('her chat is open: replaced as before, whatever went today', async () => {
@@ -698,6 +826,9 @@ describe('InstagramOutgoingMessageService (database)', () => {
         });
       expect(await canGoNow('live_comment')).toBe(true);
       expect(await canGoNow('comment')).toBe(false);
+      // A person has taken her conversation: the claim refuses a Live private reply too.
+      await takeConversation();
+      expect(await canGoNow('live_comment')).toBe(false);
     });
 
     it('another comment on the same post stays `once_per_post`', async () => {

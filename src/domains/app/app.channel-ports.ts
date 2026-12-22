@@ -326,7 +326,7 @@ export interface ChannelSendingPort {
   /**
    * Whether the opening DM of a new run could go to her now, as far as her own limits say (#15, D12) —
    * `false` while a channel rule about her holds it back, or an earlier opening of hers is going out,
-   * or another run's waits to go first, and will. Absent → the caller takes it as yes.
+   * or another run's waits to go first, and will (one of a paused automation does not). Absent → the caller takes it as yes.
    */
   canOpeningMessageGoNow?(input: ChannelOpeningMessageCheck): Promise<boolean>;
   /** Her messages of about the last 30 days, newest first, after the cursor (route 24, CT14). */
