@@ -1117,6 +1117,8 @@ function createChannelSendingServices(late: {
   conversationMessages: () => Pick<InstagramConversationMessageService, 'recordSentMessage'>;
   /** The lanes' idle-lane wake (fix-instagram-automation-test-run SN1) — built after the senders. */
   lanes: () => Pick<InstagramSendLaneService, 'markIdleLaneDue'>;
+  /** This month's count (fix-automation-delivery-and-builder #22) — built after the senders. */
+  monthCounts: () => Pick<MessageMonthCountService, 'addMessages'>;
   /** The plan read of a broadcast recipient's version draw (feat-automation-messages M-D21). */
   entitlementService: ChannelAccountEntitlementService;
   /** The recipient report's team check (feat-launch-ui-api-gaps § 11.B). */
@@ -1132,6 +1134,7 @@ function createChannelSendingServices(late: {
     recordBroadcastMessageResult: (input) => broadcastRecipientService.recordMessageResult(input),
     recordContactOpeningMessage: (input) =>
       late.automation().contactService.recordContactOpeningMessage(input),
+    addMonthMessages: (input) => late.monthCounts().addMessages(input),
     recordContactBroadcastSent: (input) =>
       late.automation().contactService.recordContactBroadcastSent(input),
     enqueueFastMessage: enqueueInstagramSendFastMessage,
@@ -1919,6 +1922,7 @@ export function createAppContainer({
       automation: () => automation,
       conversationMessages: () => conversations.instagramConversationMessageService,
       lanes: () => sending.instagramSendLaneService,
+      monthCounts: () => sending.messageMonthCountService,
       entitlementService,
       organizationService,
     });

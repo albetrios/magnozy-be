@@ -21,8 +21,11 @@ import {
   type InstagramOutgoingMessageKey,
   InstagramOutgoingMessageRepository,
 } from '@/domains/app/sub-domains/instagram-sending/instagram-outgoing-message/instagram-outgoing-message.repository.js';
+import { insertInstagramConversation } from '@/domains/app/sub-domains/instagram-conversation/__tests__/factories/instagram-conversation.factory.js';
+import { insertLanes } from '@/domains/app/sub-domains/instagram-sending/__tests__/factories/instagram-sending.factory.js';
 import { createTestOrganization } from '@/tests/factories/organization.factory.js';
 import { createTestUser } from '@/tests/factories/user.factory.js';
+import { operatorQuery } from '@/tests/helpers/operator-database.js';
 import { cleanupDatabase } from '@/tests/helpers/test-database.js';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
@@ -102,6 +105,125 @@ describe('InstagramOutgoingMessageRepository (database)', () => {
     // Another message number's text is not its text.
     const ownImage = await waitingMessage({ message_number: 3, message_kind: 'image' });
     expect(await inUnit((repository) => repository.hasTextBeside(ownImage))).toBe(false);
+  });
+
+  describe('the fast message a bulk lane gives way to (fix-send-live-taps-first A, fix-automation-delivery-and-builder #23)', () => {
+    /** Whether the account's bulk lanes give way now. */
+    function isFastDue(): Promise<boolean> {
+      return inUnit((repository) =>
+        repository.hasLiveFastMessageDue({
+          organizationId,
+          channelAccountId,
+          now: new Date(),
+          windowMinutes: 2,
+        }),
+      );
+    }
+
+    /** Her waiting fast DM, due a second ago. */
+    function dueFastMessage(
+      overrides: Parameters<typeof waitingMessage>[0] = {},
+    ): Promise<InstagramOutgoingMessageFixtureRow> {
+      return waitingMessage({
+        lane: 'fast',
+        channel: 'direct',
+        not_before: new Date(Date.now() - 1_000),
+        ...overrides,
+      });
+    }
+
+    beforeEach(async () => {
+      await insertLanes({ organizationId, channelAccountId });
+      await operatorQuery`
+        UPDATE app.automations SET status = 'live' WHERE id = ${run.automation_id}`;
+    });
+
+    it('counts a DM the fast lane could send now', async () => {
+      expect(await isFastDue()).toBe(false);
+      const message = await dueFastMessage();
+      expect(await isFastDue()).toBe(true);
+      // Due by its `created_at` when it has no `not_before`.
+      await operatorQuery`
+        UPDATE app.instagram_outgoing_messages SET not_before = NULL WHERE id = ${message.id}`;
+      expect(await isFastDue()).toBe(true);
+      // A stop whose time is over: the fast lane tests with it.
+      await operatorQuery`
+        UPDATE app.instagram_send_lanes SET stop_reason = 'too_fast', stop_count = 1,
+          stop_until = now() - interval '1 second'
+        WHERE channel_account_id = ${channelAccountId} AND lane = 'fast'`;
+      expect(await isFastDue()).toBe(true);
+      // Another lane's stop is not the fast lane's.
+      await operatorQuery`
+        UPDATE app.instagram_send_lanes SET stop_reason = 'too_fast', stop_count = 1,
+          stop_until = now() + interval '5 minutes'
+        WHERE channel_account_id = ${channelAccountId} AND lane = 'slow'`;
+      expect(await isFastDue()).toBe(true);
+    });
+
+    it("counts a deleted automation's DM, and one saved after a cancel", async () => {
+      await dueFastMessage();
+      await operatorQuery`
+        UPDATE app.automations SET cancelled_before_at = now() - interval '1 hour'
+        WHERE id = ${run.automation_id}`;
+      expect(await isFastDue()).toBe(true);
+      await operatorQuery`
+        UPDATE app.automations SET status = 'paused', deleted_at = now()
+        WHERE id = ${run.automation_id}`;
+      expect(await isFastDue()).toBe(true);
+      await operatorQuery`
+        UPDATE app.automations SET deleted_at = NULL WHERE id = ${run.automation_id}`;
+      expect(await isFastDue()).toBe(false);
+    });
+
+    for (const { title, hold } of [
+      {
+        title: 'the fast lane is stopped for a time',
+        hold: () => operatorQuery`
+          UPDATE app.instagram_send_lanes SET stop_reason = 'too_fast', stop_count = 1,
+            stop_until = now() + interval '5 minutes'
+          WHERE channel_account_id = ${channelAccountId} AND lane = 'fast'`,
+      },
+      {
+        title: 'the fast lane is stopped until someone acts',
+        hold: () => operatorQuery`
+          UPDATE app.instagram_send_lanes SET stop_reason = 'access_off', stop_count = 1
+          WHERE channel_account_id = ${channelAccountId} AND lane = 'fast'`,
+      },
+      {
+        title: 'its automation is paused and keeps its messages',
+        hold: () => operatorQuery`
+          UPDATE app.automations SET status = 'paused' WHERE id = ${run.automation_id}`,
+      },
+      {
+        title: 'its automation was paused with cancel after it was saved',
+        hold: () => operatorQuery`
+          UPDATE app.automations SET cancelled_before_at = now() + interval '1 second'
+          WHERE id = ${run.automation_id}`,
+      },
+      {
+        title: 'the team took her conversation',
+        hold: () =>
+          insertInstagramConversation({
+            organizationId,
+            channelAccountId,
+            contactId,
+            taken_by: 'instagram_app',
+          }),
+      },
+      {
+        title: 'the plan limit holds the fast lane, not the reply lane',
+        hold: () => operatorQuery`
+          UPDATE app.channel_accounts SET plan_stop_reason = 'plan_limit', plan_stopped_at = now()
+          WHERE id = ${channelAccountId}`,
+      },
+    ]) {
+      it(`counts none while ${title}`, async () => {
+        await dueFastMessage();
+        expect(await isFastDue()).toBe(true);
+        await hold();
+        expect(await isFastDue()).toBe(false);
+      });
+    }
   });
 
   it('claims a waiting row of the asked lane and channel only, once', async () => {

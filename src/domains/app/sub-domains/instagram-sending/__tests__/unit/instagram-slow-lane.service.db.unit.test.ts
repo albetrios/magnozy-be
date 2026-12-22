@@ -341,7 +341,8 @@ describe('InstagramSlowLaneRules (database)', () => {
       expect(meta.isDone()).toBe(true);
     });
 
-    it('sends nothing while a fast message is due, and goes on once it is not (A)', async () => {
+    /** A waiting opening private reply, and another person's fast DM due a second ago. */
+    async function openingBesideDueFastMessage() {
       const contact = await contactWith();
       const opening = await waitingOpening({ contactId: contact.id });
       const tapper = await contactWith({ username: 'tapper' });
@@ -371,6 +372,11 @@ describe('InstagramSlowLaneRules (database)', () => {
         not_before: new Date(Date.now() - 1_000),
         trigger_occurred_at: new Date(Date.now() - MINUTE),
       });
+      return { opening, fast };
+    }
+
+    it('sends nothing while a fast message is due, and goes on once it is not (A)', async () => {
+      const { opening, fast } = await openingBesideDueFastMessage();
       const held = metaSends([{ status: 200, body: { message_id: 'mid.open' } }]);
       await harness.turn('slow');
       expect(held.isDone()).toBe(false);
@@ -388,6 +394,42 @@ describe('InstagramSlowLaneRules (database)', () => {
       const rows = await readInstagramOutgoingMessages(organization.id);
       expect(rows.find((row) => row.public_id === opening.public_id)?.status).toBe('sent');
     });
+
+    for (const { title, hold } of [
+      {
+        title: 'the fast lane is stopped',
+        hold: () => operatorQuery`
+          UPDATE app.instagram_send_lanes SET stop_reason = 'too_fast', stop_count = 1,
+            stop_until = now() + interval '5 minutes'
+          WHERE channel_account_id = ${account.channel_account_id} AND lane = 'fast'`,
+      },
+      {
+        title: 'a paused automation holds the fast message',
+        hold: async () => {
+          const paused = await insertAutomation({
+            organizationId: organization.id,
+            channelAccountId: account.channel_account_id,
+            status: 'paused',
+          });
+          await operatorQuery`
+            UPDATE app.instagram_outgoing_messages SET automation_id = ${paused.id}
+            WHERE organization_id = ${organization.id} AND lane = 'fast'`;
+        },
+      },
+    ]) {
+      it(`gives no way while ${title}: the opening goes, the fast message waits (fix-automation-delivery-and-builder #23)`, async () => {
+        const { opening, fast } = await openingBesideDueFastMessage();
+        await hold();
+        const meta = metaSends([{ status: 200, body: { message_id: 'mid.open' } }]);
+        await harness.turn('slow');
+        expect(meta.isDone()).toBe(true);
+        const rows = await readInstagramOutgoingMessages(organization.id);
+        const statusOf = (publicId: string): string | undefined =>
+          rows.find((row) => row.public_id === publicId)?.status;
+        expect(statusOf(opening.public_id)).toBe('sent');
+        expect(statusOf(fast.public_id)).toBe('waiting');
+      });
+    }
   });
 
   it('holds a second opening private reply to her within 24 hours until they pass; a hand-sent DM does not reset it (AC-17.4, launch AC-7.19)', async () => {
