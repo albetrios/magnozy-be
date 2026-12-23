@@ -258,7 +258,10 @@ describe('contact bulk action row and resume (database, AC-8)', () => {
     expect(row!.selection).toEqual({
       contactPublicIds: null,
       filter: { tags: 'lead' },
+      // The click: the day the filter's day windows count back from, on every piece (#8).
+      selectedAt: first.selectedAt,
     });
+    expect(first.selectedAt).toEqual(expect.any(String));
     expect(contactBulkActionCursorJobId(first)).toBe(`contact-bulk-${first.bulkActionToken}-start`);
   });
 

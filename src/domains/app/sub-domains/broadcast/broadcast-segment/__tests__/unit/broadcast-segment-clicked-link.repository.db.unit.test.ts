@@ -190,7 +190,8 @@ describe('BroadcastSegmentRepository clicked_link (database)', () => {
 
   it('clicked within_days: only first opens inside the window', async () => {
     expect(await matched({ field: 'clicked_link', state: 'clicked', within_days: 30 })).toBe(2);
-    expect(await matched({ field: 'clicked_link', state: 'clicked', within_days: 1 })).toBe(1);
+    // Emery's (half a day ago) is always today or yesterday; Avery's (two days ago) never is (#8).
+    expect(await matched({ field: 'clicked_link', state: 'clicked', within_days: 2 })).toBe(1);
   });
 
   it('clicked, of one automation or one broadcast', async () => {

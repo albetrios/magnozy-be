@@ -19,6 +19,7 @@ const conditionLookup = vi.hoisted(() => ({
         }
       >(),
   ),
+  findOrganizationTimeZone: vi.fn(async () => 'Asia/Tokyo'),
   findConditionsNamingProperty: vi.fn(async (): Promise<unknown[]> => []),
 }));
 vi.mock(
@@ -31,6 +32,7 @@ vi.mock(
         findAccountAutomationIds = conditionLookup.findAccountAutomationIds;
         findAccountBroadcastIds = async () => new Map<string, number>();
         findAccountProperties = conditionLookup.findAccountProperties;
+        findOrganizationTimeZone = conditionLookup.findOrganizationTimeZone;
         findConditionsNamingProperty = conditionLookup.findConditionsNamingProperty;
       },
     };
@@ -225,6 +227,25 @@ describe('BroadcastSegmentConditionService', () => {
         field: null,
       });
       expect(resolved.missingAutomationPublicIds).toEqual([AUTOMATION_PUBLIC_ID]);
+    });
+
+    it('reads the time zone only for a tree with a day window (fix-lane-fourteen #8)', async () => {
+      const resolve = (days: number | undefined) =>
+        service.resolveConditionReferences({
+          ...ACCOUNT,
+          conditions: {
+            op: 'and',
+            items: [{ field: 'automation', state: 'ran', ...(days === undefined ? {} : { days }) }],
+          },
+          field: null,
+        });
+      conditionLookup.findOrganizationTimeZone.mockClear();
+      expect((await resolve(undefined)).references.timeZone).toBeUndefined();
+      expect(conditionLookup.findOrganizationTimeZone).not.toHaveBeenCalled();
+      expect((await resolve(1)).references.timeZone).toBe('Asia/Tokyo');
+      expect(conditionLookup.findOrganizationTimeZone).toHaveBeenCalledExactlyOnceWith(
+        ACCOUNT.organizationId,
+      );
     });
 
     it("resolves the account's automation to its internal id", async () => {
