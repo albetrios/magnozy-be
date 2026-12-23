@@ -135,7 +135,7 @@ export function membershipRoutes(deps: MembershipRoutesDeps): FastifyPluginAsync
         schema: {
           summary: 'Update membership',
           description:
-            "Changes a live member's status (active or suspended), roles (role_ids, main first — replaces the list) and staff profile; an ended member takes display_name only. The owner's status and main role cannot change (403 owner_membership_fixed); the owner may set their own extra roles. Any other member cannot change their own roles (403 own_role_fixed) — sending their current roles unchanged with other fields passes. role_ids never holds the Owner role for anyone but the owner (400 on role_ids; ownership passes only by transfer). expected_updated_at refuses a stale save. Requires membership:update.",
+            "Changes a live member's status (active or suspended), roles (role_ids, main first — replaces the list) and staff profile; an ended member takes display_name only. The owner's status and main role cannot change (403 owner_membership_fixed); the owner may set their own extra roles. Any other member cannot change their own roles (403 own_role_fixed) — sending their current roles unchanged with other fields passes. role_ids never holds the Owner role for anyone but the owner (400 on role_ids; ownership passes only by transfer). Roles that no longer let the member answer chats (contact:update — a Viewer's do not) unassign the Instagram conversations they hold, and the messages that waited go out; a suspended member keeps theirs. expected_updated_at refuses a stale save. Requires membership:update.",
           tags: ['Membership'],
           params: membershipIdParamsDto,
           body: updateMembershipDto,
@@ -267,7 +267,7 @@ export function membershipRoutes(deps: MembershipRoutesDeps): FastifyPluginAsync
         schema: {
           summary: 'Transfer organization ownership',
           description:
-            "Transfers ownership of the organization to another active member. Only the current owner can perform this action. The Owner role becomes the new owner's main role (their previous main role stays as an extra role) and the former owner moves to the Admin role — or to `former_owner_role_id`, any role but the Owner role — in the same transaction. Requires a recent step-up on this session (`POST /auth/step-up`, within 10 minutes).",
+            "Transfers ownership of the organization to another active member. Only the current owner can perform this action. The Owner role becomes the new owner's main role (their previous main role stays as an extra role) and the former owner moves to the Admin role — or to `former_owner_role_id`, any role but the Owner role — in the same transaction; a role that may not answer chats (contact:update) also unassigns the Instagram conversations the former owner holds. Requires a recent step-up on this session (`POST /auth/step-up`, within 10 minutes).",
           tags: ['Membership'],
           body: transferOwnershipDto,
         },

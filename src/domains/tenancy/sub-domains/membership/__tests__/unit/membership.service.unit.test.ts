@@ -42,7 +42,10 @@ vi.mock('@/infrastructure/database/contexts/database-context.js', async (importO
   };
 });
 import { ForbiddenError, NotFoundError, ValidationError } from '@/shared/errors/index.js';
-import { MembershipService } from '@/domains/tenancy/sub-domains/membership/membership.service.js';
+import {
+  type MembershipLeavePort,
+  MembershipService,
+} from '@/domains/tenancy/sub-domains/membership/membership.service.js';
 import type { OrganizationService } from '@/domains/tenancy/sub-domains/organization/organization.service.js';
 import type { MemberRoleService } from '@/domains/tenancy/sub-domains/member-roles/member-role.service.js';
 import type { MemberRolePermissionService } from '@/domains/tenancy/sub-domains/member-roles/member-role-permission/member-role-permission.service.js';
@@ -465,6 +468,76 @@ describe('MembershipService', () => {
       expect.objectContaining({ role_id: role.id }),
       expect.anything(),
     );
+  });
+
+  describe('a role change hands the codes left to the app (fix-inbox-truth-and-handover MR1, bug #5)', () => {
+    const leaveStep: MembershipLeavePort = {
+      releaseEndedMembership: vi.fn(),
+      releaseMembershipHolds: vi.fn(),
+    };
+
+    beforeEach(() => {
+      service.wireLeaveStep(leaveStep);
+    });
+
+    const changeMember = (body: Record<string, unknown>) =>
+      service.update({
+        scope: asScope('org_public'),
+        membership_public_id: 'mem_public',
+        body,
+        updated_by_user_public_id: 'updater_public',
+      });
+
+    it('passes the union of every role held after the write', async () => {
+      vi.mocked(membershipRepository.update).mockResolvedValueOnce({
+        ...membershipRow,
+        role_id: 8,
+      } as never);
+      vi.mocked(membershipAdditionalRolesRepository.listRoleIdsForMembership).mockResolvedValue([
+        9,
+      ]);
+      vi.mocked(memberRolePermissionService.listPermissionCodesForRole).mockImplementation(
+        async (roleId: number) =>
+          ({ 8: ['organization:read', 'contact:read'], 9: ['contact:read', 'audit:read'] })[
+            roleId
+          ] ?? ['before:change'],
+      );
+      try {
+        // Another admin acts (the member is user 10).
+        vi.mocked(organizationService.resolveUserInternalIdByPublicId).mockResolvedValue(55);
+        await changeMember({ role_ids: ['role_public'] });
+      } finally {
+        vi.mocked(membershipAdditionalRolesRepository.listRoleIdsForMembership).mockResolvedValue(
+          [],
+        );
+        vi.mocked(memberRolePermissionService.listPermissionCodesForRole).mockResolvedValue([
+          'organization:read',
+        ]);
+      }
+
+      expect(leaveStep.releaseMembershipHolds).toHaveBeenCalledExactlyOnceWith({
+        scope: expect.objectContaining({ organizationPublicId: 'org_public' }),
+        organizationId: organization.id,
+        membershipId: membershipRow.id,
+        permissionCodes: ['organization:read', 'contact:read', 'audit:read'],
+      });
+      const [written] = vi.mocked(membershipRepository.update).mock.invocationCallOrder;
+      const [released] = vi.mocked(leaveStep.releaseMembershipHolds).mock.invocationCallOrder;
+      expect(written).toBeLessThan(released ?? 0);
+    });
+
+    it('is not called by a change without role_ids — a suspended member keeps their holds (D13)', async () => {
+      await changeMember({ status: 'suspended' });
+      expect(leaveStep.releaseMembershipHolds).not.toHaveBeenCalled();
+    });
+
+    it('fails the change when the release fails, so both roll back', async () => {
+      vi.mocked(organizationService.resolveUserInternalIdByPublicId).mockResolvedValue(55);
+      vi.mocked(leaveStep.releaseMembershipHolds).mockRejectedValueOnce(
+        new Error('connection lost'),
+      );
+      await expect(changeMember({ role_ids: ['role_public'] })).rejects.toThrow('connection lost');
+    });
   });
 
   // sec-new-T1: owner membership cannot be modified (would enable Admin lockout of owner)
@@ -930,6 +1003,11 @@ describe('MembershipService', () => {
     vi.mocked(memberRoleService.findSystemRoleForOrganization).mockResolvedValue({
       id: adminRoleId,
     } as never);
+    const leaveStep: MembershipLeavePort = {
+      releaseEndedMembership: vi.fn(),
+      releaseMembershipHolds: vi.fn(),
+    };
+    transferService.wireLeaveStep(leaveStep);
 
     const transferred = await transferService.transferOwnership({
       scope: asScope('org_public'),
@@ -957,6 +1035,14 @@ describe('MembershipService', () => {
       { role_id: adminRoleId },
       99,
     );
+    // The former owner's codes left go to the app, which releases what they may no longer hold
+    // (fix-inbox-truth-and-handover MR1, bug #5) — once; the new owner holds every code.
+    expect(leaveStep.releaseMembershipHolds).toHaveBeenCalledExactlyOnceWith({
+      scope: expect.objectContaining({ organizationPublicId: 'org_public' }),
+      organizationId: 1,
+      membershipId: 42,
+      permissionCodes: ['organization:read'],
+    });
   });
 
   it('transferOwnership rejects non-owner caller', async () => {

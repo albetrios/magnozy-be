@@ -136,6 +136,9 @@ export function createDomainContainers(
   tenancyDomain.membershipService.wireLeaveStep({
     releaseEndedMembership: (input) =>
       appDomain.instagramConversationService.releaseEndedMembership(input),
+    // fix-inbox-truth-and-handover MR1: a role change that takes the right to answer releases them too.
+    releaseMembershipHolds: (input) =>
+      appDomain.instagramConversationService.releaseMembershipHolds(input),
   });
 
   // feat-instagram-dm-sending UN1: the organization chooser's counts are the app's — a port, wired

@@ -1194,7 +1194,7 @@ export class AutomationRunService {
   /**
    * The hand-over's stop (feat-launch-ui-api-gaps D9, 7-D2, 7-C5): a team reply with the account's
    * `is_hand_over_enabled` on cancels the contact's open runs, cancel reason `hand_over`, inside the
-   * reply's own unit of work. Answers how many runs it cancelled.
+   * commit that marks the reply `sent` — never for one that failed (fix-inbox-truth-and-handover IH1). Answers how many runs it cancelled.
    *
    * @remarks
    * - **Algorithm:** her contact locked `FOR KEY SHARE` (`lockLiveContact`) — an erased or missing
@@ -1202,7 +1202,7 @@ export class AutomationRunService {
    *   cancel through {@link endRun} (keys deleted, `status_changed` events and comment-log ends
    *   written) — the one lock order (D47): contact → automations → runs. The caller takes it before
    *   it locks the conversation, the order the result save keeps (run, then conversation).
-   * - **Failure modes:** a database error throws and rolls the reply back.
+   * - **Failure modes:** a database error throws and rolls the caller's settlement back.
    * - **Side effects:** the cancelled runs, their keys, events and logs. Their waiting messages stay
    *   `waiting` (held by the take; released when the conversation is, 7-D5); the end hook does not
    *   fire — the chat is the team's now.

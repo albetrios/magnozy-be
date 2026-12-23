@@ -2513,7 +2513,12 @@ export const instagramConversationSchema = {
           nullable: true,
           maxLength: 200,
           description:
-            "The newest message's text, cut to 200 characters; for a `reaction`, her emoji (`null` for a reaction taken in before fix-lane-twelve-edge-cases C2, #4).",
+            "The newest message's text, cut to 200 characters; for a `reaction`, her emoji (`null` for a reaction taken in before fix-lane-twelve-edge-cases C2, #4). `null` when it was taken back (`is_unsent`).",
+        },
+        is_unsent: {
+          type: 'boolean',
+          description:
+            'Whether the newest message was taken back (fix-inbox-truth-and-handover C1, #2).',
         },
         at: { type: 'string', format: 'date-time' },
       },
@@ -2556,6 +2561,7 @@ export const instagramConversationExample = {
     sender_type: 'contact',
     kind: 'text',
     preview: 'Do you ship to Pune?',
+    is_unsent: false,
     at: '2026-11-21T09:06:00.000Z',
   },
   window: { is_open: true, ends_at: '2026-11-22T08:51:00.000Z', kind: 'standard' },

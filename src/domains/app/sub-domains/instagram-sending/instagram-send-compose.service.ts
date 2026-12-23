@@ -609,6 +609,7 @@ export class InstagramSendComposeService {
    * and attachment type; SNM4, A3). With the fence off a button message's fingerprint is its visible
    * text's: a text echo is then told from one the owner typed, and a template echo needs no
    * fingerprint — nobody types one (`matchEchoedMessage`, fix-automation-delivery-and-builder #22).
+   * The answer's text is what she read: the message's, or a button template's.
    */
   private sendComposed({
     composed,
@@ -661,7 +662,10 @@ export class InstagramSendComposeService {
                 recordUsage,
                 call: sendComposed,
               });
-        return { instagramMessageId: sent.messageId, sentText: outgoing.text ?? null };
+        return {
+          instagramMessageId: sent.messageId,
+          sentText: outgoing.text ?? templateTextOf(outgoing),
+        };
       },
     };
   }
