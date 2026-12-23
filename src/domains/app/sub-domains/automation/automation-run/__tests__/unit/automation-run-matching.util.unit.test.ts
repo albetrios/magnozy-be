@@ -506,6 +506,25 @@ describe('a tag trigger matches by the one tag-name rule (fix-lane-nine-edge-cas
     ).toBe(spaced);
   });
 
+  it('a trigger fires on its tag in the other Unicode form (fix-audience-tags-notes-and-filters TG1, bug 9)', () => {
+    const composed = 'caf\u00E9';
+    const decomposed = 'cafe\u0301';
+    for (const [triggerTag, tag] of [
+      [composed, decomposed],
+      [decomposed, composed],
+    ] as const) {
+      const trigger = candidate({ trigger_type: 'tag_added', trigger_tag: triggerTag });
+      expect(
+        chooseTagAutomation({
+          candidates: [trigger],
+          change: 'added',
+          tag,
+          sourceAutomationId: null,
+        })?.automation,
+      ).toBe(trigger);
+    }
+  });
+
   it('never matches another tag, a tagless automation or its own source', () => {
     const sale = candidate({ trigger_type: 'tag_added', trigger_tag: 'Sale 2026' });
     const tagless = candidate({ trigger_type: 'tag_added', trigger_tag: null });

@@ -314,8 +314,9 @@ export function normalizeContactPhone(value: string): string | null {
 }
 
 /**
- * One tag as a contact stores it (CT9): spaced by `contactTagText` (a comma turned into a space,
- * every run of white space one space, trimmed — fix-lane-nine-edge-cases C4), cut to 50 characters;
+ * One tag as a contact stores it (CT9): written by `contactTagText` (composed Unicode form —
+ * fix-audience-tags-notes-and-filters TG1 — a comma turned into a space, every run of white space
+ * one space, trimmed — fix-lane-nine-edge-cases C4), cut to 50 characters;
  * `null` when nothing is left.
  *
  * @remarks
@@ -357,18 +358,21 @@ export function isStorableContactTagName(name: string): boolean {
 
 /**
  * The form every spelling of one tag shares (fix-lane-three-and-five-edge-cases CT1, CT2, D11,
- * D12): the name spaced by `contactTagText` and in lower case, so "Sale", "SALE" and "sale" are one
+ * D12): the name written by `contactTagText` and in lower case, so "Sale", "SALE" and "sale" are one
  * tag on a contact, and so are "sale 2026" and a look-alike "sale  2026" saved before the one-space
- * rule (fix-lane-nine-edge-cases C4). The tag steps compare a contact's tags by it — the add keeps
+ * rule (fix-lane-nine-edge-cases C4), and the two Unicode forms of "café"
+ * (fix-audience-tags-notes-and-filters TG1). The tag steps compare a contact's tags by it — the add keeps
  * one spelling per tag, the remove takes the tag off whatever capitals and spacing she holds it in.
  *
  * @remarks
  * JavaScript's `toLowerCase()`: the catalog's reads fold with Postgres `lower()` instead, which
  * differs only on a few letters (such as "İ"), so a contact's own tags are compared in memory and
- * the account's spelling is read from the catalog. Never throws; no side effects.
+ * the account's spelling is read from the catalog. Composed again after the lower case, as the
+ * catalog's reads are: a capital with no composed form of its own may have a small letter that has
+ * one. Never throws; no side effects.
  */
 export function contactTagKey(name: string): string {
-  return contactTagText(name).toLowerCase();
+  return contactTagText(name).toLowerCase().normalize('NFC');
 }
 
 /**
@@ -412,8 +416,10 @@ export function spellContactTags({
  * fix-lane-three-and-five-edge-cases CT1), in order, up to 50; past 50 a new tag is dropped.
  *
  * @remarks
- * - **Algorithm:** each new tag through {@link normalizeContactTag}; an empty one and a repeat
- *   ignoring case are skipped; the rest are appended while fewer than {@link CONTACT_TAGS_MAX_COUNT}
+ * - **Algorithm:** each new tag through {@link normalizeContactTag} — except that the account's own
+ *   stored form of a name (`spellContactTags`), when it differs from it only in its Unicode form, is
+ *   kept, so the account's one tag is reused, never doubled (fix-audience-tags-notes-and-filters TG1);
+ *   an empty one and a repeat ignoring case are skipped; the rest are appended while fewer than {@link CONTACT_TAGS_MAX_COUNT}
  *   are held.
  * - **Failure modes:** none — never throws, so a run never fails on its tags.
  * - **Side effects:** none; the caller logs `droppedTags`.
@@ -430,8 +436,10 @@ export function mergeContactTags({
   const addedTags: string[] = [];
   const droppedTags: string[] = [];
   for (const newTag of newTags) {
-    const tag = normalizeContactTag(newTag);
-    if (tag === null || held.has(contactTagKey(tag))) continue;
+    const normalized = normalizeContactTag(newTag);
+    if (normalized === null || held.has(contactTagKey(normalized))) continue;
+    const isStoredForm = newTag.normalize('NFC') === normalized && isStorableContactTagName(newTag);
+    const tag = isStoredForm ? newTag : normalized;
     held.add(contactTagKey(tag));
     if (tags.length >= CONTACT_TAGS_MAX_COUNT) {
       droppedTags.push(tag);

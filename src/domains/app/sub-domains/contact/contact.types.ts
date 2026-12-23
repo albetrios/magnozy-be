@@ -251,9 +251,9 @@ export interface ContactFilter {
   tagsMatch: SegmentTagMatch | undefined;
   /**
    * Internal only, never read from the wire (fix-lane-nine-edge-cases D13, #56): `true` matches
-   * `tags` exactly as stored (`tags @> …`), without their single-spaced spellings — a tag route's
+   * `tags` exactly as stored (`tags @> …`), without their other spellings — a tag route's
    * job (delete, rename, merge) selects that name's holders only, a look-alike's never the holders
-   * of its single-spaced twin. Absent: each value in both spellings (`contactTagSpellings`).
+   * of its single-spaced or composed twin. Absent: each value in every spelling (`contactTagSpellings`).
    */
   tagsAsStored?: true | undefined;
   hasEmail: boolean | undefined;

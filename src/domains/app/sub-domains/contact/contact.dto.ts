@@ -53,7 +53,9 @@ const automationIdSchema = z
 /**
  * The `tags` filter: up to ten tags, comma-separated, each 1–50 characters once trimmed — matched
  * as `tags_match` says, every one held by default (route 18, feat-audience CT5), each as typed or
- * single-spaced (fix-lane-nine-edge-cases C4).
+ * single-spaced (fix-lane-nine-edge-cases C4) and in either Unicode form
+ * (fix-audience-tags-notes-and-filters TG1). The value is kept as typed — a tag route's job stores
+ * its name here as saved — so the 50 characters may be those of the typed or the composed name.
  */
 const contactTagsFilterSchema = storableString()
   .max(CONTACT_LIST_TAGS_FILTER_MAX_COUNT * (CONTACT_TAG_MAX_LENGTH + 1))
@@ -62,13 +64,17 @@ const contactTagsFilterSchema = storableString()
       const tags = value.split(',').map((tag) => tag.trim());
       return (
         tags.length <= CONTACT_LIST_TAGS_FILTER_MAX_COUNT &&
-        tags.every((tag) => tag.length >= 1 && tag.length <= CONTACT_TAG_MAX_LENGTH)
+        tags.every(
+          (tag) =>
+            tag.length >= 1 &&
+            Math.min(tag.length, tag.normalize('NFC').length) <= CONTACT_TAG_MAX_LENGTH,
+        )
       );
     },
     { message: 'errors:validation.contactTagsFilter' },
   )
   .meta({
-    description: `Up to ${CONTACT_LIST_TAGS_FILTER_MAX_COUNT} tags, comma-separated, each 1–${CONTACT_TAG_MAX_LENGTH} characters; matched as tags_match says — by default a contact must hold every one. A tag with a run of spaces also matches its spelling with one space.`,
+    description: `Up to ${CONTACT_LIST_TAGS_FILTER_MAX_COUNT} tags, comma-separated, each 1–${CONTACT_TAG_MAX_LENGTH} characters; matched as tags_match says — by default a contact must hold every one. A tag with a run of spaces also matches its spelling with one space, and an accented letter matches however it was typed.`,
     example: 'vip,giveaway',
   });
 
@@ -336,8 +342,8 @@ const CONTACT_TAG_RAW_MAX_LENGTH = 200;
 
 /**
  * One tag name the team types — a tag to add or remove (route 20, CT5), the bulk tag (route 21) and
- * a new or renamed tag (`POST /app/contact-tags`, route 3, L-D42): spaced by {@link contactTagText}
- * (a comma read as a space, every run of white space one space, the ends trimmed —
+ * a new or renamed tag (`POST /app/contact-tags`, route 3, L-D42): written by {@link contactTagText}
+ * (in composed Unicode form — fix-audience-tags-notes-and-filters TG1 — a comma read as a space, every run of white space one space, the ends trimmed —
  * fix-lane-nine-edge-cases C4), then 1–50 characters with case kept. A longer name is refused, never
  * cut, and so is one that shows nothing — spaces and invisible characters only, such as U+200B
  * ({@link trimmedString}, which reads it with Lane 1's `isBlankText`) — both at the field with
@@ -355,7 +361,7 @@ export const contactTagNameSchema = z
       .max(CONTACT_TAG_MAX_LENGTH, { message: CONTACT_TAG_NAME_MESSAGE_KEY }),
   )
   .meta({
-    description: `1–${CONTACT_TAG_MAX_LENGTH} characters once a comma becomes a space, a run of spaces becomes one and the ends are trimmed; case is kept. A longer name, or one of only spaces and invisible characters, is refused — never cut.`,
+    description: `1–${CONTACT_TAG_MAX_LENGTH} characters once a comma becomes a space, a run of spaces becomes one and the ends are trimmed; case is kept; an accented letter is saved in one form (Unicode NFC) however it was typed. A longer name, or one of only spaces and invisible characters, is refused — never cut.`,
   });
 
 /** 1–20 tags of one change (CT5). */

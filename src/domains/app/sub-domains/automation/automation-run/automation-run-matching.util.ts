@@ -990,8 +990,8 @@ export function chooseExactSourceAutomation<T extends AutomationMatchCandidate>(
 /**
  * The one automation a tag event starts (plan §5.12, D45): the newest live one of that change and
  * tag, never the automation whose tag step made the event. `null` when none. The tags compare by
- * `contactTagKey` — spacing and case aside, as a contact's tags do (fix-lane-nine-edge-cases C4) —
- * so a trigger saved before the one-space rule (`Sale  2026`) still fires on `Sale 2026`.
+ * `contactTagKey` — spacing, case and Unicode form aside, as a contact's tags do
+ * (fix-lane-nine-edge-cases C4, fix-audience-tags-notes-and-filters TG1) — so a trigger saved before the one-space rule (`Sale  2026`) still fires on `Sale 2026`.
  *
  * @remarks
  * Pure.

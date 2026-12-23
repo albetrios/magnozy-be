@@ -9,6 +9,9 @@ import { getOperatorDatabase } from '@/tests/helpers/operator-database.js';
 import { insertInstagramAccount } from '@/domains/app/sub-domains/contact/__tests__/factories/contact.factory.js';
 import { contact_tag_counts } from '@/domains/app/sub-domains/contact/contact-tag-count.schema.js';
 import { contact_tag_count_deltas } from '@/domains/app/sub-domains/contact/contact-tag-count-delta.schema.js';
+import { insertAutomation } from '@/domains/app/sub-domains/automation/__tests__/factories/automation.factory.js';
+import { segments } from '@/domains/app/sub-domains/broadcast/broadcast-segment/broadcast-segment.schema.js';
+import { generatePublicId } from '@/shared/utils/identity/public-id.util.js';
 import {
   ContactTagRepository,
   isContactTagNameConflict,
@@ -272,5 +275,100 @@ describe('ContactTagRepository (database)', () => {
     expect(await repository.findSpellings({ organizationId, channelAccountId, names: [] })).toEqual(
       new Map(),
     );
+  });
+
+  describe('one tag per word whatever its Unicode form (fix-audience-tags-notes-and-filters TG1, bug 9)', () => {
+    const composed = 'caf\u00E9';
+    const decomposed = 'cafe\u0301';
+    const singleSign = '\u095B';
+    const twoSigns = '\u091C\u093C';
+
+    it('the on-demand insert skips a name a row, or an earlier name of the list, holds in the other form', async () => {
+      const key = { organizationId, channelAccountId };
+      await repository.insertMissing({ ...key, names: [decomposed] });
+      await repository.insertMissing({
+        ...key,
+        names: [composed, 'CAF\u00C9', singleSign, twoSigns, 'cafe'],
+      });
+
+      const rows = await repository.listByNames({
+        ...key,
+        names: [composed, decomposed, 'CAF\u00C9', singleSign, twoSigns, 'cafe'],
+      });
+      expect(rows.map((row) => row.name).sort()).toEqual([decomposed, singleSign, 'cafe'].sort());
+    });
+
+    it('finds, locks and spells a name by its stored form', async () => {
+      const key = { organizationId, channelAccountId };
+      await repository.insertMissing({ ...key, names: [decomposed] });
+      await holdNames({
+        counts: [{ tag: singleSign, contact_count: 2 }],
+        deltas: [{ tag: 'nai\u0308ve', change: 1 }],
+      });
+
+      expect((await repository.lockByName({ ...key, name: composed }))?.name).toBe(decomposed);
+      expect(await repository.findHeldSpellings({ ...key, name: twoSigns })).toEqual([singleSign]);
+      expect(
+        Object.fromEntries(
+          await repository.findSpellings({
+            ...key,
+            names: [composed, 'Caf\u00E9', twoSigns, 'na\u00EFve', 'cafe'],
+          }),
+        ),
+      ).toEqual({
+        [composed]: decomposed,
+        'Caf\u00E9': decomposed,
+        [twoSigns]: singleSign,
+        'na\u00EFve': 'nai\u0308ve',
+        cafe: 'cafe',
+      });
+    });
+
+    it('prefers the exact form where an account already has both rows', async () => {
+      const key = { organizationId, channelAccountId };
+      for (const name of [decomposed, composed]) {
+        await repository.insert({ ...key, channelAccountPublicId, name, color: 'gray' });
+      }
+
+      expect((await repository.lockByName({ ...key, name: composed }))?.name).toBe(composed);
+      expect((await repository.lockByName({ ...key, name: decomposed }))?.name).toBe(decomposed);
+      expect((await repository.findSpellings({ ...key, names: [composed] })).get(composed)).toBe(
+        composed,
+      );
+    });
+
+    it('counts and names the automations and segments that use a tag in either form, case kept apart', async () => {
+      const key = { organizationId, channelAccountId };
+      const automation = await insertAutomation({ ...key, name: 'Tags them', tags: [composed] });
+      await getOperatorDatabase()
+        .insert(segments)
+        .values({
+          public_id: generatePublicId('segment'),
+          organization_id: organizationId,
+          channel_account_id: channelAccountId,
+          name: 'Cafe people',
+          conditions: {
+            op: 'and',
+            items: [{ field: 'tags', match: 'any', values: [decomposed] }],
+          },
+        });
+
+      const usage = await repository.countUsage({
+        ...key,
+        names: [composed, decomposed, 'CAF\u00C9', 'cafe'],
+      });
+      expect(Object.fromEntries(usage)).toEqual({
+        [composed]: { automation_count: 1, segment_count: 1 },
+        [decomposed]: { automation_count: 1, segment_count: 1 },
+        'CAF\u00C9': { automation_count: 0, segment_count: 0 },
+        cafe: { automation_count: 0, segment_count: 0 },
+      });
+      for (const name of [composed, decomposed]) {
+        expect(await repository.listUsers({ ...key, name })).toEqual({
+          automations: [{ id: automation.public_id, name: 'Tags them' }],
+          segments: [{ id: expect.stringMatching(/^seg/), name: 'Cafe people' }],
+        });
+      }
+    });
   });
 });
