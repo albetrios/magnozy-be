@@ -21,6 +21,20 @@ branch `fix/r2-partly-final`, no pull request, no merge
 | Rehearsal: a clone with one old row per start type, run as the migrator role | 11 | 0 |
 | Production | unverified — no access from here | the deploy log prints both counts |
 
+## Close gates
+
+| Gate | Result |
+| --- | --- |
+| Static steps of `pnpm ci:local` (35: lint, types, migrations, docs, build, …) | all pass |
+| Unit, property and global tests | 10,695 passed |
+| Database unit, e2e and integration tests | 1,852 + 396 + 2,480 passed |
+| Security tests | first run 16 of 1,813 failed: `auth-enforcement` got 429 for 401, its per-IP minute already used by the files before it; the whole stage run again: 1,813 passed |
+| Performance tests | 24 passed |
+| Application-role tests (`test:rls-role:changed`) | 2,091 passed |
+| SonarQube | two findings in `contact-export-headers.util.ts` fixed, then 0 issues; the 103 export tests run again: passed |
+
+The test report's stamps do not cover the final tree: the security stage was run again on its own, and the SonarQube fix came after.
+
 ## Follow-ups (not built)
 
 - The "Invitation declined" email has no button either (D15).
