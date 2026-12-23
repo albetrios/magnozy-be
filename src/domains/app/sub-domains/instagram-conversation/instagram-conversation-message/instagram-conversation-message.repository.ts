@@ -95,6 +95,51 @@ export interface InstagramConversationMessageListQuery {
   after: string | undefined;
 }
 
+/**
+ * The SQL of an echo's match with our team replies ({@link
+ * InstagramConversationMessageRepository.matchTeamReplyEcho}): the conversation's recent team
+ * replies, whether the echo looks like one, and the one it settles.
+ */
+function teamReplyEchoSql({
+  organizationId,
+  conversation,
+  since,
+  text,
+  isLastAttempt,
+}: {
+  organizationId: number;
+  /** The conversation's internal id, or a query of it. */
+  conversation: SQL;
+  since: Date;
+  text: string | null;
+  isLastAttempt: boolean;
+}): { looksLikeEcho: SQL; recentTeamReplies: SQL; replyToSettle: SQL } {
+  const maybeDeliveredReasons = sql.join(
+    [...INSTAGRAM_TEAM_REPLY_MAYBE_DELIVERED_REASONS].map((reason) => sql`${reason}`),
+    sql`, `,
+  );
+  // The echo looks like the reply: the same text, or an echo of a file alone for a file reply.
+  const looksLikeEcho = sql`(reply.text = ${text}::text
+    OR (${text}::text IS NULL AND reply.kind <> 'text'))`;
+  const recentTeamReplies = sql`reply.organization_id = ${organizationId}
+    AND reply.instagram_conversation_id = ${conversation}
+    AND reply.sender_type = 'team_member'
+    AND reply.sent_at >= ${since.toISOString()}::timestamptz`;
+  const replyToSettle = sql`SELECT reply.id, reply.sent_at FROM app.instagram_conversation_messages AS reply
+    WHERE ${recentTeamReplies} AND ${looksLikeEcho}
+      AND ((reply.send_status = 'sending' AND (${text}::text IS NOT NULL OR ${isLastAttempt}::boolean))
+        OR (reply.send_status = 'failed' AND reply.failure_reason IN (${maybeDeliveredReasons})
+          AND (${text}::text IS NOT NULL OR ${isLastAttempt}::boolean OR NOT EXISTS (
+            SELECT 1 FROM app.instagram_conversation_messages AS in_flight
+            WHERE in_flight.organization_id = reply.organization_id
+              AND in_flight.instagram_conversation_id = reply.instagram_conversation_id
+              AND in_flight.sender_type = 'team_member' AND in_flight.send_status = 'sending'
+              AND in_flight.kind <> 'text' AND in_flight.sent_at >= ${since.toISOString()}::timestamptz))))
+    ORDER BY reply.send_status = 'sending' DESC, reply.sent_at, reply.id
+    LIMIT 1`;
+  return { looksLikeEcho, recentTeamReplies, replyToSettle };
+}
+
 /** The columns every view read selects. */
 const VIEW_COLUMNS = {
   ...getTableColumns(instagram_conversation_messages),
@@ -424,6 +469,35 @@ export class InstagramConversationMessageRepository {
   }
 
   /**
+   * Whether an echo to this contact settles a team reply of hers — `matchTeamReplyEcho`'s first
+   * question, read without a lock before the conversation is locked: the hand-over's stop of her runs
+   * comes first (contact, automations, runs, conversation — fix-inbox-truth-and-handover IH1).
+   */
+  async hasTeamReplyToSettle({
+    organizationId,
+    contactId,
+    since,
+    text,
+    isLastAttempt,
+  }: {
+    organizationId: number;
+    contactId: number;
+    since: Date;
+    text: string | null;
+    isLastAttempt: boolean;
+  }): Promise<boolean> {
+    const { replyToSettle } = teamReplyEchoSql({
+      organizationId,
+      conversation: sql`(SELECT conversation.id FROM app.instagram_conversations AS conversation
+        WHERE conversation.organization_id = ${organizationId} AND conversation.contact_id = ${contactId})`,
+      since,
+      text,
+      isLastAttempt,
+    });
+    return rowsOf(await this.db().execute(replyToSettle)).length > 0;
+  }
+
+  /**
    * An echo matched with our team replies of this conversation since `since` (CV5): ours only by
    * Meta's id or by its words (fix-inbox-truth-and-handover IE1–IE2, bug #1) — never by time alone,
    * which took the owner's own message for the reply and dropped it.
@@ -469,17 +543,13 @@ export class InstagramConversationMessageRepository {
     /** The event has no try left: an undecided echo is decided by its looks. */
     isLastAttempt: boolean;
   }): Promise<InstagramConversationTeamReplyEcho> {
-    const maybeDeliveredReasons = sql.join(
-      [...INSTAGRAM_TEAM_REPLY_MAYBE_DELIVERED_REASONS].map((reason) => sql`${reason}`),
-      sql`, `,
-    );
-    // The echo looks like the reply: the same text, or an echo of a file alone for a file reply.
-    const looksLikeEcho = sql`(reply.text = ${text}::text
-      OR (${text}::text IS NULL AND reply.kind <> 'text'))`;
-    const recentTeamReplies = sql`reply.organization_id = ${organizationId}
-      AND reply.instagram_conversation_id = ${conversationId}
-      AND reply.sender_type = 'team_member'
-      AND reply.sent_at >= ${since.toISOString()}::timestamptz`;
+    const { looksLikeEcho, recentTeamReplies, replyToSettle } = teamReplyEchoSql({
+      organizationId,
+      conversation: sql`${conversationId}`,
+      since,
+      text,
+      isLastAttempt,
+    });
     const settled = rowsOf(
       await this.db().execute(sql`
         UPDATE app.instagram_conversation_messages AS message
@@ -489,18 +559,7 @@ export class InstagramConversationMessageRepository {
               AND COALESCE(message.text, '') <> '' THEN ${INSTAGRAM_TEAM_REPLY_TEXT_NOT_SENT_REASON}
             ELSE NULL END
         WHERE (message.id, message.sent_at) IN (
-          SELECT reply.id, reply.sent_at FROM app.instagram_conversation_messages AS reply
-          WHERE ${recentTeamReplies} AND ${looksLikeEcho}
-            AND ((reply.send_status = 'sending' AND (${text}::text IS NOT NULL OR ${isLastAttempt}::boolean))
-              OR (reply.send_status = 'failed' AND reply.failure_reason IN (${maybeDeliveredReasons})
-                AND (${text}::text IS NOT NULL OR ${isLastAttempt}::boolean OR NOT EXISTS (
-                  SELECT 1 FROM app.instagram_conversation_messages AS in_flight
-                  WHERE in_flight.organization_id = reply.organization_id
-                    AND in_flight.instagram_conversation_id = reply.instagram_conversation_id
-                    AND in_flight.sender_type = 'team_member' AND in_flight.send_status = 'sending'
-                    AND in_flight.kind <> 'text' AND in_flight.sent_at >= ${since.toISOString()}::timestamptz))))
-          ORDER BY reply.send_status = 'sending' DESC, reply.sent_at, reply.id
-          LIMIT 1)
+          ${replyToSettle})
         RETURNING message.sent_at, message.text,
           message.sent_by_membership_id::text AS sent_by_membership_id`),
     ) as Array<{

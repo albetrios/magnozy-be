@@ -274,10 +274,10 @@ export interface AutomationRunKey {
 
 /**
  * The hand-over's stop (feat-launch-ui-api-gaps D9, 7-D2): the contact a team reply answered, in the
- * reply's own unit of work — {@link AutomationRunService.cancelContactRunsForHandOver}.
+ * commit that marks the reply `sent` — {@link AutomationRunService.cancelContactRunsForHandOver}.
  */
 export interface AutomationRunHandOverInput {
-  /** The team reply's unit — the stop commits or rolls back with the reply. */
+  /** The unit that marks the reply `sent` — the stop commits or rolls back with it. */
   databaseHandle: WorkerDatabaseHandle;
   /** `tenancy.organizations.id`. */
   organizationId: number;

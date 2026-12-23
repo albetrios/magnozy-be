@@ -486,12 +486,11 @@ export class InstagramConversationMessageService implements InstagramConversatio
    * Algorithm: the guards (see the class); the account's hand-over switch (`is_hand_over_enabled`,
    * no settings row → on — feat-launch-ui-api-gaps D9, 7-D2, 7-D3); then, one reply of the
    * conversation at a time (bug 12, {@link withReplyTurn}): the file's Meta id (kept or uploaded);
-   * `sent_at` stamped at its turn; one unit saving the reply `sending` — with hand-over on, the
-   * contact's open automation runs cancelled `hand_over` first (the hand-over port,
-   * before the conversation lock: contact →
-   * automations → runs → conversation, the intake's and the result save's order); Meta's send after
-   * the commit (a file, then the text); a second unit settling the reply. Instagram took it → the
-   * conversation lock, then `sent` with Meta's id and, in the same commit, the conversation's change
+   * `sent_at` stamped at its turn; one unit saving the reply `sending`; Meta's send after
+   * the commit (a file, then the text); a second unit settling the reply. Instagram took it → with
+   * hand-over on, the contact's open automation runs cancelled `hand_over` (the hand-over port, before
+   * the conversation lock: contact → automations → runs → conversation, the intake's and the result
+   * save's order — fix-inbox-truth-and-handover IH1), the conversation lock, then `sent` with Meta's id and, in the same commit, the conversation's change
    * (bug #42) — `waiting_on_contact`, `last_team_message_at`, the response times, one response on the
    * account's day and, with hand-over on, taken by the replier when nobody holds it (CV6); its echo,
    * when it comes first, makes that change instead (see `recordInstagramAppMessage`). Meta refused
@@ -507,7 +506,7 @@ export class InstagramConversationMessageService implements InstagramConversatio
    * not) — and a database failure after Meta answered is logged, never answered (see
    * `settleTeamReply`). Side effects: one message row (removed again when nothing reached Meta), the
    * conversation row and the day's response count once Instagram took it, the saved reply's use, the
-   * contact's cancelled runs (hand-over on), Meta calls.
+   * contact's cancelled runs (hand-over on) once Instagram took it, Meta calls.
    */
   async sendTeamReply({
     caller,
@@ -549,13 +548,7 @@ export class InstagramConversationMessageService implements InstagramConversatio
         const sentAt = serverDate();
         const saved = await withAppDatabaseContext({
           scope,
-          callback: async (databaseHandle) => {
-            if (isHandOverEnabled) {
-              await this.stopRunsForHandOver({
-                databaseHandle,
-                conversation: prepared.conversation,
-              });
-            }
+          callback: async () => {
             const conversationRepository = new InstagramConversationRepository();
             const locked = await conversationRepository.findViewByPublicId({
               organizationId: prepared.organizationId,
@@ -622,7 +615,7 @@ export class InstagramConversationMessageService implements InstagramConversatio
         const isSettled = await this.settleTeamReply({
           scope,
           key,
-          conversationPublicId,
+          conversation: prepared.conversation,
           settlement,
           accepted: {
             membershipId: prepared.membershipId,
@@ -732,21 +725,17 @@ export class InstagramConversationMessageService implements InstagramConversatio
   }
 
   /**
-   * The hand-over's stop (7-D2) in the team reply's unit, before its conversation lock: the
-   * contact's open automation runs cancelled `hand_over` through the hand-over port.
+   * The hand-over's stop (7-D2) in the commit that marks a team reply `sent` — its settlement, its
+   * retry's, or its echo's — before the conversation lock: the contact's open automation runs
+   * cancelled `hand_over` through the hand-over port. A reply that failed stops nothing
+   * (fix-inbox-truth-and-handover IH1, bug #4): the customer never got it, so her automation goes on.
    */
   private async stopRunsForHandOver({
     databaseHandle,
-    conversation,
-  }: {
-    databaseHandle: Parameters<InstagramConversationHandOverPort>[0]['databaseHandle'];
-    conversation: InstagramConversationViewRow;
-  }): Promise<void> {
-    await this.dependencies.handOverPort?.({
-      databaseHandle,
-      organizationId: conversation.organization_id,
-      contactId: conversation.contact_id,
-    });
+    organizationId,
+    contactId,
+  }: Parameters<InstagramConversationHandOverPort>[0]): Promise<void> {
+    await this.dependencies.handOverPort?.({ databaseHandle, organizationId, contactId });
   }
 
   /**
@@ -803,7 +792,7 @@ export class InstagramConversationMessageService implements InstagramConversatio
   private async settleTeamReply({
     scope,
     key,
-    conversationPublicId,
+    conversation,
     settlement,
     accepted,
     restoreSentAt,
@@ -811,7 +800,7 @@ export class InstagramConversationMessageService implements InstagramConversatio
   }: {
     scope: OrganizationPrincipalDatabaseScope;
     key: { organizationId: number; messageId: number; sentAt: Date };
-    conversationPublicId: string;
+    conversation: InstagramConversationViewRow;
     settlement: TeamReplySettlement;
     /** What the conversation's change reads once Instagram took the reply. */
     accepted: AcceptedTeamReply;
@@ -830,10 +819,18 @@ export class InstagramConversationMessageService implements InstagramConversatio
         if (settlement.sendStatus === 'failed') {
           await messages.finishTeamReply({ ...key, ...settlement, restoreSentAt });
         } else {
+          // Instagram took it: her automation stops now, before the conversation lock (bug #4).
+          if (accepted.isHandOverEnabled) {
+            await this.stopRunsForHandOver({
+              databaseHandle,
+              organizationId: conversation.organization_id,
+              contactId: conversation.contact_id,
+            });
+          }
           const conversations = new InstagramConversationRepository();
           const locked = await conversations.findViewByPublicId({
             organizationId: key.organizationId,
-            conversationPublicId,
+            conversationPublicId: conversation.public_id,
             lock: true,
           });
           const isFinished = await messages.finishTeamReply({ ...key, ...settlement });
@@ -884,7 +881,9 @@ export class InstagramConversationMessageService implements InstagramConversatio
     callback,
   }: {
     scope: OrganizationPrincipalDatabaseScope;
-    callback: (databaseHandle: AnalyticsDayCountAdd['databaseHandle']) => Promise<void>;
+    callback: (
+      databaseHandle: Parameters<InstagramConversationHandOverPort>[0]['databaseHandle'],
+    ) => Promise<void>;
   }): Promise<boolean> {
     for (let attempt = 1; attempt <= TEAM_REPLY_SETTLE_ATTEMPTS; attempt += 1) {
       try {
@@ -1047,8 +1046,9 @@ export class InstagramConversationMessageService implements InstagramConversatio
    *   shows, and the retry's key resends that one row — or the first try's maybe-delivered reason);
    *   maybe reached Meta → the `200` the key replays (`failed` `no_answer`).
    * - **Side effects:** the message row; once Instagram took it, the conversation row and the day's
-   *   response count; Meta calls. No second message, no saved-reply use (its first try counted it),
-   *   no run stopped.
+   *   response count and, with hand-over on, the contact's cancelled runs (its failed try stopped
+   *   none — fix-inbox-truth-and-handover IH1); Meta calls. No second message, no saved-reply use (its
+   *   first try counted it).
    * - **Notes:** an API key may retry (the reply keeps its member, who takes a free conversation).
    */
   async retryTeamReply({
@@ -1137,7 +1137,7 @@ export class InstagramConversationMessageService implements InstagramConversatio
         const isSettled = await this.settleTeamReply({
           scope,
           key: { organizationId, messageId: claimed.id, sentAt: retryAt },
-          conversationPublicId,
+          conversation,
           settlement,
           accepted: {
             membershipId: message.sent_by_membership_id,
@@ -1457,7 +1457,8 @@ export class InstagramConversationMessageService implements InstagramConversatio
    * IE1) — and the
    * Instagram app takes the conversation unless a team member holds it (CV4, ROUTE row R11) or the
    * account's `is_hand_over_enabled` is off (feat-launch-ui-api-gaps 7-D4, 7-C4; no settings row →
-   * on). It never stops a run (7-Q4).
+   * on). The owner's message never stops a run (7-Q4); an echo that proves a team reply arrived stops
+   * hers, as the reply's own settlement does (fix-inbox-truth-and-handover IH1).
    *
    * @remarks
    * Algorithm: the Meta-id look-up, her live contact (none → nothing stored), the lock-or-create,
@@ -1492,6 +1493,21 @@ export class InstagramConversationMessageService implements InstagramConversatio
       contactInstagramUserId: input.contactInstagramUserId,
     });
     if (contactId === null) return null;
+    const isHandOverEnabled = await this.readIntakeHandOverSwitch(input);
+    const replyWindow = {
+      organizationId: input.organizationId,
+      since: new Date(input.sentAt.getTime() - TEAM_REPLY_ECHO_GRACE_MILLISECONDS),
+      text: input.text,
+      isLastAttempt: input.isLastAttempt === true,
+    };
+    // An echo that proves a team reply arrived stops her automation, before the conversation lock.
+    if (isHandOverEnabled && (await messages.hasTeamReplyToSettle({ ...replyWindow, contactId }))) {
+      await this.stopRunsForHandOver({
+        databaseHandle: input.databaseHandle,
+        organizationId: input.organizationId,
+        contactId,
+      });
+    }
     const conversation = await conversations.lockOrCreateForContact({
       organizationId: input.organizationId,
       channelAccountId: input.channelAccountId,
@@ -1501,13 +1517,10 @@ export class InstagramConversationMessageService implements InstagramConversatio
       firstSenderType: 'instagram_app',
     });
     const echo = await messages.matchTeamReplyEcho({
-      organizationId: input.organizationId,
+      ...replyWindow,
       conversationId: conversation.id,
-      since: new Date(input.sentAt.getTime() - TEAM_REPLY_ECHO_GRACE_MILLISECONDS),
       metaMessageId: input.metaMessageId,
       kind: input.kind,
-      text: input.text,
-      isLastAttempt: input.isLastAttempt === true,
     });
     if (echo.isUndecided) throw new InstagramTeamReplyInFlightError();
     if (echo.settled !== null) {
@@ -1523,7 +1536,7 @@ export class InstagramConversationMessageService implements InstagramConversatio
           membershipId: echo.settled.sent_by_membership_id,
           text: echo.settled.text,
           sentAt: echo.settled.sent_at,
-          isHandOverEnabled: await this.readIntakeHandOverSwitch(input),
+          isHandOverEnabled,
         },
       });
     }
@@ -1547,7 +1560,6 @@ export class InstagramConversationMessageService implements InstagramConversatio
     // automation DM to her waits; a member's hold stays theirs, and each new app message refreshes
     // the Instagram app's hold (the 24-hour idle release reads `taken_at`). With the account's
     // hand-over off nothing is taken (7-D4).
-    const isHandOverEnabled = await this.readIntakeHandOverSwitch(input);
     const takeover: InstagramConversationChange =
       !isHandOverEnabled || conversation.taken_by === 'team_member'
         ? {}

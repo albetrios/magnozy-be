@@ -1035,9 +1035,10 @@ sequenceDiagram
   from Meta into `instagram-inbound-media` uploads.
 - One notice (a window closing within two hours) to the holder, else the `contact:update` holders — no email for a new message.
 - **Hand-over** (feat-launch-ui-api-gaps D9, 7-D2–7-D4) — the account's `is_hand_over_enabled` (default on). On, a
-  team reply cancels the contact's open automation runs `hand_over` in the reply's first commit, before it locks the
-  conversation (contact → automations → runs → conversation, the intake's order), and takes a free conversation for
-  the replier once Instagram took the reply; their waiting DMs stay held by the take and go when it is released —
+  team reply Instagram took cancels the contact's open automation runs `hand_over` in the commit that marks it `sent`
+  (its settlement, a retry's, or the echo that proves it), before that commit locks the conversation (contact →
+  automations → runs → conversation, the intake's order), and takes a free conversation for the replier; a reply that
+  failed stops nothing, so her automation still answers her (fix-inbox-truth-and-handover, bug #4); their waiting DMs stay held by the take and go when it is released —
   nothing is dropped. Off, a team reply Instagram took records the times and `waiting_on_contact` but takes nothing
   and stops nothing, so her automation keeps sending; an Instagram-app reply takes nothing either. The explicit take
   and assignment work as before.

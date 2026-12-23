@@ -136,9 +136,11 @@ the message object, and ROUTE row R8 the failed team reply's retry
   reply's text typed again as a new reply gets the new reply's echo, so only one ends `sent` (D34). The caption's
   echo of a file reply saved `text_not_sent` clears that reason: the caption did leave (no second change, D35).
 - **Hand-over** (feat-launch-ui-api-gaps D9, 7-D2–7-D4): the account's `is_hand_over_enabled` (no settings row →
-  on). On, a team reply stops the contact's open automation runs (`hand_over`) through the hand-over port
-  (`InstagramConversationHandOverPort`, late-bound by the app container to the run service) in the reply's first
-  unit, before the conversation lock — contact → automations → runs → conversation, the intake's and the result
+  on). On, a team reply Instagram took stops the contact's open automation runs (`hand_over`) through the hand-over
+  port (`InstagramConversationHandOverPort`, late-bound by the app container to the run service) in the commit that
+  marks it `sent` — its settlement, a retry's, or the echo that proves it arrived — before the conversation lock; one
+  that failed stops nothing, so her automation goes on (fix-inbox-truth-and-handover IH1, bug #4). The lock order is
+  contact → automations → runs → conversation, the intake's and the result
   save's order — and takes a free conversation for the replier once Instagram took it. Off, a team reply Instagram
   took records the times and `waiting_on_contact` but takes nothing and stops nothing, and an Instagram-app echo
   takes nothing either; it never stops a run (7-Q4). The explicit take and assignment are unchanged (7-Q5).

@@ -233,8 +233,9 @@ the delete's open-run cancel steps (`cancelAutomationOpenRuns` with the reason),
 blocked by an open key — and so do a live edit that removed what a run waited for and a start that meets
 a run with nothing left to send (#21); a paused run's messages are cut off by `cancelled_before_at` (the
 paused-cancel duty and every lane's pick), and a step skipped `cancelled_by_owner` (its content removed) now cancels its run
-with that reason rather than failing it. `hand_over` (feat-launch-ui-api-gaps D9, 7-D2): a team reply in the
-inbox with the account's `is_hand_over_enabled` on stops the contact's open runs in the reply's own unit
+with that reason rather than failing it. `hand_over` (feat-launch-ui-api-gaps D9, 7-D2): a team reply Instagram
+took, with the account's `is_hand_over_enabled` on, stops the contact's open runs in the commit that marks it
+`sent` — a reply that failed stops none (fix-inbox-truth-and-handover IH1)
 (`cancelContactRunsForHandOver` — her contact `FOR KEY SHARE`, the automations, the runs, before the
 reply locks its conversation); their waiting DMs stay `waiting` under the take-over hold (7-D5) and the
 end hook does not fire. Step order: hello (never for a link, conversation-starter or story start — `helloStepOf` skips a stored one, fix-partly-fixed-bugs AR1) → (comments: public reply, then hide, after the first DM is `sent`;

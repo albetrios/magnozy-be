@@ -437,7 +437,7 @@ describe('InstagramConversationMessageService', () => {
         return handOverPort;
       }
 
-      it('on (no settings row counts as on): stops her open runs in the reply’s unit before the conversation lock, and takes it', async () => {
+      it('on (no settings row counts as on): stops her open runs once Instagram took the reply, before the settlement’s conversation lock, and takes it (fix-inbox-truth-and-handover IH1)', async () => {
         dependencies.settingsService.findSettings.mockResolvedValue(null);
 
         const handOverPort = await sendWithHandOver();
@@ -451,13 +451,19 @@ describe('InstagramConversationMessageService', () => {
           organizationId: 7,
           contactId: 41,
         });
-        const lockCall = mocks.conversations.findViewByPublicId.mock.calls.findIndex(
-          ([input]) => (input as { lock?: boolean }).lock === true,
+        expect(handOverPort).toHaveBeenCalledTimes(1);
+        const [stopOrder] = handOverPort.mock.invocationCallOrder;
+        const [sendOrder] = dependencies.metaClient.sendMessage.mock.invocationCallOrder;
+        expect(stopOrder).toBeGreaterThan(sendOrder!);
+        // The save locks it first, the settlement last: the stop comes before the last lock.
+        const lockOrders = mocks.conversations.findViewByPublicId.mock.calls.flatMap(
+          ([input], index) =>
+            (input as { lock?: boolean }).lock === true
+              ? [mocks.conversations.findViewByPublicId.mock.invocationCallOrder[index]!]
+              : [],
         );
-        expect(lockCall).toBeGreaterThanOrEqual(0);
-        expect(handOverPort.mock.invocationCallOrder[0]).toBeLessThan(
-          mocks.conversations.findViewByPublicId.mock.invocationCallOrder[lockCall]!,
-        );
+        expect(lockOrders).toHaveLength(2);
+        expect(stopOrder).toBeLessThan(lockOrders[1]!);
         expect(mocks.conversations.update).toHaveBeenCalledWith(
           expect.objectContaining({
             change: expect.objectContaining({

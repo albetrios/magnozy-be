@@ -296,12 +296,12 @@ export interface InstagramInboundFilePort {
 /**
  * The hand-over's stop a team reply calls when the account's `is_hand_over_enabled` is on
  * (feat-launch-ui-api-gaps D9, 7-D2, 7-C3): the contact's open automation runs cancelled `hand_over`
- * in the reply's own unit, before it locks the conversation (contact → automations → runs →
- * conversation). The app container late-binds it to the run service
+ * in the commit that marks the reply `sent`, before it locks the conversation (contact → automations →
+ * runs → conversation) — never for a reply that failed (fix-inbox-truth-and-handover IH1). The app container late-binds it to the run service
  * (`cancelContactRunsForHandOver`); absent → nothing stops.
  */
 export type InstagramConversationHandOverPort = (input: {
-  /** The team reply's unit — the stop commits or rolls back with it. */
+  /** The unit that marks the reply `sent` — the stop commits or rolls back with it. */
   databaseHandle: WorkerDatabaseHandle;
   /** `tenancy.organizations.id`. */
   organizationId: number;

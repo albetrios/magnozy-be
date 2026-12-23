@@ -523,6 +523,81 @@ describe('Instagram conversation message routes (thread, reply, reaction, typing
       });
     });
 
+    it.each([
+      { failure: 'Instagram is down', status: 500, code: 2, answered: 503 },
+      { failure: 'Instagram refuses the text', status: 400, code: 100, answered: 200 },
+    ])(
+      'a reply that fails because $failure stops nothing: her automation goes on, the chat is not taken (fix-inbox-truth-and-handover #4)',
+      async ({ status, code, answered }) => {
+        const run = await openRun();
+        const before = await runOf(run.id);
+        metaSend().reply(status, graphError(code));
+
+        const response = await request({
+          method: 'POST',
+          url: conversationPath(conversation.public_id, 'messages'),
+          payload: { text: 'I will take it from here.' },
+          idempotencyKey: randomUUID(),
+        });
+
+        expect(response.statusCode, response.body).toBe(answered);
+        expect(await runOf(run.id)).toEqual(before);
+        expect(before?.cancel_reason).toBeNull();
+        expect((await readInstagramConversationRow(conversation.id))?.taken_by).toBeNull();
+      },
+    );
+
+    it('a failed reply re-sent and taken by Instagram stops her automation then, and takes the chat (fix-inbox-truth-and-handover #4)', async () => {
+      const editor = await readMembership({
+        organizationId: team.organization.id,
+        userId: team.editor.id,
+      });
+      const replyId = await insertFailedReply({ sentByMembershipId: editor.id });
+      const run = await openRun();
+      metaSend().reply(200, {
+        message_id: 'mid.team.again',
+        recipient_id: contactInstagramUserId,
+      });
+
+      const response = await request({
+        method: 'POST',
+        url: retryPath(replyId),
+        payload: {},
+        idempotencyKey: randomUUID(),
+      });
+
+      expect(response.statusCode, response.body).toBe(200);
+      expect(await runOf(run.id)).toEqual({ status: 'cancelled', cancel_reason: 'hand_over' });
+      expect(await readReplyEffects()).toMatchObject({
+        taken_by: 'team_member',
+        taken_by_membership_id: editor.id,
+      });
+    });
+
+    it('a late echo that proves a `no_answer` reply arrived stops her automation then; until it, the automation goes on (fix-inbox-truth-and-handover #4)', async () => {
+      await insertFailedReply({ failureReason: 'no_answer', sentAgo: 60_000 });
+      const run = await openRun();
+      const echo = (text: string, metaMessageId: string) =>
+        app.appDomain.instagramConversationMessageService.recordInstagramAppMessage({
+          databaseHandle: getOperatorDatabase() as unknown as WorkerDatabaseHandle,
+          organizationId: team.organization.id,
+          channelAccountId: conversation.channel_account_id,
+          contactInstagramUserId,
+          metaMessageId,
+          kind: 'text',
+          text,
+          attachments: [],
+          sentAt: new Date(),
+        });
+
+      // The owner's own message from the Instagram app never stops a run (7-Q4).
+      await echo('Typed on the phone', 'mid.owner');
+      expect((await runOf(run.id))?.cancel_reason).toBeNull();
+
+      await echo('Your order ships today.', 'mid.team.proved');
+      expect(await runOf(run.id)).toEqual({ status: 'cancelled', cancel_reason: 'hand_over' });
+    });
+
     it('takes nothing for a member removed while Meta held the reply — the release ran, the settlement re-reads them (fix-lane-nine-edge-cases C5, #58)', async () => {
       const editorMembership = await readMembership({
         organizationId: team.organization.id,
