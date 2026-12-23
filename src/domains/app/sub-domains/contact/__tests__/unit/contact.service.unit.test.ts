@@ -116,6 +116,7 @@ function contactRow(overrides: Partial<ContactRow> = {}): ContactRow {
     last_message_sent_at: null,
     last_opening_message_at: null,
     first_message_at: null,
+    welcome_closed_at: null,
     last_comment_at: null,
     comment_count: 0,
     last_story_activity_at: null,

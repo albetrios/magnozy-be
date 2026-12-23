@@ -147,7 +147,7 @@ describe('Flow — every other way to start (e2e)', () => {
       await riyaWrites('PRICE', {
         reply_to: { story: { id: storyId, url: 'https://example.com/story' } },
       });
-      // ST1 answers with its message: a story start sends no hello (fix-partly-fixed-bugs AR1).
+      // ST1 answers with its message: a story start sends no hello (bug 35).
       expect(hellosSent()).toEqual(['ST1 message']);
     });
 
@@ -164,7 +164,7 @@ describe('Flow — every other way to start (e2e)', () => {
         },
       });
       await driver.drain({ passTime: true });
-      // PRICES answers with its message: a starter start sends no hello (fix-partly-fixed-bugs AR1).
+      // PRICES answers with its message: a starter start sends no hello (bug 35).
       expect(hellosSent()).toEqual(['PRICES message']);
     });
 
@@ -239,6 +239,165 @@ describe('Flow — every other way to start (e2e)', () => {
           texts: ['Welcome!', 'We will answer soon'],
         });
       }
+    });
+
+    describe('the welcome waits for her first typed DM (fix-partly-fixed-bugs-final, bug 46)', () => {
+      const textStep = (text: string) => ({ messages: [{ kind: 'text', wait_minutes: 0, text }] });
+      const welcome = () =>
+        flow.createAutomation({
+          name: 'WELCOME',
+          trigger_type: 'first_message',
+          steps: textStep('Welcome!'),
+        });
+      const catchAll = () =>
+        flow.createAutomation({
+          name: 'ANSWER',
+          trigger_type: 'default_reply',
+          default_reply_mode: 'every_time',
+          steps: textStep('We will answer soon'),
+        });
+      const storyReply = () =>
+        riyaWrites('love this', {
+          reply_to: { story: { id: nextInstagramObjectId(), url: 'https://example.com/story' } },
+        });
+
+      /** Every way another automation answers her before she types: its automation, then her event. */
+      const answeredBefore: Array<[string, () => Promise<void>]> = [
+        [
+          'story reply',
+          async () => {
+            await flow.createAutomation({
+              name: 'STORY',
+              trigger_type: 'story_reply',
+              steps: textStep('Thank you!'),
+            });
+            await storyReply();
+          },
+        ],
+        [
+          'story mention',
+          async () => {
+            await flow.createAutomation({
+              name: 'MENTION',
+              trigger_type: 'story_mention',
+              steps: textStep('Thank you!'),
+            });
+            await driver.deliverMessaging({
+              person: riya,
+              item: {
+                message: {
+                  mid: `m_${randomUUID()}`,
+                  attachments: [
+                    { type: 'story_mention', payload: { url: 'https://example.com/m' } },
+                  ],
+                },
+              },
+            });
+            await driver.drain({ passTime: true });
+          },
+        ],
+        [
+          'tag',
+          async () => {
+            await flow.createAutomation({
+              name: 'VIP',
+              trigger_type: 'tag_added',
+              trigger_tag: 'vip',
+              steps: textStep('Thank you!'),
+            });
+            // Her tap opened the chat: a tag's message needs an open window, and a tap is no typed DM.
+            await driver.deliverMessaging({
+              person: riya,
+              item: {
+                postback: { mid: `m_${randomUUID()}`, title: 'Hours?', payload: 'starter:Hours?' },
+              },
+            });
+            const response = await injectAuthenticated(app, {
+              method: 'POST',
+              url: CONTACT_BULK_ACTIONS_PATH,
+              token: flow.team.ownerToken,
+              headers: { 'x-idempotency-key': `bulk-${randomUUID()}` },
+              payload: {
+                channel_account_id: flow.account.publicId,
+                action: 'add_tag',
+                tag: 'vip',
+                filter: {},
+              },
+            });
+            expect(response.statusCode, response.body).toBe(200);
+            await runQueuedTasks(CONTACT_BULK_ACTION_JOB_NAME);
+            await runTagIntake();
+            await driver.drain({ passTime: true });
+          },
+        ],
+      ];
+
+      describe.each(answeredBefore)('%s, then "hi"', (_name, isAnsweredFirst) => {
+        it('gets the welcome once, then the catch-all', async () => {
+          await isAnsweredFirst();
+          await welcome();
+          await catchAll();
+          expect(hellosSent()).toEqual(['Thank you!']);
+          await riyaWrites('hi');
+          expect(hellosSent()).toEqual(['Thank you!', 'Welcome!']);
+          await riyaWrites('hi');
+          expect(hellosSent()).toEqual(['Thank you!', 'Welcome!', 'We will answer soon']);
+        });
+
+        it('gets the welcome with no catch-all live, and nothing for a second "hi"', async () => {
+          await isAnsweredFirst();
+          await welcome();
+          await riyaWrites('hi');
+          await riyaWrites('hi');
+          expect(hellosSent()).toEqual(['Thank you!', 'Welcome!']);
+        });
+      });
+
+      it('a first contact that is a typed "hi" gets the welcome as today, once', async () => {
+        await welcome();
+        await catchAll();
+        await riyaWrites('hi');
+        await riyaWrites('hi');
+        expect(hellosSent()).toEqual(['Welcome!', 'We will answer soon']);
+      });
+
+      it('a story reply the welcome itself answered settles it: her "hi" gets the catch-all', async () => {
+        await welcome();
+        await catchAll();
+        await storyReply();
+        await riyaWrites('hi');
+        expect(hellosSent()).toEqual(['Welcome!', 'We will answer soon']);
+      });
+
+      it('her first typed DM taken by a keyword settles it, as today', async () => {
+        await flow.createAutomation({
+          name: 'PRICE',
+          trigger_type: 'dm_keyword',
+          keywords: ['price'],
+          steps: textStep('Prices'),
+        });
+        await welcome();
+        await riyaWrites('price');
+        await riyaWrites('hi');
+        expect(hellosSent()).toEqual(['Prices']);
+      });
+
+      it('her typed answer to a waiting question leaves it due', async () => {
+        await flow.createAutomation({
+          name: 'STORY',
+          trigger_type: 'story_reply',
+          steps: {
+            email: { on: true, wordings: ['Your email?'] },
+            ...textStep('Thank you!'),
+          },
+        });
+        await welcome();
+        await storyReply();
+        await riyaWrites('riya@example.com');
+        expect(hellosSent()).toEqual(['Your email?', 'Thank you!']);
+        await riyaWrites('hi');
+        expect(hellosSent()).toEqual(['Your email?', 'Thank you!', 'Welcome!']);
+      });
     });
 
     describe("her tap on an automation's quick reply (fix-lane-eight-edge-cases AC4, #41, D25, D26)", () => {
@@ -401,7 +560,7 @@ describe('Flow — every other way to start (e2e)', () => {
   });
 
   describe('the nudge, refs and ads (AC-20.4, AC-20.5, AC-20.6)', () => {
-    // A story reply sends no hello since fix-partly-fixed-bugs AR1 (bug 35), so a DM keyword
+    // A story reply sends no hello (bug 35), so a DM keyword
     // — a start that still sends one — carries the nudge here.
     it('a DM keyword gets the hello in the fast lane; with no tap the nudge goes 60 minutes later with the same version; a tap after it counts for that version; a tap before it cancels it (AC-20.4)', async () => {
       const story = await flow.createAutomation({
@@ -477,7 +636,7 @@ describe('Flow — every other way to start (e2e)', () => {
       expect(first).toMatchObject({ lane: 'fast', status: 'waiting' });
       expect(first!.not_before!.getTime() - first!.created_at.getTime()).toBeLessThan(3_000);
       await driver.drain({ passTime: true });
-      // Its message at once: a link or QR start sends no hello (fix-partly-fixed-bugs AR1).
+      // Its message at once: a link or QR start sends no hello (bug 35).
       expect(hellosSent()).toEqual(['COUNTER message']);
       expect((await flow.runsOf(counter))[0]).toMatchObject({ status: 'completed' });
 
@@ -500,9 +659,9 @@ describe('Flow — every other way to start (e2e)', () => {
           referral: { source: 'ADS', type: 'OPEN_THREAD', ad_id: '1203' },
         });
       await tapAd();
-      expect(hellosSent()).toEqual(['AD1203 hello']);
+      expect(hellosSent()).toEqual(['AD1203 message']);
       await tapAd();
-      expect(hellosSent()).toEqual(['AD1203 hello']);
+      expect(hellosSent()).toEqual(['AD1203 message']);
       expect(await flow.runsOf(ad)).toHaveLength(1);
     });
 
@@ -788,7 +947,7 @@ describe('Flow — every other way to start (e2e)', () => {
   });
 
   describe('tags and the broadcast button (AC-20.9; P224 broadcast_tap)', () => {
-    it('tagging 1,200 contacts "vip" saves 1,200 tag events in pieces of 500; only the open windows get the VIP hello, the rest start nothing (window_closed) (AC-20.9)', async () => {
+    it('tagging 1,200 contacts "vip" saves 1,200 tag events in pieces of 500; only the open windows get the VIP message, the rest start nothing (window_closed) (AC-20.9)', async () => {
       const vip = await automationOf('VIP', { trigger_type: 'tag_added', trigger_tag: 'vip' });
       await insertContacts({ count: 1_200, openWindowCount: 90 });
       const response = await injectAuthenticated(app, {
@@ -816,7 +975,7 @@ describe('Flow — every other way to start (e2e)', () => {
       const runs = await flow.runsOf(vip);
       expect(runs).toHaveLength(90);
       expect(driver.directMessages).toHaveLength(90);
-      expect(new Set(hellosSent())).toEqual(new Set(['VIP hello']));
+      expect(new Set(hellosSent())).toEqual(new Set(['VIP message']));
     });
 
     it("a broadcast button starts the automation it names for her and adds 1 to the broadcast's taps (P224)", async () => {

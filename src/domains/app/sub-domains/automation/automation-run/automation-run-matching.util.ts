@@ -710,6 +710,7 @@ export interface AutomationMessageMatchInput {
   sharedMediaId: string | null;
   /** A plain message sharing a story — a live story-repost automation takes it first (AT10, T-D21). */
   isStoryShare?: boolean;
+  /** The welcome may start on it (`AutomationDirectMessageInput.isFirstMessage`, bug 46). */
   isFirstMessage: boolean;
   isOwnerChatting: boolean;
   /**

@@ -279,6 +279,7 @@ export class InstagramCanaryService {
           kind: 'message',
           occurredAt: now,
           username: null,
+          isTypedMessage: true,
         });
         const handled = await this.dependencies.automationRunService.handleDirectMessage({
           scope,
@@ -296,6 +297,7 @@ export class InstagramCanaryService {
           quickReplyPayload: null,
           attachmentEmail: null,
           isFirstMessage: recorded.isFirstMessage,
+          isTypedMessage: true,
         });
         return handled.outcome;
       },

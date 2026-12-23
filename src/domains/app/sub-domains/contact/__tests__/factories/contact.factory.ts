@@ -57,6 +57,7 @@ const ACTIVITY_KEYS = [
   'last_message_sent_at',
   'last_opening_message_at',
   'first_message_at',
+  'welcome_closed_at',
   'last_comment_at',
   'comment_count',
   'last_story_activity_at',

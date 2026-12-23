@@ -187,6 +187,13 @@ reader (the contact's "what happened").
   after level 3 and the catch-all never lands mid-question. That wait is read without a lock, and only
   when level 3 took nothing (`hasWaitingRunOfLiveAutomation`, D28); a waiting run of another account or
   of a deleted automation does not hold her back.
+- **The welcome waits for her first typed DM** (fix-partly-fixed-bugs-final, bug 46): "first message"
+  starts on her first message in the chat, or — when a story reply, mention, tag or tap was answered
+  before it — on the first DM she types. The intake says it may start (`isFirstMessage`) and that she
+  typed it (`isTypedMessage`); the engine settles it once (`closeContactWelcome` →
+  `contact_activities.welcome_closed_at`): on her typed DM, whichever automation takes it, or when a
+  welcome run starts on another start. A typed answer a waiting run takes at level 1 leaves it due. So
+  it goes once per person, and a second "hi" goes on to the catch-all.
 - **Her tap on an automation's quick reply** (fix-lane-eight-edge-cases AC4, #41, D25, D26): her message
   carries `quickReplyTap` (the payload's ids, the tapped step, whether her tap just proved its message
   `sent`). The tap goes to its run first, as a button tap (`tapOurButton`); when it moves that run —
@@ -237,7 +244,7 @@ with that reason rather than failing it. `hand_over` (feat-launch-ui-api-gaps D9
 inbox with the account's `is_hand_over_enabled` on stops the contact's open runs in the reply's own unit
 (`cancelContactRunsForHandOver` — her contact `FOR KEY SHARE`, the automations, the runs, before the
 reply locks its conversation); their waiting DMs stay `waiting` under the take-over hold (7-D5) and the
-end hook does not fire. Step order: hello (never for a link, conversation-starter or story start — `helloStepOf` skips a stored one, fix-partly-fixed-bugs AR1) → (comments: public reply, then hide, after the first DM is `sent`;
+end hook does not fire. Step order: hello (only for a comment, live-comment, ad-comment, @mention or DM-keyword automation — `helloStepOf` skips one stored on any other start, bug 35) → (comments: public reply, then hide, after the first DM is `sent`;
 the public reply at the DM's save when the channel answers it held by its lane — a stop, quiet hours,
 replies ahead — fix-instagram-flow-tests S-SEND-19, S-SEND-38, S-SEND-45) → her
 tap or any text (a nudge after 60 min when she messaged first) → follow check → follow ask → email →

@@ -2654,7 +2654,9 @@ export class ContactService implements ContactTagJobPort {
    * MN2; a past-comments re-check (`isRecheck`) of a contact who already existed adds nothing either
    * — fix-lane-seven-edge-cases NA3, #19), a story reply or story mention moves `last_story_activity_at`, and a chat
    * message kind (`message`, `story_reply`, `story_mention`, `shared_post`, `referral`,
-   * `starter_question`) sets `first_message_at` once. Failure modes: throws on a person id that is
+   * `starter_question`) sets `first_message_at` once. `isFirstMessage` — the welcome may start — is
+   * read here, never settled: a typed DM still answers a waiting run first, so the run engine settles
+   * it ({@link closeContactWelcome}, bug 46). Failure modes: throws on a person id that is
    * not digits (a caller bug). Side effects: the contact and its activity row. Contacts import no
    * channel sub-domain (CTC12): the kind is the seam's, never the channel's own.
    */
@@ -2689,9 +2691,15 @@ export class ContactService implements ContactTagJobPort {
     if (input.kind === 'story_reply' || input.kind === 'story_mention') {
       contact = await this.recordContactStoryActivity(key);
     }
+    const isChatMessage = INBOUND_CHAT_MESSAGE_KINDS.has(input.kind);
+    const isFirstInChat = isChatMessage && recorded.contact.first_message_at === null;
+    if (isFirstInChat) contact = await this.recordContactFirstMessage(key);
+    // The welcome waits for her first typed DM: a story reply, a mention or a tap answered by another
+    // automation before it leaves the welcome due (bug 46).
     const isFirstMessage =
-      INBOUND_CHAT_MESSAGE_KINDS.has(input.kind) && recorded.contact.first_message_at === null;
-    if (isFirstMessage) contact = await this.recordContactFirstMessage(key);
+      isChatMessage &&
+      recorded.contact.welcome_closed_at === null &&
+      (isFirstInChat || input.isTypedMessage === true);
     return { ...recorded, contact: contact ?? recorded.contact, isFirstMessage };
   }
 
@@ -3104,6 +3112,28 @@ export class ContactService implements ContactTagJobPort {
       organizationId,
       contactId,
       change: { kind: 'first_message', at: occurredAt },
+    });
+  }
+
+  /**
+   * Settles the welcome for her (fix-partly-fixed-bugs-final, bug 46): `welcome_closed_at`, set once
+   * — by her first typed DM that no waiting run took, or by a welcome run started on another start.
+   * No later message starts the welcome. Returns the contact, or `null` once erased.
+   *
+   * @remarks
+   * Algorithm: one guarded update (`coalesce` keeps the first), in the event's commit. Failure
+   * modes: none of its own. Side effects: one update.
+   */
+  async closeContactWelcome({
+    databaseHandle,
+    organizationId,
+    contactId,
+    occurredAt,
+  }: ContactWorkerKey & { occurredAt: Date }): Promise<ContactRow | null> {
+    return createWorkerContactRepository(databaseHandle).recordActivity({
+      organizationId,
+      contactId,
+      change: { kind: 'welcome_closed', at: occurredAt },
     });
   }
 

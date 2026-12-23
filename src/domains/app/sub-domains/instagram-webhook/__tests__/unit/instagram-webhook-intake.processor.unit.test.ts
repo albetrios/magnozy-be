@@ -50,6 +50,7 @@ const CONTACT = {
   public_id: 'con_acmeshop0000000000001',
   channel_account_id: 13,
   first_message_at: null,
+  welcome_closed_at: null,
 };
 
 interface FakeEvent {
@@ -153,6 +154,7 @@ beforeEach(() => {
         isFirstMessage: true,
       })),
       recordContactOptOut: vi.fn(async () => CONTACT),
+      closeContactWelcome: vi.fn(async () => CONTACT),
     },
     instagramMediaService: {
       findStoredMedia: vi.fn(async () => null),

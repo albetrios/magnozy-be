@@ -52,6 +52,7 @@ function buildRow(overrides: Partial<ContactViewRow> = {}): ContactViewRow {
     last_message_sent_at: lastMessage,
     last_opening_message_at: lastMessage,
     first_message_at: firstSeen,
+    welcome_closed_at: null,
     last_comment_at: lastMessage,
     comment_count: 3,
     last_story_activity_at: null,

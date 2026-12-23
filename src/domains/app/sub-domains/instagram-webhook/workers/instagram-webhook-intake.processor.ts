@@ -180,6 +180,7 @@ export interface InstagramWebhookIntakeServices {
     ContactService,
     | 'lockInboundContact'
     | 'recordInboundContactEvent'
+    | 'closeContactWelcome'
     | 'recordContactOptOut'
     | 'recordContactAdConversation'
     | 'findLiveContactByUsername'
@@ -942,6 +943,7 @@ async function handleDirectMessageDispatch({
     sharedMediaId: dispatch.sharedMediaId,
     isStoryShare: dispatch.isStoryShare,
     isFirstMessage,
+    isTypedMessage: isTypedMessage(dispatch),
     isOwnerChatting: prepared.isOwnerChatting,
     // Her tap on an automation's quick reply goes to its run first (D25).
     quickReplyTap:
@@ -1005,7 +1007,7 @@ async function callRunEngine({
   context: ClaimedEventContext;
   prepared: PreparedEvent;
   trigger: AutomationRunTriggerInput;
-  /** Her first message in the chat (`first_message_at` was empty) — plan §4.3 level 4. */
+  /** The welcome may start on this event (`InboundContactEventResult`, bug 46) — plan §4.3 level 4. */
   isFirstMessage: boolean;
   /** A tapped broadcast button's "start automation" (§ 7.A.10); `null` — none. */
   broadcastStartAutomationPublicId?: string | null;
@@ -1061,6 +1063,7 @@ async function callRunEngine({
             : {
                 ...dispatch.carriedMessage,
                 isFirstMessage,
+                isTypedMessage: isTypedMessage(dispatch),
                 isOwnerChatting: prepared.isOwnerChatting,
               },
       });
@@ -1077,6 +1080,18 @@ function typedTextOf(dispatch: InstagramWebhookEventDispatch): string | null {
   if (dispatch.inboundKind === 'message') return dispatch.text;
   if (dispatch.inboundKind === 'referral') return dispatch.carriedMessage?.text ?? null;
   return null;
+}
+
+/**
+ * Whether she typed (or sent) this DM herself — the message the welcome waits for
+ * (fix-partly-fixed-bugs-final, bug 46): a plain message, or the one a referral rode on. Never a
+ * quick-reply tap, a shared story, a story reply, a mention or a shared post.
+ */
+function isTypedMessage(dispatch: InstagramWebhookEventDispatch): boolean {
+  if (dispatch.inboundKind === 'message') {
+    return dispatch.quickReplyPayload === null && !dispatch.isStoryShare;
+  }
+  return dispatch.inboundKind === 'referral' && dispatch.carriedMessage !== null;
 }
 
 /** The guarded first statement (WH12 step 3): the event final while it still waits. */
@@ -1215,9 +1230,11 @@ async function decideAfterContact({
       contactId: recorded.contact.id,
       optedOutAt: prepared.occurredAt,
     });
+    await closeWelcomeWithoutEngine({ context, prepared, databaseHandle, recorded });
     return { handling: 'opted_out', runPublicIds: [] };
   }
   if (prepared.decision.status === 'skipped') {
+    await closeWelcomeWithoutEngine({ context, prepared, databaseHandle, recorded });
     if (BROADCAST_COUNTED_SKIP_REASONS.has(prepared.decision.skipReason)) {
       // WH3 (D6): no run, but her tap and her reply still count for her broadcast.
       const { broadcastTap } = await readTapBeforeEngine({ context, prepared, databaseHandle });
@@ -1263,6 +1280,31 @@ async function decideAfterContact({
     broadcastTap,
   });
   return { handling: handled?.outcome ?? 'ignored', runPublicIds: handled?.runPublicIds ?? [] };
+}
+
+/**
+ * Her first typed DM that never reaches the run engine — a stop word or a skipped event — still
+ * settles the welcome (bug 46): a later message is not her first one. The engine does it for every
+ * other.
+ */
+async function closeWelcomeWithoutEngine({
+  context,
+  prepared,
+  databaseHandle,
+  recorded,
+}: {
+  context: ClaimedEventContext;
+  prepared: PreparedEvent;
+  databaseHandle: WorkerDatabaseHandle;
+  recorded: Awaited<ReturnType<ContactService['recordInboundContactEvent']>>;
+}): Promise<void> {
+  if (!(recorded.isFirstMessage && isTypedMessage(prepared.dispatch))) return;
+  await context.services.contactService.closeContactWelcome({
+    databaseHandle,
+    organizationId: prepared.account.instagramAccount.organizationId,
+    contactId: recorded.contact.id,
+    occurredAt: prepared.occurredAt,
+  });
 }
 
 /**
@@ -1552,6 +1594,7 @@ async function runEventTransaction({
           username: isComment ? dispatch.username : null,
           // A past-comments re-check of a comment already taken in counts it once (NA3, #19).
           isRecheck: context.event.event_key.includes(INSTAGRAM_WEBHOOK_RECHECK_KEY_MARKER),
+          isTypedMessage: isTypedMessage(dispatch),
         });
         await recordAdConversationStart({
           context,
