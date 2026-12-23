@@ -8,7 +8,7 @@ No table, column, index, constraint, policy, function or migration is added, cha
 
 - **Holds:** every comment on the account's posts, answered or not, for 90 days.
 - **Sources:** [intake-files/BRIEF.md:9](../intake-files/BRIEF.md).
-- **Added / replaced:** nothing; the "Commented" rule for one post reads it instead of the automation comment logs ([D8](decisions.md)).
+- **Added / replaced:** nothing; the "Commented" rule for one post reads it beside the automation comment logs, each comment once ([D8](decisions.md), [D12](decisions.md)).
 - **Open:** none.
 
 ### `app.contact_activities` (EXISTING)

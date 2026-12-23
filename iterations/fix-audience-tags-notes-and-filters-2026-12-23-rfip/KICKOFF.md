@@ -39,11 +39,11 @@ R1 and R2 start together, each in its own lane; R3 and R4 follow R2 (the same fi
 
 | # | Work item | Kind | Depends on | Skill/driver | Acceptance | Assignee | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| R1 | Bug 9 — one tag per word ([routes-final § 1](plans/routes-final.md), TG1) | sub-domain | none | `/be-build-requirement` (CHANGE) + `be-test-generator` | AC1 | Claude | open |
-| R2 | Bug 10 — the direct-message window ([routes-final § 2](plans/routes-final.md), SG1, C1) | sub-domain | none | `/be-build-requirement` (CHANGE) + `be-api-contract-guard` → `be-route-schema-doc-guard` | AC2 | Claude | open |
-| R3 | Bug 11 — every comment on the post ([routes-final § 2](plans/routes-final.md), SG1, C3) | sub-domain | R2 | `/be-build-requirement` (CHANGE) + `be-rls-tenant-isolation-guard` | AC3 | Claude | open |
-| R4 | Bug 12 — any source automation ([routes-final § 2](plans/routes-final.md), SG1, C2) | sub-domain | R3 | `/be-build-requirement` (CHANGE) + `be-api-contract-guard` → `be-route-schema-doc-guard` | AC4 | Claude | open |
-| R5 | Bug 14 — whole tags in the export ([routes-final § 3](plans/routes-final.md), EX1, C5) | background | R1 | `/be-build-requirement` (CHANGE) + `be-workers-events` | AC5 | Claude | open |
+| R1 | Bug 9 — one tag per word ([routes-final § 1](plans/routes-final.md), TG1) | sub-domain | none | `/be-build-requirement` (CHANGE) + `be-test-generator` | AC1 | Claude | done |
+| R2 | Bug 10 — the direct-message window ([routes-final § 2](plans/routes-final.md), SG1, C1) | sub-domain | none | `/be-build-requirement` (CHANGE) + `be-api-contract-guard` → `be-route-schema-doc-guard` | AC2 | Claude | done |
+| R3 | Bug 11 — every comment on the post ([routes-final § 2](plans/routes-final.md), SG1, C3) | sub-domain | R2 | `/be-build-requirement` (CHANGE) + `be-rls-tenant-isolation-guard` | AC3 | Claude | done |
+| R4 | Bug 12 — any source automation ([routes-final § 2](plans/routes-final.md), SG1, C2) | sub-domain | R3 | `/be-build-requirement` (CHANGE) + `be-api-contract-guard` → `be-route-schema-doc-guard` | AC4 | Claude | done |
+| R5 | Bug 14 — whole tags in the export ([routes-final § 3](plans/routes-final.md), EX1, C5) | background | R1 | `/be-build-requirement` (CHANGE) + `be-workers-events` | AC5 | Claude | done |
 | R6 | Acceptance: `plans/acceptance.md` and the Close gates | flow | R1–R5 | be-kickoff-iteration › Close | AC1–AC5 | Claude | open |
 
 ## 6. Requirements index

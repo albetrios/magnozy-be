@@ -10,8 +10,8 @@ No timing, retry or limit changes.
 
 | # | Change | Background work | When it runs | What it touches | On failure | Who is told | Requirement | Source | Built |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| WC-1 | CHANGED | an automation's tag step | a run reaches it, as today | the contact's tags | as today | nobody | `data.one-tag-per-word` | [intake-files/BRIEF.md:7](../intake-files/BRIEF.md) | (filled at build) |
-| WC-2 | CHANGED | the contact export | an owner asks for it, as today | the file's tags cell | as today | the person who asked, as today | `files.whole-tags-in-export` | [intake-files/BRIEF.md:12](../intake-files/BRIEF.md) | (filled at build) |
+| WC-1 | CHANGED | an automation's tag step | a run reaches it, as today | the contact's tags | as today | nobody | `data.one-tag-per-word` | [intake-files/BRIEF.md:7](../intake-files/BRIEF.md) | the run's tag step · `43d35b0` |
+| WC-2 | CHANGED | the contact export | an owner asks for it, as today | the file's tags cell | as today | the person who asked, as today | `files.whole-tags-in-export` | [intake-files/BRIEF.md:12](../intake-files/BRIEF.md) | the contact export job · `41c85c6` |
 
 ## Before → after
 

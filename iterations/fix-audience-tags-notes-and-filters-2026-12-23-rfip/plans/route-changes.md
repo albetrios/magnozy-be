@@ -10,9 +10,9 @@ No route is added, removed or renamed, and no success status, access rule or ide
 
 | # | Change | Method | Path | Access | Operation | Source | Built |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| RC-1 | CHANGED | PATCH, POST | `/api/v1/app/contacts/{contact_id}`, `/api/v1/app/contacts/bulk-actions`, `/api/v1/app/contact-tags` and its item and merge routes | team · contact:update | a tag name saved in one Unicode form | [intake-files/BRIEF.md:7](../intake-files/BRIEF.md) | (filled at build) |
-| RC-2 | CHANGED | GET, POST, PATCH | `/api/v1/app/contacts`, `/api/v1/app/segments` and its item routes, and every route that takes `conditions` | team · contact:read / broadcast rules as today | C1, C2, C3 | [intake-files/BRIEF.md:8](../intake-files/BRIEF.md) | (filled at build) |
-| RC-3 | CHANGED | POST | `/api/v1/app/contact-exports` | team · contact:export | whole tags in the file | [intake-files/BRIEF.md:12](../intake-files/BRIEF.md) | (filled at build) |
+| RC-1 | CHANGED | PATCH, POST | `/api/v1/app/contacts/{contact_id}`, `/api/v1/app/contacts/bulk-actions`, `/api/v1/app/contact-tags` and its item and merge routes | team · contact:update | a tag name saved in one Unicode form | [intake-files/BRIEF.md:7](../intake-files/BRIEF.md) | as planned · `43d35b0` |
+| RC-2 | CHANGED | GET, POST, PATCH | `/api/v1/app/contacts`, `/api/v1/app/segments` and its item routes, and every route that takes `conditions` | team · contact:read / broadcast rules as today | C1, C2, C3 | [intake-files/BRIEF.md:8](../intake-files/BRIEF.md) | as planned · `fd55e0b`, `a58c603`, `a59a4ef` |
+| RC-3 | CHANGED | POST | `/api/v1/app/contact-exports` | team · contact:export | whole tags in the file | [intake-files/BRIEF.md:12](../intake-files/BRIEF.md) | as planned · `41c85c6` |
 
 ## Before → after
 

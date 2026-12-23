@@ -16,7 +16,7 @@ Domain total: 0 routes added, 0 removed. Tables without routes: none touched. Ru
 
 - **C1 (bug 10)** — the `active` condition takes one more window, `last_direct_message_within_days` (1–365, calendar days in the organization's time zone, like the others): her last DM, story reply or button tap. Exactly one window per condition, as today. `last_message_within_days` is unchanged.
 - **C2 (bug 12)** — `came_in` with `via: "first_automation"` and no `value` holds everyone who came in through any automation. With a `value` it is unchanged.
-- **C3 (bug 11)** — no shape change: `commented` with a `post` (or a `keyword`, or `at_least` over 1 within `days`) counts every stored comment, answered by an automation or not.
+- **C3 (bug 11)** — no shape change: `commented` with a `post` (or a `keyword`, or `at_least` over 1 within `days`) counts every comment kept of her — in the comment inbox or the automation comment logs, each once ([D12](decisions.md)) — answered by an automation or not.
 - **C4 (bug 9)** — no shape change: a tag name is saved in composed Unicode form (NFC) and compared in it everywhere.
 - **C5 (bug 14)** — the export's `tags` cell joins tags with `|`; a tag that holds `|` or `"` is written in double quotes, a quote inside doubled.
 
@@ -78,7 +78,7 @@ Folder: `src/domains/app/sub-domains/broadcast/broadcast-segment/` · Status: **
 
 ### 2.1 Decisions
 
-- **SG1 (bugs 10, 11, 12)** — `active` gains the direct-message window; `commented` on a post reads the stored comments; `came_in` · `first_automation` may name no automation. Today the three read any event, only answered comments, and refuse a missing id. ([D6](decisions.md), [D8](decisions.md), [D9](decisions.md))
+- **SG1 (bugs 10, 11, 12)** — `active` gains the direct-message window; `commented` on a post counts the stored comments and the comment logs, each comment once ([D12](decisions.md)); `came_in` · `first_automation` may name no automation. Today the three read any event, only answered comments, and refuse a missing id. ([D6](decisions.md), [D8](decisions.md), [D9](decisions.md))
 
 ### 2.2 Open questions
 

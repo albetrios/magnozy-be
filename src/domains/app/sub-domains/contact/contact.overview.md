@@ -76,7 +76,8 @@ in pages through `ContactService.readExportPage` (`ContactRepository.listExportP
   `ContactTagEventRecorder` (3.B, built by `contact-tag-event/` at ROUTE R11), the bulk queue port
   `ContactBulkActionQueue` (WC-36, ROUTE R46), and the inbox ports (feat-audience AU-A9):
   `ContactInboxConditionPort` (`has_unread`, `assignee` — the app-level inbox reader
-  `src/domains/app/app-contact-inbox.repository.ts`, handed to the condition service),
+  `src/domains/app/app-contact-inbox.repository.ts`, handed to the condition service as
+  `SegmentInboxConditionPort`, which adds her stored comments),
   `ContactCallerMembershipResolver` (`assignee=me`) and `ContactMessagesSentCounter` (the
   detail's `counts.messages_sent`, the same reader's count)
 - `queues/contact-bulk-action.job.schema.ts`, `workers/contact-bulk-action.processor.ts` — the
