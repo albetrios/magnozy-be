@@ -1,0 +1,17 @@
+# Decisions — fix-audience-tags-notes-and-filters-2026-12-23-rfip
+
+Add-only: a changed mind is a new row that supersedes an old one. Kind: `RED` (answered by the owner) · `AMBER` (a safe default, still open) · `SCOPE` (written during implementation). All dates IST.
+
+| # | Question | Options | Decision | Date | Who | Kind |
+| --- | --- | --- | --- | --- | --- | --- |
+| D1 | Push policy | push during the build · commit locally after every green row, push once after the freeze | **Commit after every green row; push once, after the freeze** | 2026-12-23 | owner | RED |
+| D2 | Setup | lite / full · backend only / both · Baseline | **fix · full · both · Baseline none · brief · branch `fix/audience-tags-notes-and-filters`** | 2026-12-23 | owner | RED |
+| D3 | Reviews, approval and pull requests | stop at every step · the owner's prompt is the approval | **The owner's prompt approves** every step review, the route review, the plan, parallel server rows, the row reviews, the push, one pull request per repository and a squash merge when green (server first) | 2026-12-23 | owner | RED |
+| D4 | Bug 9: where one spelling is made | normalise on save only · on save and in every comparison | **Both**: the one tag-text rule writes composed Unicode (NFC), and every tag comparison folds it, so a tag stored before the fix in the other form is found and reused | 2026-12-23 | Claude | AMBER |
+| D5 | Bug 9: an account that already holds both forms as two rows | merge them in a migration · leave them, as the one-space rule did | **Leave them** (precedent: fix-tag-inner-spaces D5): no stored row changes; the filter finds both forms, no new pair can be made, and Manage tags merges the two | 2026-12-23 | Claude | AMBER |
+| D6 | Bug 10: how the last direct message is asked | change what `last_message_within_days` reads · a new window beside it | **A new window** `last_direct_message_within_days` on the `active` condition; the old one keeps its meaning, so "Any engagement" and every saved group hold the same people | 2026-12-23 | Claude | AMBER |
+| D7 | Bug 10: groups saved as "Sent a message" before the fix | reopen as "Sent a message" and hold other people · reopen as "Any engagement" and hold the same people | **"Any engagement"**: the stored rule cannot say which was picked, and that name says what the group really holds | 2026-12-23 | Claude | AMBER |
+| D8 | Bug 11: where one post's comments are read | the automation comment logs without the status filter · the stored comments (`app.instagram_comments`) | **The stored comments**: every comment is there, answered or not, also with no live automation (the logs hold none then). Deleted and hidden ones still count, as today | 2026-12-23 | Claude | AMBER |
+| D9 | Bug 12: what "Any automation" means | drop the choice · make it a real rule | **A real rule**: `came_in` via `first_automation` without a `value` holds everyone whose first automation is known | 2026-12-23 | Claude | AMBER |
+| D10 | Bug 14: how a tag with the separator in it stays whole | forbid the sign in new tags · keep the name and quote it in the cell | **Quote it in the cell** (`one more`, `"red|blue"`, `green`), a quote inside doubled: tags stored before are whole too, and the file's names equal the page's | 2026-12-23 | Claude | AMBER |
+| D11 | Bugs 7, 8, 13, 15 | server · website | **Website only**: the server already sends the tag warning, the version check and the group ids | 2026-12-23 | Claude | AMBER |
