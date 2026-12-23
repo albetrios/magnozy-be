@@ -29,6 +29,15 @@ describe('email parts (v4 layout)', () => {
     expect(html).toContain('>A</div>');
   });
 
+  it.each([
+    ['\u{1F337} Bloom Studio', '\u{1F337}'],
+    ['\u{1F1EE}\u{1F1F3} Desi Store', '\u{1F1EE}\u{1F1F3}'],
+    ['\u{1F469}\u{1F3FD}\u200D\u{1F373} Kitchen', '\u{1F469}\u{1F3FD}\u200D\u{1F373}'],
+    ['  ', '?'],
+  ])('shows the whole first character of %j in the tile (bug 15)', (title, tile) => {
+    expect(emailEntityPanel({ title, subtitle: 'x' })).toContain(`>${tile}</div>`);
+  });
+
   it('renders the button as one link with no printed URL (D-C1)', () => {
     const html = emailButton({ href: 'https://app.example.com/x', label: 'Go' });
     expect(html.match(/href="/g)).toHaveLength(1);

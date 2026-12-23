@@ -12,7 +12,6 @@ import type {
   ContactFilter,
   ContactFilterSql,
   ContactInboxAssignee,
-  ContactInboxConditionPort,
 } from '@/domains/app/sub-domains/contact/contact.types.js';
 import type {
   ContactPropertyUsage,
@@ -34,6 +33,7 @@ import {
   type AudienceWhere,
   BroadcastSegmentConditionRepository,
   type ConditionReferences,
+  type SegmentInboxConditionPort,
   type SegmentPropertyReference,
   type SegmentPropertyReferences,
   buildContactFilterWhere,
@@ -332,7 +332,7 @@ function resolveAssignee({
 
 /**
  * The condition service's ports (feat-audience AU-A9): `inbox` — the inbox's join-only fragments
- * (`has_unread`, `assignee`), the app-level inbox reader, wired by the app container.
+ * (`has_unread`, `commented`, `assignee`), the app-level inbox reader, wired by the app container.
  *
  * @remarks
  * Notes: optional so a unit test that builds no inbox condition needs none; a tree or filter that
@@ -340,7 +340,7 @@ function resolveAssignee({
  * no channel's inbox — the port is how it reaches one.
  */
 export interface BroadcastSegmentConditionPorts {
-  inbox?: ContactInboxConditionPort;
+  inbox?: SegmentInboxConditionPort;
 }
 
 /** The text parsed as JSON, or `undefined` when it is not JSON. */
@@ -371,8 +371,8 @@ function parseJsonText(text: string): { value: unknown } | undefined {
  * - **Side effects:** none but a write's share locks on the properties it names — reads
  *   `app.automations`, `app.contact_properties`, the organization's time zone, and for a property's usage `app.segments` and
  *   `app.broadcasts`.
- * - **Notes:** holds no state but its ports — the `inbox` port builds `has_unread` and the list's
- *   `assignee` (feat-audience AU-A9; a tree or filter that needs it throws without it, a wiring
+ * - **Notes:** holds no state but its ports — the `inbox` port builds `has_unread`, a counted
+ *   `commented` and the list's `assignee` (feat-audience AU-A9; a tree or filter that needs it throws without it, a wiring
  *   error); the app container builds one with it and hands it to the segment, broadcast and
  *   recipient services and, as {@link ContactAudienceFilterPort}, to the contact service (AU-A1).
  */

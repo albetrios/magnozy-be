@@ -1,20 +1,35 @@
-import { and, count, eq, gt, inArray, isNotNull, not, or, type SQL, sql } from 'drizzle-orm';
+import {
+  and,
+  count,
+  eq,
+  gt,
+  gte,
+  ilike,
+  inArray,
+  isNotNull,
+  not,
+  or,
+  type SQL,
+  sql,
+} from 'drizzle-orm';
 import { resolveRepositoryDatabaseHandle } from '@/infrastructure/database/contexts/database-context-runtime.js';
 import { contacts } from '@/domains/app/sub-domains/contact/contact.schema.js';
+import type { ContactInboxAssignee } from '@/domains/app/sub-domains/contact/contact.types.js';
 import type {
-  ContactInboxAssignee,
-  ContactInboxConditionPort,
-} from '@/domains/app/sub-domains/contact/contact.types.js';
+  SegmentInboxConditionPort,
+  StoredCommentFilter,
+} from '@/domains/app/sub-domains/broadcast/broadcast-segment/broadcast-segment-condition.repository.js';
+import { instagram_comments } from '@/domains/app/sub-domains/instagram-account/instagram-comment/instagram-comment.schema.js';
 import type { InstagramConversationSenderType } from '@/domains/app/sub-domains/instagram-conversation/instagram-conversation.constants.js';
 import { instagram_conversations } from '@/domains/app/sub-domains/instagram-conversation/instagram-conversation.schema.js';
 import type { InstagramConversationMessageSendStatus } from '@/domains/app/sub-domains/instagram-conversation/instagram-conversation-message/instagram-conversation-message.constants.js';
 import { instagram_conversation_messages } from '@/domains/app/sub-domains/instagram-conversation/instagram-conversation-message/instagram-conversation-message.schema.js';
 
 // The app-level inbox reader (feat-audience routes-final § 1.A, AU-A9): join-only reads of the
-// conversation tables, correlated to the outer `app.contacts` row, for the condition language and
-// the contact list — `has_unread` / `is_unread` and `assignee` — and the contact detail's
-// `messages_sent` (R6, CT10). `contact/` and `broadcast/` stay channel-neutral: they reach these
-// reads only through the ports the app container wires (`ContactInboxConditionPort` into the
+// conversation tables and the stored comments, correlated to the outer `app.contacts` row, for the
+// condition language and the contact list — `has_unread` / `is_unread`, `assignee` and `commented`
+// (fix-audience-tags-notes-and-filters bug 11) — and the contact detail's `messages_sent` (R6, CT10). `contact/` and `broadcast/` stay channel-neutral: they reach these
+// reads only through the ports the app container wires (`SegmentInboxConditionPort` into the
 // condition service, `ContactMessagesSentCounter` into the contact service), so neither imports an
 // `instagram-*` folder. Read only.
 
@@ -58,12 +73,34 @@ export function contactAssigneeSql(assignee: ContactInboxAssignee): SQL {
 }
 
 /**
+ * The Meta ids of her stored comments that fit the filter, in SQL — the `commented` condition's read
+ * of the comment inbox (fix-audience-tags-notes-and-filters bug 11): every comment, answered by an
+ * automation or not, a hidden or deleted one too. Each month part is probed by
+ * `idx_instagram_comments_contact (organization_id, contact_id)`; a window skips the parts before it.
+ */
+export function contactStoredCommentIdsSql({
+  mediaId,
+  since,
+  textPattern,
+}: StoredCommentFilter): SQL {
+  const filter = and(
+    eq(instagram_comments.organization_id, contacts.organization_id),
+    eq(instagram_comments.contact_id, contacts.id),
+    mediaId === undefined ? undefined : eq(instagram_comments.instagram_media_id, mediaId),
+    since === undefined ? undefined : gte(instagram_comments.commented_at, since),
+    textPattern === undefined ? undefined : ilike(instagram_comments.text, textPattern),
+  );
+  return sql`SELECT ${instagram_comments.instagram_comment_id} FROM ${instagram_comments} WHERE ${filter}`;
+}
+
+/**
  * The inbox's condition fragments as the condition service's `inbox` port (feat-audience AU-A9,
  * BSC6) — wired by the app container.
  */
-export const appContactInboxConditions: ContactInboxConditionPort = {
+export const appContactInboxConditions: SegmentInboxConditionPort = {
   hasUnreadSql: contactHasUnreadSql,
   assigneeSql: contactAssigneeSql,
+  storedCommentIdsSql: contactStoredCommentIdsSql,
 };
 
 /**

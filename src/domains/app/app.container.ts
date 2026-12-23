@@ -453,8 +453,8 @@ function createInstagramAccountServices({
 
 /**
  * The one condition language's service (feat-audience BS2, BSC4) — no state but its `inbox` port
- * (the app-level inbox reader's `has_unread` and `assignee` fragments, AU-A9), so one instance is
- * shared: the segment, broadcast and recipient services take it, and the contact service as its
+ * (the app-level inbox reader's `has_unread`, `commented` and `assignee` fragments, AU-A9), so one
+ * instance is shared: the segment, broadcast and recipient services take it, and the contact service as its
  * audience filter port (`ContactServicePorts.audienceFilter`, AU-A1).
  */
 const segmentConditionService = new BroadcastSegmentConditionService({

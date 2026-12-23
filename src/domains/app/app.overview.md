@@ -112,7 +112,8 @@ calls Meta, and the only code that decrypts a Meta token).
   channel-neutral and the conversation folder imports no automation code.
 - **The inbox reaches the condition language and the contact detail through ports** (feat-audience
   AU-A9): the app-root `app-contact-inbox.repository.ts` holds the join-only reads of the
-  conversation tables — `has_unread` / `is_unread` and `assignee`, correlated to `app.contacts`,
+  conversation tables and of `app.instagram_comments` — `has_unread` / `is_unread`, `assignee` and
+  her stored comments for `commented`, correlated to `app.contacts`,
   and `countContactMessagesSent`, the detail's `counts.messages_sent` (automation, broadcast and
   team replies that reached `sent`, the Instagram app's included — CT10, AU-A13); the container
   hands the fragments to the condition service as its `inbox` port, the count to the contact

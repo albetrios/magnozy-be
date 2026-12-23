@@ -1,12 +1,14 @@
 import { contactTagText } from '@/domains/app/sub-domains/contact/contact-tag-spelling.util.js';
+import { contactTagKey } from '@/domains/app/sub-domains/contact/contact.validator.js';
 import { AUTOMATION_TAGS_WHEN_DEFAULT } from './automation.constants.js';
 import type { AutomationSteps } from './automation-steps.dto.js';
 
 /**
- * The tag list as it is stored (AL8, L-D13): each tag spaced by the one tag-name rule a contact's
- * tag follows ({@link contactTagText} — a comma read as a space, every run of white space one space,
- * the ends trimmed: fix-lane-nine-edge-cases C4), a blank one and a tag that differs only in case
- * dropped — the first spelling kept.
+ * The tag list as it is stored (AL8, L-D13): each tag written by the one tag-name rule a contact's
+ * tag follows ({@link contactTagText} — composed Unicode form: fix-audience-tags-notes-and-filters
+ * TG1; a comma read as a space, every run of white space one space, the ends trimmed:
+ * fix-lane-nine-edge-cases C4), a blank one and a tag that differs only in case dropped — the first
+ * spelling kept.
  */
 export function cleanAutomationTags(tags: readonly string[]): string[] {
   const seen = new Set<string>();
@@ -14,7 +16,7 @@ export function cleanAutomationTags(tags: readonly string[]): string[] {
   for (const tag of tags) {
     const text = contactTagText(tag);
     if (text === '') continue;
-    const key = text.toLowerCase();
+    const key = contactTagKey(text);
     if (seen.has(key)) continue;
     seen.add(key);
     cleaned.push(text);
