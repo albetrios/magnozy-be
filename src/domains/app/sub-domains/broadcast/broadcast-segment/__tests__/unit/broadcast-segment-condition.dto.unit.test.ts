@@ -34,6 +34,8 @@ const EVERY_FIELD = [
   { field: 'automation', automation_id: AUTOMATION_ID, state: 'got_message', message_number: 2 },
   { field: 'automation', automation_id: AUTOMATION_ID, state: 'ran' },
   { field: 'came_in', via: 'first_automation', value: AUTOMATION_ID },
+  // fix-audience-tags-notes-and-filters bug 12: no value = any automation.
+  { field: 'came_in', via: 'first_automation' },
   { field: 'came_in', via: 'ref', value: 'spring' },
   { field: 'came_in', via: 'ad' },
   { field: 'commented', post: '18030000000000001', days: 7, keyword: 'price', at_least: 2 },

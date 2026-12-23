@@ -90,8 +90,9 @@ const automationConditionSchema = z
   );
 
 /**
- * `came_in`: how she came in (BC12); `value` is the automation (`aut_…`, required) for
- * `first_automation`, the ref (optional) for `ref`, and absent otherwise.
+ * `came_in`: how she came in (BC12); `value` is the automation (`aut_…`) for `first_automation` —
+ * absent: any automation (fix-audience-tags-notes-and-filters bug 12) — the ref (optional) for
+ * `ref`, and absent otherwise.
  */
 const cameInConditionSchema = z
   .object({
@@ -103,7 +104,7 @@ const cameInConditionSchema = z
   .refine(
     (value) => {
       if (value.via === 'first_automation') {
-        return value.value !== undefined && publicIdPatternFor('automation').test(value.value);
+        return value.value === undefined || publicIdPatternFor('automation').test(value.value);
       }
       return value.via === 'ref' || value.value === undefined;
     },

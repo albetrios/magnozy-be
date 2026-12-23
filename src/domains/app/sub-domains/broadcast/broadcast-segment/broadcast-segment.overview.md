@@ -99,6 +99,9 @@ Access (feat-audience routes-final § 2.B BS1, AU-D14): `contact:read` lists, op
   `app.tracked_links` by contact: `clicked` = a link whose first counted click falls in the window;
   `not_clicked` = a link sent in the window and none opened in it. A `clicked_link` automation or
   broadcast not the account's is `404 automation_not_found` / `broadcast_not_found`.
+- `came_in` via `first_automation` names one automation in `value`, or none: then it holds everyone whose
+  `contacts.first_automation_id` is known — a deleted automation's people too, as the contact list shows their source
+  (fix-audience-tags-notes-and-filters bug 12). There is no id to resolve.
 - Every automation a tree names (`aut_…`, the `automation` field and `came_in.first_automation`) is
   the account's — deleted ones included — else `400` on `conditions`. Every property it names
   (`cprop_…`) is the account's, and its operator and values fit the property's type, else `400` at

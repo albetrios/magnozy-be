@@ -382,7 +382,11 @@ function usernameCondition(condition: Extract<SegmentCondition, { field: 'userna
     : sql`lower(${contacts.username}) = ${condition.value.toLowerCase()}`;
 }
 
-/** The `came_in` condition over her first run's columns (BC12, CT3). */
+/**
+ * The `came_in` condition over her first run's columns (BC12, CT3). `first_automation` without a
+ * value is any known first automation — a deleted one too, as the contact list shows it
+ * (fix-audience-tags-notes-and-filters bug 12).
+ */
 function cameInCondition({
   condition,
   automationIds,
@@ -392,7 +396,9 @@ function cameInCondition({
 }): SQL | undefined {
   switch (condition.via) {
     case 'first_automation':
-      return eq(contacts.first_automation_id, automationIdOf(automationIds, condition.value ?? ''));
+      return condition.value === undefined
+        ? isNotNull(contacts.first_automation_id)
+        : eq(contacts.first_automation_id, automationIdOf(automationIds, condition.value));
     case 'ref':
       return and(
         eq(contacts.came_in_via, 'ref_link'),
@@ -1199,6 +1205,7 @@ export function segmentAutomationPublicIds(
     if (item.field === 'automation' && item.automation_id !== undefined) {
       ids.add(item.automation_id);
     }
+    // So does `came_in` · `first_automation` without a value (bug 12).
     if (item.field === 'came_in' && item.via === 'first_automation' && item.value !== undefined) {
       ids.add(item.value);
     }

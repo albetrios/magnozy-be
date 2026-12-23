@@ -123,7 +123,7 @@
     "instagramConversationReaction": "Envía una reacción o action unreact, no ambos",
     "instagramCommentText": "Escribe una respuesta de 1 a {{characters}} caracteres",
     "instagramConversationNoteText": "Escribe una nota de 1 a {{characters}} caracteres",
-    "segmentCameInValue": "Envía el id de una automatización como value para first_automation, un value opcional para ref y ninguno para las demás vías de entrada",
+    "segmentCameInValue": "Envía el id de una automatización o ningún value para first_automation, un value opcional para ref y ninguno para las demás vías de entrada",
     "segmentActiveOneWindow": "Envía exactamente uno de last_message_within_hours, last_message_within_days, last_direct_message_within_days y first_seen_within_days",
     "segmentConditionsTooMany": "Un segmento admite como máximo 20 condiciones",
     "segmentAudienceSelection": "Envía segment_id o conditions, no ambos",

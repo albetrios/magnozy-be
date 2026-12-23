@@ -316,4 +316,53 @@ describe('Flow — honest audience filters (e2e)', () => {
       await expectEveryReaderHolds({ conditions: commentedOn(postId), people: [quiet] });
     });
   });
+
+  describe('came in through any automation (bug 12, C2)', () => {
+    it('holds only people with a source automation, a deleted one included, alone and beside a tags rule', async () => {
+      const kept = await flow.createAutomation({ name: 'PRICE', keywords: ['price'] });
+      const removed = await flow.createAutomation({ name: 'GUIDE', keywords: ['guide'] });
+      const priced = flow.instagram.person('via.price');
+      const guided = flow.instagram.person('via.guide');
+      const direct = flow.instagram.person('no.source');
+      const postId = nextInstagramObjectId();
+      await flow.commentAndProcess({ person: priced, postId, text: 'price' });
+      await flow.commentAndProcess({ person: guided, postId, text: 'guide' });
+      await flow.answer({ person: direct, text: 'hello' });
+      await flow.deleteAutomation(removed);
+
+      const anyAutomation = { field: 'came_in', via: 'first_automation' };
+      await expectEveryReaderHolds({ conditions: only(anyAutomation), people: [priced, guided] });
+      // Exactly the people whose source automation the list shows — a deleted one's too.
+      const rows = await injectAuthenticated(app, {
+        method: 'GET',
+        url: `${CONTACTS_PATH}?channel_account_id=${flow.account.publicId}&limit=100`,
+        token: flow.team.ownerToken,
+      });
+      const shown = (
+        rows.json() as { data: { username: string; first_automation_id: string | null }[] }
+      ).data;
+      expect(shown).toHaveLength(3);
+      expect(
+        shown
+          .filter((contact) => contact.first_automation_id !== null)
+          .map((contact) => contact.username)
+          .sort(),
+      ).toEqual(await listed(only(anyAutomation)));
+
+      // One automation named: unchanged.
+      expect(await listed(only({ ...anyAutomation, value: kept.public_id }))).toEqual([
+        priced.username,
+      ]);
+
+      await flow.updateContact({ person: priced, values: { tags: ['vip'] } });
+      await flow.updateContact({ person: direct, values: { tags: ['vip'] } });
+      await expectEveryReaderHolds({
+        conditions: {
+          op: 'and',
+          items: [anyAutomation, { field: 'tags', match: 'any', values: ['vip'] }],
+        },
+        people: [priced],
+      });
+    });
+  });
 });

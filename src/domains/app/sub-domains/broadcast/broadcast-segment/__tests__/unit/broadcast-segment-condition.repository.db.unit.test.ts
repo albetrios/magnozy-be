@@ -407,6 +407,19 @@ describe('broadcast-segment condition builders (database)', () => {
     );
   });
 
+  it('came_in first_automation without a value: every known first automation, nothing to resolve (bug 12)', async () => {
+    const anyAutomation = only({ field: 'came_in', via: 'first_automation' });
+    expect(segmentAutomationPublicIds(anyAutomation)).toEqual([]);
+    expect(
+      await select(
+        buildConditionTreeSql({
+          conditions: anyAutomation,
+          references: { automationIds: new Map() },
+        }),
+      ),
+    ).toEqual(['avery']);
+  });
+
   it('first_seen_from inclusive, first_seen_to exclusive, and both', async () => {
     await expectSameSet(
       { firstSeenFrom: firstSeenEdge },
