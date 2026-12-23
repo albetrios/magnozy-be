@@ -61,6 +61,9 @@ the read job at R41); the automation object shows the open one as `open_backfill
   `AutomationMessageFilePort`) and `AutomationOpenRunCancelStep`
 - `automation.dto.ts`, `automation.serializer.ts`, `automation.controller.ts`,
   `automation.routes.ts`, `automation.constants.ts`
+- `automation-health.util.ts` — the health every route serves (fix-lane-fifteen-edge-cases #25): an automatic stop
+  (`stopped_reason`) reads as `stopped` with its own reason at once, else what the health check wrote; the
+  repository's `servedAutomationHealthStatusSql` is the same rule for the filter, the totals and the live count
 - `workers/` — the deleted-automation purge (`automation-tombstone-retention`, hourly at :47 within
   the clean-up time budget — WC-47, P92; the unused file links go a day earlier with the app-table
   clean-up); the "next post" linking sweep (`automation-next-post-linking.*`, job

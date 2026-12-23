@@ -119,7 +119,7 @@ import {
   assertNoContentProblems,
   assertTriggerTypeGroupUnchanged,
   generateAutomationRefCode,
-  isAutomationStepsChanged,
+  isAutomationSentTextChanged,
   isStarterQuestionSyncNeeded,
   listAutomationContentProblems,
   listAutomationFeatureParts,
@@ -755,7 +755,7 @@ export class AutomationService {
             updatedByUserId,
             isStopCleared:
               stored.stopped_reason === 'bad_text' &&
-              isAutomationStepsChanged({ stored: storedFields.steps, merged: merged.steps }),
+              isAutomationSentTextChanged({ stored: storedFields, merged }),
             nextPost: {
               status: isNext ? (stored.next_post_status ?? 'waiting') : null,
               linkedAt: isNext ? stored.next_post_linked_at : null,
@@ -1618,7 +1618,7 @@ export class AutomationService {
    * - **Algorithm:** one unit in the caller's scope: `markStoppedForRefusedText` (only a live, not
    *   yet stopped automation), then `notifyOrganizationKind` (`automation.stopped`, the
    *   `automationStopped` copy, `data.problem` `refused_text`, key
-   *   `automation-stopped:<aut_…>:bad_text`) in the same unit.
+   *   `automation-stopped:<aut_…>:bad_text:<stop time>`) in the same unit.
    * - **Failure modes:** a database or notice error propagates (the send core logs it; the message
    *   result is already saved, and the next refused text tries the stop again).
    * - **Side effects:** the automation's stop columns; notification and outbox rows.
@@ -1652,7 +1652,8 @@ export class AutomationService {
               username: dropLeadingAt(stopped.accountDisplayName),
             },
           },
-          dedupeKey: `automation-stopped:${stopped.publicId}:bad_text`,
+          // One notice per stop: the same key again would silence a stop after the owner's edit.
+          dedupeKey: `automation-stopped:${stopped.publicId}:bad_text:${stopped.stoppedAt?.getTime() ?? 0}`,
           actionPath: `/automations/${stopped.publicId}`,
           data: { problem: 'refused_text', automation_id: stopped.publicId },
         });

@@ -363,7 +363,7 @@ describe('Automation routes 27–35 (shared automations, § 4.A)', () => {
 
   describe("route 27 — one account's list (AU10, AC-6.2)", () => {
     // fix-lane-thirteen-edge-cases #6 (LT2): the shell counts only the ones that answer.
-    it('answering_count leaves out a live one outside its dates or stopped; live_count keeps it', async () => {
+    it('answering_count leaves out a live one outside its dates; neither counts a stopped one', async () => {
       const hour = 60 * 60_000;
       const at = (hours: number) => new Date(Date.now() + hours * hour);
       for (const columns of [
@@ -384,7 +384,7 @@ describe('Automation routes 27–35 (shared automations, § 4.A)', () => {
       }
       const response = await list(`channel_account_id=${account.public_id}`);
       expect((response.json() as { meta: { totals: unknown } }).meta.totals).toMatchObject({
-        live_count: 6,
+        live_count: 4,
         answering_count: 2,
       });
     });

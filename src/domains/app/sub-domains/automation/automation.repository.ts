@@ -404,6 +404,14 @@ function toWrittenColumns(fields: AutomationWritableFields) {
 }
 
 /**
+ * The status of `servedAutomationHealthOf` in SQL, for live automations: one the health check
+ * has not read yet is `healthy` (feat-automation-health route 5).
+ */
+export function servedAutomationHealthStatusSql(): SQL<string> {
+  return sql<string>`CASE WHEN ${automations.stopped_reason} IS NOT NULL THEN 'stopped' ELSE coalesce(${automations.health_status}, 'healthy') END`;
+}
+
+/**
  * Drizzle access to `app.automations` (feat-instagram-dm-sending routes-final § 4.A.3, AUC5–AUC8):
  * the list of one account (route 27), the read (29), the create, edit, actions and soft delete
  * (28, 30–34), the account-wide go-live reads (catch-all, starter questions, ref code, shared
@@ -459,7 +467,7 @@ export class AutomationRepository {
         ? undefined
         : and(
             eq(automations.status, 'live'),
-            inArray(sql`coalesce(${automations.health_status}, 'healthy')`, query.healthStatuses),
+            inArray(servedAutomationHealthStatusSql(), query.healthStatuses),
           ),
       query.triggerTypes.length === 0
         ? undefined
@@ -513,9 +521,9 @@ export class AutomationRepository {
   }
 
   /**
-   * How many live automations one account has, and how many of them answer now — the engine would
-   * start them (not stopped, inside their dates) and their health is not `stopped` (route 27's `meta.totals.live_count`, AU10, and
-   * `answering_count`, fix-lane-thirteen-edge-cases LT2, #6).
+   * How many live automations one account has (route 27's `meta.totals.live_count`, AU10), less the
+   * stopped ones (AU-B): the number is shown as "live" beside a list that says Stopped. And how many
+   * of them answer now, inside their dates (`answering_count`, fix-lane-thirteen-edge-cases LT2, #6).
    */
   async countLiveOfAccount({
     organizationId,
@@ -542,11 +550,8 @@ export class AutomationRepository {
     const [row] = await this.db()
       .select({
         count: sql<number>`count(*)::int`,
-        answeringCount: sql<number>`(count(*) FILTER (WHERE ${and(
-          runCandidateOf({ organizationId, channelAccountId, at }),
-          // Shown "Stopped" on the list: it is live, but its messages do not go out.
-          sql`coalesce(${automations.health_status}, 'healthy') <> 'stopped'`,
-        )}))::int`,
+        // The stopped ones are out below; an open window (or none) is all that is left to ask.
+        answeringCount: sql<number>`(count(*) FILTER (WHERE ${activeWindowHolds(at) ?? sql`true`}))::int`,
       })
       .from(automations)
       .where(
@@ -554,6 +559,7 @@ export class AutomationRepository {
           eq(automations.organization_id, organizationId),
           eq(automations.channel_account_id, channelAccountId),
           eq(automations.status, 'live'),
+          ne(servedAutomationHealthStatusSql(), 'stopped'),
           LIVE_AUTOMATION,
         ),
       );
@@ -752,13 +758,14 @@ export class AutomationRepository {
 
   /**
    * Stops a live, not yet stopped automation for refused texts (`bad_text`, plan §33.1, §33.2 rule
-   * 7 — ROUTE row R54): `stopped_reason` + `stopped_at` now. Answers its public id, name and its
-   * account's display name, or `null` when it was already stopped or deleted (a repeat does nothing).
+   * 7 — ROUTE row R54): `stopped_reason` + `stopped_at` now. Answers its public id, name, its
+   * account's display name and the stop's time, or `null` when it was already stopped or deleted (a repeat does nothing).
    */
   async markStoppedForRefusedText({ organizationId, automationId }: AutomationKey): Promise<{
     publicId: string;
     name: string;
     accountDisplayName: string;
+    stoppedAt: Date | null;
   } | null> {
     const rows = await this.db()
       .update(automations)
@@ -781,6 +788,7 @@ export class AutomationRepository {
         publicId: automations.public_id,
         name: automations.name,
         accountDisplayName: channel_accounts.display_name,
+        stoppedAt: automations.stopped_at,
       });
     return rows[0] ?? null;
   }

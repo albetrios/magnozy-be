@@ -1,3 +1,4 @@
+import type { AutomationStoppedReason } from '@/domains/app/sub-domains/automation/automation.constants.js';
 import type {
   AutomationHealthStatus,
   HealthProblemKind,
@@ -43,7 +44,8 @@ export interface AutomationHealthReasonCountOutput {
 export interface AutomationHealthOutput {
   status: {
     health_status: AutomationHealthStatus | null;
-    health_reason: HealthProblemKind | null;
+    /** The deciding problem, or an automatic stop's own reason (AU-A). */
+    health_reason: HealthProblemKind | AutomationStoppedReason | null;
     health_since: string | null;
     last_delivered_at: string | null;
     last_failed_at: string | null;

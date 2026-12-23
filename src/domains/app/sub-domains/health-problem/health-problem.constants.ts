@@ -130,6 +130,32 @@ export const HEALTH_DELIVERY_FAILING_MIN_SETTLED = 20;
 export const HEALTH_DELIVERY_FAILING_SHARE = 0.25;
 
 /**
+ * The fewest runs that reached nobody before `delivery_stopped` can open
+ * (fix-lane-fifteen-edge-cases #28).
+ *
+ * @remarks
+ * Rationale: one or two runs say little about a quiet automation. Consequences of change: lower →
+ * one bad moment reads as a stop; higher → a real stop of a quiet automation is seen later. Last
+ * reviewed: 2026-12-23.
+ */
+export const HEALTH_DELIVERY_STOPPED_MIN_RUNS = 3;
+
+/**
+ * How far back those runs may lie, when nothing was sent since (fix-lane-fifteen-edge-cases #28): a
+ * quiet automation gathers its three runs over days. One of them must be in
+ * {@link HEALTH_DELIVERY_WINDOW_HOURS}, so a repaired one still turns healthy within a day.
+ *
+ * @remarks
+ * Rationale: a week holds three runs of an automation that starts every other day. Consequences of
+ * change: shorter → a very quiet automation that reaches nobody is never told; longer → the check
+ * reads more runs. Last reviewed: 2026-12-23.
+ */
+export const HEALTH_DELIVERY_STOPPED_WINDOW_DAYS = 7;
+
+/** The most reasons a delivery problem's detail names (fix-lane-fifteen-edge-cases #29). */
+export const HEALTH_DELIVERY_REASONS_MAX = 5;
+
+/**
  * How old a run must be before its missing send counts towards `delivery_stopped` (HP4): a run that
  * started a minute ago may still be waiting for its first message.
  *

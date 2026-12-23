@@ -15,7 +15,7 @@ Domain total: 0 routes added, removed or renamed; one route answers two more fie
 **The contract with the website:**
 
 - **C1 (#14)** — each row of `GET /app/automations` has `summary.has_follow_step` (boolean): the follow ask is on and has a version to send.
-- **C2 (#6)** — `meta.totals.answering_count` (integer, at least 0): the account's live automations the engine would pick now — not stopped by the system, inside their dates — and whose health is not `stopped` ([D26](decisions.md)). `live_count` is unchanged. An account's own pause is not in it: the website reads `is_paused`.
+- **C2 (#6)** — `meta.totals.answering_count` (integer, at least 0): the account's live automations the engine would pick now — not stopped by the system, inside their dates — and whose health is not `stopped` ([D26](decisions.md)). `live_count` is not changed here (`main` left stopped ones out of it meanwhile, [D29](decisions.md)). An account's own pause is not in it: the website reads `is_paused`.
 
 ## 1. Whose post was shared (#3)
 

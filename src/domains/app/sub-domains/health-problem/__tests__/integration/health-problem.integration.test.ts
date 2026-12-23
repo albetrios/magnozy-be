@@ -194,6 +194,44 @@ describe('Health problem routes (list, automation health, automations health)', 
     ).toBe(400);
   });
 
+  it('reads a refused-text stop as stopped at once: list, detail, filter, totals and live count (#25)', async () => {
+    await operatorQuery`UPDATE app.automations
+      SET stopped_reason = 'bad_text', stopped_at = now() WHERE id = ${automation.id}`;
+    const stopped = { status: 'stopped', reason: 'bad_text' };
+
+    const one = await get(`/app/automations/${automation.public_id}`);
+    expect((one.json() as { data: { health: unknown } }).data.health).toMatchObject(stopped);
+
+    const list = `/app/automations?channel_account_id=${account.publicId}`;
+    const page = (await get(`${list}&health_status=stopped`)).json() as {
+      data: Array<{ id: string; status: string; health: unknown }>;
+      meta: { totals: { live_count: number } };
+    };
+    expect(page.data).toEqual([
+      expect.objectContaining({
+        id: automation.public_id,
+        status: 'live',
+        health: expect.objectContaining(stopped),
+      }),
+    ]);
+    expect(page.meta.totals.live_count).toBe(0);
+    expect(
+      ((await get(`${list}&health_status=degraded`)).json() as { data: unknown[] }).data,
+    ).toEqual([]);
+
+    const health = await get(`/app/automations/${automation.public_id}/health`);
+    expect((health.json() as { data: { status: unknown } }).data.status).toMatchObject({
+      health_status: 'stopped',
+      health_reason: 'bad_text',
+    });
+    const problems = await get('/app/health/problems');
+    expect((problems.json() as { meta: { totals: unknown } }).meta.totals).toEqual({
+      healthy: 0,
+      degraded: 0,
+      stopped: 1,
+    });
+  });
+
   it("never shows another organization's automation health or problems (BOLA)", async () => {
     const other = await createInstagramTeam();
 
