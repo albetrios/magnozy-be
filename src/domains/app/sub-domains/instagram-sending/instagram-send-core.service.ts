@@ -142,13 +142,31 @@ const ALL_TEST_DUE = 'all_test_due';
 /**
  * The all-accounts test's outcome from its send (plan §33.4's table, §33.6 rule 2): sent → good; a
  * stop's group → bad; no clear answer → unclear; a refusal, that person or text, or "already sent"
- * (an earlier call's delivery) → none.
+ * (an earlier call's delivery) → none: the test is free for the next lane, the stop never longer.
  */
 function allTestOutcomeOf(result: InstagramSendResult): AllAccountsTestOutcome {
   if (result.kind === 'refused' || result.group === 'already_sent_first') return 'none';
   if (result.status === 'sent' || result.group === 'sent') return 'good';
   if (UNCLEAR_GROUPS.includes(result.group)) return 'unclear';
   return ALL_TEST_BAD_GROUPS.includes(result.group) ? 'bad' : 'none';
+}
+
+/**
+ * Whether an account test's send ends the stop of `reason` (plan §33.4): a sent message ends any
+ * testable stop; "already sent" (whatever its message ended as) ends an `instagram_down` stop only —
+ * Instagram answered, so it is up, but the answer is about an earlier call, so a block, a too-fast
+ * limit or an access that is off may still hold.
+ */
+function isTestPassed({
+  reason,
+  result,
+}: {
+  reason: InstagramSendStopReason;
+  result: InstagramSendResult;
+}): boolean {
+  if (result.kind === 'refused') return false;
+  if (result.group === 'already_sent_first') return reason === 'instagram_down';
+  return result.status === 'sent';
 }
 
 /** Result groups that start a stop again — the all-accounts test was bad (plan §33.4). */
@@ -2550,9 +2568,10 @@ export class InstagramSendCoreService implements InstagramLaneTurnWork, Instagra
 
   /**
    * A test's end (plan §33.4): good → the stop ends (`test`) and half speed starts (24 h after a
-   * block, else 1 h); a stop → its new stop already started; unclear → the same time again; a
-   * problem with that person or text, or "already sent" (it proves an earlier call, not this one) →
-   * the next turn tests again.
+   * block, else 1 h) — "already sent" is good for an `instagram_down` stop only ({@link isTestPassed});
+   * a stop → its new stop already started; unclear → the same time again; a problem with that person
+   * or text, or "already sent" on any other stop (it proves an earlier call, not this one) → the next
+   * turn tests again.
    */
   private async finishTest({
     target,
@@ -2573,11 +2592,7 @@ export class InstagramSendCoreService implements InstagramLaneTurnWork, Instagra
       await this.endTest({ target, access, lane, context });
       return;
     }
-    if (
-      result.kind === 'done' &&
-      result.status === 'sent' &&
-      result.group !== 'already_sent_first'
-    ) {
+    if (isTestPassed({ reason, result })) {
       await this.untilSaved({
         context,
         what: 'test passed',
