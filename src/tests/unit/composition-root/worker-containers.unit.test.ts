@@ -44,10 +44,10 @@ describe('worker-containers composition root', () => {
           hadSubscription: false,
         });
       env.BILLING_PERIOD_COUNTERS_ENABLED = false;
-      expect(await appDomain.messageMonthCountService.readMonthPeriod(scope)).toBeUndefined();
+      expect(await appDomain.messageMonthCountService.readMonthPeriod({ scope })).toBeUndefined();
       expect(readQuotaPeriod).not.toHaveBeenCalled();
       env.BILLING_PERIOD_COUNTERS_ENABLED = true;
-      expect(await appDomain.messageMonthCountService.readMonthPeriod(scope)).toEqual({
+      expect(await appDomain.messageMonthCountService.readMonthPeriod({ scope })).toEqual({
         startDate: '2026-12-22',
         endDate: '2099-01-22',
         carry: 'calendar_month',

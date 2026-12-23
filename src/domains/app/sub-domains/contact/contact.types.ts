@@ -438,8 +438,8 @@ export interface ContactSelection {
   /**
    * A delete's click time (ISO, the database clock — feat-audience CB5, AU-A21): when its snapshot
    * of the matched ids was taken (AU-D34) — its pieces erase that snapshot, never re-read the
-   * selection. For a tag or pause action by filter, the day its day windows count back from
-   * (fix-lane-fourteen #8); absent for one by ids.
+   * selection. For a tag or pause action, the day its filter's day windows count back from
+   * (fix-lane-fourteen #8); absent for a tag route's job.
    */
   selectedAt?: string;
 }
@@ -695,7 +695,7 @@ export interface ContactBulkActionJobInput {
   filter: ContactFilterBody | null;
   /**
    * The click time (ISO, CB5): when a delete's snapshot was taken (AU-D34), or the day a filter's
-   * day windows count back from (fix-lane-fourteen #8); absent for a tag or pause action by ids.
+   * day windows count back from (fix-lane-fourteen #8); absent for a tag route's job.
    */
   selectedAt?: string;
   /** The acting user's public id — the pause's `automations_off_by_user_id`. */

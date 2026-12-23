@@ -74,7 +74,7 @@ describe('the month count across a trial → paid conversion (database)', () => 
     const realNow = Date.now();
     const clock = vi.spyOn(Date, 'now').mockReturnValue(realNow + PAST_PERIOD_CACHE_MILLISECONDS);
     try {
-      return await service.readMonthPeriod(scope());
+      return await service.readMonthPeriod({ scope: scope() });
     } finally {
       clock.mockRestore();
     }
@@ -115,7 +115,7 @@ describe('the month count across a trial → paid conversion (database)', () => 
   it('counts in the trial period until the late webhook is seen, then carries everything once', async () => {
     const conversion = new Date(trialStart.getTime() + 7 * DAY_MILLISECONDS);
     // Before the webhook: the trial's anchor, rolled forward past its stored end (BP2).
-    expect(await service.readMonthPeriod(scope())).toMatchObject({
+    expect(await service.readMonthPeriod({ scope: scope() })).toMatchObject({
       startDate: utcDate(trialStart),
     });
     await send(3);
@@ -154,7 +154,7 @@ describe('the month count across a trial → paid conversion (database)', () => 
       VALUES (${organization.id}, ${utcDate(trialStart)}::date, 3, 25)`);
     env.BILLING_PERIOD_COUNTERS_ENABLED = false;
     await landConversionWebhook(new Date(Date.now() - 2 * DAY_MILLISECONDS));
-    expect(await service.readMonthPeriod(scope())).toBeUndefined();
+    expect(await service.readMonthPeriod({ scope: scope() })).toBeUndefined();
     const month = await service.readMonthFromDatabase(port());
     expect(month.monthStart.endsWith('-01')).toBe(true);
     expect(await rowsOf()).toEqual([{ period_start: utcDate(trialStart), used: 25 }]);
@@ -237,7 +237,7 @@ describe('the month count after a subscription is cancelled (database)', () => {
       VALUES (${organization.id}, ${utcDate(paidStart)}::date, 3, 4000)`);
     await cancel(subscriptionId);
     const service = freshService();
-    const freePeriod = await service.readMonthPeriod(scope());
+    const freePeriod = await service.readMonthPeriod({ scope: scope() });
     // The subscription ended: the Free window carries nothing (D68).
     expect(freePeriod?.carry).toBe('none');
     expect(freePeriod?.startDate !== undefined && freePeriod.startDate > utcDate(paidStart)).toBe(
@@ -254,7 +254,7 @@ describe('the month count after a subscription is cancelled (database)', () => {
 
   it('cancelled at once: the Free window keeps only its pre-subscription rows; Free → paid still carries', async () => {
     const freeService = freshService();
-    const freePeriod = await freeService.readMonthPeriod(scope());
+    const freePeriod = await freeService.readMonthPeriod({ scope: scope() });
     // Never subscribed yet: the Free window would take its pre-switch calendar month (D8).
     expect(freePeriod?.carry).toBe('calendar_month');
     await freeService.addMessages({ ...port(), channelAccountId: 3, count: 200 });
@@ -263,7 +263,7 @@ describe('the month count after a subscription is cancelled (database)', () => {
       periodStart: new Date(Date.now() - 3 * DAY_MILLISECONDS),
     });
     const paidService = freshService();
-    expect(await paidService.readMonthPeriod(scope())).toMatchObject({
+    expect(await paidService.readMonthPeriod({ scope: scope() })).toMatchObject({
       carry: 'previous_period',
     });
     expect((await paidService.readMonthFromDatabase(port())).used).toBe(200);
@@ -272,7 +272,7 @@ describe('the month count after a subscription is cancelled (database)', () => {
     await cancel(subscriptionId);
     const cancelledService = freshService();
     // The same Free window, now of an organization whose subscription ended (D68).
-    expect(await cancelledService.readMonthPeriod(scope())).toEqual({
+    expect(await cancelledService.readMonthPeriod({ scope: scope() })).toEqual({
       startDate: freePeriod?.startDate,
       endDate: freePeriod?.endDate,
       carry: 'none',
@@ -289,7 +289,7 @@ describe('the month count after a subscription is cancelled (database)', () => {
       .set({ created_at: createdAt })
       .where(eq(organizations.id, organization.id));
     const service = freshService();
-    const freePeriod = await service.readMonthPeriod(scope());
+    const freePeriod = await service.readMonthPeriod({ scope: scope() });
     if (freePeriod === undefined) throw new Error('no quota period with the switch on');
     expect(freePeriod.carry).toBe('calendar_month');
     // 900 DMs counted in calendar mode, in the month the signup window starts in (before its start).

@@ -12,7 +12,7 @@ import {
 } from '@/infrastructure/queue/worker-runtime/worker-processor.util.js';
 import { MILLISECONDS_PER_HOUR } from '@/shared/constants/ttl.constants.js';
 import { env } from '@/shared/config/env.config.js';
-import type { MessageQuotaPeriodKey } from './message-month-count.repository.js';
+import type { MessageMonthCountService } from './message-month-count.service.js';
 import type { InstagramSendResultInput } from './instagram-outgoing-message/instagram-outgoing-message.types.js';
 import { logger } from '@/shared/utils/infrastructure/logger.util.js';
 import { CONTACT_CHAT_WINDOW_MS } from '@/domains/app/sub-domains/contact/contact.constants.js';
@@ -84,9 +84,7 @@ export interface InstagramSendingRepairDependencies {
    * settle puts back gives its month count back to it (fix-dm-engine-hardening SNM6, D42); absent =
    * the calendar month.
    */
-  readMonthPeriod?:
-    | ((scope: OrganizationPrincipalDatabaseScope) => Promise<MessageQuotaPeriodKey | undefined>)
-    | undefined;
+  readMonthPeriod?: MessageMonthCountService['readMonthPeriod'] | undefined;
   addLaneTurns(tickets: readonly InstagramRepairLaneTicket[]): Promise<{ added: number }>;
   addFastMessages(tickets: readonly InstagramRepairFastTicket[]): Promise<{ added: number }>;
   runInDatabaseSlot<T>(callback: () => Promise<T>): Promise<T>;
@@ -558,9 +556,10 @@ export class InstagramSendingRepairService {
     }
     const claimedAt =
       message.attempt_started_at === null ? null : new Date(message.attempt_started_at);
-    const monthPeriod = await this.dependencies.runInDatabaseSlot(async () =>
-      this.dependencies.readMonthPeriod?.(scope),
-    );
+    const monthPeriod = await this.dependencies.readMonthPeriod?.({
+      scope,
+      runInDatabaseSlot: (callback) => this.dependencies.runInDatabaseSlot(callback),
+    });
     const isInPeriod =
       claimedAt !== null &&
       (monthPeriod === undefined || claimedAt.toISOString().slice(0, 10) >= monthPeriod.startDate);
