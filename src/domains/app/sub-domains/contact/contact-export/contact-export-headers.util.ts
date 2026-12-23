@@ -6,7 +6,7 @@ import { CONTACT_EXPORT_FIXED_COLUMNS } from './contact-export.constants.js';
  * the word joiner and the byte-order mark. The zero-width joiners stay: they change how Hindi,
  * Gujarati and emoji are drawn.
  */
-const INVISIBLE_CHARACTERS = /\u00AD|\u200B|\u200E|\u200F|\u2060|\uFEFF/g;
+const INVISIBLE_CHARACTERS = /[\u00AD\u200B\u200E\u200F\u2060\uFEFF]/g;
 
 /** The `'` that `toCsv` puts before a text that starts like a formula, or one typed by hand. */
 const FORMULA_GUARD = /^'(?=[=+\-@])/;
@@ -46,11 +46,12 @@ export function contactExportHeaders(
   const written = new Set<string>();
   return names.map((name) => {
     let header = name;
-    for (
-      let occurrence = 2;
-      written.has(headerAsSeen(header)) || (header !== name && ownNames.has(headerAsSeen(header)));
-      occurrence += 1
+    let occurrence = 1;
+    while (
+      written.has(headerAsSeen(header)) ||
+      (header !== name && ownNames.has(headerAsSeen(header)))
     ) {
+      occurrence += 1;
       header = `${name} (${occurrence})`;
     }
     written.add(headerAsSeen(header));
