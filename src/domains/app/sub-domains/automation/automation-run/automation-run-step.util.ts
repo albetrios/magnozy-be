@@ -8,10 +8,10 @@ import {
   AUTOMATION_HELLO_WAIT_HUMAN_MAX_SECONDS,
   AUTOMATION_HELLO_WAIT_HUMAN_MIN_SECONDS,
   AUTOMATION_HELLO_WAIT_SLOW_SECONDS,
-  AUTOMATION_NO_HELLO_TRIGGER_TYPES,
   AUTOMATION_SHE_MESSAGED_FIRST_TRIGGER_TYPES,
   type AutomationTriggerType,
 } from '@/domains/app/sub-domains/automation/automation.constants.js';
+import { withoutHiddenAutomationHello } from '@/domains/app/sub-domains/automation/automation-hello.util.js';
 import { MILLISECONDS_PER_SECOND } from '@/shared/constants/ttl.constants.js';
 import { can } from '@/domains/billing/sub-domains/entitlement/entitlement-snapshot.util.js';
 import type { EntitlementSnapshot } from '@/domains/billing/sub-domains/entitlement/entitlement.types.js';
@@ -31,9 +31,9 @@ export type AutomationRandomSource = (maxExclusive: number) => number;
 
 /**
  * The hello step when it is on with at least one version (D30) — never for a way to start whose
- * builder shows no hello step ({@link AUTOMATION_NO_HELLO_TRIGGER_TYPES}, fix-partly-fixed-bugs
- * AR1, bug 35): an older save's hidden hello there is skipped, the run starting with its next step.
- * `triggerType` is the automation's own way to start (D8), the one its builder shows.
+ * builder shows no hello step ({@link withoutHiddenAutomationHello}, bug 35): an older save's
+ * hidden hello there is skipped, the run starting with its next step. `triggerType` is the
+ * automation's own way to start, the one its builder shows, never the run's "also start from" kind.
  */
 export function helloStepOf({
   steps,
@@ -42,8 +42,7 @@ export function helloStepOf({
   steps: AutomationSteps;
   triggerType: AutomationTriggerType;
 }) {
-  if (AUTOMATION_NO_HELLO_TRIGGER_TYPES.includes(triggerType)) return null;
-  const hello = steps.hello;
+  const { hello } = withoutHiddenAutomationHello({ triggerType, steps });
   return hello?.on === true && hello.versions.length > 0 ? hello : null;
 }
 

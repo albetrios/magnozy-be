@@ -36,9 +36,9 @@ stateDiagram-v2
 
 ## Events
 
-- Consumes: `MEMBERSHIP_INVITATION_EVENT.ACCEPTED` — a `membership.invite_accepted` notification (in-app + email) to each organization `membership:create` holder the tenancy accept path resolved.
+- Consumes: `MEMBERSHIP_INVITATION_EVENT.ACCEPTED` — a `membership.invite_accepted` notification (in-app + email) to each organization `membership:create` holder the tenancy accept path resolved, linked to the team's members list (`<FRONTEND_URL>/organization/<slug>/automations#settings/organization/members`).
 - Consumes: `MEMBERSHIP_INVITATION_EVENT.DECLINED` — a `membership.invite_declined` notification (offered in-app + email; its `team_change` kind is email only, so the email goes — L-D60) to the inviter, or to the `membership:create` holders when the inviter is gone.
-- Consumes: `MEMBERSHIP_NOTICE_EVENT.ROLE_CHANGED` / `.REMOVED` (tenancy, feat-instagram-dm-sending UN8) — `membership.role_changed` (with the previous and the new main role) and `membership.removed` (in-app + email, as the team-change kind allows) to the `membership:update` holders and the member, minus whoever made the change, once per change.
+- Consumes: `MEMBERSHIP_NOTICE_EVENT.ROLE_CHANGED` / `.REMOVED` (tenancy, feat-instagram-dm-sending UN8) — `membership.role_changed` (with the previous and the new main role) and `membership.removed` (in-app + email, as the team-change kind allows) to the `membership:update` holders and the member, minus whoever made the change, once per change. The link is one each reader can open: the holders get the members list; the member, when not a holder, gets the team's home (a role change) or the website's root (a removal — the team's pages are not found to them any more).
 - The handlers (registered by `registerMembershipInvitationNotificationHandlers` and `registerMembershipNoticeNotificationHandlers`) run inside the tenancy write's database context; the dispatch keeps its reads and each recipient's writes in savepoints and the handler logs any error, so a notification never fails the write; the recipients that got an inbox row have their cached unread count dropped after commit. The once key is the invitation's public id, or the membership's public id with its change. Rows are delivered asynchronously by the `notification` BullMQ worker.
 
 ## Failure modes

@@ -47,6 +47,8 @@ export interface MembershipInvitationAcceptedPayload {
   organization_id: number;
   /** Display name of the organization, for the notification copy. */
   organization_name: string;
+  /** The organization's slug, for the notification's link; `null` when it could not be read. */
+  organization_slug: string | null;
   /** Display name (or email) of the invitee who accepted, for the notification copy. */
   invitee_name: string;
   /** The organization's default language, which the notification is written in. */

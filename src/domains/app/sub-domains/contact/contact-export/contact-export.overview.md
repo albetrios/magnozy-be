@@ -31,6 +31,8 @@ shared `instagram-database-tasks` queue (AU-A20); the hourly app table clean-up 
   `app.contact_export.create` (a new export) and `app.contact_export.url_minted` (every minted link)
 - `contact-export.service.ts` — `requestExport`, `getExport` (the re-queue, the link) and `buildExport` (claim →
   pages → CSV → one upload → complete)
+- `contact-export-headers.util.ts` — the header line's texts: the fixed columns' API names, the property names, and the
+  `(2)` of a repeated one
 - `contact-export.repository.ts` — the insert, the running read, the requester's read, the stale re-queue and
   give-up, the claim, complete and fail (guarded by the claimed attempt), and the clean-up's reads and deletes
   (`createRetentionContactExportRepository`)
@@ -58,6 +60,9 @@ shared `instagram-database-tasks` queue (AU-A20); the hourly app table clean-up 
 - **The file** (CE4, CE5, AU-D16, AU-A14): pages of 1,000 contacts in internal-key order, each its own unit of work
   (the page, her engagement counts, her property values); at most 100,000 rows, then cut with `is_truncated`; a
   UTF-8 CSV with a byte-order mark, the fixed columns then one per custom property (a one-of value as its label);
+  the fixed columns are headed by their API names, a property's by its name as the app shows it — a header a reader
+  would see as an earlier one gets `(2)`, then `(3)`, never another column's own name — while the cells are mapped by
+  the property's key, so same-named or renamed properties never mix values;
   one `putObject` outside any unit of work, then the row completed in a final unit (the object deleted, best effort,
   if that unit fails).
 - **A lost build is re-queued by the requester's status read** (CE9, AU-A15): `pending` for over 2 minutes or

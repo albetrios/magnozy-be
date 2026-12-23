@@ -510,6 +510,59 @@ describe('processInstagramWebhookIntakeJob (database, the real run engine)', () 
       expect(profileReads).toEqual([{ contactPublicId: contacts[0]?.public_id }]);
     });
 
+    it.each([
+      { catchAll: 'a catch-all', isCatchAllLive: true },
+      { catchAll: 'no catch-all', isCatchAllLive: false },
+    ])(
+      'a person mentioned first, then writing "hi", gets the welcome once, with $catchAll live (bug 46)',
+      async ({ isCatchAllLive }) => {
+        wireEngageStores();
+        if (isCatchAllLive) {
+          await liveAutomation({
+            trigger_type: 'default_reply',
+            keywords: [],
+            default_reply_mode: 'every_time',
+          });
+        }
+        await liveAutomation({
+          trigger_type: 'mention',
+          keywords: [],
+          mention_sources: ['comment'],
+          steps: { messages: [{ kind: 'text', wait_minutes: 0, text: 'Thank you!' }] },
+        });
+        const welcome = await liveAutomation({ trigger_type: 'first_message', keywords: [] });
+        const writesHi = () => {
+          const messageId = `m_${nextInstagramObjectId()}`;
+          return storeEvent({
+            eventKind: 'message',
+            eventKey: `message:${messageId}`,
+            payload: {
+              sender: { id: AUTHOR },
+              timestamp: Date.now(),
+              message: { mid: messageId, text: 'hi' },
+            },
+          });
+        };
+        await storeMention({ commentId: nextInstagramObjectId() });
+        await runJob('messages', mentionClient('comment') as never);
+        // The thank-you went, so nothing of hers waits for an answer.
+        await reportSent('messages');
+
+        await writesHi();
+        await runJob('messages');
+        await writesHi();
+        await runJob('messages');
+
+        const runs = await readRunRows(organization.id);
+        expect(runs.map((run) => run.trigger_type)).toEqual([
+          'mention',
+          'first_message',
+          ...(isCatchAllLive ? ['default_reply'] : []),
+        ]);
+        expect(runs[1]).toMatchObject({ automation_id: welcome.id, once_key: 'first' });
+      },
+    );
+
     it('a caption mention from a new person makes her contact and starts no run (no open window); her `came_in_via` stays empty', async () => {
       wireEngageStores();
       await liveAutomation({ trigger_type: 'mention', keywords: [], mention_sources: ['caption'] });

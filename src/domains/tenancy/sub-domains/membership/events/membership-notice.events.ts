@@ -25,10 +25,17 @@ export type MembershipNoticeEventType =
 export interface MembershipNoticePayload {
   /** Internal user ids to notify. */
   recipient_user_ids: number[];
+  /**
+   * The ones of `recipient_user_ids` who hold `membership:update` — Owner and Admin, who can open
+   * the members list. Any other recipient is the member the notice is about.
+   */
+  manager_user_ids: number[];
   /** Internal id of the organization (the notification's `organization_id`). */
   organization_id: number;
   /** Display name of the organization, for the notification copy. */
   organization_name: string;
+  /** The organization's slug, for the notice's link; `null` for one without a slug. */
+  organization_slug: string | null;
   /** The membership's public id (`mem_…`). */
   membership_public_id: string;
   /** The name the organization keeps for the member (K3), for the copy. */

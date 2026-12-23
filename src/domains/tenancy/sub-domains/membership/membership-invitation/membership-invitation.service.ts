@@ -557,6 +557,7 @@ export class MembershipInvitationService {
                   invitation_public_id,
                   organization_id: lookup.organization_id,
                   organization_name: organization?.name ?? '',
+                  organization_slug: organization?.slug ?? null,
                   invitee_name: memberDisplayName(actingUser),
                   locale: await this.resolveOrganizationLanguage(lookup.organization_public_id),
                 } satisfies MembershipInvitationAcceptedPayload,
