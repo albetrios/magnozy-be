@@ -64,7 +64,10 @@ export interface InstagramConversationLastMessageOutput {
   sender_type: InstagramConversationSenderType;
   /** The newest message's kind, or `null` before the message store has it. */
   kind: string | null;
+  /** Its first words; `null` for a file, an empty text or a message taken back. */
   preview: string | null;
+  /** The contact took it back (fix-inbox-truth-and-handover IL1): the list says so, with no words. */
+  is_unsent: boolean;
   at: string;
 }
 

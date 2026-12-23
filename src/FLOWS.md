@@ -1028,6 +1028,7 @@ sequenceDiagram
 
 - An automation or broadcast DM is written into her conversation by the send core's one result save.
 - A taken conversation holds every automation DM to her; a release (route 161, route 159 clearing the holder, the
+  holder's membership ending or losing `contact:update` by a role change or an ownership transfer, the
   idle release) wakes her held messages at once — her oldest waiting fast messages (`contactHeldWakeMax`, 20) promoted
   and the account's idle lanes marked due (`wakeContactHeldMessages`, fix-instagram-automation-test-run SN7, IA2; a
   failure is logged `…held_wake_failed`, never thrown, and the repair picks the rest up). The every-minute upkeep
@@ -1035,9 +1036,10 @@ sequenceDiagram
   from Meta into `instagram-inbound-media` uploads.
 - One notice (a window closing within two hours) to the holder, else the `contact:update` holders — no email for a new message.
 - **Hand-over** (feat-launch-ui-api-gaps D9, 7-D2–7-D4) — the account's `is_hand_over_enabled` (default on). On, a
-  team reply cancels the contact's open automation runs `hand_over` in the reply's first commit, before it locks the
-  conversation (contact → automations → runs → conversation, the intake's order), and takes a free conversation for
-  the replier once Instagram took the reply; their waiting DMs stay held by the take and go when it is released —
+  team reply Instagram took cancels the contact's open automation runs `hand_over` in the commit that marks it `sent`
+  (its settlement, a retry's, or the echo that proves it), before that commit locks the conversation (contact →
+  automations → runs → conversation, the intake's order), and takes a free conversation for the replier; a reply that
+  failed stops nothing, so her automation still answers her (fix-inbox-truth-and-handover, bug #4); their waiting DMs stay held by the take and go when it is released —
   nothing is dropped. Off, a team reply Instagram took records the times and `waiting_on_contact` but takes nothing
   and stops nothing, so her automation keeps sending; an Instagram-app reply takes nothing either. The explicit take
   and assignment work as before.
@@ -1050,7 +1052,7 @@ sequenceDiagram
   which makes the change then: never an Instagram-app copy, never the Instagram app's take (fix-lane-twelve-edge-cases
   C1, bug #1). A failed Retry keeps that possible: one that may have reached her keeps the retry time, one that
   reached nothing keeps a maybe-delivered first try's reason (D26–D27); and the team and response times never move
-  back behind a newer reply's (D29). An echo goes first to the reply it looks like, then to one still `sending`, so a
+  back behind a newer reply's (D29). An echo is taken for a reply only by its id or its words (fix-inbox-truth-and-handover IE1), one still `sending` first, so a
   failed reply's text typed again as a new reply never ends `sent` twice (D34); a caption's echo clears the
   `text_not_sent` its file's echo saved (D35).
 - **Mark unread** (feat-launch-ui-api-gaps 8-D1, D23) — the read's mirror: the unread count becomes at least 1 (an

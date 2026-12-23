@@ -1,4 +1,5 @@
 import { decodeListCursor } from '@/shared/utils/http/pagination.util.js';
+import { randomUUID } from 'node:crypto';
 import { Queue } from 'bullmq';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -19,6 +20,7 @@ import {
 } from '@/domains/app/sub-domains/contact/contact.constants.js';
 import {
   getOperatorDatabase,
+  type OperatorQuery,
   operatorQuery,
   waitForLockWait,
   withOperatorTransaction,
@@ -997,28 +999,93 @@ describe('Instagram conversation routes (list, counts, changes, open, change, ta
       }
     });
 
+    /** One of the team's default roles, by name. */
+    async function readRole(name: string): Promise<{ id: number; public_id: string }> {
+      const [role] = await operatorQuery<Array<{ id: string; public_id: string }>>`
+        SELECT id::text, public_id FROM tenancy.roles
+        WHERE organization_id = ${team.organization.id} AND name = ${name} AND deleted_at IS NULL`;
+      if (role === undefined) throw new Error(`no ${name} role`);
+      return { id: Number(role.id), public_id: role.public_id };
+    }
+
+    /** The Owner changes a member's role over HTTP. */
+    async function changeRole({
+      membership,
+      roleName,
+    }: {
+      membership: { public_id: string };
+      roleName: string;
+    }): Promise<InjectHttpResult> {
+      return request({
+        method: 'PATCH',
+        url: testApiPath(`/tenancy/organization/memberships/${membership.public_id}`),
+        token: team.ownerToken,
+        payload: { role_ids: [(await readRole(roleName)).public_id] },
+      });
+    }
+
+    /** Another contact's conversation, held by the member `userId`. */
+    async function insertHeldConversation(userId: number) {
+      const holder = await readMembership({ organizationId: team.organization.id, userId });
+      const other = await insertContact({
+        organizationId: team.organization.id,
+        instagramAccountId: account.id,
+      });
+      return insertInstagramConversation({
+        organizationId: team.organization.id,
+        channelAccountId: account.channel_account_id,
+        contactId: other.id,
+        taken_by: 'team_member',
+        taken_by_membership_id: holder.id,
+        taken_at: new Date(),
+      });
+    }
+
+    /** Gives the Viewer the Editor role beside their main one (D5); answers their membership. */
+    async function addEditorRoleToViewer(): Promise<{ id: number; public_id: string }> {
+      const viewerMembership = await readMembership({
+        organizationId: team.organization.id,
+        userId: team.viewer.id,
+      });
+      await operatorQuery`
+        INSERT INTO tenancy.membership_additional_roles
+          (membership_id, organization_id, role_id, position)
+        VALUES (${viewerMembership.id}, ${team.organization.id},
+          ${(await readRole('Editor')).id}, 1)`;
+      return viewerMembership;
+    }
+
     /**
-     * Ends `membershipId` in an operator transaction held open until `send`'s write is queued behind
-     * it on the membership row, then commits — the race of fix-lane-nine-edge-cases C5: a write that
-     * stores a holder must wait for an ending in flight, then see it.
+     * Changes a membership in an operator transaction — its end unless `change` names another —
+     * held open until `send`'s write is queued behind it on the membership row, then commits — the
+     * race of fix-lane-nine-edge-cases C5: a write that stores a holder must wait for a change in
+     * flight, then see it. The waiting write must hold no conversation lock yet
+     * (fix-inbox-truth-and-handover IT1): the change goes on to the member's conversations.
      */
-    async function sendDuringMembershipEnding({
+    async function sendDuringMembershipChange({
       membershipId,
       send,
-    }: {
-      membershipId: number;
-      send: () => Promise<InjectHttpResult>;
-    }): Promise<InjectHttpResult> {
-      const { pending } = await withOperatorTransaction(async (transaction) => {
+      change = async (transaction) => {
         await transaction`
           UPDATE tenancy.memberships SET deleted_at = now(), updated_at = now()
           WHERE id = ${membershipId}`;
+      },
+    }: {
+      membershipId: number;
+      send: () => Promise<InjectHttpResult>;
+      change?: (transaction: OperatorQuery) => Promise<void>;
+    }): Promise<InjectHttpResult> {
+      const { pending } = await withOperatorTransaction(async (transaction) => {
+        await change(transaction);
         const queued = send();
         await waitForLockWait({
           tableName: 'memberships',
           statementPatterns: ['%for share%'],
-          failureMessage: 'the write never waited for the membership ending in flight',
+          failureMessage: 'the write never waited for the membership change in flight',
         });
+        // Refused (55P03) when the waiting write already holds the conversation — a deadlock's half.
+        await transaction`
+          SELECT id FROM app.instagram_conversations WHERE id = ${conversation.id} FOR UPDATE NOWAIT`;
         return { pending: queued };
       });
       return pending;
@@ -1030,7 +1097,7 @@ describe('Instagram conversation routes (list, counts, changes, open, change, ta
         userId: team.editor.id,
       });
 
-      const taken = await sendDuringMembershipEnding({
+      const taken = await sendDuringMembershipChange({
         membershipId: editorMembership.id,
         send: () =>
           request({ method: 'POST', url: conversationPath(conversation.public_id, 'take') }),
@@ -1045,13 +1112,171 @@ describe('Instagram conversation routes (list, counts, changes, open, change, ta
     });
 
     it("an assign racing the new holder's removal waits for it, then answers 400 — no hold on an ended membership (fix-lane-nine-edge-cases C5, #58)", async () => {
-      const viewerMembership = await readMembership({
+      const editorMembership = await readMembership({
         organizationId: team.organization.id,
-        userId: team.viewer.id,
+        userId: team.editor.id,
       });
 
-      const assigned = await sendDuringMembershipEnding({
+      const assigned = await sendDuringMembershipChange({
+        membershipId: editorMembership.id,
+        send: () =>
+          request({
+            method: 'PATCH',
+            url: conversationPath(conversation.public_id),
+            token: team.ownerToken,
+            payload: { taken_by_member_id: editorMembership.public_id },
+          }),
+      });
+
+      expect(assigned.statusCode, assigned.body).toBe(400);
+      expect(errorOf(assigned).errors?.map((error) => error.field)).toEqual(['taken_by_member_id']);
+      expect(await readInstagramConversationRow(conversation.id)).toMatchObject({
+        taken_by: null,
+        taken_by_membership_id: null,
+      });
+    });
+
+    it("a role change that takes the right to answer releases the member's conversations; one that keeps it does not (fix-inbox-truth-and-handover MR1, bug #5)", async () => {
+      const second = await insertHeldConversation(team.editor.id);
+      await request({ method: 'POST', url: conversationPath(conversation.public_id, 'take') });
+      const editorMembership = await readMembership({
+        organizationId: team.organization.id,
+        userId: team.editor.id,
+      });
+
+      const promoted = await changeRole({ membership: editorMembership, roleName: 'Admin' });
+      expect(promoted.statusCode, promoted.body).toBe(200);
+      for (const conversationId of [conversation.id, second.id]) {
+        const row = await readInstagramConversationRow(conversationId);
+        expect(Number(row?.taken_by_membership_id)).toBe(editorMembership.id);
+      }
+
+      const demoted = await changeRole({ membership: editorMembership, roleName: 'Viewer' });
+      expect(demoted.statusCode, demoted.body).toBe(200);
+      for (const conversationId of [conversation.id, second.id]) {
+        expect(await readInstagramConversationRow(conversationId)).toMatchObject({
+          taken_by: null,
+          taken_by_membership_id: null,
+          taken_at: null,
+        });
+      }
+    });
+
+    it('a suspended member keeps the conversations they hold (fix-inbox-truth-and-handover D13)', async () => {
+      await request({ method: 'POST', url: conversationPath(conversation.public_id, 'take') });
+      const editorMembership = await readMembership({
+        organizationId: team.organization.id,
+        userId: team.editor.id,
+      });
+
+      const suspended = await request({
+        method: 'PATCH',
+        url: testApiPath(`/tenancy/organization/memberships/${editorMembership.public_id}`),
+        token: team.ownerToken,
+        payload: { status: 'suspended' },
+      });
+
+      expect(suspended.statusCode, suspended.body).toBe(200);
+      const row = await readInstagramConversationRow(conversation.id);
+      expect(Number(row?.taken_by_membership_id)).toBe(editorMembership.id);
+    });
+
+    it.each([
+      ['Viewer', false],
+      ['Editor', true],
+    ])(
+      'a transfer that makes the former owner %s keeps their conversations: %s (fix-inbox-truth-and-handover MR1, bug #5)',
+      async (roleName, isKept) => {
+        const held = await insertHeldConversation(team.owner.id);
+        const editorHeld = await insertHeldConversation(team.editor.id);
+
+        const transferred = await injectAuthenticated(app, {
+          method: 'POST',
+          url: testApiPath('/tenancy/organization/transfer-ownership'),
+          token: await generateTestToken({
+            userId: team.owner.public_id,
+            organizationPublicId: team.organization.public_id,
+            stepUp: true,
+          }),
+          headers: { 'x-idempotency-key': randomUUID() },
+          payload: {
+            new_owner_user_id: team.editor.public_id,
+            former_owner_role_id: (await readRole(roleName)).public_id,
+          },
+        });
+
+        expect(transferred.statusCode, transferred.body).toBe(200);
+        expect((await readInstagramConversationRow(held.id))?.taken_by).toBe(
+          isKept ? 'team_member' : null,
+        );
+        // The new owner holds every code: theirs stay.
+        expect((await readInstagramConversationRow(editorHeld.id))?.taken_by).toBe('team_member');
+      },
+    );
+
+    it('assigns to a member who may answer — Editor, Owner, or by an additional role — and answers 400 for a Viewer (fix-inbox-truth-and-handover IT1, bug #5)', async () => {
+      const assignTo = async (userId: number) => {
+        const membership = await readMembership({
+          organizationId: team.organization.id,
+          userId,
+        });
+        return request({
+          method: 'PATCH',
+          url: conversationPath(conversation.public_id),
+          token: team.adminToken,
+          payload: { taken_by_member_id: membership.public_id },
+        });
+      };
+
+      const refused = await assignTo(team.viewer.id);
+      expect(refused.statusCode, refused.body).toBe(400);
+      expect(errorOf(refused).errors?.map((error) => error.field)).toEqual(['taken_by_member_id']);
+      expect((await readInstagramConversationRow(conversation.id))?.taken_by).toBeNull();
+
+      for (const userId of [team.editor.id, team.owner.id]) {
+        const assigned = await assignTo(userId);
+        expect(assigned.statusCode, assigned.body).toBe(200);
+      }
+      await addEditorRoleToViewer();
+      const byAdditionalRole = await assignTo(team.viewer.id);
+      expect(byAdditionalRole.statusCode, byAdditionalRole.body).toBe(200);
+    });
+
+    it('a take racing the change to Viewer waits for it, then answers 403 missing_permission (fix-inbox-truth-and-handover D14)', async () => {
+      const editorMembership = await readMembership({
+        organizationId: team.organization.id,
+        userId: team.editor.id,
+      });
+      const viewerRole = await readRole('Viewer');
+
+      const taken = await sendDuringMembershipChange({
+        membershipId: editorMembership.id,
+        change: async (transaction) => {
+          await transaction`
+            UPDATE tenancy.memberships SET role_id = ${viewerRole.id}, updated_at = now()
+            WHERE id = ${editorMembership.id}`;
+        },
+        send: () =>
+          request({ method: 'POST', url: conversationPath(conversation.public_id, 'take') }),
+      });
+
+      expect(taken.statusCode, taken.body).toBe(403);
+      expect(errorOf(taken).reason).toBe('missing_permission');
+      expect((await readInstagramConversationRow(conversation.id))?.taken_by).toBeNull();
+    });
+
+    it('an assign racing the loss of an additional role waits for it, then answers 400 (fix-inbox-truth-and-handover D14)', async () => {
+      const viewerMembership = await addEditorRoleToViewer();
+
+      const assigned = await sendDuringMembershipChange({
         membershipId: viewerMembership.id,
+        change: async (transaction) => {
+          await transaction`
+            UPDATE tenancy.memberships SET updated_at = now() WHERE id = ${viewerMembership.id}`;
+          await transaction`
+            DELETE FROM tenancy.membership_additional_roles
+            WHERE membership_id = ${viewerMembership.id}`;
+        },
         send: () =>
           request({
             method: 'PATCH',
@@ -1062,8 +1287,43 @@ describe('Instagram conversation routes (list, counts, changes, open, change, ta
       });
 
       expect(assigned.statusCode, assigned.body).toBe(400);
-      expect(errorOf(assigned).errors?.map((error) => error.field)).toEqual(['taken_by_member_id']);
+      expect((await readInstagramConversationRow(conversation.id))?.taken_by).toBeNull();
+    });
+
+    it('a reply settling after its member became a Viewer takes nothing; the rest of its change stays (fix-inbox-truth-and-handover IT1)', async () => {
+      const viewerMembership = await readMembership({
+        organizationId: team.organization.id,
+        userId: team.viewer.id,
+      });
+      await insertInstagramConversationMessage({
+        conversation,
+        sentAt: new Date(),
+        overrides: {
+          sender_type: 'team_member',
+          text: 'On its way',
+          sent_by_membership_id: viewerMembership.id,
+          send_status: 'sending',
+        },
+      });
+      const [contact] = await operatorQuery<Array<{ instagram_user_id: string }>>`
+        SELECT instagram_user_id FROM app.contacts WHERE id = ${contactId}`;
+
+      await new InstagramConversationMessageService(
+        {} as InstagramConversationMessageServiceDependencies,
+      ).recordInstagramAppMessage({
+        databaseHandle: getOperatorDatabase() as unknown as WorkerDatabaseHandle,
+        organizationId: team.organization.id,
+        channelAccountId: account.channel_account_id,
+        contactInstagramUserId: contact?.instagram_user_id ?? '',
+        metaMessageId: 'm_viewer_reply',
+        kind: 'text',
+        attachments: [],
+        text: 'On its way',
+        sentAt: new Date(),
+      });
+
       expect(await readInstagramConversationRow(conversation.id)).toMatchObject({
+        state: 'waiting_on_contact',
         taken_by: null,
         taken_by_membership_id: null,
       });
@@ -1283,6 +1543,32 @@ describe('Instagram conversation routes (list, counts, changes, open, change, ta
         // Her held fast DM still waits out its hold; the slow lane got no turn.
         expect(await (await fastQueue.getJob(heldFastJobId))?.getState()).toBe('delayed');
         expect(await slowLane()).toEqual(slowLaneBefore);
+      });
+
+      it('the holder made a Viewer — releases her conversation in that commit and wakes them (fix-inbox-truth-and-handover MR1, bug #5)', async () => {
+        const editorMembership = await readMembership({
+          organizationId: team.organization.id,
+          userId: team.editor.id,
+        });
+        const [viewerRole] = await operatorQuery<Array<{ public_id: string }>>`
+          SELECT public_id FROM tenancy.roles
+          WHERE organization_id = ${team.organization.id} AND name = 'Viewer'
+            AND deleted_at IS NULL`;
+
+        const demoted = await request({
+          method: 'PATCH',
+          url: testApiPath(`/tenancy/organization/memberships/${editorMembership.public_id}`),
+          token: team.ownerToken,
+          payload: { role_ids: [viewerRole?.public_id] },
+        });
+
+        expect(demoted.statusCode, demoted.body).toBe(200);
+        expect(await readInstagramConversationRow(conversation.id)).toMatchObject({
+          taken_by: null,
+          taken_by_membership_id: null,
+          taken_at: null,
+        });
+        await expectHeldMessagesWoken();
       });
 
       it("a membership's ending — the holder removed — releases her conversation and wakes them (fix-lane-nine-edge-cases C5, AC4)", async () => {

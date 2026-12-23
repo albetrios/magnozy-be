@@ -23,6 +23,9 @@ import {
   type InstagramConversationReleasedKeys,
   type InstagramConversationUpkeepRow,
 } from '@/domains/app/sub-domains/instagram-conversation/instagram-conversation-upkeep.repository.js';
+import { createWorkerInstagramAccountSettingsRepository } from '@/domains/app/sub-domains/instagram-account/instagram-account-settings/instagram-account-settings.repository.js';
+import { InstagramConversationRepository } from '@/domains/app/sub-domains/instagram-conversation/instagram-conversation.repository.js';
+import { showKeptOwnerFile } from '@/domains/app/sub-domains/instagram-conversation/instagram-conversation-message/instagram-conversation-message.service.js';
 import { InstagramConversationMessageRepository } from '@/domains/app/sub-domains/instagram-conversation/instagram-conversation-message/instagram-conversation-message.repository.js';
 import {
   INSTAGRAM_INBOUND_FILE_COPY_GIVE_UP_HOURS,
@@ -234,15 +237,40 @@ export async function runInstagramConversationUpkeepDuty({
         runInDatabaseSlot,
         failureEvent: 'app.instagram_conversation.stuck_reply_failed',
         change: async ({ row, databaseHandle }) => {
+          const messages = new InstagramConversationMessageRepository(databaseHandle);
+          const organizationId = Number(row.organization_id);
+          const key = { organizationId, messageId: Number(row.id), sentAt: new Date(row.sent_at) };
+          const reply = await messages.findById(key);
+          if (reply === null) return false;
+          const conversationId = reply.instagram_conversation_id;
+          await new InstagramConversationRepository(databaseHandle).lockById({
+            organizationId,
+            conversationId,
+          });
           // Counted only when it settled a reply still `sending` (one already settled is not).
-          return new InstagramConversationMessageRepository(databaseHandle).finishTeamReply({
-            organizationId: Number(row.organization_id),
-            messageId: Number(row.id),
-            sentAt: new Date(row.sent_at),
+          const isSettled = await messages.finishTeamReply({
+            ...key,
             sendStatus: 'failed',
             metaMessageId: null,
             failureReason: 'worker_lost',
           });
+          if (isSettled && reply.kind !== 'text') {
+            // A photo the owner sent while this one was on its way was kept unshown (IE3).
+            const settings = await createWorkerInstagramAccountSettingsRepository(
+              databaseHandle,
+            ).findByChannelAccount({
+              organizationId,
+              channelAccountId: reply.channel_account_id,
+            });
+            await showKeptOwnerFile({
+              databaseHandle,
+              organizationId,
+              conversationId,
+              replySentAt: key.sentAt,
+              isHandOverEnabled: settings?.is_hand_over_enabled !== false,
+            });
+          }
+          return isSettled;
         },
       });
       return pieceOf({ rows, done });

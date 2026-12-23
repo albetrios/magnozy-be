@@ -150,6 +150,7 @@ describe('MembershipService — the invitation endings and a departing login (la
 
   const leaveStep: MembershipLeavePort = {
     releaseEndedMembership: vi.fn().mockResolvedValue(undefined),
+    releaseMembershipHolds: vi.fn().mockResolvedValue(undefined),
   };
 
   const service = new MembershipService(

@@ -20,6 +20,7 @@ const mocks = vi.hoisted(() => ({
   conversations: {
     findViewByPublicId: vi.fn(),
     findActiveMembershipIdOfUser: vi.fn(),
+    lockById: vi.fn(),
     findActiveMembershipId: vi.fn(),
     update: vi.fn(),
   },
@@ -28,6 +29,9 @@ const mocks = vi.hoisted(() => ({
     insert: vi.fn(),
     finishTeamReply: vi.fn(),
     deleteUnsentTeamReply: vi.fn(),
+    removeEchoCopies: vi.fn(),
+    findNewest: vi.fn(),
+    decideKeptFiles: vi.fn(),
     claimFailedTeamReply: vi.fn(),
     findViewByPublicId: vi.fn(),
     findTapNames: vi.fn(),
@@ -309,9 +313,13 @@ describe('InstagramConversationMessageService', () => {
     mocks.conversations.findActiveMembershipIdOfUser.mockResolvedValue(61);
     mocks.conversations.findActiveMembershipId.mockResolvedValue(61);
     mocks.conversations.update.mockResolvedValue(true);
+    mocks.conversations.lockById.mockResolvedValue(conversationRow());
     mocks.messages.insert.mockResolvedValue({ id: 51, public_id: MESSAGE_PUBLIC_ID });
     mocks.messages.finishTeamReply.mockResolvedValue(true);
     mocks.messages.deleteUnsentTeamReply.mockResolvedValue(true);
+    mocks.messages.removeEchoCopies.mockResolvedValue([]);
+    mocks.messages.findNewest.mockResolvedValue(null);
+    mocks.messages.decideKeptFiles.mockResolvedValue(null);
     mocks.messages.findViewByPublicId.mockResolvedValue(messageRow());
     mocks.messages.findTapNames.mockResolvedValue({
       automations: new Map(),
@@ -437,7 +445,7 @@ describe('InstagramConversationMessageService', () => {
         return handOverPort;
       }
 
-      it('on (no settings row counts as on): stops her open runs in the reply’s unit before the conversation lock, and takes it', async () => {
+      it('on (no settings row counts as on): stops her open runs once Instagram took the reply, before the settlement’s conversation lock, and takes it (fix-inbox-truth-and-handover IH1)', async () => {
         dependencies.settingsService.findSettings.mockResolvedValue(null);
 
         const handOverPort = await sendWithHandOver();
@@ -451,13 +459,19 @@ describe('InstagramConversationMessageService', () => {
           organizationId: 7,
           contactId: 41,
         });
-        const lockCall = mocks.conversations.findViewByPublicId.mock.calls.findIndex(
-          ([input]) => (input as { lock?: boolean }).lock === true,
+        expect(handOverPort).toHaveBeenCalledTimes(1);
+        const [stopOrder] = handOverPort.mock.invocationCallOrder;
+        const [sendOrder] = dependencies.metaClient.sendMessage.mock.invocationCallOrder;
+        expect(stopOrder).toBeGreaterThan(sendOrder!);
+        // The save locks it first, the settlement last: the stop comes before the last lock.
+        const lockOrders = mocks.conversations.findViewByPublicId.mock.calls.flatMap(
+          ([input], index) =>
+            (input as { lock?: boolean }).lock === true
+              ? [mocks.conversations.findViewByPublicId.mock.invocationCallOrder[index]!]
+              : [],
         );
-        expect(lockCall).toBeGreaterThanOrEqual(0);
-        expect(handOverPort.mock.invocationCallOrder[0]).toBeLessThan(
-          mocks.conversations.findViewByPublicId.mock.invocationCallOrder[lockCall]!,
-        );
+        expect(lockOrders).toHaveLength(2);
+        expect(stopOrder).toBeLessThan(lockOrders[1]!);
         expect(mocks.conversations.update).toHaveBeenCalledWith(
           expect.objectContaining({
             change: expect.objectContaining({
@@ -466,6 +480,29 @@ describe('InstagramConversationMessageService', () => {
             }),
           }),
         );
+      });
+
+      it('a stop that fails never costs the reply its ids: settled `sent` without it, then stopped on its own', async () => {
+        const handOverPort = vi
+          .fn()
+          .mockRejectedValueOnce(new Error('lock timeout'))
+          .mockRejectedValueOnce(new Error('lock timeout'))
+          .mockResolvedValue(1);
+        const answer = await new InstagramConversationMessageService({
+          ...dependencies,
+          handOverPort,
+        } as unknown as InstagramConversationMessageServiceDependencies).sendTeamReply({
+          caller,
+          conversationPublicId: CONVERSATION_PUBLIC_ID,
+          input: replyInput(),
+        });
+
+        expect(answer).toMatchObject({ send_status: 'sent' });
+        expect(mocks.messages.finishTeamReply).toHaveBeenCalledTimes(1);
+        expect(mocks.messages.finishTeamReply).toHaveBeenCalledWith(
+          expect.objectContaining({ sendStatus: 'sent', metaMessageId: 'm_meta_1' }),
+        );
+        expect(handOverPort).toHaveBeenCalledTimes(3);
       });
 
       it('off: records the reply and waiting on her, but takes nothing and stops no run', async () => {
@@ -594,12 +631,6 @@ describe('InstagramConversationMessageService', () => {
       function expectNothingChanged() {
         expect(mocks.conversations.update).not.toHaveBeenCalled();
         expect(dayCounts).not.toHaveBeenCalled();
-        // Only the first unit's lock: a reply Instagram did not take settles without one.
-        expect(
-          mocks.conversations.findViewByPublicId.mock.calls.filter(
-            ([input]) => (input as { lock?: boolean }).lock === true,
-          ),
-        ).toHaveLength(1);
       }
 
       it('answers 503 instagram_unavailable when Meta is down and removes the reply, so the resend its freed key allows is the one copy', async () => {
@@ -765,7 +796,7 @@ describe('InstagramConversationMessageService', () => {
       expect(answer).toMatchObject({ id: MESSAGE_PUBLIC_ID });
     });
 
-    it('never answers an error once Meta took the reply: a failing save is tried twice, then the reply is answered from memory', async () => {
+    it('never answers an error once Meta took the reply: a failing save is tried twice, twice again without the hand-over’s stop, then the reply is answered from memory', async () => {
       mocks.messages.insert.mockResolvedValue(
         messageRow({ id: 51, public_id: MESSAGE_PUBLIC_ID, send_status: 'sending' }),
       );
@@ -773,7 +804,7 @@ describe('InstagramConversationMessageService', () => {
 
       const answer = await sendReply();
 
-      expect(mocks.messages.finishTeamReply).toHaveBeenCalledTimes(2);
+      expect(mocks.messages.finishTeamReply).toHaveBeenCalledTimes(4);
       expect(answer).toMatchObject({ id: MESSAGE_PUBLIC_ID, send_status: 'sent' });
     });
 
