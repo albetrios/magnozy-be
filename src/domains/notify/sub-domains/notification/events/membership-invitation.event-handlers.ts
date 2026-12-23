@@ -5,6 +5,7 @@ import {
   createAndDispatchNotification,
   type NotificationDeliveryChannel,
 } from '@/domains/notify/sub-domains/notification/notification-dispatch.service.js';
+import { buildNotificationActionUrl } from '@/domains/notify/sub-domains/notification/notification.service.js';
 import type { SupportedLanguage } from '@/shared/constants/i18n.constants.js';
 import { logger } from '@/shared/utils/infrastructure/logger.util.js';
 import {
@@ -12,15 +13,17 @@ import {
   type MembershipInvitationAcceptedPayload,
   type MembershipInvitationDeclinedPayload,
 } from '@/domains/tenancy/sub-domains/membership/membership-invitation/events/membership-invitation.events.js';
+import { MEMBERS_FRONTEND_PATH } from './membership-notice-pages.constants.js';
 
-/** FE deep link both invitation notifications open: the members list. */
-const INVITATION_NOTIFICATION_ACTION_URL = '/settings/members';
+/** The declined notice's link: a bare path, which its email drops, so that email has no button. */
+const INVITATION_DECLINED_ACTION_URL = '/settings/members';
 
 /** One invitation notification: its type (from the #964 vocabulary), copy, language and channels. */
 interface InvitationNotification {
   type: 'membership.invite_accepted' | 'membership.invite_declined';
   title: string;
   message: string;
+  actionUrl: string;
   /** The organization's language — the copy's, and the email's around it (`data.locale`). */
   locale: SupportedLanguage;
   channels: readonly NotificationDeliveryChannel[];
@@ -73,7 +76,7 @@ async function sendInvitationNotification(options: {
         type: options.notification.type,
         title: options.notification.title,
         message: options.notification.message,
-        action_url: INVITATION_NOTIFICATION_ACTION_URL,
+        action_url: options.notification.actionUrl,
         channels: options.notification.channels,
         locale: options.notification.locale,
         dedupe_key: options.invitationPublicId,
@@ -92,7 +95,8 @@ async function sendInvitationNotification(options: {
 
 /**
  * A `membership.invite_accepted` notification (in-app + email) to each organization
- * `membership:create` holder resolved by the tenancy accept path.
+ * `membership:create` holder resolved by the tenancy accept path — Owner and Admin, so its link
+ * opens the team's members list.
  */
 async function onMembershipInvitationAcceptedEvent(event: DomainEvent): Promise<void> {
   const payload = event.payload as MembershipInvitationAcceptedPayload;
@@ -107,6 +111,10 @@ async function onMembershipInvitationAcceptedEvent(event: DomainEvent): Promise<
         titleKey: 'common:notifications.invitationAcceptedTitle',
         messageKey: 'common:notifications.invitationAcceptedMessage',
         payload,
+      }),
+      actionUrl: buildNotificationActionUrl({
+        slug: payload.organization_slug,
+        page: MEMBERS_FRONTEND_PATH,
       }),
       locale: payload.locale,
       // An inbox item + an email to the manager.
@@ -135,6 +143,7 @@ async function onMembershipInvitationDeclinedEvent(event: DomainEvent): Promise<
         messageKey: 'common:notifications.invitationDeclinedMessage',
         payload,
       }),
+      actionUrl: INVITATION_DECLINED_ACTION_URL,
       locale: payload.locale,
       // The kind is email only (NT1): the in-app offer alone would send nothing (L-D60).
       channels: ['in_app', 'email'],
