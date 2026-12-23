@@ -9,16 +9,19 @@
 | Opened | 2026-12-23 |
 | Branch | fix/inbox-truth-and-handover |
 | Baseline | none |
-| Status | approved |
+| Status | implementing |
 | Summary | Round 5 iteration 1 (bugs #1–#6): the inbox shows the owner's phone messages, unsent and edited messages, team photos and button texts as they are, a failed team reply leaves the automation running, and a member made Viewer keeps no chats |
 | Drop placed | 2026-12-23 |
 | Drop source | /tmp/claude-0/s/364003728902/scratchpad/brief/BRIEF.md |
 | Intake mode | brief |
 | Intake note | 1 received (BRIEF.md) · from scratch |
 | Schema-routes | — |
-| Intake hash | 0b63dc2d352f |
-
+| Intake hash | f1fc2eb23cfc |
 ## History
 
 - 2026-12-23 · planning → ready-for-approval · — · Claude
 - 2026-12-23 · ready-for-approval → approved · — · Claude
+- 2026-12-23 · approved → planning · bug 3: the send answers are kept for replays, so they must carry no signed link; the website reads the chat again instead · Claude
+- 2026-12-23 · planning → ready-for-approval · — · Claude
+- 2026-12-23 · ready-for-approval → approved · — · Claude
+- 2026-12-23 · approved → implementing · — · Claude

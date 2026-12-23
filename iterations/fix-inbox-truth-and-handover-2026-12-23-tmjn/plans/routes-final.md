@@ -6,19 +6,20 @@ The route review for a fix: no route, table or permission is added, so every sec
 
 | # | Sub-domain | Folder | Routes changed | Builds on | Status |
 | --- | --- | --- | --- | --- | --- |
-| 1 | Instagram conversation (with its messages) | `src/domains/app/sub-domains/instagram-conversation/` | 9 | none | final (rev 1) |
+| 1 | Instagram conversation (with its messages) | `src/domains/app/sub-domains/instagram-conversation/` | 8 | none | final (rev 2) |
 | 2 | Membership | `src/domains/tenancy/sub-domains/membership/` | 2 | 1 | final (rev 1) |
 | 3 | Instagram sending | `src/domains/app/sub-domains/instagram-sending/` | 0 | none | final (rev 1) |
 
-Domain total: 0 routes added, 0 removed; eleven routes change what they answer or do.
+Domain total: 0 routes added, 0 removed; ten routes change what they answer or do.
 
 **The contract with the website:**
 
+- **C2 (bug #3)** — `GET …/messages` answers a link for the team's own file; the send's answer has none, so the website reads the list again after a file was sent.
 - **C1 (bug #2)** — every conversation object's `last_message` carries `is_unsent` (boolean): `true` when the newest message was taken back, and `preview` is then `null`. After an edit `preview` is the new text. The change poll reports both.
 
 ## 1. Instagram conversation
 
-Folder: `src/domains/app/sub-domains/instagram-conversation/` · Status: **final (rev 1, confirmed 2026-12-23)** ([D18](decisions.md))
+Folder: `src/domains/app/sub-domains/instagram-conversation/` · Status: **final (rev 2, confirmed 2026-12-23)** ([D18](decisions.md))
 
 ### 1.1 Decisions
 
@@ -26,7 +27,7 @@ Folder: `src/domains/app/sub-domains/instagram-conversation/` · Status: **final
 - **IE2 (bug #1)** — a sent file reply keeps the file message's id in its stored file, so a second echo is told by id ([D7](decisions.md)).
 - **IL1 (bug #2)** — an unsend or an edit of the newest message rewrites the preview in the same commit, behind the conversation lock; an older message's does not ([D8](decisions.md)).
 - **IL2 (bug #2)** — one migration corrects the lines saved wrong before ([D9](decisions.md)).
-- **IF1 (bug #3)** — a file link for the team's `message-media` upload as for a copied inbound file, on the list and on the answers of the send, the retry and the reaction ([D11](decisions.md)).
+- **IF1 (bug #3)** — a file link for the team's `message-media` upload as for a copied inbound file, on the message list only; the replayed answers carry none ([D11](decisions.md), [D19](decisions.md)).
 - **IH1 (bug #4)** — the hand-over stop moves from the save of the reply to its acceptance: the settlement, the retry's settlement, the late echo ([D12](decisions.md)).
 - **IT1 (bug #5)** — a holder must hold `contact:update`, read under the membership's share lock, for the assign, the take and a settling reply's take ([D14](decisions.md)).
 
@@ -48,11 +49,11 @@ As today.
 
 ### 1.6 Objects returned
 
-`last_message.is_unsent` (boolean) is added. `attachments[].url` is filled for a team file.
+`last_message.is_unsent` (boolean) is added. `attachments[].url` is filled for a team file on the message list.
 
 ### 1.7 Routes
 
-RC-1 to RC-9.
+RC-1 to RC-8.
 
 ### 1.8 Request details
 
@@ -104,7 +105,7 @@ None changed.
 
 ### 2.7 Routes
 
-RC-10, RC-11.
+RC-9, RC-10.
 
 ### 2.8 Request details
 

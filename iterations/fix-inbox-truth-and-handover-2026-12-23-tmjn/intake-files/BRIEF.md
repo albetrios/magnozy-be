@@ -6,7 +6,7 @@ Source: iteration 1 of the "Magnozy QA · Round 5 · Inbox, Audience, Broadcasts
 
 1. **The owner's message from the Instagram app is never thrown away (bug #1).** A copy Instagram sends back (an echo) counts as the team's reply only when it is that reply: the same message id, or, while the id is not known yet, the same words. Any other echo is stored as "Sent from the Instagram app". An echo that cannot be told yet (a reply of that chat is still being sent) is read again a few seconds later, when the reply's id is known.
 2. **The chat list follows an unsend and an edit (bug #2).** When the newest message is taken back, the list says "Message removed"; when it is edited, the list shows the new words. Lines saved wrong before are corrected.
-3. **A file the team sent shows in the chat (bug #3).** The team's own upload gets the same short-lived viewing link a customer's file gets, in the list of messages and in the answer to the send, the retry and the reaction.
+3. **A file the team sent shows in the chat (bug #3).** The team's own upload gets the same short-lived viewing link a customer's file gets, in the list of messages; the website reads the chat again right after a file was sent, so the picture shows at once. The answers of the send, the retry and the reaction carry no link, as today: they are kept for replays, and a signed link must not be.
 4. **Only a reply Instagram took stops the customer's automation (bug #4).** A reply that failed or was refused changes nothing. A retry that goes through, or a late echo that proves a reply arrived, stops it then.
 5. **A member who may no longer answer chats holds none (bug #5).** A role change (also by an ownership transfer) that takes away the right to answer releases the member's chats like a removal does, and a chat cannot be given to a member without that right.
 6. **A message with link buttons keeps its words in the inbox (bug #6).** The text of a button message a broadcast or an automation sends is saved with it, so the chat and the list show it.
@@ -17,9 +17,9 @@ A team that cannot see what the customer was told gives wrong answers; a taken-b
 
 ## Affected screens, entities and routes
 
-- Screens: inbox (chat list line). Every other change shows through the existing screens.
+- Screens: inbox (the chat list line; the chat after a file was sent). Every other change shows through the existing screens.
 - Entities: instagram conversation, instagram conversation message, membership, automation run.
-- Routes: none is added, removed or renamed. Changed answers: the conversation object (`last_message.is_unsent`, new), `GET …/conversations/{instagram_conversation_id}/messages` (file links), `POST …/messages` and `…/retry` (file links; when the automation stops), `POST …/messages/{instagram_message_id}/reaction` (file links), `PATCH …/conversations/{instagram_conversation_id}` and `POST …/take` (who may hold a chat), `PATCH /tenancy/organization/memberships/{membership_id}` and the ownership transfer (chats released).
+- Routes: none is added, removed or renamed. Changed answers: the conversation object (`last_message.is_unsent`, new), `GET …/conversations/{instagram_conversation_id}/messages` (file links), `POST …/messages` and `…/retry` (when the automation stops), `PATCH …/conversations/{instagram_conversation_id}` and `POST …/take` (who may hold a chat), `PATCH /tenancy/organization/memberships/{membership_id}` and the ownership transfer (chats released).
 
 ## Rules
 

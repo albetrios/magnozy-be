@@ -1,6 +1,6 @@
 # Worker changes — fix-inbox-truth-and-handover-2026-12-23-tmjn
 
-Iteration `fix-inbox-truth-and-handover-2026-12-23-tmjn` · MODE initial · Intake hash `0b63dc2d352f` · 2026-12-23
+Iteration `fix-inbox-truth-and-handover-2026-12-23-tmjn` · MODE initial · Intake hash `f1fc2eb23cfc` · 2026-12-23
 
 | NEW | CHANGED | REMOVED |
 | --- | --- | --- |
