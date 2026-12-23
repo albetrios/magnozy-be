@@ -2242,6 +2242,7 @@ describe('AutomationRunService (database, recording sending port)', () => {
       storyId,
       isFirstMessage = false,
       isStoryShare = false,
+      isOwnSharedPost = false,
     }: {
       kind?: 'message' | 'story_reply' | 'story_mention' | 'shared_post';
       isOwnSharedPost?: boolean;
@@ -2260,6 +2261,7 @@ describe('AutomationRunService (database, recording sending port)', () => {
         attachmentEmail: null,
         isFirstMessage,
         isStoryShare,
+        isOwnSharedPost,
         ...(storyId === undefined ? {} : { storyId }),
       });
     }
