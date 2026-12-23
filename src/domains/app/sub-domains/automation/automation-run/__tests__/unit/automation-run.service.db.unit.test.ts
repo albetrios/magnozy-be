@@ -2244,6 +2244,7 @@ describe('AutomationRunService (database, recording sending port)', () => {
       isStoryShare = false,
     }: {
       kind?: 'message' | 'story_reply' | 'story_mention' | 'shared_post';
+      isOwnSharedPost?: boolean;
       storyId?: string;
       isFirstMessage?: boolean;
       isStoryShare?: boolean;
@@ -2317,7 +2318,10 @@ describe('AutomationRunService (database, recording sending port)', () => {
       },
       story_mention: { columns: {}, start: () => writes({ kind: 'story_mention' }) },
       story_repost: { columns: {}, start: () => writes({ isStoryShare: true }) },
-      shared_post: { columns: {}, start: () => writes({ kind: 'shared_post' }) },
+      shared_post: {
+        columns: {},
+        start: () => writes({ kind: 'shared_post', isOwnSharedPost: true }),
+      },
       first_message: { columns: {}, start: () => writes({ isFirstMessage: true }) },
       default_reply: {
         columns: { default_reply_mode: 'every_time' },
