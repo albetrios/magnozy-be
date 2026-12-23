@@ -31,3 +31,5 @@ No route is added, removed or renamed, and no status, access rule, idempotency r
 | --- | --- | --- | --- | --- | --- |
 | RC-1–RC-4 | contacts, segments | behaviour | "within N days" = the last N × 24 hours | from midnight in the organization's time zone, N − 1 days before today | [D15](decisions.md) |
 | RC-5, RC-6 | usage, entitlements | behaviour, flag on | the count stops after its first read of a period | it moves with every DM sent | [D13](decisions.md) |
+
+Built: RC-1 to RC-4 with R3, RC-5 and RC-6 with R1 — [AS-BUILT.md](../AS-BUILT.md).

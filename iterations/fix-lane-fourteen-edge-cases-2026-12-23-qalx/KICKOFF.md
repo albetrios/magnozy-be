@@ -36,10 +36,10 @@ No screen features. Three independent flow features: [count-keeps-moving](plans/
 
 | # | Work item | Kind | Depends on | Skill/driver | Acceptance | Assignee | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| R1 | One count month — the worker's quota-period reader ([routes-final § 2](plans/routes-final.md), #10) | background | none | `/be-build-requirement` (CHANGE) | AC3, AC4 | Claude | open |
-| R2 | Her name in the public reply and every button title ([routes-final § 1](plans/routes-final.md), #12) | sub-domain | none | `/be-build-requirement` (CHANGE) + `be-i18n-message-guard` | AC1, AC2 | Claude | open |
-| R3 | Calendar-day windows ([routes-final § 3](plans/routes-final.md), #8) | sub-domain | none | `/be-build-requirement` (CHANGE) + `be-sql-design-guard` | AC5, AC6 | Claude | open |
-| R4 | Acceptance: `plans/acceptance.md`, a live check in the running app | flow | R1–R3 | be-kickoff-iteration › Close | AC1–AC6 | Claude | open |
+| R1 | One count month — the worker's quota-period reader ([routes-final § 2](plans/routes-final.md), #10) | background | none | `/be-build-requirement` (CHANGE) | AC3, AC4 | Claude | done |
+| R2 | Her name in the public reply and every button title ([routes-final § 1](plans/routes-final.md), #12) | sub-domain | none | `/be-build-requirement` (CHANGE) + `be-i18n-message-guard` | AC1, AC2 | Claude | done |
+| R3 | Calendar-day windows ([routes-final § 3](plans/routes-final.md), #8) | sub-domain | none | `/be-build-requirement` (CHANGE) + `be-sql-design-guard` | AC5, AC6 | Claude | done |
+| R4 | Acceptance: `plans/acceptance.md`, a live check in the running app | flow | R1–R3 | be-kickoff-iteration › Close | AC1–AC6 | Claude | done |
 
 ## 6. Requirements index
 

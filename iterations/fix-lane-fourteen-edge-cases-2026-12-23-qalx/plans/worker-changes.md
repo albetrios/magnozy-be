@@ -21,3 +21,5 @@ None changes when it runs, how it retries or who is told.
 | WC-1 | send a message or public reply | `{name}` | filled in message texts only | also in the public reply and every button title | [D9](decisions.md), [D10](decisions.md) |
 | WC-2 | count a DM | the row, flag on | the calendar month | the billing period the API reads | [D13](decisions.md) |
 | WC-3 | build an audience | the day window | N × 24 hours back | the organization's calendar days | [D15](decisions.md) |
+
+Built: WC-1 with R2, WC-2 with R1, WC-3 with R3 — [AS-BUILT.md](../AS-BUILT.md). A bulk change and an export also count their day windows from when they began ([D22](decisions.md)).
