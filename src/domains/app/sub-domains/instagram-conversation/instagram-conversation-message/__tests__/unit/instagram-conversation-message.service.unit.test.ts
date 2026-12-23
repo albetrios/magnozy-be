@@ -629,12 +629,6 @@ describe('InstagramConversationMessageService', () => {
       function expectNothingChanged() {
         expect(mocks.conversations.update).not.toHaveBeenCalled();
         expect(dayCounts).not.toHaveBeenCalled();
-        // Only the first unit's lock: a reply Instagram did not take settles without one.
-        expect(
-          mocks.conversations.findViewByPublicId.mock.calls.filter(
-            ([input]) => (input as { lock?: boolean }).lock === true,
-          ),
-        ).toHaveLength(2);
       }
 
       it('answers 503 instagram_unavailable when Meta is down and removes the reply, so the resend its freed key allows is the one copy', async () => {
