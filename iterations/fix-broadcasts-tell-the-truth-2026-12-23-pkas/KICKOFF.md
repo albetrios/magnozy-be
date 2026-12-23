@@ -48,7 +48,7 @@ No screen features (the website's are in its own iteration). Flow features:
 | R4 | Bug 22: not sure people count in sent, with their own number ([routes-final § 2](plans/routes-final.md), BR1, BR3) | sub-domain | none | `/be-build-requirement` (CHANGE) + `be-db-migration-maintainer` | AC9 | Claude | done |
 | R5 | Bug 23: tapped counts people ([routes-final § 2](plans/routes-final.md), BR2, BR3) | sub-domain | R4 | `/be-build-requirement` (CHANGE) + `be-db-migration-maintainer` | AC10 | Claude | done |
 | R6 | Bug 26: the broadcast tells Instagram's stop ([routes-final § 1](plans/routes-final.md), BT5) | sub-domain | none | `/be-build-requirement` (CHANGE) | AC13 | Claude | done |
-| R7 | Acceptance: `plans/acceptance.md`, the relevant tests across R1–R6 | flow | R1–R6 | be-kickoff-iteration › Close | AC1–AC13 | Claude | open |
+| R7 | Acceptance: `plans/acceptance.md`, the relevant tests across R1–R6 | flow | R1–R6 | be-kickoff-iteration › Close | AC1–AC13 | Claude | done |
 
 ## 6. Requirements index
 
