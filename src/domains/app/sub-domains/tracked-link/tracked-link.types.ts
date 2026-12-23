@@ -19,7 +19,8 @@ export interface TrackedLinkForOpen {
 
 /**
  * The broadcast recipient's tap the open stamps (feat-launch-ui-api-gaps § 11.B-D3, D20): called in
- * the click's unit when a person's counted click is on a broadcast's link. The app container wires
+ * the click's unit when a person's counted click is on a broadcast's link; her first tap or opening
+ * adds 1 to the broadcast's `taps` (fix-broadcasts-tell-the-truth BR2). The app container wires
  * the broadcast recipient service.
  */
 export interface TrackedLinkBroadcastTapPort {

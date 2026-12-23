@@ -61,7 +61,7 @@ service.
   `unknown` never cross) and the one pure reader of a saved event (the person and the item's ids
   for contacts and the run engine); an unreadable payload is `InstagramWebhookEventPermanentError`.
   A message whose quick reply carries a broadcast button's `<brc_…>::<igm_…>` is read as the
-  postback a button tap is — her broadcast's `taps`, never her reply (fix-broadcast-quick-reply-taps).
+  postback a button tap is — her broadcast's `taps` (each person once), never her reply (fix-broadcast-quick-reply-taps).
   One carrying an automation's `<aut_…>::<run_…>[::<igm_…>]` stays her message, with the tap as
   `automationTap` (fix-lane-eight-edge-cases WH1, #41, D25): the intake proves its message `sent` and
   reads its step as for a postback, the run engine hands the tap to its run first and matches her text

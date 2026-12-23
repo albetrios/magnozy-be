@@ -25,10 +25,10 @@ vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
 
 /**
  * The recipient report's persistence against the database (feat-launch-ui-api-gaps routes-final
- * § 11.B-D2, D3, D7): a made recipient carries a `brr_` public id, the tap stamp is set once (a
- * button tap through `recordBroadcastTap` adds to `taps` each time but keeps the first
- * `tapped_at`; a link tap through `recordLinkTap` adds nothing to `taps`), and the report reads only
- * its own broadcast's rows. Every statement runs in the organization's job scope
+ * § 11.B-D2, D3, D7): a made recipient carries a `brr_` public id, the tap stamp is set once and the
+ * broadcast's `taps` moves only with it — a button tap (`recordBroadcastTap`) or a link opening
+ * (`recordLinkTap`), so `taps` is people (fix-broadcasts-tell-the-truth R5) — and the report reads
+ * only its own broadcast's rows. Every statement runs in the organization's job scope
  * (`pnpm test:rls-role` safe).
  */
 describe('BroadcastRecipientRepository — the report and the tap (database)', () => {
@@ -111,25 +111,29 @@ describe('BroadcastRecipientRepository — the report and the tap (database)', (
     expect(row.tapped_at).toBeNull();
   });
 
-  it('stamps a button tap once and still counts every tap in taps (11.B-D3)', async () => {
+  const service = new BroadcastRecipientService({ sendingPorts: {} });
+  const buttonTap = (broadcastId: number, contactId: number) =>
+    inUnit((databaseHandle) =>
+      service.recordBroadcastTap({ databaseHandle, organizationId, broadcastId, contactId }),
+    );
+  const linkTap = (broadcastId: number, contactId: number) =>
+    inUnit((databaseHandle) =>
+      service.recordLinkTap({ databaseHandle, organizationId, broadcastId, contactId }),
+    );
+
+  it('counts each person once in taps, however often she taps, and stamps her first tap (bug 23)', async () => {
     const broadcast = await insertBroadcast();
     const contact = await insertContact({ organizationId, instagramAccountId });
+    const other = await insertContact({ organizationId, instagramAccountId });
     const row = await insertWaiting(broadcast.id, contact.id);
-    const service = new BroadcastRecipientService({ sendingPorts: {} });
-    const tap = () =>
-      inUnit((databaseHandle) =>
-        service.recordBroadcastTap({
-          databaseHandle,
-          organizationId,
-          broadcastId: broadcast.id,
-          contactId: contact.id,
-        }),
-      );
+    await insertWaiting(broadcast.id, other.id);
 
-    await tap();
+    await buttonTap(broadcast.id, contact.id);
     const first = (await readRecipient(row.public_id)).tapped_at;
     expect(first).not.toBeNull();
-    await tap();
+    await buttonTap(broadcast.id, contact.id);
+    await buttonTap(broadcast.id, contact.id);
+    await buttonTap(broadcast.id, other.id);
 
     const after = await readRecipient(row.public_id);
     expect(after.tapped_at?.getTime()).toBe(first?.getTime());
@@ -137,41 +141,42 @@ describe('BroadcastRecipientRepository — the report and the tap (database)', (
     expect(await readTaps(broadcast.id)).toBe(2);
   });
 
-  it('stamps a link tap once without adding to taps, and nothing for a contact with no row', async () => {
+  it('counts two taps of hers at once as one person (bug 23)', async () => {
     const broadcast = await insertBroadcast();
     const contact = await insertContact({ organizationId, instagramAccountId });
-    const stranger = await insertContact({ organizationId, instagramAccountId });
+    await insertWaiting(broadcast.id, contact.id);
+
+    await Promise.all([
+      buttonTap(broadcast.id, contact.id),
+      buttonTap(broadcast.id, contact.id),
+      linkTap(broadcast.id, contact.id),
+    ]);
+
+    expect(await readTaps(broadcast.id)).toBe(1);
+  });
+
+  it('counts a link opening once, a button tap after it adds nothing (bug 23)', async () => {
+    const broadcast = await insertBroadcast();
+    const contact = await insertContact({ organizationId, instagramAccountId });
     const row = await insertWaiting(broadcast.id, contact.id);
-    const service = new BroadcastRecipientService({ sendingPorts: {} });
 
-    await inUnit((databaseHandle) =>
-      service.recordLinkTap({
-        databaseHandle,
-        organizationId,
-        broadcastId: broadcast.id,
-        contactId: contact.id,
-      }),
-    );
-    await inUnit((databaseHandle) =>
-      service.recordLinkTap({
-        databaseHandle,
-        organizationId,
-        broadcastId: broadcast.id,
-        contactId: stranger.id,
-      }),
-    );
-
+    await linkTap(broadcast.id, contact.id);
     expect((await readRecipient(row.public_id)).tapped_at).not.toBeNull();
+    expect(await readTaps(broadcast.id)).toBe(1);
+
+    await linkTap(broadcast.id, contact.id);
+    await buttonTap(broadcast.id, contact.id);
+    expect(await readTaps(broadcast.id)).toBe(1);
+  });
+
+  it('counts nothing for a contact with no row — a broadcast past its 90 days (bug 23)', async () => {
+    const broadcast = await insertBroadcast();
+    const stranger = await insertContact({ organizationId, instagramAccountId });
+
+    await buttonTap(broadcast.id, stranger.id);
+    await linkTap(broadcast.id, stranger.id);
+
     expect(await readTaps(broadcast.id)).toBe(0);
-    expect(
-      await inUnit((databaseHandle) =>
-        repositoryOf(databaseHandle).markTapped({
-          organizationId,
-          broadcastId: broadcast.id,
-          contactId: contact.id,
-        }),
-      ),
-    ).toBe(false);
   });
 
   it("reads only its own broadcast's rows, through the broadcast's split key (11.B-D7)", async () => {

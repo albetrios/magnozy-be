@@ -445,6 +445,7 @@ Table app.broadcasts {
   started_at timestamptz
   status varchar(17) [not null]
   taps int [not null]
+  unconfirmed int [not null]
   updated_at timestamptz [not null]
   updated_by_user_id bigint
 }

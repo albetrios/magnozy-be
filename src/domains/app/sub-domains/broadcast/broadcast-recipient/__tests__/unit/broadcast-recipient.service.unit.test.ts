@@ -96,7 +96,11 @@ describe('BroadcastRecipientService', () => {
       const row = await repository.findBroadcast(key);
       return row === null ? null : { ...row, is_within_end: true };
     });
-    repository.settleWaiting.mockResolvedValue({ ...RECIPIENT, status: 'sent' });
+    repository.settleWaiting.mockResolvedValue({
+      ...RECIPIENT,
+      status: 'sent',
+      previous_status: 'waiting',
+    });
     repository.find.mockResolvedValue(RECIPIENT);
   });
 
@@ -136,10 +140,29 @@ describe('BroadcastRecipientService', () => {
     expect(saved).toEqual([]);
   });
 
-  it("an unknown result moves no number; a later message's result moves her row not at all", async () => {
-    repository.settleWaiting.mockResolvedValueOnce({ ...RECIPIENT, status: 'unknown' });
+  it('a late proof (unknown → sent) takes 1 off unconfirmed only and saves message 2 (bug 22)', async () => {
+    repository.settleWaiting.mockResolvedValueOnce({
+      ...RECIPIENT,
+      status: 'sent',
+      previous_status: 'unknown',
+    });
+    await service.recordMessageResult(resultInput());
+    expect(repository.addToBroadcastNumbers.mock.calls).toEqual([
+      [{ organizationId: 7, broadcastId: 21, change: { unconfirmed: -1 } }],
+    ]);
+    expect(saved).toHaveLength(1);
+  });
+
+  it("an unknown result adds to sent and unconfirmed; a later message's result moves her row not at all", async () => {
+    repository.settleWaiting.mockResolvedValueOnce({
+      ...RECIPIENT,
+      status: 'unknown',
+      previous_status: 'waiting',
+    });
     await service.recordMessageResult(resultInput({ result: 'unknown' }));
-    expect(repository.addToBroadcastNumbers).not.toHaveBeenCalled();
+    expect(repository.addToBroadcastNumbers.mock.calls).toEqual([
+      [{ organizationId: 7, broadcastId: 21, change: { sent: 1, unconfirmed: 1 } }],
+    ]);
     expect(saved).toEqual([]);
 
     await service.recordMessageResult(resultInput({ messageNumber: 2 }));
@@ -173,7 +196,11 @@ describe('BroadcastRecipientService', () => {
   it('a chat that opens adds her row and saves message 1; a skipped save counts as skipped', async () => {
     repository.insertWaiting.mockResolvedValueOnce([RECIPIENT]);
     saveAnswer = { messagePublicId: null, status: 'skipped', reason: 'window_closed' };
-    repository.settleWaiting.mockResolvedValueOnce({ ...RECIPIENT, status: 'skipped' });
+    repository.settleWaiting.mockResolvedValueOnce({
+      ...RECIPIENT,
+      status: 'skipped',
+      previous_status: 'waiting',
+    });
     expect(
       await service.addChatOpenedRecipient({
         databaseHandle,
@@ -247,5 +274,19 @@ describe('BroadcastRecipientService', () => {
       broadcastId: 22,
       change: { replies: 1 },
     });
+  });
+
+  it('moves the numbers of several broadcasts in id order, so a reply and a disconnect never deadlock', async () => {
+    repository.recordReply.mockResolvedValueOnce([100, 22, 100]);
+    await service.recordContactReply({
+      databaseHandle: {} as never,
+      organizationId: 7,
+      contactId: 5,
+      repliedAt: new Date(),
+    });
+    expect(repository.addToBroadcastNumbers.mock.calls.map(([call]) => call)).toEqual([
+      { organizationId: 7, broadcastId: 22, change: { replies: 1 } },
+      { organizationId: 7, broadcastId: 100, change: { replies: 2 } },
+    ]);
   });
 });

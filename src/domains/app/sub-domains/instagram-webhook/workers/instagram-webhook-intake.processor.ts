@@ -1318,7 +1318,7 @@ async function closeWelcomeWithoutEngine({
 
 /**
  * Her event's broadcast bookkeeping, in the event's unit after the engine (or in its place when the
- * event was skipped but still counts — WH3): a broadcast button's tap adds to its `taps`; a chat
+ * event was skipped but still counts — WH3): a broadcast button's tap counts her once in its `taps`; a chat
  * message records her reply and her chat opening. Each write is set once (the event is final once;
  * a reply sets `replied_at` only where it is unset).
  */
@@ -1338,7 +1338,7 @@ async function recordBroadcastActivity({
   const { services } = context;
   const organizationId = prepared.account.instagramAccount.organizationId;
   if (broadcastTap !== null) {
-    // The broadcast's `taps` + 1 (§ 7.A.10) and her `tapped_at` once (feat-launch-ui-api-gaps
+    // Her `tapped_at` and the broadcast's `taps` + 1, once per person (§ 7.A.10; feat-launch-ui-api-gaps
     // 11.B-D3) — after the engine, in the one lock order.
     await services.broadcastRecipientService.recordBroadcastTap({
       databaseHandle,

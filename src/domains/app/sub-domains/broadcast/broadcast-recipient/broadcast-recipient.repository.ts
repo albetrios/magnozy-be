@@ -8,7 +8,6 @@ import {
   inArray,
   isNotNull,
   isNull,
-  lte,
   or,
   sql,
   type SQL,
@@ -34,10 +33,11 @@ import { automations } from '@/domains/app/sub-domains/automation/automation.sch
 import { cursorTimestampSelection } from '@/shared/utils/http/pagination.util.js';
 import { finishKeysetPage } from '@/shared/utils/http/list-query.util.js';
 import { generatePublicId } from '@/shared/utils/identity/public-id.util.js';
-import type {
-  BroadcastRecipientReason,
-  BroadcastRecipientReportFilter,
-  BroadcastRecipientStatus,
+import {
+  BROADCAST_END_SKIP_REASONS,
+  type BroadcastRecipientReason,
+  type BroadcastRecipientReportFilter,
+  type BroadcastRecipientStatus,
 } from './broadcast-recipient.constants.js';
 import { broadcastRecipientReportSortValue } from './broadcast-recipient-report-cursor.util.js';
 import { broadcast_recipients } from './broadcast-recipient.schema.js';
@@ -78,10 +78,22 @@ export interface BroadcastAudienceContactRow {
   is_in_automation: boolean;
 }
 
+/**
+ * A recipient a message's result settled, with the status she had before — `unknown` tells a late
+ * proof from a first result, `skipped` a result that came after the broadcast's end had skipped her
+ * (fix-broadcasts-tell-the-truth BR1).
+ */
+export type BroadcastRecipientSettledRow = BroadcastRecipientRow & {
+  previous_status: 'waiting' | 'unknown' | 'skipped';
+};
+
 /** The broadcast's numbers a recipient move adds to (BC8 — moved in the result's commit). */
 export interface BroadcastNumbersChange {
   matched?: number;
   sent?: number;
+  /** How many of `sent` are not confirmed; a late proof takes 1 off. */
+  unconfirmed?: number;
+  /** A reopened `owner_chat` row, or a late result after the broadcast's end, takes 1 off. */
   skipped?: number;
   failed?: number;
   replies?: number;
@@ -148,6 +160,35 @@ function reportCursorCondition(cursor: BroadcastRecipientReportCursor | null): S
   return cursor.isWaiting
     ? and(REPORT_IS_WAITING, afterCursor)
     : or(REPORT_IS_WAITING, afterCursor);
+}
+
+/** `skipped` by the broadcast's own end — the only skip a late result undoes. */
+const SKIPPED_BY_BROADCAST_END = and(
+  eq(broadcast_recipients.status, 'skipped'),
+  inArray(broadcast_recipients.reason, [...BROADCAST_END_SKIP_REASONS]),
+);
+
+/**
+ * An audience (`where` on `app.contacts`) without the people who have a recipient row of the broadcast
+ * already — the matched count adds those apart, so nobody counts twice.
+ */
+export function audienceWithoutRecipientsSql({
+  where,
+  organizationId,
+  broadcastId,
+}: {
+  where: SQL | undefined;
+  organizationId: number;
+  broadcastId: number;
+}): SQL | undefined {
+  return and(
+    where,
+    sql`NOT EXISTS (
+      SELECT 1 FROM ${broadcast_recipients}
+      WHERE ${broadcast_recipients.organization_id} = ${organizationId}
+        AND ${broadcast_recipients.broadcast_id} = ${broadcastId}
+        AND ${broadcast_recipients.contact_id} = ${contacts.id})`,
+  );
 }
 
 /** A recipient's once-per-person key in SQL. */
@@ -598,6 +639,101 @@ export class BroadcastRecipientRepository {
       .returning();
   }
 
+  /**
+   * `skipped` · `already_received` rows in a broadcast for everyone the broadcast it replaces reached
+   * (fix-broadcasts-tell-the-truth BT1): her first message `sent` or `unknown`, or on its way now (its
+   * answer is not known yet), and the ones that broadcast skipped `already_received` itself — so a
+   * chain of edits never sends twice to one person. An erased contact is left out. Answers how many.
+   *
+   * @remarks
+   * Call it in the send's unit, after the replaced broadcast is locked and the new one is marked sent.
+   * The once-per-person key then keeps her out of the audience build and the "chat opens" match. A
+   * `scheduled` broadcast has no start yet: its rows take this moment as the split key, and
+   * {@link moveAlreadyReceivedToStart} gives them the real one.
+   */
+  async insertAlreadyReceived({
+    organizationId,
+    broadcastId,
+    replacedBroadcastId,
+  }: {
+    organizationId: number;
+    broadcastId: number;
+    replacedBroadcastId: number;
+  }): Promise<number> {
+    const result = await this.db().execute(sql`
+      WITH inserted AS (
+        INSERT INTO app.broadcast_recipients (
+          organization_id, channel_account_id, broadcast_id, contact_id, broadcast_started_at,
+          status, reason)
+        SELECT b.organization_id, b.channel_account_id, b.id, r.contact_id,
+          COALESCE(b.started_at, now()), 'skipped', 'already_received'
+        FROM app.broadcasts b
+        JOIN app.broadcast_recipients r
+          ON r.organization_id = b.organization_id AND r.broadcast_id = ${replacedBroadcastId}
+        JOIN app.contacts c
+          ON c.organization_id = r.organization_id AND c.id = r.contact_id AND c.deleted_at IS NULL
+        WHERE b.organization_id = ${organizationId} AND b.id = ${broadcastId}
+          AND (r.status IN ('sent', 'unknown')
+            OR (r.status = 'skipped' AND r.reason = 'already_received')
+            OR (r.status = 'waiting' AND EXISTS (
+              SELECT 1 FROM app.instagram_outgoing_messages m
+              WHERE m.organization_id = r.organization_id AND m.broadcast_id = r.broadcast_id
+                AND m.contact_id = r.contact_id AND m.message_number = 1
+                AND m.status = 'sending')))
+        ON CONFLICT DO NOTHING
+        RETURNING 1
+      )
+      SELECT count(*)::int AS count FROM inserted`);
+    return Number(result.rows[0]?.count ?? 0);
+  }
+
+  /**
+   * Gives a started broadcast's `already_received` rows its start as their split key, in the start's
+   * unit: they were made at the send, before it had one, and the once-per-person key and the report
+   * read by it. Answers how many — counted in the broadcast's numbers from here on.
+   */
+  async moveAlreadyReceivedToStart({
+    organizationId,
+    broadcastId,
+  }: {
+    organizationId: number;
+    broadcastId: number;
+  }): Promise<number> {
+    const result = await this.db().execute(sql`
+      WITH moved AS (
+        UPDATE app.broadcast_recipients r
+        SET broadcast_started_at = b.started_at
+        FROM app.broadcasts b
+        WHERE b.organization_id = ${organizationId} AND b.id = ${broadcastId}
+          AND b.started_at IS NOT NULL
+          AND r.organization_id = b.organization_id AND r.broadcast_id = b.id
+          AND r.status = 'skipped' AND r.reason = 'already_received'
+        RETURNING 1
+      )
+      SELECT count(*)::int AS count FROM moved`);
+    return Number(result.rows[0]?.count ?? 0);
+  }
+
+  /** How many recipients a broadcast has, whatever their status. */
+  async countOfBroadcast({
+    organizationId,
+    broadcastId,
+  }: {
+    organizationId: number;
+    broadcastId: number;
+  }): Promise<number> {
+    const [row] = await this.db()
+      .select({ count: sql<number>`count(*)::int` })
+      .from(broadcast_recipients)
+      .where(
+        and(
+          eq(broadcast_recipients.organization_id, organizationId),
+          eq(broadcast_recipients.broadcast_id, broadcastId),
+        ),
+      );
+    return row?.count ?? 0;
+  }
+
   /** Her row of the broadcast, or `null`. */
   async find(key: {
     organizationId: number;
@@ -615,8 +751,14 @@ export class BroadcastRecipientRepository {
   /**
    * A `waiting` row takes its first message's result (plan §20.10): the status, the reason
    * (`skipped` / `failed` / `unknown`) and `sent_at` with `sent`. An `unknown` row takes `sent` too —
-   * its message proved sent late (fix-instagram-automation-test-run SN4). Answers the row, or `null`
-   * when it no longer waits (a repeat).
+   * its message proved sent late (fix-instagram-automation-test-run SN4). A row the broadcast's own end
+   * skipped takes `sent` and `unknown`: her message was on its way at the cancel, and no other skip
+   * reason gives way (fix-broadcasts-tell-the-truth BR1). Answers the row with the status it had, or
+   * `null` when it no longer waits (a repeat).
+   *
+   * @remarks
+   * One guarded `UPDATE` per former status, `waiting` first: the one that matched names the former
+   * status, whoever else settles her at once — a row never goes from `unknown` back to `waiting`.
    */
   async settleWaiting({
     key,
@@ -628,26 +770,34 @@ export class BroadcastRecipientRepository {
     status: Exclude<BroadcastRecipientStatus, 'waiting'>;
     reason: string | null;
     at: Date;
-  }): Promise<BroadcastRecipientRow | null> {
-    const [row] = await this.db()
-      .update(broadcast_recipients)
-      .set({
-        status,
-        reason: status === 'sent' ? null : reason,
-        sent_at: status === 'sent' ? at : null,
-        updated_at: sql`greatest(now(), ${broadcast_recipients.created_at})`,
-      })
-      .where(
-        and(
-          recipientKey(key),
-          inArray(
-            broadcast_recipients.status,
-            status === 'sent' ? ['waiting', 'unknown'] : ['waiting'],
+  }): Promise<BroadcastRecipientSettledRow | null> {
+    const wentOut = status === 'sent' || status === 'unknown';
+    const previousStatuses: BroadcastRecipientSettledRow['previous_status'][] = [
+      'waiting',
+      ...(status === 'sent' ? (['unknown'] as const) : []),
+      ...(wentOut ? (['skipped'] as const) : []),
+    ];
+    for (const previousStatus of previousStatuses) {
+      const [row] = await this.db()
+        .update(broadcast_recipients)
+        .set({
+          status,
+          reason: status === 'sent' ? null : reason,
+          sent_at: status === 'sent' ? at : null,
+          updated_at: sql`greatest(now(), ${broadcast_recipients.created_at})`,
+        })
+        .where(
+          and(
+            recipientKey(key),
+            previousStatus === 'skipped'
+              ? SKIPPED_BY_BROADCAST_END
+              : eq(broadcast_recipients.status, previousStatus),
           ),
-        ),
-      )
-      .returning();
-    return row ?? null;
+        )
+        .returning();
+      if (row !== undefined) return { ...row, previous_status: previousStatus };
+    }
+    return null;
   }
 
   /**
@@ -754,8 +904,10 @@ export class BroadcastRecipientRepository {
   }
 
   /**
-   * Her first message after a broadcast went (BC17): `replied_at` on each of her `sent` rows sent
-   * before it that has none yet — set once. Answers the broadcast id of each row set.
+   * Her first message after a broadcast went (BC17): `replied_at` on each of her `sent` and `unknown`
+   * rows (both count in `sent`) settled before it that has none yet — set once. An `unknown` row has
+   * no `sent_at`: its `updated_at` stands for it, so the reply leaves that as it is (as
+   * {@link markTapped} does). Answers the broadcast id of each row set.
    */
   async recordReply({
     organizationId,
@@ -770,15 +922,17 @@ export class BroadcastRecipientRepository {
       .update(broadcast_recipients)
       .set({
         replied_at: repliedAt,
-        updated_at: sql`greatest(now(), ${broadcast_recipients.created_at})`,
+        updated_at: sql`CASE WHEN ${broadcast_recipients.status} = 'unknown'
+          THEN ${broadcast_recipients.updated_at}
+          ELSE greatest(now(), ${broadcast_recipients.created_at}) END`,
       })
       .where(
         and(
           eq(broadcast_recipients.organization_id, organizationId),
           eq(broadcast_recipients.contact_id, contactId),
-          eq(broadcast_recipients.status, 'sent'),
+          inArray(broadcast_recipients.status, ['sent', 'unknown']),
           isNull(broadcast_recipients.replied_at),
-          lte(broadcast_recipients.sent_at, repliedAt),
+          sql`${REPORT_SORT_TIMESTAMP} <= ${repliedAt.toISOString()}::timestamptz`,
         ),
       )
       .returning({ broadcast_id: broadcast_recipients.broadcast_id });
@@ -822,7 +976,10 @@ export class BroadcastRecipientRepository {
     return row ?? null;
   }
 
-  /** Adds to a broadcast's numbers (BC8) — in the commit of the move that caused it. */
+  /**
+   * Adds to a broadcast's numbers (BC8) — in the commit of the move that caused it. `unconfirmed`
+   * stops at 0: an `unknown` result the release before the number saved was never counted in it.
+   */
   async addToBroadcastNumbers({
     organizationId,
     broadcastId,
@@ -839,7 +996,10 @@ export class BroadcastRecipientRepository {
     const values: Record<string, SQL> = {};
     for (const [field, value] of entries) {
       const column = broadcasts[field as keyof BroadcastNumbersChange];
-      values[field] = sql`${column} + ${value}`;
+      values[field] =
+        field === 'unconfirmed'
+          ? sql`greatest(${column} + ${value}, 0)`
+          : sql`${column} + ${value}`;
     }
     await this.db()
       .update(broadcasts)
@@ -956,7 +1116,8 @@ export class BroadcastRecipientRepository {
 
   /**
    * Her first tap on the broadcast (11.B-D3, D20): `tapped_at` = now on her row when it has none —
-   * set once, so a second tap or click changes nothing. Answers whether this call set it.
+   * set once, so a second tap or click changes nothing. Answers whether this call set it — the caller
+   * then counts her in the broadcast's `taps` (fix-broadcasts-tell-the-truth BR2).
    *
    * @remarks
    * `updated_at` is left as it is: an `unknown` row shows `updated_at` as its `sent_at` and the

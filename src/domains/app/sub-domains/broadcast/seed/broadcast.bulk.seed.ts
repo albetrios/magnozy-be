@@ -92,6 +92,11 @@ async function seededRecipientRows({
       status,
       reason,
       sent_at: sentAt,
+      // Her link opening ({@link seedBroadcastLinks}) is her tap.
+      tapped_at:
+        sentAt !== null && index < SEEDED_LINK_CLICK_LIMIT
+          ? new Date(sentAt.getTime() + 300_000)
+          : null,
       replied_at: sentAt !== null && index % 4 === 0 ? new Date(sentAt.getTime() + 600_000) : null,
       created_at: startedAt,
       updated_at: startedAt,
@@ -169,7 +174,7 @@ async function seedBroadcastsForOrganization(organization: SeededOrg): Promise<n
         skipped: countOf('skipped'),
         failed: countOf('failed'),
         replies: recipientRows.filter((row) => row.replied_at !== null).length,
-        taps: Math.min(4, countOf('sent')),
+        taps: recipientRows.filter((row) => row.tapped_at !== null).length,
       },
       {
         ...base,

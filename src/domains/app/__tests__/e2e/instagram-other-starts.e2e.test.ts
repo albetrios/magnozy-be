@@ -1003,7 +1003,7 @@ describe('Flow — every other way to start (e2e)', () => {
       expect(new Set(hellosSent())).toEqual(new Set(['VIP message']));
     });
 
-    it("a broadcast button starts the automation it names for her and adds 1 to the broadcast's taps (P224)", async () => {
+    it("a broadcast button starts the automation it names for her and counts her in the broadcast's taps (P224)", async () => {
       const guide = await automationOf('GUIDE', {
         trigger_type: 'dm_keyword',
         keywords: ['guide'],
@@ -1024,6 +1024,18 @@ describe('Flow — every other way to start (e2e)', () => {
           started_at: new Date(),
         })
         .returning();
+      // She is one of its recipients: `taps` counts people by their rows.
+      await operatorQuery`
+        INSERT INTO app.broadcast_recipients
+          (organization_id, channel_account_id, broadcast_id, contact_id, broadcast_started_at,
+           status, sent_at)
+        SELECT broadcast.organization_id, broadcast.channel_account_id, broadcast.id, contact.id,
+          broadcast.started_at, 'sent', now()
+        FROM app.broadcasts AS broadcast
+        JOIN app.contacts AS contact
+          ON contact.organization_id = broadcast.organization_id
+         AND contact.channel_account_id = broadcast.channel_account_id
+        WHERE broadcast.id = ${broadcast!.id}`;
       await driver.deliverMessaging({
         person: riya,
         item: {

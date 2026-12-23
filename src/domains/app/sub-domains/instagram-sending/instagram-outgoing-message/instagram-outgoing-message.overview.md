@@ -86,7 +86,7 @@ No routes of its own: contacts (routes 24–26) and automations (routes 36–37)
   `sent` by Meta's id written late, by an echo matched by its fingerprint (fence on), by her tap, or
   a stuck send the repair settles by Meta's id, reports as a send's result does, in the proof's unit — its run hears
   `sent` (not on her tap: the tap is the engine's own input), a broadcast message's `unknown`
-  recipient settles `sent` (message 1 adds to the broadcast's `sent`; the next message is saved),
+  recipient settles `sent` (message 1 leaves the broadcast's `unconfirmed`, it is in `sent` already; the next message is saved),
   and a DM is written to her inbox thread with its `dms_sent` (no text: none is stored). Only the unit
   whose guarded write moved the row reports it, the thread is written once per Meta id and the
   recipient once per status, so a second proof changes nothing. Meta's id written late locks the row
@@ -168,5 +168,5 @@ No routes of its own: contacts (routes 24–26) and automations (routes 36–37)
   the lease before the call, the id written first, the three nets, the fact-based settle, the echo duty.
 - `__tests__/unit/instagram-outgoing-message.proved-sent.db.unit.test.ts` — a DM proved sent late
   (SN4): a broadcast message by echo, an automation DM by Meta's id and by her tap, the repair's
-  textless `sent` — the broadcast's `sent`, message 2, the thread, `dms_sent`, once; flags off and on.
+  textless `sent` — the broadcast's `sent` and `unconfirmed`, message 2, the thread, `dms_sent`, once; flags off and on.
 - `__tests__/integration/instagram-outgoing-message.integration.test.ts` — routes 24–26 and 36–37 over HTTP.
