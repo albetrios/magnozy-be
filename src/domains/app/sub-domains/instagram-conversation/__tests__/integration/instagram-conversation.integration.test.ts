@@ -194,6 +194,9 @@ describe('Instagram conversation routes (list, counts, changes, open, change, ta
         ['q=jane', 1],
         // A leading @ is dropped after the length check (fix-lane-nine-edge-cases C2, AC6).
         ['q=%40jane', 1],
+        // "@" and one letter is checked once, as typed, then searches the letter (fix-partly-fixed-bugs IC1, bug 65).
+        ['q=%40j', 1],
+        ['q=%40%20j', 1],
         ['q=nobody', 0],
         [`channel_account_id=${account.public_id}`, 1],
         ['channel_account_id=cha_000000000000000000000', 0],

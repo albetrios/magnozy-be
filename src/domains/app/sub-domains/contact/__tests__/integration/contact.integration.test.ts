@@ -1082,6 +1082,9 @@ describe('Contact routes (list, open, update, bulk, tags, erase)', () => {
         expect(await listedIds('q=%40ana_shop')).toEqual([ana.public_id]);
         expect(await listedIds('q=ana_shop')).toEqual([ana.public_id]);
         expect(await listedIds('q=ana%40shop.com')).toEqual([mail.public_id]);
+        // "@" and two letters: checked once as typed (3), then searches the two letters — never a
+        // second check of the rewritten text (fix-partly-fixed-bugs IC1, bug 65).
+        expect(await listedIds('q=%40an')).toContain(ana.public_id);
 
         const tooShort = await list({ query: 'q=%40a' });
         expect(tooShort.statusCode).toBe(400);
