@@ -48,6 +48,25 @@ export const BROADCAST_CANCELLABLE_STATUSES = [
   ...BROADCAST_ACTIVE_STATUSES,
 ] as const satisfies readonly BroadcastStatus[];
 
+/**
+ * The statuses of a broadcast whose start time came (fix-broadcasts-tell-the-truth BT1, BT3): an edit
+ * neither replaces nor cancels one — `409 broadcast_already_started`. One that waits for chats to
+ * open may still be edited (launch D128).
+ */
+export const BROADCAST_STARTED_STATUSES = [
+  'sending',
+  'done',
+] as const satisfies readonly BroadcastStatus[];
+
+/**
+ * The statuses in which a broadcast sends messages (fix-broadcasts-tell-the-truth BT5): only these tell
+ * the channel's stop.
+ */
+export const BROADCAST_GOING_OUT_STATUSES = [
+  'sending',
+  'waiting_for_chats',
+] as const satisfies readonly BroadcastStatus[];
+
 /** The send modes, chosen at send (BC10). */
 export const BROADCAST_MODES = ['now', 'scheduled', 'when_chat_opens'] as const;
 
@@ -68,7 +87,9 @@ export const BROADCAST_STATUS_BY_MODE: Readonly<Record<BroadcastMode, BroadcastS
  * (purged after its deletion: the audience build, the "when her chat opens" match and the matched
  * count — fix-broadcast-missing-automation B-08), or its stored conditions that no longer read
  * or name a custom property since deleted (`audience_invalid` — the audience build's strict
- * re-read, feat-audience BC5, AU-D30; never a wider audience).
+ * re-read, feat-audience BC5, AU-D30; never a wider audience), or its account disconnected
+ * (`disconnected` — the disconnect itself, and the end duty for one it finds;
+ * fix-broadcasts-tell-the-truth BT4).
  */
 export const BROADCAST_CANCEL_REASONS = [
   'owner',
@@ -76,6 +97,7 @@ export const BROADCAST_CANCEL_REASONS = [
   'organization_off',
   'automation_gone',
   'audience_invalid',
+  'disconnected',
 ] as const;
 
 /**

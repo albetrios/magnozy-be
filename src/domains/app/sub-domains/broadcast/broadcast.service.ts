@@ -3,6 +3,8 @@ import {
   type OrganizationPrincipalDatabaseScope,
   withAppDatabaseContext,
 } from '@/infrastructure/database/contexts/database-context.js';
+import type { ChannelBroadcastStop } from '@/domains/app/app.channel-ports.js';
+import type { ChannelAccountChannel } from '@/domains/app/sub-domains/channel-account/channel-account.constants.js';
 import type { OrganizationService } from '@/domains/tenancy/sub-domains/organization/organization.service.js';
 import {
   assertTeamOrganization,
@@ -30,7 +32,16 @@ import { isPostgresStatementTimeoutError } from '@/shared/utils/infrastructure/t
 import { SEGMENT_BACKGROUND_COUNT_STATEMENT_TIMEOUT_MS } from '@/domains/app/sub-domains/broadcast/broadcast-segment/broadcast-segment.constants.js';
 import { assertRecordNotChangedSince } from '@/shared/utils/validation/record-fields.util.js';
 import { buildCopyName } from '@/domains/app/app-copy-name.util.js';
-import { BROADCAST_NAME_MAX_LENGTH, BROADCAST_STATUS_BY_MODE } from './broadcast.constants.js';
+import {
+  audienceWithoutRecipientsSql,
+  BroadcastRecipientRepository,
+} from '@/domains/app/sub-domains/broadcast/broadcast-recipient/broadcast-recipient.repository.js';
+import {
+  BROADCAST_GOING_OUT_STATUSES,
+  BROADCAST_NAME_MAX_LENGTH,
+  BROADCAST_STARTED_STATUSES,
+  BROADCAST_STATUS_BY_MODE,
+} from './broadcast.constants.js';
 import type { BroadcastMessages } from './broadcast.dto.js';
 import type {
   BroadcastDraftValues,
@@ -42,6 +53,7 @@ import type {
   BroadcastAccountRead,
   BroadcastCaller,
   BroadcastCreateInput,
+  BroadcastCancelInput,
   BroadcastDuplicateInput,
   BroadcastFeatureCheck,
   BroadcastListQuery,
@@ -84,6 +96,26 @@ function transitionNotAllowedError(): ConflictError {
   return new ConflictError('errors:broadcastTransitionNotAllowed').withReason(
     'transition_not_allowed',
   );
+}
+
+/**
+ * `409 broadcast_already_started` — an edit may neither replace nor cancel a broadcast that is
+ * sending or done (fix-broadcasts-tell-the-truth BT1, BT3).
+ */
+function broadcastAlreadyStartedError(): ConflictError {
+  return new ConflictError('errors:broadcastAlreadyStarted').withReason(
+    'broadcast_already_started',
+  );
+}
+
+/** Whether the broadcast's start time came: it is `sending` or `done`. */
+function isStarted(status: string): boolean {
+  return (BROADCAST_STARTED_STATUSES as readonly string[]).includes(status);
+}
+
+/** Whether the broadcast sends messages now — only then it tells the channel's stop (BT5). */
+function isGoingOut(status: string): boolean {
+  return (BROADCAST_GOING_OUT_STATUSES as readonly string[]).includes(status);
 }
 
 /**
@@ -151,6 +183,7 @@ function jsonTextOf(value: unknown): string {
  * Failure modes: `404 broadcast_not_found`, `404 instagram_not_connected` (71, the copy), `400` on
  * a field, `403 plan_lacks_feature` (and the feature check's other refusals), `409 broadcast_not_draft`,
  * `409 record_changed`, `409 broadcast_active`, `409 transition_not_allowed`, `409
+ * broadcast_already_started` (75 with a replaced broadcast, 76 of an edit), `409
  * instagram_not_connected` (75), `422 broadcast_incomplete`,
  * `404 team_organization_required` / `422` on a personal organization.
  *
@@ -320,7 +353,7 @@ export class BroadcastService {
    * organization's, or deleted) and its account (gone or `revoked` → `404 instagram_not_connected`,
    * as route 71); the feature check for `broadcasts` and the messages' kinds (as route 71); then one
    * unit — the copy's values (`resolveCopyValues`) and the insert as a
-   * `draft` with mode `now`, no send time, the six numbers 0 and the caller as creator (the
+   * `draft` with mode `now`, no send time, the seven numbers 0 and the caller as creator (the
    * columns' defaults). The copy's conditions are not re-checked here: a gone reference in them is
    * the send's `422 broadcast_incomplete`, as on any draft (11.10).
    * Failure modes: `404 broadcast_not_found`, `404 instagram_not_connected`, `403
@@ -496,7 +529,11 @@ export class BroadcastService {
    * sets — R47). After the commit, the send queue (R46). Failure modes: as the class lists. Side
    * effects: one row; one queued task through the port. Notes: the feature check reads the plan
    * from `entitlement` — the route guard's snapshot (change-plan-gates RG5, P24) — so the send reads
-   * the plan once; nothing checks the month's DM count (change-flowdm-no-limits BR1).
+   * the plan once; nothing checks the month's DM count (change-flowdm-no-limits BR1). With
+   * `replacesBroadcastPublicId` (fix-broadcasts-tell-the-truth BT1) the same unit also cancels the
+   * scheduled or waiting broadcast the draft takes the place of, so an edit never leaves both or
+   * neither on the way: its refusals (`404`, `409 broadcast_already_started`, `409
+   * transition_not_allowed`) leave the draft a draft, and the send's leave it scheduled.
    */
   async sendBroadcast({
     caller,
@@ -542,6 +579,16 @@ export class BroadcastService {
         if (locked.status !== 'draft') throw transitionNotAllowedError();
         if (!isAccountUsable(account)) throw accountNotConnectedConflict();
         const conditions = await this.requireCompleteDraft({ scope: caller.scope, locked });
+        const updatedByUserId = await this.resolveUserInternalId(caller.userPublicId);
+        const replacedBroadcastId =
+          input.replacesBroadcastPublicId === undefined
+            ? null
+            : await this.endReplacedBroadcast({
+                organizationId,
+                channelAccountId: locked.channel_account_id,
+                broadcastPublicId: input.replacesBroadcastPublicId,
+                updatedByUserId,
+              });
         const now = serverNow();
         const isUpdated = await this.broadcastRepository.markSent({
           organizationId,
@@ -557,9 +604,17 @@ export class BroadcastService {
                 : null,
             isStarted: input.mode !== 'scheduled',
           },
-          updatedByUserId: await this.resolveUserInternalId(caller.userPublicId),
+          updatedByUserId,
         });
         if (!isUpdated) throw transitionNotAllowedError();
+        if (replacedBroadcastId !== null) {
+          await this.leaveOutAlreadyReached({
+            organizationId,
+            broadcastId: locked.id,
+            replacedBroadcastId,
+            isStarted: input.mode !== 'scheduled',
+          });
+        }
         const view = await this.broadcastRepository.findLiveView({
           organizationId,
           broadcastId: locked.id,
@@ -581,7 +636,8 @@ export class BroadcastService {
 
   /**
    * The `segment-count` task's broadcast form (BC10, WC-39 — ROUTE row R46): `matched` of a "when
-   * her chat opens" broadcast, counted from its copy of the conditions.
+   * her chat opens" broadcast: the people recorded in it already (the ones the broadcast it replaced
+   * had reached included) plus the ones its copy of the conditions matches besides them.
    *
    * @remarks
    * Algorithm: a unit in the job's scope reads the broadcast (gone, or no longer
@@ -592,7 +648,7 @@ export class BroadcastService {
    * nothing counted — fix-broadcast-missing-automation B-08); a
    * second unit counts under the background count's 30 s statement timeout and sets
    * `matched` only while the broadcast still waits for chats. Answers the number set, or `null`.
-   * Failure modes: a count past 30 s is logged and answers `null` (`matched` stays 0); other database
+   * Failure modes: a count past 30 s is logged and answers `null` (`matched` stays as it is); other database
    * errors propagate. Side effects: `matched`.
    */
   async countWaitingBroadcastMatched({
@@ -640,21 +696,29 @@ export class BroadcastService {
             conditions,
           });
           if (references === null) return null;
+          // Everyone recorded already, plus the audience without them: nobody counts twice.
+          const recipientKey = { organizationId: organization.id, broadcastId: broadcast.id };
+          const recordedCount = await new BroadcastRecipientRepository().countOfBroadcast(
+            recipientKey,
+          );
           const count = await this.segmentRepository.countAudience({
-            where: this.conditionService.buildAudienceSql({
-              organizationId: organization.id,
-              channelAccountId: broadcast.channel_account_id,
-              conditions,
-              references,
+            where: audienceWithoutRecipientsSql({
+              ...recipientKey,
+              where: this.conditionService.buildAudienceSql({
+                organizationId: organization.id,
+                channelAccountId: broadcast.channel_account_id,
+                conditions,
+                references,
+              }),
             }),
             statementTimeoutMilliseconds: SEGMENT_BACKGROUND_COUNT_STATEMENT_TIMEOUT_MS,
           });
+          const matched = recordedCount + count.matched;
           const isSet = await this.broadcastRepository.setWaitingMatched({
-            organizationId: organization.id,
-            broadcastId: broadcast.id,
-            matched: count.matched,
+            ...recipientKey,
+            matched,
           });
-          return isSet ? count.matched : null;
+          return isSet ? matched : null;
         },
       });
     } catch (error) {
@@ -676,22 +740,28 @@ export class BroadcastService {
    * @remarks
    * Algorithm: one unit — the team check (`422`), the broadcast locked (`404`), the guarded move to
    * `cancelled` (`cancelled_at`, `cancel_reason` `owner`); `done` or `cancelled` → `409
-   * transition_not_allowed`. Open on every plan. Failure modes: as the class lists. Side effects: one
+   * transition_not_allowed`. The cancel of an edit (`isOnlyIfNotStarted`, BT3) refuses a `sending`
+   * or `done` one with `409 broadcast_already_started`, so it goes on. Open on every plan. Failure modes: as the class lists. Side effects: one
    * row; the end duty (WC-29, R47) settles its waiting recipients and messages, and until then the
    * broadcast lane skips them (R45).
    */
   async cancelBroadcast({
     caller,
     broadcastPublicId,
+    input,
   }: {
     caller: BroadcastCaller;
     broadcastPublicId: string;
+    input: BroadcastCancelInput;
   }): Promise<{ broadcast: BroadcastOutput; previousStatus: string }> {
     return withAppDatabaseContext({
       scope: caller.scope,
       callback: async () => {
         const organizationId = await this.requireWritableOrganizationId(caller.scope);
         const locked = await this.lockBroadcast({ organizationId, broadcastPublicId });
+        if (input.isOnlyIfNotStarted && isStarted(locked.status)) {
+          throw broadcastAlreadyStartedError();
+        }
         const isCancelled = await this.broadcastRepository.cancelByOwner({
           organizationId,
           broadcastId: locked.id,
@@ -760,6 +830,66 @@ export class BroadcastService {
     );
     assertTeamOrganization({ organization, capability: 'INSTAGRAM' });
     return organization.id;
+  }
+
+  /**
+   * Cancels the broadcast a send replaces, in the send's unit (BT1): locked, of the draft's own
+   * account (else `404`), started → `409 broadcast_already_started`, a draft or cancelled → `409
+   * transition_not_allowed`. Answers its internal id.
+   */
+  private async endReplacedBroadcast({
+    organizationId,
+    channelAccountId,
+    broadcastPublicId,
+    updatedByUserId,
+  }: {
+    organizationId: number;
+    channelAccountId: number;
+    broadcastPublicId: string;
+    updatedByUserId: number | null;
+  }): Promise<number> {
+    const replaced = await this.lockBroadcast({ organizationId, broadcastPublicId });
+    if (replaced.channel_account_id !== channelAccountId) throw broadcastNotFoundError();
+    if (isStarted(replaced.status)) throw broadcastAlreadyStartedError();
+    if (replaced.status === 'draft') throw transitionNotAllowedError();
+    const isCancelled = await this.broadcastRepository.cancelByOwner({
+      organizationId,
+      broadcastId: replaced.id,
+      updatedByUserId,
+    });
+    if (!isCancelled) throw transitionNotAllowedError();
+    return replaced.id;
+  }
+
+  /**
+   * Records everyone the replaced broadcast already reached as `skipped` · `already_received` in the
+   * one that takes its place, in the send's unit, so an edit never sends to a person twice (BT1). They
+   * count in `matched` and `skipped` at once; a `scheduled` one counts them when it starts, with the
+   * rest of its numbers (the start duty).
+   */
+  private async leaveOutAlreadyReached({
+    organizationId,
+    broadcastId,
+    replacedBroadcastId,
+    isStarted,
+  }: {
+    organizationId: number;
+    broadcastId: number;
+    replacedBroadcastId: number;
+    isStarted: boolean;
+  }): Promise<void> {
+    const repository = new BroadcastRecipientRepository();
+    const count = await repository.insertAlreadyReceived({
+      organizationId,
+      broadcastId,
+      replacedBroadcastId,
+    });
+    if (!isStarted) return;
+    await repository.addToBroadcastNumbers({
+      organizationId,
+      broadcastId,
+      change: { matched: count, skipped: count },
+    });
   }
 
   /** The organization's live broadcast, locked `FOR UPDATE`; `404` when absent. */
@@ -1103,7 +1233,37 @@ export class BroadcastService {
     return output as BroadcastOutput;
   }
 
-  /** Serializes rows with their creators' public ids, resolved in one batch. */
+  /**
+   * The stop that holds each account's broadcasts now, by the account's internal id (BT5): one read per
+   * channel, in the caller's unit, only for the accounts of rows that send messages.
+   */
+  private async readSendingStops(
+    rows: readonly BroadcastViewRow[],
+  ): Promise<ReadonlyMap<number, ChannelBroadcastStop>> {
+    const accountIdsByChannel = new Map<string, Set<number>>();
+    for (const row of rows) {
+      if (!isGoingOut(row.status)) continue;
+      const accountIds = accountIdsByChannel.get(row.channel) ?? new Set<number>();
+      accountIdsByChannel.set(row.channel, accountIds.add(row.channel_account_id));
+    }
+    const stops = new Map<number, ChannelBroadcastStop>();
+    for (const [channel, accountIds] of accountIdsByChannel) {
+      const read = await this.ports.stopPorts?.[
+        channel as ChannelAccountChannel
+      ]?.readBroadcastStops({
+        // The rows of one call are one organization's.
+        organizationId: rows[0]?.organization_id ?? 0,
+        channelAccountIds: [...accountIds],
+      });
+      for (const [accountId, stop] of read ?? []) stops.set(accountId, stop);
+    }
+    return stops;
+  }
+
+  /**
+   * Serializes rows with their creators' public ids, resolved in one batch, and the stop that holds
+   * each one now (BT5). In the caller's unit.
+   */
   private async serializeRows(rows: readonly BroadcastViewRow[]): Promise<BroadcastOutput[]> {
     const userIds = [
       ...new Set(
@@ -1116,9 +1276,11 @@ export class BroadcastService {
       userIds.length === 0
         ? new Map<number, string>()
         : await this.organizationService.resolveUserPublicIdsByInternalIds(userIds);
+    const stops = await this.readSendingStops(rows);
     return rows.map((row) =>
       serializeBroadcast({
         broadcast: row,
+        sending_stop: isGoingOut(row.status) ? (stops.get(row.channel_account_id) ?? null) : null,
         created_by_user_public_id:
           row.created_by_user_id === null
             ? null

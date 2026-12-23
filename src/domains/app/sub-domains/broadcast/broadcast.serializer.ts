@@ -19,6 +19,7 @@ export interface BroadcastSerializableRow {
   skip_in_automation: boolean;
   matched: number;
   sent: number;
+  unconfirmed: number;
   skipped: number;
   failed: number;
   replies: number;
@@ -40,15 +41,19 @@ function instantOrNull(value: Date | null): string | null {
 
 /**
  * The Broadcast object (routes-final § 7.A.6): public ids only — never the internal ids, the editor
- * or `deleted_at`; the six numbers grouped in `numbers`; `skip_in_automation` (feat-audience BC1).
+ * or `deleted_at`; the seven numbers grouped in `numbers`; `skip_in_automation` (feat-audience BC1);
+ * `sending_stop`, why nothing goes out now (fix-broadcasts-tell-the-truth BT5).
  */
 export function serializeBroadcast({
   broadcast,
   created_by_user_public_id,
+  sending_stop,
 }: {
   broadcast: BroadcastSerializableRow;
   /** `usr_…` of who made it, or `null`. */
   created_by_user_public_id: string | null;
+  /** The channel's stop that holds it now, or `null` (fix-broadcasts-tell-the-truth BT5). */
+  sending_stop: { reason: string; stopUntil: Date | null } | null;
 }): BroadcastOutput {
   return {
     id: broadcast.public_id,
@@ -70,11 +75,16 @@ export function serializeBroadcast({
     numbers: {
       matched: broadcast.matched,
       sent: broadcast.sent,
+      unconfirmed: broadcast.unconfirmed,
       skipped: broadcast.skipped,
       failed: broadcast.failed,
       replies: broadcast.replies,
       taps: broadcast.taps,
     },
+    sending_stop:
+      sending_stop === null
+        ? null
+        : { reason: sending_stop.reason, stop_until: instantOrNull(sending_stop.stopUntil) },
     created_by_user_id: created_by_user_public_id,
     created_at: broadcast.created_at.toISOString(),
     updated_at: broadcast.updated_at.toISOString(),

@@ -12,7 +12,7 @@ import {
   broadcastIdParamsDto,
   createBroadcastBodyDto,
   duplicateBroadcastBodyDto,
-  emptyBroadcastActionBodyDto,
+  cancelBroadcastBodyDto,
   listBroadcastsQueryDto,
   sendBroadcastBodyDto,
   updateBroadcastBodyDto,
@@ -63,7 +63,7 @@ export function broadcastRoutes({
         schema: {
           summary: 'List broadcasts',
           description:
-            "Lists one channel account's broadcasts — each with its name, status, mode, audience, messages, skip_in_automation, times and numbers (matched, sent, skipped, failed, replies, taps). channel_account_id is required (an unknown one gives an empty page). Filter by status (several, comma-separated) and mode; search q over the name; sort by created_at (default, newest first) or name, order asc or desc. The first page carries an estimated total. A deleted broadcast is never listed. Open on every plan. Team organizations only. Requires AUTOMATION_READ permission.",
+            "Lists one channel account's broadcasts — each with its name, status, mode, audience, messages, skip_in_automation, times, numbers (matched, sent, unconfirmed — of sent, the people whose message Instagram took without a clear answer — skipped, failed, replies, and taps, each person once) and sending_stop (why nothing goes out now: Instagram's stop of the account's broadcasts, with its end or null when the owner must act; null when none). channel_account_id is required (an unknown one gives an empty page). Filter by status (several, comma-separated) and mode; search q over the name; sort by created_at (default, newest first) or name, order asc or desc. The first page carries an estimated total. A deleted broadcast is never listed. Open on every plan. Team organizations only. Requires AUTOMATION_READ permission.",
           tags: ['Broadcasts'],
           querystring: listBroadcastsQueryDto,
         },
@@ -102,7 +102,7 @@ export function broadcastRoutes({
         schema: {
           summary: 'Duplicate a broadcast',
           description:
-            "Copies a broadcast of any status (draft, scheduled, sending, waiting for chats, done or cancelled) as a new draft on the same channel account: its messages (files by the same uploads), skip_in_automation and its audience — the saved segment while it is still there, else its conditions (a sent broadcast's copy of the audience); start_automation_id only while that automation is live, else none. The copy has mode now, no scheduled_at, ends_at or send times, all six numbers at 0 and the caller as its creator; nothing is sent until send, which checks everything again. An optional name (1–255 after trim) names it; without one (or with an empty body) it is named '<name> (copy)', the name cut so the whole fits 255. 400 on an empty or too long name or any other field. 404 broadcast_not_found when the broadcast is not this organization's or was deleted; 404 instagram_not_connected when its account is disconnected. A plan without broadcasts answers 403 plan_lacks_feature. Answers the new broadcast. Needs X-Idempotency-Key. Team organizations only. Requires AUTOMATION_CREATE permission.",
+            "Copies a broadcast of any status (draft, scheduled, sending, waiting for chats, done or cancelled) as a new draft on the same channel account: its messages (files by the same uploads), skip_in_automation and its audience — the saved segment while it is still there, else its conditions (a sent broadcast's copy of the audience); start_automation_id only while that automation is live, else none. The copy has mode now, no scheduled_at, ends_at or send times, all numbers at 0 and the caller as its creator; nothing is sent until send, which checks everything again. An optional name (1–255 after trim) names it; without one (or with an empty body) it is named '<name> (copy)', the name cut so the whole fits 255. 400 on an empty or too long name or any other field. 404 broadcast_not_found when the broadcast is not this organization's or was deleted; 404 instagram_not_connected when its account is disconnected. A plan without broadcasts answers 403 plan_lacks_feature. Answers the new broadcast. Needs X-Idempotency-Key. Team organizations only. Requires AUTOMATION_CREATE permission.",
           tags: ['Broadcasts'],
           params: broadcastIdParamsDto,
           body: duplicateBroadcastBodyDto,
@@ -118,7 +118,7 @@ export function broadcastRoutes({
         schema: {
           summary: 'Get a broadcast',
           description:
-            "Opens one broadcast with its numbers. 404 broadcast_not_found when it is not this organization's or was deleted. Open on every plan. Team organizations only. Requires AUTOMATION_READ permission.",
+            "Opens one broadcast with its numbers and its sending_stop. 404 broadcast_not_found when it is not this organization's or was deleted. Open on every plan. Team organizations only. Requires AUTOMATION_READ permission.",
           tags: ['Broadcasts'],
           params: broadcastIdParamsDto,
         },
@@ -192,7 +192,7 @@ export function broadcastRoutes({
         schema: {
           summary: 'Send a broadcast',
           description:
-            "Sends a draft: mode now (sending, to the people of its audience whose chat is open), scheduled with scheduled_at (in the future, at most 30 days ahead — it starts then) or when_chat_opens with open_wait_days 1–7 (each person of the audience when her chat next opens before ends_at). The audience is copied at send — a saved segment's later edit never changes it. Always left out: opted-out, paused and deleted contacts and anyone who got a broadcast in the last 24 hours. skip_in_automation (set on the draft) acts on now and scheduled only: with it true, a person who is in an automation (holds an open run) when her audience piece is built is skipped, reason in_automation, counted in matched and skipped, and never sent this broadcast; someone who starts a run after that still gets it; with it false, as without the setting. when_chat_opens ignores it: she always waits until her runs end. A field of another mode answers 400. 409 transition_not_allowed when it is not a draft; 409 instagram_not_connected when the account is disconnected or broken; 422 broadcast_incomplete with errors[] naming messages or audience (none, or its segment was deleted), conditions (an automation they name was deleted — reason automation_deleted — or the saved tree no longer reads or names a deleted custom property — reason conditions_invalid) or a file that is not usable (any version's, at its version path). Each person draws one version when she joins the broadcast and every message sends it (version 1 where a message has fewer). A plan without broadcasts answers 403 plan_lacks_feature; 403 organization_read_only while the plan has ended. Answers the broadcast. Needs X-Idempotency-Key. Team organizations only. Requires AUTOMATION_UPDATE permission.",
+            "Sends a draft: mode now (sending, to the people of its audience whose chat is open), scheduled with scheduled_at (in the future, at most 30 days ahead — it starts then) or when_chat_opens with open_wait_days 1–7 (each person of the audience when her chat next opens before ends_at). The audience is copied at send — a saved segment's later edit never changes it. Always left out: opted-out, paused and deleted contacts and anyone who got a broadcast in the last 24 hours. skip_in_automation (set on the draft) acts on now and scheduled only: with it true, a person who is in an automation (holds an open run) when her audience piece is built is skipped, reason in_automation, counted in matched and skipped, and never sent this broadcast; someone who starts a run after that still gets it; with it false, as without the setting. when_chat_opens ignores it: she always waits until her runs end. Optional replaces_broadcast_id names the scheduled or waiting-for-chats broadcast of the same account this draft takes the place of: it is cancelled in the same step, and on any refusal both stay as they are — 409 broadcast_already_started when it is sending or done, 409 transition_not_allowed when it is a draft or cancelled, 404 broadcast_not_found when it is not there. Whoever it already reached is not sent this one: a recipient skipped with the reason already_received, counted in matched and skipped (a scheduled one counts them when it starts). A field of another mode answers 400. 409 transition_not_allowed when it is not a draft; 409 instagram_not_connected when the account is disconnected or broken; 422 broadcast_incomplete with errors[] naming messages or audience (none, or its segment was deleted), conditions (an automation they name was deleted — reason automation_deleted — or the saved tree no longer reads or names a deleted custom property — reason conditions_invalid) or a file that is not usable (any version's, at its version path). Each person draws one version when she joins the broadcast and every message sends it (version 1 where a message has fewer). A plan without broadcasts answers 403 plan_lacks_feature; 403 organization_read_only while the plan has ended. Answers the broadcast. Needs X-Idempotency-Key. Team organizations only. Requires AUTOMATION_UPDATE permission.",
           tags: ['Broadcasts'],
           params: broadcastIdParamsDto,
           body: sendBroadcastBodyDto,
@@ -213,10 +213,10 @@ export function broadcastRoutes({
         schema: {
           summary: 'Cancel a broadcast',
           description:
-            'Cancels a draft, scheduled, sending or waiting-for-chats broadcast (cancel_reason owner): its waiting people are skipped and their waiting messages cancelled in the background; messages already sent stay sent. 409 transition_not_allowed when it is already done or cancelled. Open on every plan. 404 broadcast_not_found. Strictly empty body. Answers the broadcast. Needs X-Idempotency-Key. Team organizations only. Requires AUTOMATION_UPDATE permission.',
+            'Cancels a draft, scheduled, sending or waiting-for-chats broadcast (cancel_reason owner): its waiting people are skipped and their waiting messages cancelled in the background; messages already sent stay sent. 409 transition_not_allowed when it is already done or cancelled. Optional only_if_not_started true (the cancel of an edit) refuses a sending or done broadcast with 409 broadcast_already_started, and it goes on. Open on every plan. 404 broadcast_not_found. No other body field. Answers the broadcast. Needs X-Idempotency-Key. Team organizations only. Requires AUTOMATION_UPDATE permission.',
           tags: ['Broadcasts'],
           params: broadcastIdParamsDto,
-          body: emptyBroadcastActionBodyDto,
+          body: cancelBroadcastBodyDto,
         },
       },
       controller.cancelBroadcast,

@@ -15,7 +15,7 @@ import {
 import {
   createBroadcastBodyDto,
   duplicateBroadcastBodyDto,
-  emptyBroadcastActionBodyDto,
+  cancelBroadcastBodyDto,
   sendBroadcastBodyDto,
   updateBroadcastBodyDto,
 } from '@/domains/app/sub-domains/broadcast/broadcast.dto.js';
@@ -365,7 +365,7 @@ export const routeSchemaMap: Record<string, ZodTypeAny> = {
   'POST /api/v1/app/broadcasts': createBroadcastBodyDto,
   'PATCH /api/v1/app/broadcasts/{broadcast_id}': updateBroadcastBodyDto,
   'POST /api/v1/app/broadcasts/{broadcast_id}/send': sendBroadcastBodyDto,
-  'POST /api/v1/app/broadcasts/{broadcast_id}/cancel': emptyBroadcastActionBodyDto,
+  'POST /api/v1/app/broadcasts/{broadcast_id}/cancel': cancelBroadcastBodyDto,
   // The copy (feat-launch-ui-api-gaps § 11.A.8, 11-R1): an optional name.
   'POST /api/v1/app/broadcasts/{broadcast_id}/duplicate': duplicateBroadcastBodyDto,
   // The failed-message retries (routes 26 and 37, ROUTE R19): strictly empty bodies.

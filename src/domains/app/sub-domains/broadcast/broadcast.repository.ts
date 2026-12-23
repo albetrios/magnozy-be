@@ -86,6 +86,10 @@ export interface BroadcastDutyRow {
   channel: string;
   /** False when its organization is suspended, archived or being erased (K12, R12). */
   organization_is_active: boolean;
+  /** Its account's internal id (the disconnected account's cancel, BT4). */
+  channel_account_id: string;
+  /** Its account is disconnected (`revoked`) — an unfinished broadcast of it ends (BT4). */
+  account_is_disconnected: boolean;
 }
 
 /** The rows of a raw `execute` — postgres-js answers an array, node-postgres `{ rows }`. */
@@ -129,8 +133,10 @@ function nobodyWaitsCondition({
 /** The duties' reads across organizations (`app.global_retention_cleanup` arm). */
 const BROADCAST_DUTY_COLUMNS = sql`
   b.id AS broadcast_id, b.organization_id, o.public_id AS organization_public_id,
-  b.public_id AS broadcast_public_id, a.public_id AS channel_account_public_id, b.status,
-  b.cancel_reason, b.channel, ${ORGANIZATION_ACTIVE_CONDITION} AS organization_is_active`;
+  b.public_id AS broadcast_public_id, a.public_id AS channel_account_public_id,
+  b.channel_account_id, b.status,
+  b.cancel_reason, b.channel, ${ORGANIZATION_ACTIVE_CONDITION} AS organization_is_active,
+  a.connection_status = 'revoked' AS account_is_disconnected`;
 const BROADCAST_DUTY_JOINS = sql`
   JOIN tenancy.organizations o ON o.id = b.organization_id
   JOIN app.channel_accounts a ON a.organization_id = b.organization_id AND a.id = b.channel_account_id`;
@@ -167,7 +173,11 @@ export interface BroadcastSendValues {
 /** The live-broadcast guard every read and write carries (BC4). */
 const LIVE_BROADCAST = isNull(broadcasts.deleted_at);
 
-/** The public ids every read returns, as scalar sub-selects (so `FOR UPDATE` locks the broadcast only). */
+/**
+ * The public ids every read returns, as scalar sub-selects (so `FOR UPDATE` locks the broadcast
+ * only). A deleted segment is named by nothing (fix-broadcasts-tell-the-truth BT2): a sent
+ * broadcast's `conditions` hold its copy of the people.
+ */
 const BROADCAST_VIEW_COLUMNS = {
   ...getTableColumns(broadcasts),
   channel_account_public_id: sql<string>`(
@@ -179,6 +189,7 @@ const BROADCAST_VIEW_COLUMNS = {
     SELECT ${segments.public_id} FROM ${segments}
     WHERE ${segments.organization_id} = ${broadcasts.organization_id}
       AND ${segments.id} = ${broadcasts.segment_id}
+      AND ${segments.deleted_at} IS NULL
   )`,
   start_automation_public_id: sql<string | null>`(
     SELECT ${automations.public_id} FROM ${automations}
@@ -466,11 +477,34 @@ export class BroadcastRepository {
   }
 
   /**
+   * Locks the broadcasts `where` names in ascending id order and answers their ids. An `UPDATE` of
+   * several rows locks them in the order it reads them, and a reply's numbers go in id order
+   * (`countByBroadcast`) — a different order could deadlock the two.
+   */
+  private async lockInIdOrder(where: SQL | undefined): Promise<number[]> {
+    const rows = await this.db()
+      .select({ id: broadcasts.id })
+      .from(broadcasts)
+      .where(where)
+      .orderBy(asc(broadcasts.id))
+      .for('update');
+    return rows.map((row) => row.id);
+  }
+
+  /**
    * Cancels the organization's live `scheduled` and `waiting_for_chats` broadcasts because a move
    * down turned the plan's `broadcasts` switch off (BC9, WC-38, AC-9.11) — `cancel_reason`
-   * `plan_feature_off`; drafts stay. Returns how many it cancelled.
+   * `plan_feature_off`; drafts stay. Locked in id order first, as the disconnect's. Returns how many it
+   * cancelled.
    */
   async cancelForPlanFeatureOff(organizationId: number): Promise<number> {
+    const unfinished = and(
+      eq(broadcasts.organization_id, organizationId),
+      LIVE_BROADCAST,
+      inArray(broadcasts.status, ['scheduled', 'waiting_for_chats']),
+    );
+    const broadcastIds = await this.lockInIdOrder(unfinished);
+    if (broadcastIds.length === 0) return 0;
     const rows = await this.db()
       .update(broadcasts)
       .set({
@@ -479,13 +513,7 @@ export class BroadcastRepository {
         cancel_reason: 'plan_feature_off',
         updated_at: broadcastUpdatedAtTimestamp,
       })
-      .where(
-        and(
-          eq(broadcasts.organization_id, organizationId),
-          LIVE_BROADCAST,
-          inArray(broadcasts.status, ['scheduled', 'waiting_for_chats']),
-        ),
-      )
+      .where(and(inArray(broadcasts.id, broadcastIds), unfinished))
       .returning({ id: broadcasts.id });
     return rows.length;
   }
@@ -572,7 +600,8 @@ export class BroadcastRepository {
    * Broadcasts the end duty has work on (WC-29): a cancelled one still holding a waiting recipient
    * or message; a "when her chat opens" one past its end with nobody waiting; a sending one whose
    * audience is built with nobody waiting — no recipient waiting and no message waiting or sending
-   * (`nobodyWaitsCondition`, B-09); with `includeInactiveOrganizations` (R12, BC5) a
+   * (`nobodyWaitsCondition`, B-09); an unfinished one whose account is disconnected
+   * (fix-broadcasts-tell-the-truth BT4); with `includeInactiveOrganizations` (R12, BC5) a
    * scheduled, sending or waiting one of an organization no longer active — keyset by id, on a
    * retention handle.
    */
@@ -611,6 +640,8 @@ export class BroadcastRepository {
           OR (b.status = 'waiting_for_chats' AND b.ends_at <= ${now.toISOString()}::timestamptz
             AND ${nobodyWaits})
           OR (b.status = 'sending' AND ${BROADCAST_AUDIENCE_BUILT_CONDITION} AND ${nobodyWaits})
+          OR (b.status IN ('scheduled', 'sending', 'waiting_for_chats') AND b.deleted_at IS NULL
+            AND o.deleted_at IS NULL AND a.connection_status = 'revoked')
           ${inactiveOrganizations})
         ORDER BY b.id
         LIMIT ${limit}`),
@@ -640,6 +671,47 @@ export class BroadcastRepository {
       )
       .returning({ id: broadcasts.id });
     return rows.length > 0;
+  }
+
+  /**
+   * Ends the account's live unfinished broadcasts — `scheduled`, `sending` or `waiting_for_chats` →
+   * `cancelled` · `disconnected` (fix-broadcasts-tell-the-truth BT4, CA1): the disconnect's step, in
+   * its unit, and the end duty's for the ones it finds. Only while the account is still `revoked`: one
+   * added back since the duty read it keeps its new broadcasts. The end duty then settles the waiting
+   * recipients and messages. The rows are locked in id order first ({@link lockInIdOrder}). Answers how
+   * many it cancelled.
+   */
+  async cancelForDisconnectedAccount({
+    organizationId,
+    channelAccountId,
+  }: {
+    organizationId: number;
+    channelAccountId: number;
+  }): Promise<number> {
+    const unfinished = and(
+      eq(broadcasts.organization_id, organizationId),
+      eq(broadcasts.channel_account_id, channelAccountId),
+      LIVE_BROADCAST,
+      inArray(broadcasts.status, [...BROADCAST_ACTIVE_STATUSES]),
+      sql`EXISTS (
+        SELECT 1 FROM ${channel_accounts}
+        WHERE ${channel_accounts.organization_id} = ${broadcasts.organization_id}
+          AND ${channel_accounts.id} = ${broadcasts.channel_account_id}
+          AND ${channel_accounts.connection_status} = 'revoked')`,
+    );
+    const broadcastIds = await this.lockInIdOrder(unfinished);
+    if (broadcastIds.length === 0) return 0;
+    const rows = await this.db()
+      .update(broadcasts)
+      .set({
+        status: 'cancelled',
+        cancelled_at: sql`now()`,
+        cancel_reason: 'disconnected',
+        updated_at: broadcastUpdatedAtTimestamp,
+      })
+      .where(and(inArray(broadcasts.id, broadcastIds), unfinished))
+      .returning({ id: broadcasts.id });
+    return rows.length;
   }
 
   /**
@@ -693,7 +765,8 @@ export class BroadcastRepository {
    * the committed cursor and whether its organization is active (K12). `isFirstPieceOnly`
    * (fix-instagram-automation-test-run SN5, `RESUME_SWEEPS_ENABLED` off — no piece commits a
    * cursor then): only those whose audience was never started — no piece committed and no
-   * recipient yet (a first piece that ran made recipients, or found none and set the mark).
+   * recipient yet (a first piece that ran made recipients, or found none and set the mark; the
+   * `already_received` rows are the send's, not a piece's).
    */
   async listAudienceToResume({
     resumeAfterSeconds,
@@ -709,7 +782,8 @@ export class BroadcastRepository {
     const neverStarted = isFirstPieceOnly
       ? sql`AND b.audience_piece_at IS NULL AND NOT EXISTS (
           SELECT 1 FROM app.broadcast_recipients r
-          WHERE r.organization_id = b.organization_id AND r.broadcast_id = b.id)`
+          WHERE r.organization_id = b.organization_id AND r.broadcast_id = b.id
+            AND r.reason IS DISTINCT FROM 'already_received')`
       : sql``;
     return dutyRowsOf<BroadcastDutyRow & { audience_cursor: string | null }>(
       await this.db().execute(sql`
