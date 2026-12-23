@@ -37,7 +37,7 @@ No screen features (server only). Flow features: [person-never-stops](plans/feat
 | R1 | #28 — endings about the person are left out; three runs before "stopped" ([routes-final § 1](plans/routes-final.md), HP-A) | background work | none | `/be-worker-complete` | AC1 | Claude | done |
 | R2 | #25 — a refused-text stop reads as stopped everywhere and opens no second problem ([routes-final](plans/routes-final.md), HP-B, AU-A, AU-B) | sub-domain | R1 (one evaluation) | `/be-build-requirement` (CHANGE) | AC2 | Claude | done |
 | R3 | #29 — reasons in the detail; the notice opens the automation ([routes-final § 1](plans/routes-final.md), HP-C, HP-D) | sub-domain | R1 (one fact read) | `/be-build-requirement` (CHANGE) | AC3 | Claude | done |
-| R4 | Acceptance: `plans/acceptance.md`, the relevant tests across R1–R3 | flow | R1–R3 | be-kickoff-iteration › Close | AC1–AC3 | Claude | open |
+| R4 | Acceptance: `plans/acceptance.md`, the relevant tests across R1–R3 | flow | R1–R3 | be-kickoff-iteration › Close | AC1–AC3 | Claude | done |
 
 ## 6. Requirements index
 
