@@ -7,7 +7,6 @@ import {
   getTableColumns,
   gt,
   inArray,
-  notInArray,
   isNotNull,
   isNull,
   lt,
@@ -51,12 +50,13 @@ import { CHANNEL_ACCOUNT_STATUS } from '@/domains/app/sub-domains/channel-accoun
 import {
   AUTOMATION_LAST_TRIGGERED_UPDATE_SECONDS,
   AUTOMATION_NEXT_TARGET_SCOPES,
-  AUTOMATION_NO_HELLO_TRIGGER_TYPES,
+  AUTOMATION_HELLO_TRIGGER_TYPES,
   type AutomationStatus,
   type AutomationTargetIds,
   type AutomationTriggerType,
 } from './automation.constants.js';
 import { automations } from './automation.schema.js';
+import type { AutomationSteps } from './automation-steps.dto.js';
 import type {
   AutomationExactTarget,
   AutomationRepositoryListQuery,
@@ -86,10 +86,10 @@ const AUTOMATION_LIST_COLUMNS = (() => {
 
 /**
  * Whether the hello ("Say hello first") is on — its `on` flag, absent read as off — and its way to
- * start sends one: a link, conversation-starter or story automation's stored hello is never sent
- * (`AUTOMATION_NO_HELLO_TRIGGER_TYPES`, fix-partly-fixed-bugs AR1, bug 35), so the summary skips it.
+ * start has the step (`AUTOMATION_HELLO_TRIGGER_TYPES`, bug 35 — the SQL twin of
+ * `withoutHiddenAutomationHello`): a hidden hello is never sent, so the summary skips it.
  */
-const HELLO_ON = sql`(coalesce((${automations.steps} -> 'hello' ->> 'on')::boolean, false) AND ${notInArray(automations.trigger_type, [...AUTOMATION_NO_HELLO_TRIGGER_TYPES])})`;
+const HELLO_ON = sql`(coalesce((${automations.steps} -> 'hello' ->> 'on')::boolean, false) AND ${inArray(automations.trigger_type, [...AUTOMATION_HELLO_TRIGGER_TYPES])})`;
 
 /** The hello's first version (`null` when none). */
 const HELLO_FIRST_VERSION = sql`(${automations.steps} -> 'hello' -> 'versions' -> 0)`;
@@ -222,6 +222,8 @@ export interface AutomationStateChange {
   nextPost?: { targetStartsAt: Date } | undefined;
   /** Going live: the target ids the scope uses, any other `null` (#17); absent leaves them. */
   targetIds?: AutomationTargetIds | undefined;
+  /** Going live: the steps with a hidden hello switched off (bug 35); absent leaves them. */
+  steps?: AutomationSteps | undefined;
   /** Pause + Cancel (AU14): `now()`; absent leaves it. */
   isCancelledBeforeNow?: boolean | undefined;
 }
@@ -785,8 +787,9 @@ export class AutomationRepository {
 
   /**
    * An action's write (routes 32, 33 — AU13, AU14): the new status, a `next` automation's go-live
-   * time and `waiting`, the target ids its scope uses (#17), Pause + Cancel's
-   * `cancelled_before_at = now()`, the actor as last editor. `null` when it was deleted meanwhile.
+   * time and `waiting`, the target ids its scope uses (#17), the steps without a
+   * hidden hello (bug 35), Pause + Cancel's `cancelled_before_at = now()`, the actor as last editor.
+   * `null` when it was deleted meanwhile.
    */
   async changeState({
     organizationId,
@@ -809,6 +812,7 @@ export class AutomationRepository {
         // A real status change starts the 10-second lock (AL4); `status` here is the stored one.
         state_changed_at: sql`CASE WHEN ${automations.status} <> ${change.status} THEN now() ELSE ${automations.state_changed_at} END`,
         ...change.targetIds,
+        ...(change.steps === undefined ? {} : { steps: change.steps }),
         ...(change.nextPost === undefined
           ? {}
           : {

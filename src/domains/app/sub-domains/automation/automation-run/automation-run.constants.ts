@@ -387,4 +387,5 @@ export const AUTOMATION_MESSAGE_KEYS = {
   invalidEmail: 'common:automationMessages.invalidEmail',
   buttonTemplateText: 'common:automationMessages.buttonTemplateText',
   linkButtonTitle: 'common:automationMessages.linkButtonTitle',
+  tapButtonTitle: 'common:automationMessages.tapButtonTitle',
 } as const;

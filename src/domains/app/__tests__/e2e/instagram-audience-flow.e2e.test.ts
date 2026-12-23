@@ -526,17 +526,17 @@ describe('Flow — one account’s audience end to end (feat-audience R12)', () 
       .split('\r\n')
       .filter((line) => line !== '');
     const columns = header.split(',');
-    expect(columns).toEqual([...CONTACT_EXPORT_FIXED_COLUMNS, 'plan', 'orders']);
+    expect(columns).toEqual([...CONTACT_EXPORT_FIXED_COLUMNS, 'Plan', 'Orders']);
     const rows = lines.map((line) =>
       Object.fromEntries(line.split(',').map((cell, index) => [columns[index], cell])),
     );
     expect(rows.map((row) => row.username).sort()).toEqual([...LISTED].sort());
     // A `one_of` value is written as its option's label.
     for (const row of rows) {
-      expect(row.plan).toBe('Gold');
+      expect(row.Plan).toBe('Gold');
       expect(row.tags?.split('|')).toContain('campaign');
     }
-    expect(rows.find((row) => row.username === 'avery.gold')).toMatchObject({ orders: '5' });
+    expect(rows.find((row) => row.username === 'avery.gold')).toMatchObject({ Orders: '5' });
 
     // A bulk delete by the same filter (RC-6, AC-14): exactly the listed set erased as the single
     // delete erases — her open run cancelled, her waiting broadcast row skipped, her property values

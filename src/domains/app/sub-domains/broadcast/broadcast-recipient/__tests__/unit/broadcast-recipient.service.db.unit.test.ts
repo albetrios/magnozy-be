@@ -98,6 +98,7 @@ describe('BroadcastRecipientService (database)', () => {
     messageCount = 1,
     conditions = { op: 'and', items: [{ field: 'tags', match: 'any', values: ['lead'] }] },
     skipInAutomation,
+    startedAt = new Date(),
   }: {
     status?: 'sending' | 'waiting_for_chats' | 'cancelled';
     mode?: 'now' | 'when_chat_opens';
@@ -105,6 +106,7 @@ describe('BroadcastRecipientService (database)', () => {
     conditions?: SegmentConditions;
     /** Left out → the column default `true`. */
     skipInAutomation?: boolean;
+    startedAt?: Date;
   } = {}) {
     const [row] = await getOperatorDatabase()
       .insert(broadcasts)
@@ -121,7 +123,7 @@ describe('BroadcastRecipientService (database)', () => {
           wait_minutes: index === 0 ? 0 : 5,
           text: `Message ${index + 1}`,
         })),
-        started_at: new Date(),
+        started_at: startedAt,
         ends_at: mode === 'when_chat_opens' ? new Date(Date.now() + 24 * HOUR) : null,
         cancelled_at: status === 'cancelled' ? new Date() : null,
         cancel_reason: status === 'cancelled' ? 'owner' : null,
@@ -225,6 +227,43 @@ describe('BroadcastRecipientService (database)', () => {
       expect(await readRecipients(broadcast.id)).toHaveLength(1);
       expect(saved).toHaveLength(1);
       expect((await readBroadcast(broadcast.id)).matched).toBe(1);
+    });
+
+    it('reads "today" as the day it started on, however late a piece runs (fix-lane-fourteen #8)', async () => {
+      const startedAt = new Date(Date.now() - 48 * HOUR);
+      const contact = await lead();
+      const automation = await insertAutomation({
+        organizationId: organization.id,
+        instagramAccountId: account.id,
+      });
+      await insertAutomationRun({
+        organizationId: organization.id,
+        automationId: automation.id,
+        contactId: contact.id,
+        status: 'completed',
+        current_step: 'messages',
+        waiting_for: null,
+        waiting_since_at: null,
+        started_at: startedAt,
+        trigger_occurred_at: startedAt,
+        completed_at: startedAt,
+      });
+      const broadcast = await insertBroadcast({
+        startedAt,
+        conditions: { op: 'and', items: [{ field: 'automation', state: 'ran', days: 1 }] },
+      });
+      const service = new BroadcastRecipientService({
+        sendingPorts: { instagram: recordingPort().port },
+      });
+      const piece = await inUnit((databaseHandle) =>
+        service.buildAudiencePiece({
+          scope: scope(),
+          databaseHandle,
+          broadcastPublicId: broadcast.public_id,
+          afterContactPublicId: null,
+        }),
+      );
+      expect(piece.createdCount).toBe(1);
     });
 
     it('settles a recipient skipped when the port refuses her message at once, and builds nothing once cancelled', async () => {

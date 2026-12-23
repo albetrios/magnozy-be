@@ -1,3 +1,4 @@
+import { hasAutomationHelloStep } from '@/domains/app/sub-domains/automation/automation-hello.util.js';
 import i18next from 'i18next';
 import type {
   AutomationMessage,
@@ -413,6 +414,14 @@ export class InstagramSendComposeService {
       })
     ) {
       return skipOf('replied');
+    }
+    // A hidden hello (or its nudge) saved to wait before bug 35 was fixed is never sent: the run goes
+    // on with the owner's own next step (`applyBlockingResult`).
+    if (
+      (message.message_type === 'opening_message' || message.message_type === 'nudge') &&
+      !hasAutomationHelloStep(automation.trigger_type)
+    ) {
+      return skipOf('cancelled_by_owner');
     }
     const cardImageUrls = await this.readCardImageUrls({
       scope,

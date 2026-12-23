@@ -1,6 +1,7 @@
 import { INSTAGRAM_CONVERSATION_HOLD_RETRY_MILLISECONDS } from '@/domains/app/sub-domains/instagram-conversation/instagram-conversation.constants.js';
 import { setTimeout as sleepFor } from 'node:timers/promises';
 import type { MessageQuotaPeriodKey } from './message-month-count.repository.js';
+import type { MessageMonthCountService } from './message-month-count.service.js';
 import {
   type OrganizationPrincipalDatabaseScope,
   withAppDatabaseContext,
@@ -264,9 +265,7 @@ export interface InstagramSendCoreDependencies {
    * `MessageMonthCountService.readMonthPeriod`); `undefined` = the calendar month. Read before the
    * claim's unit, never inside it.
    */
-  readMonthPeriod?:
-    | ((scope: OrganizationPrincipalDatabaseScope) => Promise<MessageQuotaPeriodKey | undefined>)
-    | undefined;
+  readMonthPeriod?: MessageMonthCountService['readMonthPeriod'] | undefined;
   breakPort: InstagramSendBreakPort;
   /**
    * Stores a send's own `access_off` answer as the account's `message_access = off`
@@ -1318,6 +1317,13 @@ export class InstagramSendCoreService implements InstagramLaneTurnWork, Instagra
       return this.sendFenced({ target, access, rules, limits, key, message, context });
     }
     const countGroup = countGroupOf(message);
+    // Before gate 1: a read that fails or finds no slot holds no place of it.
+    const monthPeriod = message.is_counted_as_direct_message
+      ? await this.dependencies.readMonthPeriod?.({
+          scope,
+          runInDatabaseSlot: context.runInDatabaseSlot,
+        })
+      : undefined;
     const gateOne = await this.takeGateOne({
       scope,
       access,
@@ -1325,9 +1331,6 @@ export class InstagramSendCoreService implements InstagramLaneTurnWork, Instagra
       hourLimit: limits.hourLimit,
     });
     if (gateOne.kind === 'refused') return { kind: 'refused', reason: 'gate_one' };
-    const monthPeriod = message.is_counted_as_direct_message
-      ? await this.dependencies.readMonthPeriod?.(scope)
-      : undefined;
     const claim = await this.giveBackGateOneOnError({
       gateOne,
       claim: () =>
@@ -1514,7 +1517,10 @@ export class InstagramSendCoreService implements InstagramLaneTurnWork, Instagra
     });
     const isCallStarting = file.kind === 'ready';
     const monthPeriod = message.is_counted_as_direct_message
-      ? await this.dependencies.readMonthPeriod?.(scope)
+      ? await this.dependencies.readMonthPeriod?.({
+          scope,
+          runInDatabaseSlot: context.runInDatabaseSlot,
+        })
       : undefined;
     // K6, SNM8: a worker shutting down takes no new claim — the message keeps waiting.
     if (hasShutdownStarted()) return ended({ kind: 'refused', reason: 'draining' });

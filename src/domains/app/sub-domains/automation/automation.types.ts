@@ -27,7 +27,9 @@ import type { AutomationSteps } from './automation-steps.dto.js';
 /**
  * The fields a person writes on an automation (routes 28 and 30, routes-final § 4.A.8) — never
  * `status` (actions only, AU3), the account (fixed at create), the counters, the stop or the
- * next-post state.
+ * next-post state. Its `steps` never hold a hidden hello switched on: every reader and merge that
+ * makes these fields goes through `withoutHiddenAutomationHello` (bug 35), so the checks, the PRO
+ * parts and the writes need no rule of their own.
  */
 export interface AutomationWritableFields {
   name: string;
@@ -202,8 +204,8 @@ export interface AutomationListSummaryOutput {
   /** The automation's keywords as saved; `[]` for a way to start without keywords. */
   keywords: string[];
   /**
-   * The hello's first version text when the hello is on and its way to start sends one (never a link,
-   * conversation-starter or story start — fix-partly-fixed-bugs AR1), else the first message's text (a `text` or
+   * The hello's first version text when the hello is on and its way to start has the step (a comment
+   * kind, an @mention or a keyword DM — bug 35), else the first message's text (a `text` or
    * `quick_replies` message, its first version's when it has versions); `null` when none.
    */
   first_message: string | null;

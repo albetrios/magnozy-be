@@ -715,7 +715,13 @@ export interface AutomationMessageMatchInput {
   isOwnSharedPost?: boolean;
   /** A plain message sharing a story — a live story-repost automation takes it first (AT10, T-D21). */
   isStoryShare?: boolean;
+  /** The welcome may start on it (`AutomationDirectMessageInput.isFirstMessage`, bug 46). */
   isFirstMessage: boolean;
+  /**
+   * `false` — she wrote before (a story reply, a mention, a tap) and types only now: the welcome then
+   * leaves a chat the owner answers by hand alone (bug 46). Absent — her very first message.
+   */
+  isFirstInChat?: boolean;
   isOwnerChatting: boolean;
   /**
    * A run of hers waits on a live automation for her text (plan §4.3 level 1): a story reply, story
@@ -937,8 +943,9 @@ function newestStoryRepostOf<T extends AutomationMatchCandidate>(
 }
 
 /**
- * Levels 4–5 (plan §4.3): her first ever DM's newest "first message" automation; else the newest
- * "no other automation answered" — not while the owner chats with her by hand. `null` when none.
+ * Levels 4–5 (plan §4.3): the newest "first message" automation on her first DM — or on her first
+ * typed one after only other starts (bug 46), then not while the owner chats with her by hand; else
+ * the newest "no other automation answered", never while the owner chats. `null` when none.
  */
 function welcomeOrCatchAllOf<T extends AutomationMatchCandidate>({
   candidates,
@@ -951,7 +958,7 @@ function welcomeOrCatchAllOf<T extends AutomationMatchCandidate>({
     candidates
       .filter((candidate) => candidate.trigger_type === triggerType)
       .sort((left, right) => byNewest({ left, right }))[0];
-  if (input.isFirstMessage) {
+  if (input.isFirstMessage && !(input.isOwnerChatting && input.isFirstInChat === false)) {
     const first = newestOf('first_message');
     if (first !== undefined) return { automation: first, triggerType: 'first_message' };
   }

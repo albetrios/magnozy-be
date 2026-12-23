@@ -62,6 +62,11 @@ export const contact_activities = appSchema
       last_opening_message_at: timestamp('last_opening_message_at', { withTimezone: true }),
       /** Her first DM in the chat; set once. */
       first_message_at: timestamp('first_message_at', { withTimezone: true }),
+      /**
+       * When the welcome was settled for her (fix-partly-fixed-bugs-final, bug 46): her first typed
+       * DM, or a welcome run started on another start; set once. Empty — the welcome is still due.
+       */
+      welcome_closed_at: timestamp('welcome_closed_at', { withTimezone: true }),
       last_comment_at: timestamp('last_comment_at', { withTimezone: true }),
       comment_count: integer('comment_count').notNull().default(0),
       /** Her newest story reply or mention. */

@@ -814,6 +814,66 @@ describe('ContactService (database)', () => {
       expect(sendState).toMatchObject({ isErased: false, isOptedOut: false });
     });
 
+    describe('the welcome waits for her first typed DM (fix-partly-fixed-bugs-final, bug 46)', () => {
+      const inbound = (
+        kind:
+          | 'message'
+          | 'story_reply'
+          | 'story_mention'
+          | 'mention'
+          | 'comment'
+          | 'starter_question',
+        isTypedMessage = kind === 'message',
+      ) =>
+        inJob((databaseHandle) =>
+          service.recordInboundContactEvent({
+            databaseHandle,
+            organizationId: organization.id,
+            channelAccountId: account.channel_account_id,
+            providerUserId: '17841455500000046',
+            kind,
+            occurredAt: minutesAgo(10),
+            username: null,
+            isTypedMessage,
+          }),
+        );
+      const close = (contactId: number, occurredAt: Date) =>
+        inJob((databaseHandle) =>
+          service.closeContactWelcome({
+            databaseHandle,
+            organizationId: organization.id,
+            contactId,
+            occurredAt,
+          }),
+        );
+
+      it.each(['story_reply', 'story_mention', 'mention', 'comment', 'starter_question'] as const)(
+        'after a %s, her first typed DM may still start it; once settled, none may',
+        async (kind) => {
+          await inbound(kind);
+          const typed = await inbound('message');
+          expect(typed.isFirstMessage).toBe(true);
+          await close(typed.contact.id, minutesAgo(10));
+          expect((await inbound('message')).isFirstMessage).toBe(false);
+          expect((await inbound('story_reply')).isFirstMessage).toBe(false);
+        },
+      );
+
+      it('a second story reply and a quick-reply tap never start it', async () => {
+        expect((await inbound('story_reply')).isFirstMessage).toBe(true);
+        expect((await inbound('story_reply')).isFirstMessage).toBe(false);
+        expect((await inbound('message', false)).isFirstMessage).toBe(false);
+      });
+
+      it('is settled once: the first time stays', async () => {
+        const { contact } = await inbound('message');
+        const older = minutesAgo(50);
+        await close(contact.id, older);
+        const again = await close(contact.id, minutesAgo(5));
+        expect(again?.welcome_closed_at?.getTime()).toBe(older.getTime());
+      });
+    });
+
     it('a past-comments re-check of a comment already counted leaves comment_count as it was; one that makes her counts once (fix-lane-seven-edge-cases NA3, #19)', async () => {
       const inbound = ({
         isRecheck,
@@ -1076,6 +1136,37 @@ describe('ContactService (database)', () => {
         })
       ).filter((row) => row.deleted_at === null);
       expect(live).toEqual([]);
+    });
+
+    it('a filter action counts its day windows from its click, on every piece (fix-lane-fourteen #8)', async () => {
+      const twoDaysAgo = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000);
+      const contact = await insertAccountContact({ last_message_received_at: twoDaysAgo });
+      const filter = {
+        conditions: JSON.stringify({
+          op: 'and',
+          items: [{ field: 'active', last_message_within_days: 1 }],
+        }),
+      };
+      await service.startBulkAction({
+        caller: { scope: scope(), userPublicId: '' },
+        input: {
+          channelAccountPublicId: account.public_id,
+          action: 'add_tag',
+          tag: 'today',
+          contactPublicIds: null,
+          filter,
+        },
+      });
+      const { bulkActionToken: _token, ...job } = queued[0]!;
+      expect(job.selectedAt).toMatch(/Z$/);
+      const pieceFrom = (selectedAt: string) =>
+        service.applyBulkActionPiece({
+          scope: PRINCIPAL_SCOPE.JOB({ organizationPublicId: organization.public_id }),
+          input: { ...job, selectedAt, afterContactPublicId: null },
+        });
+      expect((await pieceFrom(job.selectedAt!)).changedCount).toBe(0);
+      expect((await pieceFrom(twoDaysAgo.toISOString())).changedCount).toBe(1);
+      expect((await readContactRow(contact.id))?.tags).toEqual(['today']);
     });
 
     it('keeps a contact created after the click, though the filter matches her (AU-A21)', async () => {

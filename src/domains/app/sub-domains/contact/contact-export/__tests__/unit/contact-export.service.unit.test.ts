@@ -112,6 +112,29 @@ function uniqueViolation(): Error {
   });
 }
 
+/** Reads RFC 4180 text back into rows of cells, as a spreadsheet does. */
+function parseCsv(text: string): string[][] {
+  const rows: string[][] = [[]];
+  let cell = '';
+  let isQuoted = false;
+  for (let index = 0; index < text.length; index += 1) {
+    const character = text[index] ?? '';
+    if (isQuoted) {
+      if (character !== '"') cell += character;
+      else if (text[index + 1] === '"') {
+        cell += '"';
+        index += 1;
+      } else isQuoted = false;
+    } else if (character === '"') isQuoted = true;
+    else if (character === ',' || character === '\n') {
+      rows.at(-1)?.push(cell);
+      cell = '';
+      if (character === '\n') rows.push([]);
+    } else if (character !== '\r') cell += character;
+  }
+  return rows.slice(0, -1);
+}
+
 describe('ContactExportService', () => {
   const account: ContactExportChannelAccount = {
     id: CHANNEL_ACCOUNT_ID,
@@ -411,8 +434,13 @@ describe('ContactExportService', () => {
         exportRow({ status: 'processing', requested_by_user_id: null }),
       );
       contactPropertyService.listPropertyColumns.mockResolvedValueOnce([
-        { key: 'tier', type: 'one_of', options: [{ value: 'gold', label: 'Gold' }] },
-        { key: 'city', type: 'text', options: null },
+        {
+          key: 'tier',
+          label: 'Tier',
+          type: 'one_of',
+          options: [{ value: 'gold', label: 'Gold' }],
+        },
+        { key: 'city', label: 'City', type: 'text', options: null },
       ]);
       contactService.readExportPage.mockResolvedValueOnce({
         contacts: [
@@ -432,7 +460,11 @@ describe('ContactExportService', () => {
 
       expect(organizationService.resolveUserPublicIdByInternalId).not.toHaveBeenCalled();
       expect(contactService.readExportPage).toHaveBeenCalledExactlyOnceWith(
-        expect.objectContaining({ requesterUserPublicId: '', afterContactId: 0 }),
+        expect.objectContaining({
+          requesterUserPublicId: '',
+          afterContactId: 0,
+          requestedAt: expect.any(Date),
+        }),
       );
       expect(contactPropertyService.listValuesForContacts).toHaveBeenCalledWith({
         organizationId: ORGANIZATION_ID,
@@ -441,13 +473,108 @@ describe('ContactExportService', () => {
       const times = '2026-03-01T10:00:00.000Z,2026-03-05T12:00:00.000Z';
       expect(storedCsv()).toBe(
         [
-          `﻿${[...CONTACT_EXPORT_FIXED_COLUMNS, 'tier', 'city'].join(',')}`,
+          `﻿${[...CONTACT_EXPORT_FIXED_COLUMNS, 'Tier', 'City'].join(',')}`,
           `alice,,,,,,,,,${times},0,0,0,Gold,Oslo`,
           `bob,,,,,,,,,${times},0,0,0,retired,`,
           '',
         ].join('\r\n'),
       );
       expect(outcome).toMatchObject({ kind: 'completed', rowCount: 2, isTruncated: false });
+    });
+
+    /** Builds one contact's file from `[label, value]` columns keyed `property`, `property_2`, … */
+    async function buildWithLabels(labelled: ReadonlyArray<readonly [string, string]>) {
+      const keyOf = (index: number) => (index === 0 ? 'property' : `property_${index + 1}`);
+      contactPropertyService.listPropertyColumns.mockResolvedValueOnce(
+        labelled.map(([label], index) => ({
+          key: keyOf(index),
+          label,
+          type: 'text',
+          options: null,
+        })),
+      );
+      contactService.readExportPage.mockResolvedValueOnce({
+        contacts: [pageContact({ id: 1, username: 'alice' })],
+        lastContactId: 1,
+      });
+      contactPropertyService.listValuesForContacts.mockResolvedValueOnce(
+        new Map([
+          [1, Object.fromEntries(labelled.map(([, value], index) => [keyOf(index), value]))],
+        ]),
+      );
+      await buildExport();
+      const [headers = [], alice = []] = parseCsv(storedCsv().replace(/^\uFEFF/, ''));
+      return {
+        headers: headers.slice(CONTACT_EXPORT_FIXED_COLUMNS.length),
+        values: alice.slice(CONTACT_EXPORT_FIXED_COLUMNS.length),
+        fixedHeaders: headers.slice(0, CONTACT_EXPORT_FIXED_COLUMNS.length),
+      };
+    }
+
+    it("heads each property's column with its name as the app shows it — Gujarati, Hindi, emoji and English — over its own values, after one byte-order mark (bug 51)", async () => {
+      const file = await buildWithLabels([
+        ['શહેર', 'સુરત'],
+        ['जन्मदिन', '15 जनवरी'],
+        ['Mood 🎉', '😀'],
+        ['City', 'Oslo'],
+      ]);
+
+      expect(file.fixedHeaders).toEqual([...CONTACT_EXPORT_FIXED_COLUMNS]);
+      expect(file.headers).toEqual(['શહેર', 'जन्मदिन', 'Mood 🎉', 'City']);
+      expect(file.values).toEqual(['સુરત', '15 जनवरी', '😀', 'Oslo']);
+      const body = storage.putObject.mock.calls[0]?.[0].body as Buffer;
+      expect([...body.subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+      expect(body.indexOf(Buffer.from([0xef, 0xbb, 0xbf]), 3)).toBe(-1);
+    });
+
+    it("numbers a repeated name, a fixed column's included, and never mixes the values (bug 51)", async () => {
+      const file = await buildWithLabels([
+        ['City', 'first'],
+        ['city', 'second'],
+        ['City (2)', 'third'],
+        ['Email', 'fourth'],
+      ]);
+
+      expect(file.headers).toEqual(['City', 'city (3)', 'City (2)', 'Email (2)']);
+      expect(file.values).toEqual(['first', 'second', 'third', 'fourth']);
+    });
+
+    it('quotes a name with a comma, a quote or a line break and defuses one that starts like a formula, as it does a cell (bug 51)', async () => {
+      const file = await buildWithLabels([
+        ['Size, "EU"', 'first'],
+        ['Two\nlines', 'second'],
+        ['=SUM(A1)', 'third'],
+        ['+Plus', 'fourth'],
+        ['-Minus', 'fifth'],
+        ['@At', 'sixth'],
+      ]);
+
+      expect(storedCsv()).toContain(',"Size, ""EU""","Two\nlines",\'=SUM(A1),\'+Plus,');
+      expect(file.headers).toEqual([
+        'Size, "EU"',
+        'Two\nlines',
+        "'=SUM(A1)",
+        "'+Plus",
+        "'-Minus",
+        "'@At",
+      ]);
+      expect(file.values).toEqual(['first', 'second', 'third', 'fourth', 'fifth', 'sixth']);
+    });
+
+    it('keeps a property keyed like an inherited object member empty for a contact without it', async () => {
+      contactPropertyService.listPropertyColumns.mockResolvedValueOnce([
+        { key: 'constructor', label: 'Builder', type: 'text', options: null },
+      ]);
+      contactService.readExportPage.mockResolvedValueOnce({
+        contacts: [pageContact({ id: 1, username: 'alice' })],
+        lastContactId: 1,
+      });
+
+      await buildExport();
+
+      const [headers = [], alice = []] = parseCsv(storedCsv());
+      expect(headers.at(-1)).toBe('Builder');
+      expect(alice.at(-1)).toBe('');
     });
 
     it.each([

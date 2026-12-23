@@ -511,6 +511,59 @@ describe('processInstagramWebhookIntakeJob (database, the real run engine)', () 
       expect(profileReads).toEqual([{ contactPublicId: contacts[0]?.public_id }]);
     });
 
+    it.each([
+      { catchAll: 'a catch-all', isCatchAllLive: true },
+      { catchAll: 'no catch-all', isCatchAllLive: false },
+    ])(
+      'a person mentioned first, then writing "hi", gets the welcome once, with $catchAll live (bug 46)',
+      async ({ isCatchAllLive }) => {
+        wireEngageStores();
+        if (isCatchAllLive) {
+          await liveAutomation({
+            trigger_type: 'default_reply',
+            keywords: [],
+            default_reply_mode: 'every_time',
+          });
+        }
+        await liveAutomation({
+          trigger_type: 'mention',
+          keywords: [],
+          mention_sources: ['comment'],
+          steps: { messages: [{ kind: 'text', wait_minutes: 0, text: 'Thank you!' }] },
+        });
+        const welcome = await liveAutomation({ trigger_type: 'first_message', keywords: [] });
+        const writesHi = () => {
+          const messageId = `m_${nextInstagramObjectId()}`;
+          return storeEvent({
+            eventKind: 'message',
+            eventKey: `message:${messageId}`,
+            payload: {
+              sender: { id: AUTHOR },
+              timestamp: Date.now(),
+              message: { mid: messageId, text: 'hi' },
+            },
+          });
+        };
+        await storeMention({ commentId: nextInstagramObjectId() });
+        await runJob('messages', mentionClient('comment') as never);
+        // The thank-you went, so nothing of hers waits for an answer.
+        await reportSent('messages');
+
+        await writesHi();
+        await runJob('messages');
+        await writesHi();
+        await runJob('messages');
+
+        const runs = await readRunRows(organization.id);
+        expect(runs.map((run) => run.trigger_type)).toEqual([
+          'mention',
+          'first_message',
+          ...(isCatchAllLive ? ['default_reply'] : []),
+        ]);
+        expect(runs[1]).toMatchObject({ automation_id: welcome.id, once_key: 'first' });
+      },
+    );
+
     it('a caption mention from a new person makes her contact and starts no run (no open window); her `came_in_via` stays empty', async () => {
       wireEngageStores();
       await liveAutomation({ trigger_type: 'mention', keywords: [], mention_sources: ['caption'] });
@@ -1170,7 +1223,7 @@ describe('processInstagramWebhookIntakeJob (database, the real run engine)', () 
     });
   });
 
-  // fix-lane-thirteen-edge-cases #9 (WL1, WL2, D12–D14): an old link or question first.
+  // fix-lane-thirteen-edge-cases #9 (WL1, D12, D14, D28): an old link or question first.
   describe('a start nothing answers never uses up the welcome (#9)', () => {
     const PLAIN: AutomationFixtureOverrides = {
       keywords: [],
@@ -1212,15 +1265,7 @@ describe('processInstagramWebhookIntakeJob (database, the real run engine)', () 
       return (await readRunRows(organization.id)).map((run) => run.trigger_type).sort();
     }
 
-    async function firstMessageAt() {
-      const [contact] = await readAccountContactRows({
-        organizationId: organization.id,
-        instagramAccountId: account.id,
-      });
-      return contact?.first_message_at ?? null;
-    }
-
-    it('an old link, then "hi": the open is not her first message, "hi" gets the welcome — once', async () => {
+    it('an old link, then "hi": "hi" gets the welcome — once', async () => {
       await welcome();
       await liveAutomation({
         ...PLAIN,
@@ -1231,29 +1276,26 @@ describe('processInstagramWebhookIntakeJob (database, the real run engine)', () 
       await storeLinkOpen('summer');
       await runJob();
       expect(await startedTriggers()).toEqual([]);
-      expect(await firstMessageAt()).toBeNull();
 
       await storeDirectMessage('hi there');
       await runJob();
       expect(await startedTriggers()).toEqual(['first_message']);
-      expect(await firstMessageAt()).not.toBeNull();
 
       await storeDirectMessage('hello again');
       await runJob();
       expect(await startedTriggers()).toEqual(['first_message']);
     });
 
-    it('a live link starts its own automation and counts as her first message: no welcome after it', async () => {
+    it('a live link starts its own automation, not the welcome, which still waits for her first typed DM (bug 46)', async () => {
       await welcome();
       await liveAutomation({ ...PLAIN, trigger_type: 'ref_link', ref_code: 'summer' });
       await storeLinkOpen('summer');
       await runJob();
       expect(await startedTriggers()).toEqual(['ref_link']);
-      expect(await firstMessageAt()).not.toBeNull();
 
       await storeDirectMessage('hi there');
       await runJob();
-      expect(await startedTriggers()).toEqual(['ref_link']);
+      expect(await startedTriggers()).toEqual(['first_message', 'ref_link']);
     });
 
     it('an old link opened with a message: that message gets the welcome, as before', async () => {
@@ -1261,7 +1303,6 @@ describe('processInstagramWebhookIntakeJob (database, the real run engine)', () 
       await storeLinkOpen('summer', 'hi, is this open?');
       await runJob();
       expect(await startedTriggers()).toEqual(['first_message']);
-      expect(await firstMessageAt()).not.toBeNull();
     });
 
     it('an old starter question: the welcome answers the tap — once', async () => {

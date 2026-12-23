@@ -44,17 +44,17 @@ SPC1 the matcher's input and rule · SPC2 the direct message's input · SPC3 the
 ### 2.1 Decisions
 
 - **WL1** — a starter question no automation takes goes on as a message without its two flags, so the welcome skips a new person (`handleUnmatchedTapValue`). After: both flags travel with it ([D12](decisions.md), [D14](decisions.md)).
-- **WL2** — a bare link or ad open sets her first message time when her contact is recorded, before the engine is asked (`recordInboundContactEvent`). After: a bare open leaves it open, and the intake sets it after the engine only when a run started or moved ([D13](decisions.md)), in the same transaction, under her contact's lock.
+- **WL2** — a bare link or ad open sets her first message time when her contact is recorded, before the engine is asked (`recordInboundContactEvent`). **Taken out at the merge with `main`** ([D28](decisions.md)): the welcome now waits for her first typed DM whatever came before it, so "hi" after an old link gets it without this.
 
 ### 2.2 Open questions — none. 2.3 Tables — `app.contact_activities` (when a value is written). 2.4–2.8 — none. 2.9 Errors — none new.
 
 ### 2.10 Rules worth knowing
 
-The welcome's once key still keeps it to one per person. A referral with a message keeps today's path. An event the intake skips (automations off, flood) starts nothing, so a bare open in it is not counted either.
+The welcome's once key still keeps it to one per person. A referral with a message keeps today's path. The welcome is settled as `main` settles it (bug 46): on her first typed DM, or by a welcome run.
 
 ### 2.11 Code changes
 
-WLC1 the tap's input and fall-through · WLC2 the contact seam: a bare open is not counted at recording · WLC3 the intake: the owner-chatting read for a starter question, the flags, the count after the engine · WLC4 tests: engine, contact, intake, a whole flow.
+WLC1 the tap's input and fall-through · WLC2 none (D28) · WLC3 the intake: the owner-chatting read for a starter question, the flags · WLC4 tests: engine, contact, intake, a whole flow.
 
 ## 3. The list's follow step and answering count (#14, #6)
 

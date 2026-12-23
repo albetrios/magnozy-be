@@ -39,6 +39,11 @@ import {
   readAutomationRow,
   revokeInstagramAccount,
 } from '@/domains/app/sub-domains/automation/__tests__/factories/automation.factory.js';
+import {
+  insertAutomationRun,
+  readRunRow,
+} from '@/domains/app/sub-domains/automation/automation-run/__tests__/factories/automation-run.factory.js';
+import { hasAutomationHelloStep } from '@/domains/app/sub-domains/automation/automation-hello.util.js';
 import { AUTOMATION_TRIGGER_TYPES } from '@/domains/app/sub-domains/automation/automation.constants.js';
 import { AutomationRepository } from '@/domains/app/sub-domains/automation/automation.repository.js';
 
@@ -626,46 +631,43 @@ describe('Automation routes 27–35 (shared automations, § 4.A)', () => {
       expect(rows.every((row) => !('steps' in row))).toBe(true);
     });
 
-    it('skips the stored hello of a link, starter or story start, as the run does (fix-partly-fixed-bugs AR1, bug 35)', async () => {
-      const own = (name: string, columns: Record<string, unknown>) =>
-        insertAutomation({
+    it("shows the owner's first message for every start without a hello step, as the run sends it (bug 35)", async () => {
+      for (const triggerType of AUTOMATION_TRIGGER_TYPES) {
+        await insertAutomation({
           organizationId: team.organization.id,
           channelAccountId: account.channel_account_id,
-          name,
+          name: triggerType,
+          trigger_type: triggerType,
           steps: completeAutomationSteps(),
-          ...columns,
         });
-      await own('A link', { trigger_type: 'ref_link', ref_code: 'spring' });
-      await own('B starter', { trigger_type: 'starter_question', starter_questions: ['Price?'] });
-      await own('C story reply', { trigger_type: 'story_reply' });
-      await own('D dm keyword', { trigger_type: 'dm_keyword', keywords: ['menu'] });
+      }
 
       const response = await list(`channel_account_id=${account.public_id}&sort=name&order=asc`);
 
       expect(response.statusCode).toBe(200);
-      const rows = dataOf<Array<Record<string, unknown>>>(response);
-      const listMessage = {
-        first_message: 'Here you go',
-        first_button_title: 'Shop',
-        message_count: 1,
-        has_follow_step: false,
-      };
-      expect(rows.map((row) => [row.name, row.summary])).toEqual([
-        ['A link', { keywords: [], ...listMessage }],
-        ['B starter', { keywords: [], ...listMessage }],
-        ['C story reply', { keywords: [], ...listMessage }],
-        // A DM keyword start still sends its hello, so the summary still shows it.
-        [
-          'D dm keyword',
-          {
-            keywords: ['menu'],
-            first_message: 'Thanks for your comment!',
-            first_button_title: 'Send it',
-            message_count: 2,
-            has_follow_step: false,
-          },
-        ],
-      ]);
+      const rows = dataOf<Array<{ name: string; summary: unknown }>>(response);
+      expect(Object.fromEntries(rows.map((row) => [row.name, row.summary]))).toEqual(
+        Object.fromEntries(
+          AUTOMATION_TRIGGER_TYPES.map((triggerType) => [
+            triggerType,
+            hasAutomationHelloStep(triggerType)
+              ? {
+                  keywords: [],
+                  first_message: 'Thanks for your comment!',
+                  first_button_title: 'Send it',
+                  message_count: 2,
+                  has_follow_step: false,
+                }
+              : {
+                  keywords: [],
+                  first_message: 'Here you go',
+                  first_button_title: 'Shop',
+                  message_count: 1,
+                  has_follow_step: false,
+                },
+          ]),
+        ),
+      );
     });
 
     // fix-lane-thirteen-edge-cases #14 (LT1): 0 followers and no follow step are told apart.
@@ -2165,6 +2167,164 @@ describe('Automation routes 27–35 (shared automations, § 4.A)', () => {
         idempotencyKey: randomUUID(),
       });
       expect(emptyLine.statusCode).toBe(400);
+    });
+  });
+
+  describe('a hidden hello is never stored, checked or counted (bug 35)', () => {
+    /** Two versions (a PRO part), the first with no text and no "next step" button: go-live refuses it. */
+    const brokenHello = {
+      on: true,
+      nudge: true,
+      versions: [
+        { text: '', buttons: [] },
+        { text: 'Second hello', buttons: [{ title: 'Send it', action: 'next' as const }] },
+      ],
+    };
+    const hiddenHelloSteps = completeAutomationSteps({ hello: brokenHello });
+    const switchedOff = { ...brokenHello, on: false };
+
+    /** The fields each start needs beyond its type. */
+    const START_FIELDS: Record<string, Record<string, unknown>> = {
+      ref_link: { ref_code: 'spring' },
+      starter_question: { starter_questions: ['Prices?'] },
+      default_reply: { default_reply_mode: 'every_time' },
+      tag_added: { trigger_tag: 'vip' },
+      tag_removed: { trigger_tag: 'vip' },
+      ad_message: { ad_id: '1203' },
+    };
+    const startsWithoutHello = AUTOMATION_TRIGGER_TYPES.filter(
+      (triggerType) => !hasAutomationHelloStep(triggerType),
+    );
+
+    /** An automation saved before 22 Dec 2026: the hidden hello on in its stored steps. */
+    function insertOld(triggerType: string, columns: Record<string, unknown> = {}) {
+      return insertAutomation({
+        organizationId: team.organization.id,
+        channelAccountId: account.channel_account_id,
+        name: `Old ${triggerType}`,
+        trigger_type: triggerType,
+        steps: hiddenHelloSteps,
+        ...START_FIELDS[triggerType],
+        ...columns,
+      });
+    }
+
+    async function storedHelloOf(automationPublicId: string) {
+      return (await readAutomationRow(automationPublicId))?.steps.hello;
+    }
+
+    it.each(startsWithoutHello)(
+      'an old %s draft goes live and is duplicated with its hello stored off, its versions kept',
+      async (triggerType) => {
+        await usePlan(CREATOR_PLAN_FEATURES);
+        const old = await insertOld(triggerType);
+
+        const copy = await action({
+          automationPublicId: old.public_id,
+          name: 'duplicate',
+          idempotencyKey: randomUUID(),
+        });
+        expect(copy.statusCode, copy.body).toBe(200);
+        expect(await storedHelloOf(dataOf<{ id: string }>(copy).id)).toEqual(switchedOff);
+
+        const live = await goLive(old.public_id);
+        expect(live.statusCode, live.body).toBe(200);
+        expect(dataOf<{ steps: unknown }>(live).steps).toMatchObject({ hello: switchedOff });
+        expect(await storedHelloOf(old.public_id)).toEqual(switchedOff);
+      },
+    );
+
+    it.each(startsWithoutHello)(
+      'a create and a save of a %s automation that send the hello on store it off',
+      async (triggerType) => {
+        const automationId = await createDraft({
+          trigger_type: triggerType,
+          steps: hiddenHelloSteps,
+          ...START_FIELDS[triggerType],
+        });
+        expect(await storedHelloOf(automationId)).toEqual(switchedOff);
+
+        const saved = await edit({
+          automationPublicId: automationId,
+          body: { steps: hiddenHelloSteps },
+        });
+        expect(saved.statusCode, saved.body).toBe(200);
+        expect(await storedHelloOf(automationId)).toEqual(switchedOff);
+      },
+    );
+
+    it('a move from a keyword DM to a start without the step switches the hello off', async () => {
+      const automationId = await createDraft({ trigger_type: 'dm_keyword', keywords: ['price'] });
+      expect((await storedHelloOf(automationId))?.on).toBe(true);
+      const moved = await edit({
+        automationPublicId: automationId,
+        body: { trigger_type: 'shared_post' },
+      });
+      expect(moved.statusCode, moved.body).toBe(200);
+      expect((await storedHelloOf(automationId))?.on).toBe(false);
+    });
+
+    it('needs no PRO: on Free an old link draft with two hidden hello versions goes live', async () => {
+      await usePlan(FREE_PLAN_FEATURES);
+      const old = await insertOld('ref_link');
+      const before = await read(old.public_id);
+      expect(dataOf(before)).toMatchObject({
+        pro_parts_off: [],
+        steps: { hello: switchedOff },
+      });
+      const live = await goLive(old.public_id);
+      expect(live.statusCode, live.body).toBe(200);
+    });
+
+    it('a rename of an old live one stores the hello off, ends no run waiting on that hello and keeps a bad_text stop', async () => {
+      const old = await insertOld('first_message', {
+        status: 'live',
+        steps: completeAutomationSteps(),
+        stopped_reason: 'bad_text',
+        stopped_at: new Date(),
+      });
+      const contact = await insertContact({
+        organizationId: team.organization.id,
+        instagramAccountId: account.id,
+      });
+      const run = await insertAutomationRun({
+        organizationId: team.organization.id,
+        automationId: old.id,
+        contactId: contact.id,
+        trigger_type: 'first_message',
+        once_key: 'first',
+        current_step: 'comment_reply',
+        waiting_for: 'opening_message_button',
+      });
+
+      const renamed = await edit({ automationPublicId: old.public_id, body: { name: 'Renamed' } });
+
+      expect(renamed.statusCode, renamed.body).toBe(200);
+      expect((await storedHelloOf(old.public_id))?.on).toBe(false);
+      expect(await readRunRow(run.id)).toMatchObject({
+        status: 'waiting',
+        waiting_for: 'opening_message_button',
+      });
+      expect((await readAutomationRow(old.public_id))?.stopped_reason).toBe('bad_text');
+    });
+
+    it('leaves the hello of a start with the step as it is saved, through go-live and duplicate', async () => {
+      const steps = completeAutomationSteps();
+      for (const overrides of [
+        { trigger_type: 'comment' },
+        { trigger_type: 'dm_keyword', keywords: ['price'] },
+      ]) {
+        const automationId = await createDraft({ ...overrides, steps });
+        const live = await goLive(automationId);
+        expect(live.statusCode, live.body).toBe(200);
+        expect(await storedHelloOf(automationId)).toEqual(steps.hello);
+        const copy = await action({
+          automationPublicId: automationId,
+          name: 'duplicate',
+          idempotencyKey: randomUUID(),
+        });
+        expect(await storedHelloOf(dataOf<{ id: string }>(copy).id)).toEqual(steps.hello);
+      }
     });
   });
 

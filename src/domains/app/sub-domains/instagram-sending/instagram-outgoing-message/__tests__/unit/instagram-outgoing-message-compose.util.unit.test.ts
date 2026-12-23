@@ -399,6 +399,124 @@ describe('composeInstagramMessage', () => {
     });
   });
 
+  describe('{name} in button titles (fix-lane-fourteen #12)', () => {
+    const nameSteps: AutomationSteps = {
+      hello: {
+        on: true,
+        versions: [
+          {
+            text: 'Hi {name}',
+            buttons: [
+              { title: 'Yes, {name}!', action: 'next' },
+              { title: 'For {name}', action: 'link', url: 'https://shop.example' },
+              { title: '{name}', action: 'next' },
+            ],
+          },
+        ],
+      },
+      follow: {
+        on: true,
+        versions: [
+          {
+            text: 'Follow first',
+            profile_button_title: '{name}',
+            following_button_title: 'Done, {name}',
+          },
+        ],
+      },
+      messages: [
+        {
+          kind: 'text',
+          wait_minutes: 0,
+          text: 'Here you go {name}',
+          buttons: [{ title: 'For {name}', url: 'https://x.example' }],
+        },
+        {
+          kind: 'quick_replies',
+          wait_minutes: 0,
+          text: 'Pick',
+          replies: ['I am {name}', '{name}'],
+        },
+        {
+          kind: 'cards',
+          wait_minutes: 0,
+          cards: [{ title: 'Lamp', url: 'https://x.example', button_title: 'For {name}' }],
+        },
+      ],
+    };
+
+    /** Every button and quick reply title sent, and those kept for the inbox — equal. */
+    function titlesOf(
+      message: Partial<Parameters<typeof composeInstagramMessage>[0]['message']>,
+      contactName: string | null,
+    ): string[] {
+      const composed = composeInstagramMessage({
+        message: {
+          message_type: 'message',
+          message_number: 1,
+          message_kind: 'text',
+          version_number: null,
+          wording_number: null,
+          ...message,
+        },
+        steps: nameSteps,
+        contactName,
+        accountUsername: 'shop.account',
+        buttonPayload: 'aut_x::run_y',
+        newestMediaId: null,
+        translate: (key) => `t:${key.split('.').at(-1)}`,
+      });
+      const sent = built(composed) as unknown as {
+        quick_replies?: readonly { title: string }[];
+        attachment?: {
+          payload: {
+            buttons?: readonly { title: string }[];
+            elements?: readonly { buttons: readonly { title: string }[] }[];
+          };
+        };
+      };
+      const payload = sent.attachment?.payload;
+      const titles = (
+        sent.quick_replies ??
+        payload?.buttons ??
+        (payload?.elements ?? []).flatMap((element) => element.buttons)
+      ).map((button) => button.title);
+      const content = composed.kind === 'send' ? composed.content : null;
+      const kept =
+        content?.quick_replies ??
+        content?.buttons ??
+        (content?.cards ?? []).flatMap((card) => card.buttons ?? []);
+      expect(kept.map((button) => button.title)).toEqual(titles);
+      return titles;
+    }
+
+    const HELLO = { message_type: 'opening_message' } as const;
+    const FOLLOW = { message_type: 'follow_request' } as const;
+    const QUICK = { message_number: 2, message_kind: 'quick_replies' } as const;
+    const CARDS = { message_number: 3, message_kind: 'cards' } as const;
+
+    it('fills her name in every title we send, and keeps the same for the inbox', () => {
+      expect(titlesOf(HELLO, 'Nina Rao')).toEqual(['Yes, Nina Rao!', 'For Nina Rao', 'Nina Rao']);
+      expect(titlesOf(FOLLOW, 'Nina Rao')).toEqual(['Nina Rao', 'Done, Nina Rao']);
+      expect(titlesOf({}, 'Nina Rao')).toEqual(['For Nina Rao']);
+      expect(titlesOf(QUICK, 'Nina Rao')).toEqual(['I am Nina Rao', 'Nina Rao']);
+      expect(titlesOf(CARDS, 'Nina Rao')).toEqual(['For Nina Rao']);
+    });
+
+    it('cuts a long name to 20 characters and keeps `$` as plain text', () => {
+      expect(titlesOf({}, 'Krishnamurthy Venkatesan')).toEqual(['For Krishnamurthy Ve']);
+      expect(titlesOf({}, "A$$P $'")).toEqual(["For A$$P $'"]);
+    });
+
+    it('leaves the word out without a name, and never sends a blank title', () => {
+      expect(titlesOf(HELLO, null)).toEqual(['Yes,!', 'For', 't:tapButtonTitle']);
+      expect(titlesOf(FOLLOW, null)).toEqual(['t:linkButtonTitle', 'Done,']);
+      expect(titlesOf(QUICK, null)).toEqual(['I am', 't:tapButtonTitle']);
+      expect(englishCommon.automationMessages.tapButtonTitle).toBe('Continue');
+      expect(spanishCommon.automationMessages.tapButtonTitle).toBe('Continuar');
+    });
+  });
+
   it('gives a card button with an empty or blank title the default link title — Meta refuses an empty one (S-STEP-33, #52)', () => {
     const blankTitleSteps: AutomationSteps = {
       messages: [

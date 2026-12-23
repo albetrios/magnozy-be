@@ -378,6 +378,11 @@ export interface ContactAudienceFilterPort {
      * membership) selects nobody. Read only when `filter.assignee` is `me`.
      */
     callerMembershipId?: number | null;
+    /**
+     * When a stored filter's work (a bulk change, an export) began: the day its day windows count
+     * back from, the same for every piece (fix-lane-fourteen #8); absent = now.
+     */
+    dayWindowAt?: Date | undefined;
   }): Promise<ContactFilterSql>;
 }
 
@@ -433,7 +438,8 @@ export interface ContactSelection {
   /**
    * A delete's click time (ISO, the database clock — feat-audience CB5, AU-A21): when its snapshot
    * of the matched ids was taken (AU-D34) — its pieces erase that snapshot, never re-read the
-   * selection; absent for the tag and pause actions.
+   * selection. For a tag or pause action, the day its filter's day windows count back from
+   * (fix-lane-fourteen #8); absent for a tag route's job.
    */
   selectedAt?: string;
 }
@@ -571,17 +577,22 @@ export interface RecordInboundContactEventInput extends ContactWorkerTarget {
    */
   isRecheck?: boolean;
   /**
-   * `true` for a link or an ad opened without a message (`referral`): she has written nothing yet, so
-   * `first_message_at` is not set here — the intake sets it with `recordContactFirstMessage` once an
-   * automation took the open (fix-lane-thirteen-edge-cases WL2, #9). Default `false`.
+   * `true` when she typed (or sent) this DM herself — not a tap, a shared story, a story reply or a
+   * mention: the message the welcome waits for (fix-partly-fixed-bugs-final, bug 46). Default `false`.
    */
-  isBareOpen?: boolean;
+  isTypedMessage?: boolean;
 }
 
 /** The result of `recordInboundContactEvent`. */
 export interface InboundContactEventResult extends ContactInteractionResult {
-  /** `true` when this event is her first message in the chat (`first_message_at` was empty). */
+  /**
+   * `true` when this event may start the welcome (bug 46): the welcome is not settled for her
+   * (`welcome_closed_at` is empty) and this is her first message in the chat (`first_message_at` was
+   * empty) or a DM she typed after only other starts (a story reply, a mention, a tap).
+   */
   isFirstMessage: boolean;
+  /** `true` when it is her very first message in the chat (`first_message_at` was empty). */
+  isFirstInChat: boolean;
 }
 
 /** The result of `recordContactInteraction`: the live contact and whether this event created it. */
@@ -694,8 +705,8 @@ export interface ContactBulkActionJobInput {
   /** The list filters (route 18's, without sort and paging) as sent — the wire shape (CB1). */
   filter: ContactFilterBody | null;
   /**
-   * A delete's click time (ISO, CB5): when its snapshot was taken (AU-D34) — kept for the record;
-   * absent otherwise.
+   * The click time (ISO, CB5): when a delete's snapshot was taken (AU-D34), or the day a filter's
+   * day windows count back from (fix-lane-fourteen #8); absent for a tag route's job.
    */
   selectedAt?: string;
   /** The acting user's public id — the pause's `automations_off_by_user_id`. */
@@ -750,6 +761,8 @@ export interface ContactBulkActionPieceInput {
    * that no longer reads fails the action (feat-audience CB1, CBC3).
    */
   filter: Readonly<Record<string, unknown>> | null;
+  /** When the owner started the action (ISO): the day the filter's day windows count back from. */
+  selectedAt?: string;
   /** The acting user's public id — the pause's `automations_off_by_user_id`. */
   actorUserPublicId: string;
   /** The contact the previous piece ended on (`con_…`); `null` for the first piece. */

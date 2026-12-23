@@ -1,4 +1,15 @@
-import { and, arrayContains, eq, gte, inArray, isNotNull, isNull, lt, type SQL } from 'drizzle-orm';
+import {
+  and,
+  arrayContains,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  type SQL,
+  sql,
+} from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { MILLISECONDS_PER_DAY, MILLISECONDS_PER_HOUR } from '@/shared/constants/ttl.constants.js';
 import { contacts } from '@/domains/app/sub-domains/contact/contact.schema.js';
@@ -12,6 +23,7 @@ import {
   buildConditionTreeSql,
   buildSegmentAudienceCondition,
   contactFilterConditionsSql,
+  hasSegmentDayWindow,
   segmentAutomationPublicIds,
 } from '@/domains/app/sub-domains/broadcast/broadcast-segment/broadcast-segment-condition.repository.js';
 import type {
@@ -126,7 +138,10 @@ describe('broadcast-segment condition builders (database)', () => {
     const automation = await insertAutomation({ organizationId, instagramAccountId: account.id });
     automationPublicId = automation.public_id;
     automationId = automation.id;
-    references = { automationIds: new Map([[automation.public_id, automation.id]]) };
+    references = {
+      automationIds: new Map([[automation.public_id, automation.id]]),
+      timeZone: 'UTC',
+    };
     const contact = async (
       name: string,
       overrides: Omit<Parameters<typeof insertContact>[0], 'organizationId' | 'instagramAccountId'>,
@@ -765,6 +780,124 @@ describe('broadcast-segment condition builders (database)', () => {
         'blake',
       ]);
     });
+  });
+
+  // fix-lane-fourteen #8: "today" is the organization's calendar day, never the last 24 hours.
+  describe.each(['Asia/Tokyo', 'America/Los_Angeles'])('day windows in %s', (timeZone) => {
+    /** Midnight of the organization's day, `daysBack` days before its today, less `milliseconds`. */
+    async function midnight(daysBack: number, milliseconds = 0): Promise<Date> {
+      const [row] = await operatorQuery<{ at: string }[]>`
+        SELECT (((now() AT TIME ZONE ${timeZone})::date - ${daysBack}::int)::timestamp
+          AT TIME ZONE ${timeZone})::text AS at`;
+      return new Date(new Date(row?.at ?? '').getTime() - milliseconds);
+    }
+
+    async function runAt(name: string, startedAt: Date): Promise<void> {
+      const contactId = (
+        await insertContact({ organizationId, instagramAccountId, username: name })
+      ).id;
+      await insertAutomationRun({
+        organizationId,
+        automationId,
+        contactId,
+        started_at: startedAt,
+        trigger_occurred_at: startedAt,
+      });
+    }
+
+    beforeEach(async () => {
+      await operatorQuery`
+        UPDATE tenancy.organizations SET timezone = ${timeZone} WHERE id = ${organizationId}`;
+      // Blake's run of the shared set-up started just now.
+      await runAt('after-midnight', await midnight(0));
+      await runAt('before-midnight', await midnight(0, 1));
+      await runAt('six-days-back', await midnight(6));
+      await runAt('seven-days-back', await midnight(6, 1));
+    });
+
+    const ran = (days: number) => only({ field: 'automation', state: 'ran', days });
+
+    it('starts at midnight in the organization’s time zone, today included', async () => {
+      const inZone = { ...references, timeZone };
+      expect(
+        await select(buildConditionTreeSql({ conditions: ran(1), references: inZone })),
+      ).toEqual(['after-midnight', 'blake']);
+      expect(
+        await select(buildConditionTreeSql({ conditions: ran(7), references: inZone })),
+      ).toEqual(['after-midnight', 'before-midnight', 'blake', 'six-days-back']);
+    });
+
+    it('counts from the day the work started on when one is given', async () => {
+      const started = { ...references, timeZone, dayWindowAt: await midnight(6) };
+      const sinceThatDay = ['after-midnight', 'before-midnight', 'blake', 'six-days-back'];
+      expect(
+        await select(buildConditionTreeSql({ conditions: ran(1), references: started })),
+      ).toEqual(sinceThatDay);
+      expect(
+        await select(buildConditionTreeSql({ conditions: ran(2), references: started })),
+      ).toEqual([...sinceThatDay, 'seven-days-back'].sort());
+    });
+
+    it('the contact list and the segment audience read the same day through the service', async () => {
+      const service = new BroadcastSegmentConditionService();
+      const selected = await withAppDatabaseContext({
+        scope: PRINCIPAL_SCOPE.JOB({ organizationPublicId }),
+        callback: async () => {
+          const account = { organizationId, channelAccountId };
+          const list = await service.buildContactFilterSql({
+            ...account,
+            filter: contactFilter({ conditionsText: JSON.stringify(ran(1)) }),
+            field: 'querystring',
+          });
+          const { references: resolved } = await service.resolveConditionReferences({
+            ...account,
+            conditions: ran(1),
+            field: null,
+          });
+          return {
+            list: list.isReadable ? list.where : sql`false`,
+            audience: service.buildAudienceSql({
+              ...account,
+              conditions: ran(1),
+              references: resolved,
+            }),
+          };
+        },
+      });
+      expect(await select(selected.list)).toEqual(['after-midnight', 'blake']);
+      // Blake opted out, so the audience leaves him out as always.
+      expect(await select(selected.audience)).toEqual(['after-midnight']);
+    });
+  });
+
+  it('throws on a day window without the time zone instead of guessing one (#8)', () => {
+    expect(() =>
+      buildConditionTreeSql({
+        conditions: only({ field: 'story_activity', days: 7 }),
+        references: { automationIds: new Map() },
+      }),
+    ).toThrow(/time zone/);
+  });
+
+  it.each<[SegmentCondition, boolean]>([
+    [{ field: 'automation', state: 'ran', days: 1 }, true],
+    [{ field: 'automation', state: 'gave_details', days: 1 }, true],
+    [{ field: 'clicked_link', state: 'clicked', within_days: 1 }, true],
+    [{ field: 'commented', post: 'any', days: 1 }, true],
+    [{ field: 'active', last_message_within_days: 1 }, true],
+    [{ field: 'active', first_seen_within_days: 1 }, true],
+    [{ field: 'story_activity', days: 1 }, true],
+    [{ field: 'no_broadcast', days: 1 }, true],
+    // No day window: a lookback of its own, hours, or a date compared with dates.
+    [{ field: 'automation', state: 'started' }, false],
+    [{ field: 'clicked_link', state: 'clicked' }, false],
+    [{ field: 'active', last_message_within_hours: 24 }, false],
+    [{ field: 'property', property_id: 'cprop_x', operator: 'within_last_days', days: 7 }, false],
+  ])('hasSegmentDayWindow %j → %s, nested groups included (#8)', (condition, expected) => {
+    expect(hasSegmentDayWindow(only(condition))).toBe(expected);
+    expect(hasSegmentDayWindow({ op: 'and', items: [{ op: 'or', items: [condition] }] })).toBe(
+      expected,
+    );
   });
 
   it('the tree builder leaves nobody out; the segment audience keeps its exclusions (AU-D7)', async () => {

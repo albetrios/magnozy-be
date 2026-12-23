@@ -191,10 +191,18 @@ reader (the contact's "what happened").
   after level 3 and the catch-all never lands mid-question. That wait is read without a lock, and only
   when level 3 took nothing (`hasWaitingRunOfLiveAutomation`, D28); a waiting run of another account or
   of a deleted automation does not hold her back.
-- **A start nothing answers never uses up the welcome** (fix-lane-thirteen-edge-cases WL1, WL2, #9): a
-  starter question no automation takes goes on as her message with its first-message and owner-chatting
-  flags, so "first message" answers a new person's tap; a link or ad opened without a message counts as
-  her first message only when an automation took it (the intake writes the time after the engine).
+- **The welcome waits for her first typed DM** (fix-partly-fixed-bugs-final, bug 46): "first message"
+  starts on her first message in the chat, or — when a story reply, mention, tag or tap was answered
+  before it — on the first DM she types. The intake says it may start (`isFirstMessage`) and that she
+  typed it (`isTypedMessage`); the engine settles it once (`closeContactWelcome` →
+  `contact_activities.welcome_closed_at`): on her typed DM, whichever automation takes it, or when a
+  welcome run starts on another start. A typed answer a waiting run takes at level 1 leaves it due. So
+  it goes once per person, and a second "hi" goes on to the catch-all.
+  When she wrote before (`isFirstInChat: false`) and the owner answers her by hand, no welcome goes.
+- **An old starter question gets the welcome too** (fix-lane-thirteen-edge-cases WL1, #9): a question no
+  automation takes goes on as her message with its first-message and owner-chatting flags, so "first
+  message" answers a new person's tap. An old link she opens without writing leaves the welcome due, as
+  every start that is not typed does.
 - **"One of your posts" is the account's own** (fix-lane-thirteen-edge-cases SP1, #3): a `shared_post`
   automation on "any post" starts only when the channel says the shared post is the account's
   (`isOwnSharedPost`); a stranger's post goes on to the welcome and the catch-all.
@@ -248,7 +256,7 @@ with that reason rather than failing it. `hand_over` (feat-launch-ui-api-gaps D9
 inbox with the account's `is_hand_over_enabled` on stops the contact's open runs in the reply's own unit
 (`cancelContactRunsForHandOver` — her contact `FOR KEY SHARE`, the automations, the runs, before the
 reply locks its conversation); their waiting DMs stay `waiting` under the take-over hold (7-D5) and the
-end hook does not fire. Step order: hello (never for a link, conversation-starter or story start — `helloStepOf` skips a stored one, fix-partly-fixed-bugs AR1) → (comments: public reply, then hide, after the first DM is `sent`;
+end hook does not fire. Step order: hello (only for a comment, live-comment, ad-comment, @mention or DM-keyword automation — `helloStepOf` skips one stored on any other start, bug 35) → (comments: public reply, then hide, after the first DM is `sent`;
 the public reply at the DM's save when the channel answers it held by its lane — a stop, quiet hours,
 replies ahead — fix-instagram-flow-tests S-SEND-19, S-SEND-38, S-SEND-45) → her
 tap or any text (a nudge after 60 min when she messaged first) → follow check → follow ask → email →
