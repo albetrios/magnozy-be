@@ -141,12 +141,17 @@ const commentedConditionSchema = z
   })
   .strict();
 
-/** `active`: exactly one of her last message within hours or days, or first seen within days. */
+/**
+ * `active`: exactly one of her last message (a comment too) within hours or days, her last direct
+ * message — a DM, a story reply or a button tap, never a comment — within days
+ * (fix-audience-tags-notes-and-filters bug 10), or first seen within days.
+ */
 const activeConditionSchema = z
   .object({
     field: z.literal('active'),
     last_message_within_hours: z.number().int().min(1).max(SEGMENT_LOOKBACK_MAX_HOURS).optional(),
     last_message_within_days: daysSchema.optional(),
+    last_direct_message_within_days: daysSchema.optional(),
     first_seen_within_days: daysSchema.optional(),
   })
   .strict()
@@ -155,6 +160,7 @@ const activeConditionSchema = z
       [
         value.last_message_within_hours,
         value.last_message_within_days,
+        value.last_direct_message_within_days,
         value.first_seen_within_days,
       ].filter((entry) => entry !== undefined).length === 1,
     { message: 'errors:validation.segmentActiveOneWindow' },

@@ -429,7 +429,11 @@ function commentedCondition({
   ) >= ${atLeast}`;
 }
 
-/** The `active` condition: her last message, or her first seen, within the window (BC12). */
+/**
+ * The `active` condition: her last message, her last direct message or her first seen within the
+ * window (BC12). The direct-message window reads the column a DM, a story reply or a button tap sets
+ * and a comment never does; an empty one never matches (fix-audience-tags-notes-and-filters bug 10).
+ */
 function activeCondition({
   condition,
   dayWindowStart,
@@ -447,6 +451,12 @@ function activeCondition({
     return gte(
       contact_activities.last_message_received_at,
       dayWindowStart(condition.last_message_within_days),
+    );
+  }
+  if (condition.last_direct_message_within_days !== undefined) {
+    return gte(
+      contact_activities.last_direct_message_received_at,
+      dayWindowStart(condition.last_direct_message_within_days),
     );
   }
   return gte(contacts.first_seen_at, dayWindowStart(condition.first_seen_within_days ?? 1));
@@ -1154,6 +1164,7 @@ const DAY_WINDOW_KEYS = [
   'days',
   'within_days',
   'last_message_within_days',
+  'last_direct_message_within_days',
   'first_seen_within_days',
 ] as const;
 

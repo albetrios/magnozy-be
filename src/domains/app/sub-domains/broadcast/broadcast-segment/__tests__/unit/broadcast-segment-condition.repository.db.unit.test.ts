@@ -838,6 +838,37 @@ describe('broadcast-segment condition builders (database)', () => {
       ).toEqual([...sinceThatDay, 'seven-days-back'].sort());
     });
 
+    it('reads her last direct message from midnight; a comment or no message at all never matches (bug 10)', async () => {
+      const wrote = async (name: string, at: Date) => {
+        await insertContact({
+          organizationId,
+          instagramAccountId,
+          username: name,
+          last_message_received_at: at,
+          last_direct_message_received_at: at,
+        });
+      };
+      await wrote('wrote-today', await midnight(0));
+      await wrote('wrote-yesterday', await midnight(0, 1));
+      // Only commented: her last event is now, her last direct message is empty.
+      await insertContact({
+        organizationId,
+        instagramAccountId,
+        username: 'commented-now',
+        last_message_received_at: new Date(),
+        last_comment_at: new Date(),
+        comment_count: 1,
+        last_direct_message_received_at: null,
+      });
+      const within = (days: number) =>
+        buildConditionTreeSql({
+          conditions: only({ field: 'active', last_direct_message_within_days: days }),
+          references: { ...references, timeZone },
+        });
+      expect(await select(within(1))).toEqual(['wrote-today']);
+      expect(await select(within(2))).toEqual(['wrote-today', 'wrote-yesterday']);
+    });
+
     it('the contact list and the segment audience read the same day through the service', async () => {
       const service = new BroadcastSegmentConditionService();
       const selected = await withAppDatabaseContext({
@@ -885,6 +916,7 @@ describe('broadcast-segment condition builders (database)', () => {
     [{ field: 'clicked_link', state: 'clicked', within_days: 1 }, true],
     [{ field: 'commented', post: 'any', days: 1 }, true],
     [{ field: 'active', last_message_within_days: 1 }, true],
+    [{ field: 'active', last_direct_message_within_days: 1 }, true],
     [{ field: 'active', first_seen_within_days: 1 }, true],
     [{ field: 'story_activity', days: 1 }, true],
     [{ field: 'no_broadcast', days: 1 }, true],

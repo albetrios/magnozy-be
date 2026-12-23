@@ -73,8 +73,12 @@ Access (feat-audience routes-final § 2.B BS1, AU-D14): `contact:read` lists, op
   A stored tree is re-read with the same schema before any SQL: one that no longer reads is never
   read as "no condition" (BS4). A tree with `has_unread` built without the `inbox` port throws (a
   wiring error).
-- A day window an owner picks (`days`, `within_days`, `last_message_within_days`, `first_seen_within_days`)
-  counts calendar days in the organization's time zone, today included: 1 starts at midnight today, 7 at
+- `active` takes exactly one of four windows: `last_message_within_hours` and `last_message_within_days` (her last
+  event of any kind, a comment too — `contact_activities.last_message_received_at`), `last_direct_message_within_days`
+  (1–365: her last DM, story reply or button tap — `last_direct_message_received_at`, which a comment never sets and
+  whose empty value never matches; fix-audience-tags-notes-and-filters bug 10) and `first_seen_within_days`.
+- A day window an owner picks (`days`, `within_days`, `last_message_within_days`, `last_direct_message_within_days`,
+  `first_seen_within_days`) counts calendar days in the organization's time zone, today included: 1 starts at midnight today, 7 at
   midnight six days ago (fix-lane-fourteen #8). The condition service reads the time zone once, only for a
   tree with such a window (`hasSegmentDayWindow`); a builder without it throws. Work done in
   pieces (a broadcast's audience, a bulk change, an export) counts from the day it started on, so a midnight
