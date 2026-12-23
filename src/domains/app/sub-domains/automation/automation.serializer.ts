@@ -79,6 +79,7 @@ type AutomationListSerializableRow = Omit<AutomationSerializableRow, 'steps'> & 
   summary_first_message: string | null;
   summary_first_button_title: string | null;
   summary_message_count: number;
+  summary_has_follow_step: boolean;
 };
 
 /** The match mode and active window as routes 27–35 show them (feat-automation-triggers § 1.A.6). */
@@ -280,6 +281,7 @@ export function serializeAutomationListRow({
       first_message: automation.summary_first_message,
       first_button_title: automation.summary_first_button_title,
       message_count: automation.summary_message_count,
+      has_follow_step: automation.summary_has_follow_step,
     },
     target_instagram_media_id: effectiveAutomationTargetIds(automation).target_instagram_media_id,
     // Which posts it answers, as the one-automation read shapes it (fix-partly-fixed-bugs AL1).

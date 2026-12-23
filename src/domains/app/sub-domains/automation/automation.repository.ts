@@ -111,6 +111,8 @@ const FIRST_MESSAGE_BODY = sql`coalesce(${FIRST_MESSAGE} -> 'versions' -> 0, ${F
  *   message's first link button, a cards message's first card button or a quick-replies message's
  *   first reply; `null` when none or empty.
  * - `summary_message_count` — the messages in `steps.messages`, plus one when `HELLO_ON`.
+ * - `summary_has_follow_step` — the follow ask is on with a version to send, as the engine reads it
+ *   (`followStepOf`; fix-lane-thirteen-edge-cases LT1, #14).
  */
 const AUTOMATION_LIST_SUMMARY_COLUMNS = {
   summary_first_message: sql<string | null>`nullif(CASE
@@ -128,6 +130,11 @@ const AUTOMATION_LIST_SUMMARY_COLUMNS = {
         THEN jsonb_array_length(${automations.steps} -> 'messages')
       ELSE 0
     END + CASE WHEN ${HELLO_ON} THEN 1 ELSE 0 END)::int`,
+  summary_has_follow_step: sql<boolean>`(coalesce((${automations.steps} -> 'follow' ->> 'on')::boolean, false)
+    AND CASE WHEN jsonb_typeof(${automations.steps} -> 'follow' -> 'versions') = 'array'
+      THEN jsonb_array_length(${automations.steps} -> 'follow' -> 'versions') > 0
+      ELSE false
+    END)`,
 };
 
 /** `updated_at` for every change of an automation — never before the row's `created_at`. */
@@ -159,6 +166,7 @@ export interface AutomationListSummaryColumns {
   summary_first_message: string | null;
   summary_first_button_title: string | null;
   summary_message_count: number;
+  summary_has_follow_step: boolean;
 }
 
 /**
@@ -502,14 +510,21 @@ export class AutomationRepository {
     });
   }
 
-  /** How many live automations one account has (route 27's `meta.totals.live_count`, AU10). */
+  /**
+   * How many live automations one account has, and how many of them the engine would start now —
+   * not stopped, inside their dates (route 27's `meta.totals.live_count`, AU10, and
+   * `answering_count`, fix-lane-thirteen-edge-cases LT2, #6).
+   */
   async countLiveOfAccount({
     organizationId,
     channelAccountPublicId,
+    at,
   }: {
     organizationId: number;
     channelAccountPublicId: string;
-  }): Promise<{ channelAccountId: number | null; liveCount: number }> {
+    /** The time an automation's dates are read at for `answeringCount`. */
+    at: Date;
+  }): Promise<{ channelAccountId: number | null; liveCount: number; answeringCount: number }> {
     const accounts = await this.db()
       .select({ id: channel_accounts.id })
       .from(channel_accounts)
@@ -521,9 +536,12 @@ export class AutomationRepository {
       )
       .limit(1);
     const channelAccountId = accounts[0]?.id ?? null;
-    if (channelAccountId === null) return { channelAccountId, liveCount: 0 };
+    if (channelAccountId === null) return { channelAccountId, liveCount: 0, answeringCount: 0 };
     const [row] = await this.db()
-      .select({ count: sql<number>`count(*)::int` })
+      .select({
+        count: sql<number>`count(*)::int`,
+        answeringCount: sql<number>`(count(*) FILTER (WHERE ${runCandidateOf({ organizationId, channelAccountId, at })}))::int`,
+      })
       .from(automations)
       .where(
         and(
@@ -533,7 +551,11 @@ export class AutomationRepository {
           LIVE_AUTOMATION,
         ),
       );
-    return { channelAccountId, liveCount: row?.count ?? 0 };
+    return {
+      channelAccountId,
+      liveCount: row?.count ?? 0,
+      answeringCount: row?.answeringCount ?? 0,
+    };
   }
 
   /**

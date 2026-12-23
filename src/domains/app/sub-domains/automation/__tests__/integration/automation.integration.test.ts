@@ -357,6 +357,32 @@ describe('Automation routes 27–35 (shared automations, § 4.A)', () => {
   });
 
   describe("route 27 — one account's list (AU10, AC-6.2)", () => {
+    // fix-lane-thirteen-edge-cases #6 (LT2): the shell counts only the ones that answer.
+    it('answering_count leaves out a live one outside its dates or stopped; live_count keeps it', async () => {
+      const hour = 60 * 60_000;
+      const at = (hours: number) => new Date(Date.now() + hours * hour);
+      for (const columns of [
+        {},
+        { active_starts_at: at(-2), active_ends_at: at(2) },
+        { active_starts_at: at(-4), active_ends_at: at(-1) },
+        { active_starts_at: at(2), active_ends_at: at(4) },
+        { stopped_reason: 'bad_text', stopped_at: at(-1) },
+        { status: 'paused' },
+      ]) {
+        await insertAutomation({
+          organizationId: team.organization.id,
+          channelAccountId: account.channel_account_id,
+          status: 'live',
+          ...columns,
+        });
+      }
+      const response = await list(`channel_account_id=${account.public_id}`);
+      expect((response.json() as { meta: { totals: unknown } }).meta.totals).toMatchObject({
+        live_count: 5,
+        answering_count: 2,
+      });
+    });
+
     it('needs the account, lists its automations with runs and % tapped, and totals the top bar', async () => {
       expect((await list('')).statusCode).toBe(400);
       const live = await insertAutomation({
@@ -381,6 +407,7 @@ describe('Automation routes 27–35 (shared automations, § 4.A)', () => {
       ]);
       expect((response.json() as { meta: { totals: unknown } }).meta.totals).toEqual({
         live_count: 1,
+        answering_count: 1,
         runs_started: 1300,
       });
       const drafts = await list(`channel_account_id=${account.public_id}&status=draft`);
@@ -540,6 +567,7 @@ describe('Automation routes 27–35 (shared automations, § 4.A)', () => {
             first_message: 'Thanks for your comment!',
             first_button_title: 'Send it',
             message_count: 2,
+            has_follow_step: false,
           },
         ],
         [
@@ -549,23 +577,48 @@ describe('Automation routes 27–35 (shared automations, § 4.A)', () => {
             first_message: 'First version',
             first_button_title: 'Go',
             message_count: 2,
+            has_follow_step: false,
           },
         ],
         [
           'C cards',
-          { keywords: [], first_message: null, first_button_title: 'Buy', message_count: 1 },
+          {
+            keywords: [],
+            first_message: null,
+            first_button_title: 'Buy',
+            message_count: 1,
+            has_follow_step: false,
+          },
         ],
         [
           'D quick replies',
-          { keywords: [], first_message: 'Pick one', first_button_title: 'Yes', message_count: 1 },
+          {
+            keywords: [],
+            first_message: 'Pick one',
+            first_button_title: 'Yes',
+            message_count: 1,
+            has_follow_step: false,
+          },
         ],
         [
           'E empty draft',
-          { keywords: [], first_message: null, first_button_title: null, message_count: 0 },
+          {
+            keywords: [],
+            first_message: null,
+            first_button_title: null,
+            message_count: 0,
+            has_follow_step: false,
+          },
         ],
         [
           'F empty text',
-          { keywords: [], first_message: null, first_button_title: null, message_count: 1 },
+          {
+            keywords: [],
+            first_message: null,
+            first_button_title: null,
+            message_count: 1,
+            has_follow_step: false,
+          },
         ],
       ]);
       // The list row never carries the steps object (5-D2).
@@ -594,6 +647,7 @@ describe('Automation routes 27–35 (shared automations, § 4.A)', () => {
         first_message: 'Here you go',
         first_button_title: 'Shop',
         message_count: 1,
+        has_follow_step: false,
       };
       expect(rows.map((row) => [row.name, row.summary])).toEqual([
         ['A link', { keywords: [], ...listMessage }],
@@ -607,8 +661,45 @@ describe('Automation routes 27–35 (shared automations, § 4.A)', () => {
             first_message: 'Thanks for your comment!',
             first_button_title: 'Send it',
             message_count: 2,
+            has_follow_step: false,
           },
         ],
+      ]);
+    });
+
+    // fix-lane-thirteen-edge-cases #14 (LT1): 0 followers and no follow step are told apart.
+    it('says whether a row asks for a follow: on with a text to send, else false', async () => {
+      const follow = (on: boolean, versions: unknown[]) => ({
+        ...completeAutomationSteps(),
+        follow: { on, versions },
+      });
+      const ask = {
+        text: 'Follow us first',
+        visit_button_title: 'Visit profile',
+        confirm_button_title: 'I follow',
+      };
+      for (const [name, steps] of [
+        ['A on', follow(true, [ask])],
+        ['B off', follow(false, [ask])],
+        ['C on, nothing to send', follow(true, [])],
+        ['D none', completeAutomationSteps()],
+      ] as const) {
+        await insertAutomation({
+          organizationId: team.organization.id,
+          channelAccountId: account.channel_account_id,
+          name,
+          status: 'draft',
+          steps: steps as never,
+        });
+      }
+      const rows = dataOf<Array<{ name: string; summary: { has_follow_step: boolean } }>>(
+        await list(`channel_account_id=${account.public_id}&sort=name&order=asc`),
+      );
+      expect(rows.map((row) => [row.name, row.summary.has_follow_step])).toEqual([
+        ['A on', true],
+        ['B off', false],
+        ['C on, nothing to send', false],
+        ['D none', false],
       ]);
     });
   });

@@ -171,22 +171,30 @@ describe('automation serializer and counts (feat-instagram-dm-sending § 4.A.6, 
   });
 });
 
-/** A list row as route 27's query reads it: no `steps`, the three summary columns (5-D2). */
+/** A list row as route 27's query reads it: no `steps`, the summary columns (5-D2). */
 function listRow(
   overrides: Parameters<typeof row>[0] & {
     summary_first_message?: string | null;
     summary_first_button_title?: string | null;
     summary_message_count?: number;
+    summary_has_follow_step?: boolean;
   } = {},
 ) {
   const {
     summary_first_message = null,
     summary_first_button_title = null,
     summary_message_count = 0,
+    summary_has_follow_step = false,
     ...rowOverrides
   } = overrides;
   const { steps: _steps, ...columns } = row(rowOverrides);
-  return { ...columns, summary_first_message, summary_first_button_title, summary_message_count };
+  return {
+    ...columns,
+    summary_first_message,
+    summary_first_button_title,
+    summary_message_count,
+    summary_has_follow_step,
+  };
 }
 
 describe('the list row summary (feat-launch-ui-api-remainder 5-D1, D15)', () => {
@@ -198,6 +206,7 @@ describe('the list row summary (feat-launch-ui-api-remainder 5-D1, D15)', () => 
           summary_first_message: 'Hi! Want the link?',
           summary_first_button_title: 'Send it',
           summary_message_count: 3,
+          summary_has_follow_step: true,
         }),
         channel_account_public_id: 'cha_x',
         counts: undefined,
@@ -207,6 +216,7 @@ describe('the list row summary (feat-launch-ui-api-remainder 5-D1, D15)', () => 
       first_message: 'Hi! Want the link?',
       first_button_title: 'Send it',
       message_count: 3,
+      has_follow_step: true,
     });
   });
 
@@ -217,7 +227,13 @@ describe('the list row summary (feat-launch-ui-api-remainder 5-D1, D15)', () => 
         channel_account_public_id: 'cha_x',
         counts: undefined,
       }).summary,
-    ).toEqual({ keywords: [], first_message: null, first_button_title: null, message_count: 0 });
+    ).toEqual({
+      keywords: [],
+      first_message: null,
+      first_button_title: null,
+      message_count: 0,
+      has_follow_step: false,
+    });
   });
 });
 

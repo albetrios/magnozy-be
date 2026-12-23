@@ -210,6 +210,8 @@ export interface AutomationListSummaryOutput {
   first_button_title: string | null;
   /** The messages in its list, plus one when that hello is sent; `0` for a draft without any. */
   message_count: number;
+  /** It asks for a follow: the follow step is on with a text to send (fix-lane-thirteen-edge-cases #14). */
+  has_follow_step: boolean;
 }
 
 /** The Automation list row of route 27 (routes-final § 4.A.6). */
@@ -292,7 +294,12 @@ export interface AutomationPageOutput {
   limit: number;
   has_more: boolean;
   next_cursor: string | null;
-  totals: { live_count: number; runs_started: number };
+  totals: {
+    live_count: number;
+    /** The live ones that answer now: not stopped, inside their dates (fix-lane-thirteen-edge-cases #6). */
+    answering_count: number;
+    runs_started: number;
+  };
 }
 
 /** Route 31's optional reason and note (AU16, P11). */

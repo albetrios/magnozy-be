@@ -429,17 +429,19 @@ export class AutomationService {
           scope.organizationPublicId,
         );
         assertTeamOrganizationForRead({ organization });
-        const { channelAccountId, liveCount } = await this.automationRepository.countLiveOfAccount({
-          organizationId: organization.id,
-          channelAccountPublicId: query.channelAccountPublicId,
-        });
+        const { channelAccountId, liveCount, answeringCount } =
+          await this.automationRepository.countLiveOfAccount({
+            organizationId: organization.id,
+            channelAccountPublicId: query.channelAccountPublicId,
+            at: serverDate(),
+          });
         if (channelAccountId === null) {
           return {
             items: [],
             limit: query.limit,
             has_more: false,
             next_cursor: null,
-            totals: { live_count: 0, runs_started: 0 },
+            totals: { live_count: 0, answering_count: 0, runs_started: 0 },
           };
         }
         const sort = query.sort ?? AUTOMATION_DEFAULT_SORT;
@@ -469,7 +471,11 @@ export class AutomationService {
           limit: page.limit,
           has_more: page.has_more,
           next_cursor: page.next_cursor,
-          totals: { live_count: liveCount, runs_started: runsStarted },
+          totals: {
+            live_count: liveCount,
+            answering_count: answeringCount,
+            runs_started: runsStarted,
+          },
         };
       },
     });
