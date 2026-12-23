@@ -576,12 +576,23 @@ export interface RecordInboundContactEventInput extends ContactWorkerTarget {
    * as it is (fix-lane-seven-edge-cases NA3, #19). Default `false`.
    */
   isRecheck?: boolean;
+  /**
+   * `true` when she typed (or sent) this DM herself — not a tap, a shared story, a story reply or a
+   * mention: the message the welcome waits for (fix-partly-fixed-bugs-final, bug 46). Default `false`.
+   */
+  isTypedMessage?: boolean;
 }
 
 /** The result of `recordInboundContactEvent`. */
 export interface InboundContactEventResult extends ContactInteractionResult {
-  /** `true` when this event is her first message in the chat (`first_message_at` was empty). */
+  /**
+   * `true` when this event may start the welcome (bug 46): the welcome is not settled for her
+   * (`welcome_closed_at` is empty) and this is her first message in the chat (`first_message_at` was
+   * empty) or a DM she typed after only other starts (a story reply, a mention, a tap).
+   */
   isFirstMessage: boolean;
+  /** `true` when it is her very first message in the chat (`first_message_at` was empty). */
+  isFirstInChat: boolean;
 }
 
 /** The result of `recordContactInteraction`: the live contact and whether this event created it. */

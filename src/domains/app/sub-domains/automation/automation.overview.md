@@ -213,6 +213,12 @@ the read job at R41); the automation object shows the open one as `open_backfill
   the run moves on.
 - **Hello wait (AM6, M-D10):** `steps.hello.wait` is `now` (absent), `human` (a random 30–90 s) or
   `slow` (5 min), added to the hello's `not_before`.
+- **Which starts say hello (bug 35):** only `comment`, `live_comment`, `ad_comment`, `mention` and
+  `dm_keyword` (`AUTOMATION_HELLO_TRIGGER_TYPES`, the website's `HELLO_TRIGGERS`) — the starts whose
+  builder shows the step. On any other start a hello switched on is hidden from the owner, so
+  `withoutHiddenAutomationHello` reads and stores it off (its versions kept) on create, save, go-live
+  and duplicate: it is never sent, checked, counted as PRO or shown in the list summary. Rows saved
+  before 22 Dec 2026 were switched off by `20261223044748_app_automations_hidden_hello_off.sql`.
 - **Live scopes (AM9, M-D13, M-D24):** a `live_comment` automation's `target_scope` is `any_live`
   (the default — a stored `any` reads as `any_live`, `effectiveAutomationTargetScope`) or `next_live`
   (waits for the account's next Live and locks to it, the `next` post lock). Its first DM may not

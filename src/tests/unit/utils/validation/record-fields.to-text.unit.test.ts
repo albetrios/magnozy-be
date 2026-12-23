@@ -96,4 +96,13 @@ describe('toCsv with fixed columns (feat-audience CE5)', () => {
   it('writes the header row alone when there are no rows', () => {
     expect(toCsv({ rows: [], columns: ['username', 'tags'] })).toBe('username,tags\r\n');
   });
+
+  it('writes the given header texts over the columns, quoted and defused as cells, and maps the rows by column', () => {
+    const csv = toCsv({
+      rows: [{ first: 'a', second: 'b' }],
+      columns: ['second', 'first'],
+      headers: ['=City', 'City, "old"'],
+    });
+    expect(csv).toBe('\'=City,"City, ""old"""\r\nb,a\r\n');
+  });
 });

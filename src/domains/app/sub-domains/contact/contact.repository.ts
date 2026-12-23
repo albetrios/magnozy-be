@@ -67,6 +67,7 @@ const CONTACT_ACTIVITY_COLUMNS = {
   last_message_sent_at: contact_activities.last_message_sent_at,
   last_opening_message_at: contact_activities.last_opening_message_at,
   first_message_at: contact_activities.first_message_at,
+  welcome_closed_at: contact_activities.welcome_closed_at,
   last_comment_at: contact_activities.last_comment_at,
   comment_count: contact_activities.comment_count,
   last_story_activity_at: contact_activities.last_story_activity_at,
@@ -1603,6 +1604,7 @@ export interface ContactActivityChange {
     | 'comment'
     | 'story'
     | 'first_message'
+    | 'welcome_closed'
     | 'opening_message'
     | 'broadcast'
     | 'message_sent'
@@ -1634,6 +1636,9 @@ function activityChangeValues(
       };
     case 'first_message':
       return { first_message_at: sql`coalesce(${contact_activities.first_message_at}, ${at})` };
+    // fix-partly-fixed-bugs-final, bug 46: once per person, so the first one stays.
+    case 'welcome_closed':
+      return { welcome_closed_at: sql`coalesce(${contact_activities.welcome_closed_at}, ${at})` };
     case 'opening_message':
       return {
         last_opening_message_at: sql`greatest(${contact_activities.last_opening_message_at}, ${at})`,

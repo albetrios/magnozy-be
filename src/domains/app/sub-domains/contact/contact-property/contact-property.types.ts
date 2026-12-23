@@ -35,11 +35,13 @@ export interface ContactPropertyUpdateInput {
 }
 
 /**
- * One property as the contact CSV export writes it (feat-audience CE5, AU-A14): its key (the column
- * header), its type and, for `one_of`, its options (a cell shows the option's label).
+ * One property as the contact CSV export writes it (feat-audience CE5, AU-A14): its key (what a
+ * contact's values are stored under), its label (the column's header, as the app shows it), its type
+ * and, for `one_of`, its options (a cell shows the option's label).
  */
 export interface ContactPropertyColumn {
   key: string;
+  label: string;
   type: ContactPropertyType;
   options: readonly ContactPropertyOption[] | null;
 }

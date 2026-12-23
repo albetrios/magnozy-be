@@ -24,7 +24,7 @@ filtered by the `property` condition of the one condition language (field 21, BS
 - `contact-property.constants.ts` — the five types, the key pattern (a lowercase letter, then up to 39 lowercase
   letters, digits or underscores), the label and option limits, the per-account cap (20), the value limits
   (`text` 1–500, `number` at most 4 decimals below 10^14), the 20 values one `PATCH` sets, and the reserved keys —
-  the contacts export's fixed CSV headers (CP2); a key that reads as a secret is refused too
+  the contacts export's fixed CSV columns (CP2); a key that reads as a secret is refused too
   (`errors:validation.contactPropertyKeySecret`, AU-D36) — an exact name the idempotency cache refuses
   (`download_url`, `upload_url`, `file_url`, `thumbnail_url`, `recovery_codes`, …) or one holding a secret
   fragment (`token`, `secret`, `api_key`, `session_id`, …): a key is a JSON key of the contact `PATCH` answer,

@@ -554,24 +554,27 @@ describe('ContactExportService (database)', () => {
   });
 
   describe('buildExport (WC-5, CE4, CE5, CE7)', () => {
-    it('writes the file: a byte-order mark, the fixed columns then the property keys, one row per live contact of the account in key order (AU-A14)', async () => {
+    it('writes the file: a byte-order mark, the fixed columns then the property names, one row per live contact of the account in key order (AU-A14)', async () => {
       const tier = await insertContactProperty({
         organizationId: organization.id,
         channelAccountId: account.channel_account_id,
         propertyType: 'one_of',
         key: 'tier',
+        label: 'Tier',
       });
       const joinedOn = await insertContactProperty({
         organizationId: organization.id,
         channelAccountId: account.channel_account_id,
         propertyType: 'date',
         key: 'joined_on',
+        label: 'શહેર',
       });
       const isWholesale = await insertContactProperty({
         organizationId: organization.id,
         channelAccountId: account.channel_account_id,
         propertyType: 'yes_no',
         key: 'is_wholesale',
+        label: 'Wholesale, "B2B"',
       });
       const collectedAt = new Date('2026-03-01T09:00:00.000Z');
       const alice = await contactNamed('alice', {
@@ -624,7 +627,7 @@ describe('ContactExportService (database)', () => {
       expect(csv.startsWith('﻿')).toBe(true);
       expect(csv.slice(1)).toBe(
         [
-          [...CONTACT_EXPORT_FIXED_COLUMNS, 'tier', 'joined_on', 'is_wholesale'].join(','),
+          [...CONTACT_EXPORT_FIXED_COLUMNS, 'Tier', 'શહેર', '"Wholesale, ""B2B"""'].join(','),
           'alice,"Alice ""Al"", Smith",alice@example.com,,1200,true,false,vip|lead,comment,2026-03-01T10:00:00.000Z,2026-03-05T12:00:00.000Z,0,4,0,Gold,2026-01-15,true',
           'bob,,,,,,,,,2026-03-02T10:00:00.000Z,2026-03-06T12:00:00.000Z,0,0,0,,,',
           '',

@@ -128,8 +128,16 @@ export interface AutomationDirectMessageInput extends AutomationRunTriggerInput 
   sharedMediaId?: string | null;
   /** A plain message sharing a story (`story` / `ig_story`) — story repost first (AT10, T-D21). */
   isStoryShare?: boolean;
-  /** Her first ever DM to the account (`first_message_at` was empty — plan §4.3 rule 3). */
+  /**
+   * The welcome may start on this message (plan §4.3 rule 3): the welcome is not settled for her,
+   * and this is her first message in the chat or her first typed DM after only other starts — a
+   * story reply, a mention, a tap (fix-partly-fixed-bugs-final, bug 46).
+   */
   isFirstMessage?: boolean;
+  /** `false` — not her very first message in the chat (bug 46); absent reads `true`. */
+  isFirstInChat?: boolean;
+  /** She typed (or sent) it herself: once no waiting run takes it, it settles the welcome (bug 46). */
+  isTypedMessage?: boolean;
   /** The owner typed to her by hand in the last 6 hours — "no other automation answered" waits. */
   isOwnerChatting?: boolean;
   /**
@@ -188,7 +196,13 @@ export interface AutomationButtonClickInput extends AutomationRunTriggerInput {
    */
   carriedMessage?: Pick<
     AutomationDirectMessageInput,
-    'text' | 'quickReplyPayload' | 'attachmentEmail' | 'isFirstMessage' | 'isOwnerChatting'
+    | 'text'
+    | 'quickReplyPayload'
+    | 'attachmentEmail'
+    | 'isFirstMessage'
+    | 'isFirstInChat'
+    | 'isTypedMessage'
+    | 'isOwnerChatting'
   > | null;
 }
 

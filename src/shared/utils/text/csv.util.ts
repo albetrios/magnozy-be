@@ -68,18 +68,23 @@ function columnsOf(rows: readonly Record<string, unknown>[]): string[] {
  * with `'` so a spreadsheet shows them as text — except a cell that is exactly an international phone
  * number (`+` then 10–15 digits, AU-D31) or exactly a plain decimal (`-12.5`, `-3`, AU-D36), which
  * cannot run as a formula and is written as is. An array is one cell, its items joined with `|`; an
- * item that holds `|` or a double quote is in double quotes, its own doubled.
+ * item that holds `|` or a double quote is in double quotes, its own doubled. `headers` writes other
+ * texts in the header line than the row keys in `columns`; the header line is quoted and defused as
+ * the cells are.
  */
 export function toCsv({
   rows,
   columns,
+  headers,
 }: {
   rows: readonly Record<string, unknown>[];
   /** The fixed header, in order; absent = the rows' keys. */
   columns?: readonly string[] | undefined;
+  /** The header line's texts, one per entry of `columns`; absent = the row keys themselves. */
+  headers?: readonly string[] | undefined;
 }): string {
-  const header = columns ?? columnsOf(rows);
-  const lines = [header.map(csvCell).join(',')];
-  for (const row of rows) lines.push(header.map((column) => csvCell(row[column])).join(','));
+  const keys = columns ?? columnsOf(rows);
+  const lines = [(headers ?? keys).map(csvCell).join(',')];
+  for (const row of rows) lines.push(keys.map((column) => csvCell(row[column])).join(','));
   return `${lines.join('\r\n')}\r\n`;
 }

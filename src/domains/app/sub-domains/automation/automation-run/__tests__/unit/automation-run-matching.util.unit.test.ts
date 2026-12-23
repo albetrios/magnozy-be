@@ -343,6 +343,18 @@ describe('chooseMessageAutomation (plan §4.3 levels 3–5)', () => {
     ).toBe(shared);
   });
 
+  it('the welcome after only other starts waits out a chat the owner answers by hand; her very first message still gets it (bug 46)', () => {
+    const first = candidate({ trigger_type: 'first_message' });
+    const chosen = (input: { isFirstInChat: boolean; isOwnerChatting: boolean }) =>
+      chooseMessageAutomation({
+        candidates: [first],
+        input: message({ text: 'hi', isFirstMessage: true, ...input }),
+      })?.automation;
+    expect(chosen({ isFirstInChat: false, isOwnerChatting: false })).toBe(first);
+    expect(chosen({ isFirstInChat: false, isOwnerChatting: true })).toBeUndefined();
+    expect(chosen({ isFirstInChat: true, isOwnerChatting: true })).toBe(first);
+  });
+
   it('her first DM, then "no other automation answered" — not while the owner chats by hand', () => {
     const first = candidate({ trigger_type: 'first_message' });
     const fallback = candidate({ trigger_type: 'default_reply' });

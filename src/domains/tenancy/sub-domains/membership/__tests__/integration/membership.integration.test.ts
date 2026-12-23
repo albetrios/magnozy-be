@@ -54,6 +54,9 @@ import {
   provisionPersonalOrganization,
   provisionOrganizationWithOwner,
 } from '@/domains/tenancy/sub-domains/organization/organization-provisioning.js';
+import { env } from '@/shared/config/env.config.js';
+import { DEFAULT_FRONTEND_URL } from '@/shared/constants/index.js';
+import { withoutTrailingSlashes } from '@/shared/utils/text/trailing-slash.util.js';
 import enErrors from '@/shared/locales/en/errors.json' with { type: 'json' };
 import type { FastifyInstance } from 'fastify';
 
@@ -63,6 +66,13 @@ const MEMBERSHIP_PERMISSIONS = [
   TENANCY_PERMISSIONS.ORGANIZATION_READ,
   TENANCY_PERMISSIONS.ORGANIZATION_UPDATE,
 ];
+
+const FRONTEND_URL = withoutTrailingSlashes(env.FRONTEND_URL ?? DEFAULT_FRONTEND_URL);
+
+/** The team's page on the website, and its members list (Settings › Members over it). */
+const teamPageOf = (slug: string | null) => `${FRONTEND_URL}/organization/${slug ?? ''}`;
+const membersPageOf = (slug: string | null) =>
+  `${teamPageOf(slug)}/automations#settings/organization/members`;
 
 describe('Membership Sub-Domain — Integration', () => {
   let app: FastifyInstance;
@@ -648,7 +658,13 @@ describe('Membership Sub-Domain — Integration', () => {
     });
 
     it('notifies the organization membership-managers when the invitation is accepted (item #10)', async () => {
-      const { invitation, invitee, rawToken, token: adminToken } = await createPendingInvitation();
+      const {
+        invitation,
+        invitee,
+        rawToken,
+        token: adminToken,
+        organization,
+      } = await createPendingInvitation();
       const inviteeToken = await generateTestToken({ userId: invitee.public_id });
 
       const acceptResponse = await injectAuthenticated(app, {
@@ -664,7 +680,7 @@ describe('Membership Sub-Domain — Integration', () => {
       // after an invitee accepted. The `team_change` kind is email only now
       // (feat-notifications-links-tags-and-inbox NT1): one email, no inbox row.
       const emails = await getOperatorDatabase()
-        .select({ dedupeKey: mail_outbox.dedupe_key })
+        .select({ dedupeKey: mail_outbox.dedupe_key, html: mail_outbox.html })
         .from(mail_outbox)
         .where(
           like(
@@ -673,6 +689,8 @@ describe('Membership Sub-Domain — Integration', () => {
           ),
         );
       expect(emails).toHaveLength(1);
+      // Its button opens the team's members list (bug 30).
+      expect(emails[0]?.html).toContain(`href="${membersPageOf(organization.slug)}"`);
       const notificationsResponse = await injectAuthenticated(app, {
         method: 'GET',
         url: testApiPath('/notify/notifications'),
@@ -746,6 +764,68 @@ describe('Membership Sub-Domain — Integration', () => {
         .from(memberships)
         .where(eq(memberships.id, membership!.id));
       expect(row!.role_id).toBe(toRole.id);
+    });
+
+    it('emails a role change and a removal with a button each reader can open: the members list, the team, the root (bug 30)', async () => {
+      const { organization, token } = await createAuthorizedContext();
+      const manager = await createTestUser({ email: `manager-${randomUUID()}@test.com` });
+      const member = await createTestUser({ email: `member-${randomUUID()}@test.com` });
+      const [managerRole, fromRole, toRole] = await Promise.all([
+        createRoleWithPermissions({
+          organizationId: organization.id,
+          permissionCodes: MEMBERSHIP_PERMISSIONS,
+        }),
+        createRoleWithPermissions({ organizationId: organization.id, permissionCodes: [] }),
+        createRoleWithPermissions({ organizationId: organization.id, permissionCodes: [] }),
+      ]);
+      await createMembership({
+        userId: manager.id,
+        organizationId: organization.id,
+        roleId: managerRole.id,
+      });
+      const membership = await createMembership({
+        userId: member.id,
+        organizationId: organization.id,
+        roleId: fromRole.id,
+      });
+      const url = testApiPath(`/tenancy/organization/memberships/${membership.public_id}`);
+      const htmlOf = async (type: string, userPublicId: string) => {
+        const rows = await getOperatorDatabase()
+          .select({ html: mail_outbox.html })
+          .from(mail_outbox)
+          .where(
+            like(
+              mail_outbox.dedupe_key,
+              `notification:${type}:${membership.public_id}:%:${userPublicId}`,
+            ),
+          );
+        expect(rows).toHaveLength(1);
+        return rows[0]?.html;
+      };
+
+      const changed = await injectAuthenticated(app, {
+        method: 'PATCH',
+        url,
+        token,
+        payload: { role_ids: [toRole.public_id] },
+      });
+      expect(changed.statusCode, changed.body).toBe(200);
+      const removed = await injectAuthenticated(app, {
+        method: 'DELETE',
+        url: `${url}?reason=not_needed`,
+        token,
+      });
+      expect(removed.statusCode, removed.body).toBe(204);
+
+      const membersButton = `href="${membersPageOf(organization.slug)}"`;
+      expect(await htmlOf('membership.role_changed', manager.public_id)).toContain(membersButton);
+      expect(await htmlOf('membership.role_changed', member.public_id)).toContain(
+        `href="${teamPageOf(organization.slug)}"`,
+      );
+      expect(await htmlOf('membership.removed', manager.public_id)).toContain(membersButton);
+      expect(await htmlOf('membership.removed', member.public_id)).toContain(
+        `href="${FRONTEND_URL}/"`,
+      );
     });
 
     // change-billing-and-team D11: a member cannot change their own roles; the owner is exempt.

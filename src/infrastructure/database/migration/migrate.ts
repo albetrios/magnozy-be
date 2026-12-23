@@ -75,6 +75,9 @@ const client = new pg.Client({
   connectionTimeoutMillis: 15_000,
 });
 client.on('error', (error) => logger.error({ error }, 'Migration connection error'));
+// What a file reports with RAISE NOTICE (a data fix's row counts) reaches the deploy log: `pg` drops a
+// notice nobody listens for.
+client.on('notice', (notice) => logger.info({ notice: notice.message }, 'Migration notice'));
 
 /**
  * Postgres 17+ is required project-wide (docker-compose, CI services,

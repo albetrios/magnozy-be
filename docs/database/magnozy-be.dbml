@@ -573,6 +573,7 @@ Table app.contact_activities {
   last_opening_message_at timestamptz
   last_story_activity_at timestamptz
   organization_id bigint [not null]
+  welcome_closed_at timestamptz
 }
 
 Note app.contact_activities {
