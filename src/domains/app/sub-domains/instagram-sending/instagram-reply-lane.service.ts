@@ -1,5 +1,6 @@
 import { env } from '@/shared/config/env.config.js';
 import { MILLISECONDS_PER_MINUTE } from '@/shared/constants/ttl.constants.js';
+import { isBlankText } from '@/shared/utils/text/blank-text.util.js';
 import {
   type OrganizationPrincipalDatabaseScope,
   withAppDatabaseContext,
@@ -24,6 +25,7 @@ import {
   InstagramOutgoingMessageRepository,
 } from './instagram-outgoing-message/instagram-outgoing-message.repository.js';
 import type { InstagramOutgoingMessageService } from './instagram-outgoing-message/instagram-outgoing-message.service.js';
+import { fillInstagramName } from './instagram-outgoing-message/instagram-outgoing-message-compose.util.js';
 import { callWithCommentCheck } from './instagram-send-compose.service.js';
 import type { InstagramSendLaneRow } from './instagram-send-lane.repository.js';
 import {
@@ -684,9 +686,14 @@ export class InstagramReplyLaneRules implements InstagramSendLaneRules {
           lineNumber = await pickLine();
           await countOut(lineNumber);
         }
-        const line = automation!.public_reply_texts[lineNumber - 1];
-        if (line === undefined) return 'cancelled_by_owner';
         const username = contact?.username ?? null;
+        // `{name}` as in her DMs: her name, else her username (fix-lane-fourteen #12).
+        const line = fillInstagramName({
+          text: automation!.public_reply_texts[lineNumber - 1] ?? '',
+          name: contact?.full_name ?? username,
+        });
+        // The line is gone, or held nothing but a name she does not have: Meta refuses a blank reply.
+        if (isBlankText(line)) return 'cancelled_by_owner';
         text =
           automation!.is_public_reply_mention_enabled && username !== null
             ? `@${username} ${line}`
