@@ -1,3 +1,4 @@
+import { BroadcastRepository } from '@/domains/app/sub-domains/broadcast/broadcast.repository.js';
 import { runEnqueueAfterCommit } from '@/core/events/event-bus.js';
 import {
   type OrganizationPrincipalDatabaseScope,
@@ -595,7 +596,7 @@ export class InstagramAccountService {
 
   /**
    * The one erase of an account's connection, inside the caller's unit of work: revoke (a revoked row
-   * stays as it is), erase the token and, when `shouldEraseProfile`, the profile (only once: an
+   * stays as it is) and cancel its unfinished broadcasts (fix-broadcasts-tell-the-truth CA1), erase the token and, when `shouldEraseProfile`, the profile (only once: an
    * erased profile stays as it is). One entry per account, its flags saying what changed now.
    */
   private async disconnectAccounts({
@@ -619,6 +620,10 @@ export class InstagramAccountService {
       });
       if (revoked !== null) {
         await this.extensionService.clearOnRevoke({ scope, instagramAccount: key });
+        await new BroadcastRepository().cancelForDisconnectedAccount({
+          organizationId: account.organization_id,
+          channelAccountId: account.channel_account_id,
+        });
       }
       const wasTokenErased = await this.releaseConnectionWhenUnused({ scope, account });
       const erased = shouldEraseProfile
