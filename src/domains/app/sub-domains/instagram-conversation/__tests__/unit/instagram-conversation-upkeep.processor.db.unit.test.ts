@@ -222,7 +222,13 @@ describe('runInstagramConversationUpkeepDuty (database)', () => {
       ['team_member', 'sending', '10 minutes'],
       ['instagram_app', null, '9 minutes'],
     ] as const) {
-      const { id } = await insertMessage({ conversationId, senderType, sendStatus, createdAgo });
+      const { id } = await insertMessage({
+        conversationId,
+        senderType,
+        sendStatus,
+        createdAgo,
+        attachments: senderType === 'instagram_app' ? [{ type: 'image', is_undecided: true }] : [],
+      });
       await operatorQuery`
         UPDATE app.instagram_conversation_messages SET kind = 'image', text = NULL WHERE id = ${id}`;
     }

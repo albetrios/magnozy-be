@@ -1251,7 +1251,8 @@ describe('InstagramConversationMessageService — message changes and the takeov
         FROM app.instagram_conversation_messages AS message
         INNER JOIN tenancy.organizations AS organization ON organization.id = message.organization_id
         WHERE message.instagram_conversation_id = ${conversationId}
-          AND message.sender_type = 'team_member'`;
+          AND message.sender_type = 'team_member'
+        ORDER BY message.id LIMIT 1`;
       const conversation = await new InstagramConversationRepository(
         getOperatorDatabase() as unknown as RequestScopedPostgresDatabase,
       ).lockById({ organizationId, conversationId });
@@ -1467,6 +1468,39 @@ describe('InstagramConversationMessageService — message changes and the takeov
         { sender_type: 'team_member', send_status: 'sent', meta_message_id: 'm_team' },
       ]);
     });
+
+    it.each(['closed', 'answered', 'shown before'] as const)(
+      'a chat %s is not taken back for the owner’s photo when a team photo fails later',
+      async (what) => {
+        await sheAsked();
+        const isShownBefore = what === 'shown before';
+        if (isShownBefore) await echo({ metaMessageId: 'm_owner', text: null });
+        await insertReply({
+          text: null,
+          kind: 'image',
+          sendStatus: 'sending',
+          attachments: ourPhoto(),
+        });
+        if (!isShownBefore) await echo({ metaMessageId: 'm_owner', text: null });
+        if (what === 'answered') {
+          await operatorQuery`
+            INSERT INTO app.instagram_conversation_messages (public_id, organization_id,
+              instagram_conversation_id, channel_account_id, contact_id, sender_type, kind, text,
+              send_status, meta_message_id, sent_at)
+            VALUES (${generatePublicId('instagramConversationMessage')}, ${organizationId},
+              ${conversationId}, ${channelAccountId}, ${contact.id}, 'team_member', 'text', 'Done',
+              'sent', 'm_done', now() + interval '1 second')`;
+        }
+        // A member released it meanwhile (closing releases too).
+        await operatorQuery`
+          UPDATE app.instagram_conversations SET taken_by = NULL, taken_at = NULL,
+            state = ${what === 'closed' ? 'closed' : 'open'} WHERE id = ${conversationId}`;
+
+        await answer({ metaMessageId: null, failureReason: 'bad_text' });
+
+        expect((await conversationNow())?.taken_by).toBeNull();
+      },
+    );
 
     it('a hold the owner already had survives an early copy of a team photo', async () => {
       await echo({ metaMessageId: 'm_owner_before', text: 'I will help her' });

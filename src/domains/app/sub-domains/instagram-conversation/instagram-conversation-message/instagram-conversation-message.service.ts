@@ -1694,7 +1694,11 @@ export class InstagramConversationMessageService implements InstagramConversatio
       // A photo sent from the app is a photo (fix-lane-twelve-edge-cases AF1–AF2, #6).
       kind: input.kind,
       text: input.text,
-      attachments: input.attachments,
+      attachments: echo.isUndecided
+        ? input.attachments.map((file, index) =>
+            index === 0 ? { ...file, is_undecided: true as const } : file,
+          )
+        : input.attachments,
       meta_message_id: input.metaMessageId,
       sent_at: input.sentAt,
     });
@@ -2807,8 +2811,8 @@ function newestMessageChange({
  * hand-over on and no member holding the chat.
  *
  * @remarks
- * - **Algorithm:** the newest file the Instagram app sent since the echo grace before the reply;
- *   none → nothing. Run behind the conversation lock, after the reply was settled, removed or given
+ * - **Algorithm:** the newest file kept undecided since the echo grace before the reply, its mark
+ *   taken off; none → nothing. No take on a chat closed, or answered by a team reply, since. Run behind the conversation lock, after the reply was settled, removed or given
  *   up (the settlement, and the upkeep's `worker_lost`).
  * - **Failure modes:** a database error rolls the caller's unit back.
  * - **Side effects:** the conversation row.
@@ -2834,20 +2838,25 @@ export async function showKeptOwnerFile({
   const conversations = new InstagramConversationRepository(databaseHandle);
   const conversation = await conversations.lockById(key);
   if (conversation === null) return;
-  const kept = await new InstagramConversationMessageRepository(databaseHandle).findNewest({
+  const messages = new InstagramConversationMessageRepository(databaseHandle);
+  const kept = await messages.decideKeptFiles({
     ...key,
-    senderType: 'instagram_app',
     since: new Date(replySentAt.getTime() - TEAM_REPLY_ECHO_GRACE_MILLISECONDS),
-    isFile: true,
   });
   if (kept === null) return;
+  // The team went on without it: a chat closed or answered since is never taken back.
+  const newestReply = await messages.findNewest({ ...key, senderType: 'team_member' });
+  const isTakeOver =
+    isHandOverEnabled &&
+    conversation.state !== 'closed' &&
+    !(newestReply !== null && newestReply.sent_at > kept.sent_at);
   await conversations.update({
     ...key,
     change: instagramAppMessageChange({
       conversation,
       sentAt: kept.sent_at,
       text: kept.text,
-      isHandOverEnabled,
+      isHandOverEnabled: isTakeOver,
     }),
   });
 }

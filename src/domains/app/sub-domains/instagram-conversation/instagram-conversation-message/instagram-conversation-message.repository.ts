@@ -667,24 +667,19 @@ export class InstagramConversationMessageRepository {
   }
 
   /**
-   * The conversation's newest message of the sender named (any when none is), sent since `since` and
-   * before `before` when given, or `null`. A team reply that did not go out is never one, nor her reaction.
+   * The conversation's newest message of the sender named (any when none is), sent before
+   * `before` when given, or `null`. A team reply that did not go out is never one, nor her reaction.
    */
   async findNewest({
     organizationId,
     conversationId,
     senderType,
-    since,
     before,
-    isFile = false,
   }: {
     organizationId: number;
     conversationId: number;
     senderType?: string | undefined;
-    since?: Date | undefined;
     before?: Date | undefined;
-    /** Files only: a photo, a voice note, a document. */
-    isFile?: boolean | undefined;
   }): Promise<InstagramConversationMessageRow | null> {
     const rows = await this.db()
       .select()
@@ -696,8 +691,6 @@ export class InstagramConversationMessageRepository {
           senderType === undefined
             ? undefined
             : eq(instagram_conversation_messages.sender_type, senderType),
-          since === undefined ? undefined : gte(instagram_conversation_messages.sent_at, since),
-          isFile ? ne(instagram_conversation_messages.kind, 'text') : undefined,
           before === undefined ? undefined : lt(instagram_conversation_messages.sent_at, before),
           sql`(${instagram_conversation_messages.send_status} IS NULL OR ${instagram_conversation_messages.send_status} = 'sent')`,
           ne(instagram_conversation_messages.kind, 'reaction'),
@@ -709,6 +702,43 @@ export class InstagramConversationMessageRepository {
       )
       .limit(1);
     return rows[0] ?? null;
+  }
+
+  /**
+   * Takes the mark off the Instagram app's files kept undecided since `since` (IE3) and answers the
+   * newest one's time and text, or `null` when none was kept.
+   */
+  async decideKeptFiles({
+    organizationId,
+    conversationId,
+    since,
+  }: {
+    organizationId: number;
+    conversationId: number;
+    since: Date;
+  }): Promise<Pick<InstagramConversationMessageRow, 'sent_at' | 'text'> | null> {
+    const rows = await this.db()
+      .update(instagram_conversation_messages)
+      .set({
+        attachments: sql`${instagram_conversation_messages.attachments} #- '{0,is_undecided}'`,
+      })
+      .where(
+        and(
+          eq(instagram_conversation_messages.organization_id, organizationId),
+          eq(instagram_conversation_messages.instagram_conversation_id, conversationId),
+          eq(instagram_conversation_messages.sender_type, 'instagram_app'),
+          gte(instagram_conversation_messages.sent_at, since),
+          sql`${instagram_conversation_messages.attachments} -> 0 ->> 'is_undecided' = 'true'`,
+        ),
+      )
+      .returning({
+        sent_at: instagram_conversation_messages.sent_at,
+        text: instagram_conversation_messages.text,
+      });
+    return rows.reduce<(typeof rows)[number] | null>(
+      (newest, row) => (newest === null || row.sent_at > newest.sent_at ? row : newest),
+      null,
+    );
   }
 
   /** Keeps the id a reply's file went out as when its echo settled the reply first (IE2). */

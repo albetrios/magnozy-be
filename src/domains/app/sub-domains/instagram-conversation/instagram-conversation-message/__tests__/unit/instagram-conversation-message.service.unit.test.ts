@@ -31,6 +31,7 @@ const mocks = vi.hoisted(() => ({
     deleteUnsentTeamReply: vi.fn(),
     removeEchoCopies: vi.fn(),
     findNewest: vi.fn(),
+    decideKeptFiles: vi.fn(),
     claimFailedTeamReply: vi.fn(),
     findViewByPublicId: vi.fn(),
     findTapNames: vi.fn(),
@@ -318,6 +319,7 @@ describe('InstagramConversationMessageService', () => {
     mocks.messages.deleteUnsentTeamReply.mockResolvedValue(true);
     mocks.messages.removeEchoCopies.mockResolvedValue([]);
     mocks.messages.findNewest.mockResolvedValue(null);
+    mocks.messages.decideKeptFiles.mockResolvedValue(null);
     mocks.messages.findViewByPublicId.mockResolvedValue(messageRow());
     mocks.messages.findTapNames.mockResolvedValue({
       automations: new Map(),
