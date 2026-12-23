@@ -707,25 +707,60 @@ export class InstagramOutgoingMessageRepository {
         automation_run_id: instagram_outgoing_messages.automation_run_id,
         message_type: instagram_outgoing_messages.message_type,
         message_number: instagram_outgoing_messages.message_number,
-        is_picture_of_text: sql<boolean>`(
-          app.instagram_outgoing_messages.message_type = 'message'
-          AND app.instagram_outgoing_messages.message_kind = 'image'
-          AND EXISTS (
-            SELECT 1 FROM app.instagram_outgoing_messages beside
-            WHERE beside.organization_id = app.instagram_outgoing_messages.organization_id
-              AND beside.automation_run_id = app.instagram_outgoing_messages.automation_run_id
-              AND beside.automation_run_started_at = app.instagram_outgoing_messages.automation_run_started_at
-              AND beside.message_type = 'message'
-              AND beside.message_number = app.instagram_outgoing_messages.message_number
-              AND beside.message_kind = 'text'))`,
+        message_kind: instagram_outgoing_messages.message_kind,
       });
+    const textPlaces = await this.listTextPlaces({
+      organizationId,
+      automationRunIds: ended.flatMap((row) =>
+        row.message_type === 'message' && row.message_kind === 'image'
+          ? [row.automation_run_id as number]
+          : [],
+      ),
+    });
     return ended
-      .filter((row) => !row.is_picture_of_text)
+      .filter(
+        (row) =>
+          !(
+            row.message_type === 'message' &&
+            row.message_kind === 'image' &&
+            textPlaces.has(`${row.automation_run_id}:${row.message_number}`)
+          ),
+      )
       .map((row) => ({
         automation_run_id: row.automation_run_id as number,
         message_type: row.message_type as InstagramOutgoingMessageType,
         message_number: row.message_number,
       }));
+  }
+
+  /**
+   * The places (`<run id>:<message number>`) of the given runs that hold a list text — a picture at
+   * one of them is that text's ({@link hasTextBeside}). One read for all the runs: a look beside each
+   * picture row by row stalls when thousands are cancelled in one save.
+   */
+  private async listTextPlaces({
+    organizationId,
+    automationRunIds,
+  }: {
+    organizationId: number;
+    automationRunIds: readonly number[];
+  }): Promise<ReadonlySet<string>> {
+    if (automationRunIds.length === 0) return new Set();
+    const rows = await this.db()
+      .select({
+        automation_run_id: instagram_outgoing_messages.automation_run_id,
+        message_number: instagram_outgoing_messages.message_number,
+      })
+      .from(instagram_outgoing_messages)
+      .where(
+        and(
+          eq(instagram_outgoing_messages.organization_id, organizationId),
+          sql`${instagram_outgoing_messages.automation_run_id} = ANY(${sqlArrayParameter({ type: 'bigint', values: [...new Set(automationRunIds)] })})`,
+          eq(instagram_outgoing_messages.message_type, 'message'),
+          eq(instagram_outgoing_messages.message_kind, 'text'),
+        ),
+      );
+    return new Set(rows.map((row) => `${row.automation_run_id}:${row.message_number}`));
   }
 
   /**
