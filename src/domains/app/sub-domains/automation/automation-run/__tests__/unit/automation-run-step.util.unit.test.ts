@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  AUTOMATION_HELLO_TRIGGER_TYPES,
+  AUTOMATION_TRIGGER_TYPES,
+} from '@/domains/app/sub-domains/automation/automation.constants.js';
+import { hasAutomationHelloStep } from '@/domains/app/sub-domains/automation/automation-hello.util.js';
+import {
   buildOnceKey,
   helloHasNextButton,
   helloStepOf,
@@ -215,23 +220,20 @@ describe('helloWaitMillisecondsOf (feat-automation-messages AM6, M-D10)', () => 
   });
 });
 
-describe('helloStepOf — the hello a run sends (fix-partly-fixed-bugs AR1, bug 35)', () => {
+describe('helloStepOf — the hello a run sends (bug 35)', () => {
   const steps = {
     hello: { on: true, versions: [{ text: 'Say hello', buttons: [] }] },
     messages: [{ kind: 'text' as const, wait_minutes: 0, text: 'The real message' }],
   };
 
-  it.each([
-    'ref_link',
-    'starter_question',
-    'story_reply',
-    'story_mention',
-    'story_repost',
-  ] as const)('a %s start never sends its stored hello', (triggerType) => {
-    expect(helloStepOf({ steps, triggerType })).toBeNull();
-  });
+  it.each(AUTOMATION_TRIGGER_TYPES.filter((type) => !hasAutomationHelloStep(type)))(
+    'a %s start never sends its stored hello',
+    (triggerType) => {
+      expect(helloStepOf({ steps, triggerType })).toBeNull();
+    },
+  );
 
-  it.each(['comment', 'mention', 'dm_keyword'] as const)(
+  it.each(AUTOMATION_HELLO_TRIGGER_TYPES)(
     'a %s start still sends its hello when it is on',
     (triggerType) => {
       expect(helloStepOf({ steps, triggerType })).toBe(steps.hello);

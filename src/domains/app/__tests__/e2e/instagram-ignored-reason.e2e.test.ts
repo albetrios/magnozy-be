@@ -142,7 +142,7 @@ describeWithHardeningFlags({
       const storyReply = {
         reply_to: { story: { id: nextInstagramObjectId(), url: 'https://example.com/story' } },
       };
-      // A story start sends no hello (fix-partly-fixed-bugs AR1, bug 35): the run ends with its
+      // A story start sends no hello (bug 35): the run ends with its
       // message, no tap needed.
       await riyaWrites('love it', storyReply);
 

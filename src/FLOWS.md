@@ -977,7 +977,7 @@ sequenceDiagram
     Engine->>DB: an email or phone answer (wrong → asked again: the first question plus at most 3 asks again), her text as the hello's answer, a tap, or `any` after an unknown result
     Engine->>Port: the run's next step
   else a start (levels 2–5)
-    Engine->>DB: exact source → keyword or kind → her first DM → "no other automation answered"; her stop word (only a keyword DM, a starter question or a link restarts her), the once key, her open run (run_in_progress)
+    Engine->>DB: exact source → keyword or kind → her first DM (or her first typed one, once — `welcome_closed_at`) → "no other automation answered"; her stop word (only a keyword DM, a starter question or a link restarts her), the once key, her open run (run_in_progress)
     Engine->>DB: the run, its key, runs_started, her first run
     Engine->>Port: the first step (a DM — her window is open)
   end

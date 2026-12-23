@@ -1,5 +1,11 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { buildNotificationEmailHtml } from '@/domains/notify/sub-domains/notification/workers/notification-email-content.js';
 import { initializeI18nextForBackgroundWork } from '@/shared/middlewares/core/i18n.middleware.js';
+
+vi.mock('@/shared/config/env.config.js', async (importOriginal) => {
+  const actual = await importOriginal<{ env: Record<string, unknown> }>();
+  return { ...actual, env: { ...actual.env, FRONTEND_URL: 'https://app.example.com/' } };
+});
 
 const createAndDispatchNotificationMock = vi.fn();
 vi.mock('@/domains/notify/sub-domains/notification/notification-dispatch.service.js', () => ({
@@ -17,6 +23,20 @@ vi.mock('@/domains/notify/sub-domains/notification/notification-unread-count.cac
 beforeAll(async () => {
   await initializeI18nextForBackgroundWork();
 });
+
+/** The email's one button, from the notification exactly as the handler asked for it. */
+function buttonLinkOf(call: number): string | undefined {
+  const input = createAndDispatchNotificationMock.mock.calls[call]?.[0].input as {
+    title: string;
+    message: string;
+    action_url: string;
+  };
+  const { html } = buildNotificationEmailHtml({ ...input, actionUrl: input.action_url });
+  return /<a[^>]*href="([^"]*)"[^>]*>\s*Open in /.exec(html)?.[1];
+}
+
+const MEMBERS_URL =
+  'https://app.example.com/organization/acme-shop/automations#settings/organization/members';
 
 /** A dispatch result where these recipients got an inbox row. */
 function dispatched(inAppUserPublicIds: string[]) {
@@ -73,6 +93,7 @@ describe('membership-invitation notification handlers (item #10, launch D84, UN1
       invitation_public_id: 'inv_accepted000000000001',
       organization_id: 7,
       organization_name: 'Acme',
+      organization_slug: 'acme-shop',
       invitee_name: 'Dana Scully',
       locale: 'en',
     });
@@ -84,12 +105,13 @@ describe('membership-invitation notification handlers (item #10, launch D84, UN1
         type: 'membership.invite_accepted',
         title: 'Invitation accepted',
         message: 'Dana Scully accepted your invitation to join Acme.',
-        action_url: '/settings/members',
+        action_url: MEMBERS_URL,
         channels: ['in_app', 'email'],
         locale: 'en',
         dedupe_key: 'inv_accepted000000000001',
       },
     });
+    expect(buttonLinkOf(0)).toBe(MEMBERS_URL);
   });
 
   it("writes the notification in the organization's language", async () => {
@@ -98,6 +120,7 @@ describe('membership-invitation notification handlers (item #10, launch D84, UN1
       invitation_public_id: 'inv_accepted000000000002',
       organization_id: 7,
       organization_name: 'Acme & Co',
+      organization_slug: 'acme-shop',
       invitee_name: 'Dana Scully',
       locale: 'es',
     });
@@ -144,6 +167,7 @@ describe('membership-invitation notification handlers (item #10, launch D84, UN1
       invitation_public_id: 'inv_accepted000000000003',
       organization_id: 7,
       organization_name: 'Acme',
+      organization_slug: 'acme-shop',
       invitee_name: 'Dana Scully',
       locale: 'en',
     });
@@ -160,6 +184,7 @@ describe('membership-invitation notification handlers (item #10, launch D84, UN1
         invitation_public_id: 'inv_accepted000000000004',
         organization_id: 7,
         organization_name: 'Acme',
+        organization_slug: 'acme-shop',
         invitee_name: 'X',
         locale: 'en',
       }),

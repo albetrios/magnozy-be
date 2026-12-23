@@ -65,8 +65,8 @@ export const CONTACT_PROPERTIES_MAX_PER_CHANNEL_ACCOUNT = 20;
 
 /**
  * The keys a property may not take (CP2): the contact export's fixed CSV columns (feat-audience
- * § 1.D CE5), so a property's column never collides with one of them — the export (ROUTE row R11)
- * reads its header list from here.
+ * § 1.D CE5), so a property's values never land under one of them — the export (ROUTE row R11) reads
+ * its fixed columns from here.
  */
 export const CONTACT_PROPERTY_RESERVED_KEYS = [
   'username',

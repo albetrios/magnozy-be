@@ -1,3 +1,4 @@
+import { hasAutomationHelloStep } from '@/domains/app/sub-domains/automation/automation-hello.util.js';
 import { isContactChatWindowOpen } from '@/domains/app/sub-domains/contact/contact-chat-window.util.js';
 import { randomInt } from 'node:crypto';
 import {
@@ -1931,6 +1932,9 @@ export class AutomationRunService {
     if (input.kind === 'message') {
       const answered = await this.answerWaitingRun({ unit, input });
       if (answered !== null) return answered;
+      // Her first typed DM settles the welcome, whatever answers it; one that only answered a
+      // waiting run's question leaves it due (bug 46).
+      await this.closeWelcomeOnTypedMessage({ unit, message: input });
     }
     const candidates = await unit.automations.listRunCandidates({
       organizationId: unit.organizationId,
@@ -1945,6 +1949,7 @@ export class AutomationRunService {
       sharedMediaId: input.sharedMediaId ?? null,
       isStoryShare: input.isStoryShare ?? false,
       isFirstMessage: input.isFirstMessage ?? false,
+      isFirstInChat: input.isFirstInChat ?? true,
       isOwnerChatting: input.isOwnerChatting ?? false,
       isQuickReplyTap: quickReplyTap !== null,
     };
@@ -2092,6 +2097,10 @@ export class AutomationRunService {
     if (match === null) {
       if (carriedMessage !== null) return asCarriedMessage(carriedMessage);
       return this.handleUnmatchedTapValue({ unit, input, kind, value });
+    }
+    // The DM the referral rode on is her first typed one, answered here: the welcome is settled (bug 46).
+    if (carriedMessage !== null) {
+      await this.closeWelcomeOnTypedMessage({ unit, message: carriedMessage });
     }
     return this.startFromMatch({
       unit,
@@ -2855,7 +2864,33 @@ export class AutomationRunService {
     if (started.kind === 'gone') {
       return this.ignoredStart({ unit, automationId, reason: 'automation_not_live' });
     }
+    // The welcome goes once per person: started on a story reply or a broadcast's button, it is
+    // settled too, so her first typed DM goes on to the catch-all (bug 46).
+    if (match.triggerType === 'first_message') await this.closeWelcome({ unit });
     return handlingResult({ outcome: 'run_started', runPublicIds: [started.run.public_id] });
+  }
+
+  /** Her first typed DM settles the welcome, whatever answers it; every other message leaves it (bug 46). */
+  private async closeWelcomeOnTypedMessage({
+    unit,
+    message,
+  }: {
+    unit: AutomationRunEventUnit;
+    message: Pick<AutomationDirectMessageInput, 'isFirstMessage' | 'isTypedMessage'>;
+  }): Promise<void> {
+    if (message.isFirstMessage === true && message.isTypedMessage === true) {
+      await this.closeWelcome({ unit });
+    }
+  }
+
+  /** Settles the welcome for the unit's contact, at the event's time (bug 46). */
+  private async closeWelcome({ unit }: { unit: AutomationRunEventUnit }): Promise<void> {
+    await this.dependencies.contactService.closeContactWelcome({
+      databaseHandle: unit.databaseHandle,
+      organizationId: unit.organizationId,
+      contactId: unit.contact.id,
+      occurredAt: unit.event.occurredAt,
+    });
   }
 
   /**
@@ -3747,6 +3782,17 @@ export class AutomationRunService {
       await this.moveOnAfterReplied({ unit, run, automation });
       return;
     }
+    // A hidden hello that still waited when bug 35 was fixed is skipped, not sent: no step of the
+    // owner's went missing, so the run goes on with the next one instead of ending.
+    if (
+      step === 'hello' &&
+      result === 'skipped' &&
+      reason === 'cancelled_by_owner' &&
+      !hasAutomationHelloStep(automation.trigger_type)
+    ) {
+      await this.proceed({ unit, run, automation, from: 'follow' });
+      return;
+    }
     if (result === 'failed' || result === 'skipped') {
       await this.endStepFailedOrSkipped({ unit, run, step, result, reason });
       return;
@@ -4052,7 +4098,10 @@ export class AutomationRunService {
     }
     if (
       isSheMessagedFirst(run.trigger_type as AutomationTriggerType) &&
-      automation.steps.hello?.nudge === true
+      helloStepOf({
+        steps: automation.steps,
+        triggerType: automation.trigger_type as AutomationTriggerType,
+      })?.nudge === true
     ) {
       await this.saveMessage({
         unit,

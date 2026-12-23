@@ -112,6 +112,10 @@ type ResolvedRole = Awaited<ReturnType<MemberRoleService['requireRoleRecordForOr
 /** What serializing a membership needs of its organization: the public id and who owns it. */
 type SerializingOrganization = Pick<OrganizationMembershipContext, 'public_id' | 'owner_user_id'>;
 
+/** The organization fields a membership notice reads: its name and slug go in the email. */
+type NoticeOrganization = SerializingOrganization &
+  Pick<OrganizationMembershipContext, 'id' | 'name' | 'slug'>;
+
 /**
  * What ending a membership, or changing its roles, does in a product domain — satisfied by that
  * domain when it is built.
@@ -795,7 +799,7 @@ export class MembershipService {
   private async emitMainRoleChangedNotice(options: {
     before: MembershipRow;
     after: MembershipRow;
-    organization: SerializingOrganization & { id: number; name: string };
+    organization: NoticeOrganization;
     actingUserId: number | null;
   }): Promise<void> {
     if (
@@ -832,7 +836,7 @@ export class MembershipService {
   private async emitMembershipNotice(options: {
     notice: { type: 'role_changed'; previousRoleId: number } | { type: 'removed' };
     membership: MembershipRow;
-    organization: SerializingOrganization & { id: number; name: string };
+    organization: NoticeOrganization;
     actingUserId: number | null;
   }): Promise<void> {
     const { membership, organization } = options;
@@ -848,8 +852,10 @@ export class MembershipService {
       const [output] = await this.serializeMemberships({ rows: [membership], organization });
       const base = {
         recipient_user_ids: recipientUserIds,
+        manager_user_ids: recipientUserIds.filter((userId) => managerUserIds.includes(userId)),
         organization_id: organization.id,
         organization_name: organization.name,
+        organization_slug: organization.slug,
         membership_public_id: membership.public_id,
         member_name: output?.display_name ?? '',
         locale:
