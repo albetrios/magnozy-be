@@ -18,6 +18,7 @@ import {
   assertWorkerDatabaseContext,
   resolveRepositoryDatabaseHandle,
 } from '@/infrastructure/database/contexts/database-context-runtime.js';
+import { sqlArrayParameter } from '@/infrastructure/database/utils/sql-array.util.js';
 import type { WorkerDatabaseHandle } from '@/infrastructure/queue/worker-runtime/worker-processor.util.js';
 import {
   type BatchDeleteResult,
@@ -389,6 +390,50 @@ export class BroadcastRecipientRepository {
       )
       .limit(1);
     return row !== undefined;
+  }
+
+  /**
+   * Of the given contacts, those a waiting broadcast may take ({@link hasOpenRun} and
+   * {@link hasWaitingRecipient} both no), each with whether her chat is open now —
+   * {@link listAudiencePiece}'s rule — in id order.
+   */
+  async listContactsFreeForBroadcast({
+    organizationId,
+    contactIds,
+  }: {
+    organizationId: number;
+    contactIds: readonly number[];
+  }): Promise<Array<{ id: number; is_chat_open: boolean }>> {
+    const chatOpen = contactChatWindowOpenSql({
+      lastDirectMessageReceivedAt: sql`${contact_activities.last_direct_message_received_at}`,
+      adConversationStartedAt: sql`${contact_activities.ad_conversation_started_at}`,
+    });
+    return this.db()
+      .select({ id: contacts.id, is_chat_open: sql<boolean>`COALESCE(${chatOpen}, false)` })
+      .from(contacts)
+      .leftJoin(
+        contact_activities,
+        and(
+          eq(contact_activities.organization_id, contacts.organization_id),
+          eq(contact_activities.contact_id, contacts.id),
+        ),
+      )
+      .where(
+        and(
+          eq(contacts.organization_id, organizationId),
+          sql`${contacts.id} = ANY(${sqlArrayParameter({ type: 'bigint', values: contactIds })})`,
+          sql`NOT ${contactHoldsOpenRunSql({
+            organizationId: contacts.organization_id,
+            contactId: contacts.id,
+          })}`,
+          sql`NOT EXISTS (
+            SELECT 1 FROM ${broadcast_recipients}
+            WHERE ${broadcast_recipients.organization_id} = ${contacts.organization_id}
+              AND ${broadcast_recipients.contact_id} = ${contacts.id}
+              AND ${broadcast_recipients.status} = 'waiting')`,
+        ),
+      )
+      .orderBy(asc(contacts.id));
   }
 
   /**

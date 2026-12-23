@@ -1,10 +1,11 @@
-import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, eq, sql } from 'drizzle-orm';
 import type { WorkerDatabaseHandle } from '@/infrastructure/queue/worker-runtime/worker-processor.util.js';
 import {
   type RequestScopedPostgresDatabase,
   assertWorkerDatabaseContext,
   resolveRepositoryDatabaseHandle,
 } from '@/infrastructure/database/contexts/database-context-runtime.js';
+import { sqlArrayParameter } from '@/infrastructure/database/utils/sql-array.util.js';
 import { automation_runs } from './automation-run.schema.js';
 import { automation_run_open_keys } from './automation-run-open-key.schema.js';
 
@@ -149,10 +150,10 @@ export class AutomationRunOpenKeyRepository {
       .where(
         and(
           eq(automation_run_open_keys.organization_id, organizationId),
-          inArray(
-            automation_run_open_keys.automation_run_id,
-            runs.map((run) => run.id),
-          ),
+          sql`${automation_run_open_keys.automation_run_id} = ANY(${sqlArrayParameter({
+            type: 'bigint',
+            values: runs.map((run) => run.id),
+          })})`,
         ),
       )
       .returning({ automation_run_id: automation_run_open_keys.automation_run_id });

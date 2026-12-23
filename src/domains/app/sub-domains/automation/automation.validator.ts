@@ -35,6 +35,7 @@ import {
   AUTOMATION_TAG_MAX_LENGTH,
   AUTOMATION_TAGS_MAX_COUNT,
   AUTOMATION_TARGET_SCOPES_BY_TRIGGER_TYPE,
+  effectiveAutomationTargetIds,
   effectiveAutomationTargetScope,
   AUTOMATION_TRIGGER_TYPE_GROUPS,
   AUTOMATION_WINDOW_MIN_MILLISECONDS,
@@ -311,7 +312,8 @@ export function validateDraftKeywordTest(data: unknown): AutomationDraftKeywordT
  * The automation a create saves (AU11): the defaults of 4.A.3 with the body over them — `any`
  * (`any_live` on a Live comment, AM9),
  * the mention on, every other part off or empty, `steps` `{}`. "Reply like a person" defaults to
- * the plan's switch (D59) — the caller passes it.
+ * the plan's switch (D59) — the caller passes it. A target id the scope does not use is dropped
+ * ({@link effectiveAutomationTargetIds}, #17).
  */
 export function mergeAutomationForCreate({
   changes,
@@ -322,7 +324,7 @@ export function mergeAutomationForCreate({
   isReplyLikePersonDefault: boolean;
 }): AutomationWritableFields {
   const { channel_account_id: _channelAccountId, ...fields } = changes;
-  return {
+  const created: AutomationWritableFields = {
     active_starts_at: null,
     active_ends_at: null,
     also_start_from: [],
@@ -357,12 +359,16 @@ export function mergeAutomationForCreate({
       keywordMatch: fields.keyword_match ?? AUTOMATION_DEFAULT_KEYWORD_MATCH,
     }),
   };
+  return { ...created, ...effectiveAutomationTargetIds({ ...created, next_post_status: null }) };
 }
 
 /**
  * The automation an edit saves: the stored fields with the body over them (AU12), its match mode
  * made effective (T-D28 — no keywords on a comment, story-reply or shared-post trigger is `any`;
- * keywords added to an `any` one by a body that leaves the mode out are `contains`).
+ * keywords added to an `any` one by a body that leaves the mode out are `contains`), and every
+ * target id its scope does not use dropped ({@link effectiveAutomationTargetIds}, #17). A linked
+ * "next post"'s id is dropped here too — the server's lock is not a written field; the service puts
+ * it back from the stored row.
  */
 export function mergeAutomationForUpdate({
   stored,
@@ -388,7 +394,7 @@ export function mergeAutomationForUpdate({
     keywords: merged.keywords,
     keywordMatch: isAnyGivenKeywords ? AUTOMATION_DEFAULT_KEYWORD_MATCH : merged.keyword_match,
   });
-  return merged;
+  return { ...merged, ...effectiveAutomationTargetIds({ ...merged, next_post_status: null }) };
 }
 
 /**

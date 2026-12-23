@@ -427,6 +427,29 @@ export function composeInstagramMessage(input: InstagramComposeInput): Instagram
   }
 }
 
+/**
+ * Whether a message goes as a Meta template (a text with buttons, cards) with these steps — what an
+ * echoed template may be one of (fix-automation-delivery-and-builder #22).
+ *
+ * @remarks
+ * Pure: {@link composeInstagramMessage} with neutral values, only its shape read.
+ */
+export function isInstagramTemplateMessage({
+  message,
+  steps,
+}: Pick<InstagramComposeInput, 'message' | 'steps'>): boolean {
+  const composed = composeInstagramMessage({
+    message,
+    steps,
+    contactName: null,
+    accountUsername: null,
+    buttonPayload: '',
+    newestMediaId: null,
+    translate: (key) => key,
+  });
+  return composed.kind === 'send' && composed.build(null).attachment?.type === 'template';
+}
+
 /** The email or phone question: its wording (filled), else the default text for that question. */
 function composeQuestionMessage({
   input,

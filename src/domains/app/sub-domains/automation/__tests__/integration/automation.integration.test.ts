@@ -1463,6 +1463,164 @@ describe('Automation routes 27–35 (shared automations, § 4.A)', () => {
     });
   });
 
+  describe('a target id the scope does not use is forgotten (fix-automation-delivery-and-builder #17, C1, AC5)', () => {
+    const POST = '17900000000005151';
+    const STORY = '17800000000005151';
+    const LEFTOVERS = { target_instagram_media_id: POST, target_instagram_story_id: STORY };
+    const NONE = { target_instagram_media_id: null, target_instagram_story_id: null };
+    const POST_ONLY = { ...NONE, target_instagram_media_id: POST };
+    const STORY_ONLY = { ...NONE, target_instagram_story_id: STORY };
+    const PUBLISHED_AT = new Date('2026-12-01T10:00:00.000Z');
+    const DATES = {
+      target_starts_at: '2026-12-01T10:00:00.000Z',
+      target_ends_at: '2100-01-01T10:00:00.000Z',
+    };
+    /** Each scope, the ids it keeps of both leftovers. */
+    const CASES: Array<{
+      fields: { target_scope: string; trigger_type?: string };
+      kept: typeof NONE | typeof POST_ONLY | typeof STORY_ONLY;
+    }> = [
+      { fields: { target_scope: 'any' }, kept: NONE },
+      { fields: { target_scope: 'between' }, kept: NONE },
+      { fields: { target_scope: 'next' }, kept: NONE },
+      { fields: { target_scope: 'specific' }, kept: POST_ONLY },
+      { fields: { target_scope: 'from_post' }, kept: POST_ONLY },
+      { fields: { target_scope: 'any', trigger_type: 'story_reply' }, kept: NONE },
+      { fields: { target_scope: 'specific', trigger_type: 'story_reply' }, kept: STORY_ONLY },
+      { fields: { target_scope: 'any_live', trigger_type: 'live_comment' }, kept: NONE },
+      { fields: { target_scope: 'next_live', trigger_type: 'live_comment' }, kept: NONE },
+    ];
+
+    beforeEach(async () => {
+      await usePlan(CREATOR_PLAN_FEATURES);
+      await operatorQuery`
+        INSERT INTO app.instagram_media (organization_id, channel_account_id, instagram_media_id, media_product_type, published_at)
+        VALUES (${team.organization.id}, ${account.channel_account_id}, ${POST}, 'feed', ${PUBLISHED_AT})`;
+    });
+
+    it.each(CASES)(
+      'a create with leftovers stores only what $fields uses, and goes live',
+      async ({ fields, kept }) => {
+        const automationId = await createDraft({
+          ...LEFTOVERS,
+          ...(fields.target_scope === 'between' ? DATES : {}),
+          ...fields,
+        });
+        expect(await readAutomationRow(automationId)).toMatchObject(kept);
+        expect((await goLive(automationId)).statusCode).toBe(200);
+      },
+    );
+
+    /** A draft stored before the fix: these fields with both leftover ids. */
+    function insertStoredDraft(fields: (typeof CASES)[number]['fields']) {
+      const hasStart = ['between', 'from_post'].includes(fields.target_scope);
+      return insertAutomation({
+        organizationId: team.organization.id,
+        channelAccountId: account.channel_account_id,
+        steps: completeAutomationSteps(),
+        ...LEFTOVERS,
+        trigger_type: fields.trigger_type ?? 'comment',
+        target_scope: fields.target_scope,
+        target_starts_at: hasStart ? PUBLISHED_AT : null,
+        target_ends_at: fields.target_scope === 'between' ? new Date(DATES.target_ends_at) : null,
+      });
+    }
+
+    it.each(CASES)(
+      'go-live alone heals a draft stored earlier with leftovers on $fields',
+      async ({ fields, kept }) => {
+        const stored = await insertStoredDraft(fields);
+        const live = await goLive(stored.public_id);
+        expect(live.statusCode).toBe(200);
+        expect(dataOf(live)).toMatchObject({ status: 'live', ...kept });
+        const healed = await readAutomationRow(stored.public_id);
+        expect(healed).toMatchObject(kept);
+        // A repeat changes nothing.
+        expect((await goLive(stored.public_id)).statusCode).toBe(200);
+        expect(await readAutomationRow(stored.public_id)).toEqual(healed);
+      },
+    );
+
+    it.each(CASES)(
+      'a draft stored earlier with leftovers on $fields reads, lists and copies without them',
+      async ({ fields, kept }) => {
+        const stored = await insertStoredDraft(fields);
+        expect(dataOf(await read(stored.public_id))).toMatchObject(kept);
+        const rows = dataOf<Array<Record<string, unknown>>>(
+          await list(`channel_account_id=${account.public_id}`),
+        );
+        expect(rows[0]).toMatchObject({
+          target_instagram_media_id: kept.target_instagram_media_id,
+        });
+        const copy = await action({
+          automationPublicId: stored.public_id,
+          name: 'duplicate',
+          idempotencyKey: randomUUID(),
+        });
+        expect(copy.statusCode).toBe(200);
+        expect(await readAutomationRow(dataOf<{ id: string }>(copy).id)).toMatchObject(kept);
+      },
+    );
+
+    it.each([
+      { target_scope: 'any' },
+      { target_scope: 'between', ...DATES },
+      { target_scope: 'next' },
+    ])(
+      'a live automation on one post saves to $target_scope without the post, and the same save again',
+      async (changes) => {
+        const automationId = await createDraft({
+          target_scope: 'specific',
+          target_instagram_media_id: POST,
+        });
+        expect((await goLive(automationId)).statusCode).toBe(200);
+        for (let attempt = 0; attempt < 2; attempt += 1) {
+          const saved = await edit({ automationPublicId: automationId, body: changes });
+          expect(saved.statusCode).toBe(200);
+          expect(await readAutomationRow(automationId)).toMatchObject({
+            status: 'live',
+            target_scope: changes.target_scope,
+            ...NONE,
+          });
+        }
+      },
+    );
+
+    it('a linked next post keeps its post through a save, a pause and a go-live; moving it is still 409', async () => {
+      const linked = await insertAutomation({
+        organizationId: team.organization.id,
+        channelAccountId: account.channel_account_id,
+        steps: completeAutomationSteps(),
+        status: 'live',
+        target_scope: 'next',
+        target_starts_at: PUBLISHED_AT,
+        next_post_status: 'linked',
+        next_post_linked_at: PUBLISHED_AT,
+        target_instagram_media_id: POST,
+      });
+      const automationPublicId = linked.public_id;
+      const isStillLinked = async () =>
+        expect(await readAutomationRow(automationPublicId)).toMatchObject({
+          next_post_status: 'linked',
+          ...POST_ONLY,
+        });
+      const renamed = await edit({
+        automationPublicId,
+        body: { name: 'Renamed', target_instagram_story_id: STORY },
+      });
+      expect(renamed.statusCode).toBe(200);
+      await isStillLinked();
+      const moved = await edit({ automationPublicId, body: { target_scope: 'any' } });
+      expect(moved.statusCode).toBe(409);
+      expect(errorOf(moved).reason).toBe('next_post_already_linked');
+      const paused = await action({ automationPublicId, name: 'pause', body: { mode: 'keep' } });
+      expect(paused.statusCode).toBe(200);
+      await expireAutomationStateChangeLock(automationPublicId);
+      expect((await goLive(automationPublicId)).statusCode).toBe(200);
+      await isStillLinked();
+    });
+  });
+
   describe('a read-only plan (AU4 (1), P10, AC-6.8, AC-6.24)', () => {
     const enforced = env.LAPSED_PLAN_READ_ONLY_ENABLED;
 

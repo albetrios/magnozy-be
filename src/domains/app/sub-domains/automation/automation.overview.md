@@ -149,6 +149,12 @@ the read job at R41); the automation object shows the open one as `open_backfill
   Every create and save, draft included, first refuses an end not after its start — `400` naming
   `active_ends_at` and/or `target_ends_at` (`window_order`, AUTO-11, #53,
   `assertAutomationDatesInOrder`) — the two database date rules, checked before the write.
+- **A target id its scope does not use is forgotten (fix-automation-delivery-and-builder #17, C1):**
+  `effectiveAutomationTargetIds` keeps the post id for `specific` (not on a story reply) and
+  `from_post`, the story id for a `specific` story reply, and the post or Live a `next` / `next_live`
+  one is linked to; any other id is stored empty on create, save, duplicate and go-live, so a draft
+  stored earlier with one goes live. Until then it reads as `null`, matches nothing and never keeps a
+  "next post" from linking. Dates are not touched: only an end not after its start refuses a save.
 - **"From this post on" (AT7, T-D18, T-D19):** a save stores the picked stored post's `published_at` in
   `target_starts_at`; a post not stored cannot go live (`target_post_not_found`).
 - **A specific post (fix-lane-two D16):** a `specific` post or reel target must be one of the
@@ -173,6 +179,10 @@ the read job at R41); the automation object shows the open one as `open_backfill
   go-live; `cancel` stamps `cancelled_before_at` and, in the same commit, ends its open runs through the
   delete's open-run cancel steps with the reason `cancelled_by_owner` (fix-instagram-flow-tests S-OFF-16),
   so a start after go-live is not blocked by an old open key. A pause that changes nothing runs no step.
+- **A live or paused save that removes something (route 30):** a step turned off or fewer list messages
+  cancel the waiting messages of just those, and the runs held at them end `cancelled_by_owner` in the
+  save's commit (`cancelRemovedSteps`, wired to the run engine — fix-automation-delivery-and-builder #21);
+  everyone who waits for something kept goes on.
 - **The restore (change-automation-lifecycle AL3):** a deleted automation comes back until the purge — a
   draft stays a draft, anything else comes back `paused` (never `live`; go-live reruns every check); a
   link name taken meanwhile gets a free one and the warning `ref_code_changed`; the runs the delete

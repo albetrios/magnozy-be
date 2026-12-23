@@ -1,5 +1,17 @@
 import nock from 'nock';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { withHardeningFlags } from '@/tests/helpers/hardening-flags.helper.js';
+import {
+  type Mock,
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
+import type { InstagramOutgoingMessageRunResultPort } from '@/domains/app/sub-domains/instagram-sending/instagram-outgoing-message/instagram-outgoing-message.types.js';
 import { PRINCIPAL_SCOPE } from '@/infrastructure/database/contexts/database-context.js';
 import { recordDuplicateDelivery } from '@/infrastructure/observability/metrics/prometheus-metrics.js';
 import {
@@ -40,6 +52,8 @@ import { InstagramSendLaneService } from '@/domains/app/sub-domains/instagram-se
 import { InstagramSendStopRepository } from '@/domains/app/sub-domains/instagram-sending/instagram-send-stop.repository.js';
 import { InstagramSendingRepairService } from '@/domains/app/sub-domains/instagram-sending/instagram-sending-repair.service.js';
 import { INSTAGRAM_SEND_CORE_SETTINGS } from '@/domains/app/sub-domains/instagram-sending/instagram-sending.constants.js';
+import { MessageMonthCountRepository } from '@/domains/app/sub-domains/instagram-sending/message-month-count.repository.js';
+import { MessageMonthCountService } from '@/domains/app/sub-domains/instagram-sending/message-month-count.service.js';
 import { SendingStateService } from '@/domains/app/sub-domains/instagram-sending/sending-state.service.js';
 import type {
   InstagramSendCall,
@@ -49,7 +63,11 @@ import type {
 import { createTestOrganization } from '@/tests/factories/organization.factory.js';
 import { createTestUser } from '@/tests/factories/user.factory.js';
 import { cleanupDatabase } from '@/tests/helpers/test-database.js';
-import { getOperatorDatabase, operatorQuery } from '@/tests/helpers/operator-database.js';
+import {
+  getOperatorDatabase,
+  operatorQuery,
+  withOperatorTransaction,
+} from '@/tests/helpers/operator-database.js';
 
 vi.mock('@/infrastructure/observability/metrics/prometheus-metrics.js', async (importOriginal) => ({
   ...(await importOriginal<
@@ -88,6 +106,9 @@ describe('the fenced send (database)', () => {
   let messageService: InstagramOutgoingMessageService;
   let repair: InstagramSendingRepairService;
   let clock: number;
+  let runResults: Mock<InstagramOutgoingMessageRunResultPort>;
+  let openingMessages: Mock<() => Promise<undefined>>;
+  let monthMessages: Mock<() => Promise<undefined>>;
   let beforeCall: (() => Promise<void>) | null;
 
   const scope = () => PRINCIPAL_SCOPE.JOB({ organizationPublicId: organization.public_id });
@@ -211,7 +232,7 @@ describe('the fenced send (database)', () => {
     });
   }
 
-  function waitingDirectMessage() {
+  function waitingDirectMessage(place: { message_type?: string; message_number?: number } = {}) {
     return insertInstagramOutgoingMessage({
       run,
       channelAccountId: account.channel_account_id,
@@ -222,6 +243,7 @@ describe('the fenced send (database)', () => {
       is_counted_as_direct_message: true,
       status: 'waiting',
       reason: null,
+      ...place,
     });
   }
 
@@ -245,16 +267,23 @@ describe('the fenced send (database)', () => {
       WHERE organization_id = ${organization.id} ORDER BY id`;
   }
 
-  function echo(providerMessageId: string) {
-    return messageService.matchEchoedMessage({
+  function echo(
+    providerMessageId: string,
+    echoText: string | null = TEXT,
+    {
+      attachmentType = null,
+      messages = messageService,
+    }: { attachmentType?: string | null; messages?: InstagramOutgoingMessageService } = {},
+  ) {
+    return messages.matchEchoedMessage({
       scope: scope(),
       organizationId: organization.id,
       channelAccountId: account.channel_account_id,
       contactInstagramUserId: contact.instagram_user_id!,
       instagramMessageId: providerMessageId,
       withinMinutes: 10,
-      echoText: TEXT,
-      echoAttachmentType: null,
+      echoText,
+      echoAttachmentType: attachmentType,
     });
   }
 
@@ -299,9 +328,14 @@ describe('the fenced send (database)', () => {
       new InstagramSendLaneRepository(),
       new InstagramSendStopRepository(),
     );
+    runResults = vi.fn<InstagramOutgoingMessageRunResultPort>(async () => undefined);
+    openingMessages = vi.fn(async () => undefined);
+    monthMessages = vi.fn(async () => undefined);
     messageService = new InstagramOutgoingMessageService({
-      recordRunMessageResult: async () => undefined,
+      recordRunMessageResult: runResults,
       recordBroadcastMessageResult: async () => undefined,
+      recordContactOpeningMessage: openingMessages,
+      addMonthMessages: monthMessages,
     });
     repair = new InstagramSendingRepairService({
       jobScopeFor: (organizationPublicId) => PRINCIPAL_SCOPE.JOB({ organizationPublicId }),
@@ -577,6 +611,266 @@ describe('the fenced send (database)', () => {
       status: 'sent',
       instagram_message_id: 'mid.first',
     });
+  });
+
+  for (const isOn of [true, false]) {
+    it(`a message sent by "already sent to this comment" takes its id from the late echo (#22; hardening flags on: ${isOn})`, async () => {
+      await withHardeningFlags({
+        isOn,
+        run: async () => {
+          await waitingDirectMessage();
+          for (const error of [{ code: 2 }, { code: 10, error_subcode: 2_534_023 }]) {
+            nock(META_GRAPH_BASE_URL)
+              .post(`/v27.0/${igUserId()}/messages`)
+              .query(true)
+              .reply(400, { error });
+            await turn(buildCore());
+          }
+          const [sent] = await readInstagramOutgoingMessages(organization.id);
+          expect(sent).toMatchObject({ status: 'sent', instagram_message_id: null });
+          expect(await echo('mid.late')).toBe('confirmed');
+          const [settled] = await readInstagramOutgoingMessages(organization.id);
+          expect(settled).toMatchObject({ status: 'sent', instagram_message_id: 'mid.late' });
+          expect(await heldEchoes()).toEqual([]);
+          expect(duplicateNets()).toEqual([]);
+        },
+      });
+    });
+  }
+
+  describe('an echo of a private reply Meta delivered and did not say so (fix-automation-delivery-and-builder #22)', () => {
+    /** The next call to Meta answers `error` with a 400. */
+    function refuse(error: object): void {
+      nock(META_GRAPH_BASE_URL)
+        .post(`/v27.0/${igUserId()}/messages`)
+        .query(true)
+        .reply(400, { error });
+    }
+    const ALREADY_SENT = { code: 10, error_subcode: 2_534_023 };
+
+    for (const isOn of [true, false]) {
+      it(`before its retry: sent with the echo's id, counted once, never called again (hardening flags on: ${isOn})`, () =>
+        withHardeningFlags({
+          isOn,
+          run: async () => {
+            await waitingDirectMessage();
+            refuse({ code: 2 });
+            await turn(buildCore());
+            expect(await echo('mid.early')).toBe(isOn ? 'held' : 'confirmed');
+            const second = metaAnswers('mid.second');
+            await turn(buildCore());
+            expect(second.isDone()).toBe(false);
+            const [row] = await readInstagramOutgoingMessages(organization.id);
+            expect(row).toMatchObject({ status: 'sent', instagram_message_id: 'mid.early' });
+            expect(monthMessages).toHaveBeenCalledTimes(1);
+            expect(openingMessages).toHaveBeenCalledTimes(1);
+            expect(runResults.mock.calls.map(([input]) => input.result)).toEqual(['sent']);
+          },
+        }));
+
+      it(`while its retry is at Meta: ours, and "already sent" settles it once (hardening flags on: ${isOn})`, () =>
+        withHardeningFlags({
+          isOn,
+          run: async () => {
+            await waitingDirectMessage();
+            refuse({ code: 2 });
+            await turn(buildCore());
+            const answers: string[] = [];
+            beforeCall = async () => {
+              answers.push(await echo('mid.flight'));
+            };
+            refuse(ALREADY_SENT);
+            await turn(buildCore());
+            expect(answers).toEqual([isOn ? 'held' : 'in_flight']);
+            const [row] = await readInstagramOutgoingMessages(organization.id);
+            expect(row).toMatchObject({ status: 'sent' });
+            expect(runResults.mock.calls.map(([input]) => input.result)).toEqual(['sent']);
+            expect(await monthUsed()).toBe(1);
+            expect(monthMessages).not.toHaveBeenCalled();
+          },
+        }));
+
+      it(`a text the owner typed stays the owner's, before the retry and after "already sent" (hardening flags on: ${isOn})`, () =>
+        withHardeningFlags({
+          isOn,
+          run: async () => {
+            await waitingDirectMessage();
+            refuse({ code: 2 });
+            await turn(buildCore());
+            expect(await echo('mid.typed', 'Hi, it is me')).toBe('none');
+            expect((await readInstagramOutgoingMessages(organization.id))[0]).toMatchObject({
+              status: 'waiting',
+              instagram_message_id: null,
+            });
+            refuse(ALREADY_SENT);
+            await turn(buildCore());
+            expect(await echo('mid.typed-later', 'Hi, me again')).toBe('none');
+            expect((await readInstagramOutgoingMessages(organization.id))[0]).toMatchObject({
+              status: 'sent',
+              instagram_message_id: null,
+            });
+          },
+        }));
+    }
+
+    /** Her private reply whose first call had no clear answer, waiting for its retry (fence off). */
+    async function replyWaitingForItsRetry({ hasButton }: { hasButton: boolean }) {
+      // A live hello always has its button: only a no-hello run's first message goes as plain text.
+      const steps = {
+        ...(hasButton && {
+          hello: {
+            on: true,
+            versions: [{ text: TEXT, buttons: [{ title: 'Go', action: 'next' }] }],
+          },
+        }),
+        messages: [{ kind: 'text', wait_minutes: 0, text: TEXT }],
+      };
+      await operatorQuery`
+        UPDATE app.automations SET steps = ${JSON.stringify(steps)}::jsonb
+        WHERE id = ${run.automation_id}`;
+      const reply = await waitingDirectMessage(
+        hasButton ? {} : { message_type: 'message', message_number: 1 },
+      );
+      refuse({ code: 2 });
+      await turn(buildCore());
+      return reply;
+    }
+
+    const readReply = async (reply: { id: number }) =>
+      (await readInstagramOutgoingMessages(organization.id)).find((row) => row.id === reply.id);
+
+    /** Another automation's button message to her. */
+    function otherMessage(values: { status: string; instagram_message_id: string | null }) {
+      return insertInstagramOutgoingMessage({
+        run,
+        channelAccountId: account.channel_account_id,
+        message_number: 2,
+        reason: null,
+        ...(values.status === 'sending' ? { sending_at: new Date() } : { sent_at: new Date() }),
+        ...values,
+      });
+    }
+
+    it.each([
+      ['its id saved before the echo is taken in', 'sent', 'mid.other', 'confirmed'],
+      ['its id not saved yet', 'sending', null, 'in_flight'],
+    ] as const)(
+      'the echo of another button message to her (%s) never settles the reply waiting for its retry (fence off)',
+      (_label, status, instagramMessageId, answer) =>
+        withHardeningFlags({
+          isOn: false,
+          run: async () => {
+            const reply = await replyWaitingForItsRetry({ hasButton: true });
+            await otherMessage({ status, instagram_message_id: instagramMessageId });
+            expect(await echo('mid.other', null, { attachmentType: 'template' })).toBe(answer);
+            expect(await readReply(reply)).toMatchObject({
+              status: 'waiting',
+              instagram_message_id: null,
+            });
+            expect(runResults).not.toHaveBeenCalled();
+          },
+        }),
+    );
+
+    it.each([
+      [true, 'confirmed', 'sent'],
+      [false, 'none', 'waiting'],
+    ] as const)(
+      'a template echo no message of ours holds is the waiting reply’s only when that reply is a template (has a button: %s, fence off)',
+      (hasButton, answer, status) =>
+        withHardeningFlags({
+          isOn: false,
+          run: async () => {
+            const reply = await replyWaitingForItsRetry({ hasButton });
+            expect(await echo('mid.template', null, { attachmentType: 'template' })).toBe(answer);
+            expect(await readReply(reply)).toMatchObject({ status });
+          },
+        }),
+    );
+
+    describe('as its retry is claimed (one lock order: the message, then the month)', () => {
+      /** Waits until `count` sessions of this database wait for a lock. */
+      async function waitForBlocked(count: number): Promise<void> {
+        await vi.waitFor(
+          async () => {
+            const [row] = await operatorQuery<{ blocked: number }[]>`
+              SELECT count(*)::int AS blocked FROM pg_stat_activity
+              WHERE datname = current_database() AND wait_event_type = 'Lock'`;
+            expect(row?.blocked).toBe(count);
+          },
+          { timeout: 900, interval: 10 },
+        );
+      }
+
+      it.each(['echo', 'claim'] as const)(
+        'settled once and counted once, the %s first (fence off)',
+        (first) =>
+          withHardeningFlags({
+            isOn: false,
+            run: async () => {
+              const reply = await replyWaitingForItsRetry({ hasButton: false });
+              const monthCounts = new MessageMonthCountService(new MessageMonthCountRepository());
+              const messages = new InstagramOutgoingMessageService({
+                recordRunMessageResult: runResults,
+                recordBroadcastMessageResult: async () => undefined,
+                addMonthMessages: (input) => monthCounts.addMessages(input),
+              });
+              const start = {
+                echo: () => echo('mid.raced', TEXT, { messages }),
+                claim: () =>
+                  new InstagramSendGateService({ redis: null }).claimSend({
+                    scope: scope(),
+                    key: {
+                      organizationId: organization.id,
+                      publicId: reply.public_id,
+                      automationRunStartedAt: reply.automation_run_started_at,
+                    },
+                    lane: 'slow',
+                    channel: 'private_reply',
+                    countGroup: 'open',
+                    hourLimit: 600,
+                    personHourLimit: null,
+                  }),
+              };
+              expect(await monthUsed()).toBe(0);
+              // The month's row is held, so both are under way before either can finish.
+              const racing = await withOperatorTransaction(async (transaction) => {
+                await transaction`
+                SELECT 1 FROM app.message_month_counts
+                WHERE organization_id = ${organization.id} FOR UPDATE`;
+                const leader = Promise.allSettled([start[first]()]);
+                await waitForBlocked(1);
+                const follower = Promise.allSettled([start[first === 'echo' ? 'claim' : 'echo']()]);
+                await waitForBlocked(2);
+                return { leader, follower };
+              });
+              const [leader] = await racing.leader;
+              const [follower] = await racing.follower;
+              expect([leader?.status, follower?.status]).toEqual(['fulfilled', 'fulfilled']);
+              const isEchoFirst = first === 'echo';
+              expect(await readReply(reply)).toMatchObject({
+                status: isEchoFirst ? 'sent' : 'sending',
+              });
+              expect(runResults).toHaveBeenCalledTimes(isEchoFirst ? 1 : 0);
+              expect(await monthUsed()).toBe(1);
+            },
+          }),
+      );
+    });
+
+    it('after a sure refusal no echo is ours: the waiting message still goes (fence off)', () =>
+      withHardeningFlags({
+        isOn: false,
+        run: async () => {
+          await waitingDirectMessage();
+          refuse({ code: 613 });
+          await turn(buildCore());
+          expect(await echo('mid.other')).toBe('none');
+          expect((await readInstagramOutgoingMessages(organization.id))[0]).toMatchObject({
+            status: 'waiting',
+          });
+        },
+      }));
   });
 
   it('net 3: a reopened unknown whose earlier call’s echo is held is settled sent and never sent again (SNM5)', async () => {

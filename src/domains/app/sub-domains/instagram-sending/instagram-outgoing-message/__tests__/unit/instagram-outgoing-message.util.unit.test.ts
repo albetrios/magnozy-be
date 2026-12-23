@@ -4,6 +4,8 @@ import {
   channelResultOf,
   chooseInstagramOutgoingMessagePlace,
   drawInstagramExtraDelayMilliseconds,
+  instagramMessageTypesOfSteps,
+  instagramOpeningHeldUntil,
   instagramOutgoingMessageStepOf,
   isInstagramChatWindowOpen,
   isTextPictureCandidate,
@@ -116,6 +118,33 @@ describe('chooseInstagramOutgoingMessagePlace (SN22)', () => {
     expect(instagramOutgoingMessageStepOf('invalid_email')).toBe('email');
     expect(channelResultOf('expired')).toBe('skipped');
     expect(channelResultOf('unknown')).toBe('unknown');
+  });
+
+  it('names every type of the steps given — an email includes its ask after a wrong answer (#21)', () => {
+    expect(instagramMessageTypesOfSteps(['email'])).toEqual(
+      expect.arrayContaining(['email_question', 'invalid_email']),
+    );
+    expect(instagramMessageTypesOfSteps(['email'])).toHaveLength(2);
+    expect(instagramMessageTypesOfSteps(['hello', 'nudge']).sort()).toEqual([
+      'nudge',
+      'opening_message',
+    ]);
+    expect(instagramMessageTypesOfSteps([])).toEqual([]);
+  });
+});
+
+describe('instagramOpeningHeldUntil — the 24-hour person rule (D8, SN4; #15 D12)', () => {
+  const HOUR = 60 * 60 * 1000;
+  const now = new Date('2026-12-22T12:00:00.000Z');
+  const hoursAgo = (hours: number) => new Date(now.getTime() - hours * HOUR);
+
+  it('holds an opening until 24 hours after her last one, and not a moment longer', () => {
+    expect(instagramOpeningHeldUntil({ lastOpeningMessageAt: null, now })).toBeNull();
+    expect(instagramOpeningHeldUntil({ lastOpeningMessageAt: hoursAgo(2), now })).toEqual(
+      new Date(now.getTime() + 22 * HOUR),
+    );
+    expect(instagramOpeningHeldUntil({ lastOpeningMessageAt: hoursAgo(24), now })).toBeNull();
+    expect(instagramOpeningHeldUntil({ lastOpeningMessageAt: hoursAgo(25), now })).toBeNull();
   });
 });
 

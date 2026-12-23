@@ -10,10 +10,16 @@ import { instagram_account_settings } from '@/domains/app/sub-domains/instagram-
 import { automation_runs } from '@/domains/app/sub-domains/automation/automation-run/automation-run.schema.js';
 import { RecordingSendingPort } from '@/domains/app/sub-domains/automation/automation-run/__tests__/factories/recording-sending-port.factory.js';
 import { seedAllPermissions } from '@/domains/tenancy/__tests__/factories/permission.factory.js';
+import { broadcasts } from '@/domains/app/sub-domains/broadcast/broadcast.schema.js';
+import { generatePublicId } from '@/shared/utils/identity/public-id.util.js';
 import { automations } from '@/domains/app/sub-domains/automation/automation.schema.js';
 import { createTestApp } from '@/tests/helpers/test-app.js';
 import { cleanupDatabase } from '@/tests/helpers/test-database.js';
-import { getOperatorDatabase } from '@/tests/helpers/operator-database.js';
+import {
+  getOperatorDatabase,
+  operatorQuery,
+  withOperatorTransaction,
+} from '@/tests/helpers/operator-database.js';
 import {
   injectAuthenticated,
   type InjectHttpResult,
@@ -33,10 +39,18 @@ import {
 } from '@/domains/app/sub-domains/contact/__tests__/factories/contact.factory.js';
 import {
   type AutomationFixtureRow,
+  automationActionPath,
   automationPath,
+  completeAutomationSteps,
   insertAutomation,
 } from '@/domains/app/sub-domains/automation/__tests__/factories/automation.factory.js';
+import type { AutomationSteps } from '@/domains/app/sub-domains/automation/automation-steps.dto.js';
 import {
+  insertInstagramOutgoingMessage,
+  readInstagramOutgoingMessages,
+} from '@/domains/app/sub-domains/instagram-sending/instagram-outgoing-message/__tests__/factories/instagram-outgoing-message.factory.js';
+import {
+  type AutomationRunFixtureRow,
   insertAutomationCommentLog,
   insertAutomationRun,
   readCommentLogRows,
@@ -112,6 +126,58 @@ describe('Automation runs through the routes', () => {
     expect(response.statusCode).toBe(200);
     return (response.json() as { data: Array<{ id: string }> }).data.map((row) => row.id).sort();
   }
+
+  /** A broadcast (to the leads by default) that waits a day for their chats; answers its id. */
+  async function waitingBroadcast(
+    conditions: (typeof broadcasts.$inferInsert)['conditions'] = {
+      op: 'and',
+      items: [{ field: 'tags', match: 'any', values: ['lead'] }],
+    },
+  ): Promise<number> {
+    const [row] = await getOperatorDatabase()
+      .insert(broadcasts)
+      .values({
+        public_id: generatePublicId('broadcast'),
+        organization_id: team.organization.id,
+        channel_account_id: account.channel_account_id,
+        name: 'Drop',
+        status: 'waiting_for_chats',
+        mode: 'when_chat_opens',
+        conditions,
+        messages: [{ kind: 'text', wait_minutes: 0, text: 'New drop' }],
+        started_at: new Date(),
+        ends_at: new Date(Date.now() + 86_400_000),
+      })
+      .returning();
+    if (row === undefined) throw new Error('broadcast insert returned no row');
+    return row.id;
+  }
+
+  /** A waiting broadcast whose conditions name an automation purged since the send (B-08). */
+  function broadcastOfGoneAutomation(): Promise<number> {
+    return waitingBroadcast({
+      op: 'and',
+      items: [
+        { field: 'automation', automation_id: generatePublicId('automation'), state: 'never' },
+      ],
+    });
+  }
+
+  /** The broadcast's status and the most notices of a stopped one that anybody got. */
+  async function broadcastOutcome(broadcastId: number) {
+    const [row] = await operatorQuery<
+      Array<{ status: string; cancel_reason: string | null; notices: number }>
+    >`
+      SELECT status, cancel_reason,
+             (SELECT coalesce(max(count), 0)::int FROM (
+                SELECT count(*) FROM notify.notifications
+                 WHERE type = 'broadcast.stopped' GROUP BY user_id) AS told) AS notices
+        FROM app.broadcasts WHERE id = ${broadcastId}`;
+    return row;
+  }
+
+  const STOPPED_AND_TOLD = { status: 'cancelled', cancel_reason: 'automation_gone', notices: 1 };
+  const STILL_WAITING = { status: 'waiting_for_chats', cancel_reason: null, notices: 0 };
 
   function deleteAutomation(automationPublicId: string): Promise<InjectHttpResult> {
     return injectAuthenticated(app, {
@@ -274,6 +340,596 @@ describe('Automation runs through the routes', () => {
         }),
       ]);
     });
+  });
+
+  // B-08 at a bulk end (fix-automation-delivery-and-builder #21): the ended people's chats are closed.
+  describe('a bulk end and a waiting broadcast whose automation is gone', () => {
+    const ends = {
+      delete: () => deleteAutomation(automation.public_id),
+      'pause with cancel': () =>
+        injectAuthenticated(app, {
+          method: 'POST',
+          url: automationActionPath({
+            automationPublicId: automation.public_id,
+            action: 'pause',
+          }),
+          token: team.ownerToken,
+          payload: { mode: 'cancel' },
+        }),
+    };
+    const endings = Object.keys(ends) as Array<keyof typeof ends>;
+
+    async function openRunOf(person: ContactFixtureRow, of = automation) {
+      return insertAutomationRun({
+        organizationId: team.organization.id,
+        automationId: of.id,
+        contactId: person.id,
+      });
+    }
+
+    it.each(endings)('%s: the broadcast is cancelled, its owner told once', async (ending) => {
+      const gone = await broadcastOfGoneAutomation();
+      const healthy = await waitingBroadcast();
+      const runs = [await openRunOf(contact), await openRunOf(await contactOfTeam('second'))];
+      expect((await ends[ending]()).statusCode).toBeLessThan(300);
+      for (const run of runs) expect((await readRunRow(run.id))?.status).toBe('cancelled');
+      expect(await broadcastOutcome(gone)).toEqual(STOPPED_AND_TOLD);
+      expect(await broadcastOutcome(healthy)).toMatchObject({ status: 'waiting_for_chats' });
+      expect(await operatorQuery`SELECT id FROM app.broadcast_recipients`).toEqual([]);
+    });
+
+    it.each(endings)(
+      '%s: nothing is checked while each ended person has another open run or a waiting broadcast message',
+      async (ending) => {
+        const gone = await broadcastOfGoneAutomation();
+        const sending = await waitingBroadcast();
+        const awaited = await contactOfTeam('has.a.recipient');
+        await operatorQuery`
+          INSERT INTO app.broadcast_recipients
+            (public_id, organization_id, channel_account_id, broadcast_id, broadcast_started_at,
+             contact_id, status)
+          VALUES (${generatePublicId('broadcastRecipient')}, ${team.organization.id},
+                  ${account.channel_account_id}, ${sending}, now(), ${awaited.id}, 'waiting')`;
+        await openRunOf(contact);
+        await openRunOf(contact, otherAutomation);
+        await openRunOf(awaited);
+        expect((await ends[ending]()).statusCode).toBeLessThan(300);
+        expect(await broadcastOutcome(gone)).toEqual(STILL_WAITING);
+      },
+    );
+  });
+
+  // fix-automation-delivery-and-builder #21 (D8, D9): the waiting messages of what the edit removed
+  // are cancelled, and the runs held at them end in the same commit; nobody else is touched.
+  describe('PATCH /app/automations/{automation_id} ends the runs held at what it removed (#21)', () => {
+    const text = (body: string) => ({ kind: 'text', wait_minutes: 0, text: body }) as const;
+    const question = { on: true, wordings: ['What is it?'] };
+    const follow = {
+      on: true,
+      versions: [
+        {
+          text: 'Follow us',
+          profile_button_title: 'Profile',
+          following_button_title: "I'm following",
+        },
+      ],
+    };
+    const everything = () =>
+      completeAutomationSteps({
+        follow,
+        email: question,
+        phone: question,
+        messages: [text('One'), text('Two'), text('Three')],
+      });
+
+    async function editedAutomation(status: 'live' | 'paused' = 'live') {
+      return insertAutomation({
+        organizationId: team.organization.id,
+        instagramAccountId: account.id,
+        name: 'Edited',
+        status,
+        steps: everything(),
+      });
+    }
+
+    /** Someone whose run is held `running` at a step, with that step's message. */
+    async function heldRun({
+      edited,
+      username,
+      isChatOpen = false,
+      run = {},
+      message = {},
+    }: {
+      edited: AutomationFixtureRow;
+      username: string;
+      /** A lead who wrote just now: a waiting broadcast to leads may take her. */
+      isChatOpen?: boolean;
+      run?: Partial<AutomationRunFixtureRow>;
+      message?: Partial<Parameters<typeof insertInstagramOutgoingMessage>[0]>;
+    }): Promise<AutomationRunFixtureRow> {
+      const person = await insertContact({
+        organizationId: team.organization.id,
+        instagramAccountId: account.id,
+        username,
+        ...(isChatOpen ? { tags: ['lead'], last_direct_message_received_at: new Date() } : {}),
+      });
+      const row = await insertAutomationRun({
+        organizationId: team.organization.id,
+        automationId: edited.id,
+        contactId: person.id,
+        status: 'running',
+        current_step: 'messages',
+        waiting_for: null,
+        waiting_since_at: null,
+        direct_message_sent_at: new Date(),
+        ...run,
+      });
+      await insertInstagramOutgoingMessage({
+        run: row,
+        channelAccountId: account.channel_account_id,
+        status: 'waiting',
+        reason: null,
+        ...message,
+      });
+      return row;
+    }
+
+    async function editSteps(edited: AutomationFixtureRow, steps: AutomationSteps) {
+      const response = await injectAuthenticated(app, {
+        method: 'PATCH',
+        url: automationPath(edited.public_id),
+        token: team.ownerToken,
+        payload: { steps },
+      });
+      expect(response.json()).toMatchObject({ data: { id: edited.public_id } });
+    }
+
+    async function messagesOfRun(run: AutomationRunFixtureRow) {
+      return (await readInstagramOutgoingMessages(team.organization.id))
+        .filter((row) => row.automation_run_id === run.id)
+        .map((row) => [row.message_type, row.message_number, row.status, row.reason]);
+    }
+
+    const CANCELLED = { status: 'cancelled', cancel_reason: 'cancelled_by_owner' };
+
+    it.each(['live', 'paused'] as const)(
+      'fewer messages on a %s one: who waited for a removed message is ended; who waits for a kept one, or whose message is being sent, goes on',
+      async (status) => {
+        const edited = await editedAutomation(status);
+        const removed = await heldRun({
+          edited,
+          username: 'waits.for.third',
+          run: { last_message_number: 2 },
+          message: { message_number: 3 },
+        });
+        const kept = await heldRun({
+          edited,
+          username: 'waits.for.second',
+          run: { last_message_number: 1 },
+          message: { message_number: 2 },
+        });
+        const sending = await heldRun({
+          edited,
+          username: 'third.going.out',
+          run: { last_message_number: 2 },
+          message: { message_number: 3, status: 'sending', sending_at: new Date() },
+        });
+
+        await editSteps(edited, { ...everything(), messages: [text('One'), text('Two')] });
+
+        expect(await readRunRow(removed.id)).toMatchObject(CANCELLED);
+        expect(await messagesOfRun(removed)).toEqual([
+          ['message', 3, 'cancelled', 'cancelled_by_owner'],
+        ]);
+        expect(await readRunEventTrail(removed.id)).toEqual(['status_changed:cancelled']);
+        expect((await readRunRow(kept.id))?.status).toBe('running');
+        expect(await messagesOfRun(kept)).toEqual([['message', 2, 'waiting', null]]);
+        expect((await readRunRow(sending.id))?.status).toBe('running');
+        expect(await messagesOfRun(sending)).toEqual([['message', 3, 'sending', null]]);
+        expect((await readOpenRunKeys(team.organization.id)).sort()).toEqual(
+          [kept, sending].map((run) => `${edited.id}:${run.contact_id}:${run.id}`).sort(),
+        );
+      },
+    );
+
+    it('a message and its picture: the pair is cancelled, the run ended once', async () => {
+      const edited = await editedAutomation();
+      const run = await heldRun({
+        edited,
+        username: 'picture.beside',
+        run: { last_message_number: 2 },
+        message: { message_number: 3, message_kind: 'image' },
+      });
+      await insertInstagramOutgoingMessage({
+        run,
+        channelAccountId: account.channel_account_id,
+        status: 'waiting',
+        reason: null,
+        message_number: 3,
+      });
+      await editSteps(edited, { ...everything(), messages: [text('One')] });
+      expect(await readRunRow(run.id)).toMatchObject(CANCELLED);
+      expect((await messagesOfRun(run)).map((row) => row[2])).toEqual(['cancelled', 'cancelled']);
+      expect(await readRunEventTrail(run.id)).toEqual(['status_changed:cancelled']);
+    });
+
+    it.each([
+      [
+        'follow',
+        'follow_check',
+        'follow_check',
+        { channel: null, is_counted_as_direct_message: false },
+      ],
+      ['follow', 'follow_check', 'follow_request', {}],
+      ['email', 'email_collect', 'email_question', {}],
+      ['phone', 'phone_collect', 'phone_question', {}],
+    ] as const)(
+      'turning %s off ends the run held at %s by its waiting %s; a run past it goes on',
+      async (part, currentStep, messageType, columns) => {
+        const edited = await editedAutomation();
+        const held = await heldRun({
+          edited,
+          username: 'held.here',
+          run: { current_step: currentStep },
+          message: { message_type: messageType, message_number: null, ...columns },
+        });
+        const past = await heldRun({ edited, username: 'past.it' });
+        await editSteps(edited, {
+          ...everything(),
+          [part]: { ...everything()[part], on: false },
+        } as AutomationSteps);
+        expect(await readRunRow(held.id)).toMatchObject(CANCELLED);
+        expect(await messagesOfRun(held)).toEqual([
+          [messageType, null, 'cancelled', 'cancelled_by_owner'],
+        ]);
+        expect((await readRunRow(past.id))?.status).toBe('running');
+        expect(await messagesOfRun(past)).toEqual([['message', 1, 'waiting', null]]);
+      },
+    );
+
+    it('turning the hello off: a comment whose hello waits is ended with its public reply; a nudge goes, its run stays; a public reply after a DM still goes', async () => {
+      const edited = await editedAutomation();
+      const commentRun = {
+        trigger_type: 'comment' as const,
+        trigger_instagram_comment_id: nextInstagramObjectId(),
+        trigger_instagram_media_id: nextInstagramObjectId(),
+      };
+      const publicReply = {
+        message_type: 'public_reply' as const,
+        message_number: null,
+        lane: 'reply' as const,
+        channel: 'comment_reply' as const,
+        is_counted_as_direct_message: false,
+        status: 'waiting' as const,
+        reason: null,
+      };
+      const held = await heldRun({
+        edited,
+        username: 'hello.waits',
+        run: { ...commentRun, current_step: 'comment_reply', direct_message_sent_at: null },
+        message: {
+          message_type: 'opening_message',
+          message_number: null,
+          lane: 'slow',
+          channel: 'private_reply',
+        },
+      });
+      await insertInstagramOutgoingMessage({
+        run: held,
+        channelAccountId: account.channel_account_id,
+        ...publicReply,
+      });
+      await insertAutomationCommentLog({
+        organizationId: team.organization.id,
+        automationId: edited.id,
+        contactId: held.contact_id,
+        run: held,
+        overall_status: 'started',
+        public_reply_status: 'waiting',
+      });
+      const tapping = await heldRun({
+        edited,
+        username: 'has.the.button',
+        run: {
+          status: 'waiting',
+          current_step: 'comment_reply',
+          waiting_for: 'opening_message_button',
+          waiting_since_at: new Date(),
+        },
+        message: { message_type: 'nudge', message_number: null },
+      });
+      const onMessages = await heldRun({
+        edited,
+        username: 'on.messages',
+        run: { ...commentRun, trigger_instagram_comment_id: nextInstagramObjectId() },
+      });
+      await insertInstagramOutgoingMessage({
+        run: onMessages,
+        channelAccountId: account.channel_account_id,
+        ...publicReply,
+      });
+
+      await editSteps(edited, {
+        ...everything(),
+        hello: { ...everything().hello, on: false },
+      } as AutomationSteps);
+
+      expect(await readRunRow(held.id)).toMatchObject(CANCELLED);
+      expect((await messagesOfRun(held)).map((row) => [row[0], row[2]])).toEqual([
+        ['opening_message', 'cancelled'],
+        ['public_reply', 'cancelled'],
+      ]);
+      expect((await readCommentLogRows(team.organization.id))[0]).toMatchObject({
+        overall_status: 'cancelled',
+        public_reply_status: 'skipped',
+        public_reply_skip_reason: 'cancelled_by_owner',
+      });
+      expect((await readRunRow(tapping.id))?.status).toBe('waiting');
+      expect(await messagesOfRun(tapping)).toEqual([
+        ['nudge', null, 'cancelled', 'cancelled_by_owner'],
+      ]);
+      expect((await readRunRow(onMessages.id))?.status).toBe('running');
+      expect((await messagesOfRun(onMessages)).map((row) => row[2])).toEqual([
+        'waiting',
+        'waiting',
+      ]);
+    });
+
+    it('a list run ended after its first DM keeps its waiting public reply', async () => {
+      const edited = await editedAutomation();
+      const run = await heldRun({
+        edited,
+        username: 'reply.after.dm',
+        run: {
+          trigger_type: 'comment',
+          trigger_instagram_comment_id: nextInstagramObjectId(),
+          trigger_instagram_media_id: nextInstagramObjectId(),
+          last_message_number: 2,
+        },
+        message: { message_number: 3 },
+      });
+      await insertInstagramOutgoingMessage({
+        run,
+        channelAccountId: account.channel_account_id,
+        message_type: 'public_reply',
+        message_number: null,
+        lane: 'reply',
+        channel: 'comment_reply',
+        is_counted_as_direct_message: false,
+        status: 'waiting',
+        reason: null,
+      });
+      await insertAutomationCommentLog({
+        organizationId: team.organization.id,
+        automationId: edited.id,
+        contactId: run.contact_id,
+        run,
+        overall_status: 'started',
+        public_reply_status: 'waiting',
+      });
+      await editSteps(edited, { ...everything(), messages: [text('One')] });
+      expect(await readRunRow(run.id)).toMatchObject(CANCELLED);
+      expect((await messagesOfRun(run)).map((row) => [row[0], row[2]])).toEqual([
+        ['message', 'cancelled'],
+        ['public_reply', 'waiting'],
+      ]);
+      expect((await readCommentLogRows(team.organization.id))[0]).toMatchObject({
+        overall_status: 'cancelled',
+        public_reply_status: 'waiting',
+      });
+    });
+
+    it('a broadcast that waits for chats takes whom the save freed, when her chat is open', async () => {
+      const edited = await editedAutomation();
+      const broadcastId = await waitingBroadcast();
+      const third = { run: { last_message_number: 2 }, message: { message_number: 3 } };
+      const open = await heldRun({ edited, username: 'chat.open', isChatOpen: true, ...third });
+      const closed = await heldRun({ edited, username: 'chat.closed', ...third });
+      await editSteps(edited, { ...everything(), messages: [text('One')] });
+      for (const run of [open, closed]) expect(await readRunRow(run.id)).toMatchObject(CANCELLED);
+      expect(
+        await operatorQuery`
+          SELECT contact_id::int, status FROM app.broadcast_recipients
+           WHERE broadcast_id = ${broadcastId}`,
+      ).toEqual([{ contact_id: open.contact_id, status: 'waiting' }]);
+    });
+
+    it('a waiting broadcast whose automation is gone is cancelled, its owner told once', async () => {
+      const edited = await editedAutomation();
+      const gone = await broadcastOfGoneAutomation();
+      const third = { run: { last_message_number: 2 }, message: { message_number: 3 } };
+      for (const username of ['first', 'second']) await heldRun({ edited, username, ...third });
+      await editSteps(edited, { ...everything(), messages: [text('One')] });
+      expect(await broadcastOutcome(gone)).toEqual(STOPPED_AND_TOLD);
+    });
+
+    /**
+     * Comment runs held `running` with their open key, comment log and waiting public reply, seeded
+     * in one statement: the first `beforeDirectMessage` at their hello, the rest — after their first
+     * DM — at message 3 and its picture.
+     */
+    async function heldCommentRuns({
+      edited,
+      count,
+      beforeDirectMessage,
+    }: {
+      edited: AutomationFixtureRow;
+      count: number;
+      beforeDirectMessage: number;
+    }): Promise<void> {
+      await withOperatorTransaction(async (transaction) => {
+        await transaction`SET LOCAL statement_timeout = '60s'`;
+        await transaction`
+          WITH contacts AS (
+            INSERT INTO app.contacts
+              (public_id, organization_id, channel_account_id, instagram_user_id, username, first_seen_at)
+            SELECT 'con_' || lpad(series::text, 21, '0'), ${team.organization.id}::bigint,
+                   ${account.channel_account_id}::bigint, (9100000000000 + series)::text,
+                   'held.' || series, now()
+              FROM generate_series(1, ${count}::int) AS series
+            RETURNING id
+          ), people AS (
+            SELECT id, row_number() OVER (ORDER BY id) <= ${beforeDirectMessage}::int AS is_at_hello
+              FROM contacts
+          )
+          INSERT INTO app.automation_runs
+              (public_id, organization_id, automation_id, contact_id, trigger_type,
+               trigger_occurred_at, trigger_instagram_comment_id, trigger_instagram_media_id,
+               once_key, status, current_step, last_message_number, direct_message_sent_at,
+               last_instagram_event_key)
+            SELECT 'run_' || lpad(id::text, 21, '0'), ${team.organization.id}::bigint,
+                   ${edited.id}::bigint, id, 'comment', now(), (9200000000000 + id)::text,
+                   '17900000000000001', '17900000000000001', 'running',
+                   CASE WHEN is_at_hello THEN 'comment_reply' ELSE 'messages' END,
+                   CASE WHEN is_at_hello THEN NULL ELSE 2 END,
+                   CASE WHEN is_at_hello THEN NULL ELSE now() END, 'comment:held-' || id
+              FROM people
+        `;
+        // As in production: the reference checks of the inserts below need the runs' statistics.
+        await transaction`ANALYZE app.automation_runs`;
+        await transaction`
+          WITH runs AS (
+            SELECT * FROM app.automation_runs WHERE automation_id = ${edited.id}::bigint
+          ), keys AS (
+            INSERT INTO app.automation_run_open_keys
+              (organization_id, automation_id, contact_id, automation_run_id, automation_run_started_at)
+            SELECT organization_id, automation_id, contact_id, id, started_at FROM runs
+          ), logs AS (
+            INSERT INTO app.automation_comment_logs
+              (public_id, organization_id, automation_id, automation_name, contact_id,
+               automation_run_id, automation_run_started_at, instagram_media_id,
+               instagram_comment_id, overall_status, public_reply_status)
+            SELECT 'log_' || lpad(id::text, 21, '0'), organization_id, automation_id, 'Edited',
+                   contact_id, id, started_at, trigger_instagram_media_id,
+                   trigger_instagram_comment_id, 'started', 'waiting'
+              FROM runs
+          )
+          INSERT INTO app.instagram_outgoing_messages
+            (public_id, organization_id, channel_account_id, automation_id, automation_run_id,
+             automation_run_started_at, contact_id, message_type, message_number, message_kind, lane,
+             channel, is_counted_as_direct_message, status, not_before, trigger_occurred_at)
+          SELECT 'msg_' || part.place || lpad(runs.id::text, 20, '0'), runs.organization_id,
+                 ${account.channel_account_id}::bigint, runs.automation_id, runs.id, runs.started_at,
+                 runs.contact_id, part.type, part.number, part.kind, part.lane, part.channel,
+                 part.lane <> 'reply', 'waiting', now(), now()
+            FROM runs
+            JOIN (VALUES
+              (1, 'comment_reply', 'opening_message', NULL::int, 'text', 'slow', 'private_reply'),
+              (2, 'comment_reply', 'public_reply', NULL, 'text', 'reply', 'comment_reply'),
+              (3, 'messages', 'message', 3, 'text', 'fast', 'direct'),
+              (4, 'messages', 'message', 3, 'image', 'fast', 'direct'),
+              (5, 'messages', 'public_reply', NULL, 'text', 'reply', 'comment_reply')
+            ) AS part (place, step, type, number, kind, lane, channel)
+              ON part.step = runs.current_step`;
+      });
+    }
+
+    // One statement binds at most 65,535 parameters: five per run event stopped at 13,107 runs.
+    it('ends 14,000 held runs in one save, before and after their first DM', async () => {
+      const edited = await editedAutomation();
+      // The end hook asks for all of them at once, not person by person.
+      await waitingBroadcast();
+      const beforeDirectMessage = 13_500;
+      const afterDirectMessage = 500;
+      await heldCommentRuns({
+        edited,
+        count: beforeDirectMessage + afterDirectMessage,
+        beforeDirectMessage,
+      });
+      const kept = await heldRun({ edited, username: 'waits.for.first' });
+      await editSteps(edited, {
+        ...everything(),
+        hello: { ...everything().hello, on: false },
+        messages: [text('One')],
+      } as AutomationSteps);
+
+      const organizationId = team.organization.id;
+      expect(
+        await operatorQuery`
+          SELECT current_step, status, cancel_reason, count(*)::int AS count
+            FROM app.automation_runs WHERE organization_id = ${organizationId}
+           GROUP BY 1, 2, 3 ORDER BY count DESC`,
+      ).toEqual([
+        { current_step: 'comment_reply', ...CANCELLED, count: beforeDirectMessage },
+        { current_step: 'messages', ...CANCELLED, count: afterDirectMessage },
+        { current_step: 'messages', status: 'running', cancel_reason: null, count: 1 },
+      ]);
+      expect(await readOpenRunKeys(organizationId)).toEqual([
+        `${edited.id}:${kept.contact_id}:${kept.id}`,
+      ]);
+      expect(
+        await operatorQuery`
+          SELECT event.event_type, event.status, count(*)::int AS count,
+                 count(DISTINCT run.id)::int AS runs
+            FROM app.automation_run_events AS event
+            JOIN app.automation_runs AS run ON run.id = event.automation_run_id
+             AND run.started_at = event.automation_run_started_at AND run.status = 'cancelled'
+           WHERE event.organization_id = ${organizationId} GROUP BY 1, 2`,
+      ).toEqual([
+        { event_type: 'status_changed', status: 'cancelled', count: 14_000, runs: 14_000 },
+      ]);
+      expect(
+        await operatorQuery`
+          SELECT overall_status, public_reply_status, public_reply_skip_reason, count(*)::int AS count
+            FROM app.automation_comment_logs WHERE organization_id = ${organizationId}
+           GROUP BY 1, 2, 3 ORDER BY count DESC`,
+      ).toEqual([
+        {
+          overall_status: 'cancelled',
+          public_reply_status: 'skipped',
+          public_reply_skip_reason: 'cancelled_by_owner',
+          count: beforeDirectMessage,
+        },
+        {
+          overall_status: 'cancelled',
+          public_reply_status: 'waiting',
+          public_reply_skip_reason: null,
+          count: afterDirectMessage,
+        },
+      ]);
+      expect(
+        await operatorQuery`
+          SELECT message_type, message_number, status, reason, count(*)::int AS count
+            FROM app.instagram_outgoing_messages WHERE organization_id = ${organizationId}
+           GROUP BY 1, 2, 3, 4 ORDER BY 1, 2, 3`,
+      ).toEqual([
+        {
+          message_type: 'message',
+          message_number: 1,
+          status: 'waiting',
+          reason: null,
+          count: 1,
+        },
+        {
+          message_type: 'message',
+          message_number: 3,
+          status: 'cancelled',
+          reason: 'cancelled_by_owner',
+          count: 2 * afterDirectMessage,
+        },
+        {
+          message_type: 'opening_message',
+          message_number: null,
+          status: 'cancelled',
+          reason: 'cancelled_by_owner',
+          count: beforeDirectMessage,
+        },
+        {
+          message_type: 'public_reply',
+          message_number: null,
+          status: 'cancelled',
+          reason: 'cancelled_by_owner',
+          count: beforeDirectMessage,
+        },
+        {
+          message_type: 'public_reply',
+          message_number: null,
+          status: 'waiting',
+          reason: null,
+          count: afterDirectMessage,
+        },
+      ]);
+    }, 120_000);
   });
 
   describe('DELETE /app/contacts/{contact_id} erases the run copies (AU26, CT8)', () => {

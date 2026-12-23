@@ -18,7 +18,10 @@ import {
   InstagramOutgoingMessageRepository,
 } from './instagram-outgoing-message/instagram-outgoing-message.repository.js';
 import type { InstagramOutgoingMessageService } from './instagram-outgoing-message/instagram-outgoing-message.service.js';
-import { isInstagramChatWindowOpen } from './instagram-outgoing-message/instagram-outgoing-message.util.js';
+import {
+  instagramOpeningHeldUntil,
+  isInstagramChatWindowOpen,
+} from './instagram-outgoing-message/instagram-outgoing-message.util.js';
 import type { InstagramSendComposeService } from './instagram-send-compose.service.js';
 import {
   type InstagramQuietHoursReading,
@@ -402,15 +405,17 @@ export class InstagramSlowLaneRules implements InstagramSendLaneRules {
       await this.moveToFastLane({ scope, key });
       return 'passed_over';
     }
-    const lastOpening = contact.last_opening_message_at;
-    const personGap = SLOW_LANE_SETTINGS.personGapHours * MILLISECONDS_PER_HOUR;
-    if (lastOpening !== null && lastOpening.getTime() + personGap > now.getTime()) {
+    const heldUntil = instagramOpeningHeldUntil({
+      lastOpeningMessageAt: contact.last_opening_message_at,
+      now,
+    });
+    if (heldUntil !== null) {
       await withAppDatabaseContext({
         scope,
         callback: () =>
           new InstagramOutgoingMessageRepository().delayWaiting({
             key,
-            notBefore: new Date(lastOpening.getTime() + personGap),
+            notBefore: heldUntil,
           }),
       });
       return 'passed_over';
