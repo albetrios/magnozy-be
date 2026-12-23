@@ -45,6 +45,9 @@ async function registerDomainContainers(application: FastifyInstance): Promise<v
   application.tenancyDomain.membershipService.wireLeaveStep({
     releaseEndedMembership: (input) =>
       application.appDomain.instagramConversationService.releaseEndedMembership(input),
+    // fix-inbox-truth-and-handover MR1: a role change that takes the right to answer releases them too.
+    releaseMembershipHolds: (input) =>
+      application.appDomain.instagramConversationService.releaseMembershipHolds(input),
   });
 
   // feat-instagram-dm-sending § 8.10: billing never reads app tables — its accounts port is the app's

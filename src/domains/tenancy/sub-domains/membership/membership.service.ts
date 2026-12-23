@@ -113,15 +113,21 @@ type ResolvedRole = Awaited<ReturnType<MemberRoleService['requireRoleRecordForOr
 type SerializingOrganization = Pick<OrganizationMembershipContext, 'public_id' | 'owner_user_id'>;
 
 /**
- * What ending a membership does in a product domain, satisfied by that domain when it is built.
+ * What ending a membership, or changing its roles, does in a product domain — satisfied by that
+ * domain when it is built.
  *
  * @remarks
  * - **Algorithm:** {@link MembershipService} calls `releaseEndedMembership` inside the same
  *   organization transaction that ends the membership — for a removal, for leaving, for a
  *   cancelled, declined or expired invitation and for a deleted account alike — with the ending
  *   organization's scope (`scope`), so its unit joins the ending's: what the person *does now* is
- *   cleared and what is *theirs alone* goes in one step, while what they *did* stays.
- * - **Failure modes:** an error rolls the whole leave back — the membership is not ended.
+ *   cleared and what is *theirs alone* goes in one step, while what they *did* stays. A change of
+ *   roles — a `role_ids` edit, or the former owner's on an ownership transfer — calls
+ *   `releaseMembershipHolds` the same way, after the role rows are written, with the codes the
+ *   member holds from then on: the product domain decides what they may no longer hold
+ *   (fix-inbox-truth-and-handover MR1), so tenancy names none of its permissions.
+ * - **Failure modes:** an error rolls the whole leave or role change back — the membership is not
+ *   ended, the roles stay.
  * - **Notes:** late-wired via {@link MembershipService.wireLeaveStep} in both composition roots
  *   (the API's and the worker's) to the app's conversation release (fix-lane-nine-edge-cases C5),
  *   so tenancy does not import a product domain; without it (a minimal harness) only the
@@ -133,6 +139,14 @@ export type MembershipLeavePort = {
     scope: OrganizationPrincipalDatabaseScope;
     organizationId: number;
     membershipId: number;
+  }): Promise<void>;
+  releaseMembershipHolds(options: {
+    /** The changing organization's scope — the app's unit joins the change's transaction. */
+    scope: OrganizationPrincipalDatabaseScope;
+    organizationId: number;
+    membershipId: number;
+    /** Every code the member's roles, main and additional, grant after the change. */
+    permissionCodes: readonly string[];
   }): Promise<void>;
 };
 
@@ -390,6 +404,48 @@ export class MembershipService {
   }
 
   /**
+   * Hands the codes a member holds after a change of their roles to the app, which releases what
+   * they may no longer hold (fix-inbox-truth-and-handover MR1). MUST run inside the organization's
+   * database context, after the main and additional role rows are written.
+   */
+  private async releaseHoldsAfterRoleChange(options: {
+    organizationPublicId: string;
+    membership: MembershipRow;
+  }): Promise<void> {
+    if (this.leaveStep === null) return;
+    const { membership } = options;
+    await this.leaveStep.releaseMembershipHolds({
+      scope: PRINCIPAL_SCOPE.VERIFIED({ organizationPublicId: options.organizationPublicId }),
+      organizationId: membership.organization_id,
+      membershipId: membership.id,
+      permissionCodes: await this.listMemberPermissionCodes(membership),
+    });
+  }
+
+  /** Every code the membership's roles grant together, main and additional (D5), each once. */
+  private async listMemberPermissionCodes(
+    membership: Pick<MembershipRow, 'id' | 'role_id'>,
+  ): Promise<string[]> {
+    return this.listPermissionCodesForRoles([
+      membership.role_id,
+      ...(await this.membershipAdditionalRolesRepository.listRoleIdsForMembership(membership.id)),
+    ]);
+  }
+
+  /** The union of the codes `roleIds` grant, each once. */
+  private async listPermissionCodesForRoles(roleIds: readonly number[]): Promise<string[]> {
+    const permissionCodes = new Set<string>();
+    for (const roleId of roleIds) {
+      for (const code of await this.memberRolePermissionService.listPermissionCodesForRole(
+        roleId,
+      )) {
+        permissionCodes.add(code);
+      }
+    }
+    return [...permissionCodes];
+  }
+
+  /**
    * Resolves `role_ids` (main first) to live roles of the organization, in order.
    *
    * @remarks
@@ -434,20 +490,12 @@ export class MembershipService {
     callerUserPublicId: string | undefined;
     organizationPublicId: string;
   }): Promise<void> {
-    const requestedPermissionCodes = new Set<string>();
-    for (const roleId of options.roleIds) {
-      for (const code of await this.memberRolePermissionService.listPermissionCodesForRole(
-        roleId,
-      )) {
-        requestedPermissionCodes.add(code);
-      }
-    }
     await assertCallerCanGrantPermissionCodes({
       authorizationService: this.authorizationService,
       permissionRepository: this.permissionRepository,
       callerUserPublicId: options.callerUserPublicId,
       organizationPublicId: options.organizationPublicId,
-      requestedPermissionCodes: [...requestedPermissionCodes],
+      requestedPermissionCodes: await this.listPermissionCodesForRoles(options.roleIds),
     });
   }
 
@@ -461,26 +509,12 @@ export class MembershipService {
     callerUserPublicId: string | undefined;
     callerApiKeyScopes: readonly string[] | undefined;
   }): Promise<void> {
-    const roleIds = [
-      options.membership.role_id,
-      ...(await this.membershipAdditionalRolesRepository.listRoleIdsForMembership(
-        options.membership.id,
-      )),
-    ];
-    const memberPermissionCodes = new Set<string>();
-    for (const roleId of roleIds) {
-      for (const code of await this.memberRolePermissionService.listPermissionCodesForRole(
-        roleId,
-      )) {
-        memberPermissionCodes.add(code);
-      }
-    }
     await assertCallerHoldsMemberPermissionCodes({
       authorizationService: this.authorizationService,
       callerUserPublicId: options.callerUserPublicId,
       callerApiKeyScopes: options.callerApiKeyScopes,
       organizationPublicId: options.organizationPublicId,
-      memberPermissionCodes: [...memberPermissionCodes],
+      memberPermissionCodes: await this.listMemberPermissionCodes(options.membership),
     });
   }
 
@@ -1393,8 +1427,9 @@ export class MembershipService {
    *   `expected_updated_at` (T14); an ended member → rename; a live one → the owner guard (status;
    *   the owner may hold extra roles, but their main role stays first — D81 (4)), the own-role
    *   guard (a member other than the owner cannot change their own roles — D11), the status move,
-   *   the role grant guard, then the write and the access lists. After commit: the permission
-   *   cache.
+   *   the role grant guard, then the write and the access lists; with `role_ids`, the codes the
+   *   member holds from then on go to {@link MembershipLeavePort.releaseMembershipHolds} in the same
+   *   transaction (fix-inbox-truth-and-handover MR1). After commit: the permission cache.
    * - **Failure modes:** `NotFoundError('Membership')`; `ValidationError` on `display_name` (a live
    *   member's name follows the profile), `membership_ended` (anything but a rename on an ended
    *   member), `status` (a move other than `active` ↔ `suspended`), `work_ends_at`, `role_ids`
@@ -1501,9 +1536,8 @@ export class MembershipService {
             callerUserPublicId: updated_by_user_public_id,
             organizationPublicId: organization_public_id,
           });
-          const [mainRole, ...rest] = roles;
-          roleInternalId = mainRole?.id;
-          additionalRoles = rest;
+          roleInternalId = roles[0]?.id;
+          additionalRoles = roles.slice(1);
         }
         const updated = await this.membershipRepository.update(
           membership_public_id,
@@ -1522,6 +1556,12 @@ export class MembershipService {
           additionalRoles,
           actingUserId: userId ?? null,
         });
+        if (roles !== undefined) {
+          await this.releaseHoldsAfterRoleChange({
+            organizationPublicId: organization_public_id,
+            membership: updated,
+          });
+        }
         affectedUserInternalId = updated.user_id;
         const [output] = await this.emitMembershipEvents({
           type: MEMBERSHIP_EVENT.UPDATED,
@@ -1683,21 +1723,7 @@ export class MembershipService {
         );
         if (!membership) throw new NotFoundError('Membership');
         // The union across the main role and the additional ones (D5).
-        const roleIds = [
-          membership.role_id,
-          ...(await this.membershipAdditionalRolesRepository.listRoleIdsForMembership(
-            membership.id,
-          )),
-        ];
-        const permissionCodes = new Set<string>();
-        for (const roleId of roleIds) {
-          for (const code of await this.memberRolePermissionService.listPermissionCodesForRole(
-            roleId,
-          )) {
-            permissionCodes.add(code);
-          }
-        }
-        return { permission_codes: [...permissionCodes] };
+        return { permission_codes: await this.listMemberPermissionCodes(membership) };
       },
     });
   }
@@ -2178,8 +2204,10 @@ export class MembershipService {
    *   role. Then the guarded `owner_user_id` flip
    *   ({@link OrganizationService.transferOrganizationOwnership}), the new owner's main role (their
    *   previous main role stays as an extra role) and the former owner's (the Owner role leaves their
-   *   extra roles too), and one `membership.updated` each. After commit, both people's cached
-   *   permissions are purged.
+   *   extra roles too), the former owner's codes left handed to
+   *   {@link MembershipLeavePort.releaseMembershipHolds} (fix-inbox-truth-and-handover MR1 — the new
+   *   owner holds every code), and one `membership.updated` each. After commit, both people's
+   *   cached permissions are purged.
    * - **Failure modes:** `ForbiddenError('errors:onlyOwnerCanTransfer')` for a non-owner;
    *   `NotFoundError('User' | 'Membership')`; `ValidationError` on `former_owner_role_id` (no live
    *   role here, or the Owner role itself); `ConflictError` when the new owner stopped being
@@ -2275,6 +2303,10 @@ export class MembershipService {
           keepPreviousMainRole: false,
           dropRoleIds: [ownerRoleId],
           actingUserId: currentUserId,
+        });
+        await this.releaseHoldsAfterRoleChange({
+          organizationPublicId: organization_public_id,
+          membership: formerOwnerUpdated,
         });
         // Serialized against the new owner, so the answer reads `is_owner: true`.
         const [output] = await this.emitMembershipEvents({

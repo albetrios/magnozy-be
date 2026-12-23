@@ -114,7 +114,7 @@
     "segmentAutomationDays": "Envía days solo con ran o gave_details",
     "instagramConversationSnooze": "Elige una hora de posposición futura, como mucho {{days}} días más adelante",
     "instagramConversationCursor": "El cursor de conversaciones no es válido. Vuelve a cargar la lista.",
-    "instagramConversationMember": "Elige un miembro activo de esta organización",
+    "instagramConversationMember": "Elige un miembro activo de esta organización que pueda responder chats",
     "instagramConversationReplyTo": "Elige un mensaje de esta conversación al que responder",
     "instagramConversationUpload": "Elige un archivo de mensaje válido de esta organización: png o jpeg, una nota de voz o un pdf",
     "instagramConversationReplyEmpty": "Envía un texto, un archivo o ambos",

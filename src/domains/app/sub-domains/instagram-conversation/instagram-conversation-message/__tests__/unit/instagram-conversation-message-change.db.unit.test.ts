@@ -11,6 +11,7 @@ import { InstagramConversationRepository } from '@/domains/app/sub-domains/insta
 import { serializeInstagramConversation } from '@/domains/app/sub-domains/instagram-conversation/instagram-conversation.serializer.js';
 import { InstagramConversationMessageRepository } from '@/domains/app/sub-domains/instagram-conversation/instagram-conversation-message/instagram-conversation-message.repository.js';
 import { addAnalyticsDayCounts } from '@/domains/app/sub-domains/instagram-analytics/instagram-analytics.service.js';
+import { APP_PERMISSIONS } from '@/domains/app/app.permissions.js';
 import {
   insertContact,
   insertInstagramAccount,
@@ -18,6 +19,7 @@ import {
 import {
   createMembership,
   createRoleWithPermissions,
+  seedAllPermissions,
 } from '@/domains/tenancy/__tests__/factories/permission.factory.js';
 import { createTestOrganization } from '@/tests/factories/organization.factory.js';
 import { createTestUser } from '@/tests/factories/user.factory.js';
@@ -100,7 +102,12 @@ describe('InstagramConversationMessageService — message changes and the takeov
     const owner = await createTestUser();
     const organization = await createTestOrganization({ ownerUserId: owner.id });
     organizationId = organization.id;
-    const role = await createRoleWithPermissions({ organizationId, permissionCodes: [] });
+    await seedAllPermissions();
+    // A holder may answer chats (fix-inbox-truth-and-handover D14).
+    const role = await createRoleWithPermissions({
+      organizationId,
+      permissionCodes: [APP_PERMISSIONS.CONTACT_UPDATE],
+    });
     membershipId = (await createMembership({ userId: owner.id, organizationId, roleId: role.id }))
       .id;
     const account = await insertInstagramAccount({ organizationId });
