@@ -241,7 +241,8 @@ in pages through `ContactService.readExportPage` (`ContactRepository.listExportP
   **One tag per word whatever its Unicode form** (fix-audience-tags-notes-and-filters TG1, D4, D5, bug 9): the same
   rule first writes the name composed (NFC) — "café" with é as one sign or as e and an accent, ज़ as one sign or two —
   and the 1–50 characters are counted on that name. The key folds the form too, a filter value matches a stored tag in
-  its typed, composed, decomposed and single-sign (Indian letters with a dot below) forms, and the catalog's compares
+  its typed, composed, partly composed (one of two marks apart), decomposed and single-sign (Indian letters with a dot
+  below) forms, and the catalog's compares
   fold it, so a tag stored earlier in the other form is found and reused, never doubled (`mergeContactTags` keeps the
   account's stored form). No stored name is rewritten: a tag route's job still acts on exactly the stored name, so two
   forms an account already holds as two tags are merged in the tag screen. The contacts `q` is

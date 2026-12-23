@@ -1,3 +1,5 @@
+import { CONTACT_TAG_MAX_LENGTH } from './contact.constants.js';
+
 /**
  * A run of white space in a tag name: spaces, tabs, line breaks, a no-break space, U+FEFF (`\s`).
  * Global, so it is for `replaceAll` only — `test` / `exec` would carry `lastIndex` between calls.
@@ -26,6 +28,39 @@ function withSingleSignLetters(text: string): string {
 }
 
 /**
+ * The text's letters that carry two marks as some keyboards type them: one mark composed with the
+ * letter, the other a sign of its own — "ế" as ê and an acute, "ộ" as ô and a dot below. `keptMark`
+ * is the mark left apart, in the decomposed order; `text` is composed.
+ */
+function withOneMarkApart({
+  text,
+  keptMark,
+}: {
+  text: string;
+  keptMark: 'first' | 'second';
+}): string {
+  return Array.from(text, (character) => {
+    const [letter = '', first, second, ...others] = character.normalize('NFD');
+    if (first === undefined || second === undefined || others.length > 0) return character;
+    return keptMark === 'second'
+      ? `${letter}${first}`.normalize('NFC') + second
+      : `${letter}${second}`.normalize('NFC') + first;
+  }).join('');
+}
+
+/**
+ * Whether a tag value a filter names is 1–50 characters long — as typed, or in its composed form: a
+ * decomposed "é" is two characters of the typed text and one of the tag's name
+ * (fix-audience-tags-notes-and-filters TG1).
+ */
+export function isContactTagLengthAllowed(value: string): boolean {
+  return (
+    value.length >= 1 &&
+    Math.min(value.length, value.normalize('NFC').length) <= CONTACT_TAG_MAX_LENGTH
+  );
+}
+
+/**
  * The one rule of a tag name's text (fix-lane-nine-edge-cases C4, D12; fix-tag-inner-spaces TS1–TS3,
  * D7 — both bug 56; fix-audience-tags-notes-and-filters TG1, bug 9): the name in composed Unicode
  * form (NFC), so "café" is one tag whether its é was typed as one sign or as e and an accent; then a
@@ -47,8 +82,8 @@ export function contactTagText(value: string): string {
 /**
  * The stored spellings one tag value a filter names can match: as typed, and as {@link contactTagText}
  * saves it today (fix-lane-nine-edge-cases C4, D14), each also in the Unicode forms a tag saved
- * before the composed-form rule may have — composed, decomposed (NFD) and with the Indian letters
- * that are one sign (fix-audience-tags-notes-and-filters TG1, D4) — deduplicated, never empty. A tag
+ * before the composed-form rule may have — composed, decomposed (NFD), with the Indian letters
+ * that are one sign and with one of a letter's two marks apart (fix-audience-tags-notes-and-filters TG1, D4) — deduplicated, never empty. A tag
  * saved before the one-space rule keeps its run of spaces (`sale  2026`), so a value naming it still
  * finds those contacts and the ones tagged since (`sale 2026`); either form of "café" finds the
  * holders of both. The one rule of every tag match on `contacts.tags`: the segment `tags` condition,
@@ -58,7 +93,14 @@ export function contactTagText(value: string): string {
 export function contactTagSpellings(value: string): string[] {
   const spellings = [value, contactTagText(value)].flatMap((spaced) => {
     const composed = spaced.normalize('NFC');
-    return [spaced, composed, spaced.normalize('NFD'), withSingleSignLetters(composed)];
+    return [
+      spaced,
+      composed,
+      spaced.normalize('NFD'),
+      withSingleSignLetters(composed),
+      withOneMarkApart({ text: composed, keptMark: 'second' }),
+      withOneMarkApart({ text: composed, keptMark: 'first' }),
+    ];
   });
   return [...new Set(spellings)].filter((spelling) => spelling !== '');
 }

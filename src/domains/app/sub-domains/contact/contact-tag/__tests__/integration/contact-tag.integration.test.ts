@@ -1256,7 +1256,7 @@ describe('Contact tag routes (list rows, rename, merge, delete)', () => {
 
     it('renaming a stored tag to its own composed form keeps its row and every contact, held once', async () => {
       const stored = await contactOfTeam([decomposed, 'lead']);
-      const both = await contactOfTeam([decomposed, composed]);
+      const second = await contactOfTeam([decomposed]);
       const row = await tagNamed(decomposed);
 
       const response = await patchTag({
@@ -1270,9 +1270,27 @@ describe('Contact tag routes (list rows, rename, merge, delete)', () => {
       });
       await runQueuedPieces();
       expect((await readContactRow(stored.id))?.tags).toEqual([composed, 'lead']);
-      expect((await readContactRow(both.id))?.tags).toEqual([composed]);
+      expect((await readContactRow(second.id))?.tags).toEqual([composed]);
       expect(await tagRowNames()).toEqual([composed, 'lead'].sort());
       expect(await tagNamed(composed)).toMatchObject({ id: row.id, contact_count: 2 });
+    });
+
+    it('renaming one stored form to the other, which contacts hold too, joins the two tags', async () => {
+      const both = await contactOfTeam([decomposed, composed]);
+      const one = await contactOfTeam([decomposed]);
+      const composedTag = await tagNamed(composed);
+
+      const response = await patchTag({
+        contactTagPublicId: (await tagNamed(decomposed)).id,
+        payload: { name: composed },
+      });
+
+      expect(response.statusCode, response.body).toBe(200);
+      await runQueuedPieces();
+      expect((await readContactRow(both.id))?.tags).toEqual([composed]);
+      expect((await readContactRow(one.id))?.tags).toEqual([composed]);
+      expect(await tagRowNames()).toEqual([composed]);
+      expect(await tagNamed(composed)).toMatchObject({ id: composedTag.id, contact_count: 2 });
     });
 
     /** An account that stored both forms as two tags before the fix (D5). */
@@ -1298,6 +1316,43 @@ describe('Contact tag routes (list rows, rename, merge, delete)', () => {
         decomposedTag: await tagNamed(decomposed),
       };
     }
+
+    it.each([
+      ['no row yet', []],
+      ['a row for the composed form only', ['composed']],
+      ['a row for the decomposed form only', ['decomposed']],
+    ])(
+      'contacts holding both forms, %s: both are listed, then merge into one (D5)',
+      async (_case, rows) => {
+        await contactOfTeam([composed]);
+        await contactOfTeam([decomposed]);
+        await contactOfTeam([decomposed]);
+        if (rows.length > 0) {
+          await getOperatorDatabase()
+            .insert(contact_tags)
+            .values({
+              public_id: generatePublicId('contactTag'),
+              organization_id: team.organization.id,
+              channel_account_id: account.channel_account_id,
+              name: rows.includes('composed') ? composed : decomposed,
+            });
+        }
+        expect(await tagNamed(composed)).toMatchObject({ contact_count: 1 });
+        expect(await tagNamed(decomposed)).toMatchObject({ contact_count: 2 });
+
+        const response = await mergeTags({
+          payload: {
+            source_tag_ids: [(await tagNamed(decomposed)).id],
+            target_tag_id: (await tagNamed(composed)).id,
+          },
+        });
+
+        expect(response.statusCode, response.body).toBe(200);
+        await runQueuedPieces();
+        expect(await tagRowNames()).toEqual([composed]);
+        expect(await tagNamed(composed)).toMatchObject({ contact_count: 3 });
+      },
+    );
 
     it('two rows stored before the fix merge into one, held once by everyone (D5)', async () => {
       const twins = await storedTwins();

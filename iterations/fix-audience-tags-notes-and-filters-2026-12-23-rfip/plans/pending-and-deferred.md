@@ -7,8 +7,7 @@ None: every ROUTE row is done.
 ## Observations for a later iteration (not fixed here)
 
 - **A tag already stored in both forms as two rows** stays two until Manage tags merges them ([D5](decisions.md)).
-- **A tag that mixes both forms inside one name**, stored before this fix, is found only by the same mixed text.
-- **The inbox `tag` filter and a segment's `tags`** count their 50 characters as typed; the contacts list takes the typed or the composed length. The website always sends the composed form.
+- **A tag that writes the same letter in two forms inside one name**, stored before this fix, is found only by the same mixed text.
 - **The tag warning of a rename or merge** does not name a scheduled broadcast that holds the tag in its own audience.
 - **No timing on a large account** for "Commented" on one post: each contact takes two index reads (EXPLAIN checked on the test database).
 

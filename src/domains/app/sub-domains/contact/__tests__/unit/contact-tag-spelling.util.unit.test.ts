@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   contactTagSpellings,
+  isContactTagLengthAllowed,
   contactTagText,
   isContactTagLookAlike,
 } from '@/domains/app/sub-domains/contact/contact-tag-spelling.util.js';
@@ -53,6 +54,22 @@ describe('contact tag spelling: one Unicode form', () => {
     expect(contactTagSpellings(composedZaruri).sort()).toEqual(
       [singleSignZaruri, composedZaruri].sort(),
     );
+  });
+
+  it.each([
+    ['\u1EBF', '\u00EA\u0301'],
+    ['\u1ED9', '\u00F4\u0323'],
+  ])('finds a letter with two marks stored partly composed: %s', (letter, partly) => {
+    expect(partly.normalize('NFC')).toBe(letter);
+    expect(contactTagSpellings(`ti${letter}ng`)).toContain(`ti${partly}ng`);
+    expect(contactTagSpellings(`ti${partly}ng`)).toContain(`ti${letter}ng`);
+  });
+
+  it('counts 50 characters on the typed or the composed form', () => {
+    expect(isContactTagLengthAllowed('e\u0301'.repeat(50))).toBe(true);
+    expect(isContactTagLengthAllowed('e\u0301'.repeat(51))).toBe(false);
+    expect(isContactTagLengthAllowed('a'.repeat(50))).toBe(true);
+    expect(isContactTagLengthAllowed('')).toBe(false);
   });
 
   it('keeps a plain tag, an emoji and an Arabic tag at one spelling', () => {

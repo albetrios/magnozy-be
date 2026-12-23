@@ -141,8 +141,8 @@ export class ContactTagRepository {
 
   /**
    * Makes a gray row for each name that has none (CG2); a name another call made first — or that
-   * another row, or an earlier name of the list, holds in another case (9-D2) or Unicode form
-   * (fix-audience-tags-notes-and-filters TG1) — is skipped.
+   * another row, or an earlier name of the list, holds in another case (9-D2) — is skipped; the
+   * other Unicode form of a name is a row of its own (fix-audience-tags-notes-and-filters D5).
    */
   async insertMissing({
     organizationId,
@@ -154,18 +154,20 @@ export class ContactTagRepository {
     names: readonly string[];
   }): Promise<void> {
     if (names.length === 0) return;
-    // The same fold the rename's and the create's checks use ({@link foldedName}).
+    // Case only, never the Unicode form: contacts that hold both forms of a name keep both tags in
+    // the list, each with its count, so the two can be merged (D5). No new pair is made here: an
+    // add stores the account's own spelling (`findSpellings`).
     const result = await this.db().execute(sql`
       SELECT picked.name FROM (
-        SELECT DISTINCT ON (${foldedName(sql`listed.name`)}) listed.name, listed.list_order
+        SELECT DISTINCT ON (lower(listed.name)) listed.name, listed.list_order
         FROM unnest(${nameArrayOf(names)}) WITH ORDINALITY AS listed (name, list_order)
         WHERE NOT EXISTS (
           SELECT 1 FROM app.contact_tags AS tag
           WHERE tag.organization_id = ${organizationId}
             AND tag.channel_account_id = ${channelAccountId}
-            AND ${foldedName(sql`tag.name`)} = ${foldedName(sql`listed.name`)}
+            AND lower(tag.name) = lower(listed.name)
         )
-        ORDER BY ${foldedName(sql`listed.name`)}, listed.list_order
+        ORDER BY lower(listed.name), listed.list_order
       ) AS picked
       ORDER BY picked.list_order
     `);
@@ -453,12 +455,14 @@ export class ContactTagRepository {
     name: string;
     exceptContactTagId?: number;
   }): Promise<ContactTagRow | null> {
+    const storedName = foldedName(sql`${contact_tags.name}`);
+    const askedName = foldedName(sql`${name}::text`);
     const rows = await this.lockThenRead({
       organizationId,
       where: and(
         eq(contact_tags.organization_id, organizationId),
         eq(contact_tags.channel_account_id, channelAccountId),
-        sql`${foldedName(sql`${contact_tags.name}`)} = ${foldedName(sql`${name}::text`)}`,
+        sql`${storedName} = ${askedName}`,
         exceptContactTagId === undefined ? undefined : ne(contact_tags.id, exceptContactTagId),
       ),
     });

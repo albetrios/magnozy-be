@@ -492,4 +492,13 @@ describe('broadcast-segment condition schema', () => {
       ).toContain('items.0.value');
     }
   });
+
+  it('counts a tag value on its composed form too, as the list filter does (bug 9)', () => {
+    const treeOf = (value: string) => ({
+      op: 'and',
+      items: [{ field: 'tags', match: 'any', values: [value] }],
+    });
+    expect(segmentConditionsSchema.safeParse(treeOf('e\u0301'.repeat(30))).success).toBe(true);
+    expect(segmentConditionsSchema.safeParse(treeOf('e\u0301'.repeat(51))).success).toBe(false);
+  });
 });

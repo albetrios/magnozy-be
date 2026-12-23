@@ -7,10 +7,8 @@ import {
   trimmedString,
 } from '@/shared/utils/validation/validation.util.js';
 import { INSTAGRAM_ID_REGEX } from '@/shared/constants/instagram.constants.js';
-import {
-  CONTACT_FOLLOWERS_COUNT_MAX,
-  CONTACT_TAG_MAX_LENGTH,
-} from '@/domains/app/sub-domains/contact/contact.constants.js';
+import { CONTACT_FOLLOWERS_COUNT_MAX } from '@/domains/app/sub-domains/contact/contact.constants.js';
+import { isContactTagLengthAllowed } from '@/domains/app/sub-domains/contact/contact-tag-spelling.util.js';
 import {
   CONDITIONS_MAX_CHARACTERS,
   SEGMENT_AUTOMATION_DAYS_STATES,
@@ -48,13 +46,16 @@ const automationIdSchema = z
  */
 const daysSchema = z.number().int().min(1).max(SEGMENT_LOOKBACK_MAX_DAYS);
 
-/** `tags`: she holds any, all or none of the values (BC12). */
+/**
+ * `tags`: she holds any, all or none of the values (BC12), each 1–50 characters as typed or in
+ * composed form (fix-audience-tags-notes-and-filters TG1).
+ */
 const tagsConditionSchema = z
   .object({
     field: z.literal('tags'),
     match: z.enum(SEGMENT_TAG_MATCHES),
     values: z
-      .array(trimmedString().min(1).max(CONTACT_TAG_MAX_LENGTH))
+      .array(trimmedString().refine(isContactTagLengthAllowed, 'errors:validation.contactTagName'))
       .min(1)
       .max(SEGMENT_TAG_VALUES_MAX_COUNT),
   })

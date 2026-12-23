@@ -13,7 +13,7 @@ import {
   trimmedString,
   trimmedStringMinMax,
 } from '@/shared/utils/validation/validation.util.js';
-import { contactTagText } from './contact-tag-spelling.util.js';
+import { contactTagText, isContactTagLengthAllowed } from './contact-tag-spelling.util.js';
 import {
   CONTACT_ACTIVITY_LIMIT_MAX,
   CONTACT_ROUTE_BULK_ACTIONS,
@@ -63,12 +63,7 @@ const contactTagsFilterSchema = storableString()
     (value) => {
       const tags = value.split(',').map((tag) => tag.trim());
       return (
-        tags.length <= CONTACT_LIST_TAGS_FILTER_MAX_COUNT &&
-        tags.every(
-          (tag) =>
-            tag.length >= 1 &&
-            Math.min(tag.length, tag.normalize('NFC').length) <= CONTACT_TAG_MAX_LENGTH,
-        )
+        tags.length <= CONTACT_LIST_TAGS_FILTER_MAX_COUNT && tags.every(isContactTagLengthAllowed)
       );
     },
     { message: 'errors:validation.contactTagsFilter' },

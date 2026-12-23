@@ -19,7 +19,7 @@ None.
 ## Summary
 
 - Planned, not built (deferred — user OK): none.
-- Built, not planned: the inbox port for the stored comments and the logs beside them (R3, [D12](plans/decisions.md)).
+- Built, not planned: the close review's fixes ([D13](plans/decisions.md)): a row for each form contacts hold, the partly composed forms, one length rule for every tag filter; the inbox port for the stored comments and the logs beside them (R3, [D12](plans/decisions.md)).
 - Follow-ups for the next iteration: [`plans/pending-and-deferred.md`](plans/pending-and-deferred.md).
 
 ## Standing deviations

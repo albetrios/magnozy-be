@@ -283,7 +283,7 @@ describe('ContactTagRepository (database)', () => {
     const singleSign = '\u095B';
     const twoSigns = '\u091C\u093C';
 
-    it('the on-demand insert skips a name a row, or an earlier name of the list, holds in the other form', async () => {
+    it('the on-demand insert makes a row for each form contacts hold, and skips another case', async () => {
       const key = { organizationId, channelAccountId };
       await repository.insertMissing({ ...key, names: [decomposed] });
       await repository.insertMissing({
@@ -295,7 +295,10 @@ describe('ContactTagRepository (database)', () => {
         ...key,
         names: [composed, decomposed, 'CAF\u00C9', singleSign, twoSigns, 'cafe'],
       });
-      expect(rows.map((row) => row.name).sort()).toEqual([decomposed, singleSign, 'cafe'].sort());
+      // Each held form gets its row, so Manage tags lists both and can merge them (D5).
+      expect(rows.map((row) => row.name).sort()).toEqual(
+        [composed, decomposed, singleSign, twoSigns, 'cafe'].sort(),
+      );
     });
 
     it('finds, locks and spells a name by its stored form', async () => {
