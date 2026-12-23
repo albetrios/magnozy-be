@@ -12,7 +12,15 @@ branch `fix/r3-partly-bugs`
 
 ## Close gates
 
-Filled at the freeze.
+| Gate | Result |
+| --- | --- |
+| Static steps of `pnpm ci:local` (35: lint, types, contract tests, docs, build, …) | all pass |
+| Unit, property and global tests, every file | 10,706 passed, 3 skipped |
+| Database unit tests the change can reach (45 files) | 757 passed |
+| Route (e2e) tests the change can reach (25 files) | 174 passed |
+| Application-role tests (`test:rls-role:changed`, 78 files) | 1,409 passed, 2 timed out while a second database run shared the machine (1,200 tagged contacts; 14,000 held runs); both passed when run alone, and the push gate runs the whole set again |
+| Integration as the elevated role, security and performance tests | not run to the end here; the pull request's CI runs every file |
+| SonarQube | 0 issues |
 
 ## Follow-ups (not built)
 
