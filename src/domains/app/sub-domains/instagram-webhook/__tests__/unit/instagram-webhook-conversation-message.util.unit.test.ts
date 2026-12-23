@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   readInstagramWebhookConversationMessage,
-  readInstagramWebhookEchoText,
+  readInstagramWebhookEchoMessage,
 } from '@/domains/app/sub-domains/instagram-webhook/instagram-webhook-conversation-message.util.js';
 
 /**
@@ -111,6 +111,74 @@ describe('instagram-webhook-conversation-message.util', () => {
     }
   });
 
+  it('keeps the story a story reply answers as its first file, her own files after it (fix-lane-twelve-edge-cases SR1, #9)', () => {
+    const storyUrl = 'https://lookaside.fbsbx.com/ig_messaging_cdn/?asset_id=story';
+    const storyFile = {
+      type: 'story_reply',
+      upload_id: null,
+      meta_url: storyUrl,
+      meta_url_expires_at: null,
+    };
+    expect(
+      readInstagramWebhookConversationMessage({
+        eventKind: 'story_reply',
+        payload: {
+          message: {
+            mid: 'mid.story',
+            text: 'love it',
+            reply_to: { story: { id: '17910000000000001', url: storyUrl } },
+          },
+        },
+      }),
+    ).toMatchObject({ kind: 'story_reply', text: 'love it', attachments: [storyFile] });
+    // Her own file comes after the story; the ten-file cap counts the story.
+    const read = readInstagramWebhookConversationMessage({
+      eventKind: 'story_reply',
+      payload: {
+        message: {
+          mid: 'mid.story.files',
+          reply_to: { story: { id: '17910000000000001', url: storyUrl } },
+          attachments: Array.from({ length: 10 }, (_, index) => ({
+            type: 'image',
+            payload: { url: `https://cdn.example.test/${index}.jpg` },
+          })),
+        },
+      },
+    });
+    expect(read?.attachments).toHaveLength(10);
+    expect(read?.attachments[0]).toEqual(storyFile);
+    expect(read?.attachments[1]).toMatchObject({
+      type: 'image',
+      meta_url: 'https://cdn.example.test/0.jpg',
+    });
+  });
+
+  it('keeps no story file without a link, with a link past 2 KB, or outside a story reply (SR1)', () => {
+    for (const story of [
+      { id: '17910000000000001' },
+      { url: `https://x.test/${'a'.repeat(2048)}` },
+    ]) {
+      expect(
+        readInstagramWebhookConversationMessage({
+          eventKind: 'story_reply',
+          payload: { message: { mid: 'mid.no.story', text: 'Nice', reply_to: { story } } },
+        })?.attachments,
+      ).toEqual([]);
+    }
+    expect(
+      readInstagramWebhookConversationMessage({
+        eventKind: 'message',
+        payload: {
+          message: {
+            mid: 'mid.plain',
+            text: 'Hi',
+            reply_to: { story: { url: 'https://x.test/s' } },
+          },
+        },
+      })?.attachments,
+    ).toEqual([]);
+  });
+
   it('reads a button tap as button_tap with its title, and a reaction with its target', () => {
     expect(
       readInstagramWebhookConversationMessage({
@@ -190,10 +258,73 @@ describe('instagram-webhook-conversation-message.util', () => {
     ).toBeNull();
   });
 
-  it('reads an echo’s text', () => {
-    expect(readInstagramWebhookEchoText({ message: { mid: 'm', text: 'It is me' } })).toBe(
-      'It is me',
-    );
-    expect(readInstagramWebhookEchoText({ message: { mid: 'm' } })).toBeNull();
+  it('reads an echo’s text as a text message', () => {
+    expect(readInstagramWebhookEchoMessage({ message: { mid: 'm', text: 'It is me' } })).toEqual({
+      kind: 'text',
+      text: 'It is me',
+      attachments: [],
+    });
+    expect(readInstagramWebhookEchoMessage({ message: { mid: 'm' } })).toEqual({
+      kind: 'text',
+      text: null,
+      attachments: [],
+    });
+    expect(readInstagramWebhookEchoMessage(null)).toEqual({
+      kind: 'text',
+      text: null,
+      attachments: [],
+    });
+  });
+
+  it('reads an echo’s photo with its file on Meta’s link and its kind (fix-lane-twelve-edge-cases AF1)', () => {
+    expect(
+      readInstagramWebhookEchoMessage({
+        message: {
+          mid: 'm',
+          is_echo: true,
+          attachments: [{ type: 'image', payload: { url: 'https://lookaside.example/photo' } }],
+        },
+      }),
+    ).toEqual({
+      kind: 'image',
+      text: null,
+      attachments: [
+        {
+          type: 'image',
+          upload_id: null,
+          meta_url: 'https://lookaside.example/photo',
+          meta_url_expires_at: null,
+        },
+      ],
+    });
+  });
+
+  it('reads an echo’s shared post with its caption (fix-lane-twelve-edge-cases AF1)', () => {
+    expect(
+      readInstagramWebhookEchoMessage({
+        message: {
+          mid: 'm',
+          is_echo: true,
+          attachments: [
+            {
+              type: 'share',
+              payload: { url: 'https://lookaside.example/post', title: 'New drop' },
+            },
+          ],
+        },
+      }),
+    ).toEqual({
+      kind: 'shared_post',
+      text: null,
+      attachments: [
+        {
+          type: 'share',
+          upload_id: null,
+          meta_url: 'https://lookaside.example/post',
+          meta_url_expires_at: null,
+          caption: 'New drop',
+        },
+      ],
+    });
   });
 });

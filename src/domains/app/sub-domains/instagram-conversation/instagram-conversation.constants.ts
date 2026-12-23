@@ -102,7 +102,8 @@ export const INSTAGRAM_CONVERSATION_HOLD_RETRY_MILLISECONDS = 5 * MILLISECONDS_P
  *
  * @remarks
  * Rationale: the direct send's Meta call times out in seconds, so five minutes is a crash, never a
- * slow answer; an echo of a reply that did reach her still arrives and is matched by Meta's id.
+ * slow answer; an echo of a reply that did reach her still arrives and confirms it `sent`
+ * (`matchTeamReplyEcho`, fix-lane-twelve-edge-cases D12).
  * Consequences of change: decreasing → a slow send could be marked failed while it goes;
  * increasing → the team sees a spinner longer. Last reviewed: 2026-11-27.
  */

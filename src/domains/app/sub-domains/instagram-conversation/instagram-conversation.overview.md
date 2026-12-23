@@ -84,6 +84,10 @@ R8) — live in the nested [messages](instagram-conversation-message/instagram-c
 - **One unread rule** (fix-mark-read-reactions): a kind in `INSTAGRAM_CONVERSATION_UNCOUNTED_MESSAGE_KINDS`
   (a reaction) never counts as unread — the intake adds nothing for it, and route 162's recount with
   `up_to_message_id` leaves it out, so the badge means the same however it was set.
+- **A reaction's preview is its emoji** (fix-lane-twelve-edge-cases RE4, D17): her reaction still becomes the
+  newest message (time, sender, kind `reaction`), and `last_message.preview` is its emoji — written at intake by
+  the message sub-domain's one newest-message helper; a reaction taken in before has a `null` preview (no
+  backfill).
 - **Mark unread is the read's mirror** (feat-launch-ui-api-gaps 8-D1, D23): the same gate, team-only `422`, no
   key and no audit; it sets the unread count to `greatest(unread_count, 1)` on the locked row (an unread one keeps
   its count), keeps `last_read_at` (the last real read, 8-D2), bumps `updated_at` for the poll and sends nothing to

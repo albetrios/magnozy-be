@@ -6,7 +6,7 @@ import {
 } from '@/infrastructure/database/contexts/database-context-runtime.js';
 import type { WorkerDatabaseHandle } from '@/infrastructure/queue/worker-runtime/worker-processor.util.js';
 import {
-  INSTAGRAM_MAYBE_DELIVERED_RESULT_GROUPS,
+  INSTAGRAM_QUEUED_SEND_MAYBE_DELIVERED_GROUPS,
   type InstagramSendLane,
 } from '@/domains/app/sub-domains/instagram-sending/instagram-sending.constants.js';
 import type { InstagramSendAttemptCountGroup } from './instagram-outgoing-message.constants.js';
@@ -318,7 +318,7 @@ export class InstagramSendAttemptRepository {
 
   /**
    * Whether a finished call for one message had no clear answer
-   * ({@link INSTAGRAM_MAYBE_DELIVERED_RESULT_GROUPS}), so Meta may have delivered it — what makes a
+   * ({@link INSTAGRAM_QUEUED_SEND_MAYBE_DELIVERED_GROUPS}), so Meta may have delivered it — what makes a
    * later "already sent" ours (fix-automation-delivery-and-builder #22). The call in flight is not
    * finished, so it never counts (`idx_instagram_send_attempts_message`).
    */
@@ -337,7 +337,7 @@ export class InstagramSendAttemptRepository {
           eq(instagram_send_attempts.organization_id, organizationId),
           eq(instagram_send_attempts.instagram_message_id, messageId),
           inArray(instagram_send_attempts.result_group, [
-            ...INSTAGRAM_MAYBE_DELIVERED_RESULT_GROUPS,
+            ...INSTAGRAM_QUEUED_SEND_MAYBE_DELIVERED_GROUPS,
           ]),
         ),
       )

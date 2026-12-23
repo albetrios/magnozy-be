@@ -12,3 +12,4 @@ Every merge of a lane into lane A (the iteration branch), or of `origin/main` in
 | 2026-12-22 23:21 | `lane-runs` (`030980f`, `955acfa`, `014cea1`: last review fixes #15, #22) → lane A | none | — |
 | 2026-12-23 00:15 | `main` (`345fb44`: #111) → lane A | `automation.serializer.ts`, the list row's target fields | Kept both: main's scope and dates, our post id without a leftover (#17) |
 | 2026-12-23 00:40 | `lane-runs` (`b7efe69`, `70f3a62`: a bulk end of any size, #21) → lane A | none | — |
+| 2026-12-23 08:05 | `main` (`e4c1c1d`: #113, lane 12) → lane A | `pnpm-lock.yaml`; `test-selection-log.md` | Took main's lockfile: it moves pnpm and hono to the same versions, so `fb7913e` adds nothing any more. Kept both log rows. Our maybe-delivered list renamed `INSTAGRAM_QUEUED_SEND_MAYBE_DELIVERED_GROUPS` beside main's narrower one for direct replies |

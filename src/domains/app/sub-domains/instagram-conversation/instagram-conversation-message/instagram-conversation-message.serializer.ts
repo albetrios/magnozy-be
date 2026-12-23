@@ -88,6 +88,24 @@ function attachmentOutputs({
   });
 }
 
+/**
+ * The message's `reaction` (fix-lane-twelve-edge-cases RE1, D15): a reaction row keeps its own
+ * emoji; any other message shows her newest reaction to it (`contact_reactions`, by its Meta id),
+ * or `null` when she has none, it has no Meta id, or it was unsent.
+ */
+function reactionOutput({
+  row,
+  contact_reactions,
+}: {
+  row: InstagramConversationMessageNamedRow;
+  contact_reactions: ReadonlyMap<string, string>;
+}): { emoji: string } | null {
+  if (row.reaction !== null) return { emoji: row.reaction.emoji };
+  if (row.is_unsent || row.meta_message_id === null) return null;
+  const emoji = contact_reactions.get(row.meta_message_id);
+  return emoji === undefined ? null : { emoji };
+}
+
 /** The member's display name from their first and last names, or `null`. */
 function memberName(row: InstagramConversationMessageNamedRow): string | null {
   const name = [row.sent_by_first_name, row.sent_by_last_name]
@@ -104,13 +122,15 @@ function memberName(row: InstagramConversationMessageNamedRow): string | null {
  * @remarks
  * A4 IX1–IX5: `sent_content` is the stored content as it is (null for every message but our sends
  * with buttons, quick replies or cards); `tap` is typed from the stored payload, the raw payload is
- * never returned.
+ * never returned. `reaction` is her newest reaction to the message (fix-lane-twelve-edge-cases RE1),
+ * a reaction row's own emoji on that row.
  */
 export function serializeInstagramConversationMessage({
   row,
   now,
   copy_links = new Map(),
   tap_names = NO_TAP_NAMES,
+  contact_reactions = new Map(),
 }: {
   row: InstagramConversationMessageNamedRow;
   now: Date;
@@ -118,6 +138,11 @@ export function serializeInstagramConversationMessage({
   copy_links?: ReadonlyMap<string, string>;
   /** The automation and broadcast names the page's taps show (IX5); empty → none named. */
   tap_names?: InstagramConversationMessageTapNames;
+  /**
+   * Her newest reaction's emoji by the target's Meta id (routes 164, 166 — RE1–RE3); empty → only a
+   * reaction row shows one (its own).
+   */
+  contact_reactions?: ReadonlyMap<string, string>;
 }): InstagramConversationMessageOutput {
   return {
     id: row.public_id,
@@ -126,7 +151,7 @@ export function serializeInstagramConversationMessage({
     text: row.is_unsent ? null : row.text,
     attachments: attachmentOutputs({ row, now, copy_links }),
     reply_to_message_id: row.reply_to_public_id,
-    reaction: row.reaction === null ? null : { emoji: row.reaction.emoji },
+    reaction: reactionOutput({ row, contact_reactions }),
     automation:
       row.automation_public_id === null || row.automation_name === null
         ? null

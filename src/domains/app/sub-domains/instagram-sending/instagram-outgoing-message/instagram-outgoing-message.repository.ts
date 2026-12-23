@@ -35,7 +35,7 @@ import { contact_activities } from '@/domains/app/sub-domains/contact/contact-ac
 import { instagram_conversations } from '@/domains/app/sub-domains/instagram-conversation/instagram-conversation.schema.js';
 import { contactChatWindowOpenSql } from '@/domains/app/sub-domains/contact/contact-chat-window.repository.js';
 import {
-  INSTAGRAM_MAYBE_DELIVERED_RESULT_GROUPS,
+  INSTAGRAM_QUEUED_SEND_MAYBE_DELIVERED_GROUPS,
   type InstagramSendLane,
 } from '@/domains/app/sub-domains/instagram-sending/instagram-sending.constants.js';
 import {
@@ -1236,7 +1236,7 @@ export class InstagramOutgoingMessageRepository {
           and(
             attemptOfMessage,
             inArray(instagram_send_attempts.result_group, [
-              ...INSTAGRAM_MAYBE_DELIVERED_RESULT_GROUPS,
+              ...INSTAGRAM_QUEUED_SEND_MAYBE_DELIVERED_GROUPS,
             ]),
             echoFingerprint === null
               ? undefined

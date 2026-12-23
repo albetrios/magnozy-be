@@ -66,9 +66,11 @@ describe('InstagramConversationMessageService.copyInboundFiles (database)', () =
   async function insertMessage({
     attachments,
     isUnsent = false,
+    senderType = 'contact',
   }: {
     attachments: unknown[];
     isUnsent?: boolean;
+    senderType?: 'contact' | 'instagram_app';
   }): Promise<{ publicId: string; sentAt: Date }> {
     const publicId = generatePublicId('instagramConversationMessage');
     const rows = await operatorQuery<Array<{ sent_at: Date }>>`
@@ -76,7 +78,7 @@ describe('InstagramConversationMessageService.copyInboundFiles (database)', () =
         instagram_conversation_id, channel_account_id, contact_id, sender_type, kind, text,
         attachments, is_unsent, sent_at)
       VALUES (${publicId}, ${organizationId}, ${conversationId}, ${channelAccountId}, ${contactId},
-        'contact', 'image', NULL, ${JSON.stringify(attachments)}::jsonb, ${isUnsent}, now())
+        ${senderType}, 'image', NULL, ${JSON.stringify(attachments)}::jsonb, ${isUnsent}, now())
       RETURNING sent_at`;
     return { publicId, sentAt: new Date(rows[0]?.sent_at ?? Date.now()) };
   }
@@ -136,6 +138,24 @@ describe('InstagramConversationMessageService.copyInboundFiles (database)', () =
     expect(copied?.upload_id).toMatch(/^upl_/);
     expect(copied?.upload_id).not.toBe('upl_kept');
     expect(kept?.upload_id).toBe('upl_kept');
+  });
+
+  it('copies the file of a photo the account sent from the Instagram app (fix-lane-twelve-edge-cases AF2, #6)', async () => {
+    download.mockResolvedValue({
+      kind: 'downloaded',
+      contentType: 'image/jpeg',
+      body: Buffer.from([0xff, 0xd8, 0xff]),
+    });
+    const message = await insertMessage({
+      attachments: [metaFile('https://lookaside.fbsbx.com/ig_messaging_cdn/?asset_id=app')],
+      senderType: 'instagram_app',
+    });
+
+    await expect(copy(message)).resolves.toBe('copied');
+
+    expect(stored).toEqual([{ contentType: 'image/jpeg', size: 3 }]);
+    const [copied] = await attachmentsOf(message.publicId);
+    expect(copied?.upload_id).toMatch(/^upl_/);
   });
 
   it('answers partial when the download is refused, keeps Meta’s link and records the refusal', async () => {
