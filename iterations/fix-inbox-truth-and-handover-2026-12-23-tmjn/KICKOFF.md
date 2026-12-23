@@ -43,7 +43,7 @@ No screen features. Flow features, in order: [owner-message-kept](plans/features
 | R4 | Bug #4: only a reply Instagram took stops the automation ([§ 1](plans/routes-final.md), IH1) | sub-domain | R3 | `/be-build-requirement` (CHANGE) | AC6–AC7 | Claude | done |
 | R5 | Bug #5: a member who may not answer holds no chat ([§ 1](plans/routes-final.md) IT1, [§ 2](plans/routes-final.md) MR1) | sub-domain | R2 | `/be-build-requirement` (CHANGE) | AC8–AC9 | Claude | done |
 | R6 | Bug #6: a button message keeps its words ([§ 3](plans/routes-final.md), IS1) | sub-domain | none | `/be-build-requirement` (CHANGE) | AC10 | Claude | done |
-| R7 | Acceptance: `plans/acceptance.md`, the relevant tests across R1–R6 | flow | R1–R6 | be-kickoff-iteration › Close | AC1–AC10 | Claude | open |
+| R7 | Acceptance: `plans/acceptance.md`, the relevant tests across R1–R6 | flow | R1–R6 | be-kickoff-iteration › Close | AC1–AC10 | Claude | done |
 
 ## 6. Requirements index
 

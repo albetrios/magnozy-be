@@ -8,10 +8,10 @@ Iteration `fix-inbox-truth-and-handover-2026-12-23-tmjn` · MODE initial · Inta
 
 | # | Change | Background work | When it runs | What it touches | On failure | Who is told | Requirement | Source | Built |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| WC-1 | CHANGED | take in Instagram's copy of the account's own message | on each such event, as today | the team reply, or a new message of the Instagram app; the customer's automation when the copy proves a reply arrived | as today: the event is tried again | nobody | `integrations.owner-message-kept`, `background.failed-reply-changes-nothing` | [BRIEF.md:7](../intake-files/BRIEF.md) | — |
-| WC-2 | CHANGED | take in an unsend or an edit | on each such event, as today | the message and the chat's list line | as today | nobody | `data.list-follows-changes` | [BRIEF.md:8](../intake-files/BRIEF.md) | — |
-| WC-3 | CHANGED | save what an automation or a broadcast sent | after each send, as today | the message's words | as today | nobody | `data.button-text-kept` | [BRIEF.md:12](../intake-files/BRIEF.md) | — |
-| WC-4 | CHANGED | give up a team reply whose process died | every minute, as today | the reply; for a file, the owner's photo kept meanwhile (list line, holder) | as today | nobody | `integrations.owner-message-kept` | [D27](decisions.md) | — |
+| WC-1 | CHANGED | take in Instagram's copy of the account's own message | on each such event, as today | the team reply, or a new message of the Instagram app; the customer's automation when the copy proves a reply arrived | as today: the event is tried again | nobody | `integrations.owner-message-kept`, `background.failed-reply-changes-nothing` | [BRIEF.md:7](../intake-files/BRIEF.md) | R1, R4 |
+| WC-2 | CHANGED | take in an unsend or an edit | on each such event, as today | the message and the chat's list line | as today | nobody | `data.list-follows-changes` | [BRIEF.md:8](../intake-files/BRIEF.md) | R2 |
+| WC-3 | CHANGED | save what an automation or a broadcast sent | after each send, as today | the message's words | as today | nobody | `data.button-text-kept` | [BRIEF.md:12](../intake-files/BRIEF.md) | R6 |
+| WC-4 | CHANGED | give up a team reply whose process died | every minute, as today | the reply; for a file, the owner's photo kept meanwhile (list line, holder) | as today | nobody | `integrations.owner-message-kept` | [D27](decisions.md) | R1 |
 
 ## Before → after
 

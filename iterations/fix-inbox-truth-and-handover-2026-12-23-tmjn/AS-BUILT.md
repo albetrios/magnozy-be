@@ -15,7 +15,7 @@ Baseline: none · KICKOFF.md approved 2026-12-23
 
 ## Revisions to upcoming rows
 
-None. R1 was revised after the review: [D20](plans/decisions.md), [D21](plans/decisions.md).
+None. R1 was revised after the pre-merge reviews: [D20](plans/decisions.md) to [D29](plans/decisions.md).
 
 ## Summary
 
@@ -27,3 +27,4 @@ None. R1 was revised after the review: [D20](plans/decisions.md), [D21](plans/de
 
 | Item | Design says | Built as | Since iteration | Decision |
 | --- | --- | --- | --- | --- |
+| none | — | a brief with no design drop; the build matches BRIEF.md | — | — |

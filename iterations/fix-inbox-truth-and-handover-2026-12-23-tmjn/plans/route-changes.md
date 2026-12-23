@@ -12,16 +12,16 @@ No route is added, removed or renamed, and no success status, access rule or ide
 
 | # | Change | Method | Path | Access | Operation | Source | Built |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| RC-1 | CHANGED | GET | `/api/v1/app/social/instagram/conversations` | contact · read | the chat list | [BRIEF.md:8](../intake-files/BRIEF.md) | — |
-| RC-2 | CHANGED | GET | `/api/v1/app/social/instagram/conversations/changes` | contact · read | the change poll | [BRIEF.md:8](../intake-files/BRIEF.md) | — |
-| RC-3 | CHANGED | GET | `/api/v1/app/social/instagram/conversations/{instagram_conversation_id}` | contact · read | one chat (the same object answers every conversation write) | [BRIEF.md:8](../intake-files/BRIEF.md) | — |
-| RC-4 | CHANGED | GET | `/api/v1/app/social/instagram/conversations/{instagram_conversation_id}/messages` | contact · read | the messages of a chat | [BRIEF.md:9](../intake-files/BRIEF.md) | — |
-| RC-5 | CHANGED | POST | `/api/v1/app/social/instagram/conversations/{instagram_conversation_id}/messages` | contact · update | send a team reply | [BRIEF.md:10](../intake-files/BRIEF.md) | — |
-| RC-6 | CHANGED | POST | `/api/v1/app/social/instagram/conversations/{instagram_conversation_id}/messages/{instagram_message_id}/retry` | contact · update | retry a failed reply | [BRIEF.md:10](../intake-files/BRIEF.md) | — |
-| RC-7 | CHANGED | PATCH | `/api/v1/app/social/instagram/conversations/{instagram_conversation_id}` | contact · update | assign a chat | [BRIEF.md:11](../intake-files/BRIEF.md) | — |
-| RC-8 | CHANGED | POST | `/api/v1/app/social/instagram/conversations/{instagram_conversation_id}/take` | contact · update | take a chat | [BRIEF.md:11](../intake-files/BRIEF.md) | — |
-| RC-9 | CHANGED | PATCH | `/api/v1/tenancy/organization/memberships/{membership_id}` | membership · update | change a member | [BRIEF.md:11](../intake-files/BRIEF.md) | — |
-| RC-10 | CHANGED | POST | `/api/v1/tenancy/organization/transfer-ownership` | the owner | transfer ownership | [BRIEF.md:11](../intake-files/BRIEF.md) | — |
+| RC-1 | CHANGED | GET | `/api/v1/app/social/instagram/conversations` | contact · read | the chat list | [BRIEF.md:8](../intake-files/BRIEF.md) | R2 |
+| RC-2 | CHANGED | GET | `/api/v1/app/social/instagram/conversations/changes` | contact · read | the change poll | [BRIEF.md:8](../intake-files/BRIEF.md) | R2 |
+| RC-3 | CHANGED | GET | `/api/v1/app/social/instagram/conversations/{instagram_conversation_id}` | contact · read | one chat (the same object answers every conversation write) | [BRIEF.md:8](../intake-files/BRIEF.md) | R2 |
+| RC-4 | CHANGED | GET | `/api/v1/app/social/instagram/conversations/{instagram_conversation_id}/messages` | contact · read | the messages of a chat | [BRIEF.md:9](../intake-files/BRIEF.md) | R3 |
+| RC-5 | CHANGED | POST | `/api/v1/app/social/instagram/conversations/{instagram_conversation_id}/messages` | contact · update | send a team reply | [BRIEF.md:10](../intake-files/BRIEF.md) | R1, R3, R4 |
+| RC-6 | CHANGED | POST | `/api/v1/app/social/instagram/conversations/{instagram_conversation_id}/messages/{instagram_message_id}/retry` | contact · update | retry a failed reply | [BRIEF.md:10](../intake-files/BRIEF.md) | R1, R4 |
+| RC-7 | CHANGED | PATCH | `/api/v1/app/social/instagram/conversations/{instagram_conversation_id}` | contact · update | assign a chat | [BRIEF.md:11](../intake-files/BRIEF.md) | R5 |
+| RC-8 | CHANGED | POST | `/api/v1/app/social/instagram/conversations/{instagram_conversation_id}/take` | contact · update | take a chat | [BRIEF.md:11](../intake-files/BRIEF.md) | R5 |
+| RC-9 | CHANGED | PATCH | `/api/v1/tenancy/organization/memberships/{membership_id}` | membership · update | change a member | [BRIEF.md:11](../intake-files/BRIEF.md) | R5 |
+| RC-10 | CHANGED | POST | `/api/v1/tenancy/organization/transfer-ownership` | the owner | transfer ownership | [BRIEF.md:11](../intake-files/BRIEF.md) | R5 |
 
 ## Before → after
 
