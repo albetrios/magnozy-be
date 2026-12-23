@@ -41,6 +41,14 @@ async function expectLeaveStepWiredToConversationRelease({
   expect(leaveStep).not.toBeNull();
   await leaveStep?.releaseEndedMembership(input);
   expect(release).toHaveBeenCalledWith(input);
+
+  // A role change reaches the same release (fix-inbox-truth-and-handover MR1).
+  const releaseHolds = vi
+    .spyOn(appDomain.instagramConversationService, 'releaseMembershipHolds')
+    .mockResolvedValue(undefined);
+  const roleChange = { ...input, permissionCodes: ['contact:read'] };
+  await leaveStep?.releaseMembershipHolds(roleChange);
+  expect(releaseHolds).toHaveBeenCalledWith(roleChange);
 }
 
 describe('domain containers — boot composition root', () => {

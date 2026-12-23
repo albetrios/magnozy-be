@@ -1028,6 +1028,7 @@ sequenceDiagram
 
 - An automation or broadcast DM is written into her conversation by the send core's one result save.
 - A taken conversation holds every automation DM to her; a release (route 161, route 159 clearing the holder, the
+  holder's membership ending or losing `contact:update` by a role change or an ownership transfer, the
   idle release) wakes her held messages at once — her oldest waiting fast messages (`contactHeldWakeMax`, 20) promoted
   and the account's idle lanes marked due (`wakeContactHeldMessages`, fix-instagram-automation-test-run SN7, IA2; a
   failure is logged `…held_wake_failed`, never thrown, and the repair picks the rest up). The every-minute upkeep

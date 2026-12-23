@@ -105,6 +105,11 @@ from the row; other rows have `invitation: null`. Status values are lowercase (T
   then the app's part through the late-wired `MembershipLeavePort` (wired in both composition roots:
   the Instagram conversations the membership holds released, their held messages woken after the
   commit — fix-lane-nine-edge-cases C5) — in one organization transaction.
+- **A role change hands its codes to the app (fix-inbox-truth-and-handover MR1)**: after a `role_ids` edit or
+  an ownership transfer (the former owner) is written, the codes the member holds from then on go to the same
+  port's `releaseMembershipHolds` in the same transaction — tenancy names no app permission; the app releases
+  the conversations of a member who may no longer answer chats (`contact:update`) and wakes their held messages
+  after the commit. An error rolls the role change back; a status change alone (a suspended member) calls nothing.
 - **The organization keeps the name (launch K3)**: `display_name` is copied from the login when the
   membership is created or comes back (`trg_memberships_display_name`, on insert and on restore) and
   follows every profile name change while the membership is live

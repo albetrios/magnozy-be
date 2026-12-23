@@ -12,11 +12,13 @@ import {
 import {
   ConflictError,
   ForbiddenError,
+  MISSING_PERMISSION_REASON,
   NotFoundError,
   fieldValidationError,
 } from '@/shared/errors/index.js';
 import { encodeListCursor, parseListCursor } from '@/shared/utils/http/pagination.util.js';
 import { assertRecordNotChangedSince } from '@/shared/utils/validation/record-fields.util.js';
+import { APP_PERMISSIONS } from '@/domains/app/app.permissions.js';
 import {
   INSTAGRAM_CONVERSATION_CHANGES_MAX_AGE_HOURS,
   INSTAGRAM_CONVERSATION_CHANGES_PAGE_SIZE,
@@ -64,8 +66,18 @@ function membershipRequiredError(): ForbiddenError {
 }
 
 /**
+ * `403 missing_permission` — the route gate's answer, for a member who lost the right to answer chats
+ * after the gate let them in (fix-inbox-truth-and-handover D14).
+ */
+function missingPermissionError(): ForbiddenError {
+  return new ForbiddenError('errors:insufficientOrganizationPermissions').withReason(
+    MISSING_PERMISSION_REASON,
+  );
+}
+
+/**
  * What a held-message wake reads of a released conversation: its organization, account and contact
- * — a locked row of a route's release, or the keys an ended membership's release returned (C5).
+ * — a locked row of a route's release, or the keys a membership's release returned (C5, MR1).
  */
 type HeldMessageWakeKeys = Pick<
   InstagramConversationViewRow,
@@ -182,24 +194,31 @@ function nextChangesCursor({
  * The team inbox's conversations (feat-instagram-inbox routes-final § 2.A, routes 155–162; mark
  * unread and the counts' account filter — feat-launch-ui-api-gaps § 8): the list, the badge counts,
  * the changes poll, one conversation, its change, take, release, read and unread; and the release of
- * an ended membership's conversations (tenancy's leave step — fix-lane-nine-edge-cases C5).
+ * the conversations of a membership that ended (tenancy's leave step — fix-lane-nine-edge-cases C5)
+ * or lost the right to answer chats (fix-inbox-truth-and-handover MR1).
  *
  * @remarks
  * - **Algorithm:** each route is one `withAppDatabaseContext` unit: the team check (a read's
  *   `404 team_organization_required`, a write's `422`), then the repository; a write locks the
- *   conversation row (`FOR UPDATE`) before deciding, so take and release race safely.
+ *   conversation row (`FOR UPDATE`) before deciding, so take and release race safely. A holder is
+ *   an active member who may answer chats (`contact:update` — fix-inbox-truth-and-handover IT1):
+ *   the take and the assign read them under a `FOR SHARE` lock on their membership, taken before
+ *   the conversation's — the order of a membership's ending and of a role change (membership, then
+ *   the conversations it holds), so none of them deadlock.
  * - **Failure modes:** `404 instagram_conversation_not_found` (another organization's, or the
  *   contact erased); take `409 instagram_conversation_taken` (another member holds it — assign
  *   through route 159); release `409 instagram_conversation_not_taken`; route 159 `409
- *   record_changed` and `400` for a member who is not an active member here; route 162 `404
+ *   record_changed` and `400` for a member who is not an active member here or may not answer
+ *   chats; route 162 `404
  *   instagram_conversation_message_not_found`; an API key taking a conversation `403
- *   membership_required`.
+ *   membership_required`, a member who lost the right to answer meanwhile `403 missing_permission`.
  * - **Side effects:** the writes change one conversation row and bump its `updated_at` (route
  *   157's poll reads it). Mark unread (8-R1) sends nothing to Meta (D23). Route 162's mark seen
  *   on open reaches Meta through the message service
  *   ({@link InstagramConversationMarkSeenSender}); typing is the message routes' (ROUTE row R8).
  *   A release — route 161, route 159 unassigning or closing a held one, or the holder's
- *   membership ending ({@link InstagramConversationService.releaseEndedMembership}, C5) — wakes
+ *   membership ending ({@link InstagramConversationService.releaseEndedMembership}, C5) or losing
+ *   the right to answer ({@link InstagramConversationService.releaseMembershipHolds}, MR1) — wakes
  *   her held messages after the commit ({@link InstagramConversationHeldMessageWaker}, IA2).
  * - **Notes:** a conversation held by the Instagram app (CV4) may be taken by a member — it is not
  *   another member's.
@@ -449,9 +468,9 @@ export class InstagramConversationService {
    * Changes a conversation's state, holder or snooze (route 159).
    *
    * @remarks
-   * Algorithm: one unit — the team check, the locked row, `expected_updated_at` (→ `409
-   * record_changed`), a `mem_…` holder resolved to an active member (else `400`), then the write of
-   * the fields that differ. Assigning sets `taken_by: team_member` and `taken_at`; `null` clears the
+   * Algorithm: one unit — the team check, a `mem_…` holder read and locked `FOR SHARE`, the locked
+   * row, `expected_updated_at` (→ `409 record_changed`), a new holder who is no active member or may
+   * not answer chats → `400`, then the write of the fields that differ. Assigning sets `taken_by: team_member` and `taken_at`; `null` clears the
    * holder. Failure modes: as the class lists. Side effects: one row when something changed; when
    * the holder was cleared (unassigned, or closed while held), her held messages woken after the
    * commit, after the response (fix-instagram-automation-test-run IA2 — never fails the route).
@@ -472,6 +491,16 @@ export class InstagramConversationService {
           scope: caller.scope,
           isWrite: true,
         });
+        // Locked FOR SHARE: the new holder's removal or role change in flight is waited for (C5, IT1)
+        // — before the conversation is locked, as that change goes on to conversations.
+        const newHolderMembershipId =
+          typeof input.takenByMemberPublicId === 'string'
+            ? await this.conversationRepository.findActiveMembershipId({
+                organizationId,
+                membership: { publicId: input.takenByMemberPublicId },
+                isShareLocked: true,
+              })
+            : null;
         const locked = await this.lockConversation({ organizationId, conversationPublicId });
         await assertRecordNotChangedSince({
           row: { updated_at: locked.updated_at, updated_by_user_id: null },
@@ -502,13 +531,7 @@ export class InstagramConversationService {
           typeof input.takenByMemberPublicId === 'string' &&
           input.takenByMemberPublicId !== locked.taken_by_membership_public_id
         ) {
-          // Locked FOR SHARE: a removal of this member in flight is waited for (C5).
-          const membershipId = await this.conversationRepository.findActiveMembershipId({
-            organizationId,
-            membership: { publicId: input.takenByMemberPublicId },
-            isShareLocked: true,
-          });
-          if (membershipId === null) {
+          if (newHolderMembershipId === null) {
             throw fieldValidationError({
               field: 'taken_by_member_id',
               messageKey: 'errors:validation.instagramConversationMember',
@@ -516,7 +539,7 @@ export class InstagramConversationService {
           }
           Object.assign(change, {
             taken_by: 'team_member',
-            taken_by_membership_id: membershipId,
+            taken_by_membership_id: newHolderMembershipId,
             taken_at: now,
           });
           changedFields.push('taken_by_member_id');
@@ -556,7 +579,8 @@ export class InstagramConversationService {
    *
    * @remarks
    * Algorithm: one unit — the team check, the caller's membership (`403 membership_required` for an
-   * API key), the locked row: already the caller's → unchanged (`200`, safe to repeat); another
+   * API key, `403 missing_permission` for a member who lost `contact:update` since the route's gate),
+   * the locked row: already the caller's → unchanged (`200`, safe to repeat); another
    * member's → `409 instagram_conversation_taken`; nobody's or the Instagram app's → taken now.
    * Failure modes: as the class lists. Side effects: one row. Answers the conversation and whether
    * it changed (the audit entry's).
@@ -575,13 +599,17 @@ export class InstagramConversationService {
           scope: caller.scope,
           isWrite: true,
         });
-        // Locked FOR SHARE: the caller's removal in flight is waited for (C5).
+        // Locked FOR SHARE: the caller's removal or role change in flight is waited for (C5, IT1).
         const membershipId = await this.findCallerMembershipId({
           organizationId,
           caller,
           isShareLocked: true,
         });
-        if (membershipId === null) throw membershipRequiredError();
+        if (membershipId === null) {
+          // Still an active member: refused for the right to answer, lost since the route's gate.
+          const isMember = (await this.findCallerMembershipId({ organizationId, caller })) !== null;
+          throw isMember ? missingPermissionError() : membershipRequiredError();
+        }
         const locked = await this.lockConversation({ organizationId, conversationPublicId });
         const now = serverDate();
         if (locked.taken_by === 'team_member' && locked.taken_by_membership_id === membershipId) {
@@ -693,6 +721,35 @@ export class InstagramConversationService {
         }
       },
     });
+  }
+
+  /**
+   * Releases every conversation a member holds once their roles no longer let them answer chats
+   * (fix-inbox-truth-and-handover MR1, bug #5) — tenancy's `MembershipLeavePort`, called when a
+   * member's roles change or a former owner moves to another role, so the messages their chats held
+   * go out instead of waiting for the idle release.
+   *
+   * @remarks
+   * - **Algorithm:** nothing while `contact:update` is among `permissionCodes` (the codes held after
+   *   the change); else {@link InstagramConversationService.releaseEndedMembership}'s release, in
+   *   the role change's own transaction.
+   * - **Failure modes:** as that release — a database error rolls the role change back; a failed
+   *   wake is logged.
+   * - **Side effects:** as that release.
+   * - **Notes:** a suspended member keeps their conversations (D13): a status change alone never
+   *   gets here.
+   */
+  async releaseMembershipHolds({
+    permissionCodes,
+    ...membership
+  }: {
+    scope: OrganizationPrincipalDatabaseScope;
+    organizationId: number;
+    membershipId: number;
+    permissionCodes: readonly string[];
+  }): Promise<void> {
+    if (permissionCodes.includes(APP_PERMISSIONS.CONTACT_UPDATE)) return;
+    await this.releaseEndedMembership(membership);
   }
 
   /**
@@ -887,7 +944,8 @@ export class InstagramConversationService {
 
   /**
    * The caller's active membership here, or `null` (an API key, or no membership); `isShareLocked`
-   * for a write that stores it (the take — C5).
+   * for a write that stores it (the take — C5), which also answers `null` for a member who may not
+   * answer chats (IT1).
    */
   private findCallerMembershipId({
     organizationId,
