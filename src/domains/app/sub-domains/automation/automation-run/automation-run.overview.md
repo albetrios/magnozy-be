@@ -96,6 +96,10 @@ reader (the contact's "what happened").
   went loses its waiting public reply too; after a DM the reply and hide stay. A message being sent moves
   its run on by its result, a lost nudge ends nothing, and a run waiting for her at a removed step goes on
   past it at her answer — a follow tap or a "not following" check with the follow off goes to the next step.
+- **A message removed before others moves the later ones down** (fix-lane-thirteen-edge-cases #2,
+  D21–D23): in the same save the open runs' messages take their new numbers, each run's
+  `last_message_number` and the versions drawn for it move with them, and whoever waited for the removed
+  one goes on with the next kept, at the time already planned. A reorder is still read by position.
 - **Results** (AU25, AU35): `sent` moves the run on; `unknown` is never sent again by itself — the run
   waits for `any` and only her next message or tap sends that step once more; `failed` fails the run;
   `skipped` cancels it with its reason (`window_closed`, `expired`, …) or fails it.

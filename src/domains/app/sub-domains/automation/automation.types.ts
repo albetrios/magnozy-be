@@ -20,6 +20,7 @@ import type {
   AutomationTargetScope,
   AutomationTriggerType,
   AutomationWindowState,
+  AutomationMessageKind,
 } from './automation.constants.js';
 import type { AutomationSteps } from './automation-steps.dto.js';
 
@@ -339,6 +340,22 @@ export interface AutomationOpenRunCancelInput {
 export type AutomationOpenRunCancelStep = (input: AutomationOpenRunCancelInput) => Promise<number>;
 
 /**
+ * Where an edit leaves the people waiting for one stored list message
+ * (fix-lane-thirteen-edge-cases #2, D21, D22).
+ */
+export interface AutomationMessagePlace {
+  /** The message's number before the edit (1 is the first). */
+  number: number;
+  /** `false` — the edit removed it. */
+  isKept: boolean;
+  /**
+   * The message they go on with, by its number and kind after the edit: the message itself, or a
+   * removed one's next kept message. `null` — none is left for them.
+   */
+  next: { number: number; kind: AutomationMessageKind } | null;
+}
+
+/**
  * What a live edit removed from an automation (fix-automation-delivery-and-builder #21, D9), inside
  * the save's transaction, which holds the automation `FOR UPDATE`.
  */
@@ -351,8 +368,8 @@ export interface AutomationRemovedStepsCancelInput {
   channel: ChannelAccountChannel;
   /** The steps turned off. */
   steps: ReadonlyArray<'hello' | 'follow' | 'email' | 'phone'>;
-  /** How many list messages the edit keeps; `null` — it removed none. */
-  keptMessageCount: number | null;
+  /** Where each stored list message went; `null` — every one keeps its place. */
+  messagePlaces: readonly AutomationMessagePlace[] | null;
 }
 
 /**

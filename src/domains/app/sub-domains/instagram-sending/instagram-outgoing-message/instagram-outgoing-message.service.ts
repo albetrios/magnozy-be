@@ -31,6 +31,8 @@ import type {
   ChannelFailedMessagesTarget,
   ChannelMessageStep,
   ChannelOpeningMessageCheck,
+  ChannelMovedMessageSelection,
+  ChannelMovedRuns,
   ChannelRemovedStepSelection,
   ChannelRunMessageSelection,
   ChannelSendingPort,
@@ -868,7 +870,7 @@ export class InstagramOutgoingMessageService implements ChannelSendingPort {
     organizationId,
     automationId,
     steps,
-    keptMessageCount,
+    messageNumbers,
     reason,
   }: ChannelRemovedStepSelection): Promise<ChannelCancelledRunMessage[]> {
     const cancelled = await new InstagramOutgoingMessageRepository(
@@ -877,7 +879,7 @@ export class InstagramOutgoingMessageService implements ChannelSendingPort {
       organizationId,
       automationId,
       messageTypes: instagramMessageTypesOfSteps(steps),
-      keptMessageCount,
+      messageNumbers,
       reason: messageReasonOf(reason),
     });
     return cancelled.map((row) => ({
@@ -885,6 +887,23 @@ export class InstagramOutgoingMessageService implements ChannelSendingPort {
       step: instagramOutgoingMessageStepOf(row.message_type),
       messageNumber: row.message_number,
     }));
+  }
+
+  /**
+   * Gives the list messages of the automation's open runs their place in the edited list and names
+   * the runs that now wait for each (fix-lane-thirteen-edge-cases #2, D21–D23).
+   *
+   * @remarks
+   * Algorithm: {@link InstagramOutgoingMessageRepository.moveListMessagesOfOpenRuns} on the caller's
+   * handle. Failure modes: a database error rolls the edit back. Side effects: the rows' numbers.
+   */
+  async moveListMessages({
+    databaseHandle,
+    ...selection
+  }: ChannelMovedMessageSelection): Promise<ChannelMovedRuns[]> {
+    return new InstagramOutgoingMessageRepository(databaseHandle).moveListMessagesOfOpenRuns(
+      selection,
+    );
   }
 
   /**

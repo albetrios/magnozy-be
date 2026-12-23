@@ -811,7 +811,11 @@ describe('AutomationService.updateAutomation — what a save removes (#21)', () 
         automationId: 11,
         channel: 'instagram',
         steps: ['email'],
-        keptMessageCount: 1,
+        messagePlaces: [
+          { number: 1, isKept: true, next: { number: 1, kind: 'text' } },
+          { number: 2, isKept: false, next: null },
+          { number: 3, isKept: false, next: null },
+        ],
       });
       expect(cancelWaitingMessages).not.toHaveBeenCalled();
     },
@@ -826,7 +830,7 @@ describe('AutomationService.updateAutomation — what a save removes (#21)', () 
     await service.updateAutomation(saved({ ...steps, phone: { ...question, on: false } }));
 
     expect(cancelRemovedSteps).toHaveBeenCalledWith(
-      expect.objectContaining({ steps: ['phone'], keptMessageCount: null }),
+      expect.objectContaining({ steps: ['phone'], messagePlaces: null }),
     );
   });
 

@@ -129,6 +129,7 @@ import {
   specificTargetPostMediaId,
   targetPostNotFoundProblem,
 } from './automation.validator.js';
+import { automationMessagePlaces } from './automation-message-places.util.js';
 import { serverDate } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /**
@@ -2167,7 +2168,8 @@ export class AutomationService {
   /**
    * A live or paused edit's removed steps and messages (plan §5.1 — `cancelled_by_owner`): their
    * waiting messages and the runs held at them end in the save's own commit
-   * (fix-automation-delivery-and-builder #21, D8, D9); whoever waits for something kept goes on.
+   * (fix-automation-delivery-and-builder #21, D8, D9); whoever waits for something kept goes on, at
+   * the message's new place when one before it was removed (fix-lane-thirteen-edge-cases #2).
    */
   private async cancelWhatWaitedForRemovedSteps({
     scope,
@@ -2183,12 +2185,14 @@ export class AutomationService {
     organizationId: number;
   }): Promise<void> {
     if (stored.status === 'draft') return;
-    const storedCount = stored.steps.messages?.length ?? 0;
-    const mergedCount = merged.steps.messages?.length ?? 0;
+    const messagePlaces = automationMessagePlaces({
+      stored: stored.steps.messages ?? [],
+      merged: merged.steps.messages ?? [],
+    });
     const steps = (['hello', 'follow', 'email', 'phone'] as const).filter(
       (part) => stored.steps[part]?.on === true && merged.steps[part]?.on !== true,
     );
-    if (mergedCount >= storedCount && steps.length === 0) return;
+    if (messagePlaces === null && steps.length === 0) return;
     await this.ports.cancelRemovedSteps?.({
       scope,
       databaseHandle,
@@ -2196,7 +2200,7 @@ export class AutomationService {
       automationId: stored.id,
       channel: stored.channel as ChannelAccountChannel,
       steps,
-      keptMessageCount: mergedCount < storedCount ? mergedCount : null,
+      messagePlaces,
     });
   }
 

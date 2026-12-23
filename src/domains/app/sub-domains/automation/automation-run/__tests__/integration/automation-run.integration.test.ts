@@ -532,6 +532,201 @@ describe('Automation runs through the routes', () => {
       },
     );
 
+    // fix-lane-thirteen-edge-cases #2 (R4, D21–D23): a message taken out before others.
+    describe('a middle message removed: everyone waiting for a later one still gets it', () => {
+      /** Someone who got messages 1 to `next - 1` and waits for message `next`. */
+      async function waitingFor({
+        edited,
+        username,
+        next,
+        status = 'waiting',
+        run = {},
+      }: {
+        edited: AutomationFixtureRow;
+        username: string;
+        next: number;
+        status?: 'waiting' | 'sending';
+        run?: Partial<AutomationRunFixtureRow>;
+      }) {
+        const held = await heldRun({
+          edited,
+          username,
+          run: { last_message_number: next === 1 ? null : next - 1, ...run },
+          message: {
+            message_number: next,
+            status,
+            ...(status === 'sending' ? { sending_at: new Date() } : {}),
+          },
+        });
+        for (let number = 1; number < next; number += 1) {
+          await insertInstagramOutgoingMessage({
+            run: held,
+            channelAccountId: account.channel_account_id,
+            status: 'sent',
+            reason: null,
+            sent_at: new Date(),
+            message_number: number,
+          });
+        }
+        return held;
+      }
+
+      const placeOf = async (run: AutomationRunFixtureRow) => {
+        const row = await readRunRow(run.id);
+        const open = (await messagesOfRun(run)).filter(
+          ([, , status]) => status === 'waiting' || status === 'sending',
+        );
+        return { status: row?.status, last: row?.last_message_number, open };
+      };
+
+      it.each(['live', 'paused'] as const)(
+        'on a %s one: she who waits for the third waits for it at its new place; she who waits for the first is untouched',
+        async (status) => {
+          const edited = await editedAutomation(status);
+          const third = await waitingFor({ edited, username: 'waits.for.third', next: 3 });
+          const going = await waitingFor({
+            edited,
+            username: 'third.going.out',
+            next: 3,
+            status: 'sending',
+          });
+          const first = await waitingFor({ edited, username: 'waits.for.first', next: 1 });
+
+          await editSteps(edited, { ...everything(), messages: [text('One'), text('Three')] });
+
+          expect(await placeOf(third)).toEqual({
+            status: 'running',
+            last: 1,
+            open: [['message', 2, 'waiting', null]],
+          });
+          expect(await placeOf(going)).toEqual({
+            status: 'running',
+            last: 1,
+            open: [['message', 2, 'sending', null]],
+          });
+          expect(await placeOf(first)).toEqual({
+            status: 'running',
+            last: null,
+            open: [['message', 1, 'waiting', null]],
+          });
+          // What she already got keeps its row, out of the way of the messages still to come.
+          expect((await messagesOfRun(third)).map((row) => row[2]).sort()).toEqual([
+            'sent',
+            'sent',
+            'waiting',
+          ]);
+        },
+      );
+
+      it('she who waited for the removed one goes on with the next message, never the removed one', async () => {
+        const edited = await editedAutomation();
+        const second = await waitingFor({ edited, username: 'waits.for.second', next: 2 });
+
+        await editSteps(edited, { ...everything(), messages: [text('One'), text('Three')] });
+
+        expect(await placeOf(second)).toEqual({
+          status: 'running',
+          last: 1,
+          open: [['message', 2, 'waiting', null]],
+        });
+      });
+
+      it('the first one removed, a kept one edited in the same save: both still find their message', async () => {
+        const edited = await editedAutomation();
+        const third = await waitingFor({ edited, username: 'waits.for.third', next: 3 });
+        const second = await waitingFor({ edited, username: 'waits.for.second', next: 2 });
+
+        await editSteps(edited, {
+          ...everything(),
+          messages: [text('Two'), text('Three, new words')],
+        });
+
+        expect(await placeOf(third)).toMatchObject({
+          last: 1,
+          open: [['message', 2, 'waiting', null]],
+        });
+        expect(await placeOf(second)).toMatchObject({
+          last: null,
+          open: [['message', 1, 'waiting', null]],
+        });
+      });
+
+      it('two removals one after the other: she still finds her message', async () => {
+        const edited = await editedAutomation();
+        const four = {
+          ...everything(),
+          messages: [text('One'), text('Two'), text('Three'), text('Four')],
+        };
+        await editSteps(edited, four);
+        const fourth = await waitingFor({ edited, username: 'waits.for.fourth', next: 4 });
+
+        await editSteps(edited, { ...four, messages: [text('One'), text('Three'), text('Four')] });
+        expect(await placeOf(fourth)).toMatchObject({
+          last: 2,
+          open: [['message', 3, 'waiting', null]],
+        });
+
+        await editSteps(edited, { ...four, messages: [text('Three'), text('Four')] });
+        expect(await placeOf(fourth)).toMatchObject({
+          last: 1,
+          open: [['message', 2, 'waiting', null]],
+        });
+      });
+
+      it('the removed one had a picture and the next is of another kind: she gets the next one, whole', async () => {
+        const choices = {
+          kind: 'quick_replies' as const,
+          wait_minutes: 0,
+          text: 'Pick one',
+          replies: ['Yes', 'No'],
+        };
+        const edited = await editedAutomation();
+        const steps = { ...everything(), messages: [text('One'), text('Two'), choices] };
+        await editSteps(edited, steps);
+        const second = await waitingFor({ edited, username: 'waits.for.second', next: 2 });
+        await insertInstagramOutgoingMessage({
+          run: second,
+          channelAccountId: account.channel_account_id,
+          status: 'waiting',
+          reason: null,
+          message_number: 2,
+          message_kind: 'image',
+        });
+
+        await editSteps(edited, { ...steps, messages: [text('One'), choices] });
+
+        expect(await placeOf(second)).toEqual({
+          status: 'running',
+          last: 1,
+          open: [['message', 2, 'waiting', null]],
+        });
+        const kinds = await operatorQuery<Array<{ message_kind: string; status: string }>>`
+          SELECT message_kind, status FROM app.instagram_outgoing_messages
+          WHERE automation_run_id = ${second.id} AND status <> 'sent' ORDER BY status`;
+        expect(kinds).toEqual([
+          { message_kind: 'image', status: 'cancelled' },
+          { message_kind: 'quick_replies', status: 'waiting' },
+        ]);
+      });
+
+      it('the version drawn for each message moves with it', async () => {
+        const edited = await editedAutomation();
+        const third = await waitingFor({
+          edited,
+          username: 'waits.for.third',
+          next: 3,
+          run: { version_numbers: { messages: { '1': 2, '2': 3, '3': 4 }, follow_asks: 1 } },
+        });
+
+        await editSteps(edited, { ...everything(), messages: [text('One'), text('Three')] });
+
+        expect((await readRunRow(third.id))?.version_numbers).toEqual({
+          messages: { '1': 2, '2': 4 },
+          follow_asks: 1,
+        });
+      });
+    });
+
     it('a message and its picture: the pair is cancelled, the run ended once', async () => {
       const edited = await editedAutomation();
       const run = await heldRun({

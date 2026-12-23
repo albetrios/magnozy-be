@@ -101,7 +101,7 @@ describe('ChannelSendingPort — Instagram reports each result to the engine onc
           organizationId: organization.id,
           automationId: run.automation_id,
           steps: ['hello', 'nudge'],
-          keptMessageCount: 1,
+          messageNumbers: [2, 3, 4],
           reason: 'cancelled_by_owner',
         }),
     });
