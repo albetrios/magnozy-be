@@ -5,6 +5,7 @@ import type { OrganizationService } from '@/domains/tenancy/sub-domains/organiza
 import type { InstagramAccountService } from '@/domains/app/sub-domains/instagram-account/instagram-account.service.js';
 import type { InstagramWebhookProcessingAccount } from '@/domains/app/sub-domains/instagram-account/instagram-account.types.js';
 import type { AutomationRunChannelAccount } from '@/domains/app/sub-domains/channel-account/channel-account.types.js';
+import { MetaGraphApiError } from '@/domains/app/sub-domains/channel-connection/channel-connection-meta/meta-graph-error.util.js';
 import { AutomationCountRepository } from '@/domains/app/sub-domains/automation/automation-count.repository.js';
 import { AutomationCountService } from '@/domains/app/sub-domains/automation/automation-count.service.js';
 import { AutomationReplyStateRepository } from '@/domains/app/sub-domains/automation/automation-reply-state.repository.js';
@@ -943,6 +944,198 @@ describe('processInstagramWebhookIntakeJob (database, the real run engine)', () 
       instagramAccountId: account.id,
     });
     expect(contact?.first_message_at).not.toBeNull();
+  });
+
+  // fix-lane-thirteen-edge-cases #3 (SP1–SP3, D8–D11): whose post she shared.
+  describe('a shared post starts "your post sent to you" only when it is the account\'s own (#3)', () => {
+    const THANKS: AutomationFixtureOverrides = {
+      trigger_type: 'shared_post',
+      keywords: [],
+      is_opening_message_enabled: false,
+      opening_message: null,
+    };
+
+    function storeSharedPost(mediaId: string) {
+      const messageId = `m_${nextInstagramObjectId()}`;
+      return storeEvent({
+        eventKind: 'shared_post',
+        eventKey: `message:${messageId}`,
+        payload: {
+          sender: { id: SENDER },
+          timestamp: Date.now(),
+          message: {
+            mid: messageId,
+            attachments: [{ type: 'ig_post', payload: { ig_post_media_id: mediaId, id: mediaId } }],
+          },
+        },
+      });
+    }
+
+    /** Instagram's answer to the owner read: the post, by `username` (`undefined`: no owner named). */
+    function ownerRead(username: string | undefined) {
+      return vi.fn(async ({ instagramMediaId }: { instagramMediaId: string }) => ({
+        id: instagramMediaId,
+        media_type: 'IMAGE',
+        media_product_type: 'FEED',
+        timestamp: new Date(Date.now() - 60 * 60_000).toISOString(),
+        ...(username === undefined ? {} : { username }),
+      }));
+    }
+
+    function runWithRead(readInstagramMediaItem: ReturnType<typeof vi.fn>) {
+      return runJob('messages', {
+        readInstagramMediaItem,
+        readInstagramMentionedComment: vi.fn(),
+        readInstagramMentionedMedia: vi.fn(),
+      } as never);
+    }
+
+    async function storedPostIds(): Promise<string[]> {
+      const rows = await operatorQuery<Array<{ instagram_media_id: string }>>`
+        SELECT instagram_media_id FROM app.instagram_media
+        WHERE organization_id = ${organization.id}`;
+      return rows.map((row) => row.instagram_media_id);
+    }
+
+    async function startedTriggers(): Promise<string[]> {
+      return (await readRunRows(organization.id)).map((run) => run.trigger_type);
+    }
+
+    function storeOwnPost(mediaId: string) {
+      return withAppDatabaseContext({
+        scope: PRINCIPAL_SCOPE.JOB({ organizationPublicId: organization.public_id }),
+        callback: () =>
+          services.instagramMediaService.upsertFromInstagram({
+            scope: PRINCIPAL_SCOPE.JOB({ organizationPublicId: organization.public_id }),
+            channelAccount: {
+              organizationId: organization.id,
+              channelAccountId: processingAccount.channelAccountId,
+            },
+            mediaItem: {
+              id: mediaId,
+              media_type: 'IMAGE',
+              media_product_type: 'FEED',
+              timestamp: new Date().toISOString(),
+            } as never,
+          }),
+      });
+    }
+
+    it('a stored post of the account is answered, with no Instagram read', async () => {
+      await liveAutomation(THANKS);
+      const mediaId = nextInstagramObjectId();
+      await storeOwnPost(mediaId);
+      const read = ownerRead('acme.shop');
+      await storeSharedPost(mediaId);
+
+      await runWithRead(read);
+
+      expect(await startedTriggers()).toEqual(['shared_post']);
+      expect(read).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['names the account (any letter case)', 'Acme.Shop'],
+      ['names no owner', undefined],
+    ])(
+      'a post not stored yet is answered and stored when Instagram %s',
+      async (_case, username) => {
+        await liveAutomation(THANKS);
+        const mediaId = nextInstagramObjectId();
+        const read = ownerRead(username);
+        await storeSharedPost(mediaId);
+
+        await runWithRead(read);
+
+        expect(read).toHaveBeenCalledWith(
+          expect.objectContaining({ instagramMediaId: mediaId, isOwnerIncluded: true }),
+        );
+        expect(await startedTriggers()).toEqual(['shared_post']);
+        expect(await storedPostIds()).toEqual([mediaId]);
+      },
+    );
+
+    it("another account's post starts no thank-you, is not stored, and still gets the catch-all", async () => {
+      await liveAutomation(THANKS);
+      await liveAutomation({
+        ...THANKS,
+        trigger_type: 'default_reply',
+        default_reply_mode: 'every_time',
+        name: 'Catch-all',
+      });
+      await storeSharedPost(nextInstagramObjectId());
+
+      await runWithRead(ownerRead('bakery.across'));
+
+      expect(await startedTriggers()).toEqual(['default_reply']);
+      expect(await storedPostIds()).toEqual([]);
+    });
+
+    it('a post Instagram does not answer for starts nothing and her message is still taken in', async () => {
+      await liveAutomation(THANKS);
+      const stored = await storeSharedPost(nextInstagramObjectId());
+
+      await runWithRead(
+        vi.fn(async () => {
+          throw new Error('socket hang up');
+        }),
+      );
+
+      expect(await startedTriggers()).toEqual([]);
+      expect((await readTestInstagramWebhookEvent(stored.id))?.status).toBe('processed');
+    });
+
+    it.each([
+      ['no permission (code 10)', 10, false],
+      ['a refused token (code 190)', 190, true],
+    ])(
+      "Instagram answers %s: a stranger's post never breaks the account's login",
+      async (_case, code, isBroken) => {
+        await liveAutomation(THANKS);
+        const markAccountBroken = vi.fn(async () => true);
+        services = { ...services, channelAccountService: { markAccountBroken } };
+        const stored = await storeSharedPost(nextInstagramObjectId());
+
+        await runWithRead(
+          vi.fn(async () => {
+            throw new MetaGraphApiError({
+              errorClass: 'auth',
+              category: 'http_4xx',
+              connectionStatus: 'error',
+              httpStatus: 400,
+              details: { code, subcode: null } as never,
+              fallbackMessage: 'refused',
+            });
+          }),
+        );
+
+        expect(markAccountBroken).toHaveBeenCalledTimes(isBroken ? 1 : 0);
+        expect((await readTestInstagramWebhookEvent(stored.id))?.status).toBe(
+          isBroken ? 'failed' : 'processed',
+        );
+        expect(await startedTriggers()).toEqual([]);
+      },
+    );
+
+    it('never asks Instagram without a live "any post" automation', async () => {
+      const mine = nextInstagramObjectId();
+      await liveAutomation({
+        ...THANKS,
+        target_scope: 'specific',
+        target_instagram_media_id: mine,
+      });
+      await liveAutomation({ ...THANKS, status: 'paused' });
+      const read = ownerRead('bakery.across');
+      await storeSharedPost(nextInstagramObjectId());
+      await runWithRead(read);
+      expect(await startedTriggers()).toEqual([]);
+
+      // "One post" still answers that post, and needs no read.
+      await storeSharedPost(mine);
+      await runWithRead(read);
+      expect(await startedTriggers()).toEqual(['shared_post']);
+      expect(read).not.toHaveBeenCalled();
+    });
   });
 
   it('a story reply: the story-reply automation runs for that story', async () => {

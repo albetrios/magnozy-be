@@ -115,6 +115,8 @@ const INSTAGRAM_MEDIA_FIELDS =
  * holds `pages_read_engagement` (IM3), since Meta reads them only with it.
  */
 const INSTAGRAM_MEDIA_COLLABORATORS_FIELD = 'collaborators{id,username,invite_status}';
+/** The username of the account a post belongs to — asked only where the owner decides something. */
+const INSTAGRAM_MEDIA_OWNER_FIELD = 'username';
 /** One collaborator's fields (`GET /{ig-media-id}/collaborators`, IM2's fallback). */
 const INSTAGRAM_COLLABORATOR_FIELDS = 'id,username,invite_status';
 /**
@@ -587,6 +589,8 @@ export interface InstagramMediaCollaboratorGraphItem {
  */
 export interface InstagramMediaGraphItem {
   id: string;
+  /** The owner's username — only when the read asked for it (`isOwnerIncluded`); absent otherwise. */
+  username?: string;
   caption?: string;
   media_type?: string;
   media_product_type?: string;
@@ -1224,12 +1228,14 @@ export async function readInstagramMediaInsights({
  * - **Failure modes:** `MetaGraphApiError`; an answer without `id` → `outage`. Meta's "does not
  *   exist" (`isMetaMediaNotFound`) is never retried — it surfaces to the caller.
  * - **Side effects:** one Instagram call — two when the expansion was refused.
- * - **Notes:** the same fields as {@link listInstagramMedia}.
+ * - **Notes:** the same fields as {@link listInstagramMedia}; with `isOwnerIncluded` also the owner's
+ *   `username`, for a post that may be another account's (a shared post, fix-lane-thirteen-edge-cases SP2).
  */
 export async function readInstagramMediaItem({
   encryptedAccessToken,
   instagramMediaId,
   isCollaboratorsIncluded = false,
+  isOwnerIncluded = false,
   requestId,
   recordUsage,
 }: {
@@ -1237,12 +1243,14 @@ export async function readInstagramMediaItem({
   instagramMediaId: string;
   /** Ask for `collaborators{…}` — only when the connection holds `pages_read_engagement` (WK4). */
   isCollaboratorsIncluded?: boolean | undefined;
+  /** Ask for the owner's `username` too — whose post a shared post is (fix-lane-thirteen-edge-cases SP2). */
+  isOwnerIncluded?: boolean | undefined;
 } & MetaGraphCallTracing): Promise<InstagramMediaGraphItem> {
   const read = (fields: string): Promise<InstagramMediaGraphItem> =>
     callMetaGraphWithToken<InstagramMediaGraphItem>({
       encryptedAccessToken,
       path: encodeURIComponent(instagramMediaId),
-      query: { fields },
+      query: { fields: isOwnerIncluded ? `${fields},${INSTAGRAM_MEDIA_OWNER_FIELD}` : fields },
       requestId,
       recordUsage,
     });

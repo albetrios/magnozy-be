@@ -46,7 +46,10 @@ import {
   readInstagramWebhookMention,
   readInstagramWebhookStoryInsight,
 } from '@/domains/app/sub-domains/instagram-webhook/instagram-webhook-event-classifier.util.js';
-import { MetaGraphApiError } from '@/domains/app/sub-domains/channel-connection/channel-connection-meta/meta-graph-error.util.js';
+import {
+  INSTAGRAM_ACCESS_TOKEN_ERROR_CODE,
+  MetaGraphApiError,
+} from '@/domains/app/sub-domains/channel-connection/channel-connection-meta/meta-graph-error.util.js';
 import { isMetaTokenRefused } from '@/domains/app/sub-domains/channel-connection/channel-connection-error.util.js';
 import type { InstagramSendAccessService } from '@/domains/app/sub-domains/instagram-sending/instagram-send-access.service.js';
 import type { ContactService } from '@/domains/app/sub-domains/contact/contact.service.js';
@@ -188,7 +191,10 @@ export interface InstagramWebhookIntakeServices {
     InstagramMediaService,
     'findStoredMedia' | 'upsertFromInstagram' | 'updateCommentWatch'
   >;
-  automationService: Pick<AutomationService, 'linkNextPostAutomations'>;
+  automationService: Pick<
+    AutomationService,
+    'linkNextPostAutomations' | 'hasAnySharedPostCandidate'
+  >;
   automationRunService: Pick<
     AutomationRunService,
     | 'startCommentRun'
@@ -477,6 +483,12 @@ function isStopWord({ text, extraStopWords }: { text: string | null; extraStopWo
   );
 }
 
+/** An event's post: its stored row, else what Instagram answered for it; both `null` when neither. */
+interface PostOfEvent {
+  stored: InstagramMediaRow | null;
+  read: InstagramMediaGraphItem | null;
+}
+
 /** The facts read before the event's transaction (WH12 step 2) — reads only, no lock held. */
 interface PreparedEvent {
   dispatch: InstagramWebhookEventDispatch;
@@ -486,7 +498,9 @@ interface PreparedEvent {
   isStopWord: boolean;
   isOwnerChatting: boolean;
   /** A comment's post as stored, or read from Meta when not stored yet (`null` when neither). */
-  commentedPost: { stored: InstagramMediaRow | null; read: InstagramMediaGraphItem | null } | null;
+  commentedPost: PostOfEvent | null;
+  /** The post she shared is the account's own (fix-lane-thirteen-edge-cases SP2, #3). */
+  isOwnSharedPost: boolean;
 }
 
 /** Whether the owner typed to her by hand in the last 6 hours (WH10): an echo not of ours. */
@@ -608,8 +622,17 @@ async function prepareEvent({
   }
   const commentedPost =
     dispatch.inboundKind === 'comment' || dispatch.inboundKind === 'live_comment'
-      ? await readCommentedPost({ context, account, instagramMediaId: dispatch.instagramMediaId })
+      ? await readPostOfEvent({ context, account, instagramMediaId: dispatch.instagramMediaId })
       : null;
+  const isOwnSharedPost =
+    dispatch.inboundKind === 'shared_post' && decision.status === 'processed'
+      ? await readIsOwnSharedPost({
+          context,
+          account,
+          instagramMediaId: dispatch.sharedMediaId,
+          occurredAt,
+        })
+      : false;
   return {
     dispatch,
     account,
@@ -618,6 +641,7 @@ async function prepareEvent({
     isStopWord: stopWord,
     isOwnerChatting,
     commentedPost,
+    isOwnSharedPost,
   };
 }
 
@@ -655,22 +679,25 @@ async function failOnTokenRefusal({
 }
 
 /**
- * A comment's post (D18, IA17): the stored row, else one fail-open Meta read of it (no lock held) —
+ * An event's post (D18, IA17) — a comment's, or one she shared: the stored row, else one fail-open Meta read of it (no lock held) —
  * its publish time for the `between` scope and "next post" linking, its row for the missed-comment
  * watch (P315). The read asks for the post's collab partners only when the account's connection holds
  * `pages_read_engagement`; the client reads again without them when Meta refuses the expansion, so the
  * comment is always matched (feat-instagram-collabs-and-media WK3). It reads only an unstored post, so
  * it never marks a post gone — the missed-comment check does (WK1).
  */
-async function readCommentedPost({
+async function readPostOfEvent({
   context,
   account,
   instagramMediaId,
+  isOwnerIncluded = false,
 }: {
   context: ClaimedEventContext;
   account: InstagramWebhookProcessingAccount;
   instagramMediaId: string;
-}): Promise<PreparedEvent['commentedPost']> {
+  /** Ask whose post it is — a shared post may be anyone's (fix-lane-thirteen-edge-cases SP2). */
+  isOwnerIncluded?: boolean;
+}): Promise<PostOfEvent> {
   const stored = await context.services.instagramMediaService.findStoredMedia({
     scope: context.scope,
     channelAccount: {
@@ -685,17 +712,83 @@ async function readCommentedPost({
       encryptedAccessToken: account.encryptedAccessToken,
       instagramMediaId,
       isCollaboratorsIncluded: account.isCollaboratorsAccessGranted,
+      isOwnerIncluded,
       requestId: context.requestId,
     });
     return { stored, read };
   } catch (error) {
-    await failOnTokenRefusal({ context, account, error });
+    // "No permission" on a post that may be another account's says nothing about this account's
+    // login: only a refused token breaks it there (SP2).
+    const isPostRefused =
+      isOwnerIncluded &&
+      error instanceof MetaGraphApiError &&
+      error.instagramErrorCode !== INSTAGRAM_ACCESS_TOKEN_ERROR_CODE;
+    if (!isPostRefused) await failOnTokenRefusal({ context, account, error });
     logger.warn(
       { ...eventLogFields(context), failure: describeInstagramWebhookIntakeError(error) },
       'app.instagram_webhook.post_read_failed',
     );
     return { stored, read: null };
   }
+}
+
+/**
+ * Whether the post she shared is the account's own (fix-lane-thirteen-edge-cases SP2, SP3, #3; D8–D11),
+ * settled before the event's transaction and only when a live "any post" automation could answer it:
+ * a stored post is; another one is when Instagram answers the account's own login for it and names no
+ * other owner — it is then stored, so its next share needs no read (a failed store is logged). A post
+ * Instagram does not answer for is not known to be the account's: the share starts no thank-you.
+ */
+async function readIsOwnSharedPost({
+  context,
+  account,
+  instagramMediaId,
+  occurredAt,
+}: {
+  context: ClaimedEventContext;
+  account: InstagramWebhookProcessingAccount;
+  instagramMediaId: string | null;
+  occurredAt: Date;
+}): Promise<boolean> {
+  if (instagramMediaId === null) return false;
+  const { scope, services } = context;
+  const channelAccount = {
+    organizationId: account.instagramAccount.organizationId,
+    channelAccountId: account.channelAccountId,
+  };
+  const canStart = await services.automationService.hasAnySharedPostCandidate({
+    scope,
+    channelAccount,
+    at: occurredAt,
+  });
+  if (!canStart) return false;
+  const { stored, read } = await readPostOfEvent({
+    context,
+    account,
+    instagramMediaId,
+    isOwnerIncluded: true,
+  });
+  if (stored !== null) return true;
+  if (read === null) return false;
+  if (
+    read.username !== undefined &&
+    read.username.toLowerCase() !== account.username?.toLowerCase()
+  ) {
+    return false;
+  }
+  try {
+    await services.instagramMediaService.upsertFromInstagram({
+      scope,
+      channelAccount,
+      mediaItem: read,
+    });
+  } catch (error) {
+    logger.warn(
+      { ...eventLogFields(context), failure: describeInstagramWebhookIntakeError(error) },
+      'app.instagram_webhook.post_store_failed',
+    );
+  }
+  return true;
 }
 
 /**
@@ -940,6 +1033,7 @@ async function handleDirectMessageDispatch({
           })
         : null,
     sharedMediaId: dispatch.sharedMediaId,
+    isOwnSharedPost: prepared.isOwnSharedPost,
     isStoryShare: dispatch.isStoryShare,
     isFirstMessage,
     isOwnerChatting: prepared.isOwnerChatting,

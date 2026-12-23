@@ -1943,6 +1943,7 @@ export class AutomationRunService {
       storyId: input.storyId ?? null,
       storyPublishedAt: input.storyPublishedAt ?? null,
       sharedMediaId: input.sharedMediaId ?? null,
+      isOwnSharedPost: input.isOwnSharedPost ?? false,
       isStoryShare: input.isStoryShare ?? false,
       isFirstMessage: input.isFirstMessage ?? false,
       isOwnerChatting: input.isOwnerChatting ?? false,

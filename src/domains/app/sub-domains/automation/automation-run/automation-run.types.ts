@@ -126,6 +126,11 @@ export interface AutomationDirectMessageInput extends AutomationRunTriggerInput 
   storyPublishedAt?: Date | null;
   /** The shared post. */
   sharedMediaId?: string | null;
+  /**
+   * The shared post is one of the account's own, settled by the channel (fix-lane-thirteen-edge-cases
+   * SP2, #3): an "any post" automation answers no other. Absent — not known to be its own.
+   */
+  isOwnSharedPost?: boolean;
   /** A plain message sharing a story (`story` / `ig_story`) — story repost first (AT10, T-D21). */
   isStoryShare?: boolean;
   /** Her first ever DM to the account (`first_message_at` was empty — plan §4.3 rule 3). */

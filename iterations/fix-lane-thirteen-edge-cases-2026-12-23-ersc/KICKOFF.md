@@ -35,7 +35,7 @@
 
 | # | Work item | Kind | Depends on | Skill/driver | Acceptance | Assignee | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| R1 | Whose post was shared ([routes-final § 1](plans/routes-final.md), SPC1–SPC6, #3) | sub-domain | none | `/be-build-requirement` (CHANGE) + `be-workers-events`, `be-production-hardening-guard` | AC1, AC2 | Claude | open |
+| R1 | Whose post was shared ([routes-final § 1](plans/routes-final.md), SPC1–SPC6, #3) | sub-domain | none | `/be-build-requirement` (CHANGE) + `be-workers-events`, `be-production-hardening-guard` | AC1, AC2 | Claude | done |
 | R2 | The welcome after an unanswered start ([routes-final § 2](plans/routes-final.md), WLC1–WLC4, #9) | sub-domain | R1 (same files) | `/be-build-requirement` (CHANGE) + `be-workers-events` | AC3–AC5 | Claude | open |
 | R3 | The list's follow step and answering count ([routes-final § 3](plans/routes-final.md), LTC1–LTC4, #14, #6) | sub-domain | none | `/be-route-complete` + `be-sql-design-guard` | AC6, AC7 | Claude | open |
 | R4 | Acceptance: `plans/acceptance.md`, the proof of #2, the tests the changes reach | flow | R1–R3 | be-kickoff-iteration › Close | AC1–AC8 | Claude | open |

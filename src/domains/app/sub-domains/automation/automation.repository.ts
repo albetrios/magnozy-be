@@ -316,6 +316,29 @@ function activeWindowHolds(at: Date): SQL | undefined {
 /** The live guard every route read and write carries: a deleted one is never seen (AU16). */
 const LIVE_AUTOMATION = isNull(automations.deleted_at);
 
+/**
+ * An automation of the account the run engine may start at `at`: live, not deleted, not stopped by
+ * the system, its active window holding `at`.
+ */
+function runCandidateOf({
+  organizationId,
+  channelAccountId,
+  at,
+}: {
+  organizationId: number;
+  channelAccountId: number;
+  at: Date;
+}): SQL | undefined {
+  return and(
+    eq(automations.organization_id, organizationId),
+    eq(automations.channel_account_id, channelAccountId),
+    eq(automations.status, 'live'),
+    LIVE_AUTOMATION,
+    isNull(automations.stopped_reason),
+    activeWindowHolds(at),
+  );
+}
+
 /** The join to the automation's own channel account, inside the same organization. */
 const OWN_CHANNEL_ACCOUNT = and(
   eq(channel_accounts.organization_id, automations.organization_id),
@@ -1235,17 +1258,37 @@ export class AutomationRepository {
     return this.db()
       .select()
       .from(automations)
+      .where(runCandidateOf({ organizationId, channelAccountId, at }))
+      .orderBy(...NEWEST_PUBLISHED_FIRST);
+  }
+
+  /**
+   * Whether the account has an automation the engine would start for any of its posts shared to it
+   * (fix-lane-thirteen-edge-cases SP2, D10): a `shared_post` one on "any post", under
+   * {@link AutomationRepository.listRunCandidates}'s conditions, without reading its steps.
+   */
+  async hasAnySharedPostCandidate({
+    organizationId,
+    channelAccountId,
+    at,
+  }: {
+    organizationId: number;
+    channelAccountId: number;
+    /** The event's time the active window is checked at. */
+    at: Date;
+  }): Promise<boolean> {
+    const rows = await this.db()
+      .select({ id: automations.id })
+      .from(automations)
       .where(
         and(
-          eq(automations.organization_id, organizationId),
-          eq(automations.channel_account_id, channelAccountId),
-          eq(automations.status, 'live'),
-          LIVE_AUTOMATION,
-          isNull(automations.stopped_reason),
-          activeWindowHolds(at),
+          runCandidateOf({ organizationId, channelAccountId, at }),
+          eq(automations.trigger_type, 'shared_post'),
+          eq(automations.target_scope, 'any'),
         ),
       )
-      .orderBy(...NEWEST_PUBLISHED_FIRST);
+      .limit(1);
+    return rows.length > 0;
   }
 
   /** The organization's automation with this internal id, deleted ones included; `null` when absent. */

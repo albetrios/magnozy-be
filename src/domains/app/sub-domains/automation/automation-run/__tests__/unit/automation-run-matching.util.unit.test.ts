@@ -338,9 +338,42 @@ describe('chooseMessageAutomation (plan §4.3 levels 3–5)', () => {
     expect(
       chooseMessageAutomation({
         candidates: [shared],
-        input: message({ kind: 'shared_post', text: null, sharedMediaId: POST }),
+        input: message({
+          kind: 'shared_post',
+          text: null,
+          sharedMediaId: POST,
+          isOwnSharedPost: true,
+        }),
       })?.automation,
     ).toBe(shared);
+  });
+
+  // fix-lane-thirteen-edge-cases #3 (SP1).
+  it('"any post" answers only a share of the account\'s own post; "one post" needs no owner', () => {
+    const anyPost = candidate({ trigger_type: 'shared_post' });
+    const onePost = candidate({
+      trigger_type: 'shared_post',
+      target_scope: 'specific',
+      target_instagram_media_id: POST,
+    });
+    const first = candidate({ trigger_type: 'first_message' });
+    const share = message({ kind: 'shared_post', text: null, sharedMediaId: POST });
+    expect(chooseMessageAutomation({ candidates: [anyPost], input: share })).toBeNull();
+    expect(
+      chooseMessageAutomation({
+        candidates: [anyPost],
+        input: { ...share, isOwnSharedPost: false },
+      }),
+    ).toBeNull();
+    expect(
+      chooseMessageAutomation({
+        candidates: [anyPost, first],
+        input: { ...share, isFirstMessage: true },
+      })?.automation,
+    ).toBe(first);
+    expect(chooseMessageAutomation({ candidates: [onePost], input: share })?.automation).toBe(
+      onePost,
+    );
   });
 
   it('her first DM, then "no other automation answered" — not while the owner chats by hand', () => {

@@ -708,6 +708,11 @@ export interface AutomationMessageMatchInput {
   /** The replied-to story's stored publish time — `between` on a story reply (AT5); `null` unknown. */
   storyPublishedAt?: Date | null;
   sharedMediaId: string | null;
+  /**
+   * The shared post is one of the account's own (fix-lane-thirteen-edge-cases SP1, #3): an "any post"
+   * automation answers no other. Absent — not known to be its own.
+   */
+  isOwnSharedPost?: boolean;
   /** A plain message sharing a story — a live story-repost automation takes it first (AT10, T-D21). */
   isStoryShare?: boolean;
   isFirstMessage: boolean;
@@ -838,6 +843,8 @@ function levelThreeMatchOf<T extends AutomationMatchCandidate>({
         ? ranked({ triggerType: 'story_mention', isExactTarget: false, isOwnWay: true })
         : null;
     case 'shared_post':
+      // "One of your posts": a stranger's post never starts it; "one post" names the account's own.
+      if (candidate.target_scope === 'any' && input.isOwnSharedPost !== true) return null;
       return isOwnTargetedMatch({
         candidate,
         triggerType: 'shared_post',

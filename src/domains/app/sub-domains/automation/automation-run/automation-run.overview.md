@@ -187,6 +187,9 @@ reader (the contact's "what happened").
   after level 3 and the catch-all never lands mid-question. That wait is read without a lock, and only
   when level 3 took nothing (`hasWaitingRunOfLiveAutomation`, D28); a waiting run of another account or
   of a deleted automation does not hold her back.
+- **"One of your posts" is the account's own** (fix-lane-thirteen-edge-cases SP1, #3): a `shared_post`
+  automation on "any post" starts only when the channel says the shared post is the account's
+  (`isOwnSharedPost`); a stranger's post goes on to the welcome and the catch-all.
 - **Her tap on an automation's quick reply** (fix-lane-eight-edge-cases AC4, #41, D25, D26): her message
   carries `quickReplyTap` (the payload's ids, the tapped step, whether her tap just proved its message
   `sent`). The tap goes to its run first, as a button tap (`tapOurButton`); when it moves that run —

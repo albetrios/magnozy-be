@@ -1476,6 +1476,32 @@ export class AutomationService {
   }
 
   /**
+   * Whether a post of the account shared to it could start an automation set to "any post"
+   * (fix-lane-thirteen-edge-cases SP2, D10) — intake asks before it spends an Instagram read on
+   * whose post was shared.
+   *
+   * @remarks
+   * Algorithm: one read in the caller's organization scope (a caller's open unit is joined). Failure
+   * modes: a database error propagates. Side effects: none.
+   */
+  async hasAnySharedPostCandidate({
+    scope,
+    channelAccount,
+    at,
+  }: {
+    scope: OrganizationPrincipalDatabaseScope;
+    channelAccount: { organizationId: number; channelAccountId: number };
+    /** The event's own time. */
+    at: Date;
+  }): Promise<boolean> {
+    return withAppDatabaseContext({
+      scope,
+      callback: () =>
+        this.automationRepository.hasAnySharedPostCandidate({ ...channelAccount, at }),
+    });
+  }
+
+  /**
    * Links a new post to the waiting "next post" automations of its account (AU20, P12) — every live
    * one that went live at or before the post's publish time; no end date. Returns their public ids.
    *
