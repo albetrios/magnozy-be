@@ -35,6 +35,7 @@ import {
   type ContactExportErrorCode,
   type ContactExportFixedColumn,
 } from './contact-export.constants.js';
+import { contactExportHeaders } from './contact-export-headers.util.js';
 import type {
   ContactExportChannelAccount,
   ContactExportRepository,
@@ -625,8 +626,9 @@ export class ContactExportService {
   }
 
   /**
-   * The CSV's bytes (CE4, CE5, AU-A14): the header (fixed columns, then the property keys), then the
-   * contacts page by page — each page its own unit — up to `maxRows`; `unreadable` when the stored
+   * The CSV's bytes (CE4, CE5, AU-A14): the header ({@link contactExportHeaders}: the fixed
+   * columns, then the property names), then the contacts page by page — each page its own unit, its
+   * cells found by the property's key, never by the header — up to `maxRows`; `unreadable` when the stored
    * filter no longer reads.
    */
   private async buildFile({
@@ -646,8 +648,9 @@ export class ContactExportService {
       ...CONTACT_EXPORT_FIXED_COLUMNS,
       ...claim.propertyColumns.map((column) => column.key),
     ];
-    const header = toCsv({ rows: [], columns });
-    const chunks = [CONTACT_EXPORT_BYTE_ORDER_MARK, header];
+    const headers = contactExportHeaders(claim.propertyColumns);
+    const headerLine = toCsv({ rows: [], columns, headers });
+    const chunks = [CONTACT_EXPORT_BYTE_ORDER_MARK, headerLine];
     let rowCount = 0;
     let isTruncated = false;
     let afterContactId = 0;
@@ -667,7 +670,7 @@ export class ContactExportService {
         records = records.slice(0, remaining);
       }
       // Every page carries the same header line; only the first keeps it.
-      chunks.push(toCsv({ rows: records, columns }).slice(header.length));
+      chunks.push(toCsv({ rows: records, columns, headers }).slice(headerLine.length));
       rowCount += records.length;
       if (isTruncated || page.records.length < limit || page.lastContactId === null) break;
       afterContactId = page.lastContactId;

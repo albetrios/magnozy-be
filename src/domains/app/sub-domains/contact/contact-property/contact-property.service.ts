@@ -458,7 +458,7 @@ export class ContactPropertyService {
 
   /**
    * The account's properties as the contact CSV export writes them (feat-audience CE5, AU-A14):
-   * key, type and options, in the property list's order (`created_at, id`) — one column each.
+   * key, label, type and options, in the property list's order (`created_at, id`) — one column each.
    *
    * @remarks
    * Algorithm: one read of at most 20 rows, in the caller's unit (the export's build). Failure modes:
@@ -477,6 +477,7 @@ export class ContactPropertyService {
     });
     return rows.map((row) => ({
       key: row.property_key,
+      label: row.label,
       type: row.property_type,
       options: row.options,
     }));

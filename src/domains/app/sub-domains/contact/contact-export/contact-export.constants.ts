@@ -130,7 +130,7 @@ export const CONTACT_EXPORT_FILE_NAME_MAX_LENGTH = 255;
 /**
  * The CSV's fixed columns, in order (CE5, AU-D16): the API names as headers (AU-A14) — the same
  * list a custom property's key may not take (`CONTACT_PROPERTY_RESERVED_KEYS`, CP2) — then one
- * column per custom property. Never the team's private note, the Instagram user id or the picture
+ * column per custom property, headed by the property's name (`contactExportHeaders`). Never the team's private note, the Instagram user id or the picture
  * link.
  */
 export const CONTACT_EXPORT_FIXED_COLUMNS = CONTACT_PROPERTY_RESERVED_KEYS;
