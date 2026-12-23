@@ -547,11 +547,12 @@ export class AutomationRepository {
       .limit(1);
     const channelAccountId = accounts[0]?.id ?? null;
     if (channelAccountId === null) return { channelAccountId, liveCount: 0, answeringCount: 0 };
+    // The stopped ones are out below; an open window (or none) is all that is left to ask.
+    const isInsideDates = activeWindowHolds(at) ?? sql`true`;
     const [row] = await this.db()
       .select({
         count: sql<number>`count(*)::int`,
-        // The stopped ones are out below; an open window (or none) is all that is left to ask.
-        answeringCount: sql<number>`(count(*) FILTER (WHERE ${activeWindowHolds(at) ?? sql`true`}))::int`,
+        answeringCount: sql<number>`(count(*) FILTER (WHERE ${isInsideDates}))::int`,
       })
       .from(automations)
       .where(

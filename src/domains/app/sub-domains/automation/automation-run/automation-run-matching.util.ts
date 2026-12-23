@@ -782,6 +782,27 @@ function isOwnTargetedMatch<T extends AutomationMatchCandidate>({
   );
 }
 
+/**
+ * A shared-post automation answers this share: "one of your posts" only the account's own
+ * (fix-lane-thirteen-edge-cases SP1, #3); "one post" names the account's own already.
+ */
+function isSharedPostMatch<T extends AutomationMatchCandidate>({
+  candidate,
+  input,
+}: {
+  candidate: T;
+  input: AutomationMessageMatchInput;
+}): boolean {
+  if (candidate.target_scope === 'any' && input.isOwnSharedPost !== true) return false;
+  return isOwnTargetedMatch({
+    candidate,
+    triggerType: 'shared_post',
+    targetId: candidate.target_instagram_media_id,
+    eventId: input.sharedMediaId,
+    text: input.text,
+  });
+}
+
 /** A level-3 match of one candidate for one message kind, or `null`. */
 function levelThreeMatchOf<T extends AutomationMatchCandidate>({
   candidate,
@@ -849,15 +870,7 @@ function levelThreeMatchOf<T extends AutomationMatchCandidate>({
         ? ranked({ triggerType: 'story_mention', isExactTarget: false, isOwnWay: true })
         : null;
     case 'shared_post':
-      // "One of your posts": a stranger's post never starts it; "one post" names the account's own.
-      if (candidate.target_scope === 'any' && input.isOwnSharedPost !== true) return null;
-      return isOwnTargetedMatch({
-        candidate,
-        triggerType: 'shared_post',
-        targetId: candidate.target_instagram_media_id,
-        eventId: input.sharedMediaId,
-        text: input.text,
-      })
+      return isSharedPostMatch({ candidate, input })
         ? ranked({
             triggerType: 'shared_post',
             isExactTarget: isTargetSpecificAutomation(candidate),

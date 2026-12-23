@@ -17,7 +17,10 @@ import { ConflictError, NotFoundError, fieldValidationError } from '@/shared/err
 import { assertRecordNotChangedSince } from '@/shared/utils/validation/record-fields.util.js';
 import { dropLeadingAt } from '@/shared/utils/validation/validation.util.js';
 import { logger } from '@/shared/utils/infrastructure/logger.util.js';
-import { getPostgresConstraintName } from '@/shared/utils/infrastructure/postgres-error.util.js';
+import {
+  getPostgresConstraintName,
+  isPostgresLockConflict,
+} from '@/shared/utils/infrastructure/postgres-error.util.js';
 import {
   type ChannelFailedMessagesRetry,
   type ChannelSendingPort,
@@ -131,7 +134,6 @@ import {
   targetPostNotFoundProblem,
 } from './automation.validator.js';
 import { automationMessagePlaces } from './automation-message-places.util.js';
-import { isPostgresLockConflict } from '@/shared/utils/infrastructure/postgres-error.util.js';
 import { serverDate } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /** How often a save that lost a lock conflict starts again (fix-lane-thirteen-edge-cases D24). */
