@@ -23,18 +23,22 @@ import {
 } from '@/infrastructure/database/utils/batch-delete.util.js';
 import { cursorTimestampSelection } from '@/shared/utils/http/pagination.util.js';
 import { finishKeysetPage, resolveKeysetSort } from '@/shared/utils/http/list-query.util.js';
+import { servedAutomationHealthStatusSql } from '@/domains/app/sub-domains/automation/automation.repository.js';
 import { automations } from '@/domains/app/sub-domains/automation/automation.schema.js';
 import { channel_accounts } from '@/domains/app/sub-domains/channel-account/channel-account.schema.js';
 import { channel_connections } from '@/domains/app/sub-domains/channel-connection/channel-connection.schema.js';
 import {
   INSTAGRAM_MESSAGE_KEEP_DAYS,
+  INSTAGRAM_MESSAGE_PERSON_REASONS,
+  INSTAGRAM_OTHER_APP_ERRORS,
   INSTAGRAM_SEND_ATTEMPT_KEEP_DAYS,
 } from '@/domains/app/sub-domains/instagram-sending/instagram-outgoing-message/instagram-outgoing-message.constants.js';
-import type {
-  AutomationHealthStatus,
-  HealthProblemKind,
-  HealthProblemState,
-  HealthProblemSubject,
+import {
+  type AutomationHealthStatus,
+  HEALTH_DELIVERY_REASONS_MAX,
+  type HealthProblemKind,
+  type HealthProblemState,
+  type HealthProblemSubject,
 } from './health-problem.constants.js';
 import { health_problems } from './health-problem.schema.js';
 
@@ -94,8 +98,16 @@ export interface HealthAutomationFacts {
   settledCount: number;
   failedCount: number;
   sentCount: number;
-  /** Its runs that started in the window, before the grace. */
+  /**
+   * Its runs of the stopped-delivery window that started after its last sent message and before the
+   * grace — less those that wait for a planned time and those that ended because of the person or
+   * her comment (#28).
+   */
   runCount: number;
+  /** Those of {@link runCount} that started in the 24-hour window. */
+  recentRunCount: number;
+  /** An automatic stop is on it (`stopped_reason`), which its own notice tells (#25). */
+  isStopped: boolean;
   newestSentAt: Date | null;
   newestFailedAt: Date | null;
   /**
@@ -107,6 +119,15 @@ export interface HealthAutomationFacts {
   /** When that post first read as gone (`app.instagram_media.unavailable_at`, HL2). */
   targetUnavailableAt: Date | null;
 }
+
+/** Why messages did not go out: one reason and how many (#29). */
+export interface HealthDeliveryReason {
+  reason: string;
+  count: number;
+}
+
+/** An unnotified open episode with its automation's public id, which its notice opens (#29). */
+export type HealthProblemNoticeRow = HealthProblemRow & { automation_public_id: string | null };
 
 /** The subject keys of one episode — the open-once key with its kind. */
 export interface HealthProblemKey {
@@ -136,6 +157,41 @@ type TimestampValue = string | Date | null;
 /** A nullable timestamp column read back as a `Date`. */
 function dateOrNull(value: TimestampValue): Date | null {
   return value === null ? null : new Date(value);
+}
+
+/** The reasons that are about the person or her comment, as an SQL list. */
+const PERSON_REASONS_SQL = sql.raw(
+  INSTAGRAM_MESSAGE_PERSON_REASONS.map((reason) => `'${reason}'`).join(', '),
+);
+
+/** Whether Instagram refused the message `message` because another app owns the chat. */
+function isRefusedForOtherAppSql(message: string): SQL {
+  const alias = sql.raw(message);
+  const errors = INSTAGRAM_OTHER_APP_ERRORS.map(
+    ({ code, subcode }) =>
+      sql`(${alias}.error_code = ${code} AND ${alias}.error_subcode = ${subcode})`,
+  );
+  const anyError = sql.join(errors, sql` OR `);
+  return sql`((${anyError}) IS TRUE)`;
+}
+
+/**
+ * Whether the message `message` was held back because of the person or her comment (#28). Another
+ * app owning the chat is stored as `person_error` too, but stops everyone, so it is not about her.
+ */
+function isAboutPersonSql(message: string): SQL {
+  const alias = sql.raw(message);
+  return sql`((${alias}.reason IN (${PERSON_REASONS_SQL})) IS TRUE AND NOT ${isRefusedForOtherAppSql(message)})`;
+}
+
+/**
+ * Whether the message `message` was refused for its text before the automation `a` was last saved
+ * (#25): the owner has been at it since, so an old refusal no longer speaks for it. Any save counts
+ * — a rename and a resume too — because the automation keeps no time of its last text change.
+ */
+function isRefusedTextBeforeLastSaveSql(message: string): SQL {
+  const alias = sql.raw(message);
+  return sql`(${alias}.status = 'failed' AND ${alias}.reason = 'bad_text' AND ${alias}.updated_at < a.updated_at)`;
 }
 
 /** The public-id columns every view row carries. */
@@ -238,16 +294,21 @@ export class HealthProblemRepository {
   /**
    * The organization's live automations with their window's numbers (HP4): the automation messages
    * that ended since `windowStart`, the newest sent and failed of the messages still kept, and the
-   * runs started from `windowStart` to `runsBefore` (the grace) — less those whose next message
-   * waits on a planned future `not_before`, which are waiting, not stopped.
+   * runs started from `stoppedWindowStart` (or its last sent message, when later) to `runsBefore` (the
+   * grace), those since `windowStart` apart — less those whose next message
+   * waits on a planned future `not_before`, which are waiting, not stopped, and those that ended
+   * because of the person or her comment (#28). A text refused before the last save counts nowhere
+   * (#25).
    */
   async readAutomationFacts({
     organizationId,
     windowStart,
+    stoppedWindowStart,
     runsBefore,
   }: {
     organizationId: number;
     windowStart: Date;
+    stoppedWindowStart: Date;
     runsBefore: Date;
   }): Promise<HealthAutomationFacts[]> {
     const keep = sql.raw(`'${INSTAGRAM_MESSAGE_KEEP_DAYS} days'`);
@@ -255,18 +316,22 @@ export class HealthProblemRepository {
     const result = await this.db().execute(sql`
       SELECT a.id, a.name, a.channel_account_id, a.trigger_type, a.health_status, a.health_reason,
              a.health_since, a.last_delivered_at, a.last_failed_at,
+             a.stopped_reason IS NOT NULL AS is_stopped,
              coalesce(m.settled_count, 0)::int AS settled_count,
              coalesce(m.failed_count, 0)::int AS failed_count,
              coalesce(m.sent_count, 0)::int AS sent_count,
              m.newest_sent_at, m.newest_failed_at,
              coalesce(r.run_count, 0)::int AS run_count,
+             coalesce(r.recent_run_count, 0)::int AS recent_run_count,
              g.instagram_media_id AS target_instagram_media_id,
              g.unavailable_at AS target_unavailable_at
       FROM app.automations a
       LEFT JOIN LATERAL (
         SELECT count(*) FILTER (WHERE x.status IN ('sent', 'unknown', 'skipped', 'failed', 'expired')
-                                  AND coalesce(x.sent_at, x.updated_at) >= ${since}::timestamptz) AS settled_count,
-               count(*) FILTER (WHERE x.status = 'failed' AND x.updated_at >= ${since}::timestamptz) AS failed_count,
+                                  AND coalesce(x.sent_at, x.updated_at) >= ${since}::timestamptz
+                                  AND ${isRefusedTextBeforeLastSaveSql('x')} IS NOT TRUE) AS settled_count,
+               count(*) FILTER (WHERE x.status = 'failed' AND x.updated_at >= ${since}::timestamptz
+                                  AND ${isRefusedTextBeforeLastSaveSql('x')} IS NOT TRUE) AS failed_count,
                count(*) FILTER (WHERE x.status = 'sent' AND x.sent_at >= ${since}::timestamptz) AS sent_count,
                max(x.sent_at) FILTER (WHERE x.status = 'sent') AS newest_sent_at,
                max(x.updated_at) FILTER (WHERE x.status = 'failed') AS newest_failed_at
@@ -276,11 +341,13 @@ export class HealthProblemRepository {
           AND x.created_at >= now() - interval ${keep}
       ) m ON true
       LEFT JOIN LATERAL (
-        SELECT count(*) AS run_count
+        SELECT count(*) AS run_count,
+               count(*) FILTER (WHERE y.started_at >= ${since}::timestamptz) AS recent_run_count
         FROM app.automation_runs y
         WHERE y.organization_id = a.organization_id
           AND y.automation_id = a.id
-          AND y.started_at >= ${since}::timestamptz
+          -- Since its last sent message (none of the kept ones: the whole window).
+          AND y.started_at >= greatest(${stoppedWindowStart.toISOString()}::timestamptz, m.newest_sent_at)
           AND y.started_at < ${runsBefore.toISOString()}::timestamptz
           -- A run whose next message waits on a planned time (the 24-hour gap between opening DMs
           -- to one person, quiet hours, an owner retry) is not stopped: it sends at that time.
@@ -292,6 +359,29 @@ export class HealthProblemRepository {
               AND w.automation_run_started_at = y.started_at
               AND w.status = 'waiting'
               AND w.not_before > now()
+          )
+          -- #28, #25: a run held back because of the person or her comment, or refused for its text before
+          -- the last save, says nothing about the automation — unless another message of it
+          -- failed on its own account.
+          AND NOT (
+            EXISTS (
+              SELECT 1
+              FROM app.instagram_outgoing_messages p
+              WHERE p.organization_id = y.organization_id
+                AND p.automation_run_id = y.id
+                AND p.automation_run_started_at = y.started_at
+                AND ((p.status IN ('skipped', 'cancelled', 'expired') AND ${isAboutPersonSql('p')})
+                  OR ${isRefusedTextBeforeLastSaveSql('p')})
+            )
+            AND NOT EXISTS (
+              SELECT 1
+              FROM app.instagram_outgoing_messages f
+              WHERE f.organization_id = y.organization_id
+                AND f.automation_run_id = y.id
+                AND f.automation_run_started_at = y.started_at
+                AND f.status = 'failed'
+                AND ${isRefusedTextBeforeLastSaveSql('f')} IS NOT TRUE
+            )
           )
       ) r ON true
       -- feat-instagram-collabs-and-media HL2: the targeted post's "gone" time — only for the scopes whose
@@ -324,6 +414,8 @@ export class HealthProblemRepository {
       newest_sent_at: TimestampValue;
       newest_failed_at: TimestampValue;
       run_count: number;
+      recent_run_count: number;
+      is_stopped: boolean;
       target_instagram_media_id: string | null;
       target_unavailable_at: TimestampValue;
     }>(result).map((row) => ({
@@ -340,10 +432,54 @@ export class HealthProblemRepository {
       failedCount: Number(row.failed_count),
       sentCount: Number(row.sent_count),
       runCount: Number(row.run_count),
+      recentRunCount: Number(row.recent_run_count),
+      isStopped: row.is_stopped === true,
       newestSentAt: dateOrNull(row.newest_sent_at),
       newestFailedAt: dateOrNull(row.newest_failed_at),
       targetInstagramMediaId: row.target_instagram_media_id,
       targetUnavailableAt: dateOrNull(row.target_unavailable_at),
+    }));
+  }
+
+  /**
+   * Why one automation's messages did not go out since `since` (#29): the reasons about the sending
+   * itself, most frequent first, at most {@link HEALTH_DELIVERY_REASONS_MAX}; an unclear send with
+   * no reason reads as `no_answer`, a chat another app owns as `conversation_owned_elsewhere`.
+   * Empty when nothing has ended yet. A text refused before the last save is left out, as in the
+   * facts.
+   */
+  async readDeliveryReasons({
+    organizationId,
+    automationId,
+    since,
+  }: {
+    organizationId: number;
+    automationId: number;
+    since: Date;
+  }): Promise<HealthDeliveryReason[]> {
+    const keep = sql.raw(`'${INSTAGRAM_MESSAGE_KEEP_DAYS} days'`);
+    const result = await this.db().execute(sql`
+      SELECT ended.reason, count(*)::int AS count
+      FROM (
+        SELECT CASE WHEN ${isRefusedForOtherAppSql('x')} THEN 'conversation_owned_elsewhere'
+                    ELSE coalesce(x.reason, 'no_answer') END AS reason
+        FROM app.instagram_outgoing_messages x
+        JOIN app.automations a ON a.organization_id = x.organization_id AND a.id = x.automation_id
+        WHERE x.organization_id = ${organizationId}
+          AND x.automation_id = ${automationId}
+          AND x.created_at >= now() - interval ${keep}
+          AND x.updated_at >= ${since.toISOString()}::timestamptz
+          AND x.status IN ('failed', 'skipped', 'expired', 'unknown')
+          AND NOT ${isAboutPersonSql('x')}
+          AND ${isRefusedTextBeforeLastSaveSql('x')} IS NOT TRUE
+      ) ended
+      GROUP BY ended.reason
+      ORDER BY count(*) DESC, ended.reason
+      LIMIT ${HEALTH_DELIVERY_REASONS_MAX}
+    `);
+    return rowsOf<{ reason: string; count: number }>(result).map((row) => ({
+      reason: row.reason,
+      count: Number(row.count),
     }));
   }
 
@@ -452,10 +588,14 @@ export class HealthProblemRepository {
   }
 
   /** The open episodes no notice has told yet (HP6) — the alert step's work. */
-  async listUnnotifiedOpen(organizationId: number): Promise<HealthProblemRow[]> {
+  async listUnnotifiedOpen(organizationId: number): Promise<HealthProblemNoticeRow[]> {
     return this.db()
-      .select()
+      .select({
+        ...getTableColumns(health_problems),
+        automation_public_id: automations.public_id,
+      })
       .from(health_problems)
+      .leftJoin(automations, AUTOMATION_JOIN)
       .where(
         and(
           eq(health_problems.organization_id, organizationId),
@@ -699,7 +839,7 @@ export class HealthProblemRepository {
   async countLiveByHealth(organizationId: number): Promise<Record<AutomationHealthStatus, number>> {
     const rows = await this.db()
       .select({
-        status: sql<string>`coalesce(${automations.health_status}, 'healthy')`,
+        status: sql<string>`${servedAutomationHealthStatusSql()}`,
         count: sql<number>`count(*)::int`,
       })
       .from(automations)
@@ -710,7 +850,7 @@ export class HealthProblemRepository {
           isNull(automations.deleted_at),
         ),
       )
-      .groupBy(sql`coalesce(${automations.health_status}, 'healthy')`);
+      .groupBy(servedAutomationHealthStatusSql());
     const totals: Record<AutomationHealthStatus, number> = { healthy: 0, degraded: 0, stopped: 0 };
     for (const row of rows) {
       totals[row.status as AutomationHealthStatus] = Number(row.count);

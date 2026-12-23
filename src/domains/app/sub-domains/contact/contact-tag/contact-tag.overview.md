@@ -51,7 +51,7 @@ contact holds, and gave the contact sub-domain's tag adds the account's spelling
   adds a `lower(name)` index stops first on any account holding clashing names (feat-launch-ui-api-gaps D45, DS-2).
 - **One tag per name in either Unicode form** (fix-audience-tags-notes-and-filters TG1, D4, D5, bug 9): a typed name is
   saved composed (NFC), and the catalog's compares — the taken and clash checks, the spelling and
-  held-spelling reads — goes through one SQL fold (`foldedName`: composed, lower case), so a name stored earlier in the
+  held-spelling reads — go through one SQL fold (`foldedName`: composed, lower case), so a name stored earlier in the
   other form is reused, never doubled. The list's on-demand insert folds the case only: contacts that hold both forms
   keep two rows, each with its count, until they are merged; `used_by` and the in-use warnings compare composed too, case apart. No stored
   row is rewritten: two rows an account already had stay two until they are merged (a rename or create naming one form

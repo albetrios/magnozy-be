@@ -884,6 +884,15 @@ The canonical exports live under [src/shared/constants/](src/shared/constants/) 
   - Lower → false stops on busy lanes; higher → a real stop is seen later.
 - **Last reviewed**: 2026-12-01
 
+## HEALTH_DELIVERY_STOPPED_MIN_RUNS / HEALTH_DELIVERY_STOPPED_WINDOW_DAYS
+
+- **Value**: at least 3 runs that reached nobody since the last sent message, over up to 7 days, one of them in the last 24 hours
+- **Source**: [src/domains/app/sub-domains/health-problem/health-problem.constants.ts](src/domains/app/sub-domains/health-problem/health-problem.constants.ts)
+- **Rationale**: `delivery_stopped` (fix-lane-fifteen-edge-cases #28): one person who cannot get messages is no stop, and a quiet automation gathers three runs over days. Runs held back because of the person or her comment are left out.
+- **Consequences of change**:
+  - Fewer runs → one bad moment reads as a stop; more, or a shorter window → a quiet automation that reaches nobody is told later or never.
+- **Last reviewed**: 2026-12-23
+
 ## HEALTH_PROBLEM_RESOLVED_KEEP_DAYS
 
 - **Value**: 90 days after `resolved_at`

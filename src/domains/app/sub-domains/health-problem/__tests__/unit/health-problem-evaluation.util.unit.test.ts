@@ -25,6 +25,8 @@ function automation(overrides: Partial<HealthAutomationFacts> = {}): HealthAutom
     failedCount: 0,
     sentCount: 0,
     runCount: 0,
+    recentRunCount: 0,
+    isStopped: false,
     newestSentAt: null,
     newestFailedAt: null,
     targetInstagramMediaId: null,
@@ -67,17 +69,62 @@ describe('health evaluation rules', () => {
   });
 
   it('opens delivery_stopped when runs started but nothing was sent', () => {
-    expect(kindsOf({ ...none, automations: [automation({ runCount: 3, sentCount: 0 })] })).toEqual([
-      'delivery_stopped',
-    ]);
-    expect(kindsOf({ ...none, automations: [automation({ runCount: 3, sentCount: 1 })] })).toEqual(
-      [],
-    );
+    expect(
+      kindsOf({
+        ...none,
+        automations: [automation({ runCount: 3, recentRunCount: 3, sentCount: 0 })],
+      }),
+    ).toEqual(['delivery_stopped']);
+    expect(
+      kindsOf({
+        ...none,
+        automations: [automation({ runCount: 3, recentRunCount: 3, sentCount: 1 })],
+      }),
+    ).toEqual([]);
+  });
+
+  it('calls it stopped only from three runs that reached nobody (#28)', () => {
+    for (const runCount of [1, 2]) {
+      expect(
+        kindsOf({ ...none, automations: [automation({ runCount, recentRunCount: runCount })] }),
+      ).toEqual([]);
+    }
+  });
+
+  it('gathers the three runs over days, but needs a fresh one, so a repaired automation heals (#28)', () => {
+    expect(
+      kindsOf({ ...none, automations: [automation({ runCount: 3, recentRunCount: 1 })] }),
+    ).toEqual(['delivery_stopped']);
+    expect(
+      kindsOf({ ...none, automations: [automation({ runCount: 3, recentRunCount: 0 })] }),
+    ).toEqual([]);
+  });
+
+  it('opens no delivery problem for an automation an automatic stop already stopped (#25)', () => {
+    expect(
+      kindsOf({
+        ...none,
+        automations: [
+          automation({ isStopped: true, runCount: 5, recentRunCount: 5 }),
+          automation({
+            id: 2,
+            isStopped: true,
+            settledCount: 20,
+            failedCount: 10,
+            sentCount: 10,
+          }),
+        ],
+      }),
+    ).toEqual([]);
   });
 
   it('opens no delivery problem while Meta is down for every account (§ 2.10)', () => {
     expect(
-      kindsOf({ ...none, isMetaDown: true, automations: [automation({ runCount: 3 })] }),
+      kindsOf({
+        ...none,
+        isMetaDown: true,
+        automations: [automation({ runCount: 3, recentRunCount: 3 })],
+      }),
     ).toEqual([]);
   });
 
