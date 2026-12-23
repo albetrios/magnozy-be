@@ -76,6 +76,7 @@ function conversationRow(
     last_direct_message_received_at: at,
     ad_conversation_started_at: null,
     last_message_kind: 'text',
+    last_message_is_unsent: false,
     contact_instagram_user_id: '17841400000000001',
     ...overrides,
   };

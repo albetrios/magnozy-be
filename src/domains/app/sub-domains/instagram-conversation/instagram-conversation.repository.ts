@@ -3,6 +3,7 @@ import {
   and,
   arrayOverlaps,
   asc,
+  desc,
   eq,
   getTableColumns,
   gt,
@@ -67,6 +68,8 @@ export type InstagramConversationViewRow = InstagramConversationRow & {
   ad_conversation_started_at: Date | null;
   /** The newest message's kind, or `null` before the message store has it. */
   last_message_kind: string | null;
+  /** Whether the newest message was taken back, or `null` before the message store has it. */
+  last_message_is_unsent: boolean | null;
   /** Her Instagram-scoped id — the recipient of a direct call (ROUTE row R8). */
   contact_instagram_user_id: string | null;
 };
@@ -134,16 +137,22 @@ const HOLDER_JOIN = and(
 );
 
 /**
- * The newest message's kind — one probe of the thread index, pinned to the newest message's own
- * month part by `sent_at = last_message_at`.
+ * One column of the newest message — one probe of the thread index, pinned to the newest message's
+ * own month part by `sent_at = last_message_at`.
  */
-const LAST_MESSAGE_KIND = sql<string | null>`(
-  SELECT ${instagram_conversation_messages.kind} FROM ${instagram_conversation_messages}
+function lastMessageColumn<T>(
+  column:
+    | typeof instagram_conversation_messages.kind
+    | typeof instagram_conversation_messages.is_unsent,
+): SQL<T | null> {
+  return sql<T | null>`(
+  SELECT ${column} FROM ${instagram_conversation_messages}
   WHERE ${instagram_conversation_messages.instagram_conversation_id} = ${instagram_conversations.id}
     AND ${instagram_conversation_messages.sent_at} = ${instagram_conversations.last_message_at}
   ORDER BY ${instagram_conversation_messages.id} DESC
   LIMIT 1
 )`;
+}
 
 /** The view columns every read selects (2.A.6). */
 const VIEW_COLUMNS = {
@@ -156,7 +165,8 @@ const VIEW_COLUMNS = {
   taken_by_membership_public_id: memberships.public_id,
   last_direct_message_received_at: contact_activities.last_direct_message_received_at,
   ad_conversation_started_at: contact_activities.ad_conversation_started_at,
-  last_message_kind: LAST_MESSAGE_KIND,
+  last_message_kind: lastMessageColumn<string>(instagram_conversation_messages.kind),
+  last_message_is_unsent: lastMessageColumn<boolean>(instagram_conversation_messages.is_unsent),
   contact_instagram_user_id: contacts.instagram_user_id,
 };
 
@@ -651,6 +661,60 @@ export class InstagramConversationRepository {
     const row = rows[0];
     if (row === undefined) throw new Error('instagram_conversation_upsert_lost');
     return row;
+  }
+
+  /** The conversation locked `FOR UPDATE` for a change of one of its messages, or `null` when gone. */
+  async lockById({
+    organizationId,
+    conversationId,
+  }: {
+    organizationId: number;
+    conversationId: number;
+  }): Promise<InstagramConversationRow | null> {
+    const rows = await this.db()
+      .select()
+      .from(instagram_conversations)
+      .where(
+        and(
+          eq(instagram_conversations.organization_id, organizationId),
+          eq(instagram_conversations.id, conversationId),
+        ),
+      )
+      .limit(1)
+      .for('update');
+    return rows[0] ?? null;
+  }
+
+  /**
+   * The internal id of the conversation's newest message — the row the list's line describes
+   * (`last_message_kind`'s probe) — or `null` before the message store has it.
+   */
+  async findNewestMessageId({
+    organizationId,
+    conversationId,
+  }: {
+    organizationId: number;
+    conversationId: number;
+  }): Promise<number | null> {
+    const rows = await this.db()
+      .select({ id: instagram_conversation_messages.id })
+      .from(instagram_conversations)
+      .innerJoin(
+        instagram_conversation_messages,
+        and(
+          eq(instagram_conversation_messages.instagram_conversation_id, instagram_conversations.id),
+          eq(instagram_conversation_messages.sent_at, instagram_conversations.last_message_at),
+        ),
+      )
+      .where(
+        and(
+          eq(instagram_conversations.organization_id, organizationId),
+          eq(instagram_conversations.id, conversationId),
+        ),
+      )
+      .orderBy(desc(instagram_conversation_messages.id))
+      .limit(1);
+    return rows[0]?.id ?? null;
   }
 
   /** Writes one conversation's change and bumps `updated_at`; `false` when the row is gone. */

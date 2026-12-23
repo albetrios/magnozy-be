@@ -50,7 +50,8 @@ export function serializeInstagramConversationWindow({
  *
  * @remarks
  * - **Algorithm:** public ids only (`igcv_`, `con_`, `cha_`, `mem_`); the window from the contact's
- *   last DM at `now`; the newest message's sender type, kind, preview and time.
+ *   last DM at `now`; the newest message's sender type, kind, preview, time and whether it was taken back (no preview
+ *   then).
  * - **Failure modes:** none. **Side effects:** none. The preview is message text the team already
  *   sees; it never reaches a log (K2).
  */
@@ -79,7 +80,8 @@ export function serializeInstagramConversation({
     last_message: {
       sender_type: row.last_message_sender_type as InstagramConversationSenderType,
       kind: row.last_message_kind,
-      preview: row.last_message_preview,
+      preview: row.last_message_is_unsent === true ? null : row.last_message_preview,
+      is_unsent: row.last_message_is_unsent === true,
       at: row.last_message_at.toISOString(),
     },
     window: serializeInstagramConversationWindow({

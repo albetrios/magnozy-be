@@ -6,6 +6,8 @@ import {
   InstagramConversationMessageService,
   type InstagramConversationMessageServiceDependencies,
 } from '@/domains/app/sub-domains/instagram-conversation/instagram-conversation-message/instagram-conversation-message.service.js';
+import { InstagramConversationRepository } from '@/domains/app/sub-domains/instagram-conversation/instagram-conversation.repository.js';
+import { serializeInstagramConversation } from '@/domains/app/sub-domains/instagram-conversation/instagram-conversation.serializer.js';
 import { InstagramConversationMessageRepository } from '@/domains/app/sub-domains/instagram-conversation/instagram-conversation-message/instagram-conversation-message.repository.js';
 import { InstagramTeamReplyInFlightError } from '@/domains/app/sub-domains/instagram-conversation/instagram-conversation-message/instagram-conversation-message.types.js';
 import { addAnalyticsDayCounts } from '@/domains/app/sub-domains/instagram-analytics/instagram-analytics.service.js';
@@ -1011,6 +1013,123 @@ describe('InstagramConversationMessageService — message changes and the takeov
         'team_member',
         'instagram_app',
       ]);
+    });
+  });
+
+  /**
+   * fix-inbox-truth-and-handover R2 (bug #2, IL1): the chat list's line follows an unsend and an
+   * edit of the newest message, and only of the newest.
+   */
+  describe('the list line follows an unsend and an edit (fix-inbox-truth-and-handover #2)', () => {
+    function receive({
+      metaMessageId,
+      text,
+      sentAt,
+    }: Record<'metaMessageId' | 'text', string> & { sentAt: Date }) {
+      return service.recordInboundMessage({
+        databaseHandle: handle(),
+        organizationId,
+        channelAccountId,
+        contactId: contact.id,
+        message: {
+          kind: 'text',
+          metaMessageId,
+          text,
+          attachments: [],
+          replyToMetaMessageId: null,
+          reaction: null,
+        },
+        sentAt,
+      });
+    }
+
+    function change(
+      input: { metaMessageId: string } & (
+        | { type: 'unsent' }
+        | { type: 'edit'; text: string | null }
+      ),
+    ) {
+      return service.applyMessageChange({
+        databaseHandle: handle(),
+        organizationId,
+        channelAccountId,
+        change: input,
+        occurredAt: new Date(),
+      });
+    }
+
+    async function listLine(): Promise<unknown> {
+      const [row] = await operatorQuery<Array<{ public_id: string }>>`
+        SELECT public_id FROM app.instagram_conversations WHERE id = ${conversationId}`;
+      const view = await new InstagramConversationRepository(
+        getOperatorDatabase() as unknown as RequestScopedPostgresDatabase,
+      ).findViewByPublicId({ organizationId, conversationPublicId: row?.public_id ?? '' });
+      if (view === null) throw new Error('the conversation is gone');
+      const { preview, is_unsent, sender_type } = serializeInstagramConversation({
+        row: view,
+        now: new Date(),
+      }).last_message;
+      return { preview, is_unsent, sender_type };
+    }
+
+    async function storedPreview(): Promise<string | null | undefined> {
+      const [row] = await operatorQuery<Array<{ last_message_preview: string | null }>>`
+        SELECT last_message_preview FROM app.instagram_conversations WHERE id = ${conversationId}`;
+      return row?.last_message_preview;
+    }
+
+    const later = (seconds: number) => new Date(Date.now() + seconds * 1000);
+
+    it('drops the words of the newest message she takes back, in the row too', async () => {
+      await receive({
+        metaMessageId: 'm_secret',
+        text: 'My card PIN is 4321 secret',
+        sentAt: later(1),
+      });
+
+      await change({ type: 'unsent', metaMessageId: 'm_secret' });
+
+      expect(await listLine()).toEqual({ preview: null, is_unsent: true, sender_type: 'contact' });
+      expect(await storedPreview()).toBeNull();
+    });
+
+    it('shows the new words of the newest message she edits, cut as any preview', async () => {
+      await receive({ metaMessageId: 'm_size', text: 'I want size M', sentAt: later(1) });
+
+      await change({ type: 'edit', metaMessageId: 'm_size', text: 'Sorry I want size XL' });
+      expect(await listLine()).toEqual({
+        preview: 'Sorry I want size XL',
+        is_unsent: false,
+        sender_type: 'contact',
+      });
+
+      await change({ type: 'edit', metaMessageId: 'm_size', text: 'é'.repeat(300) });
+      expect(await storedPreview()).toBe('é'.repeat(200));
+    });
+
+    it.each([{ type: 'unsent' as const }, { type: 'edit' as const, text: 'changed later' }])(
+      'leaves the line alone when an older message changes ($type)',
+      async (older) => {
+        await receive({ metaMessageId: 'm_old', text: 'old message', sentAt: later(1) });
+        await receive({ metaMessageId: 'm_new', text: 'newest message', sentAt: later(2) });
+
+        await change({ ...older, metaMessageId: 'm_old' });
+
+        expect(await listLine()).toEqual({
+          preview: 'newest message',
+          is_unsent: false,
+          sender_type: 'contact',
+        });
+      },
+    );
+
+    it('a new message after the unsend takes the line again', async () => {
+      await receive({ metaMessageId: 'm_gone', text: 'oops', sentAt: later(1) });
+      await change({ type: 'unsent', metaMessageId: 'm_gone' });
+
+      await receive({ metaMessageId: 'm_next', text: 'What is the price?', sentAt: later(2) });
+
+      expect(await listLine()).toMatchObject({ preview: 'What is the price?', is_unsent: false });
     });
   });
 

@@ -49,6 +49,7 @@ function buildRow(
     last_direct_message_received_at: at,
     ad_conversation_started_at: null,
     last_message_kind: 'text',
+    last_message_is_unsent: false,
     contact_instagram_user_id: '17841400000000001',
     ...overrides,
   };
@@ -76,6 +77,7 @@ describe('instagram-conversation.serializer', () => {
         sender_type: 'contact',
         kind: 'text',
         preview: 'Hello',
+        is_unsent: false,
         at: '2026-11-27T08:00:00.000Z',
       },
       window: {
@@ -90,6 +92,14 @@ describe('instagram-conversation.serializer', () => {
       updated_at: '2026-11-27T08:00:00.000Z',
     });
     expect(JSON.stringify(output)).not.toMatch(/"(organization_id|contact_id)"/);
+  });
+
+  it('says a newest message was taken back and never its words, whatever the row still holds (fix-inbox-truth-and-handover IL1)', () => {
+    const { last_message } = serializeInstagramConversation({
+      row: { ...buildRow(), last_message_is_unsent: true },
+      now: NOW,
+    });
+    expect(last_message).toMatchObject({ preview: null, is_unsent: true });
   });
 
   it('closes the window 23 h 45 m after her last DM, and has none before her first', () => {

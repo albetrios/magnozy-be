@@ -84,6 +84,10 @@ R8) — live in the nested [messages](instagram-conversation-message/instagram-c
 - **One unread rule** (fix-mark-read-reactions): a kind in `INSTAGRAM_CONVERSATION_UNCOUNTED_MESSAGE_KINDS`
   (a reaction) never counts as unread — the intake adds nothing for it, and route 162's recount with
   `up_to_message_id` leaves it out, so the badge means the same however it was set.
+- **The list's line follows its newest message** (fix-inbox-truth-and-handover IL1, bug #2): an unsend of the newest
+  message empties `last_message_preview` and the object says `last_message.is_unsent` with a `null` preview; an edit
+  puts its new words there — in the change's own commit, behind the conversation lock. An older message changed leaves
+  the line as it is; lines saved wrong before were corrected by a migration.
 - **A reaction's preview is its emoji** (fix-lane-twelve-edge-cases RE4, D17): her reaction still becomes the
   newest message (time, sender, kind `reaction`), and `last_message.preview` is its emoji — written at intake by
   the message sub-domain's one newest-message helper; a reaction taken in before has a `null` preview (no

@@ -1700,13 +1700,15 @@ export class InstagramConversationMessageService implements InstagramConversatio
 
   /**
    * The intake's write of a change to a message the inbox holds, in its event transaction (WC-2,
-   * CV9, K1 — ROUTE row R11): her edit replaces the text; her unsend erases the text and the files;
+   * CV9, K1 — ROUTE row R11): her edit replaces the text; her unsend erases the text and the files — and, for the
+   * conversation's newest message, the list's line follows (fix-inbox-truth-and-handover IL1);
    * her read receipt marks our messages up to that one seen.
    *
    * @remarks
    * Algorithm: the message by Meta's id (none → nothing; a change to a message the inbox never held
-   * — before the connect, I-D11 — is dropped); then the change, and the conversation's `updated_at`
-   * so route 157's poll sees it. Failure modes: a database error rolls the event back. Side effects:
+   * — before the connect, I-D11 — is dropped); the conversation's lock (conversation, then message:
+   * the order every writer keeps); then the change, and the conversation's `updated_at`
+   * so route 157's poll sees it — with the preview of an edited or unsent newest message. Failure modes: a database error rolls the event back. Side effects:
    * the message row, the conversation row; an unsend answers our copies' upload ids for the caller
    * to remove after the commit. Never logs the text (K2).
    */
@@ -1731,6 +1733,14 @@ export class InstagramConversationMessageService implements InstagramConversatio
     });
     if (row === null) return none;
     const key = { organizationId: input.organizationId, messageId: row.id, sentAt: row.sent_at };
+    const conversations = new InstagramConversationRepository(input.databaseHandle);
+    const conversationKey = {
+      organizationId: input.organizationId,
+      conversationId: row.instagram_conversation_id,
+    };
+    await conversations.lockById(conversationKey);
+    /** The newest message's text once this change is applied; `undefined` when its text stays. */
+    let changedText: string | null | undefined;
     let result: AppliedConversationMessageChange;
     if (input.change.type === 'edit') {
       const isApplied = await messages.applyEdit({
@@ -1738,8 +1748,10 @@ export class InstagramConversationMessageService implements InstagramConversatio
         text: input.change.text,
         editedAt: input.occurredAt,
       });
+      changedText = input.change.text;
       result = { isApplied, uploadPublicIdsToDelete: [] };
     } else if (input.change.type === 'unsent') {
+      changedText = null;
       const attachments = await messages.applyUnsent(key);
       result =
         attachments === null
@@ -1760,10 +1772,12 @@ export class InstagramConversationMessageService implements InstagramConversatio
       result = { isApplied: marked > 0, uploadPublicIdsToDelete: [] };
     }
     if (result.isApplied) {
-      await new InstagramConversationRepository(input.databaseHandle).update({
-        organizationId: input.organizationId,
-        conversationId: row.instagram_conversation_id,
-        change: {},
+      const isLineChanged =
+        changedText !== undefined &&
+        (await conversations.findNewestMessageId(conversationKey)) === row.id;
+      await conversations.update({
+        ...conversationKey,
+        change: isLineChanged ? { last_message_preview: listPreview(changedText ?? null) } : {},
       });
     }
     return result;
@@ -2630,11 +2644,16 @@ function newestMessageChange({
   return {
     last_message_at: sentAt,
     last_message_sender_type: senderType,
-    last_message_preview: conversationMessagePreview({
-      text,
-      maxCharacters: INSTAGRAM_CONVERSATION_PREVIEW_MAX_CHARACTERS,
-    }),
+    last_message_preview: listPreview(text),
   };
+}
+
+/** The list line's preview of a newest message's text (2.A.3), cut to its column. */
+function listPreview(text: string | null): string | null {
+  return conversationMessagePreview({
+    text,
+    maxCharacters: INSTAGRAM_CONVERSATION_PREVIEW_MAX_CHARACTERS,
+  });
 }
 
 /**

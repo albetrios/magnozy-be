@@ -37,8 +37,8 @@ No screen features. Flow features, in order: [owner-message-kept](plans/features
 
 | # | Work item | Kind | Depends on | Skill/driver | Acceptance | Assignee | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| R1 | Bug #1: an echo is ours only by its id or its words ([routes-final § 1](plans/routes-final.md), IE1–IE2) | sub-domain | none | `/be-build-requirement` (CHANGE) + `be-workers-events` | AC1–AC2 | Claude | in progress |
-| R2 | Bug #2: the list line follows an unsend and an edit ([§ 1](plans/routes-final.md), IL1–IL2) | sub-domain | R1 | `/be-build-requirement` (CHANGE) + `be-db-migration-maintainer` | AC3–AC4 | Claude | open |
+| R1 | Bug #1: an echo is ours only by its id or its words ([routes-final § 1](plans/routes-final.md), IE1–IE2) | sub-domain | none | `/be-build-requirement` (CHANGE) + `be-workers-events` | AC1–AC2 | Claude | done |
+| R2 | Bug #2: the list line follows an unsend and an edit ([§ 1](plans/routes-final.md), IL1–IL2) | sub-domain | R1 | `/be-build-requirement` (CHANGE) + `be-db-migration-maintainer` | AC3–AC4 | Claude | in progress |
 | R3 | Bug #3: a team file has a viewing link ([§ 1](plans/routes-final.md), IF1) | sub-domain | R2 | `/be-build-requirement` (CHANGE) | AC5 | Claude | open |
 | R4 | Bug #4: only a reply Instagram took stops the automation ([§ 1](plans/routes-final.md), IH1) | sub-domain | R3 | `/be-build-requirement` (CHANGE) | AC6–AC7 | Claude | open |
 | R5 | Bug #5: a member who may not answer holds no chat ([§ 1](plans/routes-final.md) IT1, [§ 2](plans/routes-final.md) MR1) | sub-domain | R2 | `/be-build-requirement` (CHANGE) | AC8–AC9 | Claude | open |
