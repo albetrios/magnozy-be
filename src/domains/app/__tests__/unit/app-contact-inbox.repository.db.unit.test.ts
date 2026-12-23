@@ -4,6 +4,7 @@ import {
   appContactInboxConditions,
   contactAssigneeSql,
   contactHasUnreadSql,
+  contactStoredCommentIdsSql,
   countContactMessagesSent,
 } from '@/domains/app/app-contact-inbox.repository.js';
 import {
@@ -158,6 +159,7 @@ describe('app contact inbox reader (database)', () => {
   it('is the inbox port the condition service takes (AU-A9)', () => {
     expect(appContactInboxConditions.hasUnreadSql).toBe(contactHasUnreadSql);
     expect(appContactInboxConditions.assigneeSql).toBe(contactAssigneeSql);
+    expect(appContactInboxConditions.storedCommentIdsSql).toBe(contactStoredCommentIdsSql);
   });
 });
 

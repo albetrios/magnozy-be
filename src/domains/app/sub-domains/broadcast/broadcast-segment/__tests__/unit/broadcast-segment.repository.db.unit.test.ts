@@ -18,6 +18,7 @@ import {
   insertContact,
   insertInstagramAccount,
 } from '@/domains/app/sub-domains/contact/__tests__/factories/contact.factory.js';
+import { appContactInboxConditions } from '@/domains/app/app-contact-inbox.repository.js';
 import { automations } from '@/domains/app/sub-domains/automation/automation.schema.js';
 import { automation_run_open_keys } from '@/domains/app/sub-domains/automation/automation-run/automation-run-open-key.schema.js';
 import { insertAutomation } from '@/domains/app/sub-domains/automation/__tests__/factories/automation.factory.js';
@@ -150,6 +151,7 @@ describe('BroadcastSegmentRepository audience (database)', () => {
         channelAccountId,
         conditions,
         references: { automationIds, timeZone: 'UTC' },
+        inbox: appContactInboxConditions,
       }),
     });
     return { matched: result.matched, canReceiveNow: result.canReceiveNow };
