@@ -213,6 +213,29 @@ describe('runInstagramConversationUpkeepDuty (database)', () => {
     expect(rows.find((row) => Number(row.id) === fresh.id)?.send_status).toBe('sending');
   });
 
+  it('shows the owner’s photo kept while a lost team photo was on its way: the line and the Instagram app’s take (fix-inbox-truth-and-handover IE3)', async () => {
+    const conversationId = await insertConversation({});
+    await operatorQuery`
+      UPDATE app.instagram_conversations SET last_message_at = now() - interval '20 minutes'
+      WHERE id = ${conversationId}`;
+    for (const [senderType, sendStatus, createdAgo] of [
+      ['team_member', 'sending', '10 minutes'],
+      ['instagram_app', null, '9 minutes'],
+    ] as const) {
+      const { id } = await insertMessage({ conversationId, senderType, sendStatus, createdAgo });
+      await operatorQuery`
+        UPDATE app.instagram_conversation_messages SET kind = 'image', text = NULL WHERE id = ${id}`;
+    }
+
+    await runInstagramConversationUpkeepDuty({ context: context(), copyQueue, runInDatabaseSlot });
+
+    const [row] = await operatorQuery<
+      Array<{ taken_by: string | null; last_message_sender_type: string }>
+    >`SELECT taken_by, last_message_sender_type FROM app.instagram_conversations
+      WHERE id = ${conversationId}`;
+    expect(row).toEqual({ taken_by: 'instagram_app', last_message_sender_type: 'instagram_app' });
+  });
+
   it('never settles a retry in flight: a reply created long ago, re-sent just now (A4 IX3)', async () => {
     const conversationId = await insertConversation({});
     const retried = await insertMessage({

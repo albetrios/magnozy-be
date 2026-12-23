@@ -103,6 +103,11 @@ export interface InstagramConversationMessageListQuery {
   after: string | undefined;
 }
 
+/** Whether `reply`'s text is the echo's, spaces and line breaks around it aside. */
+function isSameText(text: string | null): SQL {
+  return sql`btrim(reply.text, E' \\t\\r\\n') = btrim(${text}::text, E' \\t\\r\\n')`;
+}
+
 /**
  * The SQL of an echo's match with our team replies ({@link
  * InstagramConversationMessageRepository.matchTeamReplyEcho}): the conversation's recent team
@@ -126,8 +131,8 @@ function teamReplyEchoSql({
     [...INSTAGRAM_TEAM_REPLY_MAYBE_DELIVERED_REASONS].map((reason) => sql`${reason}`),
     sql`, `,
   );
-  // The same text, or, for an echo without text, a file reply of the echo's kind.
-  const looksLikeEcho = sql`(reply.text = ${text}::text
+  // The same words, or, for an echo without text, a file reply of the echo's kind.
+  const looksLikeEcho = sql`(${isSameText(text)}
     OR (${text}::text IS NULL AND reply.kind <> 'text' AND reply.kind = ${kind}))`;
   const recentTeamReplies = sql`reply.organization_id = ${organizationId}
     AND reply.instagram_conversation_id = ${conversation}
@@ -597,7 +602,7 @@ export class InstagramConversationMessageRepository {
           WHERE ${recentTeamReplies}
             AND reply.send_status = 'sent'
             AND reply.failure_reason = ${INSTAGRAM_TEAM_REPLY_TEXT_NOT_SENT_REASON}
-            AND reply.text = ${text}::text
+            AND ${isSameText(text)}
             AND reply.meta_message_id IS DISTINCT FROM ${metaMessageId}
           ORDER BY reply.sent_at, reply.id
           LIMIT 1)
@@ -612,7 +617,7 @@ export class InstagramConversationMessageRepository {
             reply.meta_message_id = ${metaMessageId}
             OR ${fileMetaMessageId} = ${metaMessageId}
             OR (reply.meta_message_id IS NULL AND ${looksLikeEcho})
-            OR (reply.kind <> 'text' AND reply.text = ${text}::text
+            OR (reply.kind <> 'text' AND ${isSameText(text)}
               AND (${fileMetaMessageId} IS NULL OR ${fileMetaMessageId} = reply.meta_message_id))
           )), false) AS is_ours,
           COALESCE(bool_or(${text}::text IS NULL AND reply.kind <> 'text' AND reply.kind = ${kind}
@@ -662,19 +667,24 @@ export class InstagramConversationMessageRepository {
   }
 
   /**
-   * The conversation's newest message of the senders named (all when none is), sent before `before`
-   * when given, or `null`. A team reply that did not go out is never one, nor her reaction.
+   * The conversation's newest message of the sender named (any when none is), sent since `since` and
+   * before `before` when given, or `null`. A team reply that did not go out is never one, nor her reaction.
    */
   async findNewest({
     organizationId,
     conversationId,
     senderType,
+    since,
     before,
+    isFile = false,
   }: {
     organizationId: number;
     conversationId: number;
     senderType?: string | undefined;
+    since?: Date | undefined;
     before?: Date | undefined;
+    /** Files only: a photo, a voice note, a document. */
+    isFile?: boolean | undefined;
   }): Promise<InstagramConversationMessageRow | null> {
     const rows = await this.db()
       .select()
@@ -686,6 +696,8 @@ export class InstagramConversationMessageRepository {
           senderType === undefined
             ? undefined
             : eq(instagram_conversation_messages.sender_type, senderType),
+          since === undefined ? undefined : gte(instagram_conversation_messages.sent_at, since),
+          isFile ? ne(instagram_conversation_messages.kind, 'text') : undefined,
           before === undefined ? undefined : lt(instagram_conversation_messages.sent_at, before),
           sql`(${instagram_conversation_messages.send_status} IS NULL OR ${instagram_conversation_messages.send_status} = 'sent')`,
           ne(instagram_conversation_messages.kind, 'reaction'),

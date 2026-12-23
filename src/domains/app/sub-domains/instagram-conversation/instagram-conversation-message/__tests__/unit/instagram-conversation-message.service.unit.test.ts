@@ -20,6 +20,7 @@ const mocks = vi.hoisted(() => ({
   conversations: {
     findViewByPublicId: vi.fn(),
     findActiveMembershipIdOfUser: vi.fn(),
+    lockById: vi.fn(),
     findActiveMembershipId: vi.fn(),
     update: vi.fn(),
   },
@@ -311,6 +312,7 @@ describe('InstagramConversationMessageService', () => {
     mocks.conversations.findActiveMembershipIdOfUser.mockResolvedValue(61);
     mocks.conversations.findActiveMembershipId.mockResolvedValue(61);
     mocks.conversations.update.mockResolvedValue(true);
+    mocks.conversations.lockById.mockResolvedValue(conversationRow());
     mocks.messages.insert.mockResolvedValue({ id: 51, public_id: MESSAGE_PUBLIC_ID });
     mocks.messages.finishTeamReply.mockResolvedValue(true);
     mocks.messages.deleteUnsentTeamReply.mockResolvedValue(true);
@@ -632,7 +634,7 @@ describe('InstagramConversationMessageService', () => {
           mocks.conversations.findViewByPublicId.mock.calls.filter(
             ([input]) => (input as { lock?: boolean }).lock === true,
           ),
-        ).toHaveLength(1);
+        ).toHaveLength(2);
       }
 
       it('answers 503 instagram_unavailable when Meta is down and removes the reply, so the resend its freed key allows is the one copy', async () => {

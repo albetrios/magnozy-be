@@ -120,7 +120,7 @@ the message object, and ROUTE row R8 the failed team reply's retry
   be a reply's own (one of its kind is being sent, or its caption's echo came first) is kept as the owner's message at
   once — the intake never waits — with nothing else on the conversation changed; the reply's settlement, which knows
   Meta's ids, removes it when it was the reply's own (`removeEchoCopiesOfReply`), else shows it as the owner's: the
-  list line and the Instagram app's take (`showKeptOwnerMessage`). Other words are the owner's beyond doubt. A reply
+  list line and the Instagram app's take (`showKeptOwnerFile`, which the upkeep's `worker_lost` runs too). Other words are the owner's beyond doubt. A reply
   whose answer never comes keeps the copy: a photo may then show as sent from the Instagram app beside a reply that
   says it may have arrived. Any other echo is the Instagram
   app's message (its takeover is ROUTE row R11's), stored with its kind and files as the echo reader reads them,

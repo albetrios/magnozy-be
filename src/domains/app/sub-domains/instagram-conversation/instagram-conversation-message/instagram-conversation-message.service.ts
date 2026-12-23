@@ -608,12 +608,7 @@ export class InstagramConversationMessageService implements InstagramConversatio
         // Nothing reached Meta: the error (503, or 409 for a stop it found) frees the idempotency key,
         // so the reply is removed — the resend that key allows is its one copy (bug #34).
         if (answersWithError(outcome)) {
-          await this.discardUnsentTeamReply({
-            scope,
-            key,
-            conversation: prepared.conversation,
-            isHandOverEnabled,
-          });
+          await this.discardUnsentTeamReply({ scope, key, prepared, file, isHandOverEnabled });
           throw outcome.error;
         }
         // Anything that may have reached Meta answers the reply as a cacheable 200 — the same key
@@ -630,6 +625,7 @@ export class InstagramConversationMessageService implements InstagramConversatio
             sentAt,
             isHandOverEnabled,
           },
+          isFileReply: file !== null,
           savedReplyId: prepared.savedReplyId,
         });
         return { saved, settlement, isSettled };
@@ -802,6 +798,7 @@ export class InstagramConversationMessageService implements InstagramConversatio
     conversation,
     settlement,
     accepted,
+    isFileReply,
     restoreSentAt,
     savedReplyId = null,
   }: {
@@ -811,6 +808,8 @@ export class InstagramConversationMessageService implements InstagramConversatio
     settlement: TeamReplySettlement;
     /** What the conversation's change reads once Instagram took the reply. */
     accepted: AcceptedTeamReply;
+    /** A file went, or should have: a file of the owner's may have been kept meanwhile (IE3). */
+    isFileReply: boolean;
     /**
      * A failed retry's first `sent_at`, put back only when the retry reached nothing (A4 IX3); a
      * retry that may have reached her keeps the retry time (fix-lane-twelve-edge-cases D26).
@@ -830,14 +829,15 @@ export class InstagramConversationMessageService implements InstagramConversatio
     const settle = async (databaseHandle: TeamReplyUnitHandle): Promise<void> => {
       const messages = new InstagramConversationMessageRepository();
       const conversations = new InstagramConversationRepository();
+      // The conversation, then the message: the echo's order, and what it keeps meanwhile is seen.
+      const locked = await conversations.findViewByPublicId({
+        organizationId: key.organizationId,
+        conversationPublicId: conversation.public_id,
+        lock: true,
+      });
       if (settlement.sendStatus === 'failed') {
         await messages.finishTeamReply({ ...key, ...settlement, restoreSentAt });
       } else {
-        const locked = await conversations.findViewByPublicId({
-          organizationId: key.organizationId,
-          conversationPublicId: conversation.public_id,
-          lock: true,
-        });
         const isFinished = await messages.finishTeamReply({ ...key, ...settlement });
         copiedUploadPublicIds = await this.removeEchoCopiesOfReply({
           messages,
@@ -855,10 +855,15 @@ export class InstagramConversationMessageService implements InstagramConversatio
           });
         }
       }
-      await this.showKeptOwnerMessage({
-        conversation,
-        isHandOverEnabled: accepted.isHandOverEnabled,
-      });
+      if (isFileReply) {
+        await showKeptOwnerFile({
+          databaseHandle,
+          organizationId: conversation.organization_id,
+          conversationId: conversation.id,
+          replySentAt: accepted.sentAt,
+          isHandOverEnabled: accepted.isHandOverEnabled,
+        });
+      }
       await this.recordSavedReplyUse({
         organizationId: key.organizationId,
         savedReplyId,
@@ -926,40 +931,6 @@ export class InstagramConversationMessageService implements InstagramConversatio
   }
 
   /**
-   * Shows a photo of the owner's that was kept while a reply was being sent, once that reply's end
-   * is known (IE3): newer than the conversation's newest message, it takes the list line and, with
-   * hand-over on and no member holding the chat, the chat for the Instagram app — what
-   * {@link recordInstagramAppMessage} does for a message that is the owner's beyond doubt. Nothing
-   * newer kept → nothing changes.
-   */
-  private async showKeptOwnerMessage({
-    conversation,
-    isHandOverEnabled,
-  }: {
-    conversation: InstagramConversationViewRow;
-    isHandOverEnabled: boolean;
-  }): Promise<void> {
-    const key = { organizationId: conversation.organization_id, conversationId: conversation.id };
-    const kept = await new InstagramConversationMessageRepository().findNewest({
-      ...key,
-      senderType: 'instagram_app',
-    });
-    if (kept === null) return;
-    const conversations = new InstagramConversationRepository();
-    const now = await conversations.lockById(key);
-    if (now === null || kept.sent_at <= now.last_message_at) return;
-    await conversations.update({
-      ...key,
-      change: instagramAppMessageChange({
-        conversation: now,
-        sentAt: kept.sent_at,
-        text: kept.text,
-        isHandOverEnabled,
-      }),
-    });
-  }
-
-  /**
    * Removes a first-try team reply nothing of which reached Meta (bug #34), before its error is
    * answered — retried once, then logged (never thrown over the error): a reply left `sending` is
    * settled `worker_lost` by the inbox upkeep (WC-12), whose retry asks `confirm_resend`.
@@ -967,19 +938,33 @@ export class InstagramConversationMessageService implements InstagramConversatio
   private async discardUnsentTeamReply({
     scope,
     key,
-    conversation,
+    prepared: { conversation },
+    file,
     isHandOverEnabled,
   }: {
     scope: OrganizationPrincipalDatabaseScope;
     key: { organizationId: number; messageId: number; sentAt: Date };
-    conversation: InstagramConversationViewRow;
+    prepared: { conversation: InstagramConversationViewRow };
+    /** The reply's file, or `null`: a file of the owner's may have been kept meanwhile (IE3). */
+    file: object | null;
     isHandOverEnabled: boolean;
   }): Promise<void> {
+    const conversationKey = {
+      organizationId: conversation.organization_id,
+      conversationId: conversation.id,
+    };
     await this.runTeamReplySettlementUnit({
       scope,
-      callback: async () => {
+      callback: async (databaseHandle) => {
+        await new InstagramConversationRepository().lockById(conversationKey);
         await new InstagramConversationMessageRepository().deleteUnsentTeamReply(key);
-        await this.showKeptOwnerMessage({ conversation, isHandOverEnabled });
+        if (file === null) return;
+        await showKeptOwnerFile({
+          databaseHandle,
+          ...conversationKey,
+          replySentAt: key.sentAt,
+          isHandOverEnabled,
+        });
       },
     });
   }
@@ -1097,8 +1082,11 @@ export class InstagramConversationMessageService implements InstagramConversatio
     if (last_message_sender_type !== 'instagram_app')
       return { isLastWord: false, answeredAt: null };
     const key = { organizationId: conversation.organization_id, conversationId: conversation.id };
-    const hers = await messages.findNewest({ ...key, senderType: 'contact' });
-    if (hers !== null && hers.sent_at > sentAt) return { isLastWord: false, answeredAt: null };
+    // She wrote again, or a newer reply already answered her: this one changes neither.
+    for (const senderType of ['contact', 'team_member']) {
+      const newer = await messages.findNewest({ ...key, senderType });
+      if (newer !== null && newer.sent_at > sentAt) return { isLastWord: false, answeredAt: null };
+    }
     const previous = await messages.findNewest({ ...key, before: sentAt });
     return {
       isLastWord: true,
@@ -1300,6 +1288,7 @@ export class InstagramConversationMessageService implements InstagramConversatio
             sentAt: retryAt,
             isHandOverEnabled,
           },
+          isFileReply: file !== null,
           restoreSentAt,
         });
         if (answersWithError(outcome)) throw outcome.error;
@@ -2809,6 +2798,58 @@ function newestMessageChange({
     last_message_sender_type: senderType,
     last_message_preview: listPreview(text),
   };
+}
+
+/**
+ * Shows a file of the owner's that was kept while a file reply was being sent, once that reply's end
+ * is known (fix-inbox-truth-and-handover IE3): what the Instagram app's message does when it is the
+ * owner's beyond doubt — the list line when it is the newest, and the Instagram app's take with
+ * hand-over on and no member holding the chat.
+ *
+ * @remarks
+ * - **Algorithm:** the newest file the Instagram app sent since the echo grace before the reply;
+ *   none → nothing. Run behind the conversation lock, after the reply was settled, removed or given
+ *   up (the settlement, and the upkeep's `worker_lost`).
+ * - **Failure modes:** a database error rolls the caller's unit back.
+ * - **Side effects:** the conversation row.
+ * - **Notes:** a file still unclear when its reply's process died after the caption's echo settled it
+ *   is not found by the upkeep: the photo is in the thread, the line follows with the next message.
+ */
+export async function showKeptOwnerFile({
+  databaseHandle,
+  organizationId,
+  conversationId,
+  replySentAt,
+  isHandOverEnabled,
+}: {
+  databaseHandle: TeamReplyUnitHandle;
+  organizationId: number;
+  conversationId: number;
+  /** The reply's `sent_at`: only a file that could have been taken for it counts. */
+  replySentAt: Date;
+  /** The account's `is_hand_over_enabled` (no settings row → `true`). */
+  isHandOverEnabled: boolean;
+}): Promise<void> {
+  const key = { organizationId, conversationId };
+  const conversations = new InstagramConversationRepository(databaseHandle);
+  const conversation = await conversations.lockById(key);
+  if (conversation === null) return;
+  const kept = await new InstagramConversationMessageRepository(databaseHandle).findNewest({
+    ...key,
+    senderType: 'instagram_app',
+    since: new Date(replySentAt.getTime() - TEAM_REPLY_ECHO_GRACE_MILLISECONDS),
+    isFile: true,
+  });
+  if (kept === null) return;
+  await conversations.update({
+    ...key,
+    change: instagramAppMessageChange({
+      conversation,
+      sentAt: kept.sent_at,
+      text: kept.text,
+      isHandOverEnabled,
+    }),
+  });
 }
 
 /**

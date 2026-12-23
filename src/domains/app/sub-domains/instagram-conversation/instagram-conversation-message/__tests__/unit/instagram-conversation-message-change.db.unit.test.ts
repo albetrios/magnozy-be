@@ -1239,9 +1239,11 @@ describe('InstagramConversationMessageService — message changes and the takeov
     async function answer({
       metaMessageId,
       fileMetaMessageId = null,
+      failureReason = null,
     }: {
-      metaMessageId: string;
+      metaMessageId: string | null;
       fileMetaMessageId?: string | null;
+      failureReason?: string | null;
     }): Promise<void> {
       const [reply] = await operatorQuery<
         Array<{ id: string; text: string | null; sent_at: Date; public_id: string }>
@@ -1260,7 +1262,13 @@ describe('InstagramConversationMessageService — message changes and the takeov
         scope: PRINCIPAL_SCOPE.VERIFIED({ organizationPublicId: reply?.public_id ?? '' }),
         key: { organizationId, messageId: Number(reply?.id), sentAt: reply?.sent_at },
         conversation,
-        settlement: { sendStatus: 'sent', metaMessageId, fileMetaMessageId, failureReason: null },
+        settlement: {
+          sendStatus: metaMessageId === null ? 'failed' : 'sent',
+          metaMessageId,
+          fileMetaMessageId,
+          failureReason,
+        },
+        isFileReply: true,
         accepted: {
           membershipId,
           text: reply?.text,
@@ -1387,6 +1395,77 @@ describe('InstagramConversationMessageService — message changes and the takeov
         last_message_sender_type: 'instagram_app',
         taken_by: 'team_member',
       });
+    });
+
+    it.each([false, true])(
+      'a photo the owner sent while a team photo was on its way shows and takes the chat once that photo fails (she wrote after it: %s)',
+      async (didSheWriteAfter) => {
+        await sheAsked();
+        await insertReply({
+          text: null,
+          kind: 'image',
+          sendStatus: 'sending',
+          attachments: ourPhoto(),
+        });
+        await echo({ metaMessageId: 'm_owner', text: null });
+        if (didSheWriteAfter) {
+          await service.recordInboundMessage({
+            databaseHandle: handle(),
+            organizationId,
+            channelAccountId,
+            contactId: contact.id,
+            message: {
+              kind: 'text',
+              metaMessageId: 'm_hers',
+              text: 'Hello?',
+              attachments: [],
+              replyToMetaMessageId: null,
+              reaction: null,
+            },
+            sentAt: new Date(Date.now() + 1_000),
+          });
+        }
+
+        await answer({ metaMessageId: null, failureReason: 'bad_text' });
+
+        expect(await conversationNow()).toMatchObject({
+          taken_by: 'instagram_app',
+          last_message_sender_type: didSheWriteAfter ? 'contact' : 'instagram_app',
+        });
+      },
+    );
+
+    it('a reply confirmed late, after a newer reply and the owner’s message, counts no second response', async () => {
+      await sheAsked();
+      await insertReply({ text: 'On its way', kind: 'text', sendStatus: 'sending' });
+      await operatorQuery`
+        UPDATE app.instagram_conversation_messages SET send_status = 'failed', failure_reason = 'no_answer'
+        WHERE instagram_conversation_id = ${conversationId} AND sender_type = 'team_member'`;
+      await operatorQuery`
+        INSERT INTO app.instagram_conversation_messages (public_id, organization_id,
+          instagram_conversation_id, channel_account_id, contact_id, sender_type, kind, text,
+          sent_by_membership_id, send_status, meta_message_id, sent_at)
+        VALUES (${generatePublicId('instagramConversationMessage')}, ${organizationId},
+          ${conversationId}, ${channelAccountId}, ${contact.id}, 'team_member', 'text', 'Second',
+          ${membershipId}, 'sent', 'm_second', now() - interval '10 seconds')`;
+      await echo({ metaMessageId: 'm_owner', text: 'I called her' });
+      await operatorQuery`
+        UPDATE app.instagram_conversations SET state = 'closed' WHERE id = ${conversationId}`;
+
+      await echo({ metaMessageId: 'm_first', text: 'On its way' });
+
+      expect(await responses()).toBe(0);
+      expect((await conversationNow())?.state).toBe('closed');
+    });
+
+    it('knows its own reply when Instagram trims the spaces around it', async () => {
+      await insertReply({ text: 'On its way \n', kind: 'text', sendStatus: 'sending' });
+
+      await echo({ metaMessageId: 'm_team', text: 'On its way' });
+
+      expect(await thread()).toMatchObject([
+        { sender_type: 'team_member', send_status: 'sent', meta_message_id: 'm_team' },
+      ]);
     });
 
     it('a hold the owner already had survives an early copy of a team photo', async () => {
