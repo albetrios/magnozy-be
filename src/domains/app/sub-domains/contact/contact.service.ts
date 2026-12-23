@@ -461,8 +461,11 @@ interface StartedBulkAction {
   matchedCount: number;
   /** The action's tag — an `add_tag`'s as the account spells it (9-D5); `null` without one. */
   tag: string | null;
-  /** A delete's click time (ISO, the database clock — CB5); absent otherwise. */
-  selectedAt?: string;
+  /**
+   * The click time (ISO, the database clock — CB5): when a delete's snapshot was taken, and the day a
+   * filter's day windows count back from on every piece (fix-lane-fourteen #8).
+   */
+  selectedAt: string;
   organizationId: number;
   /** The action row's id; `null` without a row (a tag or pause action with the flag off). */
   bulkActionId: number | null;
@@ -1133,7 +1136,7 @@ export class ContactService implements ContactTagJobPort {
    * ids, ascending, at most 100,000, read and stored by the row's one `INSERT … ARRAY(SELECT …)` —
    * the only contacts its pieces erase; its `matched_count` is the snapshot's size. Then, after
    * commit, the job enqueued through the bulk-action port with the organization's and account's
-   * public ids, the action and the selection — the filter as sent, a delete's click time. The job
+   * public ids, the action, the selection — the filter as sent — and the click time. The job
    * works in pieces of 500, a delete in pieces of 100 ({@link applyBulkActionPiece}, WC-36, R46).
    * With `RESUME_SWEEPS_ENABLED` (fix-dm-engine-hardening R11, CT1) the tag and pause actions write
    * their row too; a row's first piece is enqueued under its fresh random token after the commit
@@ -1209,12 +1212,13 @@ export class ContactService implements ContactTagJobPort {
           ...selection,
           cap: CONTACT_BULK_ACTION_MATCH_MAX_COUNT + 1,
         });
+        // The click, on the database clock: a delete's snapshot time, a filter's "today" (#8).
+        const selectedAt = await this.contactRepository.readDatabaseNow();
+        const base = { tag, selectedAt, organizationId: organization.id };
         if (bulkActionToken === undefined) {
-          return { matchedCount: count, tag, organizationId: organization.id, bulkActionId: null };
+          return { ...base, matchedCount: count, bulkActionId: null };
         }
         assertBulkMatchCount(count);
-        // A delete's click time on the database clock, and its snapshot: the ids its pieces erase.
-        const clickedAt = isDelete ? await this.contactRepository.readDatabaseNow() : undefined;
         const row = await this.bulkActionRepository.insert({
           organizationId: organization.id,
           channelAccountId,
@@ -1225,7 +1229,7 @@ export class ContactService implements ContactTagJobPort {
           selection: {
             contactPublicIds: input.contactPublicIds,
             filter: input.filter,
-            ...(clickedAt === undefined ? {} : { selectedAt: clickedAt }),
+            selectedAt,
           },
           selectedContactIds: isDelete
             ? this.contactRepository.bulkSelectionIdArray({
@@ -1236,10 +1240,8 @@ export class ContactService implements ContactTagJobPort {
           actorUserPublicId: caller.userPublicId === '' ? null : caller.userPublicId,
         });
         return {
+          ...base,
           matchedCount: row.selectedContactCount ?? count,
-          tag,
-          ...(clickedAt === undefined ? {} : { selectedAt: clickedAt }),
-          organizationId: organization.id,
           bulkActionId: row.id,
           row: { publicId: row.publicId, startedAt: row.startedAt },
         };
@@ -1255,7 +1257,7 @@ export class ContactService implements ContactTagJobPort {
       tag: started.tag,
       contactPublicIds: input.contactPublicIds,
       filter: input.filter,
-      ...(started.selectedAt === undefined ? {} : { selectedAt: started.selectedAt }),
+      selectedAt: started.selectedAt,
       actorUserPublicId: caller.userPublicId,
       // 10-D2: a delete's first piece waits out the grace window in the queue.
       ...(isDelete
@@ -1576,6 +1578,7 @@ export class ContactService implements ContactTagJobPort {
       filter: input.filter,
       actorUserPublicId: input.actorUserPublicId,
       tagsAsStored: isTagRouteJob(input),
+      startedAt: input.selectedAt === undefined ? undefined : new Date(input.selectedAt),
     });
     if (filter === 'unreadable') return { refusal: 'filter_unreadable' };
     const afterContactId = await this.resolveBulkCursorContactId({
@@ -1730,6 +1733,7 @@ export class ContactService implements ContactTagJobPort {
     filter,
     actorUserPublicId,
     tagsAsStored = false,
+    startedAt,
   }: {
     organizationId: number;
     channelAccountId: number;
@@ -1738,6 +1742,8 @@ export class ContactService implements ContactTagJobPort {
     actorUserPublicId: string;
     /** A tag route's job ({@link isTagRouteJob}): `tags` as stored. */
     tagsAsStored?: boolean;
+    /** When the action or export began — the day its day windows count back from; absent = now. */
+    startedAt?: Date | undefined;
   }): Promise<ContactBulkFilterSql | null | 'unreadable'> {
     if (filter === null) return null;
     const read = readStoredContactFilter(filter);
@@ -1748,6 +1754,7 @@ export class ContactService implements ContactTagJobPort {
       filter: tagsAsStored ? { ...read, tagsAsStored: true } : read,
       field: null,
       userPublicId: actorUserPublicId,
+      dayWindowAt: startedAt,
     });
     return filterSql.isReadable ? { where: filterSql.where, q: read.q } : 'unreadable';
   }
@@ -2266,6 +2273,7 @@ export class ContactService implements ContactTagJobPort {
     organizationId,
     channelAccountId,
     selection,
+    requestedAt,
     requesterUserPublicId,
     afterContactId,
     limit,
@@ -2273,6 +2281,8 @@ export class ContactService implements ContactTagJobPort {
     organizationId: number;
     channelAccountId: number;
     selection: ContactSelection;
+    /** When the export was asked for — the day the filter's day windows count back from. */
+    requestedAt: Date;
     /** `usr_…` of the requester; empty when that user is gone. */
     requesterUserPublicId: string;
     afterContactId: number;
@@ -2283,6 +2293,7 @@ export class ContactService implements ContactTagJobPort {
       channelAccountId,
       filter: selection.filter,
       actorUserPublicId: requesterUserPublicId,
+      startedAt: requestedAt,
     });
     if (filter === 'unreadable') return 'unreadable';
     const records = await this.contactRepository.listExportPage({
@@ -2426,6 +2437,7 @@ export class ContactService implements ContactTagJobPort {
     filter,
     field,
     userPublicId,
+    dayWindowAt,
   }: {
     organizationId: number;
     channelAccountId: number;
@@ -2433,6 +2445,7 @@ export class ContactService implements ContactTagJobPort {
     field: string | null;
     /** `usr_…` of the caller (or the bulk action's acting user); empty for an API key. */
     userPublicId: string;
+    dayWindowAt?: Date | undefined;
   }): Promise<ContactFilterSql> {
     const port = this.ports.audienceFilter;
     if (port === undefined) throw new Error('contact: the audience filter port is not wired');
@@ -2446,6 +2459,7 @@ export class ContactService implements ContactTagJobPort {
       filter,
       field,
       callerMembershipId,
+      dayWindowAt,
     });
   }
 

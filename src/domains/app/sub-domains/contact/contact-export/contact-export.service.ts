@@ -692,6 +692,7 @@ export class ContactExportService {
       organizationId: claim.organizationId,
       channelAccountId: claim.account.id,
       selection: claim.row.selection,
+      requestedAt: claim.row.created_at,
       requesterUserPublicId: claim.requesterUserPublicId,
       afterContactId,
       limit,

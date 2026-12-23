@@ -1,5 +1,6 @@
 import { env } from '@/shared/config/env.config.js';
 import { MILLISECONDS_PER_MINUTE } from '@/shared/constants/ttl.constants.js';
+import { isBlankText } from '@/shared/utils/text/blank-text.util.js';
 import {
   type OrganizationPrincipalDatabaseScope,
   withAppDatabaseContext,
@@ -13,6 +14,7 @@ import { AutomationRepository } from '@/domains/app/sub-domains/automation/autom
 import {
   AUTOMATION_PUBLIC_REPLY_HOUR_LIMIT_DEFAULT,
   AUTOMATION_PUBLIC_REPLY_HOUR_LIMIT_NO_CAP,
+  AUTOMATION_PUBLIC_REPLY_TEXT_MAX_LENGTH,
 } from '@/domains/app/sub-domains/automation/automation.constants.js';
 import type { AutomationReplyStateService } from '@/domains/app/sub-domains/automation/automation-reply-state.service.js';
 import { AutomationRunRepository } from '@/domains/app/sub-domains/automation/automation-run/automation-run.repository.js';
@@ -24,6 +26,7 @@ import {
   InstagramOutgoingMessageRepository,
 } from './instagram-outgoing-message/instagram-outgoing-message.repository.js';
 import type { InstagramOutgoingMessageService } from './instagram-outgoing-message/instagram-outgoing-message.service.js';
+import { fillInstagramName } from './instagram-outgoing-message/instagram-outgoing-message-compose.util.js';
 import { callWithCommentCheck } from './instagram-send-compose.service.js';
 import type { InstagramSendLaneRow } from './instagram-send-lane.repository.js';
 import {
@@ -157,7 +160,8 @@ interface ReplyChoice {
  *   + 7 days → `expired` (`reply_too_old`); she excluded → `skipped`. `composeMessage` — a reply: one
  *   of the automation's lines at random, never the last one used (only the first on a plan without
  *   `multiple_public_reply_lines`, change-flowdm-no-limits IS10 — whatever its "Reply like a person"
- *   switch), `@username` first when the automation says so; the reply state's last line and waiting
+ *   switch), its `{name}` filled as in her DMs (a line left blank is skipped), `@username` first
+ *   when the automation says so; the reply state's last line and waiting
  *   count written; a hide: `POST /{comment}?hide=true`. Both check a maybe-gone comment before a
  *   `deleted_comment` (§33.7). `nextTurnAt` — at once (the next pick finds the next due time); a
  *   paced send moves the lane's `last_sent_at` (the gap's clock).
@@ -684,9 +688,15 @@ export class InstagramReplyLaneRules implements InstagramSendLaneRules {
           lineNumber = await pickLine();
           await countOut(lineNumber);
         }
-        const line = automation!.public_reply_texts[lineNumber - 1];
-        if (line === undefined) return 'cancelled_by_owner';
         const username = contact?.username ?? null;
+        // `{name}` as in her DMs: her name, else her username (fix-lane-fourteen #12).
+        const line = fillInstagramName({
+          text: automation!.public_reply_texts[lineNumber - 1] ?? '',
+          name: contact?.full_name ?? username,
+          limit: { maxLength: AUTOMATION_PUBLIC_REPLY_TEXT_MAX_LENGTH },
+        });
+        // The line is gone, or held nothing but a name she does not have: Meta refuses a blank reply.
+        if (isBlankText(line)) return 'cancelled_by_owner';
         text =
           automation!.is_public_reply_mention_enabled && username !== null
             ? `@${username} ${line}`

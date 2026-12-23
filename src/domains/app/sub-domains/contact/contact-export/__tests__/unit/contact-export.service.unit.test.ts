@@ -460,7 +460,11 @@ describe('ContactExportService', () => {
 
       expect(organizationService.resolveUserPublicIdByInternalId).not.toHaveBeenCalled();
       expect(contactService.readExportPage).toHaveBeenCalledExactlyOnceWith(
-        expect.objectContaining({ requesterUserPublicId: '', afterContactId: 0 }),
+        expect.objectContaining({
+          requesterUserPublicId: '',
+          afterContactId: 0,
+          requestedAt: expect.any(Date),
+        }),
       );
       expect(contactPropertyService.listValuesForContacts).toHaveBeenCalledWith({
         organizationId: ORGANIZATION_ID,

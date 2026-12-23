@@ -46,8 +46,9 @@ undo a bulk delete inside its 10-second grace window (10-D2, 10-D4): the row end
   `createWorkerContactBulkActionRepository` / `createRetentionContactBulkActionRepository`
 - `contact-bulk-action.types.ts` — the statuses, the 2-minute resume cutoff, the selection's shape
   (`ContactBulkActionSelection`, a `ContactSelection`: the named ids, or the request's `filter` as
-  sent — the wire shape, snake_case, `conditions` included; feat-audience CB1, CBC2 — a delete's
-  click time `selectedAt`, when its snapshot was taken, CB5, and a tag route's `isTagRoute: true`,
+  sent — the wire shape, snake_case, `conditions` included; feat-audience CB1, CBC2 — the
+  click time `selectedAt`, when a delete's snapshot was taken, CB5, and the day a filter's day windows count back
+  from, fix-lane-fourteen #8, and a tag route's `isTagRoute: true`,
   fix-lane-nine-edge-cases D13 — optional jsonb keys, no migration), the stalled row
 - The writers live in the parent: `ContactService.startBulkAction` / `recordTagJob` /
   `applyBulkActionPiece`, and `workers/contact-bulk-action-resume.processor.ts` (the
