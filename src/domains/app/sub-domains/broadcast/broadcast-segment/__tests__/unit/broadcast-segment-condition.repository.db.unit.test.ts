@@ -827,6 +827,17 @@ describe('broadcast-segment condition builders (database)', () => {
       ).toEqual(['after-midnight', 'before-midnight', 'blake', 'six-days-back']);
     });
 
+    it('counts from the day the work started on when one is given', async () => {
+      const started = { ...references, timeZone, dayWindowAt: await midnight(6) };
+      const sinceThatDay = ['after-midnight', 'before-midnight', 'blake', 'six-days-back'];
+      expect(
+        await select(buildConditionTreeSql({ conditions: ran(1), references: started })),
+      ).toEqual(sinceThatDay);
+      expect(
+        await select(buildConditionTreeSql({ conditions: ran(2), references: started })),
+      ).toEqual([...sinceThatDay, 'seven-days-back'].sort());
+    });
+
     it('the contact list and the segment audience read the same day through the service', async () => {
       const service = new BroadcastSegmentConditionService();
       const selected = await withAppDatabaseContext({

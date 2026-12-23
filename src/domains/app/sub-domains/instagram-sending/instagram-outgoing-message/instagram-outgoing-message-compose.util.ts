@@ -254,8 +254,10 @@ export function fillInstagramName({
 }): string {
   // A fresh copy: `matchAll` starts at the pattern's `lastIndex`, `match` always at 0.
   const placeholderCount = Array.from(text.matchAll(new RegExp(placeholder))).length;
+  // Nothing to fill: the text goes as the owner wrote it, whoever she is.
+  if (placeholderCount === 0) return text;
   let filledName = name ?? '';
-  if (placeholderCount > 0 && filledName.length > 0) {
+  if (filledName.length > 0) {
     const withoutName = text.replaceAll(placeholder, '');
     const share = ({ max, used }: { max: number | undefined; used: number }) =>
       max === undefined ? Number.POSITIVE_INFINITY : Math.floor((max - used) / placeholderCount);

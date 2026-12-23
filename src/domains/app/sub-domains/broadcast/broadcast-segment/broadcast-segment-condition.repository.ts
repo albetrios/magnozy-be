@@ -1,3 +1,4 @@
+import { organizations } from '@/domains/tenancy/sub-domains/organization/organization.schema.js';
 import {
   and,
   arrayContains,
@@ -99,6 +100,12 @@ export interface ConditionReferences {
    * tree has none.
    */
   timeZone?: string | undefined;
+  /**
+   * The moment whose day is "today" for the tree's day windows — when the owner started work done in
+   * pieces (a broadcast's audience, a bulk change, an export), so a midnight between two pieces never
+   * moves the window; absent = `now()`.
+   */
+  dayWindowAt?: Date | undefined;
 }
 
 /** `now()` less `days` days. */
@@ -112,17 +119,23 @@ type DayWindowStart = (days: number) => SQL;
 /**
  * The start of a day window an owner picks (fix-lane-fourteen #8): midnight in the organization's
  * time zone, `days` − 1 days before its today — 1 is today, 7 since midnight six days ago, the
- * automation health numbers' rule. One constant for the whole query (the zone is a value, never read
- * per contact), so the time indexes and the month parts serve it as they do `now()`.
+ * automation health numbers' rule. Its today is `dayWindowAt`'s day, else `now()`'s. One constant for
+ * the whole query (the zone is a value, never read per contact), so the time indexes and the month
+ * parts serve it as they do `now()`.
  */
-function dayWindowStartIn(timeZone: string | undefined): DayWindowStart {
+function dayWindowStartIn({
+  timeZone,
+  dayWindowAt,
+}: Pick<ConditionReferences, 'timeZone' | 'dayWindowAt'>): DayWindowStart {
+  const at =
+    dayWindowAt === undefined ? sql`now()` : sql`${dayWindowAt.toISOString()}::timestamptz`;
   return (days) => {
     if (timeZone === undefined) {
       throw new Error(
         "segment condition has a day window, but the organization's time zone was not resolved",
       );
     }
-    return sql`((date_trunc('day', now() AT TIME ZONE ${timeZone}) - make_interval(days => ${days - 1}::int)) AT TIME ZONE ${timeZone})`;
+    return sql`((date_trunc('day', ${at} AT TIME ZONE ${timeZone}) - make_interval(days => ${days - 1}::int)) AT TIME ZONE ${timeZone})`;
   };
 }
 
@@ -795,7 +808,7 @@ function conditionBodySql({
   inbox: ContactInboxConditionPort | undefined;
 }): SQL | undefined {
   const { automationIds } = references;
-  const dayWindowStart = dayWindowStartIn(references.timeZone);
+  const dayWindowStart = dayWindowStartIn(references);
   switch (condition.field) {
     case 'tags':
       return tagsCondition(condition);
@@ -1226,6 +1239,19 @@ export class BroadcastSegmentConditionRepository {
 
   private db(): RequestScopedPostgresDatabase {
     return resolveRepositoryDatabaseHandle(this.databaseHandle);
+  }
+
+  /**
+   * The organization's time zone (`tenancy.organizations.timezone`) — the day a tree's day windows
+   * count (fix-lane-fourteen #8); `undefined` when the scope cannot see the organization.
+   */
+  async findOrganizationTimeZone(organizationId: number): Promise<string | undefined> {
+    const [row] = await this.db()
+      .select({ timeZone: organizations.timezone })
+      .from(organizations)
+      .where(eq(organizations.id, organizationId))
+      .limit(1);
+    return row?.timeZone;
   }
 
   /**

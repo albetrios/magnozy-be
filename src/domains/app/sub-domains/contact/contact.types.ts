@@ -378,6 +378,11 @@ export interface ContactAudienceFilterPort {
      * membership) selects nobody. Read only when `filter.assignee` is `me`.
      */
     callerMembershipId?: number | null;
+    /**
+     * When a stored filter's work (a bulk change, an export) began: the day its day windows count
+     * back from, the same for every piece (fix-lane-fourteen #8); absent = now.
+     */
+    dayWindowAt?: Date | undefined;
   }): Promise<ContactFilterSql>;
 }
 
@@ -433,7 +438,8 @@ export interface ContactSelection {
   /**
    * A delete's click time (ISO, the database clock — feat-audience CB5, AU-A21): when its snapshot
    * of the matched ids was taken (AU-D34) — its pieces erase that snapshot, never re-read the
-   * selection; absent for the tag and pause actions.
+   * selection. For a tag or pause action by filter, the day its day windows count back from
+   * (fix-lane-fourteen #8); absent for one by ids.
    */
   selectedAt?: string;
 }
@@ -688,8 +694,8 @@ export interface ContactBulkActionJobInput {
   /** The list filters (route 18's, without sort and paging) as sent — the wire shape (CB1). */
   filter: ContactFilterBody | null;
   /**
-   * A delete's click time (ISO, CB5): when its snapshot was taken (AU-D34) — kept for the record;
-   * absent otherwise.
+   * The click time (ISO, CB5): when a delete's snapshot was taken (AU-D34), or the day a filter's
+   * day windows count back from (fix-lane-fourteen #8); absent for a tag or pause action by ids.
    */
   selectedAt?: string;
   /** The acting user's public id — the pause's `automations_off_by_user_id`. */
@@ -744,6 +750,8 @@ export interface ContactBulkActionPieceInput {
    * that no longer reads fails the action (feat-audience CB1, CBC3).
    */
   filter: Readonly<Record<string, unknown>> | null;
+  /** When the owner started the action (ISO): the day the filter's day windows count back from. */
+  selectedAt?: string;
   /** The acting user's public id — the pause's `automations_off_by_user_id`. */
   actorUserPublicId: string;
   /** The contact the previous piece ended on (`con_…`); `null` for the first piece. */

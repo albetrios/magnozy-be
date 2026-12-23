@@ -558,7 +558,9 @@ export class InstagramSendingRepairService {
     }
     const claimedAt =
       message.attempt_started_at === null ? null : new Date(message.attempt_started_at);
-    const monthPeriod = await this.dependencies.readMonthPeriod?.(scope);
+    const monthPeriod = await this.dependencies.runInDatabaseSlot(async () =>
+      this.dependencies.readMonthPeriod?.(scope),
+    );
     const isInPeriod =
       claimedAt !== null &&
       (monthPeriod === undefined || claimedAt.toISOString().slice(0, 10) >= monthPeriod.startDate);

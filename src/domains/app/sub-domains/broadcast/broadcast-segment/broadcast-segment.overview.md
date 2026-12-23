@@ -76,7 +76,9 @@ Access (feat-audience routes-final § 2.B BS1, AU-D14): `contact:read` lists, op
 - A day window an owner picks (`days`, `within_days`, `last_message_within_days`, `first_seen_within_days`)
   counts calendar days in the organization's time zone, today included: 1 starts at midnight today, 7 at
   midnight six days ago (fix-lane-fourteen #8). The condition service reads the time zone once, only for a
-  tree with such a window (`hasSegmentDayWindow`); a builder without it throws. The fixed 90-day run
+  tree with such a window (`hasSegmentDayWindow`); a builder without it throws. Work done in
+  pieces (a broadcast's audience, a bulk change, an export) counts from the day it started on, so a midnight
+  between two pieces never moves the window (`dayWindowAt`). The fixed 90-day run
   lookback, the hour windows and a `property`'s `within_last_days` (dates) are not such windows.
 - `clicked_link` (feat-notifications-links-tags-and-inbox R10, BTC1): `state` `clicked` · `not_clicked`,
   at most one of `automation_id` (`aut_…`) or `broadcast_id` (`brc_…`) — both is `400`

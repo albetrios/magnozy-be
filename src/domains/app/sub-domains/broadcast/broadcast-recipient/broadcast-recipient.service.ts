@@ -422,7 +422,8 @@ export class BroadcastRecipientService {
         organizationId: broadcast.organization_id,
         channelAccountId: broadcast.channel_account_id,
         conditions,
-        references,
+        // Every piece reads the day the broadcast started on, also after midnight (#8).
+        references: { ...references, dayWindowAt: broadcast.started_at ?? undefined },
       }),
       afterContactId,
       limit: BROADCAST_AUDIENCE_PIECE_SIZE,

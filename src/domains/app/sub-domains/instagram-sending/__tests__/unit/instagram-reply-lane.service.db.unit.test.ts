@@ -292,6 +292,21 @@ describe('InstagramReplyLaneRules (database)', () => {
     expect(harness.recorded.map((input) => input.text)).toEqual([sent]);
   });
 
+  it('cuts her name so the line keeps its 300 characters (fix-lane-fourteen #12)', async () => {
+    await operatorQuery`
+      UPDATE app.contacts SET full_name = 'Krishnamurthy Venkatesan' WHERE id = ${contactId}`;
+    const automation = await automationWith({
+      isLikePerson: false,
+      hasMention: false,
+      lines: [`${'a'.repeat(293)} {name}`],
+    });
+    await waitingReply({ automationId: automation.id, commentId: '17900000000000015' });
+    const bodies: { message: string }[] = [];
+    metaReplies('17900000000000015', bodies);
+    await harness.turn('reply');
+    expect(bodies).toEqual([{ message: `${'a'.repeat(293)} Krishn` }]);
+  });
+
   it("OFF: a new comment's reply goes before a past one's; past ones go 60 s apart (fix-send-live-taps-first B)", async () => {
     const automation = await automationWith({ isLikePerson: false });
     await setReplyState({ automationId: automation.id, boxStart: null, lastTextNumber: 1 });

@@ -1308,7 +1308,7 @@ export class InstagramSendCoreService implements InstagramLaneTurnWork, Instagra
     });
     if (gateOne.kind === 'refused') return { kind: 'refused', reason: 'gate_one' };
     const monthPeriod = message.is_counted_as_direct_message
-      ? await this.dependencies.readMonthPeriod?.(scope)
+      ? await context.runInDatabaseSlot(async () => this.dependencies.readMonthPeriod?.(scope))
       : undefined;
     const claim = await this.giveBackGateOneOnError({
       gateOne,
@@ -1496,7 +1496,7 @@ export class InstagramSendCoreService implements InstagramLaneTurnWork, Instagra
     });
     const isCallStarting = file.kind === 'ready';
     const monthPeriod = message.is_counted_as_direct_message
-      ? await this.dependencies.readMonthPeriod?.(scope)
+      ? await context.runInDatabaseSlot(async () => this.dependencies.readMonthPeriod?.(scope))
       : undefined;
     // K6, SNM8: a worker shutting down takes no new claim — the message keeps waiting.
     if (hasShutdownStarted()) return ended({ kind: 'refused', reason: 'draining' });

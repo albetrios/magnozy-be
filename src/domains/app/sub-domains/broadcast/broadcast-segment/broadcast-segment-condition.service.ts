@@ -18,7 +18,6 @@ import type {
   ContactPropertyUsage,
   ContactPropertyUsageReader,
 } from '@/domains/app/sub-domains/contact/contact-property/contact-property.types.js';
-import { InstagramAnalyticsRepository } from '@/domains/app/sub-domains/instagram-analytics/instagram-analytics.repository.js';
 import { readContactPropertyValue } from '@/domains/app/sub-domains/contact/contact-property/contact-property.validator.js';
 import {
   SEGMENT_PROPERTY_CONTAINS_MAX_LENGTH,
@@ -612,6 +611,7 @@ export class BroadcastSegmentConditionService
     filter,
     field,
     callerMembershipId = null,
+    dayWindowAt,
   }: {
     organizationId: number;
     channelAccountId: number;
@@ -619,6 +619,8 @@ export class BroadcastSegmentConditionService
     field: string | null;
     /** The caller's active membership for `assignee=me`; `null` = none (an API key, no member). */
     callerMembershipId?: number | null;
+    /** When a stored filter's work began: its day windows count back from that day, else from now. */
+    dayWindowAt?: Date | undefined;
   }): Promise<ContactFilterSql> {
     const conditionsField = field === null ? null : `${field}.conditions`;
     const tree = this.readFilterTree({ conditionsText: filter.conditionsText, conditionsField });
@@ -653,7 +655,7 @@ export class BroadcastSegmentConditionService
       where: buildContactFilterWhere({
         filter,
         conditions: tree,
-        references: { automationIds, properties, timeZone },
+        references: { automationIds, properties, timeZone, dayWindowAt },
         inbox: this.ports.inbox,
         assignee,
       }),
@@ -681,8 +683,8 @@ export class BroadcastSegmentConditionService
   }
 
   /**
-   * The organization's time zone when the tree has a day window (fix-lane-fourteen #8), read as the
-   * automation health numbers read their day; `undefined` — nothing read — for any other tree.
+   * The organization's time zone when the tree has a day window (fix-lane-fourteen #8); `undefined`
+   * — nothing read — for any other tree.
    */
   private async resolveTimeZone({
     databaseHandle,
@@ -694,10 +696,9 @@ export class BroadcastSegmentConditionService
     conditions: SegmentConditions | null;
   }): Promise<string | undefined> {
     if (conditions === null || !hasSegmentDayWindow(conditions)) return undefined;
-    const day = await new InstagramAnalyticsRepository(databaseHandle).readOrganizationDay(
+    return new BroadcastSegmentConditionRepository(databaseHandle).findOrganizationTimeZone(
       organizationId,
     );
-    return day?.timeZone;
   }
 
   /**
