@@ -1,18 +1,22 @@
 import { eq } from 'drizzle-orm';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import nock from 'nock';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PRINCIPAL_SCOPE } from '@/infrastructure/database/contexts/database-context.js';
+import { META_GRAPH_BASE_URL } from '@/domains/app/sub-domains/channel-connection/channel-connection-meta/meta-graph.client.js';
 import {
   insertContact,
   insertInstagramAccount,
 } from '@/domains/app/sub-domains/contact/__tests__/factories/contact.factory.js';
 import { broadcasts } from '@/domains/app/sub-domains/broadcast/broadcast.schema.js';
 import type { InstagramOutgoingMessageRow } from '@/domains/app/sub-domains/instagram-sending/instagram-outgoing-message/instagram-outgoing-message.repository.js';
+import type { InstagramSendAccess } from '@/domains/app/sub-domains/instagram-sending/instagram-sending.types.js';
 import { InstagramSendComposeService } from '@/domains/app/sub-domains/instagram-sending/instagram-send-compose.service.js';
 import { createRedisTrackedLinkClickRecordLimiter } from '@/domains/app/sub-domains/tracked-link/tracked-link-click/tracked-link-click-record-limiter.js';
 import { tracked_links } from '@/domains/app/sub-domains/tracked-link/tracked-link.schema.js';
 import { TrackedLinkRepository } from '@/domains/app/sub-domains/tracked-link/tracked-link.repository.js';
 import { TrackedLinkService } from '@/domains/app/sub-domains/tracked-link/tracked-link.service.js';
 import { generatePublicId } from '@/shared/utils/identity/public-id.util.js';
+import { encryptFieldSecret } from '@/shared/utils/security/field-secret-encryption.util.js';
 import { createTestOrganization } from '@/tests/factories/organization.factory.js';
 import { createTestUser } from '@/tests/factories/user.factory.js';
 import { getOperatorDatabase } from '@/tests/helpers/operator-database.js';
@@ -24,7 +28,8 @@ vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
  * The tracked links made at compose (A4 routes-final § 1, TL4, TL5; ROUTE row R3): a broadcast
  * message with two `https` buttons and a `mailto` one gets one `app.tracked_links` row per `https`
  * slot before its call; composing it again (a retry) keeps the same codes and takes the URL as it
- * is now; with no redirect base URL nothing is written.
+ * is now; with no redirect base URL nothing is written. The sent message's text is its words, never a
+ * button's link (fix-inbox-truth-and-handover IS1).
  */
 describe('InstagramSendComposeService — tracked links at compose (database)', () => {
   let organization: { id: number; public_id: string };
@@ -32,6 +37,10 @@ describe('InstagramSendComposeService — tracked links at compose (database)', 
   beforeEach(async () => {
     await cleanupDatabase();
     organization = await createTestOrganization({ ownerUserId: (await createTestUser()).id });
+  });
+
+  afterEach(() => {
+    nock.cleanAll();
   });
 
   async function waitingBroadcastMessage(): Promise<InstagramOutgoingMessageRow> {
@@ -151,6 +160,44 @@ describe('InstagramSendComposeService — tracked links at compose (database)', 
     const second = await linksOf(message);
     expect(second.map((link) => link.code)).toEqual(first.map((link) => link.code));
     expect(second[0]!.target_url).toBe('https://shop.example/b');
+  });
+
+  it('answers the words of a button message as its sent text, without the tracked links (IS1)', async () => {
+    const composition = await compose({ message: await waitingBroadcastMessage(), tracked: true });
+    if (composition.kind !== 'send') throw new Error('expected a message to send');
+    const bodies: unknown[] = [];
+    nock(META_GRAPH_BASE_URL)
+      .post(/\/messages$/, (body) => {
+        bodies.push(body);
+        return true;
+      })
+      .query(true)
+      .reply(200, { message_id: 'mid.buttons' });
+    const sent = await composition.call({
+      access: {
+        encryptedAccessToken: encryptFieldSecret('EAAG-buttons'),
+        instagramUserId: '17840001',
+      } as InstagramSendAccess,
+      attachmentId: null,
+      recordUsage: undefined,
+    });
+    expect(bodies).toMatchObject([
+      {
+        message: {
+          attachment: {
+            payload: {
+              text: 'Here it is',
+              buttons: [
+                { url: expect.stringMatching(/^https:\/\/l\.example\.com\/l\//) },
+                { url: 'mailto:hello@shop.example' },
+                { url: expect.stringMatching(/^https:\/\/l\.example\.com\/l\//) },
+              ],
+            },
+          },
+        },
+      },
+    ]);
+    expect(sent).toEqual({ instagramMessageId: 'mid.buttons', sentText: 'Here it is' });
   });
 
   it('writes nothing when no redirect base URL is set', async () => {
