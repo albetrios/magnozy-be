@@ -18,8 +18,11 @@ none.
 
 ## Summary
 
-—
+- **Planned, not built:** none.
+- **Built, not planned:** what the reviews found, each in its row above: a run that is already stuck is freed at her next start (R3), an opening of a paused, stopped or deleted automation holds nobody (R4), and ending very many runs binds one array per column (R3). Also pnpm 12.10.1 and hono 4.13.27 (`fb7913e`, [D52](plans/decisions.md)), without which the required production audit fails.
+- **Follow-ups:** [pending-and-deferred.md](plans/pending-and-deferred.md).
+- **Close gates:** `pnpm ci:local --selected`: every step passed, 17,334 tests; `pnpm test:rls-role:changed`: 204 files, 2,568 tests passed; `pnpm sonar:scan`: 0 issues, 0 hotspots; `/be-pre-merge-review`: no critical or major finding left. An earlier selected run had 16 tests of `auth-enforcement.security.test.ts` answer 429 instead of 401; they passed alone and in the full run above, and the change does not reach them.
 
 ## Standing deviations
 
-—
+none: a brief with no design drop, and the build matches `BRIEF.md`.
