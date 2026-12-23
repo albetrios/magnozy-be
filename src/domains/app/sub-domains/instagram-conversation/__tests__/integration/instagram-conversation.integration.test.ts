@@ -264,6 +264,8 @@ describe('Instagram conversation routes (list, counts, changes, open, change, ta
       };
       const legacy = await conversationTagged(['sale  2026']);
       const spaced = await conversationTagged(['sale 2026']);
+      const composed = await conversationTagged(['caf\u00E9']);
+      const decomposed = await conversationTagged(['cafe\u0301']);
       const listedIds = async (tag: string) => {
         const page = await request({
           method: 'GET',
@@ -277,6 +279,10 @@ describe('Instagram conversation routes (list, counts, changes, open, change, ta
 
       expect(await listedIds('sale  2026')).toEqual([legacy.public_id, spaced.public_id].sort());
       expect(await listedIds('sale 2026')).toEqual([spaced.public_id]);
+      // Either Unicode form finds both (fix-audience-tags-notes-and-filters TG1, bug 9).
+      for (const tag of ['caf\u00E9', 'cafe\u0301']) {
+        expect(await listedIds(tag)).toEqual([composed.public_id, decomposed.public_id].sort());
+      }
       expect(await listedIds('vip')).toEqual([conversation.public_id]);
     });
 

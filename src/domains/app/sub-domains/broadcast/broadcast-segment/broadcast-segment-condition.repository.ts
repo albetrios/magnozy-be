@@ -108,6 +108,27 @@ export interface ConditionReferences {
   dayWindowAt?: Date | undefined;
 }
 
+/** What a `commented` condition asks of her stored comments; an absent key asks nothing. */
+export interface StoredCommentFilter {
+  /** The post's media id. */
+  mediaId: string | undefined;
+  /** The window's start, read against the comment's own time. */
+  since: SQL | undefined;
+  /** The keyword as an `ILIKE` pattern. */
+  textPattern: string | undefined;
+}
+
+/**
+ * The inbox's facts as the condition language reads them: the contact list's port (`has_unread`,
+ * `assignee`) and her stored comments (`commented`, fix-audience-tags-notes-and-filters bug 11) —
+ * built by the app-level inbox reader (`app-contact-inbox.repository.ts`) and wired by the app
+ * container, so `broadcast/` imports no channel's folder.
+ */
+export interface SegmentInboxConditionPort extends ContactInboxConditionPort {
+  /** A `SELECT` of one column: the channel's ids of her stored comments that fit the filter. */
+  storedCommentIdsSql(filter: StoredCommentFilter): SQL;
+}
+
 /** `now()` less `days` days. */
 function daysAgo(days: number): SQL {
   return sql`now() - make_interval(days => ${days}::int)`;
@@ -361,7 +382,11 @@ function usernameCondition(condition: Extract<SegmentCondition, { field: 'userna
     : sql`lower(${contacts.username}) = ${condition.value.toLowerCase()}`;
 }
 
-/** The `came_in` condition over her first run's columns (BC12, CT3). */
+/**
+ * The `came_in` condition over her first run's columns (BC12, CT3). `first_automation` without a
+ * value is any known first automation — a deleted one too, as the contact list shows it
+ * (fix-audience-tags-notes-and-filters bug 12).
+ */
 function cameInCondition({
   condition,
   automationIds,
@@ -371,7 +396,9 @@ function cameInCondition({
 }): SQL | undefined {
   switch (condition.via) {
     case 'first_automation':
-      return eq(contacts.first_automation_id, automationIdOf(automationIds, condition.value ?? ''));
+      return condition.value === undefined
+        ? isNotNull(contacts.first_automation_id)
+        : eq(contacts.first_automation_id, automationIdOf(automationIds, condition.value));
     case 'ref':
       return and(
         eq(contacts.came_in_via, 'ref_link'),
@@ -389,16 +416,57 @@ function cameInCondition({
 }
 
 /**
+ * The ids of her comments that fit the condition, from both places a comment is kept — the comment
+ * inbox (the `inbox` port: every comment, answered or not, also while no comment automation is live;
+ * a hidden or deleted one too) and the automation comment logs, which alone still hold a comment
+ * logged before the inbox existed or whose inbox month part went first. A comment in both comes
+ * twice — the caller counts distinct ids. The window is the comment's own time in both.
+ */
+function herCommentIds({
+  condition,
+  dayWindowStart,
+  inbox,
+}: {
+  condition: Extract<SegmentCondition, { field: 'commented' }>;
+  dayWindowStart: DayWindowStart;
+  inbox: SegmentInboxConditionPort;
+}): SQL {
+  const mediaId = condition.post === 'any' ? undefined : condition.post;
+  const since = condition.days === undefined ? undefined : dayWindowStart(condition.days);
+  const textPattern =
+    condition.keyword === undefined ? undefined : buildContainsLikePattern(condition.keyword);
+  const logged = and(
+    eq(automation_comment_logs.organization_id, contacts.organization_id),
+    eq(automation_comment_logs.contact_id, contacts.id),
+    mediaId === undefined ? undefined : eq(automation_comment_logs.instagram_media_id, mediaId),
+    since === undefined
+      ? undefined
+      : sql`coalesce(${automation_comment_logs.comment_occurred_at}, ${automation_comment_logs.created_at}) >= ${since}`,
+    textPattern === undefined
+      ? undefined
+      : ilike(automation_comment_logs.comment_text, textPattern),
+  );
+  return sql`${inbox.storedCommentIdsSql({ mediaId, since, textPattern })}
+    UNION ALL
+    SELECT ${automation_comment_logs.instagram_comment_id}
+    FROM ${automation_comment_logs} WHERE ${logged}`;
+}
+
+/**
  * The `commented` condition (BC12, BC13): any post and no keyword reads her activity row (the last
  * comment time, or her comment count when no window is named); a post, a keyword, or more than
- * one comment in a window counts her distinct comments in the comment logs.
+ * one comment in a window counts her distinct comments, answered by an automation or not
+ * ({@link herCommentIds}, fix-audience-tags-notes-and-filters bug 11) — without the `inbox` port
+ * that count throws.
  */
 function commentedCondition({
   condition,
   dayWindowStart,
+  inbox,
 }: {
   condition: Extract<SegmentCondition, { field: 'commented' }>;
   dayWindowStart: DayWindowStart;
+  inbox: SegmentInboxConditionPort | undefined;
 }): SQL | undefined {
   const atLeast = condition.at_least ?? 1;
   if (condition.post === 'any' && condition.keyword === undefined) {
@@ -407,29 +475,22 @@ function commentedCondition({
       return gte(contact_activities.last_comment_at, dayWindowStart(condition.days));
     }
   }
-  const filters = and(
-    condition.post === 'any'
-      ? undefined
-      : eq(automation_comment_logs.instagram_media_id, condition.post),
-    condition.days === undefined
-      ? undefined
-      : gte(automation_comment_logs.created_at, dayWindowStart(condition.days)),
-    condition.keyword === undefined
-      ? undefined
-      : ilike(automation_comment_logs.comment_text, buildContainsLikePattern(condition.keyword)),
-  );
+  const commentIds = herCommentIds({
+    condition,
+    dayWindowStart,
+    inbox: requireInbox({ inbox, field: condition.field }),
+  });
   return sql`(
-    SELECT count(DISTINCT ${automation_comment_logs.instagram_comment_id})
-    FROM ${automation_comment_logs}
-    WHERE ${automation_comment_logs.organization_id} = ${contacts.organization_id}
-      AND ${automation_comment_logs.contact_id} = ${contacts.id}
-      -- A comment no automation matched is not counted, as before it was logged (feat-never-silent TR3).
-      AND ${automation_comment_logs.overall_status} <> 'nothing_matched'
-      ${filters === undefined ? sql`` : sql`AND ${filters}`}
+    SELECT count(DISTINCT her_comments.comment_id)
+    FROM (${commentIds}) AS her_comments (comment_id)
   ) >= ${atLeast}`;
 }
 
-/** The `active` condition: her last message, or her first seen, within the window (BC12). */
+/**
+ * The `active` condition: her last message, her last direct message or her first seen within the
+ * window (BC12). The direct-message window reads the column a DM, a story reply or a button tap sets
+ * and a comment never does; an empty one never matches (fix-audience-tags-notes-and-filters bug 10).
+ */
 function activeCondition({
   condition,
   dayWindowStart,
@@ -447,6 +508,12 @@ function activeCondition({
     return gte(
       contact_activities.last_message_received_at,
       dayWindowStart(condition.last_message_within_days),
+    );
+  }
+  if (condition.last_direct_message_within_days !== undefined) {
+    return gte(
+      contact_activities.last_direct_message_received_at,
+      dayWindowStart(condition.last_direct_message_within_days),
     );
   }
   return gte(contacts.first_seen_at, dayWindowStart(condition.first_seen_within_days ?? 1));
@@ -784,9 +851,9 @@ function requireInbox({
   inbox,
   field,
 }: {
-  inbox: ContactInboxConditionPort | undefined;
+  inbox: SegmentInboxConditionPort | undefined;
   field: string;
-}): ContactInboxConditionPort {
+}): SegmentInboxConditionPort {
   if (inbox === undefined) {
     throw new Error(`segment condition ${field} needs the inbox port, which is not wired`);
   }
@@ -805,7 +872,7 @@ function conditionBodySql({
 }: {
   condition: SegmentCondition;
   references: ConditionReferences;
-  inbox: ContactInboxConditionPort | undefined;
+  inbox: SegmentInboxConditionPort | undefined;
 }): SQL | undefined {
   const { automationIds } = references;
   const dayWindowStart = dayWindowStartIn(references);
@@ -817,7 +884,7 @@ function conditionBodySql({
     case 'came_in':
       return cameInCondition({ condition, automationIds });
     case 'commented':
-      return commentedCondition({ condition, dayWindowStart });
+      return commentedCondition({ condition, dayWindowStart, inbox });
     case 'active':
       return activeCondition({ condition, dayWindowStart });
     case 'details':
@@ -879,7 +946,7 @@ function conditionSql({
 }: {
   condition: SegmentCondition;
   references: ConditionReferences;
-  inbox: ContactInboxConditionPort | undefined;
+  inbox: SegmentInboxConditionPort | undefined;
 }): SQL {
   // A comparison on a NULL time is NULL; inside NOT or OR that must read as "no match".
   const built = conditionBodySql({ condition, references, inbox }) ?? sql`true`;
@@ -893,10 +960,10 @@ function conditionSql({
  * @remarks
  * Algorithm: each condition built by its field's builder and wrapped `coalesce(…, false)`; a group's
  * items joined by its operator. Failure modes: an unknown field, or an automation `references` does
- * not hold, throws — callers resolve first; `has_unread` without the `inbox` port throws (a wiring
- * error). Side effects: none. Notes: `has_unread` is the inbox port's fragment — the app-level
- * inbox reader's join-only read of the conversations (feat-audience AU-A9), so this folder imports
- * no channel's inbox.
+ * not hold, throws — callers resolve first; `has_unread`, or a `commented` that counts comments,
+ * without the `inbox` port throws (a wiring error). Side effects: none. Notes: both read the inbox
+ * port's fragments — the app-level inbox reader's join-only reads of the conversations and the
+ * stored comments (feat-audience AU-A9), so this folder imports no channel's inbox.
  */
 export function buildConditionTreeSql({
   conditions,
@@ -905,8 +972,8 @@ export function buildConditionTreeSql({
 }: {
   conditions: SegmentConditions | SegmentConditionGroup;
   references: ConditionReferences;
-  /** The inbox's fragments (`has_unread`) — the condition service's port. */
-  inbox?: ContactInboxConditionPort | undefined;
+  /** The inbox's fragments (`has_unread`, `commented`) — the condition service's port. */
+  inbox?: SegmentInboxConditionPort | undefined;
 }): SQL {
   const parts = conditions.items.map((item) =>
     'field' in item
@@ -924,9 +991,9 @@ export function buildConditionTreeSql({
  * @remarks
  * Algorithm: one boolean expression over `app.contacts` inner-joined to its activity row (the
  * activity row exists exactly while the contact is live, S5) — the exclusions AND
- * {@link buildConditionTreeSql}; the `automation` and `commented` fields read `app.automation_runs`
- * and `app.automation_comment_logs` through `EXISTS` / a counted sub-select keyed by the contact,
- * `in_automation` probes `app.automation_run_open_keys` the same way (feat-audience R2), and
+ * {@link buildConditionTreeSql}; the `automation` field reads `app.automation_runs` through `EXISTS`
+ * and `commented` counts her comments over the `inbox` port and `app.automation_comment_logs`, each
+ * keyed by the contact; `in_automation` probes `app.automation_run_open_keys` the same way (feat-audience R2), and
  * `has_unread` the conversation through the `inbox` port (R3). Side effects: none. Notes: the
  * segment count, the broadcast audience build and the "when her chat opens" match read the same
  * expression (through `BroadcastSegmentConditionService.buildAudienceSql`).
@@ -942,8 +1009,8 @@ export function buildSegmentAudienceCondition({
   channelAccountId: number;
   conditions: SegmentConditions;
   references: ConditionReferences;
-  /** The inbox's fragments (`has_unread`) — the condition service's port. */
-  inbox?: ContactInboxConditionPort | undefined;
+  /** The inbox's fragments (`has_unread`, `commented`) — the condition service's port. */
+  inbox?: SegmentInboxConditionPort | undefined;
 }): SQL | undefined {
   return and(
     eq(contacts.organization_id, organizationId),
@@ -1063,8 +1130,8 @@ export function contactFilterConditionsSql({
 }: {
   filter: ContactFilter;
   references: ConditionReferences;
-  /** The inbox's fragments (`has_unread`) — the condition service's port. */
-  inbox?: ContactInboxConditionPort | undefined;
+  /** The inbox's fragments (`has_unread`, `commented`) — the condition service's port. */
+  inbox?: SegmentInboxConditionPort | undefined;
 }): SQL | undefined {
   return and(
     ...contactFilterTwinConditions(filter).map((condition) =>
@@ -1092,7 +1159,7 @@ export type AudienceWhere = SQL | undefined;
  *
  * @remarks
  * Failure modes: an automation `references` does not hold throws — the condition service resolves
- * first; `is_unread`, `assignee` or a `has_unread` condition without the `inbox` port throws (a
+ * first; `is_unread`, `assignee`, or a condition the inbox builds, without the `inbox` port throws (a
  * wiring error). Side effects: none.
  */
 export function buildContactFilterWhere({
@@ -1105,8 +1172,8 @@ export function buildContactFilterWhere({
   filter: ContactFilter;
   conditions: SegmentConditions | null;
   references: ConditionReferences;
-  /** The inbox's fragments (`has_unread`, `assignee`) — the condition service's port. */
-  inbox?: ContactInboxConditionPort | undefined;
+  /** The inbox's fragments (`has_unread`, `commented`, `assignee`) — the condition service's port. */
+  inbox?: SegmentInboxConditionPort | undefined;
   /** `assignee` resolved (`me` → the caller's membership); `undefined` = no assignee filter. */
   assignee?: ContactInboxAssignee | undefined;
 }): AudienceWhere {
@@ -1138,6 +1205,7 @@ export function segmentAutomationPublicIds(
     if (item.field === 'automation' && item.automation_id !== undefined) {
       ids.add(item.automation_id);
     }
+    // So does `came_in` · `first_automation` without a value (bug 12).
     if (item.field === 'came_in' && item.via === 'first_automation' && item.value !== undefined) {
       ids.add(item.value);
     }
@@ -1154,6 +1222,7 @@ const DAY_WINDOW_KEYS = [
   'days',
   'within_days',
   'last_message_within_days',
+  'last_direct_message_within_days',
   'first_seen_within_days',
 ] as const;
 

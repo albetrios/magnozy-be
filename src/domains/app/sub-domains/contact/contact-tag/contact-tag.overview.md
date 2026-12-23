@@ -49,6 +49,13 @@ contact holds, and gave the contact sub-domain's tag adds the account's spelling
   in two cases store one spelling (fix-lane-three-and-five-edge-cases CT1, D11); a remove matches ignoring case
   (CT2, D12). The code holds the rule in this release; the contract migration that
   adds a `lower(name)` index stops first on any account holding clashing names (feat-launch-ui-api-gaps D45, DS-2).
+- **One tag per name in either Unicode form** (fix-audience-tags-notes-and-filters TG1, D4, D5, bug 9): a typed name is
+  saved composed (NFC), and the catalog's compares — the taken and clash checks, the spelling and
+  held-spelling reads — go through one SQL fold (`foldedName`: composed, lower case), so a name stored earlier in the
+  other form is reused, never doubled. The list's on-demand insert folds the case only: contacts that hold both forms
+  keep two rows, each with its count, until they are merged; `used_by` and the in-use warnings compare composed too, case apart. No stored
+  row is rewritten: two rows an account already had stay two until they are merged (a rename or create naming one form
+  exactly takes that row), each changed alone, and a rename to the composed form of a tag's own name is a plain rename.
 - **A typed name is checked, never cut** (fix-lane-three-and-five-edge-cases CT3, CT4, D17, D18): the create, the
   rename and the contact sub-domain's tag adds take a name of 1–50 characters once a comma becomes a space, every run
   of white space one space (fix-lane-nine-edge-cases C4, fix-tag-inner-spaces TS1 — bug 56: `sale  2026` is `sale 2026`, so it answers `409
