@@ -1,4 +1,4 @@
-import { BroadcastRepository } from '@/domains/app/sub-domains/broadcast/broadcast.repository.js';
+import type { BroadcastRepository } from '@/domains/app/sub-domains/broadcast/broadcast.repository.js';
 import { runEnqueueAfterCommit } from '@/core/events/event-bus.js';
 import {
   type OrganizationPrincipalDatabaseScope,
@@ -118,6 +118,7 @@ export class InstagramAccountService {
     private readonly channelAccountRepository: ChannelAccountRepository,
     private readonly connectionTokenService: ChannelConnectionTokenService,
     private readonly organizationService: OrganizationService,
+    private readonly broadcastRepository: Pick<BroadcastRepository, 'cancelForDisconnectedAccount'>,
   ) {}
 
   /**
@@ -620,7 +621,7 @@ export class InstagramAccountService {
       });
       if (revoked !== null) {
         // Before the caller stops the lanes: a message's claim locks its broadcast, then the lane.
-        await new BroadcastRepository().cancelForDisconnectedAccount({
+        await this.broadcastRepository.cancelForDisconnectedAccount({
           organizationId: account.organization_id,
           channelAccountId: account.channel_account_id,
         });

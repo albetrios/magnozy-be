@@ -446,6 +446,7 @@ function createInstagramAccountServices({
     channelAccountRepository,
     channelConnectionTokenService,
     organizationService,
+    new BroadcastRepository(),
   );
   return {
     channelAccountRepository,
