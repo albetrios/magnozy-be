@@ -48,6 +48,9 @@ function withTonesApart(composed: string): string {
   }).join('');
 }
 
+/** What the API docs say of one tag a filter names ({@link isContactTagLengthAllowed}). */
+export const CONTACT_TAG_FILTER_DESCRIPTION = `One tag, 1–${CONTACT_TAG_MAX_LENGTH} characters as typed or in composed form; an accented letter matches however it was typed.`;
+
 /**
  * Whether a tag value a filter names is 1–50 characters long — as typed, or in its composed form: a
  * decomposed "é" is two characters of the typed text and one of the tag's name

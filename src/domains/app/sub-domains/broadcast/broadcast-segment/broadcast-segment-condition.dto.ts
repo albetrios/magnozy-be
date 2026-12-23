@@ -8,7 +8,10 @@ import {
 } from '@/shared/utils/validation/validation.util.js';
 import { INSTAGRAM_ID_REGEX } from '@/shared/constants/instagram.constants.js';
 import { CONTACT_FOLLOWERS_COUNT_MAX } from '@/domains/app/sub-domains/contact/contact.constants.js';
-import { isContactTagLengthAllowed } from '@/domains/app/sub-domains/contact/contact-tag-spelling.util.js';
+import {
+  CONTACT_TAG_FILTER_DESCRIPTION,
+  isContactTagLengthAllowed,
+} from '@/domains/app/sub-domains/contact/contact-tag-spelling.util.js';
 import {
   CONDITIONS_MAX_CHARACTERS,
   SEGMENT_AUTOMATION_DAYS_STATES,
@@ -55,7 +58,11 @@ const tagsConditionSchema = z
     field: z.literal('tags'),
     match: z.enum(SEGMENT_TAG_MATCHES),
     values: z
-      .array(trimmedString().refine(isContactTagLengthAllowed, 'errors:validation.contactTagName'))
+      .array(
+        trimmedString()
+          .refine(isContactTagLengthAllowed, 'errors:validation.contactTagName')
+          .meta({ description: CONTACT_TAG_FILTER_DESCRIPTION }),
+      )
       .min(1)
       .max(SEGMENT_TAG_VALUES_MAX_COUNT),
   })
