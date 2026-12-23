@@ -149,7 +149,7 @@ describe('BroadcastSegmentRepository audience (database)', () => {
         organizationId,
         channelAccountId,
         conditions,
-        references: { automationIds },
+        references: { automationIds, timeZone: 'UTC' },
       }),
     });
     return { matched: result.matched, canReceiveNow: result.canReceiveNow };
@@ -168,7 +168,7 @@ describe('BroadcastSegmentRepository audience (database)', () => {
       organizationId,
       channelAccountId,
       conditions: vip,
-      references: { automationIds },
+      references: { automationIds, timeZone: 'UTC' },
     });
     // Blake holds an open run but her chat is closed: in matched only, never in the third number.
     expect(await repository.countAudience({ where })).toMatchObject({

@@ -48,7 +48,8 @@ No routes of its own: contacts (routes 24–26) and automations (routes 36–37)
   the last moment (ROUTE row R43): the hello and nudge, the follow ask, the email / phone questions as plain
   text — no Instagram button since Meta disabled them on 5 Oct 2026, fix-meta-unified-login F2 (the default texts
   when a wording is empty), each list kind, `{name}` (her name as written — a replacer function, so `$'` or `$&` in
-  it stay plain text, fix-lane-two-edge-cases NM1). The follow ask's profile button is
+  it stay plain text, fix-lane-two-edge-cases NM1), in every button and quick reply title too — cut to 20 characters,
+  a title left blank taking a default (fix-lane-fourteen #12). The follow ask's profile button is
   `https://www.instagram.com/<username>` of the sending account's stored username, as stored
   (fix-profile-button-link R2, R5). The
   service adds `endWaitingMessage` (a lane's check again: `expired` / `skipped`, the engine told in its commit) and

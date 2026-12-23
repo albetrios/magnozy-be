@@ -79,6 +79,8 @@ export function createDomainContainers(
   const appDomain = createAppContainer({
     organizationService: tenancyDomain.organizationService,
     entitlementService: billingDomain.entitlementService,
+    // The send claims count in the billing period the API's meter reads (fix-lane-fourteen #10).
+    quotaPeriodReader: billingDomain.subscriptionService,
     trialPort: billingDomain.subscriptionTrialService,
     messageFilePort: uploadDomain.uploadService,
     inboundFilePort: uploadDomain.uploadService,

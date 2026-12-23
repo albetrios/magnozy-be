@@ -6,6 +6,7 @@ import { messageVersionOf } from '@/domains/app/sub-domains/automation/automatio
 import { AUTOMATION_MESSAGE_KEYS } from '@/domains/app/sub-domains/automation/automation-run/automation-run.constants.js';
 import {
   AUTOMATION_BUTTON_TEXT_MAX_LENGTH,
+  AUTOMATION_BUTTON_TITLE_MAX_LENGTH,
   AUTOMATION_CARD_TEXT_MAX_LENGTH,
   AUTOMATION_MESSAGE_TEXT_MAX_BYTES,
 } from '@/domains/app/sub-domains/automation/automation.constants.js';
@@ -177,7 +178,8 @@ export type InstagramComposedMessage =
 
 /**
  * The most a filled text may hold where Meta refuses more: UTF-8 bytes (a plain text, 1,000) and
- * UTF-16 characters (a button template's text, 640; a card's title or line, 80).
+ * UTF-16 characters (a button template's text, 640; a card's title or line, 80; a button's title,
+ * 20).
  */
 export interface InstagramTextLimit {
   maxBytes?: number;
@@ -198,6 +200,9 @@ const BUTTON_TEXT_LIMIT: InstagramTextLimit = {
 
 /** A card's title or line limit. */
 const CARD_TEXT_LIMIT: InstagramTextLimit = { maxLength: AUTOMATION_CARD_TEXT_MAX_LENGTH };
+
+/** A button's or quick reply's title limit. */
+const BUTTON_TITLE_LIMIT: InstagramTextLimit = { maxLength: AUTOMATION_BUTTON_TITLE_MAX_LENGTH };
 
 /** User-perceived characters, so a cut never splits an emoji or a letter and its marks. */
 const GRAPHEME_SEGMENTER = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
@@ -249,8 +254,10 @@ export function fillInstagramName({
 }): string {
   // A fresh copy: `matchAll` starts at the pattern's `lastIndex`, `match` always at 0.
   const placeholderCount = Array.from(text.matchAll(new RegExp(placeholder))).length;
+  // Nothing to fill: the text goes as the owner wrote it, whoever she is.
+  if (placeholderCount === 0) return text;
   let filledName = name ?? '';
-  if (placeholderCount > 0 && filledName.length > 0) {
+  if (filledName.length > 0) {
     const withoutName = text.replaceAll(placeholder, '');
     const share = ({ max, used }: { max: number | undefined; used: number }) =>
       max === undefined ? Number.POSITIVE_INFINITY : Math.floor((max - used) / placeholderCount);
@@ -331,8 +338,9 @@ function indexOf(number: number | null): number {
  * 10): the hello (and its nudge) as text with up to 3 buttons, the follow ask, the email and phone
  * questions with Instagram's button (and the plain-text fallback), and each message-list kind — a
  * text with link buttons, quick replies, cards (each picture by its passed link), a file by its upload (image, voice note, PDF; a
- * text's picture is its own `image` row), or a post (`MEDIA_SHARE`). `{name}` is filled in, her
- * name cut to keep each text within Meta's limit for it; an empty question wording takes the
+ * text's picture is its own `image` row), or a post (`MEDIA_SHARE`). `{name}` is filled in every
+ * text and button title, her name cut to keep each within Meta's limit for it; an empty question
+ * wording takes the
  * default text.
  *
  * @remarks
@@ -344,9 +352,13 @@ export function composeInstagramMessage(input: InstagramComposeInput): Instagram
   const { message, steps } = input;
   const fill: FillText = ({ text, limit = PLAIN_TEXT_LIMIT }) =>
     fillInstagramName({ text, name: input.contactName, limit });
+  const tapTitle = (title: string) =>
+    buttonTitleOf({ title, input, defaultKey: AUTOMATION_MESSAGE_KEYS.tapButtonTitle });
+  const linkTitle = (title: string) =>
+    buttonTitleOf({ title, input, defaultKey: AUTOMATION_MESSAGE_KEYS.linkButtonTitle });
   const nextButton = (title: string) => ({
     type: 'postback',
-    title,
+    title: tapTitle(title),
     payload: input.buttonPayload,
   });
   switch (message.message_type) {
@@ -361,7 +373,7 @@ export function composeInstagramMessage(input: InstagramComposeInput): Instagram
             button.action === 'link'
               ? {
                   type: 'web_url',
-                  title: button.title,
+                  title: linkTitle(button.title),
                   url: ownerLink({ input, slot: `button_${index + 1}`, url: button.url ?? '' }),
                 }
               : nextButton(button.title),
@@ -371,8 +383,8 @@ export function composeInstagramMessage(input: InstagramComposeInput): Instagram
           versionNumber: message.version_number,
           buttons: version.buttons.map((button) =>
             button.action === 'link'
-              ? { title: button.title, kind: 'url', url: button.url ?? '' }
-              : { title: button.title, kind: 'tap' },
+              ? { title: linkTitle(button.title), kind: 'url', url: button.url ?? '' }
+              : { title: tapTitle(button.title), kind: 'tap' },
           ),
         }),
       });
@@ -385,15 +397,15 @@ export function composeInstagramMessage(input: InstagramComposeInput): Instagram
         message: textWithButtons({
           text: fill({ text: version.text, limit: BUTTON_TEXT_LIMIT }),
           buttons: [
-            { type: 'web_url', title: version.profile_button_title, url: profileUrl },
+            { type: 'web_url', title: linkTitle(version.profile_button_title), url: profileUrl },
             nextButton(version.following_button_title),
           ],
         }),
         content: buttonsContent({
           versionNumber: message.version_number,
           buttons: [
-            { title: version.profile_button_title, kind: 'url', url: profileUrl },
-            { title: version.following_button_title, kind: 'tap' },
+            { title: linkTitle(version.profile_button_title), kind: 'url', url: profileUrl },
+            { title: tapTitle(version.following_button_title), kind: 'tap' },
           ],
         }),
       });
@@ -472,21 +484,28 @@ function composeQuestionMessage({
 }
 
 /**
- * A link button's title: the owner's own, or the default link title when it is missing, empty or
- * blank — only spaces or invisible characters such as U+200B (Lane 1's `isBlankText`;
- * fix-lane-three-and-five-edge-cases #52) — Meta refuses a button with an empty title
- * (S-STEP-33), and the automation validator already reads a blank title as missing.
+ * A button's or quick reply's title: the owner's own with `{name}` filled within the title limit
+ * (fix-lane-fourteen #12), or the default at `defaultKey` when it is missing or ends up blank — only
+ * spaces or invisible characters such as U+200B (Lane 1's `isBlankText`;
+ * fix-lane-three-and-five-edge-cases #52), or a lone `{name}` without a name — Meta refuses a button
+ * with an empty title (S-STEP-33), and the automation validator already reads a blank title as
+ * missing.
  */
-function linkButtonTitleOf({
+function buttonTitleOf({
   title,
   input,
+  defaultKey,
 }: {
   title: string | undefined;
   input: InstagramComposeInput;
+  defaultKey: string;
 }): string {
-  return title !== undefined && !isBlankText(title)
-    ? title
-    : input.translate(AUTOMATION_MESSAGE_KEYS.linkButtonTitle);
+  const filled = fillInstagramName({
+    text: title ?? '',
+    name: input.contactName,
+    limit: BUTTON_TITLE_LIMIT,
+  });
+  return isBlankText(filled) ? input.translate(defaultKey) : filled;
 }
 
 /**
@@ -502,7 +521,8 @@ function composeCardsMessage({
   cards: Extract<AutomationMessageVersion, { kind: 'cards' }>['cards'];
   fill: FillText;
 }): InstagramComposedMessage {
-  const buttonTitle = (title: string | undefined) => linkButtonTitleOf({ title, input });
+  const buttonTitle = (title: string | undefined) =>
+    buttonTitleOf({ title, input, defaultKey: AUTOMATION_MESSAGE_KEYS.linkButtonTitle });
   const sentCards: InstagramConversationMessageSentCard[] = cards.map((card) => ({
     title: fill({ text: card.title, limit: CARD_TEXT_LIMIT }),
     ...(card.subtitle === undefined
@@ -586,7 +606,8 @@ function composeListMessage({
           content: null,
         } as const);
   const versionNumber = input.message.version_number;
-  const linkButtonTitle = (title: string | undefined) => linkButtonTitleOf({ title, input });
+  const linkButtonTitle = (title: string | undefined) =>
+    buttonTitleOf({ title, input, defaultKey: AUTOMATION_MESSAGE_KEYS.linkButtonTitle });
   switch (listMessage.kind) {
     case 'text': {
       if (kind === 'image')
@@ -614,11 +635,14 @@ function composeListMessage({
         }),
       });
     }
-    case 'quick_replies':
+    case 'quick_replies': {
+      const replyTitles = listMessage.replies.map((title) =>
+        buttonTitleOf({ title, input, defaultKey: AUTOMATION_MESSAGE_KEYS.tapButtonTitle }),
+      );
       return fixed({
         message: {
           text: fill({ text: listMessage.text }),
-          quick_replies: listMessage.replies.map((title) => ({
+          quick_replies: replyTitles.map((title) => ({
             content_type: 'text',
             title,
             payload: input.buttonPayload,
@@ -629,9 +653,10 @@ function composeListMessage({
             ? null
             : {
                 version_number: versionNumber,
-                quick_replies: listMessage.replies.map((title) => ({ title })),
+                quick_replies: replyTitles.map((title) => ({ title })),
               },
       });
+    }
     case 'cards':
       return composeCardsMessage({ input, cards: listMessage.cards, fill });
     case 'image':

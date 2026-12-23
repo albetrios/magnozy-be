@@ -89,7 +89,8 @@ export class MessageMonthCountService {
    * @remarks
    * - **Algorithm:** billing's `readQuotaPeriod` in the caller's scope, kept per organization in
    *   process until the period's end or 5 minutes, whichever comes first, so the claim path reads
-   *   it from memory.
+   *   it from memory. A worker passes its `runInDatabaseSlot`: only a real read takes a slot, never
+   *   the flag off or a kept period (fix-lane-fourteen D27).
    *   Callers read it **before** opening their own database unit: billing opens its own context,
    *   which must never nest inside a claim's transaction (the F3 pool lesson).
    * - **Failure modes:** a billing error propagates (the send's ticket goes back, nothing counted).
@@ -103,9 +104,14 @@ export class MessageMonthCountService {
    *   A give-back uses the period its claim read (passed along by the send core, D42), never a new
    *   read.
    */
-  async readMonthPeriod(
-    scope: OrganizationPrincipalDatabaseScope,
-  ): Promise<MessageQuotaPeriodKey | undefined> {
+  async readMonthPeriod({
+    scope,
+    runInDatabaseSlot = (callback) => callback(),
+  }: {
+    scope: OrganizationPrincipalDatabaseScope;
+    /** A worker's slot of the database limiter; a request has none. */
+    runInDatabaseSlot?: <T>(callback: () => Promise<T>) => Promise<T>;
+  }): Promise<MessageQuotaPeriodKey | undefined> {
     if (!env.BILLING_PERIOD_COUNTERS_ENABLED || this.quotaPeriodReader === undefined) {
       return undefined;
     }
@@ -113,7 +119,8 @@ export class MessageMonthCountService {
     const nowMilliseconds = serverNow();
     const cached = this.periodCache.get(key);
     if (cached !== undefined && cached.expiresAt > nowMilliseconds) return cached.period;
-    const read = await this.quotaPeriodReader.readQuotaPeriod(scope);
+    const { quotaPeriodReader } = this;
+    const read = await runInDatabaseSlot(() => quotaPeriodReader.readQuotaPeriod(scope));
     const period = {
       startDate: utcDate(read.start),
       endDate: utcDate(read.end),
@@ -155,7 +162,7 @@ export class MessageMonthCountService {
     scope,
     organizationId,
   }: ChannelAccountPortScope): Promise<MessageMonthCountRead> {
-    const period = await this.readMonthPeriod(scope);
+    const period = await this.readMonthPeriod({ scope });
     const month = await withAppDatabaseContext({
       scope,
       callback: () => this.repository.readMonth(organizationId, period),
@@ -178,7 +185,7 @@ export class MessageMonthCountService {
     channelAccountId,
     count,
   }: ChannelAccountPortScope & { channelAccountId: number; count: number }): Promise<void> {
-    const period = await this.readMonthPeriod(scope);
+    const period = await this.readMonthPeriod({ scope });
     await withAppDatabaseContext({
       scope,
       callback: async () => {

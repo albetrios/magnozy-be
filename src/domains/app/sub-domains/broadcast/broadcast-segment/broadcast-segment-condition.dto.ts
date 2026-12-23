@@ -42,7 +42,10 @@ const automationIdSchema = z
   .string()
   .regex(publicIdPatternFor('automation'), 'errors:validation.invalidPublicId');
 
-/** A whole number of days a condition looks back: 1–365. */
+/**
+ * A whole number of calendar days a condition looks back, today included, in the organization's time
+ * zone: 1–365 (1 = since midnight today, fix-lane-fourteen #8).
+ */
 const daysSchema = z.number().int().min(1).max(SEGMENT_LOOKBACK_MAX_DAYS);
 
 /** `tags`: she holds any, all or none of the values (BC12). */
@@ -259,7 +262,7 @@ const broadcastIdSchema = z
 /**
  * `clicked_link` (feat-notifications-links-tags-and-inbox BT1, L-D10): she opened (`clicked`) — or
  * was sent and opened none of (`not_clicked`) — our tracked links of one automation, one broadcast,
- * or any (neither id), within `within_days` (1–90; 90 when absent — the `automation` lookback). At
+ * or any (neither id), within `within_days` calendar days (1–90; 90 when absent — the `automation` lookback). At
  * most one of `automation_id` and `broadcast_id`.
  */
 const clickedLinkConditionSchema = z

@@ -281,7 +281,8 @@ instagram_not_connected` for another organization's, a revoked or a non-Instagra
   has no box: the 20 s gap alone, 40 s at half speed or Meta's 80 %; the line never the last one (only the first without
   `multiple_public_reply_lines` — its own port `canUseMultiplePublicReplyLines`, so Free rotates its lines while its
   replies go as OFF, change-flowdm-no-limits IS10; `reply_like_person` decides the pacing only, D57),
-  `@username` first; the reply state's box, line and waiting count; a sent reply's text goes with its result to the
+  `{name}` in the line filled as in her DMs (her name, else her username — cut to the line's 300 characters; a line
+  left blank is not sent) and `@username` first when the switch is on (fix-lane-fourteen #12); the reply state's box, line and waiting count; a sent reply's text goes with its result to the
   run's comment log (`sentText`, fix-instagram-automation-test-run AR2). The 500 trim is the repair's (R47).
 - `instagram-fast-lane.service.ts` — `InstagramFastLaneRules` (R44, WC-7): every message after the opening, one
   ticket `fast-<igm_…>-<tries>` per message at its `not_before` (the message service adds it after the save's commit:
