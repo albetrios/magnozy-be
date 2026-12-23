@@ -31,9 +31,31 @@ describe('toInstant', () => {
 });
 
 describe('toCsv cells', () => {
-  it('joins lists with | (objects as JSON) and defuses formulas', () => {
+  it('joins lists with | (objects as JSON, quoted as any item that holds a quote) and defuses formulas', () => {
     const csv = toCsv({ rows: [{ tags: ['a', { b: 1 }], note: '=SUM(A1)', empty: null }] });
-    expect(csv.split('\r\n')[1]).toBe('"a|{""b"":1}",\'=SUM(A1),');
+    expect(csv.split('\r\n')[1]).toBe('"a|""{""""b"""":1}""",\'=SUM(A1),');
+  });
+
+  it('keeps a list item that holds | or a quote whole: in quotes, its own doubled (fix-audience-tags-notes-and-filters EX1, bug 14)', () => {
+    const cellOf = (tags: string[]) => toCsv({ rows: [{ tags }] }).split('\r\n')[1];
+    // The cell a spreadsheet shows: one more|"red|blue"|green.
+    expect(cellOf(['one more', 'red|blue', 'green'])).toBe('"one more|""red|blue""|green"');
+    expect(cellOf(['vip|gold'])).toBe('"""vip|gold"""');
+    // The cell reads: "the ""big"" one"|vip.
+    expect(cellOf(['the "big" one', 'vip'])).toBe('"""the """"big"""" one""|vip"');
+  });
+
+  it('writes normal list items as before and still defuses the whole cell (fix-audience-tags-notes-and-filters EX1, bug 14)', () => {
+    const cellOf = (tags: string[]) => toCsv({ rows: [{ tags }] }).split('\r\n')[1];
+    const hindi = '\u091C\u093C\u0930\u0942\u0930\u0940';
+    const arabic = '\u0639\u0645\u064A\u0644';
+    expect(cellOf(['vip', hindi, arabic, '\u{1F337} VIP'])).toBe(
+      `vip|${hindi}|${arabic}|\u{1F337} VIP`,
+    );
+    expect(cellOf(['=1+1', 'vip'])).toBe("'=1+1|vip");
+    expect(cellOf(['=1+1', 'red|blue'])).toBe(`"'=1+1|""red|blue"""`);
+    // An item in quotes starts the cell with a quote, which no spreadsheet runs as a formula.
+    expect(cellOf(['=1|2'])).toBe('"""=1|2"""');
   });
 
   it('writes a strict phone as is but still defuses a formula that starts with + (AU-D31)', () => {

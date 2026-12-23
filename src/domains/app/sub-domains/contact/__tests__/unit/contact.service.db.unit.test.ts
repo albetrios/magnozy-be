@@ -488,6 +488,53 @@ describe('ContactService (database)', () => {
       expect(updated?.tags).toEqual(['lead', 'VIP', 'new']);
     });
 
+    it("addContactTags reuses the account's tag stored in the other Unicode form, and adds nothing to a contact holding it (fix-audience-tags-notes-and-filters TG1, bug 9)", async () => {
+      const composed = 'caf\u00E9';
+      const decomposed = 'cafe\u0301';
+      await new ContactTagRepository(
+        getOperatorDatabase() as unknown as RequestScopedPostgresDatabase,
+      ).insertMissing({
+        organizationId: organization.id,
+        channelAccountId: account.channel_account_id,
+        names: [decomposed],
+      });
+      const spellingService = new ContactService(
+        new ContactRepository(),
+        {} as OrganizationService,
+        [],
+        async () => null,
+        {
+          tagCatalog: new ContactTagService({
+            repository: new ContactTagRepository(),
+            organizationService: {} as OrganizationService,
+            jobPort: () => {
+              throw new Error('the tag step starts no tag job');
+            },
+          }),
+        },
+      );
+      const tagsAfterStep = async (heldTags: string[]) => {
+        const contact = await insertContact({
+          organizationId: organization.id,
+          instagramAccountId: account.id,
+          tags: heldTags,
+        });
+        const updated = await inJob((databaseHandle) =>
+          spellingService.addContactTags({
+            databaseHandle,
+            organizationId: organization.id,
+            contactId: contact.id,
+            tags: [composed, decomposed],
+          }),
+        );
+        return updated?.tags;
+      };
+
+      expect(await tagsAfterStep(['lead'])).toEqual(['lead', decomposed]);
+      expect(await tagsAfterStep([decomposed])).toEqual([decomposed]);
+      expect(await tagsAfterStep([composed])).toEqual([composed]);
+    });
+
     it("addContactTags waits for the owner's tag change and keeps it — never writes a stale array (B-03)", async () => {
       const contact = await insertContact({
         organizationId: organization.id,

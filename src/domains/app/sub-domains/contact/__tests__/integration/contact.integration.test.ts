@@ -427,6 +427,43 @@ describe('Contact routes (list, open, update, bulk, tags, erase)', () => {
         );
       });
 
+      it('either Unicode form of a tag finds the same people, in the tags filter and the tags condition (fix-audience-tags-notes-and-filters TG1, bug 9)', async () => {
+        const sorted = (...rows: ContactFixtureRow[]) => rows.map((row) => row.public_id).sort();
+        const listedSorted = async (query: string) => (await listedIds(query)).sort();
+        const conditionOf = (match: string, values: string[]) =>
+          `conditions=${encodeURIComponent(
+            JSON.stringify({ op: 'and', items: [{ field: 'tags', match, values }] }),
+          )}`;
+        const vipOnly = await contactOfTeam({ tags: ['vip'] });
+        for (const forms of [
+          ['caf\u00E9 lover', 'cafe\u0301 lover'],
+          ['na\u00EFve fan', 'nai\u0308ve fan'],
+          ['\u095B\u0930\u0942\u0930\u0940', '\u091C\u093C\u0930\u0942\u0930\u0940'],
+        ] as const) {
+          const [first, second] = forms;
+          const holders = [
+            await contactOfTeam({ tags: [first, 'vip'] }),
+            await contactOfTeam({ tags: [second, 'vip'] }),
+          ];
+          for (const typed of forms) {
+            const value = encodeURIComponent(typed);
+            expect(await listedSorted(`tags=${value}`)).toEqual(sorted(...holders));
+            expect(await listedSorted(`tags=${value},vip&tags_match=all`)).toEqual(
+              sorted(...holders),
+            );
+            expect(await listedSorted(`tags=${value}&tags_match=any`)).toEqual(sorted(...holders));
+            const others = await listedSorted(`tags=${value}&tags_match=none`);
+            expect(others).toContain(vipOnly.public_id);
+            for (const holder of holders) expect(others).not.toContain(holder.public_id);
+            expect(await listedSorted(conditionOf('all', [typed, 'vip']))).toEqual(
+              sorted(...holders),
+            );
+            expect(await listedSorted(conditionOf('any', [typed]))).toEqual(sorted(...holders));
+            expect(await listedSorted(conditionOf('none', [typed]))).toEqual(others);
+          }
+        }
+      });
+
       it('followers_min / followers_max: inclusive; an unknown follower count never matches (feat-audience CT6, AC-8)', async () => {
         const few = await contactOfTeam({ followers_count: 50 });
         const edge = await contactOfTeam({ followers_count: 100 });

@@ -88,7 +88,8 @@ const automationWritableShape = {
     .max(AUTOMATION_STARTER_QUESTIONS_MAX_COUNT),
   ad_id: instagramIdSchema.nullable(),
   // A tag trigger's tag, spaced by the one tag-name rule before its length check, as a contact's
-  // tag is (`contactTagText` — fix-lane-nine-edge-cases C4): `Sale  2026` is saved `Sale 2026`.
+  // tag is (`contactTagText` — fix-lane-nine-edge-cases C4): `Sale  2026` is saved `Sale 2026`; and
+  // in composed Unicode form, which the length is counted on (fix-audience-tags-notes-and-filters TG1).
   trigger_tag: z
     .string()
     .transform(contactTagText)

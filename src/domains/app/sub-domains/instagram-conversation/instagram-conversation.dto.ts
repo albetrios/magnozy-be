@@ -3,7 +3,10 @@ import { cursorPaginationSchema } from '@/shared/utils/http/pagination.util.js';
 import { publicIdPatternFor } from '@/shared/utils/identity/public-id.util.js';
 import { expectedUpdatedAtSchema } from '@/shared/utils/validation/record-fields.util.js';
 import { trimmedString, trimmedStringMinMax } from '@/shared/utils/validation/validation.util.js';
-import { CONTACT_TAG_MAX_LENGTH } from '@/domains/app/sub-domains/contact/contact.constants.js';
+import {
+  CONTACT_TAG_FILTER_DESCRIPTION,
+  isContactTagLengthAllowed,
+} from '@/domains/app/sub-domains/contact/contact-tag-spelling.util.js';
 import {
   INSTAGRAM_CONVERSATION_ASSIGNEE_KEYWORDS,
   INSTAGRAM_CONVERSATION_SEARCH_MAX_CHARACTERS,
@@ -45,7 +48,10 @@ export const listInstagramConversationsQueryDto = cursorPaginationSchema
     is_unread: queryFlagSchema.optional(),
     is_window_closing: queryFlagSchema.optional(),
     channel_account_id: channelAccountIdSchema.optional(),
-    tag: trimmedString().min(1).max(CONTACT_TAG_MAX_LENGTH).optional(),
+    tag: trimmedString()
+      .refine(isContactTagLengthAllowed, 'errors:validation.contactTagName')
+      .meta({ description: CONTACT_TAG_FILTER_DESCRIPTION })
+      .optional(),
     // The length rule reads the typed text, so `@` alone still answers 400 (C2); no rewrite here,
     // so the second parse reads the same text (bug 65).
     q: trimmedString()

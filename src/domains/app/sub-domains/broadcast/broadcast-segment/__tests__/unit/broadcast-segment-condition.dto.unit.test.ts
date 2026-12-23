@@ -34,11 +34,16 @@ const EVERY_FIELD = [
   { field: 'automation', automation_id: AUTOMATION_ID, state: 'got_message', message_number: 2 },
   { field: 'automation', automation_id: AUTOMATION_ID, state: 'ran' },
   { field: 'came_in', via: 'first_automation', value: AUTOMATION_ID },
+  // fix-audience-tags-notes-and-filters bug 12: no value = any automation.
+  { field: 'came_in', via: 'first_automation' },
   { field: 'came_in', via: 'ref', value: 'spring' },
   { field: 'came_in', via: 'ad' },
   { field: 'commented', post: '18030000000000001', days: 7, keyword: 'price', at_least: 2 },
   { field: 'commented', post: 'any' },
   { field: 'active', last_message_within_hours: 24 },
+  // fix-audience-tags-notes-and-filters bug 10: her last direct message, 1–365 calendar days.
+  { field: 'active', last_direct_message_within_days: 1 },
+  { field: 'active', last_direct_message_within_days: 365 },
   { field: 'details', has: 'neither' },
   { field: 'story_activity', days: 30 },
   { field: 'no_broadcast', days: 7 },
@@ -264,6 +269,21 @@ describe('broadcast-segment condition schema', () => {
       { field: 'active', last_message_within_hours: 2, last_message_within_days: 2 },
       'items.0',
     ],
+    [
+      'active with the message and the direct-message window',
+      { field: 'active', last_message_within_days: 2, last_direct_message_within_days: 2 },
+      'items.0',
+    ],
+    [
+      'zero days of direct messages',
+      { field: 'active', last_direct_message_within_days: 0 },
+      'items.0.last_direct_message_within_days',
+    ],
+    [
+      '366 days of direct messages',
+      { field: 'active', last_direct_message_within_days: 366 },
+      'items.0.last_direct_message_within_days',
+    ],
     ['active with none', { field: 'active' }, 'items.0'],
     ['more than 365 days', { field: 'no_broadcast', days: 366 }, 'items.0.days'],
     ['a malformed first_seen time', { field: 'first_seen', from: 'yesterday' }, 'items.0.from'],
@@ -471,5 +491,14 @@ describe('broadcast-segment condition schema', () => {
         value,
       ).toContain('items.0.value');
     }
+  });
+
+  it('counts a tag value on its composed form too, as the list filter does (bug 9)', () => {
+    const treeOf = (value: string) => ({
+      op: 'and',
+      items: [{ field: 'tags', match: 'any', values: [value] }],
+    });
+    expect(segmentConditionsSchema.safeParse(treeOf('e\u0301'.repeat(30))).success).toBe(true);
+    expect(segmentConditionsSchema.safeParse(treeOf('e\u0301'.repeat(51))).success).toBe(false);
   });
 });

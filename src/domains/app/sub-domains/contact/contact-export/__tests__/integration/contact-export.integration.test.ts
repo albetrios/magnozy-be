@@ -34,6 +34,7 @@ import {
   readStagedAuditRows,
 } from '@/domains/app/sub-domains/instagram-account/__tests__/factories/instagram-account.factory.js';
 import {
+  contactPath,
   insertContact,
   insertInstagramAccount,
 } from '@/domains/app/sub-domains/contact/__tests__/factories/contact.factory.js';
@@ -440,11 +441,21 @@ describe('Contact export routes (start, read)', () => {
     });
 
     it('builds through the registered task, then answers it completed with a fresh link and audits each mint; an expired export has no link', async () => {
-      await insertContact({
+      const contact = await insertContact({
         organizationId: team.organization.id,
         instagramAccountId: account.id,
         username: 'jordan.lee',
+        // Stored before the fix, with the list separator in its name.
+        tags: ['vip|gold'],
       });
+      // Both Unicode forms of one tag (bug 9) and a tag that holds the separator (bug 14).
+      const tagged = await injectAuthenticated(app, {
+        method: 'PATCH',
+        url: contactPath(contact.public_id),
+        token: team.ownerToken,
+        payload: { add_tags: ['cafe\u0301', 'caf\u00E9', 'one more', 'red|blue'] },
+      });
+      expect(tagged.statusCode, tagged.body).toBe(200);
       const contactExport = dataOf(await start());
       const [job] = await waitingExportJobs();
       const handler = app.appDomain.instagramSendWork.taskHandlers[CONTACT_EXPORT_JOB_NAME];
@@ -479,7 +490,10 @@ describe('Contact export routes (start, read)', () => {
       expect(stored?.key).toBe(
         `contact-export/${team.organization.public_id}/${contactExport.id}.csv`,
       );
-      expect(stored?.body.toString('utf8')).toContain('\r\njordan.lee,');
+      const fileText = stored?.body.toString('utf8');
+      expect(fileText).toContain('\r\njordan.lee,');
+      // One tag each: "vip|gold"|café|one more|"red|blue" (fix-audience-tags-notes-and-filters EX1).
+      expect(fileText).toContain(',"""vip|gold""|caf\u00E9|one more|""red|blue""",');
       await read({ contactExportPublicId: contactExport.id });
       expect(
         await readStagedAuditRows({
