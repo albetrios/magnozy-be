@@ -610,13 +610,14 @@ export class UploadService {
   }
 
   /**
-   * Short-lived read links of the organization's copied DM files by upload public id (route 164's
-   * attachments — feat-instagram-inbox R11); a file that is gone, another organization's or another
-   * purpose's has no link.
+   * Short-lived read links of a conversation's files by upload public id (route 164's attachments):
+   * the DM files copied from Instagram (feat-instagram-inbox R11) and the message files the
+   * organization sent itself (fix-inbox-truth-and-handover IF1, bug #3); a file that is gone,
+   * another organization's or another purpose's has no link.
    *
    * @remarks
    * - **Algorithm:** each live, `UPLOADED` row of the organization whose key sits under its
-   *   `instagram-inbound-media/<organization public id>/` gets a presigned GET valid
+   *   `instagram-inbound-media/` or `message-media/<organization public id>/` gets a presigned GET valid
    *   {@link PRESIGNED_URL_EXPIRY_SECONDS}. Runs in the caller's organization context.
    * - **Failure modes:** a presign error propagates (signing is local).
    * - **Side effects:** none.
@@ -626,14 +627,16 @@ export class UploadService {
     organizationPublicId: string;
     uploadPublicIds: readonly string[];
   }): Promise<Map<string, string>> {
-    const prefix = `${UPLOAD_PURPOSE_CONFIG[UPLOAD_PURPOSES.INSTAGRAM_INBOUND_MEDIA].keyPrefix}/${options.organizationPublicId}/`;
+    const prefixes = [UPLOAD_PURPOSES.INSTAGRAM_INBOUND_MEDIA, UPLOAD_PURPOSES.MESSAGE_MEDIA].map(
+      (purpose) => `${UPLOAD_PURPOSE_CONFIG[purpose].keyPrefix}/${options.organizationPublicId}/`,
+    );
     const links = new Map<string, string>();
     for (const uploadPublicId of new Set(options.uploadPublicIds)) {
       const row = await this.repository.findByPublicId(uploadPublicId, options.organizationId);
       if (
         !row ||
         row.status !== UPLOAD_STATUS.UPLOADED ||
-        !row.file_key.startsWith(prefix) ||
+        !prefixes.some((prefix) => row.file_key.startsWith(prefix)) ||
         row.file_key.includes('..')
       ) {
         continue;
