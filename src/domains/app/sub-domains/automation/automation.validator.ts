@@ -456,6 +456,35 @@ export function isAutomationStepsChanged({
 }
 
 /**
+ * Whether an edit changed what the automation sends, which clears its refused-text stop: its steps
+ * (AU12), or its public replies — Instagram refuses those too, and they are not steps
+ * (fix-lane-fifteen-edge-cases #25).
+ *
+ * @remarks
+ * Pure. Turning public replies off or on counts as a change: what was refused is no longer sent the
+ * same way.
+ */
+export function isAutomationSentTextChanged({
+  stored,
+  merged,
+}: {
+  stored: Pick<
+    AutomationWritableFields,
+    'steps' | 'public_reply_texts' | 'is_public_reply_enabled'
+  >;
+  merged: Pick<
+    AutomationWritableFields,
+    'steps' | 'public_reply_texts' | 'is_public_reply_enabled'
+  >;
+}): boolean {
+  return (
+    isAutomationStepsChanged({ stored: stored.steps, merged: merged.steps }) ||
+    stored.is_public_reply_enabled !== merged.is_public_reply_enabled ||
+    !isDeepStrictEqual(stored.public_reply_texts, merged.public_reply_texts)
+  );
+}
+
+/**
  * Refuses a change of the way to start into another Flowdm group (AU12, plan §4.1):
  * `400` naming `trigger_type`.
  *

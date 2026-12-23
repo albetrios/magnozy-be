@@ -3,6 +3,7 @@ import {
   withAppDatabaseContext,
 } from '@/infrastructure/database/contexts/database-context.js';
 import {
+  MILLISECONDS_PER_DAY,
   MILLISECONDS_PER_HOUR,
   MILLISECONDS_PER_MINUTE,
 } from '@/shared/constants/ttl.constants.js';
@@ -13,6 +14,7 @@ import type { OrganizationService } from '@/domains/tenancy/sub-domains/organiza
 import { assertTeamOrganizationForRead } from '@/domains/tenancy/sub-domains/organization/organization-capability.js';
 import { notifyOrganizationKind } from '@/domains/notify/sub-domains/notification/notification-notice.service.js';
 import { automationNotFoundError } from '@/domains/app/sub-domains/automation/automation.service.js';
+import { servedAutomationHealthOf } from '@/domains/app/sub-domains/automation/automation-health.util.js';
 import { AutomationRepository } from '@/domains/app/sub-domains/automation/automation.repository.js';
 import { AutomationOutcomeRepository } from '@/domains/app/sub-domains/automation-outcome/automation-outcome.repository.js';
 import { ChannelAccountRepository } from '@/domains/app/sub-domains/channel-account/channel-account.repository.js';
@@ -20,6 +22,7 @@ import { InstagramAnalyticsRepository } from '@/domains/app/sub-domains/instagra
 import type { SendingStateService } from '@/domains/app/sub-domains/instagram-sending/sending-state.service.js';
 import {
   HEALTH_DELIVERY_STOPPED_GRACE_MINUTES,
+  HEALTH_DELIVERY_STOPPED_WINDOW_DAYS,
   HEALTH_DELIVERY_WINDOW_HOURS,
   HEALTH_PROBLEM_DEDUPE_KEY_PREFIX,
   HEALTH_PROBLEM_KIND_SUBJECTS,
@@ -66,7 +69,10 @@ const NOTICE_OF_KIND: Partial<Record<HealthProblemKind, { type: NotificationType
     },
   };
 
-/** The page in the team a health notice opens: the automations page (contract C1). */
+/**
+ * The page in the team a health notice opens: the automations page (contract C1), or the automation
+ * itself when the problem is about one (fix-lane-fifteen-edge-cases HP-D).
+ */
 const HEALTH_FRONTEND_PATH = '/automations';
 
 /** The key of a stored episode. */
@@ -148,6 +154,9 @@ export class HealthProblemService {
         const windowStart = new Date(
           now.getTime() - HEALTH_DELIVERY_WINDOW_HOURS * MILLISECONDS_PER_HOUR,
         );
+        const stoppedWindowStart = new Date(
+          now.getTime() - HEALTH_DELIVERY_STOPPED_WINDOW_DAYS * MILLISECONDS_PER_DAY,
+        );
         const runsBefore = new Date(
           now.getTime() - HEALTH_DELIVERY_STOPPED_GRACE_MINUTES * MILLISECONDS_PER_MINUTE,
         );
@@ -157,6 +166,7 @@ export class HealthProblemService {
           await repository.readAutomationFacts({
             organizationId: organization.id,
             windowStart,
+            stoppedWindowStart,
             runsBefore,
           }),
         ];
@@ -167,6 +177,19 @@ export class HealthProblemService {
           isMetaDown,
           now,
         });
+        // Only a delivery problem names its reasons, so only its automation is read for them (#29).
+        for (const problem of present) {
+          const { automationId, kind } = problem.key;
+          if (automationId === null || !isDeliveryKind(kind)) continue;
+          // A stop is judged since its last sent message, a failing delivery over the window.
+          const newestSentAt = automations.find((row) => row.id === automationId)?.newestSentAt;
+          const stoppedSince = laterOf({ left: stoppedWindowStart, right: newestSentAt ?? null });
+          problem.detail.reasons = await repository.readDeliveryReasons({
+            organizationId: organization.id,
+            automationId,
+            since: kind === 'delivery_stopped' ? (stoppedSince ?? windowStart) : windowStart,
+          });
+        }
         const open = await repository.listOpen(organization.id);
         let openedCount = 0;
         for (const problem of present) {
@@ -301,8 +324,17 @@ export class HealthProblemService {
           type: notice.type,
           copy: { key: notice.key, values: { count: Number(row.detail.failed_count ?? 0) } },
           dedupeKey: `${HEALTH_PROBLEM_DEDUPE_KEY_PREFIX}:${row.public_id}`,
-          actionPath: HEALTH_FRONTEND_PATH,
-          data: { health_problem_id: row.public_id, kind: row.kind },
+          actionPath:
+            row.automation_public_id === null
+              ? HEALTH_FRONTEND_PATH
+              : `${HEALTH_FRONTEND_PATH}/${row.automation_public_id}`,
+          data: {
+            health_problem_id: row.public_id,
+            kind: row.kind,
+            ...(row.automation_public_id === null
+              ? {}
+              : { automation_id: row.automation_public_id }),
+          },
         });
         await withAppDatabaseContext({
           scope,
@@ -442,17 +474,12 @@ export class HealthProblemService {
           channelAccountId: automation.channel_account_id,
           channelConnectionId: account?.channel_connection_id ?? null,
         });
-        const isLive = automation.status === 'live';
+        const health = servedAutomationHealthOf(automation);
         return {
           status: {
-            health_status: isLive
-              ? (automation.health_status as AutomationHealthOutput['status']['health_status'])
-              : null,
-            health_reason: isLive ? (automation.health_reason as HealthProblemKind | null) : null,
-            health_since:
-              isLive && automation.health_since !== null
-                ? automation.health_since.toISOString()
-                : null,
+            health_status: health.status as AutomationHealthOutput['status']['health_status'],
+            health_reason: health.reason as AutomationHealthOutput['status']['health_reason'],
+            health_since: health.since,
             last_delivered_at: automation.last_delivered_at?.toISOString() ?? null,
             last_failed_at: automation.last_failed_at?.toISOString() ?? null,
           },
