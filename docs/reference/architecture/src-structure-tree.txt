@@ -997,6 +997,7 @@ src/
     │   │   │   │   │   ├── message-month-count.period.db.unit.test.ts
     │   │   │   │   │   ├── message-month-count.service.period.unit.test.ts
     │   │   │   │   │   ├── message-month-count.trial-conversion.db.unit.test.ts
+    │   │   │   │   │   ├── message-month-count.worker.db.unit.test.ts
     │   │   │   │   │   ├── sending-state.all-accounts-test.db.unit.test.ts
     │   │   │   │   │   ├── sending-state.clock.unit.test.ts
     │   │   │   │   │   ├── sending-state.decide.unit.test.ts

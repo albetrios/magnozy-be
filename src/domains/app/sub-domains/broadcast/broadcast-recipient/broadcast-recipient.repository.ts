@@ -67,6 +67,7 @@ export type BroadcastRecipientParentRow = Pick<
   | 'conditions'
   | 'messages'
   | 'skip_in_automation'
+  | 'started_at'
 >;
 
 /** One contact of an audience piece: her ids and whether she holds an open run (feat-audience BR1). */
@@ -98,6 +99,7 @@ const PARENT_COLUMNS = {
   conditions: broadcasts.conditions,
   messages: broadcasts.messages,
   skip_in_automation: broadcasts.skip_in_automation,
+  started_at: broadcasts.started_at,
 };
 
 /** The report's first sort key (11.B-D7): `true` for a `waiting` row, which the report lists last. */

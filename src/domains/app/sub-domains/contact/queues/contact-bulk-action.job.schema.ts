@@ -52,7 +52,10 @@ export const contactBulkActionTaskInputSchema = z
       .max(CONTACT_BULK_ACTION_IDS_MAX_COUNT)
       .nullable(),
     filter: contactBulkActionFilterJobSchema.nullable(),
-    /** A delete's click time: when its snapshot was taken (AU-A21, AU-D34). */
+    /**
+     * The click time: when a delete's snapshot was taken (AU-A21, AU-D34), and the day a tag or pause
+     * action's filter counts its day windows back from (fix-lane-fourteen #8).
+     */
     selectedAt: instantSchema.optional(),
     /**
      * `true` for a tag route's job (fix-lane-nine-edge-cases D13, #56): the tag is selected and
@@ -122,8 +125,8 @@ export function contactBulkActionResumeJobKeys({
 
 /**
  * The contact service's piece input from the job's input (the filter passed on verbatim — CB1, a
- * tag route's marker with it — D13). A delete's click time stays on the job: its piece erases its
- * row's snapshot (AU-D34).
+ * tag route's marker with it — D13), with the click time its day windows count back from; a delete's
+ * piece erases its row's snapshot (AU-D34) and reads no filter.
  */
 export function toContactBulkActionPieceInput(
   taskInput: ContactBulkActionTaskInput,
@@ -138,6 +141,7 @@ export function toContactBulkActionPieceInput(
     actorUserPublicId: taskInput.actorUserPublicId,
     afterContactPublicId: taskInput.afterContactPublicId,
     bulkActionToken: taskInput.bulkActionToken,
+    ...(taskInput.selectedAt === undefined ? {} : { selectedAt: taskInput.selectedAt }),
     ...(taskInput.isTagRoute === undefined ? {} : { isTagRoute: taskInput.isTagRoute }),
   };
 }

@@ -914,7 +914,7 @@ const WORKER_QUEUE_REGISTRATION_DEFINITIONS: WorkerQueueRegistrationDefinition[]
           // The idle release wakes her held DMs (fix-instagram-automation-test-run IA2).
           heldMessageWaker: appDomain.instagramSendLaneService,
           runInDatabaseSlot,
-          readMonthPeriod: (scope) => appDomain.messageMonthCountService.readMonthPeriod(scope),
+          readMonthPeriod: (input) => appDomain.messageMonthCountService.readMonthPeriod(input),
         }),
         watch: {
           watchService: workerContainers.appDomain.instagramSendingWatchService,

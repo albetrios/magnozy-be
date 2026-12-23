@@ -1078,6 +1078,37 @@ describe('ContactService (database)', () => {
       expect(live).toEqual([]);
     });
 
+    it('a filter action counts its day windows from its click, on every piece (fix-lane-fourteen #8)', async () => {
+      const twoDaysAgo = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000);
+      const contact = await insertAccountContact({ last_message_received_at: twoDaysAgo });
+      const filter = {
+        conditions: JSON.stringify({
+          op: 'and',
+          items: [{ field: 'active', last_message_within_days: 1 }],
+        }),
+      };
+      await service.startBulkAction({
+        caller: { scope: scope(), userPublicId: '' },
+        input: {
+          channelAccountPublicId: account.public_id,
+          action: 'add_tag',
+          tag: 'today',
+          contactPublicIds: null,
+          filter,
+        },
+      });
+      const { bulkActionToken: _token, ...job } = queued[0]!;
+      expect(job.selectedAt).toMatch(/Z$/);
+      const pieceFrom = (selectedAt: string) =>
+        service.applyBulkActionPiece({
+          scope: PRINCIPAL_SCOPE.JOB({ organizationPublicId: organization.public_id }),
+          input: { ...job, selectedAt, afterContactPublicId: null },
+        });
+      expect((await pieceFrom(job.selectedAt!)).changedCount).toBe(0);
+      expect((await pieceFrom(twoDaysAgo.toISOString())).changedCount).toBe(1);
+      expect((await readContactRow(contact.id))?.tags).toEqual(['today']);
+    });
+
     it('keeps a contact created after the click, though the filter matches her (AU-A21)', async () => {
       const before = await insertAccountContact({ tags: ['lead'] });
       const job = await startDeletion({ contactPublicIds: null, filter: { tags: 'lead' } });

@@ -110,7 +110,8 @@
     "phoneQuestion": "¡Comparte tu número de teléfono para continuar!",
     "invalidEmail": "Eso no parece un correo electrónico válido. Escribe tu correo de nuevo.",
     "buttonTemplateText": "¿Qué quieres hacer ahora?",
-    "linkButtonTitle": "Visitar enlace"
+    "linkButtonTitle": "Visitar enlace",
+    "tapButtonTitle": "Continuar"
   },
   "passkeys": {
     "defaultName": "{{browser}} en {{device}}",

@@ -35,22 +35,22 @@ describe('MessageMonthCountService.readMonthPeriod (fix-dm-engine-hardening R4)'
     env.BILLING_PERIOD_COUNTERS_ENABLED = false;
     const periodReader = reader('2026-11-17T09:30:00Z', '2026-12-17T09:30:00Z');
     const service = new MessageMonthCountService(unusedRepository, periodReader);
-    expect(await service.readMonthPeriod(scope)).toBeUndefined();
+    expect(await service.readMonthPeriod({ scope })).toBeUndefined();
     expect(periodReader.readQuotaPeriod).not.toHaveBeenCalled();
   });
 
   it('answers the calendar month (undefined) without a billing reader', async () => {
     env.BILLING_PERIOD_COUNTERS_ENABLED = true;
     const service = new MessageMonthCountService(unusedRepository);
-    expect(await service.readMonthPeriod(scope)).toBeUndefined();
+    expect(await service.readMonthPeriod({ scope })).toBeUndefined();
   });
 
   it("keys the period by its UTC dates and reads billing once while it's cached", async () => {
     env.BILLING_PERIOD_COUNTERS_ENABLED = true;
     const periodReader = reader('2026-11-17T09:30:00Z', '2099-12-17T09:30:00Z');
     const service = new MessageMonthCountService(unusedRepository, periodReader);
-    const first = await service.readMonthPeriod(scope);
-    const second = await service.readMonthPeriod(scope);
+    const first = await service.readMonthPeriod({ scope });
+    const second = await service.readMonthPeriod({ scope });
     expect(first).toEqual({
       startDate: '2026-11-17',
       endDate: '2099-12-17',
@@ -62,12 +62,31 @@ describe('MessageMonthCountService.readMonthPeriod (fix-dm-engine-hardening R4)'
     expect(periodReader.readQuotaPeriod).toHaveBeenCalledWith(scope);
   });
 
+  it('takes a database slot only for a real read (fix-lane-fourteen D27)', async () => {
+    let slotsTaken = 0;
+    const inSlot = <T>(callback: () => Promise<T>): Promise<T> => {
+      slotsTaken += 1;
+      return callback();
+    };
+    const service = new MessageMonthCountService(
+      unusedRepository,
+      reader('2026-11-17T09:30:00Z', '2099-12-17T09:30:00Z'),
+    );
+    env.BILLING_PERIOD_COUNTERS_ENABLED = false;
+    await service.readMonthPeriod({ scope, runInDatabaseSlot: inSlot });
+    expect(slotsTaken).toBe(0);
+    env.BILLING_PERIOD_COUNTERS_ENABLED = true;
+    await service.readMonthPeriod({ scope, runInDatabaseSlot: inSlot });
+    await service.readMonthPeriod({ scope, runInDatabaseSlot: inSlot });
+    expect(slotsTaken).toBe(1);
+  });
+
   it('reads billing again once the cached period has ended', async () => {
     env.BILLING_PERIOD_COUNTERS_ENABLED = true;
     const periodReader = reader('2000-01-01T00:00:00Z', '2000-02-01T00:00:00Z');
     const service = new MessageMonthCountService(unusedRepository, periodReader);
-    await service.readMonthPeriod(scope);
-    await service.readMonthPeriod(scope);
+    await service.readMonthPeriod({ scope });
+    await service.readMonthPeriod({ scope });
     expect(periodReader.readQuotaPeriod).toHaveBeenCalledTimes(2);
   });
 
@@ -81,7 +100,7 @@ describe('MessageMonthCountService.readMonthPeriod (fix-dm-engine-hardening R4)'
         unusedRepository,
         reader('2026-11-17T09:30:00Z', '2099-12-17T09:30:00Z', options),
       );
-      return (await service.readMonthPeriod(scope))?.carry;
+      return (await service.readMonthPeriod({ scope }))?.carry;
     };
     expect(await carryOf({ source: 'subscription', hadSubscription: true })).toBe(
       'previous_period',

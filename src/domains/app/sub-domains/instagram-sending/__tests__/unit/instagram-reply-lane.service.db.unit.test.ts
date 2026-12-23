@@ -50,14 +50,19 @@ describe('InstagramReplyLaneRules (database)', () => {
   let random: number;
   let contactId: number;
 
-  async function automationWith(overrides: { isLikePerson: boolean; hourLimit?: number }) {
+  async function automationWith(overrides: {
+    isLikePerson: boolean;
+    hourLimit?: number;
+    lines?: string[];
+    hasMention?: boolean;
+  }) {
     return insertAutomation({
       organizationId: organization.id,
       channelAccountId: account.channel_account_id,
       status: 'live',
       is_public_reply_enabled: true,
-      public_reply_texts: LINES,
-      is_public_reply_mention_enabled: true,
+      public_reply_texts: overrides.lines ?? LINES,
+      is_public_reply_mention_enabled: overrides.hasMention ?? true,
       is_reply_like_person_enabled: overrides.isLikePerson,
       public_reply_hour_limit: overrides.hourLimit ?? null,
       is_hide_comment_after_direct_message_enabled: true,
@@ -263,6 +268,43 @@ describe('InstagramReplyLaneRules (database)', () => {
       ['public_reply', 'sent'],
       ['hide_comment', 'sent'],
     ]);
+  });
+
+  it.each([
+    { hasMention: false, fullName: 'Nina Rao', sent: 'Thanks Nina Rao, check your DMs' },
+    { hasMention: true, fullName: 'Nina Rao', sent: '@riya.k Thanks Nina Rao, check your DMs' },
+    { hasMention: false, fullName: "A$$P $'", sent: "Thanks A$$P $', check your DMs" },
+    { hasMention: false, fullName: null, sent: 'Thanks riya.k, check your DMs' },
+  ])('fills {name} in the reply: $sent (fix-lane-fourteen #12)', async (example) => {
+    const { hasMention, fullName, sent } = example;
+    await operatorQuery`UPDATE app.contacts SET full_name = ${fullName} WHERE id = ${contactId}`;
+    const automation = await automationWith({
+      isLikePerson: false,
+      hasMention,
+      lines: ['Thanks {name}, check your DMs'],
+    });
+    await waitingReply({ automationId: automation.id, commentId: '17900000000000014' });
+    const bodies: unknown[] = [];
+    metaReplies('17900000000000014', bodies);
+    await harness.turn('reply');
+    expect(bodies).toEqual([{ message: sent }]);
+    // The comment log keeps the reply as it went.
+    expect(harness.recorded.map((input) => input.text)).toEqual([sent]);
+  });
+
+  it('cuts her name so the line keeps its 300 characters (fix-lane-fourteen #12)', async () => {
+    await operatorQuery`
+      UPDATE app.contacts SET full_name = 'Krishnamurthy Venkatesan' WHERE id = ${contactId}`;
+    const automation = await automationWith({
+      isLikePerson: false,
+      hasMention: false,
+      lines: [`${'a'.repeat(293)} {name}`],
+    });
+    await waitingReply({ automationId: automation.id, commentId: '17900000000000015' });
+    const bodies: { message: string }[] = [];
+    metaReplies('17900000000000015', bodies);
+    await harness.turn('reply');
+    expect(bodies).toEqual([{ message: `${'a'.repeat(293)} Krishn` }]);
   });
 
   it("OFF: a new comment's reply goes before a past one's; past ones go 60 s apart (fix-send-live-taps-first B)", async () => {

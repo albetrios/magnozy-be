@@ -1205,7 +1205,7 @@ function createInstagramSendWork({
     accessService: container.instagramSendAccessService,
     attachmentService: container.instagramAttachmentService,
     sendingStateService: container.sendingStateService,
-    readMonthPeriod: (scope) => container.messageMonthCountService.readMonthPeriod(scope),
+    readMonthPeriod: (input) => container.messageMonthCountService.readMonthPeriod(input),
     breakPort: {
       markConnectionBroken: (input) =>
         container.channelConnectionService.markConnectionBroken(input),
