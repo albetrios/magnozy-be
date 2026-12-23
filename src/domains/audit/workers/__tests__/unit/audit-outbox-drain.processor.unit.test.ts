@@ -158,6 +158,7 @@ function buildOutboxRow(overrides: OutboxRowOverride = {}): Record<string, unkno
     attempt_count: overrides.attempt_count ?? 1,
     last_error: null,
     created_at: new Date(),
+    staged_at: '2026-01-05T10:00:00.123456Z',
     updated_at: new Date(),
     processed_at: null,
   };

@@ -393,7 +393,7 @@ export class MembershipInvitationRepository {
   }
 
   /**
-   * Revokes an unaccepted invitation. `expiredBefore` (the expiry sweep, launch D84 (4)) also
+   * Revokes an open invitation (`null` when it was accepted or revoked meanwhile). `expiredBefore` (the expiry sweep, launch D84 (4)) also
    * requires it to have expired before that moment, so a resend racing the sweep keeps it.
    */
   async revoke(
@@ -407,6 +407,7 @@ export class MembershipInvitationRepository {
         and(
           eq(membership_invitations.public_id, public_id),
           isNull(membership_invitations.accepted_at),
+          isNull(membership_invitations.revoked_at),
           options.expiredBefore === undefined
             ? undefined
             : lt(membership_invitations.expires_at, options.expiredBefore),
@@ -414,6 +415,20 @@ export class MembershipInvitationRepository {
       )
       .returning();
     return (rows[0] ?? null) as MembershipInvitationRow | null;
+  }
+
+  /** Revokes every invitation a membership still has open — a new one is about to replace them. */
+  async revokeOpenForMembership(membership_id: number): Promise<void> {
+    await getRequestDatabase()
+      .update(membership_invitations)
+      .set({ revoked_at: new Date() })
+      .where(
+        and(
+          eq(membership_invitations.membership_id, membership_id),
+          isNull(membership_invitations.accepted_at),
+          isNull(membership_invitations.revoked_at),
+        ),
+      );
   }
 }
 

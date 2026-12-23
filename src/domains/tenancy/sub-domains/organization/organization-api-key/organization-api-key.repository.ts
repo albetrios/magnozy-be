@@ -150,6 +150,39 @@ export class OrganizationApiKeyRepository {
     return (rows[0] ?? null) as OrganizationApiKeyRow | null;
   }
 
+  /**
+   * Like {@link findByPublicId} but takes a `FOR NO KEY UPDATE` row lock, so a change that depends on the
+   * key's `status` or `expires_at` decides on the row as it stands (bug 34, AK1).
+   *
+   * @remarks
+   * - **Algorithm:** the same read plus `.for('no key update')`, which does not wait for the
+   *   audit drain (its rows of the key's calls share-lock the key); must run inside the
+   *   organization transaction opened by `withAppDatabaseContext`.
+   * - **Failure modes:** none beyond Postgres errors; `null` when the key is absent or deleted,
+   *   also when the unit it waited behind deleted it.
+   * - **Side effects:** a row lock held until the surrounding transaction commits.
+   * - **Notes:** take it before {@link acquireCreationQuotaLock}, as rotate does (key row, then
+   *   quota lock); create takes the quota lock alone, so the two never wait on each other in a ring.
+   */
+  async findByPublicIdForUpdate(
+    public_id: string,
+    organization_id: number,
+  ): Promise<OrganizationApiKeyRow | null> {
+    const rows = await getRequestDatabase()
+      .select()
+      .from(api_keys)
+      .where(
+        and(
+          eq(api_keys.public_id, public_id),
+          eq(api_keys.organization_id, organization_id),
+          isNull(api_keys.deleted_at),
+        ),
+      )
+      .limit(1)
+      .for('no key update');
+    return (rows[0] ?? null) as OrganizationApiKeyRow | null;
+  }
+
   async create(data: {
     organization_id: number;
     name: string;

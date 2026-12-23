@@ -26,6 +26,7 @@ Lifecycle service for organization-scoped API keys — create, list, rotate, rev
 - **Every answer carries the key's stored `scopes`** (create, rotate, list, get, update) — the scopes as stored, not narrowed by the creator's current role.
 - **Every answer carries `can_manage`** (create, rotate, list, get, update) — whether this caller may change, rotate or revoke the key: it made the key, the key's creator is gone, or it holds every code the creator holds now (an API key caller: its scopes). The same rule refuses PATCH, rotate and DELETE with 403 `errors:apiKeyCreatorOutranksCaller`, reason `api_key_creator_outranks_caller` (B2-11) — one predicate, `holdsEveryPermissionCode` in `permission/assert-grantable-permissions.util.ts`, also behind the member rule; the list reads each creator and the caller's own codes once (fix-lane-seven-edge-cases AK1–AK2).
 - **An expired key is not rotated.** Rotate of a key whose `expires_at` has passed answers 409 `errors:apiKeyExpired`, reason `api_key_expired`, after the role ordering and before the retire — nothing is deleted, the key stays listed and can still be revoked; the person creates a new key instead (fix-lane-seven-edge-cases AK3). Before, the replacement kept the past expiry and was dead on arrival while the old key was gone.
+- **A turned-off key is not rotated.** Rotate of a key whose `status` is `REVOKED` answers 409 `errors:apiKeyRevoked`, reason `api_key_revoked`, after the role ordering and the expiry check and before the retire — the key stays listed and turned off, and no key is made. `PATCH { status: 'ACTIVE' }` is the one way back, because it checks that the caller may grant the key's scopes. A key both expired and turned off answers `api_key_expired`: turning it on would not make it rotatable (fix-inbox-keys-audit-and-invites AK1). Before, the replacement was a fresh `ACTIVE` key. PATCH and rotate read the key `FOR NO KEY UPDATE` in their transaction, so two people acting at once are decided one after the other on the row as it stands: a rotate or a turn-on that waited behind a turn-off meets these checks, and of two rotates the second finds no key (404).
 - **Rotate keeps each stored scope once.** It mints the replacement through create, which refuses a repeated code (#21); a key stored with a repeat before that fix rotates to the same scopes, each once — it never answers 400 on a `scopes` the rotate request does not send.
 - **A key never holds more than its creator holds now.** `tenancy.resolve_api_key_for_authentication` returns the stored scopes intersected with the creator's current role permissions, so demoting the creator narrows every key they created on its next request, and promoting them restores it.
 - Revocation is soft-delete; hard deletion happens only via the tombstone-retention worker in `workers/`.
@@ -39,6 +40,9 @@ Lifecycle service for organization-scoped API keys — create, list, rotate, rev
 stateDiagram-v2
     [*] --> active: create (raw secret shown once)
     active --> active: rotate (new secret, old hash replaced)
+    active --> turned_off: PATCH status REVOKED
+    turned_off --> active: PATCH status ACTIVE (scope grant check)
     active --> revoked: revoke (soft-delete)
+    turned_off --> revoked: revoke (soft-delete)
     revoked --> [*]: tombstone-retention worker hard-delete
 ```

@@ -1,4 +1,5 @@
-import { and, asc, eq, inArray, lt, sql as drizzleSql } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, lt, sql as drizzleSql } from 'drizzle-orm';
+import { cursorTimestampSelection } from '@/shared/utils/http/pagination.util.js';
 import { truncateUserAgent } from '@/shared/utils/http/user-agent.util.js';
 import { withMaintenanceDatabaseContext } from '@/infrastructure/database/contexts/database-context.js';
 import {
@@ -28,6 +29,15 @@ export interface AuditOutboxInsertInput {
   severity?: string;
   metadata?: Record<string, unknown>;
 }
+
+/**
+ * A row {@link createDrainAuditOutboxRepository}'s claim returns: the outbox row plus `staged_at`, its
+ * `created_at` as UTC text to the microsecond (a JS `Date` keeps milliseconds only).
+ */
+export type ClaimedAuditOutboxRow = AuditOutboxRow & { staged_at: string };
+
+/** A resolved row for `audit.logs`, with its event's time as text ({@link ClaimedAuditOutboxRow}). */
+export type DrainedAuditLogInsert = Omit<AuditLogInsert, 'created_at'> & { created_at: string };
 
 /**
  * Inserts a PENDING row into `audit.outbox` using the currently-pinned request
@@ -97,8 +107,10 @@ export function createDrainAuditOutboxRepository(databaseHandle: RequestScopedPo
      * Atomically claims up to `limit` PENDING rows using
      * `FOR UPDATE SKIP LOCKED` so concurrent drain instances never double-process.
      * Increments `attempt_count` so a row that fails repeatedly is bounded.
+     * Picks and returns the rows oldest event first (`created_at`, then `id`): the order the drain
+     * writes them in, so `audit.logs` ids rise in event order.
      */
-    async claimPendingBatch(limit: number): Promise<AuditOutboxRow[]> {
+    async claimPendingBatch(limit: number): Promise<ClaimedAuditOutboxRow[]> {
       await assertWorkerRlsGucSet({ databaseHandle, expectedKind: 'audit_outbox_drain' });
       // Drizzle has no first-class FOR UPDATE SKIP LOCKED on `select()`, so use a
       // raw SQL UPDATE..FROM..RETURNING which is both atomic and skip-locked.
@@ -108,25 +120,31 @@ export function createDrainAuditOutboxRepository(databaseHandle: RequestScopedPo
       // the ones it just locked) — the claim escalates past its limit. Observed
       // under RLS-subject roles (plans differ from the RLS-exempt superuser);
       // MATERIALIZED pins one execution of the locking scan.
-      const result = await databaseHandle.execute<AuditOutboxRow>(drizzleSql`
+      // `UPDATE … RETURNING` answers in no fixed order, so the outer SELECT sorts the claimed rows.
+      const result = await databaseHandle.execute<ClaimedAuditOutboxRow>(drizzleSql`
         WITH claimable AS MATERIALIZED (
           SELECT id
             FROM audit.outbox
            WHERE status = 'PENDING'
-           ORDER BY created_at ASC
+           ORDER BY created_at ASC, id ASC
            LIMIT ${limit}
              FOR UPDATE SKIP LOCKED
+        ), claimed AS (
+          UPDATE audit.outbox
+             SET attempt_count = audit.outbox.attempt_count + 1,
+                 updated_at = NOW()
+            FROM claimable
+           WHERE audit.outbox.id = claimable.id
+          RETURNING audit.outbox.*
         )
-        UPDATE audit.outbox
-           SET attempt_count = audit.outbox.attempt_count + 1,
-               updated_at = NOW()
-          FROM claimable
-         WHERE audit.outbox.id = claimable.id
-        RETURNING audit.outbox.*
+        SELECT claimed.*,
+               ${cursorTimestampSelection(drizzleSql`claimed.created_at`)} AS staged_at
+          FROM claimed
+         ORDER BY claimed.created_at ASC, claimed.id ASC
       `);
       const rows = Array.isArray(result)
-        ? (result as AuditOutboxRow[])
-        : ((result as { rows?: AuditOutboxRow[] }).rows ?? []);
+        ? (result as ClaimedAuditOutboxRow[])
+        : ((result as { rows?: ClaimedAuditOutboxRow[] }).rows ?? []);
       return rows;
     },
 
@@ -227,6 +245,31 @@ export function createDrainAuditOutboxRepository(databaseHandle: RequestScopedPo
     },
 
     /**
+     * Whether an event staged in `[start, end)` still waits to be drained — the daily export's check
+     * that a day is complete (served by `idx_audit_outbox_status_created_at`).
+     */
+    async hasPendingRowCreatedBetween({
+      start,
+      end,
+    }: {
+      start: Date;
+      end: Date;
+    }): Promise<boolean> {
+      const rows = await databaseHandle
+        .select({ id: audit_outbox.id })
+        .from(audit_outbox)
+        .where(
+          and(
+            eq(audit_outbox.status, 'PENDING'),
+            gte(audit_outbox.created_at, start),
+            lt(audit_outbox.created_at, end),
+          ),
+        )
+        .limit(1);
+      return rows.length > 0;
+    },
+
+    /**
      * Deletes up to `limit` rows in `status` created before `olderThan`, oldest first — the drain's
      * pruning of finished rows (served by `idx_audit_outbox_status_created_at`). PROCESSED rows are
      * safe to delete: the canonical record is in `audit.logs`. Returns how many went.
@@ -320,9 +363,14 @@ export function createAuditOutboxResolutionRepository(
       );
     },
 
-    /** Inserts one drained row into `audit.logs` (the caller's savepoint handle sets its RLS identity). */
-    async insertAuditLog(row: AuditLogInsert): Promise<void> {
-      await databaseHandle.insert(logs).values(row);
+    /**
+     * Inserts one drained row into `audit.logs` at its event's time, microseconds kept (the caller's
+     * savepoint handle sets its RLS identity).
+     */
+    async insertAuditLog(row: DrainedAuditLogInsert): Promise<void> {
+      await databaseHandle
+        .insert(logs)
+        .values({ ...row, created_at: drizzleSql`${row.created_at}::timestamptz` });
     },
   };
 }
