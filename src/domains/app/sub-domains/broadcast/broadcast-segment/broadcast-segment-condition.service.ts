@@ -18,6 +18,7 @@ import type {
   ContactPropertyUsage,
   ContactPropertyUsageReader,
 } from '@/domains/app/sub-domains/contact/contact-property/contact-property.types.js';
+import { InstagramAnalyticsRepository } from '@/domains/app/sub-domains/instagram-analytics/instagram-analytics.repository.js';
 import { readContactPropertyValue } from '@/domains/app/sub-domains/contact/contact-property/contact-property.validator.js';
 import {
   SEGMENT_PROPERTY_CONTAINS_MAX_LENGTH,
@@ -39,6 +40,7 @@ import {
   buildContactFilterWhere,
   buildSegmentAudienceCondition,
   contactFilterTwinConditions,
+  hasSegmentDayWindow,
   segmentAutomationPublicIds,
   segmentClickedLinkPublicIds,
   segmentPropertyPublicIds,
@@ -368,7 +370,7 @@ function parseJsonText(text: string): { value: unknown } | undefined {
  *   automation (`errors:validation.segmentConditionsForeignId`); a stored tree that no longer reads
  *   answers `null` / not readable — the caller refuses, cancels or fails (2.B.10).
  * - **Side effects:** none but a write's share locks on the properties it names — reads
- *   `app.automations`, `app.contact_properties`, and for a property's usage `app.segments` and
+ *   `app.automations`, `app.contact_properties`, the organization's time zone, and for a property's usage `app.segments` and
  *   `app.broadcasts`.
  * - **Notes:** holds no state but its ports — the `inbox` port builds `has_unread` and the list's
  *   `assignee` (feat-audience AU-A9; a tree or filter that needs it throws without it, a wiring
@@ -420,8 +422,9 @@ export class BroadcastSegmentConditionService
 
   /**
    * The references a tree names, resolved for the account (BS6): its automations (deleted ones
-   * too — their runs stay; with `liveOnly`, live ones only — the send's check) and its custom
-   * properties (feat-audience R7).
+   * too — their runs stay; with `liveOnly`, live ones only — the send's check), its custom
+   * properties (feat-audience R7) and, for a tree with a day window, the organization's time zone
+   * (fix-lane-fourteen #8).
    *
    * @remarks
    * Algorithm: one lookup of every `aut_…` the tree names, one of every `cprop_…` — with a `field`
@@ -512,8 +515,9 @@ export class BroadcastSegmentConditionService
         ? []
         : treePropertyIssues({ conditions, properties, field: field ?? 'conditions' });
     if (field !== null && propertyIssues.length > 0) throw propertyIssuesError(propertyIssues);
+    const timeZone = await this.resolveTimeZone({ databaseHandle, organizationId, conditions });
     return {
-      references: { automationIds, properties },
+      references: { automationIds, properties, timeZone },
       missingAutomationPublicIds,
       missingPropertyPublicIds: [...new Set(propertyIssues.map((issue) => issue.propertyPublicId))],
       missingBroadcastPublicIds,
@@ -643,12 +647,13 @@ export class BroadcastSegmentConditionService
     const assignee = resolveAssignee({ assignee: filter.assignee, callerMembershipId });
     // `assignee=me` for a caller without a membership (an API key) selects nobody (CT4).
     if (assignee === null) return { isReadable: true, where: selectNobodyWhere() };
+    const timeZone = await this.resolveTimeZone({ organizationId, conditions: tree });
     return {
       isReadable: true,
       where: buildContactFilterWhere({
         filter,
         conditions: tree,
-        references: { automationIds, properties },
+        references: { automationIds, properties, timeZone },
         inbox: this.ports.inbox,
         assignee,
       }),
@@ -673,6 +678,26 @@ export class BroadcastSegmentConditionService
     }
     const json = parseJsonText(conditionsText);
     return (json === undefined ? null : this.readStoredConditions(json.value)) ?? undefined;
+  }
+
+  /**
+   * The organization's time zone when the tree has a day window (fix-lane-fourteen #8), read as the
+   * automation health numbers read their day; `undefined` — nothing read — for any other tree.
+   */
+  private async resolveTimeZone({
+    databaseHandle,
+    organizationId,
+    conditions,
+  }: {
+    databaseHandle?: RequestScopedPostgresDatabase | undefined;
+    organizationId: number;
+    conditions: SegmentConditions | null;
+  }): Promise<string | undefined> {
+    if (conditions === null || !hasSegmentDayWindow(conditions)) return undefined;
+    const day = await new InstagramAnalyticsRepository(databaseHandle).readOrganizationDay(
+      organizationId,
+    );
+    return day?.timeZone;
   }
 
   /**

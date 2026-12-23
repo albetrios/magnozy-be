@@ -94,11 +94,36 @@ export interface ConditionReferences {
   automationIds: SegmentAutomationIds;
   /** The account's properties the tree names (`property`, R7); absent = none named. */
   properties?: SegmentPropertyReferences | undefined;
+  /**
+   * The organization's time zone, for the tree's day windows (fix-lane-fourteen #8); absent = the
+   * tree has none.
+   */
+  timeZone?: string | undefined;
 }
 
 /** `now()` less `days` days. */
 function daysAgo(days: number): SQL {
   return sql`now() - make_interval(days => ${days}::int)`;
+}
+
+/** The start of the last `days` calendar days, today included — given the organization's time zone. */
+type DayWindowStart = (days: number) => SQL;
+
+/**
+ * The start of a day window an owner picks (fix-lane-fourteen #8): midnight in the organization's
+ * time zone, `days` − 1 days before its today — 1 is today, 7 since midnight six days ago, the
+ * automation health numbers' rule. One constant for the whole query (the zone is a value, never read
+ * per contact), so the time indexes and the month parts serve it as they do `now()`.
+ */
+function dayWindowStartIn(timeZone: string | undefined): DayWindowStart {
+  return (days) => {
+    if (timeZone === undefined) {
+      throw new Error(
+        "segment condition has a day window, but the organization's time zone was not resolved",
+      );
+    }
+    return sql`((date_trunc('day', now() AT TIME ZONE ${timeZone}) - make_interval(days => ${days - 1}::int)) AT TIME ZONE ${timeZone})`;
+  };
 }
 
 /** `now()` less `hours` hours. */
@@ -138,16 +163,22 @@ function broadcastIdOf(automationIds: SegmentAutomationIds, publicId: string): n
  * links (`app.tracked_links`, one per sent button — repeat taps and crawlers never set
  * `first_clicked_at`): `clicked` — one of them, of the named automation or broadcast (any when
  * neither), was first opened within the window; `not_clicked` — one was made for her within the
- * window and none was opened within it. The window is `within_days`, else the `automation` lookback.
+ * window and none was opened within it. The window is `within_days` calendar days, else the
+ * `automation` lookback.
  */
 function clickedLinkCondition({
   condition,
   automationIds,
+  dayWindowStart,
 }: {
   condition: Extract<SegmentCondition, { field: 'clicked_link' }>;
   automationIds: SegmentAutomationIds;
+  dayWindowStart: DayWindowStart;
 }): SQL {
-  const since = daysAgo(condition.within_days ?? SEGMENT_AUTOMATION_RUN_LOOKBACK_DAYS);
+  const since =
+    condition.within_days === undefined
+      ? daysAgo(SEGMENT_AUTOMATION_RUN_LOOKBACK_DAYS)
+      : dayWindowStart(condition.within_days);
   let source: SQL | undefined;
   if (condition.automation_id !== undefined) {
     source = eq(
@@ -234,7 +265,7 @@ function contactHadRunOfAnyAutomation(): SQL {
 
 /**
  * The `automation` condition (BC12, BC13): the six states over her runs of the last 90 days; `ran`
- * over her runs started within `days`, else every stored run, no lookback — the list's
+ * over her runs started within `days` calendar days, else every stored run, no lookback — the list's
  * `automation_id` rule (feat-audience § 1.A.10); `gave_details` over her runs that recorded an email
  * or a phone she gave, within `days` when given, else any (fix-lane-nine-edge-cases C1, D9, D11).
  * Without `automation_id`, every state reads the runs (and comment logs) of any automation of the
@@ -243,9 +274,11 @@ function contactHadRunOfAnyAutomation(): SQL {
 function automationCondition({
   condition,
   automationIds,
+  dayWindowStart,
 }: {
   condition: Extract<SegmentCondition, { field: 'automation' }>;
   automationIds: SegmentAutomationIds;
+  dayWindowStart: DayWindowStart;
 }): SQL {
   const automationId =
     condition.automation_id === undefined
@@ -282,7 +315,7 @@ function automationCondition({
       });
     case 'ran':
       if (condition.days !== undefined) {
-        return runOfAutomation({ automationId, since: daysAgo(condition.days) });
+        return runOfAutomation({ automationId, since: dayWindowStart(condition.days) });
       }
       return automationId === null
         ? contactHadRunOfAnyAutomation()
@@ -292,7 +325,7 @@ function automationCondition({
         automationId,
         since: null,
         extra: runRecordedDetailsGiven(
-          condition.days === undefined ? null : daysAgo(condition.days),
+          condition.days === undefined ? null : dayWindowStart(condition.days),
         ),
       });
   }
@@ -347,13 +380,19 @@ function cameInCondition({
  * comment time, or her comment count when no window is named); a post, a keyword, or more than
  * one comment in a window counts her distinct comments in the comment logs.
  */
-function commentedCondition(
-  condition: Extract<SegmentCondition, { field: 'commented' }>,
-): SQL | undefined {
+function commentedCondition({
+  condition,
+  dayWindowStart,
+}: {
+  condition: Extract<SegmentCondition, { field: 'commented' }>;
+  dayWindowStart: DayWindowStart;
+}): SQL | undefined {
   const atLeast = condition.at_least ?? 1;
   if (condition.post === 'any' && condition.keyword === undefined) {
     if (condition.days === undefined) return gte(contact_activities.comment_count, atLeast);
-    if (atLeast === 1) return gte(contact_activities.last_comment_at, daysAgo(condition.days));
+    if (atLeast === 1) {
+      return gte(contact_activities.last_comment_at, dayWindowStart(condition.days));
+    }
   }
   const filters = and(
     condition.post === 'any'
@@ -361,7 +400,7 @@ function commentedCondition(
       : eq(automation_comment_logs.instagram_media_id, condition.post),
     condition.days === undefined
       ? undefined
-      : gte(automation_comment_logs.created_at, daysAgo(condition.days)),
+      : gte(automation_comment_logs.created_at, dayWindowStart(condition.days)),
     condition.keyword === undefined
       ? undefined
       : ilike(automation_comment_logs.comment_text, buildContainsLikePattern(condition.keyword)),
@@ -378,9 +417,13 @@ function commentedCondition(
 }
 
 /** The `active` condition: her last message, or her first seen, within the window (BC12). */
-function activeCondition(
-  condition: Extract<SegmentCondition, { field: 'active' }>,
-): SQL | undefined {
+function activeCondition({
+  condition,
+  dayWindowStart,
+}: {
+  condition: Extract<SegmentCondition, { field: 'active' }>;
+  dayWindowStart: DayWindowStart;
+}): SQL | undefined {
   if (condition.last_message_within_hours !== undefined) {
     return gte(
       contact_activities.last_message_received_at,
@@ -390,10 +433,10 @@ function activeCondition(
   if (condition.last_message_within_days !== undefined) {
     return gte(
       contact_activities.last_message_received_at,
-      daysAgo(condition.last_message_within_days),
+      dayWindowStart(condition.last_message_within_days),
     );
   }
-  return gte(contacts.first_seen_at, daysAgo(condition.first_seen_within_days ?? 0));
+  return gte(contacts.first_seen_at, dayWindowStart(condition.first_seen_within_days ?? 1));
 }
 
 /**
@@ -752,25 +795,26 @@ function conditionBodySql({
   inbox: ContactInboxConditionPort | undefined;
 }): SQL | undefined {
   const { automationIds } = references;
+  const dayWindowStart = dayWindowStartIn(references.timeZone);
   switch (condition.field) {
     case 'tags':
       return tagsCondition(condition);
     case 'automation':
-      return automationCondition({ condition, automationIds });
+      return automationCondition({ condition, automationIds, dayWindowStart });
     case 'came_in':
       return cameInCondition({ condition, automationIds });
     case 'commented':
-      return commentedCondition(condition);
+      return commentedCondition({ condition, dayWindowStart });
     case 'active':
-      return activeCondition(condition);
+      return activeCondition({ condition, dayWindowStart });
     case 'details':
       return detailsCondition(condition);
     case 'story_activity':
-      return gte(contact_activities.last_story_activity_at, daysAgo(condition.days));
+      return gte(contact_activities.last_story_activity_at, dayWindowStart(condition.days));
     case 'no_broadcast':
       return or(
         isNull(contact_activities.last_broadcast_at),
-        lt(contact_activities.last_broadcast_at, daysAgo(condition.days)),
+        lt(contact_activities.last_broadcast_at, dayWindowStart(condition.days)),
       );
     // Her email or phone shared (`true`) or not (`false`) — feat-audience R1.
     case 'has_email':
@@ -802,7 +846,7 @@ function conditionBodySql({
     case 'property':
       return propertyCondition({ condition, properties: references.properties });
     case 'clicked_link':
-      return clickedLinkCondition({ condition, automationIds });
+      return clickedLinkCondition({ condition, automationIds, dayWindowStart });
     case 'username':
       return usernameCondition(condition);
     default: {
@@ -1090,6 +1134,29 @@ export function segmentAutomationPublicIds(
   };
   for (const item of conditions.items) visit(item);
   return [...ids];
+}
+
+/** The keys of a condition that count calendar days back from the organization's today (#8). */
+const DAY_WINDOW_KEYS = [
+  'days',
+  'within_days',
+  'last_message_within_days',
+  'first_seen_within_days',
+] as const;
+
+/**
+ * Whether a tree has a day window an owner picked, so building it needs the organization's time zone
+ * (fix-lane-fourteen #8). A `property` condition's `days` compares dates, not moments: no window.
+ */
+export function hasSegmentDayWindow(
+  conditions: SegmentConditions | SegmentConditionGroup,
+): boolean {
+  return conditions.items.some((item) => {
+    if (!('field' in item)) return hasSegmentDayWindow(item);
+    if (item.field === 'property') return false;
+    const values: Record<string, unknown> = item;
+    return DAY_WINDOW_KEYS.some((key) => values[key] !== undefined);
+  });
 }
 
 /**
