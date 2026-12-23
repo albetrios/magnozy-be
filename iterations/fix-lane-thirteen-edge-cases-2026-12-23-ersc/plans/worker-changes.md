@@ -8,7 +8,7 @@ Iteration `fix-lane-thirteen-edge-cases-2026-12-23-ersc` · MODE initial · 2026
 
 | # | Change | Background work | When it runs | What it touches | On failure | Who is told | Requirement | Source |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| WC-1 | CHANGED | take in a shared post | when her message arrives, as today | the shared post's owner, the post when it is the account's own | the owner read fails: logged, the share starts no "your post" automation, the message is taken in as always; a refused login breaks the connection as a comment's read does | nobody new | `operations.own-shared-post-only` | [BRIEF.md:7](../intake-files/BRIEF.md) |
+| WC-1 | CHANGED | take in a shared post | when her message arrives, as today | the shared post's owner, the post when it is the account's own | the owner read fails: logged, the share starts no "your post" automation, the message is taken in as always; a refused token breaks the connection, her message still taken in | nobody new | `operations.own-shared-post-only` | [BRIEF.md:7](../intake-files/BRIEF.md) |
 | WC-2 | CHANGED | take in a link open, an ad open or a starter question | when it arrives, as today | her first message time; the welcome | as today: the event's unit rolls back and is retried | nobody new | `operations.welcome-after-unanswered-start` | [BRIEF.md:8](../intake-files/BRIEF.md) |
 | WC-3 | CHANGED | send a follow-up planned before a live edit | when it is due, as today | the waiting message's place in the edited list | as today | nobody new | `operations.live-edit-keeps-the-rest` | [BRIEF.md:38](../intake-files/BRIEF.md) |
 

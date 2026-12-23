@@ -709,6 +709,27 @@ describe('Automation runs through the routes', () => {
         ]);
       });
 
+      it('a new place taken by an old row that stays: the save goes through and nobody is moved onto it', async () => {
+        const edited = await editedAutomation();
+        const numbered = (count: number) =>
+          Array.from({ length: count }, (_value, index) => text(`Message ${index + 1}`));
+        await editSteps(edited, { ...everything(), messages: numbered(9) });
+        const ninth = await waitingFor({ edited, username: 'waits.for.ninth', next: 9 });
+        // An earlier edit put a message she got at the end.
+        await insertInstagramOutgoingMessage({
+          run: ninth,
+          channelAccountId: account.channel_account_id,
+          status: 'sent',
+          reason: null,
+          sent_at: new Date(),
+          message_number: 10,
+        });
+
+        await editSteps(edited, { ...everything(), messages: [text('New first'), ...numbered(9)] });
+
+        expect(await placeOf(ninth)).toMatchObject({ open: [['message', 9, 'waiting', null]] });
+      });
+
       it('the version drawn for each message moves with it', async () => {
         const edited = await editedAutomation();
         const third = await waitingFor({

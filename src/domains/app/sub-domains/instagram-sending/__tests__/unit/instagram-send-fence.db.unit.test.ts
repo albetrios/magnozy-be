@@ -613,6 +613,72 @@ describe('the fenced send (database)', () => {
     });
   });
 
+  // fix-lane-thirteen-edge-cases #2 (D24): the message's place moves while the worker prepares it.
+  describe.each([true, false])(
+    'a live edit moves the message mid-send (hardening flags on: %s)',
+    (isOn) => {
+      /** Rules whose first composition is overtaken by an edit that moves the message from 3 to 2. */
+      function overtakenRules({
+        first,
+      }: {
+        first?: { kind: 'skip'; reason: 'cancelled_by_owner' };
+      } = {}) {
+        const composedAt: Array<number | null> = [];
+        const plain = rules();
+        const laneRules: InstagramSendLaneRules = {
+          ...plain,
+          composeMessage: async (input) => {
+            composedAt.push(input.message.message_number);
+            if (composedAt.length > 1) return plain.composeMessage(input);
+            await operatorQuery`
+            UPDATE app.instagram_outgoing_messages
+            SET message_number = 2, updated_at = clock_timestamp()
+            WHERE public_id = ${input.message.public_id}`;
+            return first ?? plain.composeMessage(input);
+          },
+        };
+        return { laneRules, composedAt };
+      }
+
+      it('what is sent is composed again at its new place, once', () =>
+        withHardeningFlags({
+          isOn,
+          run: async () => {
+            await waitingDirectMessage({ message_type: 'message', message_number: 3 });
+            const meta = metaAnswers('mid.moved');
+            const { laneRules, composedAt } = overtakenRules();
+
+            await turn(buildCore({ laneRules }));
+
+            expect(composedAt).toEqual([3, 2]);
+            expect(meta.isDone()).toBe(true);
+            const [sent] = await readInstagramOutgoingMessages(organization.id);
+            expect(sent).toMatchObject({ status: 'sent', message_number: 2 });
+            expect(await readInstagramSendAttempts(organization.id)).toHaveLength(1);
+          },
+        }));
+
+      it('a skip decided at the old place does not end the message', () =>
+        withHardeningFlags({
+          isOn,
+          run: async () => {
+            await waitingDirectMessage({ message_type: 'message', message_number: 3 });
+            const meta = metaAnswers('mid.not-skipped');
+            const { laneRules, composedAt } = overtakenRules({
+              first: { kind: 'skip', reason: 'cancelled_by_owner' },
+            });
+
+            await turn(buildCore({ laneRules }));
+
+            expect(composedAt).toEqual([3, 2]);
+            expect(meta.isDone()).toBe(true);
+            const [sent] = await readInstagramOutgoingMessages(organization.id);
+            expect(sent).toMatchObject({ status: 'sent', message_number: 2 });
+          },
+        }));
+    },
+  );
+
   for (const isOn of [true, false]) {
     it(`a message sent by "already sent to this comment" takes its id from the late echo (#22; hardening flags on: ${isOn})`, async () => {
       await withHardeningFlags({

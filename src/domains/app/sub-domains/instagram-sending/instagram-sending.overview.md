@@ -220,6 +220,10 @@ instagram_not_connected` for another organization's, a revoked or a non-Instagra
   `attachment`, a used try of 3 (fix-attachment-upload-stop). A DM call that carried a kept attachment id and is
   refused with Meta's plain code 100 is `attachment` too: the id is forgotten and the next try uploads the file
   again (`readKeptAttachmentRefusal`, fix-instagram-flow-tests S-FILE-12).
+- **A live edit that moves a waiting message** (fix-lane-thirteen-edge-cases #2, D21–D24): the save renumbers the open
+  runs' list messages (`moveListMessages`). A send therefore claims, or skips, only the row it read: one changed since is
+  read and composed again (`changed`, at most twice, then it keeps waiting); with the fence off the message is composed
+  again when its number moved after the claim.
 - **Sending fairness** (fix-dm-engine-hardening R17 § 6 SN6–SN10, SN13, R18 K5, K8; all behind
   `FAIR_SENDING_ENABLED`, read at call time; numbers in `FAIR_SENDING_SETTINGS`): **admission before enqueue** — a fast
   ticket refused for want of a place (`fast_busy`) finishes and leaves its message `waiting` (parked, no 500 ms loop);

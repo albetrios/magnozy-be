@@ -10,7 +10,21 @@ Baseline: none · KICKOFF.md approved 2026-12-23
 | R2 | The welcome after an unanswered start (#9, WLC1–WLC4) | A starter question's tap carries `isFirstMessage` and `isOwnerChatting`, which its fall-through to a message already reads. The contact seam leaves a bare open uncounted (`isBareOpen`); the intake calls `recordContactFirstMessage` after the engine when the open started or moved a run. Tests on the real engine and database: an old link then "hi" (once), a live link, a link with a message, an old question (once), a live question — the two broken cases failed before the change. Unit 978 passed, intake database 52 passed | none | — | [D12–D14](plans/decisions.md) | this commit | 2026-12-23 · Claude (D4) |
 | R3 | The list's follow step and answering count (#14, #6, LTC1–LTC4) | `summary_has_follow_step`, one more computed column of the list's one query (the ask is on with at least one version, the engine's `followStepOf`) → `summary.has_follow_step`; `countLiveOfAccount` also counts, with the engine's candidate conditions (`runCandidateOf`) on the server clock → `meta.totals.answering_count`. OpenAPI map and example extended. Tests: serializer, service, repository and route (on, off, nothing to send, none; dates ended, not started, stopped, paused) | none | — | [D15](plans/decisions.md), [D16](plans/decisions.md) | this commit | 2026-12-23 · Claude (D4) |
 | R4 | — (added at kickoff, see Revisions) | A live or paused edit works out where each stored list message went (`automationMessagePlaces`), ends only who has nothing left, renumbers the open runs' messages (`moveListMessagesOfOpenRuns`), then moves each run's place and the versions drawn for it, all in the save's transaction. Messages before it: `keptMessageCount` in the seam became `messagePlaces` / `messageNumbers`. Tests: 14 list cases; on the real database a middle and the first message removed (live, paused, waiting, being sent), two removals in a row, a removed message with a picture before another kind, the versions — the middle removal cancelled everyone waiting before the change | a new row | the merged fix keeps by count, not by message | [D21–D23](plans/decisions.md) | this commit | 2026-12-23 · Claude (D4) |
+| R5 | Acceptance, reviews and Close | Two independent reviews of the diff (correctness; tenant isolation): no critical, one major, six minor, all fixed with tests — the claim checks the row it read (D24), a save retried after a lock conflict, a taken end place, `updated_at` never before `created_at`, D25 and D26 | — | — | [D24–D26](plans/decisions.md) | this commit | 2026-12-23 · Claude (D4) |
 
 ## Revisions to upcoming rows
 
 - #R4: "Bug 2, the other half: a message removed before others keeps the later ones on their way" (sub-domain; depends on none; AC8) is added; the acceptance row becomes R5 — [D21](plans/decisions.md).
+
+## Summary
+
+- Planned, not built (deferred — user OK): none.
+- Built, not planned: R4, the other half of bug 2 ([D21–D23](plans/decisions.md)), with its check at the claim ([D24](plans/decisions.md)); a stranger's post never breaks the account's login ([D20](plans/decisions.md)).
+- Follow-ups for the next iteration: [`plans/pending-and-deferred.md`](plans/pending-and-deferred.md).
+
+## Standing deviations
+
+| Item | Design says | Built as | Since iteration | Decision |
+| --- | --- | --- | --- | --- |
+| A live edit's removed message (#2) | the sending plan v8, line 682: a waiting row whose message number no longer exists is cancelled | by message, not by number: only a removed message's own wait ends, and only when no message is left after it | fix-lane-thirteen-edge-cases-2026-12-23-ersc | [D21–D23](plans/decisions.md) |
+| An unmatched starter question while the owner chats (#9) | the catch-all answered over the owner | it waits, as for every other message | fix-lane-thirteen-edge-cases-2026-12-23-ersc | [D14](plans/decisions.md) |

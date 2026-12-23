@@ -15,7 +15,7 @@ Domain total: 0 routes added, removed or renamed; one route answers two more fie
 **The contract with the website:**
 
 - **C1 (#14)** — each row of `GET /app/automations` has `summary.has_follow_step` (boolean): the follow ask is on and has a version to send.
-- **C2 (#6)** — `meta.totals.answering_count` (integer, at least 0): the account's live automations the engine would pick now — not stopped by the system, inside their dates. `live_count` is unchanged. An account's own pause is not in it: the website reads `is_paused`.
+- **C2 (#6)** — `meta.totals.answering_count` (integer, at least 0): the account's live automations the engine would pick now — not stopped by the system, inside their dates — and whose health is not `stopped` ([D26](decisions.md)). `live_count` is unchanged. An account's own pause is not in it: the website reads `is_paused`.
 
 ## 1. Whose post was shared (#3)
 
@@ -29,7 +29,7 @@ Domain total: 0 routes added, removed or renamed; one route answers two more fie
 
 ### 1.9 Errors
 
-A refused login breaks the connection and fails the event, as on a comment's read; any other failure is logged and read as "not the account's".
+A refused token breaks the connection, as on a comment's read, but her message is still taken in ([D25](decisions.md)); a "no permission" answer and any other failure are logged and read as "not the account's" ([D20](decisions.md)).
 
 ### 1.10 Rules worth knowing
 

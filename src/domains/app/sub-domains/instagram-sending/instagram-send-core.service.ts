@@ -161,6 +161,19 @@ const ALL_TEST_BAD_GROUPS: readonly InstagramSendResultGroup[] = [
 /** A test ticket whose account test is held by another lane comes back this much later (§33.4). */
 const TEST_BUSY_RETRY_MILLISECONDS = 30 * MILLISECONDS_PER_SECOND;
 
+/** How often a message a live edit moved while it was prepared is read and composed again (D24). */
+const CHANGED_MESSAGE_REREADS = 2;
+
+/** What {@link InstagramSendCoreService.sendMessage} sends one message with. */
+interface InstagramSendMessageInput {
+  target: InstagramSendLaneTarget;
+  access: InstagramSendAccess;
+  rules: InstagramSendLaneRules;
+  limits: InstagramSendLimits;
+  key: InstagramSendMessageKey;
+  context: InstagramSendTicketContext;
+}
+
 /** The SQLSTATE of a deadlock (SN4: the save is tried again). */
 const POSTGRES_DEADLOCK_DETECTED = '40P01';
 
@@ -1271,21 +1284,26 @@ export class InstagramSendCoreService implements InstagramLaneTurnWork, Instagra
    * was sent); after the claim every database step waits for its slot. Side effects: as the class
    * says. Notes: public so a lane (R43–R45) and the repair (R47) can drive one message.
    */
-  async sendMessage({
+  async sendMessage(input: InstagramSendMessageInput): Promise<InstagramSendResult> {
+    let result = await this.sendMessageAsRead(input);
+    // A live edit moved the message while it was prepared: what was composed may be another
+    // message's words, so it is read and composed again (fix-lane-thirteen-edge-cases D24).
+    for (let reread = 0; reread < CHANGED_MESSAGE_REREADS; reread += 1) {
+      if (result.kind !== 'refused' || result.reason !== 'changed') return result;
+      result = await this.sendMessageAsRead(input);
+    }
+    return result;
+  }
+
+  /** One try of {@link sendMessage}, from the message as it is read now. */
+  private async sendMessageAsRead({
     target,
     access,
     rules,
     limits,
     key,
     context,
-  }: {
-    target: InstagramSendLaneTarget;
-    access: InstagramSendAccess;
-    rules: InstagramSendLaneRules;
-    limits: InstagramSendLimits;
-    key: InstagramSendMessageKey;
-    context: InstagramSendTicketContext;
-  }): Promise<InstagramSendResult> {
+  }: InstagramSendMessageInput): Promise<InstagramSendResult> {
     if (!access.isSendable) return { kind: 'refused', reason: 'not_sendable' };
     const { scope } = target;
     const message = await context.runInDatabaseSlot(() =>
@@ -1510,6 +1528,7 @@ export class InstagramSendCoreService implements InstagramLaneTurnWork, Instagra
             key,
             lane: message.lane as InstagramSendLane,
             channel,
+            readAt: message.updated_at,
             countGroup,
             hourLimit: limits.hourLimit,
             personHourLimit: limits.personHourLimit,
@@ -1577,14 +1596,16 @@ export class InstagramSendCoreService implements InstagramLaneTurnWork, Instagra
     message: InstagramOutgoingMessageRow;
     context: InstagramSendTicketContext;
   }): Promise<InstagramSendResult> {
-    await context.runInDatabaseSlot(() =>
+    const endedCount = await context.runInDatabaseSlot(() =>
       this.dependencies.messageService.settleWaitingMessages({
         scope,
         keys: [key],
         status: 'skipped',
         reason,
+        readAt: message.updated_at,
       }),
     );
+    if (endedCount === 0) return { kind: 'refused', reason: 'changed' };
     return {
       kind: 'done',
       group: 'never_connected',
@@ -1888,6 +1909,37 @@ export class InstagramSendCoreService implements InstagramLaneTurnWork, Instagra
   }
 
   /**
+   * The claimed message composed at the place it holds (the unfenced send composes after its claim):
+   * the message is read again after the steps, and composed again when a live edit moved it in
+   * between (fix-lane-thirteen-edge-cases D24).
+   */
+  private async composeClaimed({
+    rules,
+    scope,
+    message,
+    access,
+  }: {
+    rules: InstagramSendLaneRules;
+    scope: OrganizationPrincipalDatabaseScope;
+    message: InstagramOutgoingMessageRow;
+    access: InstagramSendAccess;
+  }): Promise<InstagramSendComposition> {
+    const composition = await rules.composeMessage({ scope, message, access });
+    if (message.message_type !== 'message') return composition;
+    const current = await withAppDatabaseContext({
+      scope,
+      callback: () =>
+        new InstagramOutgoingMessageRepository().findByKey({
+          organizationId: message.organization_id,
+          publicId: message.public_id,
+          automationRunStartedAt: message.automation_run_started_at,
+        }),
+    });
+    if (current === null || current.message_number === message.message_number) return composition;
+    return this.composeClaimed({ rules, scope, message: current, access });
+  }
+
+  /**
    * The claimed message's composition: the one made before a fenced claim, else the lane's compose
    * and its claim step here (the old order) — or the reading and outcome it settles with instead.
    */
@@ -1913,7 +1965,7 @@ export class InstagramSendCoreService implements InstagramLaneTurnWork, Instagra
     const composition = await this.untilSaved({
       context,
       what: 'compose',
-      callback: () => rules.composeMessage({ scope, message, access }),
+      callback: () => this.composeClaimed({ rules, scope, message, access }),
     });
     if (composition === null) return { kind: 'settle', reading: readingOf('never_connected') };
     const skipReason =

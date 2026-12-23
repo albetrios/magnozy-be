@@ -1863,7 +1863,7 @@ export const automationTotalsMetaProperty = {
     type: 'object',
     properties: {
       live_count: { type: 'integer', minimum: 0 },
-      // fix-lane-thirteen-edge-cases #6: the live ones not stopped and inside their dates now.
+      // fix-lane-thirteen-edge-cases #6: the live ones that answer now: not stopped, inside their dates.
       answering_count: { type: 'integer', minimum: 0 },
       runs_started: { type: 'integer', minimum: 0 },
     },

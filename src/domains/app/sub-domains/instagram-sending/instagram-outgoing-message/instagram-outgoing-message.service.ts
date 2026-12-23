@@ -2071,11 +2071,14 @@ export class InstagramOutgoingMessageService implements ChannelSendingPort {
     keys,
     status,
     reason,
+    readAt,
   }: {
     scope: OrganizationPrincipalDatabaseScope;
     keys: readonly InstagramOutgoingMessageKey[];
     status: 'expired' | 'skipped';
     reason: InstagramOutgoingMessageReason;
+    /** One message's `updated_at` when it was read: changed since, it is left (D24). */
+    readAt?: Date | undefined;
   }): Promise<number> {
     if (keys.length === 0) return 0;
     return withAppDatabaseContext({
@@ -2084,7 +2087,7 @@ export class InstagramOutgoingMessageService implements ChannelSendingPort {
         const repository = new InstagramOutgoingMessageRepository(databaseHandle);
         let ended = 0;
         for (const key of keys) {
-          const message = await repository.endWaitingByKey({ key, status, reason });
+          const message = await repository.endWaitingByKey({ key, status, reason, readAt });
           if (message === null) continue;
           ended += 1;
           await this.recordSettledMessage({

@@ -511,8 +511,8 @@ export class AutomationRepository {
   }
 
   /**
-   * How many live automations one account has, and how many of them the engine would start now —
-   * not stopped, inside their dates (route 27's `meta.totals.live_count`, AU10, and
+   * How many live automations one account has, and how many of them answer now — the engine would
+   * start them (not stopped, inside their dates) and their health is not `stopped` (route 27's `meta.totals.live_count`, AU10, and
    * `answering_count`, fix-lane-thirteen-edge-cases LT2, #6).
    */
   async countLiveOfAccount({
@@ -540,7 +540,11 @@ export class AutomationRepository {
     const [row] = await this.db()
       .select({
         count: sql<number>`count(*)::int`,
-        answeringCount: sql<number>`(count(*) FILTER (WHERE ${runCandidateOf({ organizationId, channelAccountId, at })}))::int`,
+        answeringCount: sql<number>`(count(*) FILTER (WHERE ${and(
+          runCandidateOf({ organizationId, channelAccountId, at }),
+          // Shown "Stopped" on the list: it is live, but its messages do not go out.
+          sql`coalesce(${automations.health_status}, 'healthy') <> 'stopped'`,
+        )}))::int`,
       })
       .from(automations)
       .where(

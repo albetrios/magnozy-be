@@ -1110,12 +1110,44 @@ describe('processInstagramWebhookIntakeJob (database, the real run engine)', () 
         );
 
         expect(markAccountBroken).toHaveBeenCalledTimes(isBroken ? 1 : 0);
-        expect((await readTestInstagramWebhookEvent(stored.id))?.status).toBe(
-          isBroken ? 'failed' : 'processed',
-        );
+        // Her message is taken in either way (D25).
+        expect((await readTestInstagramWebhookEvent(stored.id))?.status).toBe('processed');
         expect(await startedTriggers()).toEqual([]);
       },
     );
+
+    it("a post stored under the organization's other account is that account's", async () => {
+      await liveAutomation(THANKS);
+      const mediaId = nextInstagramObjectId();
+      const other = await insertInstagramAccount({ organizationId: organization.id });
+      await services.instagramMediaService.upsertFromInstagram({
+        scope: PRINCIPAL_SCOPE.JOB({ organizationPublicId: organization.public_id }),
+        channelAccount: {
+          organizationId: organization.id,
+          channelAccountId: await readChannelAccountIdOfInstagramAccount(other.id),
+        },
+        mediaItem: {
+          id: mediaId,
+          media_type: 'IMAGE',
+          media_product_type: 'FEED',
+          timestamp: new Date().toISOString(),
+        } as never,
+      });
+      await storeSharedPost(mediaId);
+
+      await runWithRead(ownerRead(undefined));
+
+      expect(await startedTriggers()).toEqual([]);
+    });
+
+    it('never asks Instagram while automations are off on the account', async () => {
+      await liveAutomation(THANKS);
+      processingAccount = { ...processingAccount, isAutomationEnabled: false };
+      const read = ownerRead('acme.shop');
+      await storeSharedPost(nextInstagramObjectId());
+      await runWithRead(read);
+      expect(read).not.toHaveBeenCalled();
+    });
 
     it('never asks Instagram without a live "any post" automation', async () => {
       const mine = nextInstagramObjectId();

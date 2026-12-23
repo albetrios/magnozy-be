@@ -130,7 +130,11 @@ import {
   targetPostNotFoundProblem,
 } from './automation.validator.js';
 import { automationMessagePlaces } from './automation-message-places.util.js';
+import { isPostgresLockConflict } from '@/shared/utils/infrastructure/postgres-error.util.js';
 import { serverDate } from '@/shared/utils/infrastructure/server-clock.util.js';
+
+/** How often a save that lost a lock conflict starts again (fix-lane-thirteen-edge-cases D24). */
+const AUTOMATION_SAVE_LOCK_RETRIES = 2;
 
 /**
  * The channel account reads and the one feature check the automations use (1B, CA11, AU34).
@@ -649,7 +653,20 @@ export class AutomationService {
    * Failure modes: as above. Side effects: the row, the reply state; the starter-question sync after
    * commit for such a live save.
    */
-  async updateAutomation({
+  async updateAutomation(input: AutomationUpdateInput): Promise<AutomationWithWarningsOutput> {
+    for (let retry = 0; ; retry += 1) {
+      try {
+        return await this.saveAutomationContent(input);
+      } catch (error) {
+        // The save moves the messages of open runs; one whose send result is being saved at that very
+        // moment can cross it (a deadlock) — nothing was saved, so the save starts again.
+        if (retry >= AUTOMATION_SAVE_LOCK_RETRIES || !isPostgresLockConflict(error)) throw error;
+      }
+    }
+  }
+
+  /** One try of {@link updateAutomation}, one unit of work. */
+  private async saveAutomationContent({
     scope,
     automationPublicId,
     changes,

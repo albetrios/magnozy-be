@@ -627,7 +627,9 @@ async function prepareEvent({
       ? await readPostOfEvent({ context, account, instagramMediaId: dispatch.instagramMediaId })
       : null;
   const isOwnSharedPost =
-    dispatch.inboundKind === 'shared_post' && decision.status === 'processed'
+    dispatch.inboundKind === 'shared_post' &&
+    decision.status === 'processed' &&
+    account.isAutomationEnabled
       ? await readIsOwnSharedPost({
           context,
           account,
@@ -658,16 +660,20 @@ function describeMetaGraphApiError(error: MetaGraphApiError): string {
 /**
  * Meta refused the account's token on the post read (D44, the one exception to failing open): the
  * channel account's break (`markAccountBroken` — the guarded status change, the reconnect notice
- * and the lanes' login stop, SN5), then the event fails at once. Any other failure returns, for the caller to fail open.
+ * and the lanes' login stop, SN5), then the event fails at once — but a shared post's owner read
+ * (`isOwnerIncluded`) only decides who is thanked, so her message is taken in all the same
+ * (fix-lane-thirteen-edge-cases D25). Any other failure returns, for the caller to fail open.
  */
 async function failOnTokenRefusal({
   context,
   account,
   error,
+  isOwnerIncluded,
 }: {
   context: ClaimedEventContext;
   account: InstagramWebhookProcessingAccount;
   error: unknown;
+  isOwnerIncluded: boolean;
 }): Promise<void> {
   if (!(error instanceof MetaGraphApiError) || error.errorClass !== 'auth') return;
   // The channel account's break: the status change, the reconnect notice and the lanes' login stop.
@@ -677,6 +683,7 @@ async function failOnTokenRefusal({
     channelAccountId: account.channelAccountId,
     requestId: context.requestId,
   });
+  if (isOwnerIncluded) return;
   throw new InstagramWebhookEventPermanentError(describeMetaGraphApiError(error), { cause: error });
 }
 
@@ -725,7 +732,7 @@ async function readPostOfEvent({
       isOwnerIncluded &&
       error instanceof MetaGraphApiError &&
       error.instagramErrorCode !== INSTAGRAM_ACCESS_TOKEN_ERROR_CODE;
-    if (!isPostRefused) await failOnTokenRefusal({ context, account, error });
+    if (!isPostRefused) await failOnTokenRefusal({ context, account, error, isOwnerIncluded });
     logger.warn(
       { ...eventLogFields(context), failure: describeInstagramWebhookIntakeError(error) },
       'app.instagram_webhook.post_read_failed',
@@ -779,11 +786,13 @@ async function readIsOwnSharedPost({
     return false;
   }
   try {
-    await services.instagramMediaService.upsertFromInstagram({
+    const post = await services.instagramMediaService.upsertFromInstagram({
       scope,
       channelAccount,
       mediaItem: read,
     });
+    // Stored under another account of the organization: it is that account's post.
+    if (post === null) return false;
   } catch (error) {
     logger.warn(
       { ...eventLogFields(context), failure: describeInstagramWebhookIntakeError(error) },
@@ -2107,7 +2116,8 @@ async function readMentionText({
       })) ?? null
     );
   } catch (error) {
-    if (isMetaTokenRefused(error)) await failOnTokenRefusal({ context, account, error });
+    if (isMetaTokenRefused(error))
+      await failOnTokenRefusal({ context, account, error, isOwnerIncluded: false });
     if (isTransientMentionReadFailure(error) && !context.isLastAttempt) throw error;
     // The code only — never the text (K2).
     logger.warn(

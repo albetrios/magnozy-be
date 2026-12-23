@@ -21,6 +21,7 @@ import {
   resolveRepositoryDatabaseHandle,
 } from '@/infrastructure/database/contexts/database-context-runtime.js';
 import { sqlArrayParameter } from '@/infrastructure/database/utils/sql-array.util.js';
+import { databaseUpdatedAtTimestamp } from '@/shared/utils/infrastructure/database-timestamp.util.js';
 import { generatePublicId } from '@/shared/utils/identity/public-id.util.js';
 import { MILLISECONDS_PER_MINUTE } from '@/shared/constants/ttl.constants.js';
 import { organizations } from '@/domains/tenancy/sub-domains/organization/organization.schema.js';
@@ -64,6 +65,11 @@ function sendingFenceCondition(fence: Date | null): SQL | undefined {
   if (fence === null) return undefined;
   return sql`date_trunc('milliseconds', ${instagram_outgoing_messages.sending_at}) = ${fence.toISOString()}::timestamptz`;
 }
+
+/** `updated_at` for a live edit's change of a message — never before the row's `created_at`. */
+const messageUpdatedAtTimestamp = databaseUpdatedAtTimestamp(
+  instagram_outgoing_messages.created_at,
+);
 
 /** The list messages of the given runs with one number — a text and its picture share it. */
 function listMessageOfRuns({
@@ -688,7 +694,7 @@ export class InstagramOutgoingMessageRepository {
     if (removed === undefined) return [];
     const ended = await this.db()
       .update(instagram_outgoing_messages)
-      .set({ status: 'cancelled', reason, updated_at: sql`now()` })
+      .set({ status: 'cancelled', reason, updated_at: messageUpdatedAtTimestamp })
       .where(
         and(
           selectionCondition({ organizationId, by: 'automation', id: automationId }),
@@ -794,7 +800,8 @@ export class InstagramOutgoingMessageRepository {
 
   /**
    * One group of {@link moveListMessagesOfOpenRuns}: runs waiting for the same message and holding the
-   * same numbers. `false`, and nothing changed, when no number is free for a removed message's row.
+   * same numbers. `false`, and nothing changed, when no number is free for a removed message's row or a
+   * new place is taken by a row that stays.
    */
   private async moveListMessagesOfRuns({
     organizationId,
@@ -828,6 +835,12 @@ export class InstagramOutgoingMessageRepository {
     }
     const removed = before.filter(({ number, isKept }) => !isKept && held.has(number));
     if (free.length < removed.length + (place.isKept ? 0 : 1)) return false;
+    // A place already taken by a row that stays (one an earlier edit put at the end).
+    const leaving = new Set([
+      ...steps.map(({ from }) => from),
+      ...removed.map(({ number }) => number),
+    ]);
+    if ([...targets].some((to) => held.has(to) && !leaving.has(to))) return false;
     for (const { number } of removed) {
       await this.renumberListMessage({ ...runs, from: number, to: free.shift() as number });
     }
@@ -942,7 +955,7 @@ export class InstagramOutgoingMessageRepository {
   }): Promise<void> {
     await this.db()
       .update(instagram_outgoing_messages)
-      .set({ message_number: to, updated_at: sql`now()` })
+      .set({ message_number: to, updated_at: messageUpdatedAtTimestamp })
       .where(listMessageOfRuns({ organizationId, automationRunIds, messageNumber: from }));
   }
 
@@ -971,7 +984,7 @@ export class InstagramOutgoingMessageRepository {
         status: 'cancelled',
         reason: 'cancelled_by_owner',
         message_number: pictureNumber,
-        updated_at: sql`now()`,
+        updated_at: messageUpdatedAtTimestamp,
       })
       .where(
         and(
@@ -989,7 +1002,7 @@ export class InstagramOutgoingMessageRepository {
       );
     await this.db()
       .update(instagram_outgoing_messages)
-      .set({ message_kind: messageKind, version_number: 1, updated_at: sql`now()` })
+      .set({ message_kind: messageKind, version_number: 1, updated_at: messageUpdatedAtTimestamp })
       .where(place);
   }
 
@@ -1066,10 +1079,16 @@ export class InstagramOutgoingMessageRepository {
     key,
     lane,
     channel,
+    place,
   }: {
     key: InstagramOutgoingMessageKey;
     lane: InstagramSendLane;
     channel: InstagramOutgoingMessageChannel | null;
+    /**
+     * The list place the caller read: a live edit that moved the message meanwhile is not claimed
+     * (fix-lane-thirteen-edge-cases D24). Absent → not checked.
+     */
+    place?: Pick<InstagramOutgoingMessageRow, 'message_number' | 'message_kind'> | undefined;
   }): Promise<InstagramOutgoingMessageRow | null> {
     const [row] = await this.db()
       .update(instagram_outgoing_messages)
@@ -1084,6 +1103,10 @@ export class InstagramOutgoingMessageRepository {
           channel === null
             ? sql`${instagram_outgoing_messages.channel} IS NULL`
             : eq(instagram_outgoing_messages.channel, channel),
+          place === undefined
+            ? undefined
+            : sql`${instagram_outgoing_messages.message_number} IS NOT DISTINCT FROM ${place.message_number}::smallint
+                AND ${instagram_outgoing_messages.message_kind} IS NOT DISTINCT FROM ${place.message_kind}`,
         ),
       )
       .returning();
@@ -2580,21 +2603,32 @@ export class InstagramOutgoingMessageRepository {
   /**
    * Ends one waiting row (a lane pick's check again, plan §28.1 step 7; a repair duty's end, WC-15,
    * WC-17, WC-18): `skipped`, `expired` or `cancelled` with its reason, only while it waits. Answers
-   * the ended row, or `null` when it is not `waiting` any more (a repeat does nothing).
+   * the ended row, or `null` when it is not `waiting` any more (a repeat does nothing) or changed
+   * since `readAt`, its `updated_at` when the caller read it (fix-lane-thirteen-edge-cases D24).
    */
   async endWaitingByKey({
     key,
     status,
     reason,
+    readAt,
   }: {
     key: InstagramOutgoingMessageKey;
     status: 'skipped' | 'expired' | 'cancelled';
     reason: InstagramOutgoingMessageReason;
+    readAt?: Date | undefined;
   }): Promise<InstagramOutgoingMessageRow | null> {
     const [row] = await this.db()
       .update(instagram_outgoing_messages)
       .set({ status, reason, updated_at: sql`now()` })
-      .where(and(this.whereKey(key), eq(instagram_outgoing_messages.status, 'waiting')))
+      .where(
+        and(
+          this.whereKey(key),
+          eq(instagram_outgoing_messages.status, 'waiting'),
+          readAt === undefined
+            ? undefined
+            : sql`date_trunc('milliseconds', ${instagram_outgoing_messages.updated_at}) = ${readAt.toISOString()}::timestamptz`,
+        ),
+      )
       .returning();
     return row ?? null;
   }

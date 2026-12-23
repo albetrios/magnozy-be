@@ -367,6 +367,7 @@ describe('Automation routes 27–35 (shared automations, § 4.A)', () => {
         { active_starts_at: at(-4), active_ends_at: at(-1) },
         { active_starts_at: at(2), active_ends_at: at(4) },
         { stopped_reason: 'bad_text', stopped_at: at(-1) },
+        { health_status: 'stopped', health_reason: 'delivery_stopped', health_since: at(-1) },
         { status: 'paused' },
       ]) {
         await insertAutomation({
@@ -378,7 +379,7 @@ describe('Automation routes 27–35 (shared automations, § 4.A)', () => {
       }
       const response = await list(`channel_account_id=${account.public_id}`);
       expect((response.json() as { meta: { totals: unknown } }).meta.totals).toMatchObject({
-        live_count: 5,
+        live_count: 6,
         answering_count: 2,
       });
     });
