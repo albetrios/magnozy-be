@@ -7,10 +7,11 @@ import {
   trimmedString,
 } from '@/shared/utils/validation/validation.util.js';
 import { INSTAGRAM_ID_REGEX } from '@/shared/constants/instagram.constants.js';
+import { CONTACT_FOLLOWERS_COUNT_MAX } from '@/domains/app/sub-domains/contact/contact.constants.js';
 import {
-  CONTACT_FOLLOWERS_COUNT_MAX,
-  CONTACT_TAG_MAX_LENGTH,
-} from '@/domains/app/sub-domains/contact/contact.constants.js';
+  CONTACT_TAG_FILTER_DESCRIPTION,
+  isContactTagLengthAllowed,
+} from '@/domains/app/sub-domains/contact/contact-tag-spelling.util.js';
 import {
   CONDITIONS_MAX_CHARACTERS,
   SEGMENT_AUTOMATION_DAYS_STATES,
@@ -48,13 +49,20 @@ const automationIdSchema = z
  */
 const daysSchema = z.number().int().min(1).max(SEGMENT_LOOKBACK_MAX_DAYS);
 
-/** `tags`: she holds any, all or none of the values (BC12). */
+/**
+ * `tags`: she holds any, all or none of the values (BC12), each 1–50 characters as typed or in
+ * composed form (fix-audience-tags-notes-and-filters TG1).
+ */
 const tagsConditionSchema = z
   .object({
     field: z.literal('tags'),
     match: z.enum(SEGMENT_TAG_MATCHES),
     values: z
-      .array(trimmedString().min(1).max(CONTACT_TAG_MAX_LENGTH))
+      .array(
+        trimmedString()
+          .refine(isContactTagLengthAllowed, 'errors:validation.contactTagName')
+          .meta({ description: CONTACT_TAG_FILTER_DESCRIPTION }),
+      )
       .min(1)
       .max(SEGMENT_TAG_VALUES_MAX_COUNT),
   })
@@ -90,8 +98,9 @@ const automationConditionSchema = z
   );
 
 /**
- * `came_in`: how she came in (BC12); `value` is the automation (`aut_…`, required) for
- * `first_automation`, the ref (optional) for `ref`, and absent otherwise.
+ * `came_in`: how she came in (BC12); `value` is the automation (`aut_…`) for `first_automation` —
+ * absent: any automation (fix-audience-tags-notes-and-filters bug 12) — the ref (optional) for
+ * `ref`, and absent otherwise.
  */
 const cameInConditionSchema = z
   .object({
@@ -103,7 +112,7 @@ const cameInConditionSchema = z
   .refine(
     (value) => {
       if (value.via === 'first_automation') {
-        return value.value !== undefined && publicIdPatternFor('automation').test(value.value);
+        return value.value === undefined || publicIdPatternFor('automation').test(value.value);
       }
       return value.via === 'ref' || value.value === undefined;
     },
@@ -129,7 +138,8 @@ const usernameConditionSchema = z
 
 /**
  * `commented`: she commented on one post (an Instagram media id) or any, within `days` (all time
- * when absent), with `keyword` in it, at least `at_least` times (default 1) (BC12).
+ * when absent), with `keyword` in it, at least `at_least` times (default 1) (BC12). Every comment
+ * counts, answered by an automation or not (fix-audience-tags-notes-and-filters bug 11).
  */
 const commentedConditionSchema = z
   .object({
@@ -141,12 +151,17 @@ const commentedConditionSchema = z
   })
   .strict();
 
-/** `active`: exactly one of her last message within hours or days, or first seen within days. */
+/**
+ * `active`: exactly one of her last message (a comment too) within hours or days, her last direct
+ * message — a DM, a story reply or a button tap, never a comment — within days
+ * (fix-audience-tags-notes-and-filters bug 10), or first seen within days.
+ */
 const activeConditionSchema = z
   .object({
     field: z.literal('active'),
     last_message_within_hours: z.number().int().min(1).max(SEGMENT_LOOKBACK_MAX_HOURS).optional(),
     last_message_within_days: daysSchema.optional(),
+    last_direct_message_within_days: daysSchema.optional(),
     first_seen_within_days: daysSchema.optional(),
   })
   .strict()
@@ -155,6 +170,7 @@ const activeConditionSchema = z
       [
         value.last_message_within_hours,
         value.last_message_within_days,
+        value.last_direct_message_within_days,
         value.first_seen_within_days,
       ].filter((entry) => entry !== undefined).length === 1,
     { message: 'errors:validation.segmentActiveOneWindow' },

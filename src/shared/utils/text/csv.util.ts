@@ -20,14 +20,22 @@ const INTERNATIONAL_PHONE_NUMBER = new RegExp(INTERNATIONAL_PHONE_NUMBER_PATTERN
 const PLAIN_DECIMAL = /^-?\d+(\.\d+)?$/;
 
 /**
- * One CSV cell: arrays joined with `|`, objects as JSON, quoted when needed, formulas defused — a
- * strict phone (AU-D31) and a plain decimal (AU-D36) kept as is.
+ * One item of an array cell: as is, unless it holds the separator `|` or a double quote — then in
+ * double quotes with its own doubled, so `red|blue` reads as one item, not two
+ * (fix-audience-tags-notes-and-filters EX1, bug 14).
+ */
+function listItem(value: unknown): string {
+  const text = toText(value);
+  return /[|"]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+}
+
+/**
+ * One CSV cell: arrays joined with `|` (each item through {@link listItem}), objects as JSON, quoted
+ * when needed, formulas defused — a strict phone (AU-D31) and a plain decimal (AU-D36) kept as is.
  */
 function csvCell(value: unknown): string {
   if (value === null || value === undefined) return '';
-  let text = Array.isArray(value)
-    ? value.map((item: unknown) => toText(item)).join('|')
-    : toText(value);
+  let text = Array.isArray(value) ? value.map(listItem).join('|') : toText(value);
   if (
     FORMULA_START.test(text) &&
     !INTERNATIONAL_PHONE_NUMBER.test(text) &&
@@ -59,8 +67,10 @@ function columnsOf(rows: readonly Record<string, unknown>[]): string[] {
  * else the union of the rows' keys in first-seen order; cells that start like a formula are prefixed
  * with `'` so a spreadsheet shows them as text — except a cell that is exactly an international phone
  * number (`+` then 10–15 digits, AU-D31) or exactly a plain decimal (`-12.5`, `-3`, AU-D36), which
- * cannot run as a formula and is written as is. `headers` writes other texts in the header line than
- * the row keys in `columns`; the header line is quoted and defused as the cells are.
+ * cannot run as a formula and is written as is. An array is one cell, its items joined with `|`; an
+ * item that holds `|` or a double quote is in double quotes, its own doubled. `headers` writes other
+ * texts in the header line than the row keys in `columns`; the header line is quoted and defused as
+ * the cells are.
  */
 export function toCsv({
   rows,

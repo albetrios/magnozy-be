@@ -975,3 +975,65 @@ describe('spellContactTags (the tag adds, feat-launch-ui-api-gaps 9-D5)', () => 
     ).toEqual(['add_tags']);
   });
 });
+
+describe('one tag per word whatever its Unicode form (fix-audience-tags-notes-and-filters TG1, bug 9)', () => {
+  const composed = 'caf\u00E9 lover';
+  const decomposed = 'cafe\u0301 lover';
+  // 50 letters composed, 100 signs decomposed.
+  const longComposed = '\u00E9'.repeat(50);
+  const longDecomposed = 'e\u0301'.repeat(50);
+
+  it('writes and compares the composed form, case still folded and other words still different', () => {
+    expect(normalizeContactTag(decomposed)).toBe(composed);
+    expect(contactTagKey(decomposed)).toBe(contactTagKey(composed));
+    expect(contactTagKey('CAFE\u0301 Lover')).toBe(contactTagKey(composed));
+    expect(contactTagKey('cafe lover')).not.toBe(contactTagKey(composed));
+    // A capital with no composed form (J and a caron) still folds into its small letter.
+    expect(contactTagKey('J\u030C')).toBe(contactTagKey('\u01F0'));
+  });
+
+  it('judges 1–50 characters on the composed name', () => {
+    expect(validateUpdateContactBody({ add_tags: [longDecomposed] })).toMatchObject({
+      addTags: [longComposed],
+    });
+    expect(
+      refusedFieldsOf(() => validateUpdateContactBody({ add_tags: [`${longDecomposed}x`] })),
+    ).toEqual(['add_tags']);
+    // The Hindi single sign counts as the two signs it is saved as.
+    expect(
+      refusedFieldsOf(() => validateUpdateContactBody({ add_tags: ['\u095B'.repeat(26)] })),
+    ).toEqual(['add_tags']);
+  });
+
+  it('takes both forms of one name in one save as one tag, and refuses them in both lists', () => {
+    expect(validateUpdateContactBody({ add_tags: [decomposed, composed] })).toMatchObject({
+      addTags: [composed],
+    });
+    expect(
+      refusedFieldsOf(() =>
+        validateUpdateContactBody({ add_tags: [decomposed], remove_tags: [composed] }),
+      ),
+    ).toEqual(['remove_tags']);
+  });
+
+  it('the list filter keeps the typed form and takes 50 characters in either form', () => {
+    expect(listQuery({ tags: decomposed }).tags).toEqual([decomposed]);
+    expect(listQuery({ tags: longDecomposed }).tags).toEqual([longDecomposed]);
+    expect(listQuery({ tags: '\u095B'.repeat(50) }).tags).toEqual(['\u095B'.repeat(50)]);
+    expect(refusedFields({ tags: `${longDecomposed}x` })).toEqual(['tags']);
+  });
+
+  it("a run's tag keeps the account's own form, and is skipped on a contact holding either form", () => {
+    const spelled = spellContactTags({
+      names: [composed],
+      spellings: new Map([[composed, decomposed]]),
+    });
+    expect(spelled).toEqual([decomposed]);
+    expect(mergeContactTags({ heldTags: ['vip'], newTags: spelled }).tags).toEqual([
+      'vip',
+      decomposed,
+    ]);
+    expect(mergeContactTags({ heldTags: [decomposed], newTags: [composed] }).addedTags).toEqual([]);
+    expect(mergeContactTags({ heldTags: [composed], newTags: [decomposed] }).addedTags).toEqual([]);
+  });
+});
