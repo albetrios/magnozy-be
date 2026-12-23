@@ -42,6 +42,8 @@ describe.runIf(runAsApplicationBehaviour)('Integration: migration notices', () =
           // `local` keeps the worker's own URL: a machine's settings only fill what is missing.
           NODE_ENV: 'local',
           LOG_LEVEL: 'info',
+          // The assertion reads the structured line; CI's own setting prints a readable one.
+          LOG_PRETTY: 'false',
           DATABASE_MIGRATION_URL: process.env.DATABASE_URL,
           TSX_TSCONFIG_PATH: resolve(process.cwd(), 'tsconfig.json'),
         },
