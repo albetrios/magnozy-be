@@ -171,7 +171,8 @@ function isRefusedForOtherAppSql(message: string): SQL {
     ({ code, subcode }) =>
       sql`(${alias}.error_code = ${code} AND ${alias}.error_subcode = ${subcode})`,
   );
-  return sql`((${sql.join(errors, sql` OR `)}) IS TRUE)`;
+  const anyError = sql.join(errors, sql` OR `);
+  return sql`((${anyError}) IS TRUE)`;
 }
 
 /**
