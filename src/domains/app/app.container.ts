@@ -154,7 +154,11 @@ import { BroadcastRepository } from './sub-domains/broadcast/broadcast.repositor
 import { BroadcastService } from './sub-domains/broadcast/broadcast.service.js';
 import { BroadcastRecipientService } from './sub-domains/broadcast/broadcast-recipient/broadcast-recipient.service.js';
 import type { BroadcastFeatureCheck } from './sub-domains/broadcast/broadcast.types.js';
-import type { ChannelCommentHidePorts, ChannelSendingPorts } from './app.channel-ports.js';
+import type {
+  ChannelBroadcastStopPort,
+  ChannelCommentHidePorts,
+  ChannelSendingPorts,
+} from './app.channel-ports.js';
 import {
   appContactInboxConditions,
   countContactMessagesSent,
@@ -482,10 +486,13 @@ function createBroadcastServices({
   organizationService,
   channelAccountService,
   messageFilePort,
+  lanes,
 }: {
   organizationService: OrganizationService;
   channelAccountService: ChannelAccountService;
   messageFilePort: AutomationMessageFilePort | undefined;
+  /** Instagram's lanes: they tell the stop of an account's broadcasts (BT5). */
+  lanes: ChannelBroadcastStopPort;
 }): { broadcastSegmentService: BroadcastSegmentService; broadcastService: BroadcastService } {
   const segmentRepository = new BroadcastSegmentRepository();
   const featureCheck: BroadcastFeatureCheck = (input) =>
@@ -498,7 +505,7 @@ function createBroadcastServices({
     (input) => channelAccountService.readAutomationAccount(input),
     featureCheck,
     // Route 75's background work — the audience build and the matched count (R46).
-    { messageFilePort, sendQueue: broadcastSendQueue },
+    { messageFilePort, sendQueue: broadcastSendQueue, stopPorts: { instagram: lanes } },
   );
   const broadcastSegmentService = new BroadcastSegmentService(
     segmentRepository,
@@ -1994,6 +2001,7 @@ export function createAppContainer({
     instagramOutgoingMessageService,
     contactErasureSteps,
   });
+  const broadcastInputs = { organizationService, channelAccountService, messageFilePort };
   const container = {
     ...sending,
     ...createInstagramAccountTaskWork({
@@ -2014,7 +2022,7 @@ export function createAppContainer({
     instagramWebhookService,
     channelSendingPorts,
     instagramSendingService,
-    ...createBroadcastServices({ organizationService, channelAccountService, messageFilePort }),
+    ...createBroadcastServices({ ...broadcastInputs, lanes: sending.instagramSendLaneService }),
     broadcastRecipientService,
     instagramOutgoingMessageService,
     ...sendAccess,

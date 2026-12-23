@@ -1,6 +1,6 @@
 import { ORGANIZATION_ACTIVE_CONDITION } from '@/domains/app/app-organization-active.repository.js';
 import { alias } from 'drizzle-orm/pg-core';
-import { and, asc, eq, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import {
   type RequestScopedPostgresDatabase,
   resolveRepositoryDatabaseHandle,
@@ -150,6 +150,43 @@ export class InstagramSendLaneRepository {
         INSTAGRAM_SEND_LANES.indexOf(left.lane as InstagramSendLane) -
         INSTAGRAM_SEND_LANES.indexOf(right.lane as InstagramSendLane),
     );
+  }
+
+  /**
+   * The error stops holding one lane of these accounts now (fix-broadcasts-tell-the-truth BT5), at
+   * most one row per account: a stop with no end (the owner must act) or one that ends later than
+   * Postgres' `now()` — a stop past its end is left out though its row stays until the lane tries
+   * again. No query for an empty list.
+   */
+  async listLiveStops({
+    organizationId,
+    channelAccountIds,
+    lane,
+  }: {
+    organizationId: number;
+    channelAccountIds: readonly number[];
+    lane: InstagramSendLane;
+  }): Promise<Pick<InstagramSendLaneRow, 'channel_account_id' | 'stop_reason' | 'stop_until'>[]> {
+    if (channelAccountIds.length === 0) return [];
+    return this.db()
+      .select({
+        channel_account_id: instagram_send_lanes.channel_account_id,
+        stop_reason: instagram_send_lanes.stop_reason,
+        stop_until: instagram_send_lanes.stop_until,
+      })
+      .from(instagram_send_lanes)
+      .where(
+        and(
+          eq(instagram_send_lanes.organization_id, organizationId),
+          inArray(instagram_send_lanes.channel_account_id, [...channelAccountIds]),
+          eq(instagram_send_lanes.lane, lane),
+          isNotNull(instagram_send_lanes.stop_reason),
+          or(
+            isNull(instagram_send_lanes.stop_until),
+            gt(instagram_send_lanes.stop_until, sql`now()`),
+          ),
+        ),
+      );
   }
 
   /**
