@@ -1,9 +1,9 @@
 import { withMaintenanceDatabaseContext } from '@/infrastructure/database/contexts/database-context.js';
 import {
+  type ClaimedAuditOutboxRow,
   createAuditOutboxResolutionRepository,
   createDrainAuditOutboxRepository,
 } from '@/domains/audit/audit-outbox.repository.js';
-import type { AuditOutboxRow } from '@/domains/audit/audit-outbox.schema.js';
 import type { RequestScopedPostgresDatabase } from '@/infrastructure/database/contexts/database-context-runtime.js';
 import { setLocalDatabaseConfig } from '@/infrastructure/database/contexts/database-context-runtime.js';
 import { env } from '@/shared/config/env.config.js';
@@ -48,7 +48,7 @@ interface ResolutionMaps {
 }
 
 /** Collects the distinct user / organization / API-key public ids referenced by a drain batch. */
-function collectAuditOutboxPublicIds(batch: readonly AuditOutboxRow[]): {
+function collectAuditOutboxPublicIds(batch: readonly ClaimedAuditOutboxRow[]): {
   userPublicIds: Set<string>;
   organizationPublicIds: Set<string>;
   apiKeyPublicIds: Set<string>;
@@ -84,7 +84,7 @@ async function buildResolutionMaps({
   batch,
 }: {
   databaseHandle: RequestScopedPostgresDatabase;
-  batch: readonly AuditOutboxRow[];
+  batch: readonly ClaimedAuditOutboxRow[];
 }): Promise<ResolutionMaps> {
   await setLocalDatabaseConfig({ databaseHandle, key: 'app.global_admin', value: 'true' });
 
@@ -119,13 +119,14 @@ interface ResolvedAuditLogInsertRow {
   user_agent: string | null;
   severity: string;
   metadata: Record<string, unknown>;
+  created_at: string;
 }
 
 function resolveRowInserts({
   row,
   maps,
 }: {
-  row: AuditOutboxRow;
+  row: ClaimedAuditOutboxRow;
   maps: ResolutionMaps;
 }): { row: ResolvedAuditLogInsertRow } | { error: string } {
   const actor_user_id = row.actor_user_public_id
@@ -171,6 +172,8 @@ function resolveRowInserts({
       user_agent: row.user_agent,
       severity: row.severity,
       metadata: (row.metadata as Record<string, unknown>) ?? {},
+      // The event's time, not the drain's.
+      created_at: row.staged_at,
     },
   };
 }
@@ -188,7 +191,7 @@ type DrainOutboxRowOutcome =
 async function drainOutboxRow(options: {
   databaseHandle: RequestScopedPostgresDatabase;
   drainRepository: ReturnType<typeof createDrainAuditOutboxRepository>;
-  row: AuditOutboxRow;
+  row: ClaimedAuditOutboxRow;
   maps: ResolutionMaps;
   maxAttempts: number;
 }): Promise<DrainOutboxRowOutcome> {
@@ -296,10 +299,13 @@ async function pruneFinishedAuditOutboxRows(
  * Runs inside the drain transaction opened by {@link withMaintenanceDatabaseContext}.
  * The job:
  *  1. Claims up to `batchSize` rows via FOR UPDATE SKIP LOCKED (concurrent drain instances
- *     never double-process — bumps `attempt_count` atomically on claim).
+ *     never double-process — bumps `attempt_count` atomically on claim), oldest event first
+ *     (`created_at`, then `id`).
  *  2. Bulk-resolves every distinct public id with `app.global_admin = true`.
  *  3. Per row, switches `app.current_organization_public_id` (or `app.system_audit_insert` for
- *     tenantless rows) so the `audit.logs` INSERT passes the tenant-isolation policy.
+ *     tenantless rows) so the `audit.logs` INSERT passes the tenant-isolation policy. The log row's
+ *     `created_at` is the outbox row's own, to the microsecond, however late the drain or a retry
+ *     runs; rows are written in claim order, so log ids rise in event order within a batch.
  *  4. Marks success rows PROCESSED, retryable failures' `last_error` updated (status
  *     stays PENDING), unresolvable / over-cap rows FAILED.
  *

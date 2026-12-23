@@ -3,14 +3,20 @@ import {
   MAINTENANCE_SCOPE,
   withMaintenanceDatabaseContext,
 } from '@/infrastructure/database/contexts/database-context.js';
-import { eq } from 'drizzle-orm';
+import { asc, eq, sql } from 'drizzle-orm';
 import { audit_outbox } from '@/domains/audit/audit-outbox.schema.js';
 import { logs } from '@/domains/audit/audit.schema.js';
+import { AuditRepository } from '@/domains/audit/audit.repository.js';
 import { runAuditOutboxDrainJob } from '@/domains/audit/workers/audit-outbox-drain.processor.js';
 import { countPendingAuditOutboxRows } from '@/domains/audit/audit-outbox.repository.js';
 import { users } from '@/domains/user/user.schema.js';
 import { getOperatorDatabase } from '@/tests/helpers/operator-database.js';
-import { setLocalDatabaseConfig } from '@/infrastructure/database/contexts/database-context-runtime.js';
+import {
+  type RequestScopedPostgresDatabase,
+  runWithPinnedDatabaseHandle,
+  setLocalDatabaseConfig,
+} from '@/infrastructure/database/contexts/database-context-runtime.js';
+import { cursorTimestampSelection } from '@/shared/utils/http/pagination.util.js';
 import { cleanupDatabase } from '@/tests/helpers/test-database.js';
 import { generatePublicId } from '@/shared/utils/identity/public-id.util.js';
 
@@ -22,6 +28,59 @@ async function pendingOutboxCount(): Promise<number> {
     scope: MAINTENANCE_SCOPE.AUDIT_OUTBOX_DRAIN,
     callback: (databaseHandle) => countPendingAuditOutboxRows(databaseHandle),
   });
+}
+
+/** Stages one anonymous row per event, in the given order, each at its exact (microsecond) time. */
+async function stageEventsAt(
+  events: ReadonlyArray<{ action: string; stagedAt: string; attemptCount?: number }>,
+): Promise<void> {
+  for (const { action, stagedAt, attemptCount = 0 } of events) {
+    await getOperatorDatabase()
+      .insert(audit_outbox)
+      .values({
+        status: 'PENDING',
+        organization_public_id: null,
+        action,
+        resource_type: 'session',
+        metadata: { source: 'audit-outbox-drain.times', actor_kind: 'anonymous' },
+        attempt_count: attemptCount,
+        created_at: sql`${stagedAt}::timestamptz`,
+      });
+  }
+}
+
+/** Rewrites the given rows one by one, so the table's physical order follows `actions`. */
+async function rewriteOutboxRows(actions: readonly string[]): Promise<void> {
+  for (const action of actions) {
+    await getOperatorDatabase()
+      .update(audit_outbox)
+      .set({ updated_at: new Date() })
+      .where(eq(audit_outbox.action, action));
+  }
+}
+
+async function drainOnce() {
+  return withMaintenanceDatabaseContext({
+    scope: MAINTENANCE_SCOPE.AUDIT_OUTBOX_DRAIN,
+    callback: (databaseHandle) => runAuditOutboxDrainJob(databaseHandle),
+  });
+}
+
+/** Every log row by ascending id (the order the drain wrote them), its time to the microsecond. */
+async function readLogsInWriteOrder(): Promise<{ action: string; created_at: string }[]> {
+  return getOperatorDatabase()
+    .select({ action: logs.action, created_at: cursorTimestampSelection(logs.created_at) })
+    .from(logs)
+    .orderBy(asc(logs.id));
+}
+
+/** The actions as the audit list answers them, newest first. */
+async function listActionsNewestFirst(): Promise<string[]> {
+  const page = await runWithPinnedDatabaseHandle({
+    databaseHandle: getOperatorDatabase() as unknown as RequestScopedPostgresDatabase,
+    callback: () => new AuditRepository().findWithFilters({ limit: 50 }),
+  });
+  return page.items.map((item) => item.action);
 }
 
 describe('Integration: audit transactional outbox drain', () => {
@@ -130,6 +189,67 @@ describe('Integration: audit transactional outbox drain', () => {
       actor_api_key_id: null,
       metadata: { source: 'password', actor_kind: 'anonymous' },
     });
+  });
+
+  it('keeps each event its own time, to the microsecond, however late one batch drains them', async () => {
+    const events = [
+      { action: 'event.first', stagedAt: '2026-01-05T10:00:00.123456Z' },
+      // Failed on earlier passes: a retried row keeps the time of its event too.
+      { action: 'event.second', stagedAt: '2026-01-05T10:07:00.123457Z', attemptCount: 2 },
+      { action: 'event.third', stagedAt: '2026-01-05T10:31:00.000001Z' },
+    ];
+    await stageEventsAt(events);
+
+    expect(await drainOnce()).toEqual({ drained: 3, transientFailed: 0, permanentlyFailed: 0 });
+
+    expect(await readLogsInWriteOrder()).toEqual(
+      events.map(({ action, stagedAt }) => ({ action, created_at: stagedAt })),
+    );
+    expect(await listActionsNewestFirst()).toEqual(['event.third', 'event.second', 'event.first']);
+  });
+
+  it('writes a batch in event order when the rows lie in the table in another order', async () => {
+    await stageEventsAt([
+      { action: 'event.third', stagedAt: '2026-01-05T10:00:00.000300Z' },
+      { action: 'event.first', stagedAt: '2026-01-05T10:00:00.000100Z' },
+      { action: 'event.fourth', stagedAt: '2026-01-05T10:00:00.000400Z' },
+      { action: 'event.second', stagedAt: '2026-01-05T10:00:00.000200Z' },
+    ]);
+    await rewriteOutboxRows(['event.fourth', 'event.first']);
+
+    await drainOnce();
+
+    expect((await readLogsInWriteOrder()).map((row) => row.action)).toEqual([
+      'event.first',
+      'event.second',
+      'event.third',
+      'event.fourth',
+    ]);
+    expect(await listActionsNewestFirst()).toEqual([
+      'event.fourth',
+      'event.third',
+      'event.second',
+      'event.first',
+    ]);
+  });
+
+  it('keeps the staging order of events that share one time', async () => {
+    const stagedAt = '2026-01-05T10:00:00.500000Z';
+    await stageEventsAt([
+      { action: 'event.first', stagedAt },
+      { action: 'event.second', stagedAt },
+      { action: 'event.third', stagedAt },
+    ]);
+    await rewriteOutboxRows(['event.second', 'event.first']);
+
+    await drainOnce();
+
+    expect(await readLogsInWriteOrder()).toEqual([
+      { action: 'event.first', created_at: stagedAt },
+      { action: 'event.second', created_at: stagedAt },
+      { action: 'event.third', created_at: stagedAt },
+    ]);
+    expect(await listActionsNewestFirst()).toEqual(['event.third', 'event.second', 'event.first']);
   });
 
   it('prunes drained rows after a day and keeps failed ones for the audit window', async () => {

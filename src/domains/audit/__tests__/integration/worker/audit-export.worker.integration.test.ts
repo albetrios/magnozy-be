@@ -1,7 +1,9 @@
 import { createHash } from 'node:crypto';
 import { gunzipSync } from 'node:zlib';
+import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getOperatorDatabase } from '@/tests/helpers/operator-database.js';
+import { audit_outbox } from '@/domains/audit/audit-outbox.schema.js';
 import { logs } from '@/domains/audit/audit.schema.js';
 import { cleanupDatabase } from '@/tests/helpers/test-database.js';
 import { createTestUser } from '@/tests/factories/user.factory.js';
@@ -280,5 +282,67 @@ describe('audit-export.worker — S3 NDJSON export', () => {
 
     expect(result).toEqual({ exportedOrganizations: 0, skipped: 0 });
     expect(putObjectMock).not.toHaveBeenCalled();
+  });
+
+  it('holds a day back while an event of that day still waits in the outbox, and exports it at the last chance', async () => {
+    // The manifest closes a day for good: exported before the late row is drained (it keeps its
+    // event's own time), the day would never hold that row.
+    const { runAuditExportJob } = await import('@/domains/audit/workers/audit-export.processor.js');
+    const user = await createTestUser();
+    const organization = await createTestOrganization({ ownerUserId: user.id });
+    const { start } = getPreviousUtcDayRange();
+    const createdAt = new Date(start.getTime() + 3_600_000);
+    await getOperatorDatabase()
+      .insert(logs)
+      .values({
+        public_id: generatePublicId('auditLog'),
+        organization_id: organization.id,
+        actor_user_id: user.id,
+        action: 'organization.updated',
+        resource_type: 'organization',
+        created_at: createdAt,
+      });
+    const [pending] = await getOperatorDatabase()
+      .insert(audit_outbox)
+      .values({
+        status: 'PENDING',
+        actor_user_public_id: user.public_id,
+        organization_public_id: organization.public_id,
+        action: 'organization.updated',
+        resource_type: 'organization',
+        created_at: createdAt,
+      })
+      .returning({ id: audit_outbox.id });
+
+    expect(await runAuditExportJob({ lookbackDays: 2 })).toEqual({
+      exportedOrganizations: 0,
+      skipped: 0,
+    });
+    expect(putObjectMock).not.toHaveBeenCalled();
+
+    // Only that day waits: the day before it is exported.
+    const dayBefore = generatePublicId('auditLog');
+    await getOperatorDatabase()
+      .insert(logs)
+      .values({
+        public_id: dayBefore,
+        organization_id: organization.id,
+        actor_user_id: user.id,
+        action: 'organization.updated',
+        resource_type: 'organization',
+        created_at: new Date(createdAt.getTime() - 86_400_000),
+      });
+    expect((await runAuditExportJob({ lookbackDays: 3 })).exportedOrganizations).toBe(1);
+    await getOperatorDatabase().delete(logs).where(eq(logs.public_id, dayBefore));
+
+    // The day is about to leave the look-back window: what is there is exported, late row or not.
+    expect((await runAuditExportJob({ lookbackDays: 1 })).exportedOrganizations).toBe(1);
+
+    // Drained: nothing waits any more, so the day is exported on the ordinary run.
+    await getOperatorDatabase()
+      .update(audit_outbox)
+      .set({ status: 'PROCESSED' })
+      .where(eq(audit_outbox.id, pending!.id));
+    expect((await runAuditExportJob({ lookbackDays: 2 })).exportedOrganizations).toBe(1);
   });
 });

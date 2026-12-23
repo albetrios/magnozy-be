@@ -827,6 +827,16 @@ The canonical exports live under [src/shared/constants/](src/shared/constants/) 
   - Longer → after a crash mid-write the comment refuses new replies until the lock expires.
 - **Last reviewed**: 2026-12-01
 
+## INSTAGRAM_TEAM_REPLY_LOCK_TTL_SECONDS / INSTAGRAM_TEAM_REPLY_LOCK_WAIT_MILLISECONDS / INSTAGRAM_TEAM_REPLY_LOCK_POLL_MILLISECONDS
+
+- **Value**: 60 seconds; a 15-second wait; asked every 200 ms
+- **Source**: [src/domains/app/sub-domains/instagram-conversation/instagram-conversation-message/instagram-conversation-message.constants.ts](src/domains/app/sub-domains/instagram-conversation/instagram-conversation-message/instagram-conversation-message.constants.ts)
+- **Rationale**: Two quick team replies to one conversation could reach Instagram swapped (bug 12), so a reply (route 165) and a retry hold a per-conversation Redis lock over their file upload, time stamp, save, Meta send and settlement. The locked section is at most three Meta calls (a file's upload, the file, then its text; 10 s each, no retry) plus short database units; 60 s leaves 30 s for them. A reply whose turn does not come in 15 s answers `503 instagram_unavailable` with nothing saved or sent; a transient Redis error → the reply goes ahead (fail open). The 15 s count from the start of the request; with the file's upload and the send (30 s) that is 45 s of the 60 s `IDEMPOTENCY_PLACEHOLDER_TTL_SECONDS`, the rest is for a slow database. A process closing down when the turn comes answers the same `503`.
+- **Consequences of change**:
+  - A TTL shorter than the locked section → the next reply could overtake one still with Meta; longer → after a crash the conversation's replies answer `503` until it expires.
+  - A longer wait → the idempotency placeholder could lapse before the reply is answered; raise it too. A shorter one → a reply behind a slow one is refused sooner.
+- **Last reviewed**: 2026-12-22
+
 ## INSTAGRAM_MENTION_TEXT_REREAD_MAX_COUNT / INSTAGRAM_MENTION_TEXT_REREAD_AFTER_MINUTES / INSTAGRAM_MENTION_TEXT_REREAD_HOLD_MINUTES
 
 - **Value**: 3 more reads at +15 minutes, +2 hours and +24 hours after the mention; a 15-minute uncounted hold

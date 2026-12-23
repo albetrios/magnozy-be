@@ -8,6 +8,7 @@ import {
   AUDIT_EXPORT_SCHEMA_VERSION,
   type AuditExportManifest,
 } from '@/domains/audit/workers/audit-export.constants.js';
+import { logger } from '@/shared/utils/infrastructure/logger.util.js';
 
 /**
  * Mutable env stand-in. `runAuditExportJob` reads `env.*` at call time (the prefix is resolved
@@ -156,6 +157,7 @@ function exportOptions(handle: FakeDatabaseHandle, lookbackDays = 1) {
     runInDatabaseContext: <TResult>(
       work: (databaseHandle: ReturnType<typeof asWorkerHandle>) => Promise<TResult>,
     ) => work(asWorkerHandle(handle)),
+    isDayAwaitingDrain: async () => false,
     lookbackDays,
   };
 }
@@ -451,5 +453,28 @@ describe('audit-export.processor', () => {
     expect(manifestKeys).toHaveLength(2);
     expect(manifestKeys.some((key) => key.includes('dt=2024-05-08/'))).toBe(true);
     expect(manifestKeys.some((key) => key.includes('dt=2024-05-07/'))).toBe(true);
+  });
+
+  it('says which day it holds back, and which it closes with an event still on its way', async () => {
+    const databaseHandle = buildDatabaseHandle({
+      organizationIds: [7],
+      batches: [[buildAuditRow(1, 7)]],
+    });
+
+    const result = await runAuditExportJob({
+      ...exportOptions(databaseHandle, 2),
+      referenceDate: new Date('2024-05-10T06:00:00.000Z'),
+      isDayAwaitingDrain: async () => true,
+    });
+
+    expect(result).toEqual({ exportedOrganizations: 1, skipped: 0 });
+    expect(logger.warn).toHaveBeenCalledWith(
+      { dateLabel: '2024-05-09' },
+      expect.stringContaining('audit-export.day_held'),
+    );
+    expect(logger.error).toHaveBeenCalledWith(
+      { dateLabel: '2024-05-08' },
+      expect.stringContaining('audit-export.day_closed_incomplete'),
+    );
   });
 });

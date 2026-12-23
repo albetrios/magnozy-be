@@ -1,5 +1,10 @@
 import { createHash, randomUUID } from 'node:crypto';
 import {
+  MAINTENANCE_SCOPE,
+  withMaintenanceDatabaseContext,
+} from '@/infrastructure/database/contexts/database-context.js';
+import { createDrainAuditOutboxRepository } from '@/domains/audit/audit-outbox.repository.js';
+import {
   findAuditLogExportPage,
   findOrganizationsWithAuditLogsBetween,
 } from '@/domains/audit/audit.repository.js';
@@ -47,6 +52,15 @@ type AuditExportDatabaseRunner = <TResult>(
 
 function exportPrefix(): string {
   return env.AUDIT_EXPORT_S3_PREFIX.replace(/\/$/, '');
+}
+
+/** Whether an event of the day is not in `audit.logs` yet (the outbox's own context reads it). */
+async function isAwaitingDrain(day: { start: Date; end: Date }): Promise<boolean> {
+  return withMaintenanceDatabaseContext({
+    scope: MAINTENANCE_SCOPE.AUDIT_OUTBOX_DRAIN,
+    callback: (databaseHandle) =>
+      createDrainAuditOutboxRepository(databaseHandle).hasPendingRowCreatedBetween(day),
+  });
 }
 
 /**
@@ -101,7 +115,9 @@ export function buildManifestKey(options: {
  *
  * 1. For each of the last {@link AUDIT_EXPORT_LOOKBACK_DAYS} UTC days (`[D-n, D-n+1)`, bounded by
  *    UTC midnights so the job can run from any time zone without missing or double-counting rows)
- *    — the lookback re-exports whatever a failed run left out.
+ *    — the lookback re-exports whatever a failed run left out. A day an undrained `audit.outbox`
+ *    row still belongs to is left for the next run: the drain gives the row its event's time, and
+ *    the manifest would close the day without it. The oldest day is exported regardless.
  * 2. Discovers active tenants via `selectDistinct(organization_id)` over the
  *    window, with each organization's public id (the S3 partition). This avoids
  *    holding a giant cursor over the full `logs` table. The global-retention
@@ -123,6 +139,7 @@ export function buildManifestKey(options: {
 export async function runAuditExportJob(
   options: {
     runInDatabaseContext?: AuditExportDatabaseRunner;
+    isDayAwaitingDrain?: (day: { start: Date; end: Date }) => Promise<boolean>;
     lookbackDays?: number;
     referenceDate?: Date;
   } = {},
@@ -135,16 +152,25 @@ export async function runAuditExportJob(
     return { exportedOrganizations: 0, skipped: 0 };
   }
   const runInDatabaseContext = options.runInDatabaseContext ?? runGlobalRetentionWorkerJob;
+  const isDayAwaitingDrain = options.isDayAwaitingDrain ?? isAwaitingDrain;
   const referenceDate = options.referenceDate ?? new Date();
   const lookbackDays = options.lookbackDays ?? AUDIT_EXPORT_LOOKBACK_DAYS;
 
   let exportedOrganizations = 0;
   let skipped = 0;
   for (let daysAgo = 1; daysAgo <= lookbackDays; daysAgo += 1) {
-    const day = await exportAuditDay({
-      runInDatabaseContext,
-      ...utcDayRange({ referenceDate, daysAgo }),
-    });
+    const range = utcDayRange({ referenceDate, daysAgo });
+    if (await isDayAwaitingDrain(range)) {
+      if (daysAgo < lookbackDays) {
+        logger.warn({ dateLabel: range.dateLabel }, 'audit-export.day_held — outbox not drained');
+        continue;
+      }
+      logger.error(
+        { dateLabel: range.dateLabel },
+        'audit-export.day_closed_incomplete — outbox not drained, last chance to export',
+      );
+    }
+    const day = await exportAuditDay({ runInDatabaseContext, ...range });
     exportedOrganizations += day.exportedOrganizations;
     skipped += day.skipped;
   }

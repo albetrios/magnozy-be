@@ -223,6 +223,7 @@ No Instagram account row ever holds the Instagram token or the authorization cod
 
 - `public_id` — the row's own public id (`aud_…`), minted by every writer; the list API returns it as `id` and the S3 export writes it as each line's `id`. The bigserial `id` never leaves the database.
 - `actor_user_id` / `actor_api_key_id` — the acting user or organization API key, resolved by the drain from the public id the request carried; both NULL only for an anonymous row (see [Actors](#actors)).
+- `created_at` — when the event was staged (the outbox row's own `created_at`, to the microsecond), not when the drain ran; events that share a time list in staging order. The DLQ rows written straight to `audit.logs` take their insert time. Rows drained before fix-inbox-keys-audit-and-invites (2026-12-22) keep the time of their drain.
 - `organization_id` — set when the mutation is organization-scoped (resolved from the access token's `org` claim).
 - `metadata` — public ids and non-PII context (no passwords or tokens). The list API and the export run `sanitizeAuditMetadata` (`audit.serializer.ts`): the internal-id keys `auth_method_id` / `mfa_method_id` are dropped, and a value under a credential-like key (`password`, `secret`, `token`, `api_key`, …, but never a `*public_id` key) is replaced by `[REDACTED]`.
 
@@ -276,7 +277,7 @@ Daily NDJSON export to S3 is documented in [audit-export.md](./audit-export.md).
 
 - `src/tests/security/infrastructure/mutation-audit.security.test.ts` — login, logout, user settings.
 - `src/domains/auth/__tests__/integration/auth-audit-trail.integration.test.ts` — one entry per sign-in / step-up / removed way (AC-13.13), failed email-code login, recovery-code login and API-key permission denial, end to end into `audit.logs` (real routes, real drain).
-- `src/tests/integration/queue/audit-outbox-drain.integration.test.ts` — the drain: anonymous rows, the actor CHECK, unresolvable actors, concurrent drainers, per-row savepoints.
+- `src/tests/integration/queue/audit-outbox-drain.integration.test.ts` — the drain: anonymous rows, the actor CHECK, unresolvable actors, concurrent drainers, per-row savepoints, each event's own time and order.
 - `src/domains/tenancy/__tests__/integration/tenancy-audit-trail.integration.test.ts`, `src/domains/billing/__tests__/integration/billing-audit-trail.integration.test.ts`, `src/domains/notify/__tests__/integration/notify-audit-trail.integration.test.ts` — every organization governance change (membership, invitation, ownership, settings, role permissions, notification policies, API keys, subscriptions, webhooks, organization create and delete) staged with its actor and organization, then drained.
 - `src/domains/audit/__tests__/unit/audit-action-catalog.policy.unit.test.ts` — this catalog and the emitted actions are one set.
 - `src/tests/security/infrastructure/queue-dashboard-audit.security.test.ts` — Bull Board mutations.

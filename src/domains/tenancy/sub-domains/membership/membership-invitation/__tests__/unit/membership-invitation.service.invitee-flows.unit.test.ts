@@ -607,6 +607,19 @@ describe('MembershipInvitationService — the invitee flows (launch D84) and the
       expect(invitationRepository.revoke).not.toHaveBeenCalled();
     });
 
+    it('answers invitation_revoked when a new invitation replaced it before the revoke', async () => {
+      vi.mocked(invitationRepository.findByPublicId)
+        .mockResolvedValueOnce(makeInvitationRow() as never)
+        .mockResolvedValueOnce(makeInvitationRow({ revoked_at: now }) as never);
+      vi.mocked(invitationRepository.revoke).mockResolvedValueOnce(null);
+      await expect(
+        service.revokeForInvitee({
+          invitation_public_id: 'inv_public_123',
+          inviteeEmail: 'invitee@example.com',
+        }),
+      ).rejects.toMatchObject({ name: 'ValidationError', reason: 'invitation_revoked' });
+    });
+
     it("forbids anyone but the invited email's owner", async () => {
       await expect(
         service.revokeForInvitee({
@@ -634,7 +647,31 @@ describe('MembershipInvitationService — the invitee flows (launch D84) and the
       expect(invitationRepository.revoke).not.toHaveBeenCalled();
     });
 
+    it('answers invitation_revoked for an accepted invitation whose person was invited again (bug 38)', async () => {
+      vi.mocked(invitationRepository.findByPublicId).mockResolvedValue(
+        makeInvitationRow({ accepted_at: now }) as never,
+      );
+      vi.mocked(membershipRepository.findById).mockResolvedValueOnce({
+        ...membership,
+        status: 'invited',
+      } as never);
+
+      await expect(
+        service.revokeForInvitee({
+          invitation_public_id: 'inv_public_123',
+          inviteeEmail: 'invitee@example.com',
+        }),
+      ).rejects.toMatchObject({
+        messageKey: 'errors:validation.invitationRevoked',
+        reason: 'invitation_revoked',
+      });
+      expect(invitationRepository.revoke).not.toHaveBeenCalled();
+    });
+
     it('answers invitation_already_accepted when a concurrent accept won the one-shot revoke', async () => {
+      vi.mocked(invitationRepository.findByPublicId)
+        .mockResolvedValueOnce(makeInvitationRow() as never)
+        .mockResolvedValueOnce(makeInvitationRow({ accepted_at: now }) as never);
       vi.mocked(invitationRepository.revoke).mockResolvedValueOnce(null);
       await expect(
         service.revokeForInvitee({

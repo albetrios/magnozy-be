@@ -173,3 +173,35 @@ export const INSTAGRAM_INBOUND_FILE_COPY_CONCURRENCY = 3;
 
 /** How long a copy that found no free place waits before it is tried again (no try spent). */
 export const INSTAGRAM_INBOUND_FILE_COPY_RETURN_DELAY_MILLISECONDS = 15_000;
+
+/**
+ * Seconds the per-conversation reply lock lives at most (bug 12, IM1): held over a team reply's — or a
+ * retry's — file upload, time stamp, save, Meta send and settlement, so one conversation's replies reach Instagram
+ * one at a time.
+ *
+ * @remarks
+ * Rationale: the locked section is at most three Meta calls (a file's upload, the file, then its
+ * text; 10 s each, `outbound-defaults.ts` `meta-graph`, no retry — 30 s) plus a few short database units around them (the
+ * save, the usage writes, a broken mark, the settlement tried up to twice), each statement capped at 5 s
+ * (the HTTP statement timeout): 60 s leaves 30 s for the database. It is released in a `finally`, so the
+ * TTL only matters for a process that died holding it. Consequences of change: shorter than the locked
+ * section → the next reply could overtake one still with Meta; longer → after a crash the conversation's
+ * replies answer `503` until it expires. Last reviewed: 2026-12-22.
+ */
+export const INSTAGRAM_TEAM_REPLY_LOCK_TTL_SECONDS = 60;
+
+/**
+ * How long after its request began a team reply or a retry still waits for the reply before it in its
+ * conversation (bug 12, IM3) — the guards count; after it: `503 instagram_unavailable`, nothing saved and nothing sent.
+ *
+ * @remarks
+ * Rationale: longer than one slow Meta call (10 s), short enough that the member sees an answer.
+ * Consequences of change: the request's `X-Idempotency-Key` placeholder lives 60 s
+ * (`IDEMPOTENCY_PLACEHOLDER_TTL_SECONDS`) and must outlast this wait (15 s), the file's Meta upload
+ * and the send (30 s) — 45 s of the 60, which leaves 15 s for a slow database — so an
+ * increase needs a longer placeholder; decreasing → a reply behind a slow one is refused sooner. Last reviewed: 2026-12-22.
+ */
+export const INSTAGRAM_TEAM_REPLY_LOCK_WAIT_MILLISECONDS = 15_000;
+
+/** How often a waiting team reply asks for its conversation's lock — one Redis `SET NX` each time. */
+export const INSTAGRAM_TEAM_REPLY_LOCK_POLL_MILLISECONDS = 200;

@@ -158,5 +158,6 @@ stateDiagram-v2
 - **Ended member** → `PATCH` takes `display_name` only (400 `membership_ended`); `DELETE` and the
   permissions read are 404.
 - **Invitation** → resend of an accepted / revoked invite is 400 (`invitation_already_accepted` /
-  `invitation_revoked`); accept of a revoked / accepted / expired one is 400, a bad token 400, a
+  `invitation_revoked`); accept of a revoked / accepted / expired one is 400 (an accepted one whose person was invited again
+  is `invitation_revoked`), a bad token 400, a
   member no longer invited 404.

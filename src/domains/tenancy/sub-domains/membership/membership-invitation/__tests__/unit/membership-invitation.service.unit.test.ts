@@ -116,6 +116,7 @@ describe('MembershipInvitationService', () => {
     // item #E: createForMembership takes the per-organization pending-invitation quota lock + count before insert.
     acquireCreationQuotaLock: vi.fn().mockResolvedValue(undefined),
     countPendingByOrganization: vi.fn().mockResolvedValue(0),
+    revokeOpenForMembership: vi.fn().mockResolvedValue(undefined),
     accept: vi.fn().mockResolvedValue(makeInvitationRow({ accepted_at: now })),
     revoke: vi.fn().mockResolvedValue(makeInvitationRow({ revoked_at: now })),
     resend: vi.fn().mockResolvedValue(makeInvitationRow()),
@@ -366,6 +367,25 @@ describe('MembershipInvitationService', () => {
           actingUserPublicId: 'user_public_id',
         }),
       ).rejects.toBeInstanceOf(ValidationError);
+    });
+
+    it('refuses an accepted invitation as revoked when the person was invited again (bug 38)', async () => {
+      vi.mocked(invitationRepository.findByPublicId).mockResolvedValue(
+        makeInvitationRow({ accepted_at: now }) as never,
+      );
+      vi.mocked(membershipRepository.findById).mockResolvedValue({
+        ...membership,
+        status: 'invited',
+      } as never);
+      await expect(
+        service.accept({
+          invitation_public_id: 'inv_public_123',
+          body: { token: 'raw-token-abc123' },
+          actingUserPublicId: 'user_public_id',
+        }),
+      ).rejects.toMatchObject({ name: 'ValidationError', reason: 'invitation_revoked' });
+      expect(invitationRepository.accept).not.toHaveBeenCalled();
+      expect(membershipRepository.activateForInvitationAccept).not.toHaveBeenCalled();
     });
 
     it('throws ValidationError when invitation is expired', async () => {

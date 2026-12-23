@@ -52,6 +52,7 @@ Per organization and UTC date:
 - Hot store: `audit-retention` worker deletes rows after `AUDIT_RETENTION_DAYS` (1–2557, up to
   7 years).
 - Each run exports the **last three UTC calendar days** (`AUDIT_EXPORT_LOOKBACK_DAYS`) for every organization that has no `manifest.json` for that day yet: an exported day costs one S3 HEAD, and a day a failed run left out is exported on the next one (the job has a single attempt per day). All of it lands long before the hot delete for that range.
+- A day is **held** while an event of that day is still undrained in `audit.outbox` (log `audit-export.day_held`): the drain writes that row with its event's time, and the manifest would already have closed the day. The next run exports it; the oldest of the three days is exported either way, so a stuck outbox cannot lose a whole day. When it still has undrained events then, that is logged at `error` (`audit-export.day_closed_incomplete`): the late rows are in `audit.logs` once the outbox drains, but not in the archive — copy them there by hand before the hot delete.
 - Every database read (the day's organizations, each keyset batch) runs in its own short retention context and every S3 call outside one — a single transaction across the export used to sit idle through each S3 request, and one upload slower than the 30-second `idle_in_transaction_session_timeout` ended the session mid-export.
 - See [data-lifecycle-deletion.md](../data/data-lifecycle-deletion.md)
 

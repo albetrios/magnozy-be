@@ -185,6 +185,7 @@
   "roleNameExists": "Ya existe un rol con el nombre \"{{name}}\" en esta organización",
   "apiKeyCreatorOutranksCaller": "Esta clave la creó alguien con un rol superior. Pídele que la cambie.",
   "apiKeyExpired": "Esta clave ha caducado. Crea una clave nueva en su lugar.",
+  "apiKeyRevoked": "Esta clave está desactivada. Actívala primero y luego rótala.",
   "apiKeyRotationConflict": "Esta clave de API ya fue rotada o revocada por una solicitud concurrente; recarga e inténtalo de nuevo",
   "ownershipTransferTargetNotActive": "No se puede transferir la propiedad: el miembro seleccionado ya no es un miembro activo de la organización",
   "membershipAlreadyExists": "Este usuario ya es miembro de la organización",

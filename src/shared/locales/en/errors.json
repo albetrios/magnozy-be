@@ -185,6 +185,7 @@
   "roleNameExists": "A role named \"{{name}}\" already exists in this organization",
   "apiKeyCreatorOutranksCaller": "This key was made by someone with a higher role. Ask them to change it.",
   "apiKeyExpired": "This key has expired. Create a new key instead.",
+  "apiKeyRevoked": "This key is turned off. Turn it on first, then rotate it.",
   "apiKeyRotationConflict": "This API key was already rotated or revoked by a concurrent request; reload and try again",
   "ownershipTransferTargetNotActive": "Ownership cannot be transferred: the selected member is no longer an active member of the organization",
   "membershipAlreadyExists": "This user is already a member of the organization",

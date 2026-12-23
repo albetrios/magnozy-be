@@ -318,7 +318,9 @@ now. Every API-key answer returns the key's `scopes` and `can_manage`: `false` w
 higher role made the key — hide Rotate and Revoke for it; PATCH, DELETE and rotate answer
 `403 errors:apiKeyCreatorOutranksCaller` (`reason: api_key_creator_outranks_caller`) there. Rotating
 a key whose `expires_at` has passed answers `409 errors:apiKeyExpired` (`reason: api_key_expired`):
-offer a new key instead; the expired one can still be revoked.
+offer a new key instead; the expired one can still be revoked. Rotating a key whose `status` is
+`REVOKED` answers `409 errors:apiKeyRevoked` (`reason: api_key_revoked`) and changes nothing: offer
+to turn it on first (`PATCH { "status": "ACTIVE" }`).
 
 A **passkey** re-signs in anyone who has one, with or without 2FA, and a settled passkey is strong.
 A passkey added under an email-code step-up (or under a weak one) is not settled: for 72 hours —

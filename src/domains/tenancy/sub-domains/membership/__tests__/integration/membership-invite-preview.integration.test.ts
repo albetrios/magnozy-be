@@ -13,6 +13,7 @@ import {
 } from '@/domains/tenancy/sub-domains/member-roles/member-role.constants.js';
 import { roles } from '@/domains/tenancy/sub-domains/member-roles/member-role.schema.js';
 import { membership_invitations } from '@/domains/tenancy/sub-domains/membership/membership-invitation/membership-invitation.schema.js';
+import { memberships } from '@/domains/tenancy/sub-domains/membership/membership.schema.js';
 import { hashInvitationToken } from '@/domains/tenancy/sub-domains/membership/membership-invitation/membership-invitation.token.js';
 import {
   OWNER_ROLE_NAME,
@@ -25,7 +26,11 @@ import {
   invitedMembershipPublicId,
   pendingInvitationPublicId,
 } from '@/tests/helpers/membership-invite.helper.js';
-import { getOperatorDatabase } from '@/tests/helpers/operator-database.js';
+import {
+  getOperatorDatabase,
+  waitForLockWait,
+  withOperatorTransaction,
+} from '@/tests/helpers/operator-database.js';
 import { testApiPath } from '@/tests/helpers/test-api-prefix.helper.js';
 import { createTestApp } from '@/tests/helpers/test-app.js';
 import { generateTestToken } from '@/tests/helpers/test-auth.js';
@@ -391,6 +396,11 @@ describe('Members and invitations — invite several, preview, counts per role (
         .update(membership_invitations)
         .set({ accepted_at: new Date() })
         .where(eq(membership_invitations.public_id, accepted.invitationPublicId));
+      // Accepting activates the membership in the same step.
+      await getOperatorDatabase()
+        .update(memberships)
+        .set({ status: 'active', joined_at: new Date() })
+        .where(eq(memberships.public_id, accepted.membershipPublicId));
       const expired = await invited({ email: `expired-${randomUUID()}@example.com` });
       await getOperatorDatabase()
         .update(membership_invitations)
@@ -484,6 +494,214 @@ describe('Members and invitations — invite several, preview, counts per role (
 
       // The membership that stayed still reads accepted after the others ended.
       expect(await stateOf(stayed)).toBe('accepted');
+    });
+
+    describe('a person invited again on the same membership (fix-inbox-keys-audit-and-invites, bug 38)', () => {
+      type Invited = Awaited<ReturnType<typeof invited>>;
+      type Link = { invitationPublicId: string; token: string };
+
+      function act(options: { link: Link; bearer: string; action: 'accept' | 'decline' }) {
+        return injectAuthenticated(app, {
+          method: 'POST',
+          url: testApiPath(
+            `/tenancy/membership-invitations/${options.link.invitationPublicId}/${options.action}`,
+          ),
+          token: options.bearer,
+          headers: { 'x-idempotency-key': `idem-${randomUUID()}` },
+          ...(options.action === 'accept' ? { payload: { token: options.link.token } } : {}),
+        });
+      }
+
+      async function stateOf(link: Link) {
+        const response = await preview(link);
+        expect(response.statusCode, response.body).toBe(200);
+        return (response.json() as PreviewAnswer).data.state;
+      }
+
+      async function readMembership(membershipPublicId: string) {
+        const [row] = await getOperatorDatabase()
+          .select()
+          .from(memberships)
+          .where(eq(memberships.public_id, membershipPublicId));
+        return row!;
+      }
+
+      /** A verified account invited to a new team, its first link and its sign-in. */
+      async function invitedAccount() {
+        const email = `again-${randomUUID()}@example.com`;
+        const invitee = await createTestUser({ email, isEmailVerified: true });
+        const context = await invited({ email });
+        return {
+          ...context,
+          email,
+          invitee,
+          bearer: await generateTestToken({ userId: invitee.public_id }),
+        };
+      }
+
+      /** Invites the address again: the same membership comes back, with a second link. */
+      async function inviteAgain(context: Invited & { email: string }): Promise<Link> {
+        const response = await invite({
+          token: context.ownerToken,
+          emails: [context.email],
+          roleIds: [context.roleNamed(VIEWER_ROLE_NAME).public_id],
+        });
+        expect(response.statusCode, response.body).toBe(200);
+        expect(invitedMembershipPublicId(response)).toBe(context.membershipPublicId);
+        const invitationPublicId = await pendingInvitationPublicId(context.membershipPublicId);
+        expect(invitationPublicId).not.toBe(context.invitationPublicId);
+        const token = randomUUID().replaceAll('-', '');
+        await getOperatorDatabase()
+          .update(membership_invitations)
+          .set({ token_hash: hashInvitationToken(token) })
+          .where(eq(membership_invitations.public_id, invitationPublicId));
+        return { invitationPublicId, token };
+      }
+
+      async function remove(context: Invited) {
+        const response = await injectAuthenticated(app, {
+          method: 'DELETE',
+          url: testApiPath(
+            `/tenancy/organization/memberships/${context.membershipPublicId}?reason=not_needed`,
+          ),
+          token: context.ownerToken,
+        });
+        expect(response.statusCode, response.body).toBe(204);
+      }
+
+      async function leave(context: Invited & { invitee: { public_id: string } }) {
+        const response = await injectAuthenticated(app, {
+          method: 'POST',
+          url: testApiPath('/tenancy/organization/leave'),
+          token: await generateTestToken({
+            userId: context.invitee.public_id,
+            organizationPublicId: context.organization.public_id,
+          }),
+        });
+        expect(response.statusCode, response.body).toBe(200);
+      }
+
+      it.each([
+        ['removed', remove],
+        ['left', leave],
+      ])(
+        '%s after joining: the first link reads revoked and is refused, the second joins',
+        async (_ending, end) => {
+          const context = await invitedAccount();
+          const { bearer } = context;
+          const joined = await act({ link: context, bearer, action: 'accept' });
+          expect(joined.statusCode, joined.body).toBe(200);
+          expect(await stateOf(context)).toBe('accepted');
+          // Somebody else on another team, joined by their own link: untouched by all of this.
+          const bystander = await invitedAccount();
+          expect(
+            (await act({ link: bystander, bearer: bystander.bearer, action: 'accept' })).statusCode,
+          ).toBe(200);
+
+          await end(context);
+          const second = await inviteAgain(context);
+
+          expect(await stateOf(context)).toBe('revoked');
+          expect(await stateOf(second)).toBe('valid');
+          const before = await readMembership(context.membershipPublicId);
+          expect(before.status).toBe('invited');
+          for (const action of ['accept', 'decline'] as const) {
+            const refused = await act({ link: context, bearer, action });
+            expect(refused.statusCode, refused.body).toBe(400);
+            expect((refused.json() as { error: { reason?: string } }).error.reason, action).toBe(
+              'invitation_revoked',
+            );
+          }
+          expect(await readMembership(context.membershipPublicId)).toEqual(before);
+          expect(await stateOf(second)).toBe('valid');
+
+          const rejoined = await act({ link: second, bearer, action: 'accept' });
+          expect(rejoined.statusCode, rejoined.body).toBe(200);
+          expect((await readMembership(context.membershipPublicId)).status).toBe('active');
+          expect(await stateOf(second)).toBe('accepted');
+          // The person is in the team again, so "already joined" is true whichever link they open.
+          expect(await stateOf(context)).toBe('accepted');
+          const replay = await act({ link: context, bearer, action: 'accept' });
+          expect((replay.json() as { error: { reason?: string } }).error.reason).toBe(
+            'invitation_already_accepted',
+          );
+          expect(await stateOf(bystander)).toBe('accepted');
+        },
+      );
+
+      it('an invite removed before it was accepted: its link stops working once the person is invited again', async () => {
+        const context = await invitedAccount();
+        const { bearer } = context;
+        await remove(context);
+        const second = await inviteAgain(context);
+
+        expect(await stateOf(context)).toBe('revoked');
+        expect(await stateOf(second)).toBe('valid');
+        for (const action of ['accept', 'decline'] as const) {
+          const refused = await act({ link: context, bearer, action });
+          expect(refused.statusCode, refused.body).toBe(400);
+          expect((refused.json() as { error: { reason?: string } }).error.reason, action).toBe(
+            'invitation_revoked',
+          );
+        }
+        expect((await readMembership(context.membershipPublicId)).status).toBe('invited');
+        const mine = await injectAuthenticated(app, {
+          url: testApiPath('/users/me/membership-invitations'),
+          token: bearer,
+        });
+        expect((mine.json() as { data: { id: string }[] }).data.map((item) => item.id)).toEqual([
+          second.invitationPublicId,
+        ]);
+        expect((await act({ link: second, bearer, action: 'accept' })).statusCode).toBe(200);
+      });
+
+      it('a decline already waiting when a new invite replaces its link never ends the membership', async () => {
+        const context = await invitedAccount();
+        const before = await readMembership(context.membershipPublicId);
+        let declining: ReturnType<typeof act> | undefined;
+        // The new invite's unit: it holds the first invitation, revokes it and commits only once
+        // the decline, which read the link as still open, waits on that row.
+        await withOperatorTransaction(async (transaction) => {
+          await transaction`UPDATE tenancy.membership_invitations SET revoked_at = now()
+            WHERE public_id = ${context.invitationPublicId}`;
+          declining = act({ link: context, bearer: context.bearer, action: 'decline' });
+          await waitForLockWait({
+            tableName: 'membership_invitations',
+            failureMessage: 'the decline did not wait on the invitation',
+          });
+        });
+
+        const refused = await declining!;
+        expect(refused.statusCode, refused.body).toBe(400);
+        expect((refused.json() as { error: { reason?: string } }).error.reason).toBe(
+          'invitation_revoked',
+        );
+        expect(await readMembership(context.membershipPublicId)).toEqual(before);
+      });
+
+      it('a declined invite stays revoked after the person is invited again', async () => {
+        const context = await invitedAccount();
+        const { bearer } = context;
+        expect((await act({ link: context, bearer, action: 'decline' })).statusCode).toBe(200);
+        const second = await inviteAgain(context);
+        expect(await stateOf(context)).toBe('revoked');
+        expect(await stateOf(second)).toBe('valid');
+      });
+
+      it('a suspended member still reads accepted', async () => {
+        const context = await invitedAccount();
+        expect(
+          (await act({ link: context, bearer: context.bearer, action: 'accept' })).statusCode,
+        ).toBe(200);
+        const suspend = await injectAuthenticated(app, {
+          method: 'PATCH',
+          url: testApiPath(`/tenancy/organization/memberships/${context.membershipPublicId}`),
+          token: context.ownerToken,
+          payload: { status: 'suspended' },
+        });
+        expect(suspend.statusCode, suspend.body).toBe(200);
+        expect(await stateOf(context)).toBe('accepted');
+      });
     });
 
     it('answers 404 for a wrong token or an unknown id, and 400 for a missing token or a malformed id', async () => {
