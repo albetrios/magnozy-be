@@ -371,6 +371,14 @@ function toWrittenColumns(fields: AutomationWritableFields) {
 }
 
 /**
+ * The status of `servedAutomationHealthOf` in SQL, for live automations: one the health check
+ * has not read yet is `healthy` (feat-automation-health route 5).
+ */
+export function servedAutomationHealthStatusSql(): SQL<string> {
+  return sql<string>`CASE WHEN ${automations.stopped_reason} IS NOT NULL THEN 'stopped' ELSE coalesce(${automations.health_status}, 'healthy') END`;
+}
+
+/**
  * Drizzle access to `app.automations` (feat-instagram-dm-sending routes-final § 4.A.3, AUC5–AUC8):
  * the list of one account (route 27), the read (29), the create, edit, actions and soft delete
  * (28, 30–34), the account-wide go-live reads (catch-all, starter questions, ref code, shared
@@ -426,7 +434,7 @@ export class AutomationRepository {
         ? undefined
         : and(
             eq(automations.status, 'live'),
-            inArray(sql`coalesce(${automations.health_status}, 'healthy')`, query.healthStatuses),
+            inArray(servedAutomationHealthStatusSql(), query.healthStatuses),
           ),
       query.triggerTypes.length === 0
         ? undefined
@@ -479,7 +487,10 @@ export class AutomationRepository {
     });
   }
 
-  /** How many live automations one account has (route 27's `meta.totals.live_count`, AU10). */
+  /**
+   * How many live automations one account has (route 27's `meta.totals.live_count`, AU10), less the
+   * stopped ones (AU-B): the number is shown as "live" beside a list that says Stopped.
+   */
   async countLiveOfAccount({
     organizationId,
     channelAccountPublicId,
@@ -507,6 +518,7 @@ export class AutomationRepository {
           eq(automations.organization_id, organizationId),
           eq(automations.channel_account_id, channelAccountId),
           eq(automations.status, 'live'),
+          ne(servedAutomationHealthStatusSql(), 'stopped'),
           LIVE_AUTOMATION,
         ),
       );

@@ -10,6 +10,7 @@ import {
   effectiveAutomationTargetIds,
   storedAutomationTargetScopeOf,
 } from './automation.constants.js';
+import { servedAutomationHealthOf } from './automation-health.util.js';
 import {
   automationWindowStateAt,
   effectiveAutomationKeywordMatch,
@@ -19,7 +20,6 @@ import { withAutomationTagsWhen } from './automation-tags.util.js';
 import type { AutomationBackfillOutput } from './automation-backfill/automation-backfill.types.js';
 import type {
   AutomationCountsOutput,
-  AutomationHealthSummaryOutput,
   AutomationListRowOutput,
   AutomationListTotals,
   AutomationOutput,
@@ -102,18 +102,6 @@ function triggerFieldsOf({
       activeEndsAt: automation.active_ends_at,
       at: now,
     }),
-  };
-}
-
-/** An automation's health as routes 27–28 show it (feat-automation-health § 2.6): `null`s unless live. */
-function healthOf(
-  automation: Omit<AutomationSerializableRow, 'steps'>,
-): AutomationHealthSummaryOutput {
-  if (automation.status !== 'live') return { status: null, reason: null, since: null };
-  return {
-    status: automation.health_status,
-    reason: automation.health_reason,
-    since: toIso(automation.health_since),
   };
 }
 
@@ -222,7 +210,7 @@ export function serializeAutomation({
     stopped_reason: automation.stopped_reason,
     stopped_at: toIso(automation.stopped_at),
     cancelled_before_at: toIso(automation.cancelled_before_at),
-    health: healthOf(automation),
+    health: servedAutomationHealthOf(automation),
     counts: counts ?? emptyAutomationCounts(),
     pro_parts_off,
     open_backfill,
@@ -270,7 +258,7 @@ export function serializeAutomationListRow({
     trigger_type: automation.trigger_type as AutomationTriggerType,
     ...triggerFieldsOf({ automation, now }),
     stopped_reason: automation.stopped_reason,
-    health: healthOf(automation),
+    health: servedAutomationHealthOf(automation),
     runs_started: counts?.runs_started ?? 0,
     tapped_percent: counts?.tapped_percent ?? null,
     followers_count: totals?.followersGained ?? 0,

@@ -298,6 +298,9 @@ export const AUTOMATION_PUBLIC_REPLY_LINES_WITH_REPLY_LIKE_PERSON_MIN_COUNT = 3;
 /** Every value of `app.automations.stopped_reason` — the automatic stops (sub-domains 5–6, AU3). */
 export const AUTOMATION_STOPPED_REASONS = ['bad_text', 'post_deleted'] as const;
 
+/** One value of {@link AUTOMATION_STOPPED_REASONS}. */
+export type AutomationStoppedReason = (typeof AUTOMATION_STOPPED_REASONS)[number];
+
 /** The pause modes of route 33 (AU14): keep the waiting messages, or cancel them. */
 export const AUTOMATION_PAUSE_MODES = ['keep', 'cancel'] as const;
 

@@ -12,6 +12,7 @@ import {
   assertNoContentProblems,
   assertTriggerTypeGroupUnchanged,
   generateAutomationRefCode,
+  isAutomationSentTextChanged,
   isAutomationStepsChanged,
   isStarterQuestionSyncNeeded,
   listAutomationContentProblems,
@@ -60,6 +61,37 @@ function problemsOf(fields: AutomationWritableFields): string[] {
 }
 
 describe('automation validator (feat-instagram-dm-sending § 4.A)', () => {
+  describe('isAutomationSentTextChanged — what clears a refused-text stop (#25)', () => {
+    const stored = {
+      steps: { messages: [{ kind: 'text' as const, wait_minutes: 0, text: 'Hi' }] },
+      public_reply_texts: ['Sent you a DM!'],
+      is_public_reply_enabled: true,
+    };
+
+    it('answers true for a changed step, a changed reply line, or public replies switched', () => {
+      const steps: AutomationSteps = {
+        messages: [{ kind: 'text', wait_minutes: 0, text: 'Hello' }],
+      };
+      expect(isAutomationSentTextChanged({ stored, merged: { ...stored, steps } })).toBe(true);
+      expect(
+        isAutomationSentTextChanged({
+          stored,
+          merged: { ...stored, public_reply_texts: ['Check your DMs'] },
+        }),
+      ).toBe(true);
+      expect(
+        isAutomationSentTextChanged({
+          stored,
+          merged: { ...stored, is_public_reply_enabled: false },
+        }),
+      ).toBe(true);
+    });
+
+    it('answers false when nothing it sends changed', () => {
+      expect(isAutomationSentTextChanged({ stored, merged: structuredClone(stored) })).toBe(false);
+    });
+  });
+
   describe('isAutomationStepsChanged — the bad_text stop is cleared only by changed steps (B-05)', () => {
     const steps: AutomationSteps = {
       hello: {

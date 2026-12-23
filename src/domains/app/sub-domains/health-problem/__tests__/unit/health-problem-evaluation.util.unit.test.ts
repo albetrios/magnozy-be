@@ -25,6 +25,7 @@ function automation(overrides: Partial<HealthAutomationFacts> = {}): HealthAutom
     failedCount: 0,
     sentCount: 0,
     runCount: 0,
+    isStopped: false,
     newestSentAt: null,
     newestFailedAt: null,
     targetInstagramMediaId: null,
@@ -73,6 +74,30 @@ describe('health evaluation rules', () => {
     expect(kindsOf({ ...none, automations: [automation({ runCount: 3, sentCount: 1 })] })).toEqual(
       [],
     );
+  });
+
+  it('calls it stopped only from three runs that reached nobody (#28)', () => {
+    for (const runCount of [1, 2]) {
+      expect(kindsOf({ ...none, automations: [automation({ runCount })] })).toEqual([]);
+    }
+  });
+
+  it('opens no delivery problem for an automation an automatic stop already stopped (#25)', () => {
+    expect(
+      kindsOf({
+        ...none,
+        automations: [
+          automation({ isStopped: true, runCount: 5 }),
+          automation({
+            id: 2,
+            isStopped: true,
+            settledCount: 20,
+            failedCount: 10,
+            sentCount: 10,
+          }),
+        ],
+      }),
+    ).toEqual([]);
   });
 
   it('opens no delivery problem while Meta is down for every account (§ 2.10)', () => {
