@@ -2355,7 +2355,11 @@ export const broadcastSchema = {
       enum: ['draft', 'scheduled', 'sending', 'waiting_for_chats', 'done', 'cancelled'],
     },
     mode: { type: 'string', enum: ['now', 'scheduled', 'when_chat_opens'] },
-    segment_id: { type: 'string', nullable: true },
+    segment_id: {
+      type: 'string',
+      nullable: true,
+      description: 'The saved segment; null when there is none or it was deleted',
+    },
     conditions: {
       type: 'object',
       nullable: true,
@@ -2380,6 +2384,7 @@ export const broadcastSchema = {
         'organization_off',
         'automation_gone',
         'audience_invalid',
+        'disconnected',
       ],
       nullable: true,
     },
@@ -2387,11 +2392,39 @@ export const broadcastSchema = {
       type: 'object',
       properties: {
         matched: { type: 'integer', minimum: 0 },
-        sent: { type: 'integer', minimum: 0 },
+        sent: {
+          type: 'integer',
+          minimum: 0,
+          description: 'The people it was sent to, the unconfirmed ones included.',
+        },
+        unconfirmed: {
+          type: 'integer',
+          minimum: 0,
+          description: 'How many of sent Instagram took without a clear answer.',
+        },
         skipped: { type: 'integer', minimum: 0 },
         failed: { type: 'integer', minimum: 0 },
         replies: { type: 'integer', minimum: 0 },
-        taps: { type: 'integer', minimum: 0 },
+        taps: {
+          type: 'integer',
+          minimum: 0,
+          description: 'The people who tapped a button or opened a tracked link, each once.',
+        },
+      },
+    },
+    sending_stop: {
+      type: 'object',
+      nullable: true,
+      description:
+        "Why nothing goes out now: the channel's stop of the account's broadcasts, while this one is sending or waiting_for_chats; null otherwise",
+      properties: {
+        reason: { type: 'string', description: 'too_fast, login_expired, access_off, …' },
+        stop_until: {
+          type: 'string',
+          format: 'date-time',
+          nullable: true,
+          description: 'When sending goes on by itself; null when the owner must act',
+        },
       },
     },
     created_by_user_id: { type: 'string', nullable: true },
@@ -2417,7 +2450,8 @@ export const broadcastExample = {
   finished_at: null,
   cancelled_at: null,
   cancel_reason: null,
-  numbers: { matched: 312, sent: 120, skipped: 4, failed: 1, replies: 18, taps: 7 },
+  numbers: { matched: 312, sent: 120, unconfirmed: 2, skipped: 4, failed: 1, replies: 18, taps: 7 },
+  sending_stop: null,
   created_by_user_id: 'usr_a1b2c3d4e5f6g7h8i9j0k',
   created_at: '2026-11-25T09:30:00.000Z',
   updated_at: '2026-11-25T10:00:00.000Z',

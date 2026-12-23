@@ -134,7 +134,21 @@ async function cancelForInactiveOrganization({
   return isCancelled ? 1 : 0;
 }
 
-/** One broadcast's end work in its organization's scope: cancel (K12), settle, or end. */
+/** The unfinished broadcasts of a disconnected account: `cancelled` · `disconnected` (BT4). */
+function cancelForDisconnectedAccount({
+  broadcast,
+  databaseHandle,
+}: {
+  broadcast: BroadcastDutyRow;
+  databaseHandle: WorkerDatabaseHandle;
+}): Promise<number> {
+  return new BroadcastRepository(databaseHandle).cancelForDisconnectedAccount({
+    organizationId: Number(broadcast.organization_id),
+    channelAccountId: Number(broadcast.channel_account_id),
+  });
+}
+
+/** One broadcast's end work in its organization's scope: cancel (K12, BT4), settle, or end. */
 function endWorkOf({
   broadcast,
   databaseHandle,
@@ -151,6 +165,13 @@ function endWorkOf({
     return cancelForInactiveOrganization({ broadcast, databaseHandle }).then((done) => ({
       done,
       // Read again: its waiting recipients are settled as a cancelled broadcast's.
+      isFull: done > 0,
+    }));
+  }
+  if (broadcast.account_is_disconnected) {
+    // Read again: the waiting recipients are settled as a cancelled broadcast's.
+    return cancelForDisconnectedAccount({ broadcast, databaseHandle }).then((done) => ({
+      done,
       isFull: done > 0,
     }));
   }
@@ -183,6 +204,10 @@ function endWorkOf({
  *   suspended, archived or being erased; each becomes `cancelled` · `organization_off` and is
  *   settled as a cancelled one. `markDone` then locks the row first (BC2), so a broadcast never
  *   ends while a "chat opened" add holds it.
+ * - **Disconnected account (fix-broadcasts-tell-the-truth BT4):** the disconnect cancels its
+ *   unfinished broadcasts itself; the read also lists any left on a `revoked` account — from before
+ *   that rule, or sent in the same moment — and they end `cancelled` · `disconnected`, so nothing old
+ *   goes out when the account is added back.
  * - **Notes:** safe to run twice — every write is guarded on `waiting` or the status. Until a
  *   cancelled broadcast is settled the broadcast lane skips its messages (R45).
  */

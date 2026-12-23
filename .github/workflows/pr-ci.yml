@@ -533,7 +533,7 @@ jobs:
           - shard: 4
             domains: app-sending,app-conversations,app-accounts
           - shard: 5
-            domains: app-audience,app-rest
+            domains: app-audience,app-rest,app-connections
     # The job above proves the POLICIES are right. This one proves the APPLICATION obeys them.
     # The pool under test is opened as `magnozy_be_app` via libpq's `options=-c role=...`, so the
     # role applies to every statement — including ones inside the app's own transactions —

@@ -64,7 +64,7 @@ jobs:
             domains: app-audience
           - group: unit-db-app-rest
             suite: unit-db
-            domains: app-rest
+            domains: app-rest,app-connections
           - group: security-permission-matrix
             suite: security
             security_slice: matrix
@@ -79,7 +79,7 @@ jobs:
             domains: app-sending,app-conversations,app-accounts
           - group: app-audience-rest
             suite: e2e-integration
-            domains: app-audience,app-rest
+            domains: app-audience,app-rest,app-connections
           - group: auth-billing
             suite: e2e-integration
             domains: auth,billing

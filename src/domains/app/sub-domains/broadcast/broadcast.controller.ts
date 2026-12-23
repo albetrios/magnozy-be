@@ -15,9 +15,9 @@ import { BROADCAST_AUDIT_RESOURCE_TYPE } from './broadcast.constants.js';
 import type { BroadcastService } from './broadcast.service.js';
 import type { BroadcastCaller } from './broadcast.types.js';
 import {
+  validateCancelBroadcastBody,
   validateCreateBroadcastBody,
   validateDuplicateBroadcastBody,
-  validateEmptyBroadcastAction,
   validateListBroadcastsQuery,
   validateSendBroadcastBody,
   validateUpdateBroadcastBody,
@@ -169,10 +169,11 @@ export function createBroadcastController(service: BroadcastService) {
       return reply.code(204).send();
     },
     sendBroadcast: async (request: BroadcastRequest, _reply: FastifyReply) => {
+      const input = validateSendBroadcastBody(request.body);
       const data = await service.sendBroadcast({
         caller: broadcastCallerOf(request),
         broadcastPublicId: broadcastPublicIdOf(request),
-        input: validateSendBroadcastBody(request.body),
+        input,
         // The plan guard's snapshot (change-plan-gates RG5): the send reads the plan no second time.
         entitlement: request.entitlementSnapshot ?? undefined,
       });
@@ -180,15 +181,22 @@ export function createBroadcastController(service: BroadcastService) {
         request,
         action: 'app.broadcast.send',
         severity: 'INFO',
-        metadata: { broadcast_public_id: data.id, mode: data.mode },
+        metadata: {
+          broadcast_public_id: data.id,
+          mode: data.mode,
+          ...(input.replacesBroadcastPublicId === undefined
+            ? {}
+            : { replaced_broadcast_public_id: input.replacesBroadcastPublicId }),
+        },
       });
       return successResponse({ data, request_id: getRequestIdentifier(request) });
     },
     cancelBroadcast: async (request: BroadcastRequest, _reply: FastifyReply) => {
-      validateEmptyBroadcastAction(request.body);
+      const input = validateCancelBroadcastBody(request.body);
       const { broadcast, previousStatus } = await service.cancelBroadcast({
         caller: broadcastCallerOf(request),
         broadcastPublicId: broadcastPublicIdOf(request),
+        input,
       });
       await recordBroadcastAudit({
         request,

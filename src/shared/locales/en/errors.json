@@ -479,6 +479,7 @@
   "broadcastTransitionNotAllowed": "This broadcast cannot do that now.",
   "broadcastNotDraft": "Only a draft broadcast can be edited.",
   "broadcastActive": "This broadcast is still active. Cancel it first.",
+  "broadcastAlreadyStarted": "This broadcast already started, so it goes on. Your change is not part of it.",
   "broadcastIncomplete": "This broadcast is not ready to send.",
   "broadcastProblems": {
     "messages_missing": "Add at least one message.",

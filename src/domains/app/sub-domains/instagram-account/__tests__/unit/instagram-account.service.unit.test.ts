@@ -249,15 +249,18 @@ function setup({
         ),
     ),
   };
+  const broadcastRepository = { cancelForDisconnectedAccount: vi.fn(async () => 0) };
   const service = new InstagramAccountService(
     accountRepository as unknown as InstagramAccountRepository,
     extensionService as unknown as InstagramAccountExtensionService,
     channelAccountRepository as unknown as ChannelAccountRepository,
     tokenService as unknown as ChannelConnectionTokenService,
     organizationService as unknown as OrganizationService,
+    broadcastRepository,
   );
   return {
     service,
+    broadcastRepository,
     accountRepository,
     channelAccountRepository,
     extensionService,
@@ -529,8 +532,14 @@ describe('InstagramAccountService and Meta’s callbacks (IA19, IA20)', () => {
   ];
 
   it('a deauthorize revokes each account and erases its token, keeping the profile and calling no Instagram', async () => {
-    const { service, accountRepository, channelAccountRepository, extensionService, tokenService } =
-      setup();
+    const {
+      service,
+      accountRepository,
+      broadcastRepository,
+      channelAccountRepository,
+      extensionService,
+      tokenService,
+    } = setup();
     accountRepository.lockByProviderAccountInOrganization.mockResolvedValueOnce(
       accountsOfThePerson(),
     );
@@ -570,6 +579,10 @@ describe('InstagramAccountService and Meta’s callbacks (IA19, IA20)', () => {
     expect(extensionService.eraseProfile).not.toHaveBeenCalled();
     // Only the account revoked now loses its webhook stamp.
     expect(extensionService.clearOnRevoke.mock.calls).toEqual([[{ scope, instagramAccount }]]);
+    // And only its unfinished broadcasts end (fix-broadcasts-tell-the-truth D24).
+    expect(broadcastRepository.cancelForDisconnectedAccount.mock.calls).toEqual([
+      [{ organizationId: TEAM.id, channelAccountId: 5 }],
+    ]);
     expect(unitOfWork.openCountAtInstagramCalls).toEqual([]);
   });
 

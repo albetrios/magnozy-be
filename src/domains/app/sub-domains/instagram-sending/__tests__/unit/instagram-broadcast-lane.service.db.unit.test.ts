@@ -35,7 +35,11 @@ import { INSTAGRAM_BROADCAST_TURN_PRIORITY } from '@/domains/app/sub-domains/ins
 import { generatePublicId } from '@/shared/utils/identity/public-id.util.js';
 import { createTestOrganization } from '@/tests/factories/organization.factory.js';
 import { createTestUser } from '@/tests/factories/user.factory.js';
-import { getOperatorDatabase, operatorQuery } from '@/tests/helpers/operator-database.js';
+import {
+  getOperatorDatabase,
+  getOperatorPool,
+  operatorQuery,
+} from '@/tests/helpers/operator-database.js';
 import { cleanupDatabase } from '@/tests/helpers/test-database.js';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
@@ -397,6 +401,66 @@ describe('InstagramBroadcastLaneRules (database)', () => {
       status: 'waiting',
       tries: 0,
     });
+  });
+
+  it('sends nothing for a broadcast cancelled after its message was picked (fix-broadcasts-tell-the-truth D27)', async () => {
+    // The pick reads the status, then composes; with the fence off the claim comes first.
+    if (!env.SEND_FENCE_ENABLED) throw new Error('this case needs the send fence on');
+    await lead(1);
+    const broadcast = await insertBroadcast();
+    await buildAudience(broadcast.public_id);
+    harness.beforeCompose.value = async () => {
+      await operatorQuery`
+        UPDATE app.broadcasts
+        SET status = 'cancelled', cancelled_at = now(), cancel_reason = 'owner'
+        WHERE id = ${broadcast.id}`;
+    };
+    const meta = metaSends([{ status: 200, body: { recipient_id: '1', message_id: 'mid.never' } }]);
+
+    await harness.turn('broadcast');
+
+    expect(meta.isDone()).toBe(false);
+    expect((await readNumbers(broadcast.id)).sent).toBe(0);
+    expect(await monthUsed()).toBe(0);
+    // Refused, not claimed: the lane's next turn ends it, her recipient too.
+    expect((await readInstagramOutgoingMessages(organization.id)).map((row) => row.status)).toEqual(
+      ['waiting'],
+    );
+    harness.beforeCompose.value = null;
+    await freeTheBox();
+    await harness.turn('broadcast');
+    const [message] = await readInstagramOutgoingMessages(organization.id);
+    expect(message).toMatchObject({ status: 'cancelled', reason: 'broadcast_cancelled' });
+    expect((await readRecipients(broadcast.id))[0]?.status).toBe('skipped');
+    expect(meta.isDone()).toBe(false);
+  });
+
+  it('waits for an edit or a cancel that has the broadcast and is not committed yet, then sends nothing (D27)', async () => {
+    await lead(1);
+    const broadcast = await insertBroadcast();
+    await buildAudience(broadcast.public_id);
+    const other = await getOperatorPool().connect();
+    let committed: Promise<unknown> = Promise.resolve();
+    harness.beforeCompose.value = async () => {
+      await other.query('BEGIN');
+      await other.query('SELECT id FROM app.broadcasts WHERE id = $1 FOR UPDATE', [broadcast.id]);
+      await other.query(
+        "UPDATE app.broadcasts SET status = 'cancelled', cancelled_at = now(), cancel_reason = 'owner' WHERE id = $1",
+        [broadcast.id],
+      );
+      // Within the claim's 1 s lock wait: without the lock the claim reads the old status and sends.
+      committed = new Promise((resolve) => setTimeout(resolve, 300)).then(() =>
+        other.query('COMMIT'),
+      );
+    };
+    const meta = metaSends([{ status: 200, body: { recipient_id: '1', message_id: 'mid.never' } }]);
+
+    await harness.turn('broadcast');
+    await committed;
+    other.release();
+
+    expect(meta.isDone()).toBe(false);
+    expect((await readNumbers(broadcast.id)).sent).toBe(0);
   });
 
   it('settles a claimed broadcast message `skipped` · `contact_deleted` without a Meta call when she is erased mid-send, her recipient too', async () => {

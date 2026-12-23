@@ -479,6 +479,7 @@
   "broadcastTransitionNotAllowed": "Esta difusión no puede hacer eso ahora.",
   "broadcastNotDraft": "Solo se puede editar una difusión en borrador.",
   "broadcastActive": "Esta difusión sigue activa. Cancélala primero.",
+  "broadcastAlreadyStarted": "Esta difusión ya empezó, así que continúa. Tu cambio no forma parte de ella.",
   "broadcastIncomplete": "Esta difusión no está lista para enviarse.",
   "broadcastProblems": {
     "messages_missing": "Añade al menos un mensaje.",

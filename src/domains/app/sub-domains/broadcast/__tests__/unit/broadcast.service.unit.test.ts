@@ -242,7 +242,11 @@ describe('BroadcastService', () => {
 
     broadcastRepository.cancelByOwner?.mockResolvedValueOnce(false);
     await expect(
-      service.cancelBroadcast({ caller, broadcastPublicId: BROADCAST_PUBLIC_ID }),
+      service.cancelBroadcast({
+        caller,
+        broadcastPublicId: BROADCAST_PUBLIC_ID,
+        input: { isOnlyIfNotStarted: false },
+      }),
     ).rejects.toMatchObject({ reason: 'transition_not_allowed' });
   });
 

@@ -63,6 +63,7 @@ const APP_SLICES = {
   'app-conversations': ['instagram-conversation', 'instagram-webhook'],
   'app-accounts': ['instagram-account', 'instagram-analytics'],
   'app-audience': ['broadcast', 'contact'],
+  'app-connections': ['channel-account', 'channel-connection'],
 } as const;
 
 const APP_REST_SLICE = 'app-rest';

@@ -45,8 +45,8 @@ const BROADCAST_RECIPIENT_PUBLIC_ID_START = `${PUBLIC_ID_PREFIXES.broadcastRecip
  *
  * @remarks
  * - **Split by the ISO week of its broadcast's start** (fix-dm-engine-hardening BC3, AW4, R16):
- *   `broadcast_started_at` is a copy of the broadcast's `started_at` (its `created_at` when never
- *   started), so every recipient of a broadcast shares one part and the "once per person" key stays a
+ *   `broadcast_started_at` is a copy of the broadcast's `started_at` (the send's time until
+ *   it starts), so every recipient of a broadcast shares one part and the "once per person" key stays a
  *   real unique key — `(organization_id, broadcast_id, contact_id, broadcast_started_at)`: a second
  *   row for her is impossible; a `skipped` · `owner_chat` row is put back to `waiting` instead (plan
  *   §20.10). `20261127180000_app_broadcast_recipients_split.sql` makes the weekly parts

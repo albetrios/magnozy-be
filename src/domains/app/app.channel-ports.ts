@@ -488,6 +488,45 @@ export type ChannelCommentHidePorts = Partial<
   Record<ChannelAccountChannel, ChannelCommentHidePort>
 >;
 
+/** The accounts whose broadcast stops {@link ChannelBroadcastStopPort} reads. */
+export interface ChannelBroadcastStopSelection {
+  organizationId: number;
+  /** The accounts' internal ids; an empty list reads nothing. */
+  channelAccountIds: readonly number[];
+}
+
+/** The channel's own stop of an account's broadcasts (fix-broadcasts-tell-the-truth BT5). */
+export interface ChannelBroadcastStop {
+  /** The channel's stop reason — Instagram's stop groups (`too_fast`, `login_expired`, …). */
+  reason: string;
+  /** When the channel tries again; `null` = the owner must act. */
+  stopUntil: Date | null;
+}
+
+/**
+ * The channel's stop of its accounts' broadcasts as the broadcast service reads it
+ * (fix-broadcasts-tell-the-truth BT5, D17, D18).
+ *
+ * @remarks
+ * Notes: Instagram's is the lane service (`InstagramSendLaneService.readBroadcastStops` — the
+ * `broadcast` lane's error stop); a channel without one tells no stop. The owner's pause, the plan
+ * stop and the all-accounts stop are not part of it.
+ */
+export interface ChannelBroadcastStopPort {
+  /**
+   * Each account's stop that holds now, by its internal id, read once for the whole list in the
+   * caller's open database unit; an account with none — or whose stop has ended — has no entry.
+   */
+  readBroadcastStops(
+    input: ChannelBroadcastStopSelection,
+  ): Promise<ReadonlyMap<number, ChannelBroadcastStop>>;
+}
+
+/** One broadcast stop port per channel — the broadcast service picks it by the row's `channel`. */
+export type ChannelBroadcastStopPorts = Partial<
+  Record<ChannelAccountChannel, ChannelBroadcastStopPort>
+>;
+
 /** A summary with nothing failed — the answer for a channel without a sending port. */
 export function emptyFailedMessagesSummary(): ChannelFailedMessagesSummary {
   return {

@@ -5,6 +5,7 @@ import type {
   AutomationChannelAccount,
   ChannelFeatureCheckResult,
 } from '@/domains/app/sub-domains/channel-account/channel-account.types.js';
+import type { ChannelBroadcastStopPorts } from '@/domains/app/app.channel-ports.js';
 import type { SegmentConditions } from '@/domains/app/sub-domains/broadcast/broadcast-segment/broadcast-segment-condition.dto.js';
 import type { BroadcastMode, BroadcastSortField } from './broadcast.constants.js';
 import type { BroadcastMessages } from './broadcast.dto.js';
@@ -72,20 +73,43 @@ export interface BroadcastDuplicateInput {
   name?: string | undefined;
 }
 
-/** Route 75's body as the service reads it (BC10). */
-export type BroadcastSendInput =
+/**
+ * Route 75's body as the service reads it (BC10); `replacesBroadcastPublicId` (BT1) names the
+ * scheduled or waiting broadcast the draft takes the place of.
+ */
+export type BroadcastSendInput = (
   | { mode: 'now' }
   | { mode: 'scheduled'; scheduledAt: Date }
-  | { mode: 'when_chat_opens'; openWaitDays: number };
+  | { mode: 'when_chat_opens'; openWaitDays: number }
+) & { replacesBroadcastPublicId?: string | undefined };
 
-/** The six numbers of a broadcast (BC8). */
+/** Route 76's body as the service reads it (BT3). */
+export interface BroadcastCancelInput {
+  /** The cancel of an edit: a broadcast that already started is refused and goes on. */
+  isOnlyIfNotStarted: boolean;
+}
+
+/** The seven numbers of a broadcast (BC8; fix-broadcasts-tell-the-truth C4). */
 export interface BroadcastNumbersOutput {
   matched: number;
+  /** The people it was sent to, the `unconfirmed` ones included. */
   sent: number;
+  /** How many of `sent` Instagram took without a clear answer. */
+  unconfirmed: number;
   skipped: number;
   failed: number;
   replies: number;
+  /** The people who tapped a button or opened a tracked link, each once. */
   taps: number;
+}
+
+/**
+ * The channel's stop that holds an account's broadcasts (fix-broadcasts-tell-the-truth BT5): its reason
+ * and its end as ISO text, `null` when the owner must act.
+ */
+export interface BroadcastSendingStopOutput {
+  reason: string;
+  stop_until: string | null;
 }
 
 /** The Broadcast object (7.A.6). */
@@ -116,6 +140,8 @@ export interface BroadcastOutput {
   cancelled_at: string | null;
   cancel_reason: string | null;
   numbers: BroadcastNumbersOutput;
+  /** Why nothing goes out now, while it is `sending` or `waiting_for_chats`; else `null` (BT5). */
+  sending_stop: BroadcastSendingStopOutput | null;
   /** `usr_…` of who made it, or `null` (an API key, or a removed user). */
   created_by_user_id: string | null;
   created_at: string;
@@ -224,4 +250,6 @@ export interface BroadcastAudienceResumeQueuePort {
 export interface BroadcastServicePorts {
   messageFilePort?: BroadcastMessageFilePort | undefined;
   sendQueue?: BroadcastSendQueuePort | undefined;
+  /** The stop of an account's broadcasts, by channel (BT5); absent, no broadcast tells a stop. */
+  stopPorts?: ChannelBroadcastStopPorts | undefined;
 }

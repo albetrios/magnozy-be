@@ -36,6 +36,11 @@ const automationIdSchema = z
   .string()
   .regex(publicIdPatternFor('automation'), 'errors:validation.invalidPublicId');
 
+/** A well-formed `brc_…` id — checked to be a live broadcast of the account in the service (BT1). */
+const broadcastIdSchema = z
+  .string()
+  .regex(publicIdPatternFor('broadcast'), 'errors:validation.invalidPublicId');
+
 /** A broadcast name: 1–255 after trim; duplicates allowed (BC8). */
 const broadcastNameSchema = trimmedStringMinMax({ min: 1, max: BROADCAST_NAME_MAX_LENGTH });
 
@@ -158,7 +163,9 @@ export type UpdateBroadcastBodyInput = z.infer<typeof updateBroadcastBodyDto>;
 /**
  * Body of `POST /app/broadcasts/{broadcast_id}/send` (route 75, BC10): `mode` — `now`; `scheduled`
  * with `scheduled_at` (in the future, at most 30 days ahead); `when_chat_opens` with
- * `open_wait_days` (1–7). A field of another mode is refused. Strict.
+ * `open_wait_days` (1–7). A field of another mode is refused. Optional `replaces_broadcast_id`
+ * (fix-broadcasts-tell-the-truth BT1): the scheduled or waiting broadcast this draft takes the
+ * place of. Strict.
  */
 export const sendBroadcastBodyDto = z
   .object({
@@ -170,6 +177,7 @@ export const sendBroadcastBodyDto = z
       .min(BROADCAST_OPEN_WAIT_MIN_DAYS)
       .max(BROADCAST_OPEN_WAIT_MAX_DAYS)
       .optional(),
+    replaces_broadcast_id: broadcastIdSchema.optional(),
   })
   .strict()
   .superRefine((value, context) => {
@@ -203,8 +211,15 @@ export const sendBroadcastBodyDto = z
 /** The parsed body of {@link sendBroadcastBodyDto}. */
 export type SendBroadcastBodyInput = z.infer<typeof sendBroadcastBodyDto>;
 
-/** Body of `POST /app/broadcasts/{broadcast_id}/cancel` (route 76): strictly empty (7.A.8). */
-export const emptyBroadcastActionBodyDto = z.object({}).strict().nullish();
+/**
+ * Body of `POST /app/broadcasts/{broadcast_id}/cancel` (route 76, 7.A.8): empty, or the optional
+ * `only_if_not_started` (fix-broadcasts-tell-the-truth BT3) — `true` refuses a broadcast that
+ * already started. Strict.
+ */
+export const cancelBroadcastBodyDto = z
+  .object({ only_if_not_started: z.boolean().optional() })
+  .strict()
+  .nullish();
 
 /**
  * Body of `POST /app/broadcasts/{broadcast_id}/duplicate` (feat-launch-ui-api-gaps 11-R1, 11.A.8):

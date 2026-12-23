@@ -25,6 +25,7 @@ function broadcastRow(overrides: Partial<BroadcastSerializableRow> = {}): Broadc
     skip_in_automation: false,
     matched: 10,
     sent: 4,
+    unconfirmed: 1,
     skipped: 1,
     failed: 0,
     replies: 2,
@@ -39,10 +40,11 @@ function broadcastRow(overrides: Partial<BroadcastSerializableRow> = {}): Broadc
 }
 
 describe('serializeBroadcast (routes-final § 7.A.6)', () => {
-  it('answers public ids, ISO instants and the six numbers — never internal ids', () => {
+  it('answers public ids, ISO instants and the seven numbers — never internal ids', () => {
     const output = serializeBroadcast({
       broadcast: broadcastRow(),
       created_by_user_public_id: null,
+      sending_stop: null,
     });
     expect(output).toEqual({
       id: 'brc_000000000000000000001',
@@ -61,7 +63,16 @@ describe('serializeBroadcast (routes-final § 7.A.6)', () => {
       finished_at: null,
       cancelled_at: null,
       cancel_reason: null,
-      numbers: { matched: 10, sent: 4, skipped: 1, failed: 0, replies: 2, taps: 1 },
+      numbers: {
+        matched: 10,
+        sent: 4,
+        unconfirmed: 1,
+        skipped: 1,
+        failed: 0,
+        replies: 2,
+        taps: 1,
+      },
+      sending_stop: null,
       created_by_user_id: null,
       created_at: '2026-11-25T09:00:00.000Z',
       updated_at: '2026-11-25T09:00:00.000Z',
@@ -73,6 +84,7 @@ describe('serializeBroadcast (routes-final § 7.A.6)', () => {
       const output = serializeBroadcast({
         broadcast: broadcastRow({ skip_in_automation: isSkipping }),
         created_by_user_public_id: null,
+        sending_stop: null,
       });
       expect(output.skip_in_automation).toBe(isSkipping);
     }

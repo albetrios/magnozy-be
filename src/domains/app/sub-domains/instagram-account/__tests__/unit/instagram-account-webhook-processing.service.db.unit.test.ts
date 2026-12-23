@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { InstagramAccountExtensionService } from '@/domains/app/sub-domains/instagram-account/instagram-account-extension.service.js';
+import { BroadcastRepository } from '@/domains/app/sub-domains/broadcast/broadcast.repository.js';
 import { ChannelAccountRepository } from '@/domains/app/sub-domains/channel-account/channel-account.repository.js';
 import { PRINCIPAL_SCOPE } from '@/infrastructure/database/contexts/database-context.js';
 import type { OrganizationService } from '@/domains/tenancy/sub-domains/organization/organization.service.js';
@@ -49,6 +50,7 @@ describe('InstagramAccountService.findWebhookProcessingAccount (database)', () =
         new ChannelConnectionRepository(),
       ),
       organizationService,
+      new BroadcastRepository(),
     );
   });
 

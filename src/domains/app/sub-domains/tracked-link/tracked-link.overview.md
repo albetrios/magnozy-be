@@ -27,7 +27,7 @@ URL swap at send.
   unit reads the link
   (a failure here is 503 `tracked_link_unavailable`); the record is fail-open (TL8) and skipped over 300 a minute per
   IP (TL7); `HEAD` and link-preview agents are stored as `crawler`, never counted (TL6). A person's counted click on a
-  broadcast's link also stamps that recipient's `tapped_at` once, in the click's unit, through the
+  broadcast's link also stamps that recipient's `tapped_at` once and then adds 1 to the broadcast's `taps`, in the click's unit, through the
   `TrackedLinkBroadcastTapPort` the app container wires to the broadcast recipient service
   (feat-launch-ui-api-gaps § 11.B-D3, D20)
 - `tracked-link.repository.ts` — the resolver call, the link read, the counted-first-click update and the click insert

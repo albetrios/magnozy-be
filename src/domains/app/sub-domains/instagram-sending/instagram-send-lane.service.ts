@@ -6,6 +6,11 @@ import {
   promoteInstagramSendFastMessages,
 } from './queues/instagram-send-fast.queue.js';
 import { InstagramOutgoingMessageRepository } from './instagram-outgoing-message/instagram-outgoing-message.repository.js';
+import type {
+  ChannelBroadcastStop,
+  ChannelBroadcastStopPort,
+  ChannelBroadcastStopSelection,
+} from '@/domains/app/app.channel-ports.js';
 import type { ChannelAccountPlanStopReason } from '@/domains/app/sub-domains/channel-account/channel-account.constants.js';
 import type {
   ChannelAccountActiveStopOutput,
@@ -51,7 +56,7 @@ import { serverDate, serverNow } from '@/shared/utils/infrastructure/server-cloc
  * Algorithm:
  * - Every method runs in its caller's organization scope and joins the caller's open unit of work
  *   (`withAppDatabaseContext` nests), so a lane step commits or rolls back with the account change
- *   it belongs to.
+ *   it belongs to; {@link readBroadcastStops} takes no scope and is called inside such a unit.
  * - Stops: a new error stop replaces a lane's current one only when at least as strong (the
  *   repository's guard); each stop that starts writes its history row in the same unit, and each
  *   end stamps it. The pause, the suspend and the plan stop are the channel account's (P99) — the
@@ -64,13 +69,17 @@ import { serverDate, serverNow } from '@/shared/utils/infrastructure/server-cloc
  *
  * Side effects: writes `app.instagram_send_lanes` and `app.instagram_send_stops`.
  *
- * Notes: implements {@link ChannelAccountLanePort}, {@link ChannelConnectionLanePort} and
- * {@link InstagramAccountSettingsLanePort}. A woken lane's next ticket is the lane-turn worker's
+ * Notes: implements {@link ChannelAccountLanePort}, {@link ChannelConnectionLanePort},
+ * {@link InstagramAccountSettingsLanePort} and {@link ChannelBroadcastStopPort}. A woken lane's next ticket is the lane-turn worker's
  * (the repair puts lanes due a turn back, ROUTE rows R37, R47): Postgres decides, the lane row is
  * marked due now.
  */
 export class InstagramSendLaneService
-  implements ChannelAccountLanePort, ChannelConnectionLanePort, InstagramAccountSettingsLanePort
+  implements
+    ChannelAccountLanePort,
+    ChannelConnectionLanePort,
+    InstagramAccountSettingsLanePort,
+    ChannelBroadcastStopPort
 {
   constructor(
     private readonly laneRepository: InstagramSendLaneRepository,
@@ -457,6 +466,34 @@ export class InstagramSendLaneService
   }: InstagramSendLaneTarget): Promise<ChannelAccountActiveStopOutput | null> {
     const lanes = await this.listLanes({ scope, organizationId, channelAccountId });
     return pickActiveStop(lanes);
+  }
+
+  /**
+   * Instagram's error stop of each account's broadcast lane that holds now, by the account's
+   * internal id (fix-broadcasts-tell-the-truth BT5, D17, D18); an account with none has no entry.
+   *
+   * @remarks
+   * Algorithm: one read of the `broadcast` lanes for the whole list, none for an empty one; a stop
+   * whose end has passed on Postgres' clock is left out. Failure modes: none of its own — it must
+   * run inside the caller's organization unit (outside one, row-level security answers no rows).
+   * Side effects: none. Notes: the owner's pause, the plan stop and the all-accounts stop are not
+   * the lane's, so they are not told here.
+   */
+  async readBroadcastStops({
+    organizationId,
+    channelAccountIds,
+  }: ChannelBroadcastStopSelection): Promise<Map<number, ChannelBroadcastStop>> {
+    const rows = await this.laneRepository.listLiveStops({
+      organizationId,
+      channelAccountIds,
+      lane: 'broadcast',
+    });
+    return new Map(
+      rows.map((row) => [
+        row.channel_account_id,
+        { reason: row.stop_reason as InstagramSendStopReason, stopUntil: row.stop_until },
+      ]),
+    );
   }
 
   /**
