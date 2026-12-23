@@ -84,7 +84,6 @@ import {
   INSTAGRAM_TEAM_REPLY_MAYBE_DELIVERED_REASONS,
   INSTAGRAM_TEAM_REPLY_TEXT_NOT_SENT_REASON,
 } from './instagram-conversation-message.constants.js';
-import { InstagramTeamReplyInFlightError } from './instagram-conversation-message.types.js';
 import type {
   InstagramConversationMessageListInput,
   InstagramConversationMessageOutput,
@@ -812,7 +811,8 @@ export class InstagramConversationMessageService implements InstagramConversatio
     /** A first try's saved reply (SR4) — a retry counts none. */
     savedReplyId?: number | null | undefined;
   }): Promise<boolean> {
-    return this.runTeamReplySettlementUnit({
+    let copiedUploadPublicIds: string[] = [];
+    const isSettled = await this.runTeamReplySettlementUnit({
       scope,
       callback: async (databaseHandle) => {
         const messages = new InstagramConversationMessageRepository();
@@ -834,11 +834,28 @@ export class InstagramConversationMessageService implements InstagramConversatio
             lock: true,
           });
           const isFinished = await messages.finishTeamReply({ ...key, ...settlement });
-          if (isFinished && locked !== null) {
+          if (!isFinished && settlement.fileMetaMessageId !== null) {
+            await messages.saveFileMetaMessageId({
+              ...key,
+              fileMetaMessageId: settlement.fileMetaMessageId,
+            });
+          }
+          const cleared =
+            locked === null
+              ? null
+              : await this.removeEchoCopiesOfReply({
+                  messages,
+                  conversations,
+                  conversation: locked,
+                  reply: { id: key.messageId, sentAt: key.sentAt, isChangeToCome: isFinished },
+                  settlement,
+                });
+          copiedUploadPublicIds = cleared?.uploadPublicIds ?? [];
+          if (isFinished && cleared !== null) {
             await this.applyAcceptedTeamReply({
               databaseHandle,
               conversations,
-              conversation: locked,
+              conversation: cleared.conversation,
               reply: accepted,
             });
           }
@@ -850,6 +867,81 @@ export class InstagramConversationMessageService implements InstagramConversatio
         });
       },
     });
+    if (isSettled) {
+      await this.deleteCopiedFiles({
+        scope,
+        organizationId: key.organizationId,
+        uploadPublicIds: copiedUploadPublicIds,
+        runInDatabaseSlot: (callback) => callback(),
+      });
+    }
+    return isSettled;
+  }
+
+  /**
+   * Puts right what an early echo of this reply did (fix-inbox-truth-and-handover IE3, bug #1): one
+   * that came before Meta's answer and could not be told from the owner's own message was kept as
+   * the owner's. Its id is now known to be the reply's, so the copy goes — with the list line and the
+   * Instagram app's take it made — in the commit that settles the reply.
+   *
+   * @remarks
+   * Algorithm: the copies removed by the reply's ids; none → the conversation as it is. Else the
+   * newest message gives the line back — without the reply while its own change is still to come — and a take made at a copy's own time is
+   * cleared (a member's, or one an older or newer app message made, stays). Answers the conversation
+   * as it is now, for the accepted reply's change, and the copies' uploads to delete after the
+   * commit. Failure modes: a database error rolls the settlement back.
+   */
+  private async removeEchoCopiesOfReply({
+    messages,
+    conversations,
+    conversation,
+    reply,
+    settlement,
+  }: {
+    messages: InstagramConversationMessageRepository;
+    conversations: InstagramConversationRepository;
+    conversation: InstagramConversationViewRow;
+    /** `isChangeToCome`: this commit still makes the accepted reply's change; else its echo made it. */
+    reply: { id: number; sentAt: Date; isChangeToCome: boolean };
+    settlement: TeamReplySettlement;
+  }): Promise<{ conversation: InstagramConversationRow; uploadPublicIds: string[] }> {
+    const key = {
+      organizationId: conversation.organization_id,
+      conversationId: conversation.id,
+    };
+    const copies = await messages.removeEchoCopies({
+      ...key,
+      metaMessageIds: [settlement.metaMessageId, settlement.fileMetaMessageId].filter(
+        (id): id is string => id !== null,
+      ),
+    });
+    if (copies.length === 0) return { conversation, uploadPublicIds: [] };
+    const newest = await messages.findNewest({
+      ...key,
+      exceptMessageId: reply.isChangeToCome ? reply.id : null,
+    });
+    const isTakenByCopy =
+      conversation.taken_by === 'instagram_app' &&
+      copies.some((copy) => copy.sent_at.getTime() === conversation.taken_at?.getTime());
+    const change = {
+      ...(newest === null
+        ? { last_message_at: reply.sentAt }
+        : {
+            last_message_at: newest.sent_at,
+            last_message_sender_type: newest.sender_type,
+            last_message_preview: listPreview(newest.reaction?.emoji ?? newest.text),
+          }),
+      // Settled by its echo behind a newer copy, the reply is the newest message only now.
+      ...(newest?.id === reply.id ? { state: 'waiting_on_contact', snoozed_until: null } : {}),
+      ...(isTakenByCopy ? { taken_by: null, taken_by_membership_id: null, taken_at: null } : {}),
+    };
+    await conversations.update({ ...key, change });
+    return {
+      conversation: { ...conversation, ...change },
+      uploadPublicIds: copies.flatMap((copy) =>
+        copy.attachments.flatMap((file) => (file.upload_id === null ? [] : [file.upload_id])),
+      ),
+    };
   }
 
   /**
@@ -1462,8 +1554,9 @@ export class InstagramConversationMessageService implements InstagramConversatio
    *
    * @remarks
    * Algorithm: the Meta-id look-up, her live contact (none → nothing stored), the lock-or-create,
-   * the team reply check (`matchTeamReplyEcho`); an echo a reply still being sent could own throws
-   * {@link InstagramTeamReplyInFlightError}, so the event is tried again a few seconds later — an echo that moves our reply
+   * the team reply check (`matchTeamReplyEcho`); an echo that cannot be told while a reply is
+   * being sent is kept as the owner's at once, and that reply's settlement removes it when Meta's id
+   * says it was the reply's (`removeEchoCopiesOfReply`) — an echo that moves our reply
    * to `sent` (from `sending`, or from a maybe-delivered `failed` its echo came after) makes that
    * reply's accepted-reply change here, in the same commit, exactly once (bug #42: a `failed` reply
    * made none, and one still `sending` has not been settled yet) — so a late echo stores no
@@ -1472,7 +1565,7 @@ export class InstagramConversationMessageService implements InstagramConversatio
    * them, and the file copy is answered by the check her message's write and the copy job use
    * (`isCopyPending`: a file on Meta's link, not copied, not refused) — the intake enqueues it after
    * the commit (fix-lane-twelve-edge-cases AF1–AF2, #6). Failure
-   * modes: a database error, or an echo not told yet, rolls the event back. Side effects: one message row and the
+   * modes: a database error rolls the event back. Side effects: one message row and the
    * conversation row; for our reply's echo, the reply row, the conversation row and the day's
    * response count. Answers the file copy, or `null` (nothing stored, ours, or no file to copy).
    */
@@ -1497,8 +1590,8 @@ export class InstagramConversationMessageService implements InstagramConversatio
     const replyWindow = {
       organizationId: input.organizationId,
       since: new Date(input.sentAt.getTime() - TEAM_REPLY_ECHO_GRACE_MILLISECONDS),
+      kind: input.kind,
       text: input.text,
-      isLastAttempt: input.isLastAttempt === true,
     };
     // An echo that proves a team reply arrived stops her automation, before the conversation lock.
     if (isHandOverEnabled && (await messages.hasTeamReplyToSettle({ ...replyWindow, contactId }))) {
@@ -1520,9 +1613,7 @@ export class InstagramConversationMessageService implements InstagramConversatio
       ...replyWindow,
       conversationId: conversation.id,
       metaMessageId: input.metaMessageId,
-      kind: input.kind,
     });
-    if (echo.isUndecided) throw new InstagramTeamReplyInFlightError();
     if (echo.settled !== null) {
       // Its echo came before the reply's own settlement, or after a maybe-delivered failure
       // (fix-lane-twelve-edge-cases D14): Instagram took it, so the accepted reply's change is made

@@ -1599,9 +1599,7 @@ async function runEventTransaction({
  * WH8, an echo of a send still in flight is held, never dropped); only a `none` answer records the
  * Instagram-app message — its text, files and kind (the one echo reader, fix-lane-twelve-edge-cases
  * AF1) — and answers its file copy, which `runAfterCommitSteps` enqueues after the commit as for her
- * message (AF2). Failure modes: a database error propagates (the event's unit rolls back); an echo a
- * team reply still being sent could own throws `InstagramTeamReplyInFlightError`, so the event's
- * retry reads it again when the reply's id is saved (fix-inbox-truth-and-handover IE1). Side
+ * message (AF2). Failure modes: a database error propagates (the event's unit rolls back). Side
  * effects: the matched send's status, or one conversation message. Answers the file copy, or `null`.
  */
 async function takeInOwnerEcho({
@@ -1646,7 +1644,6 @@ async function takeInOwnerEcho({
       metaMessageId: dispatch.instagramMessageId,
       ...readInstagramWebhookEchoMessage(context.event.payload),
       sentAt: prepared.occurredAt,
-      isLastAttempt: context.isLastAttempt,
     })) ?? null
   );
 }

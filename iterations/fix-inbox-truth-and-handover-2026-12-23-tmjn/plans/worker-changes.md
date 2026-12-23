@@ -16,6 +16,6 @@ Iteration `fix-inbox-truth-and-handover-2026-12-23-tmjn` · MODE initial · Inta
 
 | # | Background work | What changes | Before | After | Why |
 | --- | --- | --- | --- | --- | --- |
-| WC-1 | the copy of our own message | whose it is | matched to a reply by time | matched by id or words; not sure yet → read again a few seconds later | [D6](decisions.md), [D7](decisions.md) |
+| WC-1 | the copy of our own message | whose it is | matched to a reply by time | matched by id or words; not sure yet → kept as the owner's, corrected by the reply's own answer | [D6](decisions.md), [D7](decisions.md), [D20](decisions.md) |
 | WC-2 | an unsend or an edit | the list line | unchanged | follows the newest message | [D8](decisions.md) |
 | WC-3 | what was sent | the words of a button message | not saved | saved | [D16](decisions.md) |

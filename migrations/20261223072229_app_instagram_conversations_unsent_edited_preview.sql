@@ -16,6 +16,10 @@
 --
 -- The migrator is RLS-subject, so the statement sits between NO FORCE and FORCE ROW LEVEL SECURITY
 -- on both tables; the migration runs in one transaction, so a failure restores FORCE too.
+-- It holds both tables' locks for that one statement (one index probe per conversation): before the
+-- release, time it on a copy of production, as for every migration on the inbox tables. An edit the
+-- previous release takes in after it keeps the old words until the chat's next message; an unsend
+-- does not (the object reads it from the message).
 
 ALTER TABLE app.instagram_conversations NO FORCE ROW LEVEL SECURITY;
 ALTER TABLE app.instagram_conversation_messages NO FORCE ROW LEVEL SECURITY;

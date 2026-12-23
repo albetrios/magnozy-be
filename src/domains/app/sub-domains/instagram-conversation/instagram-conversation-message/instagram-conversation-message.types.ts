@@ -155,27 +155,6 @@ export interface RecordInstagramAppConversationMessageInput {
   /** Its files, on Meta's link until the copy. */
   attachments: InstagramConversationMessageAttachment[];
   sentAt: Date;
-  /**
-   * Whether the event has no try left: an echo a reply still being sent could own is then decided by
-   * its looks instead of waiting ({@link InstagramTeamReplyInFlightError}). Absent → `false`.
-   */
-  isLastAttempt?: boolean | undefined;
-}
-
-/**
- * An echo that cannot be told yet (fix-inbox-truth-and-handover IE1): a team reply of the same
- * conversation is still being sent, so Meta's id of it is not known, and the echo does not carry its
- * words. The intake's transaction rolls back and the event's own retry reads the echo again, when
- * the reply's id is saved.
- *
- * @remarks
- * Never thrown on the event's last try (`isLastAttempt`). Carries no message text (K2).
- */
-export class InstagramTeamReplyInFlightError extends Error {
-  constructor() {
-    super('instagram_team_reply_in_flight');
-    this.name = 'InstagramTeamReplyInFlightError';
-  }
 }
 
 /** The sender's result save writing what it sent (CVC2): an automation's or a broadcast's DM. */

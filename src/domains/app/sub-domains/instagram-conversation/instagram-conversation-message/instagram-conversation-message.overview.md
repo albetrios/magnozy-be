@@ -112,14 +112,15 @@ the message object, and ROUTE row R8 the failed team reply's retry
   message.
 - **Direct calls are guarded** (I-D10): her 24-hour window, the account's `login_expired` / `access_off` /
   `account_not_shared` stops, Meta's usage (`429 meta_usage_wait`); a `190` breaks the connection.
-- **An echo of ours is never stored twice, and the owner's is never dropped** (fix-inbox-truth-and-handover
-  IE1–IE2, bug #1): an echo is ours by Meta's id — the row's, or the one a file reply keeps for its file's own message
+- **An echo of ours never ends up stored twice, and the owner's is never dropped** (fix-inbox-truth-and-handover
+  IE1–IE3, bug #1): an echo is ours by Meta's id — the row's, or the one a file reply keeps for its file's own message
   (`attachments[0].meta_message_id`; a file with a text is two messages) — or by its words, never by time alone. One
   that carries the words of a reply still `sending` in the last two minutes settles it `sent` and makes its
-  conversation change. One a reply still being sent could own without showing it (other words, or a file with no words)
-  is not decided yet: the write throws `InstagramTeamReplyInFlightError`, the event's unit rolls back and its own
-  retry (5 s, then growing) reads the echo again once the reply's id is saved; only the event's last try goes by looks
-  (a file's echo for a file reply), so a reply whose process died is still confirmed. Any other echo is the Instagram
+  conversation change. One that cannot be told while a reply is being sent (other words, or a file with no words) is
+  kept as the owner's at once — the intake never waits — and the reply's settlement, which knows Meta's ids, removes
+  the copy that was the reply's own, with the list line and the Instagram app's take it made
+  (`removeEchoCopiesOfReply`). A reply whose answer never comes keeps that copy: a photo may then show as sent from
+  the Instagram app beside a reply that says it may have arrived. Any other echo is the Instagram
   app's message (its takeover is ROUTE row R11's), stored with its kind and files as the echo reader reads them,
   its file copy answered by the copy job's own check (`isCopyPending` — a file on Meta's link, not copied, not
   refused), which her message's write uses too — fix-lane-twelve-edge-cases AF1–AF2, #6.
@@ -127,7 +128,7 @@ the message object, and ROUTE row R8 the failed team reply's retry
   `failed` with a reason of `INSTAGRAM_TEAM_REPLY_MAYBE_DELIVERED_REASONS` (`no_answer`, `worker_lost` — the one
   list the Retry's `confirm_resend` check reads) is matched by an echo within the same two minutes (counted back from
   Meta's time of the echo) that looks like it — the same text, or an echo without text for a reply that carried a
-  file. The reply turns `sent` with the echo's Meta id and no failure reason — `text_not_sent` when a file echo
+  file of the same kind (IE1). The reply turns `sent` with the echo's Meta id and no failure reason — `text_not_sent` when a file echo
   confirms a captioned reply, whose caption never left (D28) — and in that commit makes the accepted reply's change
   once (a `failed` reply made none; the team and response times never move back behind a newer reply's, D29): no
   `instagram_app` copy is stored and the Instagram app takes nothing. A later Retry answers `409 instagram_message_not_retryable`, as for every sent reply. A reply Meta refused

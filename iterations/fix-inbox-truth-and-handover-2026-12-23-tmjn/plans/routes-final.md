@@ -6,7 +6,7 @@ The route review for a fix: no route, table or permission is added, so every sec
 
 | # | Sub-domain | Folder | Routes changed | Builds on | Status |
 | --- | --- | --- | --- | --- | --- |
-| 1 | Instagram conversation (with its messages) | `src/domains/app/sub-domains/instagram-conversation/` | 8 | none | final (rev 2) |
+| 1 | Instagram conversation (with its messages) | `src/domains/app/sub-domains/instagram-conversation/` | 8 | none | final (rev 3) |
 | 2 | Membership | `src/domains/tenancy/sub-domains/membership/` | 2 | 1 | final (rev 1) |
 | 3 | Instagram sending | `src/domains/app/sub-domains/instagram-sending/` | 0 | none | final (rev 1) |
 
@@ -19,11 +19,12 @@ Domain total: 0 routes added, 0 removed; ten routes change what they answer or d
 
 ## 1. Instagram conversation
 
-Folder: `src/domains/app/sub-domains/instagram-conversation/` · Status: **final (rev 2, confirmed 2026-12-23)** ([D18](decisions.md))
+Folder: `src/domains/app/sub-domains/instagram-conversation/` · Status: **final (rev 3, confirmed 2026-12-23)** ([D18](decisions.md))
 
 ### 1.1 Decisions
 
-- **IE1 (bug #1)** — an echo settles a team reply only by its words, or is told by an id already saved. While a reply of the chat is `sending` and the words do not tell, the event is tried again; its last try falls back to "a file echo for a file reply" ([D6](decisions.md)).
+- **IE1 (bug #1)** — an echo settles a team reply only by its words, or is told by an id already saved. While a reply of the chat is `sending` and the words do not tell, the echo is kept as the owner's at once ([D6](decisions.md), [D20](decisions.md)).
+- **IE3 (bug #1)** — the reply's settlement removes the kept copy that carries one of its own ids, with the list line and the Instagram app's take it made ([D20](decisions.md)).
 - **IE2 (bug #1)** — a sent file reply keeps the file message's id in its stored file, so a second echo is told by id ([D7](decisions.md)).
 - **IL1 (bug #2)** — an unsend or an edit of the newest message rewrites the preview in the same commit, behind the conversation lock; an older message's does not ([D8](decisions.md)).
 - **IL2 (bug #2)** — one migration corrects the lines saved wrong before ([D9](decisions.md)).
@@ -69,7 +70,7 @@ The lock order stays contact → automations → runs → conversation → messa
 
 ### 1.11 Code changes
 
-- **IC1** — the echo matching and its retry signal (R1). **IC2** — the newest-message line and the migration (R2). **IC3** — the links (R3). **IC4** — the stop (R4). **IC5** — the holder check and the release (R5).
+- **IC1** — the echo matching and the settlement's correction (R1). **IC2** — the newest-message line and the migration (R2). **IC3** — the links (R3). **IC4** — the stop (R4). **IC5** — the holder check and the release (R5).
 
 ### 1.12 Nested sub-domains
 

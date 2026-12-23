@@ -1,4 +1,4 @@
-import { and, desc, eq, getTableColumns, gte, inArray, type SQL, sql } from 'drizzle-orm';
+import { and, desc, eq, getTableColumns, gte, inArray, ne, type SQL, sql } from 'drizzle-orm';
 import {
   type RequestScopedPostgresDatabase,
   resolveRepositoryDatabaseHandle,
@@ -26,6 +26,11 @@ import {
 function sentAtKeyMatches(sentAt: Date): SQL {
   return sql`${instagram_conversation_messages.sent_at} >= ${sentAt.toISOString()}::timestamptz
     AND ${instagram_conversation_messages.sent_at} < ${sentAt.toISOString()}::timestamptz + interval '1 millisecond'`;
+}
+
+/** A file reply's stored files with the id its file went out as (fix-inbox-truth-and-handover IE2). */
+function withFileMetaMessageId(fileMetaMessageId: string): SQL {
+  return sql`jsonb_set(${instagram_conversation_messages.attachments}, '{0,meta_message_id}', to_jsonb(${fileMetaMessageId}::text))`;
 }
 
 /** One `app.instagram_conversation_messages` row as Drizzle reads it. */
@@ -77,8 +82,6 @@ export interface InstagramConversationMessagePage {
  */
 export interface InstagramConversationTeamReplyEcho {
   isOurs: boolean;
-  /** A reply still being sent could own the echo — read it again once that reply's id is saved. */
-  isUndecided: boolean;
   settled: {
     sent_at: Date;
     text: string | null;
@@ -104,37 +107,40 @@ function teamReplyEchoSql({
   organizationId,
   conversation,
   since,
+  kind,
   text,
-  isLastAttempt,
 }: {
   organizationId: number;
   /** The conversation's internal id, or a query of it. */
   conversation: SQL;
   since: Date;
+  kind: string;
   text: string | null;
-  isLastAttempt: boolean;
 }): { looksLikeEcho: SQL; recentTeamReplies: SQL; replyToSettle: SQL } {
   const maybeDeliveredReasons = sql.join(
     [...INSTAGRAM_TEAM_REPLY_MAYBE_DELIVERED_REASONS].map((reason) => sql`${reason}`),
     sql`, `,
   );
-  // The echo looks like the reply: the same text, or an echo of a file alone for a file reply.
+  // The same text, or, for an echo without text, a file reply of the echo's kind.
   const looksLikeEcho = sql`(reply.text = ${text}::text
-    OR (${text}::text IS NULL AND reply.kind <> 'text'))`;
+    OR (${text}::text IS NULL AND reply.kind <> 'text' AND reply.kind = ${kind}))`;
   const recentTeamReplies = sql`reply.organization_id = ${organizationId}
     AND reply.instagram_conversation_id = ${conversation}
     AND reply.sender_type = 'team_member'
     AND reply.sent_at >= ${since.toISOString()}::timestamptz`;
-  const replyToSettle = sql`SELECT reply.id, reply.sent_at FROM app.instagram_conversation_messages AS reply
+  // A file's echo never settles a reply still being sent: only the reply's own answer can tell it
+  // from a photo the owner sent in the same seconds. Nor a `failed` one while another file is sent.
+  const isFileBeingSent = sql`EXISTS (SELECT 1 FROM app.instagram_conversation_messages AS being_sent
+    WHERE being_sent.organization_id = ${organizationId}
+      AND being_sent.instagram_conversation_id = ${conversation}
+      AND being_sent.sender_type = 'team_member' AND being_sent.send_status = 'sending'
+      AND being_sent.kind <> 'text' AND being_sent.sent_at >= ${since.toISOString()}::timestamptz)`;
+  const replyToSettle = sql`SELECT reply.id, reply.sent_at
+    FROM app.instagram_conversation_messages AS reply
     WHERE ${recentTeamReplies} AND ${looksLikeEcho}
-      AND ((reply.send_status = 'sending' AND (${text}::text IS NOT NULL OR ${isLastAttempt}::boolean))
+      AND ((reply.send_status = 'sending' AND ${text}::text IS NOT NULL)
         OR (reply.send_status = 'failed' AND reply.failure_reason IN (${maybeDeliveredReasons})
-          AND (${text}::text IS NOT NULL OR ${isLastAttempt}::boolean OR NOT EXISTS (
-            SELECT 1 FROM app.instagram_conversation_messages AS in_flight
-            WHERE in_flight.organization_id = reply.organization_id
-              AND in_flight.instagram_conversation_id = reply.instagram_conversation_id
-              AND in_flight.sender_type = 'team_member' AND in_flight.send_status = 'sending'
-              AND in_flight.kind <> 'text' AND in_flight.sent_at >= ${since.toISOString()}::timestamptz))))
+          AND (${text}::text IS NOT NULL OR NOT ${isFileBeingSent})))
     ORDER BY reply.send_status = 'sending' DESC, reply.sent_at, reply.id
     LIMIT 1`;
   return { looksLikeEcho, recentTeamReplies, replyToSettle };
@@ -477,22 +483,22 @@ export class InstagramConversationMessageRepository {
     organizationId,
     contactId,
     since,
+    kind,
     text,
-    isLastAttempt,
   }: {
     organizationId: number;
     contactId: number;
     since: Date;
+    kind: string;
     text: string | null;
-    isLastAttempt: boolean;
   }): Promise<boolean> {
     const { replyToSettle } = teamReplyEchoSql({
       organizationId,
       conversation: sql`(SELECT conversation.id FROM app.instagram_conversations AS conversation
         WHERE conversation.organization_id = ${organizationId} AND conversation.contact_id = ${contactId})`,
       since,
+      kind,
       text,
-      isLastAttempt,
     });
     return rowsOf(await this.db().execute(replyToSettle)).length > 0;
   }
@@ -500,25 +506,23 @@ export class InstagramConversationMessageRepository {
   /**
    * An echo matched with our team replies of this conversation since `since` (CV5): ours only by
    * Meta's id or by its words (fix-inbox-truth-and-handover IE1–IE2, bug #1) — never by time alone,
-   * which took the owner's own message for the reply and dropped it.
+   * which took the owner's own message for the reply and dropped it. What cannot be told yet is not
+   * ours: the caller keeps it as the owner's, and the reply's own answer removes it when it was the
+   * reply's copy after all ({@link removeEchoCopies}).
    *
    * @remarks
-   * - **Algorithm:** three questions, in order.
-   *   1. *Does it settle a reply?* One the echo looks like — the same text, or, an echo without text,
-   *      a reply that carries a file — that is still `sending`, or `failed` with a maybe-delivered
-   *      reason (`INSTAGRAM_TEAM_REPLY_MAYBE_DELIVERED_REASONS`, fix-lane-twelve-edge-cases D12–D14),
-   *      takes the echo's id (kept when it had one) and becomes `sent` with no failure reason; it is
-   *      answered as `settled`, for its accepted-reply change in the echo's commit. A `sending` file
-   *      reply is settled by a file's echo only on the event's last try: the owner may have sent a
-   *      photo in the same seconds, and only the reply's own answer can tell. A `failed` file reply
-   *      with a caption saves `text_not_sent` (D28), as its send failed before the caption left.
-   *   2. *Is it the other message of a file reply already `sent`?* A file with a text is two messages:
-   *      the file's is known by its stored id (IE2); with no id stored (settled by an echo, or sent
-   *      before it was kept) by its looks. The caption's echo of a reply saved `text_not_sent`
-   *      clears the reason (D35). A reply Meta gave no id for is known by its looks too.
-   *   3. *Could it be a reply still `sending`?* Then `isUndecided`: the caller lets the event try again
-   *      once the reply's id is saved. An echo with text is never a file-alone reply's, one without
-   *      text never a text reply's — those are not waited for.
+   * - **Algorithm:** two questions, in order.
+   *   1. *Does it settle a reply?* One with the echo's text still `sending`, or one the echo looks
+   *      like that `failed` with a maybe-delivered reason
+   *      (`INSTAGRAM_TEAM_REPLY_MAYBE_DELIVERED_REASONS`, fix-lane-twelve-edge-cases D12–D14), takes
+   *      the echo's id (kept when it had one) and becomes `sent` with no failure reason; it is
+   *      answered as `settled`, for its accepted-reply change in the echo's commit. A `failed` file
+   *      reply keeps the echo's id as its file's; with a caption it saves `text_not_sent` (D28), as
+   *      its send failed before the caption left.
+   *   2. *Is it a message of a reply already `sent`?* Its own id, or its file's (IE2: a file with a
+   *      text is two messages). The caption's echo of a reply settled by its file's; the file's echo
+   *      of a reply settled by its caption's before the file's id was saved; a reply Meta gave no id
+   *      for: by looks. The caption's echo of a reply saved `text_not_sent` clears the reason (D35).
    * - **Failure modes:** database errors propagate. **Side effects:** at most one reply's row.
    * - **Notes:** of several candidates one still `sending` goes before a `failed` one, then the oldest
    *   (D34): a member who retypes a failed reply's text gets the new reply's echo on the new reply.
@@ -530,7 +534,6 @@ export class InstagramConversationMessageRepository {
     metaMessageId,
     kind,
     text,
-    isLastAttempt,
   }: {
     organizationId: number;
     conversationId: number;
@@ -540,26 +543,26 @@ export class InstagramConversationMessageRepository {
     kind: string;
     /** The echo's text — `null` for an echo of a file alone. */
     text: string | null;
-    /** The event has no try left: an undecided echo is decided by its looks. */
-    isLastAttempt: boolean;
   }): Promise<InstagramConversationTeamReplyEcho> {
     const { looksLikeEcho, recentTeamReplies, replyToSettle } = teamReplyEchoSql({
       organizationId,
       conversation: sql`${conversationId}`,
       since,
+      kind,
       text,
-      isLastAttempt,
     });
     const settled = rowsOf(
       await this.db().execute(sql`
         UPDATE app.instagram_conversation_messages AS message
         SET send_status = 'sent', meta_message_id = COALESCE(message.meta_message_id, ${metaMessageId}),
+          attachments = CASE WHEN ${text}::text IS NULL
+            THEN jsonb_set(message.attachments, '{0,meta_message_id}', to_jsonb(${metaMessageId}::text))
+            ELSE message.attachments END,
           failure_reason = CASE
             WHEN message.send_status = 'failed' AND ${text}::text IS NULL
               AND COALESCE(message.text, '') <> '' THEN ${INSTAGRAM_TEAM_REPLY_TEXT_NOT_SENT_REASON}
             ELSE NULL END
-        WHERE (message.id, message.sent_at) IN (
-          ${replyToSettle})
+        WHERE (message.id, message.sent_at) IN (${replyToSettle})
         RETURNING message.sent_at, message.text,
           message.sent_by_membership_id::text AS sent_by_membership_id`),
     ) as Array<{
@@ -571,7 +574,6 @@ export class InstagramConversationMessageRepository {
     if (reply !== undefined) {
       return {
         isOurs: true,
-        isUndecided: false,
         settled: {
           sent_at: new Date(reply.sent_at),
           text: reply.text,
@@ -594,30 +596,107 @@ export class InstagramConversationMessageRepository {
           ORDER BY reply.sent_at, reply.id
           LIMIT 1)
         RETURNING message.id`);
-      if (rowsOf(captioned).length > 0) return { isOurs: true, isUndecided: false, settled: null };
+      if (rowsOf(captioned).length > 0) return { isOurs: true, settled: null };
     }
     const fileMetaMessageId = sql`reply.attachments -> 0 ->> 'meta_message_id'`;
-    const [verdict] = rowsOf(
-      await this.db().execute(sql`
-        SELECT
-          COALESCE(bool_or(reply.send_status = 'sent' AND (
-            ${fileMetaMessageId} = ${metaMessageId}
-            OR (reply.meta_message_id IS NULL AND ${looksLikeEcho})
-            OR (reply.kind <> 'text' AND COALESCE(reply.text, '') <> '' AND ${fileMetaMessageId} IS NULL
-              AND (reply.text = ${text}::text OR (${text}::text IS NULL AND reply.kind = ${kind})))
-          )), false) AS is_ours,
-          COALESCE(bool_or(reply.send_status = 'sending' AND CASE
-            WHEN ${text}::text IS NULL THEN reply.kind <> 'text'
-            ELSE COALESCE(reply.text, '') <> '' END), false) AS is_undecided
-        FROM app.instagram_conversation_messages AS reply
-        WHERE ${recentTeamReplies}`),
-    ) as Array<{ is_ours: boolean; is_undecided: boolean }>;
-    const isOurs = verdict?.is_ours === true;
-    return {
-      isOurs,
-      isUndecided: !(isOurs || isLastAttempt) && verdict?.is_undecided === true,
-      settled: null,
-    };
+    const ours = await this.db().execute(sql`
+      SELECT 1 FROM app.instagram_conversation_messages AS reply
+      WHERE ${recentTeamReplies} AND reply.send_status = 'sent' AND (
+        reply.meta_message_id = ${metaMessageId}
+        OR ${fileMetaMessageId} = ${metaMessageId}
+        OR (reply.meta_message_id IS NULL AND ${looksLikeEcho})
+        OR (reply.kind <> 'text' AND COALESCE(reply.text, '') <> '' AND CASE
+          WHEN ${text}::text IS NULL THEN ${fileMetaMessageId} IS NULL AND reply.kind = ${kind}
+          ELSE reply.text = ${text}::text
+            AND (${fileMetaMessageId} IS NULL OR ${fileMetaMessageId} = reply.meta_message_id) END))
+      LIMIT 1`);
+    return { isOurs: rowsOf(ours).length > 0, settled: null };
+  }
+
+  /**
+   * Removes the Instagram-app copies of a team reply's own messages (fix-inbox-truth-and-handover
+   * IE3): an echo that came before the reply's answer and could not be told was kept as the owner's;
+   * Meta's ids in that answer say it was the reply's. Answers the removed rows; run behind the
+   * conversation lock.
+   */
+  async removeEchoCopies({
+    organizationId,
+    conversationId,
+    metaMessageIds,
+  }: {
+    organizationId: number;
+    conversationId: number;
+    metaMessageIds: readonly string[];
+  }): Promise<Array<Pick<InstagramConversationMessageRow, 'sent_at' | 'attachments'>>> {
+    if (metaMessageIds.length === 0) return [];
+    return this.db()
+      .delete(instagram_conversation_messages)
+      .where(
+        and(
+          eq(instagram_conversation_messages.organization_id, organizationId),
+          eq(instagram_conversation_messages.instagram_conversation_id, conversationId),
+          eq(instagram_conversation_messages.sender_type, 'instagram_app'),
+          inArray(instagram_conversation_messages.meta_message_id, [...metaMessageIds]),
+        ),
+      )
+      .returning({
+        sent_at: instagram_conversation_messages.sent_at,
+        attachments: instagram_conversation_messages.attachments,
+      });
+  }
+
+  /** The conversation's newest message, `exceptMessageId` left out, or `null`. */
+  async findNewest({
+    organizationId,
+    conversationId,
+    exceptMessageId,
+  }: {
+    organizationId: number;
+    conversationId: number;
+    exceptMessageId: number | null;
+  }): Promise<InstagramConversationMessageRow | null> {
+    const rows = await this.db()
+      .select()
+      .from(instagram_conversation_messages)
+      .where(
+        and(
+          eq(instagram_conversation_messages.organization_id, organizationId),
+          eq(instagram_conversation_messages.instagram_conversation_id, conversationId),
+          exceptMessageId === null
+            ? undefined
+            : ne(instagram_conversation_messages.id, exceptMessageId),
+        ),
+      )
+      .orderBy(
+        desc(instagram_conversation_messages.sent_at),
+        desc(instagram_conversation_messages.id),
+      )
+      .limit(1);
+    return rows[0] ?? null;
+  }
+
+  /** Keeps the id a reply's file went out as when its echo settled the reply first (IE2). */
+  async saveFileMetaMessageId({
+    organizationId,
+    messageId,
+    sentAt,
+    fileMetaMessageId,
+  }: {
+    organizationId: number;
+    messageId: number;
+    sentAt: Date;
+    fileMetaMessageId: string;
+  }): Promise<void> {
+    await this.db()
+      .update(instagram_conversation_messages)
+      .set({ attachments: withFileMetaMessageId(fileMetaMessageId) })
+      .where(
+        and(
+          eq(instagram_conversation_messages.organization_id, organizationId),
+          eq(instagram_conversation_messages.id, messageId),
+          sentAtKeyMatches(sentAt),
+        ),
+      );
   }
 
   /**
@@ -701,7 +780,7 @@ export class InstagramConversationMessageRepository {
         ...(fileMetaMessageId === null
           ? {}
           : {
-              attachments: sql`jsonb_set(${instagram_conversation_messages.attachments}, '{0,meta_message_id}', to_jsonb(${fileMetaMessageId}::text))`,
+              attachments: withFileMetaMessageId(fileMetaMessageId),
             }),
       })
       .where(
