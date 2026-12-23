@@ -167,6 +167,8 @@ describe('HealthProblemService (unit)', () => {
       channel_account_id: 5,
       status: 'live',
       health_status: 'degraded',
+      stopped_reason: null,
+      stopped_at: null,
       health_reason: 'delivery_failing',
       health_since: new Date('2026-12-01T09:00:00.000Z'),
       last_delivered_at: new Date('2026-12-01T07:00:00.000Z'),

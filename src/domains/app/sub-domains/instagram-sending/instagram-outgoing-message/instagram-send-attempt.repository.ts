@@ -164,7 +164,9 @@ export class InstagramSendAttemptRepository {
   /**
    * The result groups of one automation's last finished sends of a text, newest first — the "5 in a
    * row" of a refused text (plan §33.1, §33.2 rule 6; `idx_instagram_send_attempts_automation`):
-   * follow checks and hides (count group `none`) carry no text and are left out.
+   * follow checks and hides (count group `none`) carry no text and are left out. Only sends since the
+   * automation was last saved count (fix-lane-fifteen-edge-cases #25): after the owner's edit, one
+   * refusal is one, not the fifth.
    */
   async listLastAutomationResultGroups({
     organizationId,
@@ -184,6 +186,7 @@ export class InstagramSendAttemptRepository {
           eq(instagram_send_attempts.automation_id, automationId),
           isNotNull(instagram_send_attempts.result_group),
           ne(instagram_send_attempts.count_group, 'none'),
+          sql`${instagram_send_attempts.started_at} >= (SELECT a.updated_at FROM app.automations a WHERE a.organization_id = ${organizationId} AND a.id = ${automationId})`,
         ),
       )
       .orderBy(desc(instagram_send_attempts.started_at), desc(instagram_send_attempts.id))

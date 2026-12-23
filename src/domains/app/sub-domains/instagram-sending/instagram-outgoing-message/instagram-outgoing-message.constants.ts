@@ -157,6 +157,62 @@ export const INSTAGRAM_MESSAGE_REASONS = [
 /** One value of {@link INSTAGRAM_MESSAGE_REASONS}. */
 export type InstagramOutgoingMessageReason = (typeof INSTAGRAM_MESSAGE_REASONS)[number];
 
+/**
+ * Whether a message that did not go out for each reason says something about the person or her
+ * comment (`true`), or about the sending itself (`false`) — fix-lane-fifteen-edge-cases #28: her
+ * closed messages, her opt-out, her comment gone, the team answering her first. The health check
+ * leaves the `true` ones out when it asks whether an automation still reaches people.
+ *
+ * @remarks
+ * A record, not a list, so that a new reason does not compile until it is decided here. A reason
+ * that only ever stands on a `sent` message (`following`, `not_following`, `assumed_following`) is
+ * `false`: it never explains a message that did not go out. So are `live_ended` — a reply that waited
+ * too long gets it too, which may be a stuck lane — and `conversation_owned_elsewhere`: another app
+ * that owns the account's chats stops everyone, not her.
+ */
+const IS_REASON_ABOUT_PERSON: Readonly<Record<InstagramOutgoingMessageReason, boolean>> = {
+  opted_out: true,
+  hour_limit: false,
+  duplicate: true,
+  window_closed: true,
+  deleted_comment: true,
+  person_error: true,
+  wrong_permission: false,
+  once_per_post: true,
+  broadcast_cancelled: false,
+  recent_broadcast: true,
+  owner_chat: true,
+  plan_feature_off: false,
+  contact_excluded: true,
+  automation_deleted: false,
+  contact_deleted: true,
+  restore: false,
+  cancelled_by_owner: true,
+  answered: true,
+  replaced: true,
+  wait_expired: true,
+  expired: false,
+  reply_too_old: false,
+  live_ended: false,
+  plan_limit: false,
+  plan_downgrade: false,
+  bad_text: false,
+  tries_used_up: false,
+  attachment_failed: false,
+  no_answer: false,
+  worker_lost: false,
+  assumed_following: false,
+  following: false,
+  not_following: false,
+  unsent: true,
+  conversation_owned_elsewhere: false,
+  replied: true,
+};
+
+/** The reasons of {@link IS_REASON_ABOUT_PERSON} that are about the person or her comment. */
+export const INSTAGRAM_MESSAGE_PERSON_REASONS: readonly InstagramOutgoingMessageReason[] =
+  INSTAGRAM_MESSAGE_REASONS.filter((reason) => IS_REASON_ABOUT_PERSON[reason]);
+
 /** The lanes each message type may wait in (plan §19.1 checks 1–3; the lane move keeps them). */
 export const INSTAGRAM_MESSAGE_LANE_CHANNELS: Readonly<
   Record<InstagramSendLane, readonly (InstagramOutgoingMessageChannel | null)[]>
@@ -235,6 +291,17 @@ export const INSTAGRAM_PERSON_FINAL_ERRORS: readonly {
   code: entry.code,
   subcode: typeof entry.subcode === 'number' ? entry.subcode : null,
 }));
+
+/**
+ * Meta's errors that say another app owns the chat (`other_app`), stored as `person_error`
+ * (fix-lane-fifteen-edge-cases #28): the health check tells them from her own refusals.
+ */
+export const INSTAGRAM_OTHER_APP_ERRORS: readonly { code: number; subcode: number }[] =
+  INSTAGRAM_SEND_ERROR_CODE_GROUPS.flatMap((entry) =>
+    entry.group === 'other_app' && typeof entry.subcode === 'number'
+      ? [{ code: entry.code, subcode: entry.subcode }]
+      : [],
+  );
 
 /** Why a failed message cannot go again now (SN18; the summary's `not_retryable` keys). */
 export const INSTAGRAM_MESSAGE_NOT_RETRYABLE_REASONS = [
