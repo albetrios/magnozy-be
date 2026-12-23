@@ -76,7 +76,8 @@ in pages through `ContactService.readExportPage` (`ContactRepository.listExportP
   `ContactTagEventRecorder` (3.B, built by `contact-tag-event/` at ROUTE R11), the bulk queue port
   `ContactBulkActionQueue` (WC-36, ROUTE R46), and the inbox ports (feat-audience AU-A9):
   `ContactInboxConditionPort` (`has_unread`, `assignee` — the app-level inbox reader
-  `src/domains/app/app-contact-inbox.repository.ts`, handed to the condition service),
+  `src/domains/app/app-contact-inbox.repository.ts`, handed to the condition service as
+  `SegmentInboxConditionPort`, which adds her stored comments),
   `ContactCallerMembershipResolver` (`assignee=me`) and `ContactMessagesSentCounter` (the
   detail's `counts.messages_sent`, the same reader's count)
 - `queues/contact-bulk-action.job.schema.ts`, `workers/contact-bulk-action.processor.ts` — the
@@ -91,7 +92,7 @@ in pages through `ContactService.readExportPage` (`ContactRepository.listExportP
   routes 3–5 (rename / recolour, merge, delete) of feat-notifications-links-tags-and-inbox § 2 and the create
   (`POST /contact-tags`, feat-launch-ui-api-gaps § 9); its jobs are this folder's bulk action (`rename_tag`,
   `remove_tag`). Through `ContactServicePorts.tagCatalog` it also gives this folder's three tag adds (route 20's
-  `add_tags`, route 21's `add_tag`, the run's `addContactTags`) the account's spelling of a name in any case
+  `add_tags`, route 21's `add_tag`, the run's `addContactTags`) the account's spelling of a name in any case and Unicode form
   ("vip" → "VIP", 9-D5), read under the account's tag add lock — the create's — so two saves at once of "Sale"
   and "SALE" store one spelling (fix-lane-three-and-five-edge-cases CT1, D11)
 - `contact-property/` — nested: `app.contact_properties` and `app.contact_property_values`, routes RC-1 … RC-5
@@ -114,7 +115,8 @@ in pages through `ContactService.readExportPage` (`ContactRepository.listExportP
   remove's names too) with `contactTagKey`, the one form a tag's spellings share — an add skips a tag she holds
   in any case and a remove (route 20, route 21's `remove_tag`) takes it off in whatever capitals she holds it
   (fix-lane-three-and-five-edge-cases CT1, CT2, D11, D12)
-- `contact-tag-spelling.util.ts` — the one tag-name spacing rule (fix-lane-nine-edge-cases C4):
+- `contact-tag-spelling.util.ts` — the one tag-name rule: composed Unicode form
+  (fix-audience-tags-notes-and-filters TG1, bug 9) and spacing (fix-lane-nine-edge-cases C4):
   `contactTagText` and the spellings a filter value matches (`contactTagSpellings` — the `tags` condition, the
   list's `tags`, the inbox's `tag`); a plain module, so the schema, the validator, the automation tag list and the
   repositories read one rule without importing a DTO
@@ -235,7 +237,15 @@ in pages through `ContactService.readExportPage` (`ContactRepository.listExportP
   rewritten (D13). A tag route's job (a rename, merge or delete — `isTagRoute` on the job and its stored selection)
   selects its holders as stored (the internal `ContactFilter.tagsAsStored`) and its removal takes off that name only,
   in any case: deleting the look-alike `sale  2026` never strips `sale 2026`, and deleting `sale 2026` leaves
-  `sale  2026` on the contacts that hold both. Route 21's add and remove keep the one key. The contacts `q` is
+  `sale  2026` on the contacts that hold both. Route 21's add and remove keep the one key.
+  **One tag per word whatever its Unicode form** (fix-audience-tags-notes-and-filters TG1, D4, D5, bug 9): the same
+  rule first writes the name composed (NFC) — "café" with é as one sign or as e and an accent, ज़ as one sign or two —
+  and the 1–50 characters are counted on that name. The key folds the form too, a filter value matches a stored tag in
+  its typed, composed, tones apart (as a Windows Vietnamese keyboard types), decomposed and single-sign (Indian letters with a dot
+  below) forms, and the catalog's compares
+  fold it, so a tag stored earlier in the other form is found and reused, never doubled (`mergeContactTags` keeps the
+  account's stored form). No stored name is rewritten: a tag route's job still acts on exactly the stored name, so two
+  forms an account already holds as two tags are merged in the tag screen. The contacts `q` is
   checked as typed and kept so in a stored bulk or export filter; `readContactFilter` drops its leading `@`.
 - **The erase anonymises in place (CT11):** lock, then `eraseLockedContact` (feat-audience CTC16 —
   the one body the bulk erase shares): every registered `ContactErasureStep` (her tag

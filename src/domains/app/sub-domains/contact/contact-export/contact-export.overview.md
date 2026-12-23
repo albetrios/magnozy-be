@@ -60,6 +60,8 @@ shared `instagram-database-tasks` queue (AU-A20); the hourly app table clean-up 
 - **The file** (CE4, CE5, AU-D16, AU-A14): pages of 1,000 contacts in internal-key order, each its own unit of work
   (the page, her engagement counts, her property values); at most 100,000 rows, then cut with `is_truncated`; a
   UTF-8 CSV with a byte-order mark, the fixed columns then one per custom property (a one-of value as its label);
+  the tags in one cell joined with `|`, a tag that holds `|` or a double quote in double quotes with its own doubled
+  (`one more|"red|blue"|green` — fix-audience-tags-notes-and-filters EX1, D10, bug 14), so each stays one tag;
   the fixed columns are headed by their API names, a property's by its name as the app shows it — a header a reader
   would see as an earlier one gets `(2)`, then `(3)`, never another column's own name — while the cells are mapped by
   the property's key, so same-named or renamed properties never mix values;

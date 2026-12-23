@@ -49,6 +49,22 @@ function nameArrayOf(names: readonly string[]): SQL {
   )}]::text[]`;
 }
 
+/** A tag name in SQL in composed Unicode form (NFC), as `contactTagText` saves it today. */
+function composedName(name: SQL): SQL {
+  return sql`normalize(${name}, NFC)`;
+}
+
+/**
+ * The one form every spelling of a tag name shares in SQL (feat-launch-ui-api-gaps 9-D2;
+ * fix-audience-tags-notes-and-filters TG1, D4): composed and in lower case, so "Café" equals "café"
+ * and a name stored before the composed-form rule equals the one typed today. Composed again after
+ * `lower()`: a capital with no composed form of its own may have a small letter that has one. Case
+ * is folded by Postgres `lower()` only (JavaScript's `toLowerCase()` differs on letters such as "İ").
+ */
+function foldedName(name: SQL): SQL {
+  return composedName(sql`lower(${composedName(name)})`);
+}
+
 /** The columns a tag read returns: the row and its account's public id. */
 const TAG_COLUMNS = {
   id: contact_tags.id,
@@ -73,7 +89,9 @@ const TAG_COLUMNS = {
  *   `organization_id`. A name is unique per account in any case (feat-launch-ui-api-gaps 9-D2):
  *   the on-demand insert leaves out a name another row holds in another case and is
  *   `ON CONFLICT DO NOTHING`, so two lists at once make one row; the rename's clash check and the
- *   create's taken check compare `lower(name)` (the create under the account's add lock). The
+ *   create's taken check compare the folded name (the create under the account's add lock). Every
+ *   such compare goes through one fold — composed Unicode form and lower case — so a name stored in
+ *   the other form before fix-audience-tags-notes-and-filters TG1 is found and reused. The
  *   spelling read maps a typed name to the account's own spelling of it (9-D5); the contact
  *   sub-domain's tag adds read it under the same add lock (fix-lane-three-and-five-edge-cases CT1,
  *   D11), so two first adds of one name in two cases at the same moment hold one spelling. No
@@ -123,7 +141,8 @@ export class ContactTagRepository {
 
   /**
    * Makes a gray row for each name that has none (CG2); a name another call made first — or that
-   * another row, or an earlier name of the list, holds in another case (9-D2) — is skipped.
+   * another row, or an earlier name of the list, holds in another case (9-D2) — is skipped; the
+   * other Unicode form of a name is a row of its own (fix-audience-tags-notes-and-filters D5).
    */
   async insertMissing({
     organizationId,
@@ -135,8 +154,9 @@ export class ContactTagRepository {
     names: readonly string[];
   }): Promise<void> {
     if (names.length === 0) return;
-    // Case is folded by Postgres `lower()` only — the same fold the rename's and the create's checks
-    // use (JavaScript's `toLowerCase()` differs on letters such as "İ").
+    // Case only, never the Unicode form: contacts that hold both forms of a name keep both tags in
+    // the list, each with its count, so the two can be merged (D5). No new pair is made here: an
+    // add stores the account's own spelling (`findSpellings`).
     const result = await this.db().execute(sql`
       SELECT picked.name FROM (
         SELECT DISTINCT ON (lower(listed.name)) listed.name, listed.list_order
@@ -269,7 +289,7 @@ export class ContactTagRepository {
   }
 
   /**
-   * The spellings of `name` the account's live contacts hold now — equal to it ignoring case, the
+   * The spellings of `name` the account's live contacts hold now — equal to it by {@link foldedName}, the
    * folded count plus the pending deltas above 0 (as the list reads them), most held first. A name
    * nobody holds reads `[]`.
    */
@@ -288,12 +308,12 @@ export class ContactTagRepository {
         SELECT counts.tag, counts.contact_count AS change FROM app.contact_tag_counts AS counts
         WHERE counts.organization_id = ${organizationId}
           AND counts.channel_account_id = ${channelAccountId}
-          AND lower(counts.tag) = lower(${name})
+          AND ${foldedName(sql`counts.tag`)} = ${foldedName(sql`${name}::text`)}
         UNION ALL
         SELECT deltas.tag, deltas.change FROM app.contact_tag_count_deltas AS deltas
         WHERE deltas.organization_id = ${organizationId}
           AND deltas.channel_account_id = ${channelAccountId}
-          AND lower(deltas.tag) = lower(${name})
+          AND ${foldedName(sql`deltas.tag`)} = ${foldedName(sql`${name}::text`)}
       ) AS held
       GROUP BY held.tag
       HAVING sum(held.change) > 0
@@ -305,7 +325,7 @@ export class ContactTagRepository {
 
   /**
    * The account's own spelling of each name (feat-launch-ui-api-gaps 9-D5): the tag row equal to
-   * it ignoring case; else the spelling its live contacts hold most (counts plus pending deltas
+   * it by {@link foldedName}; else the spelling its live contacts hold most (counts plus pending deltas
    * above 0); else the name as given. A name held exactly keeps its spelling. Keyed by the name
    * as given.
    */
@@ -326,7 +346,7 @@ export class ContactTagRepository {
             SELECT tag.name FROM app.contact_tags AS tag
             WHERE tag.organization_id = ${organizationId}
               AND tag.channel_account_id = ${channelAccountId}
-              AND lower(tag.name) = lower(listed.name)
+              AND ${foldedName(sql`tag.name`)} = ${foldedName(sql`listed.name`)}
             ORDER BY (tag.name = listed.name) DESC, tag.id
             LIMIT 1
           ),
@@ -335,12 +355,12 @@ export class ContactTagRepository {
               SELECT counts.tag, counts.contact_count AS change FROM app.contact_tag_counts AS counts
               WHERE counts.organization_id = ${organizationId}
                 AND counts.channel_account_id = ${channelAccountId}
-                AND lower(counts.tag) = lower(listed.name)
+                AND ${foldedName(sql`counts.tag`)} = ${foldedName(sql`listed.name`)}
               UNION ALL
               SELECT deltas.tag, deltas.change FROM app.contact_tag_count_deltas AS deltas
               WHERE deltas.organization_id = ${organizationId}
                 AND deltas.channel_account_id = ${channelAccountId}
-                AND lower(deltas.tag) = lower(listed.name)
+                AND ${foldedName(sql`deltas.tag`)} = ${foldedName(sql`listed.name`)}
             ) AS held
             GROUP BY held.tag
             HAVING sum(held.change) > 0
@@ -420,7 +440,9 @@ export class ContactTagRepository {
   /**
    * The account's row of this name in ANY case (feat-launch-ui-api-gaps 9-D2, 9-D6), locked
    * `FOR UPDATE`, or `null` — the rename's clash check (leaving out the renamed tag itself, so a
-   * new case of its own name stays a rename) and the create's taken check.
+   * new case, or the composed form, of its own name stays a rename) and the create's taken check.
+   * An account may hold two Unicode forms of one name as two rows, stored before
+   * fix-audience-tags-notes-and-filters (D5): the row of exactly this name is then the answer.
    */
   async lockByName({
     organizationId,
@@ -433,16 +455,18 @@ export class ContactTagRepository {
     name: string;
     exceptContactTagId?: number;
   }): Promise<ContactTagRow | null> {
-    const [row] = await this.lockThenRead({
+    const storedName = foldedName(sql`${contact_tags.name}`);
+    const askedName = foldedName(sql`${name}::text`);
+    const rows = await this.lockThenRead({
       organizationId,
       where: and(
         eq(contact_tags.organization_id, organizationId),
         eq(contact_tags.channel_account_id, channelAccountId),
-        sql`lower(${contact_tags.name}) = lower(${name})`,
+        sql`${storedName} = ${askedName}`,
         exceptContactTagId === undefined ? undefined : ne(contact_tags.id, exceptContactTagId),
       ),
     });
-    return row ?? null;
+    return rows.find((row) => row.name === name) ?? rows[0] ?? null;
   }
 
   /** Changes a tag's name and / or colour; `updated_at` moves. */
@@ -579,8 +603,9 @@ export class ContactTagRepository {
 
   /**
    * How many of the account's live automations add each name (`steps.tags.list`) and how many of
-   * its live segments name it in a `tags` condition (CG8, § 2.10's `used_by`) — any case and
-   * spacing, as a contact would hold it.
+   * its live segments name it in a `tags` condition (CG8, § 2.10's `used_by`) — the same name in
+   * either Unicode form, as their tag step and filter read it (fix-audience-tags-notes-and-filters
+   * TG1); another case is another name here.
    */
   async countUsage({
     organizationId,
@@ -605,7 +630,7 @@ export class ContactTagRepository {
                 CASE WHEN jsonb_typeof(automation.steps -> 'tags' -> 'list') = 'array'
                   THEN automation.steps -> 'tags' -> 'list' ELSE '[]'::jsonb END
               ) AS added (tag)
-              WHERE btrim(added.tag) = listed.name
+              WHERE ${composedName(sql`btrim(added.tag)`)} = ${composedName(sql`listed.name`)}
             )
         ) AS automation_count,
         (
@@ -617,7 +642,7 @@ export class ContactTagRepository {
               SELECT 1 FROM jsonb_path_query(
                 segment.conditions, 'lax $.** ? (@.field == "tags").values[*]'
               ) AS named (value)
-              WHERE btrim(named.value #>> '{}') = listed.name
+              WHERE ${composedName(sql`btrim(named.value #>> '{}')`)} = ${composedName(sql`listed.name`)}
             )
         ) AS segment_count
       FROM unnest(${nameArrayOf(names)}) AS listed (name)
@@ -638,7 +663,10 @@ export class ContactTagRepository {
     );
   }
 
-  /** The account's live automations and segments that name this tag (CG8's warnings), by name. */
+  /**
+   * The account's live automations and segments that name this tag, in either Unicode form
+   * (CG8's warnings), by name.
+   */
   async listUsers({
     organizationId,
     channelAccountId,
@@ -659,7 +687,7 @@ export class ContactTagRepository {
             CASE WHEN jsonb_typeof(automation.steps -> 'tags' -> 'list') = 'array'
               THEN automation.steps -> 'tags' -> 'list' ELSE '[]'::jsonb END
           ) AS added (tag)
-          WHERE btrim(added.tag) = ${name}
+          WHERE ${composedName(sql`btrim(added.tag)`)} = ${composedName(sql`${name}::text`)}
         )
       ORDER BY automation.name, automation.id
     `);
@@ -673,7 +701,7 @@ export class ContactTagRepository {
           SELECT 1 FROM jsonb_path_query(
             segment.conditions, 'lax $.** ? (@.field == "tags").values[*]'
           ) AS named (value)
-          WHERE btrim(named.value #>> '{}') = ${name}
+          WHERE ${composedName(sql`btrim(named.value #>> '{}')`)} = ${composedName(sql`${name}::text`)}
         )
       ORDER BY segment.name, segment.id
     `);
