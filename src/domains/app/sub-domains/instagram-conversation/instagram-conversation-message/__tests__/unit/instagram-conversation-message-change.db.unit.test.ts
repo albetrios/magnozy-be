@@ -7,6 +7,7 @@ import {
   type InstagramConversationMessageServiceDependencies,
 } from '@/domains/app/sub-domains/instagram-conversation/instagram-conversation-message/instagram-conversation-message.service.js';
 import { InstagramConversationMessageRepository } from '@/domains/app/sub-domains/instagram-conversation/instagram-conversation-message/instagram-conversation-message.repository.js';
+import { InstagramTeamReplyInFlightError } from '@/domains/app/sub-domains/instagram-conversation/instagram-conversation-message/instagram-conversation-message.types.js';
 import { addAnalyticsDayCounts } from '@/domains/app/sub-domains/instagram-analytics/instagram-analytics.service.js';
 import {
   insertContact,
@@ -456,9 +457,11 @@ describe('InstagramConversationMessageService — message changes and the takeov
     function appMessage({
       metaMessageId,
       withPhoto,
+      isLastAttempt = false,
     }: {
       metaMessageId: string;
       withPhoto: boolean;
+      isLastAttempt?: boolean;
     }) {
       return service.recordInstagramAppMessage({
         databaseHandle: handle(),
@@ -470,6 +473,7 @@ describe('InstagramConversationMessageService — message changes and the takeov
         text: withPhoto ? null : 'typed in the app',
         attachments: withPhoto ? [metaPhoto()] : [],
         sentAt: new Date(),
+        isLastAttempt,
       });
     }
 
@@ -515,7 +519,7 @@ describe('InstagramConversationMessageService — message changes and the takeov
       ]);
     });
 
-    it('the photo echo of our reply still `sending` settles it and stores nothing — no copy (AF2, CV5)', async () => {
+    it('the photo echo of our reply still `sending` waits for the reply’s id; the event’s last try settles it — no copy (AF2, CV5, fix-inbox-truth-and-handover IE1)', async () => {
       await operatorQuery`
         INSERT INTO app.instagram_conversation_messages (public_id, organization_id,
           instagram_conversation_id, channel_account_id, contact_id, sender_type, kind, text,
@@ -527,6 +531,9 @@ describe('InstagramConversationMessageService — message changes and the takeov
 
       await expect(
         appMessage({ metaMessageId: 'm_our_photo', withPhoto: true }),
+      ).rejects.toBeInstanceOf(InstagramTeamReplyInFlightError);
+      await expect(
+        appMessage({ metaMessageId: 'm_our_photo', withPhoto: true, isLastAttempt: true }),
       ).resolves.toBeNull();
 
       expect(await threadRows()).toMatchObject([{ sender_type: 'team_member', kind: 'image' }]);
@@ -879,27 +886,6 @@ describe('InstagramConversationMessageService — message changes and the takeov
       expect(await takenBy()).toBe('instagram_app');
     });
 
-    it('a reply still `sending` is matched by time alone: an echo with other text still settles it sent (CV5, regression)', async () => {
-      await insertFailedReply({
-        text: 'On its way',
-        failureReason: null,
-        sendStatus: 'sending',
-        sentAt: new Date(),
-      });
-
-      await lateEcho({ metaMessageId: 'm_in_flight', text: 'Shipped today', sentAt: new Date() });
-
-      expect(await threadMessages()).toEqual([
-        {
-          sender_type: 'team_member',
-          send_status: 'sent',
-          failure_reason: null,
-          meta_message_id: 'm_in_flight',
-        },
-      ]);
-      expect(await takenBy()).toBe('team_member');
-    });
-
     it('a failed photo reply with a caption confirmed by its file’s echo saves text_not_sent — its caption never left (D28)', async () => {
       await insertFailedReply({
         text: 'Here is your order',
@@ -1025,6 +1011,220 @@ describe('InstagramConversationMessageService — message changes and the takeov
         'team_member',
         'instagram_app',
       ]);
+    });
+  });
+
+  /**
+   * fix-inbox-truth-and-handover R1 (bug #1, IE1–IE2): an echo is the team's reply only by Meta's id
+   * or by its words; anything else is the owner's message and is kept.
+   */
+  describe('an echo is ours only by its id or its words (fix-inbox-truth-and-handover #1)', () => {
+    const ourPhoto = (fileMetaMessageId?: string) => [
+      {
+        type: 'image',
+        upload_id: 'upl_ours',
+        meta_url: null,
+        meta_url_expires_at: null,
+        ...(fileMetaMessageId === undefined ? {} : { meta_message_id: fileMetaMessageId }),
+      },
+    ];
+
+    async function insertReply({
+      text,
+      kind,
+      sendStatus,
+      metaMessageId = null,
+      attachments = [],
+    }: {
+      text: string | null;
+      kind: 'text' | 'image';
+      sendStatus: 'sending' | 'sent';
+      metaMessageId?: string | null;
+      attachments?: unknown[];
+    }): Promise<void> {
+      await operatorQuery`
+        INSERT INTO app.instagram_conversation_messages (public_id, organization_id,
+          instagram_conversation_id, channel_account_id, contact_id, sender_type, kind, text,
+          attachments, sent_by_membership_id, send_status, meta_message_id, sent_at)
+        VALUES (${generatePublicId('instagramConversationMessage')}, ${organizationId},
+          ${conversationId}, ${channelAccountId}, ${contact.id}, 'team_member', ${kind}, ${text},
+          ${JSON.stringify(attachments)}::jsonb, ${membershipId}, ${sendStatus}, ${metaMessageId},
+          now() - interval '20 seconds')`;
+    }
+
+    function echo({
+      metaMessageId,
+      text,
+      isLastAttempt = false,
+    }: {
+      metaMessageId: string;
+      text: string | null;
+      isLastAttempt?: boolean;
+    }): Promise<unknown> {
+      return service.recordInstagramAppMessage({
+        databaseHandle: handle(),
+        organizationId,
+        channelAccountId,
+        contactInstagramUserId: contact.instagram_user_id ?? '',
+        metaMessageId,
+        kind: text === null ? 'image' : 'text',
+        text,
+        attachments: text === null ? [metaPhoto()] : [],
+        sentAt: new Date(),
+        isLastAttempt,
+      });
+    }
+
+    async function thread() {
+      return operatorQuery<
+        Array<{
+          sender_type: string;
+          text: string | null;
+          send_status: string | null;
+          meta_message_id: string | null;
+        }>
+      >`SELECT sender_type, text, send_status, meta_message_id
+        FROM app.instagram_conversation_messages
+        WHERE instagram_conversation_id = ${conversationId} ORDER BY sent_at, id`;
+    }
+
+    it.each([
+      { owner: 'words', text: 'Price is 1500 rupees, free delivery' },
+      { owner: 'a photo', text: null },
+    ])('keeps $owner the owner sends from the phone right after a team photo', async ({ text }) => {
+      await insertReply({
+        text: null,
+        kind: 'image',
+        sendStatus: 'sent',
+        metaMessageId: 'm_team_photo',
+        attachments: ourPhoto('m_team_photo'),
+      });
+
+      await echo({ metaMessageId: 'm_owner', text });
+      // Meta delivers it again: still once.
+      await echo({ metaMessageId: 'm_owner', text });
+
+      expect(await thread()).toEqual([
+        {
+          sender_type: 'team_member',
+          text: null,
+          send_status: 'sent',
+          meta_message_id: 'm_team_photo',
+        },
+        { sender_type: 'instagram_app', text, send_status: null, meta_message_id: 'm_owner' },
+      ]);
+    });
+
+    it('keeps the owner’s words while a team photo is still being sent, and leaves the photo `sending`', async () => {
+      await insertReply({
+        text: null,
+        kind: 'image',
+        sendStatus: 'sending',
+        attachments: ourPhoto(),
+      });
+
+      await echo({ metaMessageId: 'm_owner', text: 'only 2 left!' });
+
+      expect(await thread()).toMatchObject([
+        { sender_type: 'team_member', send_status: 'sending', meta_message_id: null },
+        { sender_type: 'instagram_app', text: 'only 2 left!' },
+      ]);
+    });
+
+    it('waits while a reply with other words is being sent, stores nothing meanwhile, then keeps the owner’s message', async () => {
+      await insertReply({ text: 'Yes, red is in stock', kind: 'text', sendStatus: 'sending' });
+
+      await expect(echo({ metaMessageId: 'm_owner', text: 'only 2 left!' })).rejects.toBeInstanceOf(
+        InstagramTeamReplyInFlightError,
+      );
+      expect(await thread()).toMatchObject([{ send_status: 'sending', meta_message_id: null }]);
+
+      // The reply's own answer settles it; the event's retry then reads the owner's message.
+      await operatorQuery`
+        UPDATE app.instagram_conversation_messages
+        SET send_status = 'sent', meta_message_id = 'm_team'
+        WHERE instagram_conversation_id = ${conversationId}`;
+      await echo({ metaMessageId: 'm_owner', text: 'only 2 left!' });
+      await echo({ metaMessageId: 'm_team', text: 'Yes, red is in stock' });
+
+      expect(await thread()).toMatchObject([
+        { sender_type: 'team_member', text: 'Yes, red is in stock', meta_message_id: 'm_team' },
+        { sender_type: 'instagram_app', text: 'only 2 left!', meta_message_id: 'm_owner' },
+      ]);
+    });
+
+    it('keeps the owner’s message on the event’s last try when the reply is still being sent, and never gives the reply its id', async () => {
+      await insertReply({ text: 'Yes, red is in stock', kind: 'text', sendStatus: 'sending' });
+
+      await echo({ metaMessageId: 'm_owner', text: 'only 2 left!', isLastAttempt: true });
+
+      expect(await thread()).toMatchObject([
+        { sender_type: 'team_member', send_status: 'sending', meta_message_id: null },
+        { sender_type: 'instagram_app', text: 'only 2 left!' },
+      ]);
+    });
+
+    it('takes both messages of one photo and caption reply as the reply, and the owner’s next photo as the owner’s', async () => {
+      await insertReply({
+        text: 'Here is the bag',
+        kind: 'image',
+        sendStatus: 'sent',
+        metaMessageId: 'm_caption',
+        attachments: ourPhoto('m_file'),
+      });
+
+      await echo({ metaMessageId: 'm_file', text: null });
+      await echo({ metaMessageId: 'm_caption', text: 'Here is the bag' });
+      expect(await thread()).toHaveLength(1);
+
+      await echo({ metaMessageId: 'm_owner', text: null });
+      expect(await thread()).toMatchObject([
+        { sender_type: 'team_member' },
+        { sender_type: 'instagram_app', meta_message_id: 'm_owner' },
+      ]);
+    });
+
+    it('a settled file reply keeps the id its file went out as, beside the caption’s (IE2)', async () => {
+      await insertReply({
+        text: 'Here is the bag',
+        kind: 'image',
+        sendStatus: 'sending',
+        attachments: ourPhoto(),
+      });
+      const [saved] = await operatorQuery<Array<{ id: string; sent_at: Date }>>`
+        SELECT id::text, sent_at FROM app.instagram_conversation_messages
+        WHERE instagram_conversation_id = ${conversationId}`;
+
+      await new InstagramConversationMessageRepository(
+        getOperatorDatabase() as unknown as RequestScopedPostgresDatabase,
+      ).finishTeamReply({
+        organizationId,
+        messageId: Number(saved?.id),
+        sentAt: saved?.sent_at ?? new Date(),
+        sendStatus: 'sent',
+        metaMessageId: 'm_caption',
+        fileMetaMessageId: 'm_file',
+        failureReason: null,
+      });
+
+      const rows = await operatorQuery<Array<{ meta_message_id: string; attachments: unknown[] }>>`
+        SELECT meta_message_id, attachments FROM app.instagram_conversation_messages
+        WHERE instagram_conversation_id = ${conversationId}`;
+      expect(rows).toEqual([{ meta_message_id: 'm_caption', attachments: ourPhoto('m_file') }]);
+    });
+
+    it('still takes both messages of a photo and caption reply whose file’s id was not saved', async () => {
+      await insertReply({
+        text: 'Here is the bag',
+        kind: 'image',
+        sendStatus: 'sent',
+        metaMessageId: 'm_caption',
+        attachments: ourPhoto(),
+      });
+
+      await echo({ metaMessageId: 'm_file', text: null });
+
+      expect(await thread()).toHaveLength(1);
     });
   });
 

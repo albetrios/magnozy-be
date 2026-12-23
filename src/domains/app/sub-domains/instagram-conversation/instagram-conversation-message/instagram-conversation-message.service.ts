@@ -84,6 +84,7 @@ import {
   INSTAGRAM_TEAM_REPLY_MAYBE_DELIVERED_REASONS,
   INSTAGRAM_TEAM_REPLY_TEXT_NOT_SENT_REASON,
 } from './instagram-conversation-message.constants.js';
+import { InstagramTeamReplyInFlightError } from './instagram-conversation-message.types.js';
 import type {
   InstagramConversationMessageListInput,
   InstagramConversationMessageOutput,
@@ -158,7 +159,16 @@ type TeamReplyFileKind = 'image' | 'audio' | 'file';
 interface TeamReplySettlement {
   sendStatus: 'sent' | 'failed';
   metaMessageId: string | null;
+  /** The id its file went out as (fix-inbox-truth-and-handover IE2); `null` without a file. */
+  fileMetaMessageId: string | null;
   failureReason: string | null;
+}
+
+/** What {@link TeamReplySettlement} reads of a reply's sends: the file's own id, and the text's failure. */
+interface SentTeamReplyParts {
+  fileMetaMessageId: string | null;
+  /** The text's error when the file went but the text did not; `null` otherwise. */
+  textFailure: unknown;
 }
 
 /**
@@ -215,9 +225,9 @@ function instagramConversationReplyLockKey({
 }
 
 /**
- * How long before an echo's time a team reply counts as ours (CV5): one still `sending`, or one
- * settled `failed` with a maybe-delivered reason that the echo looks like (fix-lane-twelve-edge-cases
- * D13) — counted back from Meta's time of the echo, so a webhook backlog changes nothing.
+ * How long before an echo's time a team reply can be the one it copies (CV5,
+ * `matchTeamReplyEcho`) — counted back from Meta's time of the echo, so a webhook backlog changes
+ * nothing.
  */
 const TEAM_REPLY_ECHO_GRACE_MILLISECONDS = 2 * 60 * 1000;
 
@@ -582,7 +592,7 @@ export class InstagramConversationMessageService implements InstagramConversatio
             return message;
           },
         });
-        let textFailure: unknown = null;
+        let sent: SentTeamReplyParts = { fileMetaMessageId: null, textFailure: null };
         const outcome = await this.callMeta({
           scope,
           access,
@@ -595,7 +605,7 @@ export class InstagramConversationMessageService implements InstagramConversatio
               replyToMetaMessageId: prepared.replyToMetaMessageId,
               recordUsage,
             });
-            textFailure = result.textFailure;
+            sent = result;
             return result.metaMessageId;
           },
         });
@@ -608,7 +618,7 @@ export class InstagramConversationMessageService implements InstagramConversatio
         }
         // Anything that may have reached Meta answers the reply as a cacheable 200 — the same key
         // replays it, never resends.
-        const settlement = await this.settlementOf({ scope, access, outcome, textFailure });
+        const settlement = await this.settlementOf({ scope, access, outcome, sent });
         const isSettled = await this.settleTeamReply({
           scope,
           key,
@@ -748,23 +758,31 @@ export class InstagramConversationMessageService implements InstagramConversatio
     scope,
     access,
     outcome,
-    textFailure,
+    sent,
   }: {
     scope: OrganizationPrincipalDatabaseScope;
     access: InstagramSendAccess;
     outcome: Awaited<ReturnType<InstagramConversationMessageService['callMeta']>>;
-    textFailure: unknown;
+    sent: SentTeamReplyParts;
   }): Promise<TeamReplySettlement> {
     if (outcome.kind === 'failed') {
-      return { sendStatus: 'failed', metaMessageId: null, failureReason: outcome.group };
+      return {
+        sendStatus: 'failed',
+        metaMessageId: null,
+        fileMetaMessageId: null,
+        failureReason: outcome.group,
+      };
     }
+    const { metaMessageId } = outcome;
+    const { fileMetaMessageId, textFailure } = sent;
     if (textFailure === null) {
-      return { sendStatus: 'sent', metaMessageId: outcome.metaMessageId, failureReason: null };
+      return { sendStatus: 'sent', metaMessageId, fileMetaMessageId, failureReason: null };
     }
     await this.readFailure({ scope, access, error: textFailure });
     return {
       sendStatus: 'sent',
-      metaMessageId: outcome.metaMessageId,
+      metaMessageId,
+      fileMetaMessageId,
       failureReason: INSTAGRAM_TEAM_REPLY_TEXT_NOT_SENT_REASON,
     };
   }
@@ -1095,7 +1113,7 @@ export class InstagramConversationMessageService implements InstagramConversatio
             }),
         });
         if (claimed === null) throw messageNotRetryableError();
-        let textFailure: unknown = null;
+        let sent: SentTeamReplyParts = { fileMetaMessageId: null, textFailure: null };
         const outcome = await this.callMeta({
           scope,
           access,
@@ -1108,12 +1126,12 @@ export class InstagramConversationMessageService implements InstagramConversatio
               replyToMetaMessageId: message.reply_to_meta_message_id,
               recordUsage,
             });
-            textFailure = result.textFailure;
+            sent = result;
             return result.metaMessageId;
           },
         });
         const { settlement, restoreSentAt } = retrySave({
-          settlement: await this.settlementOf({ scope, access, outcome, textFailure }),
+          settlement: await this.settlementOf({ scope, access, outcome, sent }),
           previous: message,
         });
         const isSettled = await this.settleTeamReply({
@@ -1434,16 +1452,17 @@ export class InstagramConversationMessageService implements InstagramConversatio
 
   /**
    * The intake's write of an echo the account sent from the Instagram app (CV4) — a message of
-   * `sender_type: instagram_app`, unless it is ours (a team reply's echo matched by Meta's id, one
-   * still `sending` in the last two minutes, or one settled `failed` with a maybe-delivered reason in
-   * the last two minutes that the echo looks like — fix-lane-twelve-edge-cases D12–D14) — and the
+   * `sender_type: instagram_app`, unless it is ours (a team reply's echo, known by Meta's id
+   * or, in the last two minutes, by its words — `matchTeamReplyEcho`, fix-inbox-truth-and-handover
+   * IE1) — and the
    * Instagram app takes the conversation unless a team member holds it (CV4, ROUTE row R11) or the
    * account's `is_hand_over_enabled` is off (feat-launch-ui-api-gaps 7-D4, 7-C4; no settings row →
    * on). It never stops a run (7-Q4).
    *
    * @remarks
    * Algorithm: the Meta-id look-up, her live contact (none → nothing stored), the lock-or-create,
-   * the team reply check (`matchTeamReplyEcho`, given the echo's text) — an echo that moves our reply
+   * the team reply check (`matchTeamReplyEcho`); an echo a reply still being sent could own throws
+   * {@link InstagramTeamReplyInFlightError}, so the event is tried again a few seconds later — an echo that moves our reply
    * to `sent` (from `sending`, or from a maybe-delivered `failed` its echo came after) makes that
    * reply's accepted-reply change here, in the same commit, exactly once (bug #42: a `failed` reply
    * made none, and one still `sending` has not been settled yet) — so a late echo stores no
@@ -1452,7 +1471,7 @@ export class InstagramConversationMessageService implements InstagramConversatio
    * them, and the file copy is answered by the check her message's write and the copy job use
    * (`isCopyPending`: a file on Meta's link, not copied, not refused) — the intake enqueues it after
    * the commit (fix-lane-twelve-edge-cases AF1–AF2, #6). Failure
-   * modes: a database error rolls the event back. Side effects: one message row and the
+   * modes: a database error, or an echo not told yet, rolls the event back. Side effects: one message row and the
    * conversation row; for our reply's echo, the reply row, the conversation row and the day's
    * response count. Answers the file copy, or `null` (nothing stored, ours, or no file to copy).
    */
@@ -1486,8 +1505,11 @@ export class InstagramConversationMessageService implements InstagramConversatio
       conversationId: conversation.id,
       since: new Date(input.sentAt.getTime() - TEAM_REPLY_ECHO_GRACE_MILLISECONDS),
       metaMessageId: input.metaMessageId,
+      kind: input.kind,
       text: input.text,
+      isLastAttempt: input.isLastAttempt === true,
     });
+    if (echo.isUndecided) throw new InstagramTeamReplyInFlightError();
     if (echo.settled !== null) {
       // Its echo came before the reply's own settlement, or after a maybe-delivered failure
       // (fix-lane-twelve-edge-cases D14): Instagram took it, so the accepted reply's change is made
@@ -2189,7 +2211,7 @@ export class InstagramConversationMessageService implements InstagramConversatio
     file: { attachmentId: string; kind: TeamReplyFileKind } | null;
     replyToMetaMessageId: string | null;
     recordUsage: ReturnType<InstagramSendAccessService['buildUsageRecorder']>;
-  }): Promise<{ metaMessageId: string | null; textFailure: unknown }> {
+  }): Promise<SentTeamReplyParts & { metaMessageId: string | null }> {
     const send = (message: InstagramOutgoingMessage) =>
       this.metaClient.sendMessage({
         encryptedAccessToken: access.encryptedAccessToken ?? '',
@@ -2202,11 +2224,13 @@ export class InstagramConversationMessageService implements InstagramConversatio
     const replyTo =
       replyToMetaMessageId === null ? {} : { reply_to: { mid: replyToMetaMessageId } };
     let lastId: string | null = null;
+    let fileMetaMessageId: string | null = null;
     if (file !== null) {
       const sent = await send({
         attachment: { type: file.kind, payload: { attachment_id: file.attachmentId } },
         ...replyTo,
       });
+      fileMetaMessageId = sent.messageId;
       lastId = sent.messageId;
     }
     if (text !== null && text.length > 0) {
@@ -2216,10 +2240,10 @@ export class InstagramConversationMessageService implements InstagramConversatio
       } catch (error) {
         // The file already reached her: the reply is delivered in part, never a failure to retry.
         if (file === null) throw error;
-        return { metaMessageId: lastId, textFailure: error };
+        return { metaMessageId: lastId, fileMetaMessageId, textFailure: error };
       }
     }
-    return { metaMessageId: lastId, textFailure: null };
+    return { metaMessageId: lastId, fileMetaMessageId, textFailure: null };
   }
 
   /**

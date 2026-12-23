@@ -112,8 +112,14 @@ the message object, and ROUTE row R8 the failed team reply's retry
   message.
 - **Direct calls are guarded** (I-D10): her 24-hour window, the account's `login_expired` / `access_off` /
   `account_not_shared` stops, Meta's usage (`429 meta_usage_wait`); a `190` breaks the connection.
-- **An echo of ours is never stored twice**: matched by Meta's id, or by a team reply still `sending` in the last two
-  minutes — that echo settles the reply `sent` and makes its conversation change; any other echo is the Instagram
+- **An echo of ours is never stored twice, and the owner's is never dropped** (fix-inbox-truth-and-handover
+  IE1–IE2, bug #1): an echo is ours by Meta's id — the row's, or the one a file reply keeps for its file's own message
+  (`attachments[0].meta_message_id`; a file with a text is two messages) — or by its words, never by time alone. One
+  that carries the words of a reply still `sending` in the last two minutes settles it `sent` and makes its
+  conversation change. One a reply still being sent could own without showing it (other words, or a file with no words)
+  is not decided yet: the write throws `InstagramTeamReplyInFlightError`, the event's unit rolls back and its own
+  retry (5 s, then growing) reads the echo again once the reply's id is saved; only the event's last try goes by looks
+  (a file's echo for a file reply), so a reply whose process died is still confirmed. Any other echo is the Instagram
   app's message (its takeover is ROUTE row R11's), stored with its kind and files as the echo reader reads them,
   its file copy answered by the copy job's own check (`isCopyPending` — a file on Meta's link, not copied, not
   refused), which her message's write uses too — fix-lane-twelve-edge-cases AF1–AF2, #6.

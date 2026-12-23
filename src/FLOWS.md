@@ -1050,7 +1050,7 @@ sequenceDiagram
   which makes the change then: never an Instagram-app copy, never the Instagram app's take (fix-lane-twelve-edge-cases
   C1, bug #1). A failed Retry keeps that possible: one that may have reached her keeps the retry time, one that
   reached nothing keeps a maybe-delivered first try's reason (D26–D27); and the team and response times never move
-  back behind a newer reply's (D29). An echo goes first to the reply it looks like, then to one still `sending`, so a
+  back behind a newer reply's (D29). An echo is taken for a reply only by its id or its words (fix-inbox-truth-and-handover IE1), one still `sending` first, so a
   failed reply's text typed again as a new reply never ends `sent` twice (D34); a caption's echo clears the
   `text_not_sent` its file's echo saved (D35).
 - **Mark unread** (feat-launch-ui-api-gaps 8-D1, D23) — the read's mirror: the unread count becomes at least 1 (an

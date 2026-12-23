@@ -40,6 +40,11 @@ export interface InstagramConversationMessageAttachment {
   caption?: string | null;
   /** When its copy was refused for good (host, size, type, content) — the upkeep never re-adds it. */
   copy_refused_at?: string | null;
+  /**
+   * Meta's id of the message a team reply's file went out as (fix-inbox-truth-and-handover IE2): a
+   * file with a text is two messages, and the row's own `meta_message_id` is the text's.
+   */
+  meta_message_id?: string | null;
 }
 
 /** A reaction message's emoji and the Meta message it reacts to (2.B.3). */
