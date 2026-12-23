@@ -27,24 +27,24 @@ function withSingleSignLetters(text: string): string {
   );
 }
 
+/** The five Vietnamese tone marks: grave, acute, tilde, hook above, dot below. */
+const TONE_MARK = /[\u0300\u0301\u0303\u0309\u0323]/u;
+
 /**
- * The text's letters that carry two marks as some keyboards type them: one mark composed with the
- * letter, the other a sign of its own — "ế" as ê and an acute, "ộ" as ô and a dot below. `keptMark`
- * is the mark left apart, in the decomposed order; `text` is composed.
+ * The composed text with every tone a sign of its own and any other mark kept on its letter, as a
+ * Windows Vietnamese keyboard types it: "ớ" as ơ and an acute, "á" as a and an acute.
  */
-function withOneMarkApart({
-  text,
-  keptMark,
-}: {
-  text: string;
-  keptMark: 'first' | 'second';
-}): string {
-  return Array.from(text, (character) => {
-    const [letter = '', first, second, ...others] = character.normalize('NFD');
-    if (first === undefined || second === undefined || others.length > 0) return character;
-    return keptMark === 'second'
-      ? `${letter}${first}`.normalize('NFC') + second
-      : `${letter}${second}`.normalize('NFC') + first;
+function withTonesApart(composed: string): string {
+  return Array.from(composed, (character) => {
+    const signs = Array.from(character.normalize('NFD'));
+    const tone = signs.find((sign) => TONE_MARK.test(sign));
+    if (tone === undefined || signs.length === 1) return character;
+    return (
+      signs
+        .filter((sign) => sign !== tone)
+        .join('')
+        .normalize('NFC') + tone
+    );
   }).join('');
 }
 
@@ -83,7 +83,7 @@ export function contactTagText(value: string): string {
  * The stored spellings one tag value a filter names can match: as typed, and as {@link contactTagText}
  * saves it today (fix-lane-nine-edge-cases C4, D14), each also in the Unicode forms a tag saved
  * before the composed-form rule may have — composed, decomposed (NFD), with the Indian letters
- * that are one sign and with one of a letter's two marks apart (fix-audience-tags-notes-and-filters TG1, D4) — deduplicated, never empty. A tag
+ * that are one sign and with the tone marks apart (fix-audience-tags-notes-and-filters TG1, D4) — deduplicated, never empty. A tag
  * saved before the one-space rule keeps its run of spaces (`sale  2026`), so a value naming it still
  * finds those contacts and the ones tagged since (`sale 2026`); either form of "café" finds the
  * holders of both. The one rule of every tag match on `contacts.tags`: the segment `tags` condition,
@@ -98,8 +98,7 @@ export function contactTagSpellings(value: string): string[] {
       composed,
       spaced.normalize('NFD'),
       withSingleSignLetters(composed),
-      withOneMarkApart({ text: composed, keptMark: 'second' }),
-      withOneMarkApart({ text: composed, keptMark: 'first' }),
+      withTonesApart(composed),
     ];
   });
   return [...new Set(spellings)].filter((spelling) => spelling !== '');

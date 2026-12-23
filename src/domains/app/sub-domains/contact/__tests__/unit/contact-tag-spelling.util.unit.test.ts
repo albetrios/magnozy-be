@@ -65,6 +65,13 @@ describe('contact tag spelling: one Unicode form', () => {
     expect(contactTagSpellings(`ti${partly}ng`)).toContain(`ti${letter}ng`);
   });
 
+  it('finds a tag typed with every tone apart, as a Windows Vietnamese keyboard does', () => {
+    const composed = 'kh\u00E1ch m\u1EDBi';
+    const tonesApart = 'kha\u0301ch m\u01A1\u0301i';
+    expect(contactTagSpellings(composed)).toContain(tonesApart);
+    expect(contactTagSpellings(tonesApart)).toContain(composed);
+  });
+
   it('counts 50 characters on the typed or the composed form', () => {
     expect(isContactTagLengthAllowed('e\u0301'.repeat(50))).toBe(true);
     expect(isContactTagLengthAllowed('e\u0301'.repeat(51))).toBe(false);

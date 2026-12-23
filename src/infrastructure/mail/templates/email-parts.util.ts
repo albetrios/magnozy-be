@@ -144,11 +144,15 @@ export function emailCallout({ title, html }: { title: string; html: string }): 
 </table>`;
 }
 
+/** Splits a text into characters as a reader sees them. */
+const CHARACTERS = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+
 /**
  * A nested v4 panel naming who and what (the invitation's organization and inviter): a tilted
  * pastel initial tile, a title and a muted line.
  *
- * @remarks `title` and `subtitle` are HTML-escaped here; the tile shows the title's first letter.
+ * @remarks `title` and `subtitle` are HTML-escaped here; the tile shows the title's first
+ * character as a reader sees it — an emoji, a flag or a family whole, never half of one.
  */
 export function emailEntityPanel({
   title,
@@ -160,7 +164,8 @@ export function emailEntityPanel({
   pastel?: EmailPastel;
 }): string {
   const tone = EMAIL_PASTEL[pastel];
-  const initial = escapeHtml((title.trim().charAt(0) || '?').toUpperCase());
+  const [first] = CHARACTERS.segment(title.trim());
+  const initial = escapeHtml((first?.segment ?? '?').toUpperCase());
   return `<table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="margin:24px 0 8px;">
   <tr>
     <td bgcolor="${EMAIL_COLOR.paper}" class="mz-panel" style="padding:16px 18px;border-radius:18px;background:${EMAIL_COLOR.paper};border:1px solid ${EMAIL_COLOR.line};">
