@@ -192,7 +192,8 @@ instagram_not_connected` for another organization's, a revoked or a non-Instagra
   per comment, so after an earlier try of ours with no clear answer (`no_answer` or `try_later` in the message's
   attempts — never `tries`, which a refused file also uses) the message is `sent` with no Meta id: its run goes on and
   it counts once, as any sent one; with no such try it is `skipped` · `duplicate`. It starts no stop, is never counted
-  in a row, and passes no account test. Each lane's own rules plug in through
+  in a row, and as an account test it ends an `instagram_down` stop only (Instagram answered, so it is up); on a
+  block, a too-fast limit or an access stop it says nothing about the account. Each lane's own rules plug in through
   `InstagramSendLaneRules` (R43–R45; the fast lane's `checkFastMessage` before its claim, R44); a lane without rules
   sends nothing. A test that says nothing about the
   account (that person, that text) tests again up to 3 turns (`testMaxTurns`), then the stop waits its time again.

@@ -1038,18 +1038,126 @@ describe('InstagramSendCoreService (database)', () => {
       expect(row).toMatchObject({ status: 'sent', reason: null, tries: 0 });
     });
 
-    it("as an account's test it says nothing about the account: the stop is not ended", async () => {
-      const message = await openingAfter(400, { error: { code: 2 } });
+    /** The account's stop time is over: its next turn is the test. */
+    async function endStopTime() {
       await operatorQuery`
-        UPDATE app.instagram_send_lanes
-        SET state = 'stopped', stop_reason = 'blocked', stop_count = 1,
-            stop_until = now() - interval '1 minute', next_run_at = NULL
-        WHERE channel_account_id = ${account.channel_account_id} AND lane = 'slow'`;
+        UPDATE app.instagram_send_lanes SET stop_until = now() - interval '1 minute'
+        WHERE channel_account_id = ${account.channel_account_id} AND stop_reason IS NOT NULL`;
+    }
+
+    /** The slow lane's three unclear answers in a row: every lane stopped as `instagram_down`. */
+    async function threeHiccups() {
+      // The fence settles a 5xx `unknown`; Meta's code 2 with a 4xx is as unclear and retried.
+      const status = env.SEND_FENCE_ENABLED ? 400 : 500;
+      const messages = await threeWaitingOpenings();
+      for (const message of messages) {
+        // The plug sends the oldest waiting message: the others wait aside, so each is another person's.
+        await operatorQuery`
+          UPDATE app.instagram_outgoing_messages SET status = 'unknown'
+          WHERE status = 'waiting' AND id <> ${message.id}`;
+        metaAnswers(status, { error: { code: 2 } });
+        await turn('slow');
+        await operatorQuery`
+          UPDATE app.instagram_outgoing_messages SET status = 'waiting' WHERE status = 'unknown'`;
+      }
+      for (const lane of ['slow', 'fast', 'reply', 'broadcast'] as const) {
+        expect((await laneRow(account, lane)).stop_reason).toBe('instagram_down');
+      }
+      return messages;
+    }
+
+    for (const isOn of [false, true]) {
+      it(`ends an Instagram down stop at its first test, never longer, and the next person is sent (hardening flags on: ${isOn})`, async () => {
+        await withHardeningFlags({
+          isOn,
+          run: async () => {
+            await threeHiccups();
+            await endStopTime();
+            metaAnswers(400, ALREADY_SENT);
+            await turn('slow');
+            for (const lane of ['slow', 'fast', 'reply', 'broadcast'] as const) {
+              expect(await laneRow(account, lane)).toMatchObject({
+                stop_reason: null,
+                stop_until: null,
+                testing_lane: null,
+              });
+            }
+            expect((await readStopRows(account.channel_account_id)).at(-1)).toMatchObject({
+              reason: 'instagram_down',
+              ended_by: 'test',
+            });
+            metaAnswers(200, { message_id: 'mid.next-person' });
+            await turn('slow');
+            const rows = await readInstagramOutgoingMessages(organization.id);
+            expect(rows.map((row) => [row.status, row.instagram_message_id])).toEqual([
+              ['sent', null],
+              ['sent', 'mid.next-person'],
+              ['waiting', null],
+            ]);
+          },
+        });
+      });
+
+      it(`a test of a down stop Instagram still answers with a 5xx waits its time again (hardening flags on: ${isOn})`, async () => {
+        await withHardeningFlags({
+          isOn,
+          run: async () => {
+            await threeHiccups();
+            await endStopTime();
+            metaAnswers(500, { error: { code: 2 } });
+            await turn('slow');
+            const held = await laneRow(account, 'slow');
+            expect(held).toMatchObject({ stop_reason: 'instagram_down', testing_lane: null });
+            expect(held.stop_until!.getTime()).toBeGreaterThan(Date.now() + 4 * 60_000);
+          },
+        });
+      });
+
+      for (const reason of [
+        'blocked',
+        'too_fast',
+        'account_flagged',
+        'access_off',
+        'app_not_approved',
+      ] as const) {
+        it(`says nothing about a ${reason} stop: it is not ended, and waits its time again after 3 turns (hardening flags on: ${isOn})`, async () => {
+          await withHardeningFlags({
+            isOn,
+            run: async () => {
+              await threeWaitingOpenings();
+              await operatorQuery`
+                UPDATE app.instagram_send_lanes
+                SET state = 'stopped', stop_reason = ${reason}, stop_count = 1,
+                    stop_until = now() - interval '1 minute', next_run_at = NULL
+                WHERE channel_account_id = ${account.channel_account_id} AND lane = 'slow'`;
+              for (const isLast of [false, false, true]) {
+                metaAnswers(400, ALREADY_SENT);
+                await turn('slow');
+                const held = await laneRow(account, 'slow');
+                expect(held.stop_reason).toBe(reason);
+                expect(held.stop_until!.getTime() > Date.now()).toBe(isLast);
+              }
+            },
+          });
+        });
+      }
+    }
+
+    it('ends an Instagram down stop also when its message is a duplicate (no earlier unclear try)', async () => {
+      await waitingOpeningMessage();
+      await laneService.startLaneStop({
+        scope: scope(),
+        organizationId: organization.id,
+        channelAccountId: account.channel_account_id,
+        lanes: 'all',
+        reason: 'instagram_down',
+        stopUntil: new Date(Date.now() - 60_000),
+      });
       metaAnswers(400, ALREADY_SENT);
       await turn('slow');
       const [row] = await readInstagramOutgoingMessages(organization.id);
-      expect(row).toMatchObject({ public_id: message.public_id, status: 'sent' });
-      expect((await laneRow(account, 'slow')).stop_reason).toBe('blocked');
+      expect(row).toMatchObject({ status: 'skipped', reason: 'duplicate' });
+      expect((await laneRow(account, 'slow')).stop_reason).toBeNull();
     });
   });
 
