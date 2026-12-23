@@ -85,7 +85,7 @@ export function channelAccountRoutes(service: ChannelAccountService): FastifyPlu
         schema: {
           summary: 'Disconnect a channel account',
           description:
-            "Disconnects one account: removes its starter questions and unsubscribes it from its webhook events at Instagram (each best effort), then marks it revoked and stops its sending in one commit. The connection's token is erased only with the connection's last account. Its live automations are paused in the same commit (the owner resumes them after adding the account back); contacts and history stay, and the plan frees one place. 404 channel_account_not_found when it is not this organization's or already revoked. Team organizations only. Requires CHANNEL_ACCOUNT_MANAGE permission.",
+            "Disconnects one account: removes its starter questions and unsubscribes it from its webhook events at Instagram (each best effort), then marks it revoked and stops its sending in one commit. The connection's token is erased only with the connection's last account. Its live automations are paused in the same commit (the owner resumes them after adding the account back) and its scheduled, sending and waiting-for-chats broadcasts are cancelled (cancel_reason disconnected), never sent after adding it back; contacts and history stay, and the plan frees one place. 404 channel_account_not_found when it is not this organization's or already revoked. Team organizations only. Requires CHANNEL_ACCOUNT_MANAGE permission.",
           tags: ['Channel account'],
           params: channelAccountIdParamsDto,
         },

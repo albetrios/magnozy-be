@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { ValidationError } from '@/shared/errors/index.js';
 import { publicIdPlaceholderFor } from '@/shared/utils/identity/public-id.util.js';
 import {
+  validateCancelBroadcastBody,
   validateCreateBroadcastBody,
   validateDuplicateBroadcastBody,
-  validateEmptyBroadcastAction,
   validateListBroadcastsQuery,
   validateSendBroadcastBody,
   validateUpdateBroadcastBody,
@@ -290,8 +290,14 @@ describe('broadcast validator (routes-final § 7.A.8, BC8, BC10)', () => {
   });
 
   it('takes a strictly empty cancel body', () => {
-    expect(() => validateEmptyBroadcastAction(undefined)).not.toThrow();
-    expect(() => validateEmptyBroadcastAction({})).not.toThrow();
-    expect(fieldsOf(() => validateEmptyBroadcastAction({ reason: 'x' }))).not.toEqual([]);
+    expect(validateCancelBroadcastBody(undefined)).toEqual({ isOnlyIfNotStarted: false });
+    expect(validateCancelBroadcastBody({})).toEqual({ isOnlyIfNotStarted: false });
+    expect(validateCancelBroadcastBody({ only_if_not_started: true })).toEqual({
+      isOnlyIfNotStarted: true,
+    });
+    expect(fieldsOf(() => validateCancelBroadcastBody({ reason: 'x' }))).not.toEqual([]);
+    expect(fieldsOf(() => validateCancelBroadcastBody({ only_if_not_started: 'yes' }))).toEqual([
+      'only_if_not_started',
+    ]);
   });
 });

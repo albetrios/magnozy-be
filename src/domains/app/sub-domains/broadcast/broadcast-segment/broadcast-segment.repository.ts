@@ -315,10 +315,13 @@ export class BroadcastSegmentRepository {
    */
   async countAudience({
     where,
+    alsoMatched = sql<number>`0`,
     statementTimeoutMilliseconds = SEGMENT_AUDIENCE_COUNT_STATEMENT_TIMEOUT_MS,
   }: {
     /** `BroadcastSegmentConditionService.buildAudienceSql` — the exclusions and the tree. */
     where: SQL | undefined;
+    /** People `matched` counts besides those of `where`, read in the same statement. */
+    alsoMatched?: SQL<number>;
     /** The inline count's 2 s (BC14), or the background count's 30 s (WC-39). */
     statementTimeoutMilliseconds?: number;
   }): Promise<SegmentAudienceCount> {
@@ -335,7 +338,7 @@ export class BroadcastSegmentRepository {
     });
     const rows = await this.db()
       .select({
-        matched: sql<number>`count(*)::int`,
+        matched: sql<number>`(count(*) + ${alsoMatched})::int`,
         can_receive_now: sql<number>`(count(*) FILTER (WHERE ${chatOpen}))::int`,
         skipped_in_automation: sql<number>`(count(*) FILTER (WHERE ${chatOpen} AND ${holdsOpenRun}))::int`,
         counted_at: sql<string>`now()`,

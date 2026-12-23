@@ -190,5 +190,6 @@ apart (MCC10). Team organizations only: a write on a personal one is `422`, a re
   commit, the same read the nothing-shared refusal uses). A business whose connection was revoked (its last account
   disconnected, or "Disconnect business") reuses its row and public id but answers `connected`, its accounts `free`
   to pick; the audit event follows `is_reconnect`.
-- **"Disconnect business" pauses automations** (fix-account-disconnect-readd DC2): every account is revoked through
-  the account sub-domain's revoke, which pauses its live automations; contacts and history stay.
+- **"Disconnect business" pauses automations and cancels broadcasts** (fix-account-disconnect-readd DC2,
+  fix-broadcasts-tell-the-truth CC1): every account is revoked through the account sub-domain's revoke, which pauses
+  its live automations and cancels its unfinished broadcasts (`disconnected`); contacts and history stay.

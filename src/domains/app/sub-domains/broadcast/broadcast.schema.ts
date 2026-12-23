@@ -86,10 +86,14 @@ const broadcastColumns = {
   cancelled_at: timestamp('cancelled_at', { withTimezone: true }),
   cancel_reason: varchar('cancel_reason', { length: 16 }),
   matched: integer('matched').notNull().default(0),
+  /** The people it was sent to, the `unconfirmed` ones included. */
   sent: integer('sent').notNull().default(0),
+  /** How many of `sent` Instagram took without a clear answer (fix-broadcasts-tell-the-truth BR1). */
+  unconfirmed: integer('unconfirmed').notNull().default(0),
   skipped: integer('skipped').notNull().default(0),
   failed: integer('failed').notNull().default(0),
   replies: integer('replies').notNull().default(0),
+  /** The people who tapped a button or opened a tracked link, each once (BR2). */
   taps: integer('taps').notNull().default(0),
   created_by_user_id: bigint('created_by_user_id', { mode: 'number' }).references(() => users.id, {
     onDelete: 'set null',
@@ -154,6 +158,10 @@ function broadcastChecks(table: BroadcastTableColumns) {
         AND ${table.failed} >= 0 AND ${table.replies} >= 0 AND ${table.taps} >= 0`,
     ),
     check(
+      'chk_broadcasts_unconfirmed',
+      sql`${table.unconfirmed} >= 0 AND ${table.unconfirmed} <= ${table.sent}`,
+    ),
+    check(
       'chk_broadcasts_deleted',
       sql`${table.deleted_at} IS NULL OR ${table.status} IN ('draft', 'done', 'cancelled')`,
     ),
@@ -168,7 +176,7 @@ function broadcastChecks(table: BroadcastTableColumns) {
 /**
  * `app.broadcasts` — 1 to 3 messages of one channel account and its audience (feat-instagram-dm-sending
  * routes-final § 7.A, BC1, BC8–BC11; shared by every channel, P48): the draft, then the send with
- * its mode and the copy of its conditions, its times and its six numbers (routes 70–76).
+ * its mode and the copy of its conditions, its times and its seven numbers (routes 70–76).
  *
  * @remarks
  * - **Keys:** composite with `organization_id`, so nothing names another organization's row — the

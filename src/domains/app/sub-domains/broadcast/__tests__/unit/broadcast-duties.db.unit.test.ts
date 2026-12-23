@@ -26,7 +26,7 @@ import { insertAutomationRun } from '@/domains/app/sub-domains/automation/automa
 import { generatePublicId } from '@/shared/utils/identity/public-id.util.js';
 import { createTestOrganization } from '@/tests/factories/organization.factory.js';
 import { createTestUser } from '@/tests/factories/user.factory.js';
-import { getOperatorDatabase } from '@/tests/helpers/operator-database.js';
+import { getOperatorDatabase, operatorQuery } from '@/tests/helpers/operator-database.js';
 import { cleanupDatabase } from '@/tests/helpers/test-database.js';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
@@ -209,6 +209,120 @@ describe('broadcast duties (database)', () => {
     expect((await runBroadcastEndDuty({ context: context(), services: endServices() })).done).toBe(
       0,
     );
+  });
+
+  it('cancels every unfinished broadcast of a disconnected account and skips its people; another account keeps its own (fix-broadcasts-tell-the-truth BT4, bug 19)', async () => {
+    const contact = await lead();
+    const scheduled = await insertBroadcast({
+      status: 'scheduled',
+      mode: 'scheduled',
+      scheduled_at: new Date(Date.now() + HOUR),
+    });
+    const waiting = await insertBroadcast({
+      status: 'waiting_for_chats',
+      mode: 'when_chat_opens',
+      ends_at: new Date(Date.now() + HOUR),
+      started_at: new Date(),
+    });
+    const sending = await insertBroadcast({
+      status: 'sending',
+      mode: 'now',
+      started_at: new Date(),
+    });
+    await inUnit((databaseHandle) =>
+      recipientService.buildAudiencePiece({
+        databaseHandle,
+        scope: PRINCIPAL_SCOPE.JOB({ organizationPublicId: organization.public_id }),
+        broadcastPublicId: sending.public_id,
+        afterContactPublicId: null,
+      }),
+    );
+    const kept = await insertBroadcast({
+      status: 'scheduled',
+      mode: 'scheduled',
+      scheduled_at: new Date(Date.now() + HOUR),
+      channel_account_id: (await insertInstagramAccount({ organizationId: organization.id }))
+        .channel_account_id,
+    });
+    await operatorQuery`
+      UPDATE app.channel_accounts SET connection_status = 'revoked', disconnected_at = now()
+      WHERE id = ${account.channel_account_id}`;
+
+    // The first round cancels, a later piece of it (or the next minute) settles the people.
+    await runBroadcastEndDuty({ context: context(), services: endServices() });
+    await runBroadcastEndDuty({ context: context(), services: endServices() });
+
+    for (const broadcast of [scheduled, waiting, sending]) {
+      expect(await readBroadcast(broadcast.id)).toMatchObject({
+        status: 'cancelled',
+        cancel_reason: 'disconnected',
+      });
+    }
+    expect((await readBroadcast(kept.id)).status).toBe('scheduled');
+    expect(await readRecipients(sending.id)).toEqual([
+      expect.objectContaining({
+        contact_id: contact.id,
+        status: 'skipped',
+        reason: 'broadcast_cancelled',
+      }),
+    ]);
+    expect(notices).toEqual([]);
+
+    // Added back between the duty's read and its write: its new broadcasts stay (BT4).
+    await operatorQuery`
+      UPDATE app.channel_accounts SET connection_status = 'connected', disconnected_at = NULL
+      WHERE id = ${account.channel_account_id}`;
+    const fresh = await insertBroadcast({
+      status: 'scheduled',
+      mode: 'scheduled',
+      scheduled_at: new Date(Date.now() + HOUR),
+    });
+    const cancelled = await inUnit((databaseHandle) =>
+      new BroadcastRepository(databaseHandle).cancelForDisconnectedAccount({
+        organizationId: organization.id,
+        channelAccountId: account.channel_account_id,
+      }),
+    );
+    expect(cancelled).toBe(0);
+    expect((await readBroadcast(fresh.id)).status).toBe('scheduled');
+  });
+
+  it('a disconnect locks the broadcasts in id order, whatever order the table holds them in', async () => {
+    const scheduled = {
+      status: 'scheduled',
+      mode: 'scheduled',
+      scheduled_at: new Date(Date.now() + HOUR),
+    };
+    const first = await insertBroadcast(scheduled);
+    const second = await insertBroadcast(scheduled);
+    // The first one's newest version now lies behind the second.
+    await operatorQuery`UPDATE app.broadcasts SET name = 'Moved' WHERE id = ${first.id}`;
+    await operatorQuery`
+      UPDATE app.channel_accounts SET connection_status = 'revoked', disconnected_at = now()
+      WHERE id = ${account.channel_account_id}`;
+
+    let cancel: Promise<number> | undefined;
+    const free = await getOperatorDatabase().transaction(async (transaction) => {
+      const lock = (broadcastId: number) =>
+        transaction
+          .select({ id: broadcasts.id })
+          .from(broadcasts)
+          .where(eq(broadcasts.id, broadcastId))
+          .for('update', { skipLocked: true });
+      await lock(first.id);
+      cancel = inUnit((databaseHandle) =>
+        new BroadcastRepository(databaseHandle).cancelForDisconnectedAccount({
+          organizationId: organization.id,
+          channelAccountId: account.channel_account_id,
+        }),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      // The cancel waits for the first and holds nothing after it.
+      return lock(second.id);
+    });
+
+    expect(free).toEqual([{ id: second.id }]);
+    expect(await cancel).toBe(2);
   });
 
   it('ends a "when her chat opens" broadcast past its end with nobody waiting, told once; a sending one waits for its audience mark (WC-29, AC-9.6, P319)', async () => {

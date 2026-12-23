@@ -211,6 +211,13 @@ describe('Broadcast recipient report (GET /app/broadcasts/{broadcast_id}/recipie
     return row?.tapped_at ?? null;
   }
 
+  /** The broadcasts' `taps` of the test's organization, read as the operator. */
+  async function storedTaps(): Promise<number[]> {
+    return (await getOperatorDatabase().select({ taps: broadcasts.taps }).from(broadcasts)).map(
+      (row) => row.taps,
+    );
+  }
+
   /** A broadcast with one recipient of each kind the filters tell apart. */
   async function seedEveryKind(broadcast: BroadcastFixture) {
     const at = (minutes: number) => new Date(startedAt.getTime() + minutes * MINUTE);
@@ -539,6 +546,8 @@ describe('Broadcast recipient report (GET /app/broadcasts/{broadcast_id}/recipie
     expect((await open(secondLink.code)).statusCode).toBe(302);
     expect((await open(firstLink.code)).statusCode).toBe(302);
     expect((await tappedAtOf(recipient))?.getTime()).toBe(firstTap?.getTime());
+    // The opening counted her in the broadcast's `taps`, once (fix-broadcasts-tell-the-truth BR2).
+    expect(await storedTaps()).toEqual([1]);
 
     const tapped = pageOf(await list(broadcast.publicId, '?status=tapped')).data;
     expect(tapped.map((row) => [row.id, row.tapped])).toEqual([[recipient, true]]);

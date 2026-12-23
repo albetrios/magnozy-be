@@ -1,3 +1,4 @@
+import { BroadcastRecipientRepository } from '@/domains/app/sub-domains/broadcast/broadcast-recipient/broadcast-recipient.repository.js';
 import { randomUUID } from 'node:crypto';
 import type { MessageQuotaPeriodKey } from './message-month-count.repository.js';
 import type { Redis } from 'ioredis';
@@ -154,8 +155,9 @@ export type InstagramSendClaim =
  * @remarks
  * - **Algorithm:** gate 1 — a sorted set per account and count group of the last hour's claims
  *   (100 ms timeout; after 3 timeouts in a row skipped for 30 s; never inside a transaction). The
- *   claim — one unit with `lock_timeout` 1 s and `statement_timeout` 5 s: a fast or broadcast
- *   message first takes her contact (`NO KEY UPDATE SKIP LOCKED`, plan §30.14 step 6) and a fast one
+ *   claim — one unit with `lock_timeout` 1 s and `statement_timeout` 5 s: a broadcast message first
+ *   takes its broadcast (`KEY SHARE`; one no longer sending refuses it, `gone`); a fast or broadcast
+ *   message then takes her contact (`NO KEY UPDATE SKIP LOCKED`, plan §30.14 step 6) and a fast one
  *   finds none of hers `sending` (else `person_busy`, plan §30.2 steps 2, 5); a DM to a contact whose
  *   inbox conversation is taken waits (`conversation_taken`, feat-instagram-inbox WC-14); the lane row locked (two
  *   claims of one account and group never check and add at once), the message still `waiting` in
@@ -445,7 +447,7 @@ export class InstagramSendGateService {
   }
 
   /**
-   * {@link claimInUnit}'s locks in order: her contact (fast and broadcast lanes, skip locked — plan
+   * {@link claimInUnit}'s locks in order, after a broadcast message's broadcast: her contact (fast and broadcast lanes, skip locked — plan
    * §30.2 step 7, §30.14 step 6), her other fast sends, then the lane row and its fast places.
    * Answers the refusal, or `null` when the send may go on.
    */
@@ -493,6 +495,17 @@ export class InstagramSendGateService {
     const messages = new InstagramOutgoingMessageRepository(databaseHandle);
     const found = await messages.findByKey(input.key);
     if (found === null || found.status !== 'waiting' || found.lane !== input.lane) {
+      return { kind: 'refused', reason: 'gone' };
+    }
+    // Its broadcast first, before her contact and the lane (a disconnect locks them in this order): one
+    // cancelled, replaced or disconnected since the pick sends nothing more; the lane ends the message.
+    if (
+      found.broadcast_id !== null &&
+      !(await new BroadcastRecipientRepository(databaseHandle).lockStillSending({
+        organizationId: found.organization_id,
+        broadcastId: found.broadcast_id,
+      }))
+    ) {
       return { kind: 'refused', reason: 'gone' };
     }
     const account = {

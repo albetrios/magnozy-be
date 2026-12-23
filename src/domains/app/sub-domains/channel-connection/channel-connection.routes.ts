@@ -227,7 +227,7 @@ export function channelConnectionRoutes(service: ChannelConnectionService): Fast
         schema: {
           summary: 'Disconnect a business',
           description:
-            "Disconnect business: unsubscribes each of the connection's accounts from its webhook events (best effort), then revokes every account, revokes the connection and erases its token in one commit. Every account's live automations are paused; contacts and history stay. 404 channel_connection_not_found when it is not this organization's or already revoked. Team organizations only. Requires CHANNEL_ACCOUNT_MANAGE permission.",
+            "Disconnect business: unsubscribes each of the connection's accounts from its webhook events (best effort), then revokes every account, revokes the connection and erases its token in one commit. Every account's live automations are paused and its scheduled, sending and waiting-for-chats broadcasts cancelled (cancel_reason disconnected); contacts and history stay. 404 channel_connection_not_found when it is not this organization's or already revoked. Team organizations only. Requires CHANNEL_ACCOUNT_MANAGE permission.",
           tags: ['Channel connection'],
           params: channelConnectionIdParamsDto,
         },

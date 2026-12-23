@@ -9,12 +9,13 @@ import {
   type BroadcastMessages,
   createBroadcastBodyDto,
   duplicateBroadcastBodyDto,
-  emptyBroadcastActionBodyDto,
+  cancelBroadcastBodyDto,
   listBroadcastsQueryDto,
   sendBroadcastBodyDto,
   updateBroadcastBodyDto,
 } from './broadcast.dto.js';
 import type {
+  BroadcastCancelInput,
   BroadcastCreateInput,
   BroadcastDuplicateInput,
   BroadcastListQuery,
@@ -118,19 +119,25 @@ export function validateUpdateBroadcastBody(data: unknown): BroadcastUpdateInput
  * Parses route 75's body (BC10) with the strict {@link sendBroadcastBodyDto}.
  *
  * @remarks
- * Failure modes: `ValidationError` (`400` on `mode`, `scheduled_at` or `open_wait_days`) on an
+ * Failure modes: `ValidationError` (`400` on `mode`, `scheduled_at`, `open_wait_days` or
+ * `replaces_broadcast_id`) on an
  * unknown mode, a time in the past or over 30 days ahead, days out of 1–7, a field of another mode,
  * or an unknown field.
  */
 export function validateSendBroadcastBody(data: unknown): BroadcastSendInput {
   const parsed = parseWithSchema({ schema: sendBroadcastBodyDto, data });
+  const replaced = { replacesBroadcastPublicId: parsed.replaces_broadcast_id };
   if (parsed.mode === 'scheduled') {
-    return { mode: 'scheduled', scheduledAt: new Date(parsed.scheduled_at as string) };
+    return { mode: 'scheduled', scheduledAt: new Date(parsed.scheduled_at as string), ...replaced };
   }
   if (parsed.mode === 'when_chat_opens') {
-    return { mode: 'when_chat_opens', openWaitDays: parsed.open_wait_days as number };
+    return {
+      mode: 'when_chat_opens',
+      openWaitDays: parsed.open_wait_days as number,
+      ...replaced,
+    };
   }
-  return { mode: 'now' };
+  return { mode: 'now', ...replaced };
 }
 
 /**
@@ -148,11 +155,13 @@ export function validateDuplicateBroadcastBody(data: unknown): BroadcastDuplicat
 }
 
 /**
- * Parses route 76's body: strictly empty (7.A.8).
+ * Parses route 76's body (7.A.8) with the strict {@link cancelBroadcastBodyDto}: absent or empty, a
+ * plain cancel; `only_if_not_started` `true`, the cancel of an edit (BT3).
  *
  * @remarks
- * Failure modes: `ValidationError` (`400`) on any field.
+ * Failure modes: `ValidationError` (`400`) on any other field or a value that is not a boolean.
  */
-export function validateEmptyBroadcastAction(data: unknown): void {
-  parseWithSchema({ schema: emptyBroadcastActionBodyDto, data });
+export function validateCancelBroadcastBody(data: unknown): BroadcastCancelInput {
+  const parsed = parseWithSchema({ schema: cancelBroadcastBodyDto, data });
+  return { isOnlyIfNotStarted: parsed?.only_if_not_started ?? false };
 }

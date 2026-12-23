@@ -48,7 +48,9 @@ vi.mock('@/infrastructure/database/contexts/database-context.js', async (importO
   };
 });
 
-const { pauseLiveOfChannelAccount } = vi.hoisted(() => ({
+const { cancelForDisconnectedAccount, pauseLiveOfChannelAccount } = vi.hoisted(() => ({
+  /** The disconnect's end of the account's unfinished broadcasts; its SQL is in the integration test. */
+  cancelForDisconnectedAccount: vi.fn(async () => 0),
   /** The disconnect's pause of the account's live automations (bug 10); its SQL is in the integration test. */
   pauseLiveOfChannelAccount: vi.fn(async () => 0),
 }));
@@ -56,6 +58,12 @@ const { pauseLiveOfChannelAccount } = vi.hoisted(() => ({
 vi.mock('@/domains/app/sub-domains/automation/automation.repository.js', () => ({
   AutomationRepository: vi.fn(function automationRepository() {
     return { pauseLiveOfChannelAccount };
+  }),
+}));
+
+vi.mock('@/domains/app/sub-domains/broadcast/broadcast.repository.js', () => ({
+  BroadcastRepository: vi.fn(function broadcastRepository() {
+    return { cancelForDisconnectedAccount };
   }),
 }));
 
@@ -294,6 +302,10 @@ describe('ChannelAccountService.disconnectAccount (route 8)', () => {
       channelAccountId: 5,
     });
     expect(pauseLiveOfChannelAccount).toHaveBeenCalledWith({
+      organizationId: ORGANIZATION_ID,
+      channelAccountId: 5,
+    });
+    expect(cancelForDisconnectedAccount).toHaveBeenCalledWith({
       organizationId: ORGANIZATION_ID,
       channelAccountId: 5,
     });

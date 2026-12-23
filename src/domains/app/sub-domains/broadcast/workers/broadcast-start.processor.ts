@@ -7,9 +7,14 @@ import {
 import {
   runGlobalRetentionWorkerJob,
   runOrganizationScopedWorkerJob,
+  type WorkerDatabaseHandle,
 } from '@/infrastructure/queue/worker-runtime/worker-processor.util.js';
 import { logger } from '@/shared/utils/infrastructure/logger.util.js';
-import { BroadcastRepository } from '@/domains/app/sub-domains/broadcast/broadcast.repository.js';
+import { BroadcastRecipientRepository } from '@/domains/app/sub-domains/broadcast/broadcast-recipient/broadcast-recipient.repository.js';
+import {
+  type BroadcastDutyRow,
+  BroadcastRepository,
+} from '@/domains/app/sub-domains/broadcast/broadcast.repository.js';
 import type { BroadcastSendQueuePort } from '@/domains/app/sub-domains/broadcast/broadcast.types.js';
 
 /**
@@ -19,6 +24,36 @@ import type { BroadcastSendQueuePort } from '@/domains/app/sub-domains/broadcast
  * Notes: scheduled every minute on the task queue `instagram-tasks` (`scheduler.ts`).
  */
 export const BROADCAST_START_DUTY_JOB_NAME = 'repair-broadcast-start';
+
+/**
+ * One due broadcast's start, in its organization's unit: `sending`, then the people the broadcast it
+ * replaced had reached — recorded at its send, before it had a start — take that start as their split
+ * key and count in `matched` and `skipped` (fix-broadcasts-tell-the-truth BT1). `false` when it moved
+ * meanwhile.
+ */
+async function startBroadcast({
+  broadcast,
+  databaseHandle,
+  now,
+}: {
+  broadcast: BroadcastDutyRow;
+  databaseHandle: WorkerDatabaseHandle;
+  now: Date;
+}): Promise<boolean> {
+  const key = {
+    organizationId: Number(broadcast.organization_id),
+    broadcastId: Number(broadcast.broadcast_id),
+  };
+  if (!(await new BroadcastRepository(databaseHandle).startScheduled({ ...key, now })))
+    return false;
+  const recipientRepository = new BroadcastRecipientRepository(databaseHandle);
+  const count = await recipientRepository.moveAlreadyReceivedToStart(key);
+  await recipientRepository.addToBroadcastNumbers({
+    ...key,
+    change: { matched: count, skipped: count },
+  });
+  return true;
+}
 
 /**
  * Starts scheduled broadcasts at their time (feat-instagram-dm-sending § 7.A BC7, BCC7; WC-28; P94):
@@ -71,11 +106,7 @@ export async function runBroadcastStartDuty({
             runOrganizationScopedWorkerJob({
               job: { organizationPublicId },
               processor: (databaseHandle) =>
-                new BroadcastRepository(databaseHandle).startScheduled({
-                  organizationId: Number(broadcast.organization_id),
-                  broadcastId: Number(broadcast.broadcast_id),
-                  now: context.now,
-                }),
+                startBroadcast({ broadcast, databaseHandle, now: context.now }),
             }),
           );
           if (!isStarted) continue;

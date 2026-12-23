@@ -14,6 +14,7 @@ import {
 } from '@/domains/app/sub-domains/contact/__tests__/factories/contact.factory.js';
 import { deriveMetaDataDeletionConfirmationCode } from '@/domains/app/sub-domains/channel-connection/channel-connection-meta-callback-confirmation-code.util.js';
 import { operatorQuery } from '@/tests/helpers/operator-database.js';
+import { generatePublicId } from '@/shared/utils/identity/public-id.util.js';
 import { createTestApp } from '@/tests/helpers/test-app.js';
 import { createTestPlan } from '@/tests/factories/plan.factory.js';
 import { createTestSubscription } from '@/domains/billing/__tests__/factories/subscription.factory.js';
@@ -316,6 +317,39 @@ describe('Meta callbacks (deauthorize, data deletion)', () => {
           channel_account_public_ids: [accountPublicId],
         },
       });
+    });
+
+    it('ends the account’s unfinished broadcasts in the same step, and no finished one (fix-broadcasts-tell-the-truth CA1, bug 19)', async () => {
+      const profile = buildInstagramProfile();
+      await connectAccount({ profile });
+      await operatorQuery`
+        INSERT INTO app.broadcasts (public_id, organization_id, channel_account_id, channel, name,
+          status, mode, conditions, messages, scheduled_at, started_at)
+        SELECT seed.public_id, account.organization_id, account.id, account.channel, seed.status,
+          seed.status, seed.mode, '{"op":"and","items":[{"field":"details","has":"email"}]}',
+          '[{"kind":"text","wait_minutes":0,"text":"Lunch offer"}]',
+          CASE WHEN seed.mode = 'scheduled' THEN now() + interval '1 hour' END,
+          CASE WHEN seed.mode <> 'scheduled' THEN now() END
+        FROM app.channel_accounts account,
+          (VALUES (${generatePublicId('broadcast')}, 'scheduled', 'scheduled'),
+            (${generatePublicId('broadcast')}, 'sending', 'now'),
+            (${generatePublicId('broadcast')}, 'done', 'now')) AS seed (public_id, status, mode)
+        WHERE account.organization_id = ${team.organization.id}`;
+
+      const response = await postCallback({
+        url: META_DEAUTHORIZE_PATH,
+        body: signedBody({ userId: profile.id }),
+      });
+
+      expect(response.statusCode).toBe(200);
+      const rows = await operatorQuery<
+        Array<{ name: string; status: string; cancel_reason: string | null }>
+      >`SELECT name, status, cancel_reason FROM app.broadcasts ORDER BY name`;
+      expect(rows).toEqual([
+        { name: 'done', status: 'done', cancel_reason: null },
+        { name: 'scheduled', status: 'cancelled', cancel_reason: 'disconnected' },
+        { name: 'sending', status: 'cancelled', cancel_reason: 'disconnected' },
+      ]);
     });
 
     it('keeps the connection’s token while another account uses it, and deletes it with the last one (CA8)', async () => {

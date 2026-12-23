@@ -48,6 +48,31 @@ feat-launch-ui-api-gaps § 11.A (ROUTE row R11), and the recipient report
   draft, cancelling and deleting stay open. The read-only plan refuses the send only.
 - The send copies the audience (BC10): a later segment edit never changes a sent broadcast; deleting
   a segment empties `segment_id` on the drafts that use it (BC17, the segment delete's step).
+  A deleted segment is named by no broadcast: `segment_id` answers `null`, and `conditions` holds the
+  copy a sent one goes to (fix-broadcasts-tell-the-truth BT2).
+- An edit never loses or stops a broadcast (fix-broadcasts-tell-the-truth BT1, BT3): the website saves
+  a scheduled broadcast's edit as a new draft, and the draft's send names the old one
+  (`replaces_broadcast_id`), which is cancelled in the same unit or not at all. A `sending` or `done`
+  one is never replaced, nor cancelled by an edit (`only_if_not_started`): `409
+  broadcast_already_started`. The owner's Cancel still stops a sending one.
+- An edit never sends twice to one person (fix-broadcasts-tell-the-truth BT1): a replaced
+  `waiting_for_chats` broadcast may have reached people already. In the send's unit everyone it
+  reached — first message `sent`, `unknown` or on its way (`sending`) — and everyone it left out for
+  the same reason (a chain of edits) becomes a `skipped` · `already_received` recipient of the new
+  one, so the once-per-person key keeps her out of the audience build and the "chat opens" match.
+  She counts once in `matched` and `skipped`: at the send for `now` and `when_chat_opens`, at the start
+  for `scheduled` (the start duty, which also gives her row the start as its split key).
+- A waiting broadcast's `matched` is its recorded recipients plus the audience without them. It stays
+  the size of the audience (BC10), so people whose chat never opened are in `matched` only.
+- A unit that locks several broadcasts takes them in id order (the disconnect's and the plan's cancel,
+  a reply's and a skip's numbers), so they never deadlock.
+- A disconnected account has no unfinished broadcast (fix-broadcasts-tell-the-truth BT4): the
+  disconnect of the account or its business, and Meta's callbacks when the person removes the app,
+  cancel them in the same commit (`disconnected`); the end duty cancels any it still finds (a send in
+  the same moment). A pause is not a disconnect: the lane holds them and they go on Resume.
+- `sending_stop` says why a `sending` or `waiting_for_chats` broadcast stands still
+  (fix-broadcasts-tell-the-truth BT5): the channel's stop of the account's broadcasts, through
+  `ChannelBroadcastStopPort`. The owner's pause and the plan's stop are the account's own fields.
 - Soft delete, then purge 90 days later (BC4, P9, P75 — the purge is ROUTE row R50); only a draft,
   done or cancelled broadcast may be deleted (`409 broadcast_active`).
 - The messages' link: `app.instagram_outgoing_messages (organization_id, broadcast_id)` → `app.broadcasts`,
@@ -64,7 +89,7 @@ same account. It runs the create's checks — team only (`422`), the account not
 broadcast as route 72 reads it. The copy takes the messages (files by the same uploads),
 `skip_in_automation`, the audience — the saved segment while it is live, else the source's
 conditions (a sent broadcast's frozen copy; 11.A-Q1) — and the button automation only while it is
-live (11.A-Q2); everything a send sets is left at its default (`draft`, mode `now`, no times, the six
+live (11.A-Q2); everything a send sets is left at its default (`draft`, mode `now`, no times, the seven
 numbers 0), with the caller as creator. Its name is the body's `name`, else the source's name and
 `" (copy)"` cut so the whole fits 255 — `buildCopyName` (`src/domains/app/app-copy-name.util.ts`),
 the app domain's one copy-name helper with the automation's suffix. The copied conditions are not
@@ -84,9 +109,9 @@ stateDiagram-v2
   sending --> done: end duty, every recipient settled (R47)
   waiting_for_chats --> done: end duty at ends_at (R47)
   draft --> cancelled: route 76
-  scheduled --> cancelled: route 76 or plan_feature_off
-  sending --> cancelled: route 76, organization_off (R12), automation_gone or audience_invalid
-  waiting_for_chats --> cancelled: route 76, plan_feature_off or automation_gone
+  scheduled --> cancelled: route 76, a send that replaces it, plan_feature_off or disconnected
+  sending --> cancelled: route 76, organization_off (R12), automation_gone, audience_invalid or disconnected
+  waiting_for_chats --> cancelled: route 76, a send that replaces it, plan_feature_off, automation_gone or disconnected
 ```
 
 After route 75's commit the send queue (ROUTE row R46, `BroadcastSendQueuePort`, `app.tasks.ts`)

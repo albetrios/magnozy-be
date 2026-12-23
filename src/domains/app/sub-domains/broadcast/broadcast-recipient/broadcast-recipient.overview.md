@@ -8,7 +8,7 @@ Parent: [Broadcast](../broadcast.overview.md)
 
 Who a broadcast goes to and what happened to her first message (`app.broadcast_recipients`;
 routes-final § 7.C of the DM-sending iteration, ROUTE row R23), counted in the broadcast's numbers
-(`matched`, `sent`, `skipped`, `failed`, `replies`, `taps`) and listed by the recipient report
+(`matched`, `sent`, `unconfirmed`, `skipped`, `failed`, `replies`, `taps`) and listed by the recipient report
 `GET /app/broadcasts/{broadcast_id}/recipients` (feat-launch-ui-api-gaps § 11.B, ROUTE row R12 —
 registered in `broadcast.routes.ts`, its controller here). Shared by every channel: it hands each
 message to the account's channel's `ChannelSendingPort` and takes the results back, and reads a
@@ -34,8 +34,9 @@ contact's conversation through the channel's conversation reader (BC18).
   broadcast whose copy no longer reads (`audience_invalid`, WC-1), the "chat opens" row passes it
   over with a warning (WC-8) — then resolve the conditions' automations through
   `resolveBroadcastAutomationsOrCancel` — a purged one cancels the broadcast (`automation_gone`)
-  and nothing is added (fix-broadcast-missing-automation); her tap (`recordBroadcastTap` — a button,
-  `taps` + 1 — and `recordLinkTap` — a counted click on one of its tracked links), and the report
+  and nothing is added (fix-broadcast-missing-automation); her tap (`recordBroadcastTap` — a button
+  — and `recordLinkTap` — a counted click on one of its tracked links; her first of either is
+  `taps` + 1), and the report
   (`listRecipients`)
 - `broadcast-recipient.controller.ts`, `.dto.ts`, `.validator.ts`, `.serializer.ts`,
   `broadcast-recipient-report-cursor.util.ts` — the recipient report: the strict query (`status` one
@@ -44,7 +45,7 @@ contact's conversation through the channel's conversation reader (BC18).
   the cursor bound to the broadcast and the filter (any other `after` is a `400`)
 - `broadcast-recipient-button-payload.util.ts` — `<brc_…>::<igm_…>`, the payload of a broadcast
   message's buttons and quick replies (§ 7.A.10): built by the channel's broadcast lane at send (R45),
-  read by intake's tap (`taps` + 1, the "start automation X" run — R38). A quick-reply tap arrives as a
+  read by intake's tap (her tap, the "start automation X" run — R38). A quick-reply tap arrives as a
   message and is read as the same tap, never her reply (fix-broadcast-quick-reply-taps).
 - `broadcast-recipient.types.ts`, `broadcast-recipient.constants.ts`
 - `queues/broadcast-audience.job.schema.ts`, `workers/broadcast-audience.processor.ts` — the
@@ -78,6 +79,20 @@ contact's conversation through the channel's conversation reader (BC18).
   (fix-instagram-automation-test-run SN4 — a second proof finds her `sent` and changes nothing); a
   `sent` message N saves message N + 1 while the broadcast is active (`scheduled`, `sending`,
   `waiting_for_chats`) and not deleted (B-09). Each move adds to the broadcast's numbers in its own commit.
+- The numbers count people (fix-broadcasts-tell-the-truth BR1, BR2): an `unknown` recipient adds 1 to
+  `sent` and 1 to `unconfirmed` (how many of `sent` Instagram never confirmed), and her late proof takes
+  1 off `unconfirmed` only, so `sent` + `skipped` + `failed` is every settled recipient. `taps` moves
+  only with a `tapped_at` this write set, so it equals the report's `tapped` filter. Her row is
+  written first, then the broadcast's numbers, several broadcasts in id order — one lock order.
+- A late result counts (BR1): a `sent` or `unknown` that comes after the broadcast's own end skipped
+  her (`broadcast_cancelled`, `plan_feature_off` — `BROADCAST_END_SKIP_REASONS`) moves her out of
+  `skipped` into `sent`; no other skip reason gives way.
+- Her reply counts on a `sent` and on an `unknown` recipient. An `unknown` row has no `sent_at`, so its
+  `updated_at` stands for it, and the reply leaves that as it is.
+- The `already_received` skip (BT1): the broadcast this one replaced reached her already. Made by the
+  send (`insertAlreadyReceived`), with no message. A `scheduled` broadcast has no start yet, so the row
+  takes the send's time as its split key — never the draft's `created_at`, whose week's part may be
+  dropped — and `moveAlreadyReceivedToStart` gives it the real start in the start duty's unit.
 - One version per person (feat-automation-messages M-D21, AS9): when some message has 2+ versions she
   draws one as she is made (`version_number`; 1 without the plan's `message_versions`), and every
   message sends it — version 1 where a message has fewer. A `no_reply` message skipped `replied` moves
@@ -94,7 +109,7 @@ contact's conversation through the channel's conversation reader (BC18).
 - `tapped_at` is set once, never cleared, and moves no `updated_at` (an `unknown` row shows
   `updated_at` as its `sent_at`): by intake's button tap in the tap's unit, and by a person's counted
   click on one of the broadcast's tracked links in the click's unit (the tracked-link open's
-  `TrackedLinkBroadcastTapPort`). Button taps from before the column were never kept per person; link
+  `TrackedLinkBroadcastTapPort`). The write that sets it adds 1 to `taps`. Button taps from before the column were never kept per person; link
   clicks were filled from `app.tracked_links.first_clicked_at` by the migration.
 
 ## Lifecycle
@@ -103,12 +118,14 @@ contact's conversation through the channel's conversation reader (BC18).
 audience piece (R46's task) or her chat opening (R47's hook) ──► waiting + message 1
 audience piece, skip_in_automation on, she holds an open run ──► skipped · in_automation, no message
 waiting ──► sent · skipped · failed · unknown        (the channel's result save → recordMessageResult)
-unknown ──► sent                                     her message proved sent late (echo, id, tap — SN4)
+unknown ──► sent, unconfirmed - 1                    her message proved sent late (echo, id, tap — SN4)
 waiting ──► skipped (contact_deleted · contact_excluded · opted_out)   her erasure or pause
 waiting ──► skipped (broadcast_cancelled · plan_feature_off)           the end duty's piece (R47)
+skipped (broadcast_cancelled · plan_feature_off) ──► sent · unknown    her message was on its way at the end
+the send that replaces a broadcast ──► skipped · already_received      whoever the replaced one reached
 skipped · owner_chat ──► waiting (same row, once more)                 her next message (R47)
-sent ──► replied_at set once, replies + 1                              her first reply (R38)
-any status ──► tapped_at set once (a button tap also taps + 1)          her first tap or counted link click
+sent · unknown ──► replied_at set once, replies + 1                    her first reply (R38)
+any status ──► tapped_at set once, and taps + 1 with it                   her first tap or counted link click
 its week's part + 98 days ──► dropped with the part   partition upkeep (WC-18, SCALED_SWEEPS_ENABLED on)
 made + 90 days ──► deleted                       hourly clean-up (WC-53, R50 — SCALED_SWEEPS_ENABLED off)
 ```

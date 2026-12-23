@@ -92,7 +92,10 @@ describe('InstagramOutgoingMessageService proved sent late (database)', () => {
     return row!;
   }
 
-  /** The real audience piece, then her message 1 and her recipient left `unknown` by its send. */
+  /**
+   * The real audience piece, then her message 1 and her recipient left `unknown` by its send — in the
+   * broadcast's `sent` and `unconfirmed` (fix-broadcasts-tell-the-truth BR1).
+   */
   async function unknownBroadcastMessage() {
     const broadcast = await insertBroadcast();
     await withAppDatabaseContext({
@@ -111,6 +114,8 @@ describe('InstagramOutgoingMessageService proved sent late (database)', () => {
     await operatorQuery`
       UPDATE app.broadcast_recipients SET status = 'unknown'
       WHERE organization_id = ${organization.id} AND broadcast_id = ${broadcast.id}`;
+    await operatorQuery`
+      UPDATE app.broadcasts SET sent = 1, unconfirmed = 1 WHERE id = ${broadcast.id}`;
     const [message] = await readInstagramOutgoingMessages(organization.id);
     return { broadcast, message: message! };
   }
@@ -199,12 +204,12 @@ describe('InstagramOutgoingMessageService proved sent late (database)', () => {
     return row!;
   }
 
-  async function sentNumber(broadcastId: number): Promise<number> {
+  async function sentNumbers(broadcastId: number): Promise<{ sent: number; unconfirmed: number }> {
     const [row] = await getOperatorDatabase()
-      .select({ sent: broadcasts.sent })
+      .select({ sent: broadcasts.sent, unconfirmed: broadcasts.unconfirmed })
       .from(broadcasts)
       .where(eq(broadcasts.id, broadcastId));
-    return row!.sent;
+    return row!;
   }
 
   /** Her inbox thread's messages from us. */
@@ -288,7 +293,7 @@ describe('InstagramOutgoingMessageService proved sent late (database)', () => {
         });
       });
 
-      it('a broadcast message 1 proved sent by her echo adds 1 to the broadcast’s sent, saves message 2, reaches the thread and dms_sent; a second proof changes nothing (fence on — its fingerprint)', async () => {
+      it('a broadcast message 1 proved sent by her echo stays in the broadcast’s sent and leaves unconfirmed, saves message 2, reaches the thread and dms_sent; a second proof changes nothing (fence on — its fingerprint)', async () => {
         if (!isOn) return;
         const { broadcast, message } = await unknownBroadcastMessage();
         await insertCall(message);
@@ -309,7 +314,7 @@ describe('InstagramOutgoingMessageService proved sent late (database)', () => {
         });
         expect(await readRecipient(broadcast.id)).toMatchObject({ status: 'sent', reason: null });
         expect((await readRecipient(broadcast.id)).sent_at).not.toBeNull();
-        expect(await sentNumber(broadcast.id)).toBe(1);
+        expect(await sentNumbers(broadcast.id)).toEqual({ sent: 1, unconfirmed: 0 });
         expect(await threadMessages()).toEqual([
           {
             sender_type: 'broadcast',
@@ -325,7 +330,7 @@ describe('InstagramOutgoingMessageService proved sent late (database)', () => {
         await echo('mid.broadcast-echo');
         expect(await tap(message.public_id)).toBe(false);
         expect(await readInstagramOutgoingMessages(organization.id)).toHaveLength(2);
-        expect(await sentNumber(broadcast.id)).toBe(1);
+        expect(await sentNumbers(broadcast.id)).toEqual({ sent: 1, unconfirmed: 0 });
         expect(await threadMessages()).toHaveLength(1);
         expect(await dmsSent()).toBe(1);
       });

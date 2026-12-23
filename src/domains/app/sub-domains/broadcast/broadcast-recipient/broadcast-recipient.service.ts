@@ -41,6 +41,7 @@ import {
   type BroadcastRecipientParentRow,
   BroadcastRecipientRepository,
   type BroadcastRecipientRow,
+  type BroadcastRecipientSettledRow,
 } from './broadcast-recipient.repository.js';
 import {
   broadcastRecipientReportFingerprint,
@@ -64,15 +65,38 @@ import type {
 } from './broadcast-recipient.types.js';
 import { serverDate } from '@/shared/utils/infrastructure/server-clock.util.js';
 
-/** The broadcast number a recipient's settled status adds 1 to (`unknown` counts in none, BC8). */
-const NUMBER_OF_STATUS: Readonly<
-  Record<Exclude<BroadcastRecipientStatus, 'waiting'>, keyof BroadcastNumbersChange | null>
+/**
+ * What a `waiting` recipient's settled status adds to the broadcast's numbers (BC8). An `unknown` one
+ * was most likely sent, so she counts in `sent` and in how many of them are `unconfirmed`
+ * (fix-broadcasts-tell-the-truth BR1): `sent` + `skipped` + `failed` is every settled recipient.
+ */
+const NUMBERS_OF_STATUS: Readonly<
+  Record<Exclude<BroadcastRecipientStatus, 'waiting'>, BroadcastNumbersChange>
 > = {
-  sent: 'sent',
-  skipped: 'skipped',
-  failed: 'failed',
-  unknown: null,
+  sent: { sent: 1 },
+  skipped: { skipped: 1 },
+  failed: { failed: 1 },
+  unknown: { sent: 1, unconfirmed: 1 },
 };
+
+/** A late proof (`unknown` → `sent`): she is in `sent` already and is confirmed now (BR1). */
+const LATE_PROOF_NUMBERS: BroadcastNumbersChange = { unconfirmed: -1 };
+
+/**
+ * What a settled result adds to the broadcast's numbers, by the status she had: a late proof confirms
+ * her; a result after the broadcast's end had skipped her takes her out of `skipped` too (BR1).
+ */
+function numbersOfSettled({
+  previousStatus,
+  result,
+}: {
+  previousStatus: BroadcastRecipientSettledRow['previous_status'];
+  result: ChannelBroadcastMessageResultInput['result'];
+}): BroadcastNumbersChange {
+  if (previousStatus === 'unknown') return LATE_PROOF_NUMBERS;
+  if (previousStatus === 'skipped') return { ...NUMBERS_OF_STATUS[result], skipped: -1 };
+  return NUMBERS_OF_STATUS[result];
+}
 
 /**
  * The result that moves her on to the next message (plan §30.14 step 11): `sent`, or a `no_reply`
@@ -102,10 +126,13 @@ function versionNumberOfMessage({
   return drawnVersionNumber <= messageVersionCount(message) ? drawnVersionNumber : 1;
 }
 
-/** Counts each id of a list (one broadcast's rows moved together). */
+/**
+ * Counts each id of a list (one broadcast's rows moved together), in ascending id order: every unit
+ * that locks several broadcasts takes them in that order, so a reply and a disconnect never deadlock.
+ */
 function countByBroadcast(broadcastIds: readonly number[]): Map<number, number> {
   const counts = new Map<number, number>();
-  for (const broadcastId of broadcastIds) {
+  for (const broadcastId of [...broadcastIds].sort((left, right) => left - right)) {
     counts.set(broadcastId, (counts.get(broadcastId) ?? 0) + 1);
   }
   return counts;
@@ -714,7 +741,9 @@ export class BroadcastRecipientService {
    * channel's result save in its commit): message 1 settles her `waiting` recipient (`sent` with
    * `sent_at`, `skipped`, `failed`, `unknown`) — or her `unknown` one with `sent`, its message proved
    * sent late (fix-instagram-automation-test-run SN4) — and adds 1 to the broadcast's `sent`,
-   * `skipped` or `failed`; a `sent` message N — or one skipped `replied`, a `no_reply` message she
+   * `skipped` or `failed` (an `unknown` to `sent` and `unconfirmed`; the late proof takes 1 off
+   * `unconfirmed` only — fix-broadcasts-tell-the-truth BR1). A `sent` or `unknown` that comes after the
+   * broadcast's end had skipped her moves her out of `skipped`: she got it. A `sent` message N — or one skipped `replied`, a `no_reply` message she
    * answered first (feat-automation-messages AS7; counted `skipped`, never a failure) — saves
    * message N + 1 while the broadcast is active (`scheduled`, `sending`, `waiting_for_chats`) and
    * not deleted (B-09). A repeat changes nothing (keyed by her status).
@@ -747,14 +776,14 @@ export class BroadcastRecipientService {
       });
       // A repeat of message 1's result changes nothing — and saves no second message 2.
       if (settled === null) return;
-      const number = NUMBER_OF_STATUS[input.result];
-      if (number !== null) {
-        await repository.addToBroadcastNumbers({
-          organizationId: input.organizationId,
-          broadcastId: input.broadcastId,
-          change: { [number]: 1 },
-        });
-      }
+      await repository.addToBroadcastNumbers({
+        organizationId: input.organizationId,
+        broadcastId: input.broadcastId,
+        change: numbersOfSettled({
+          previousStatus: settled.previous_status,
+          result: input.result,
+        }),
+      });
     }
     // The next message only while the broadcast still runs and is not deleted (B-09, B-D3): a
     // late result of an ended, cancelled or deleted one saves nothing more. A delete needs an
@@ -841,7 +870,7 @@ export class BroadcastRecipientService {
 
   /**
    * Her first message after a broadcast went (BC17 — intake, ROUTE row R38, in her message's
-   * commit): `replied_at` on each of her `sent` recipients that has none, and that broadcast's
+   * commit): `replied_at` on each of her `sent` and `unknown` recipients that has none, and that broadcast's
    * `replies` + 1 — once per recipient. Answers how many.
    *
    * @remarks
@@ -896,16 +925,16 @@ export class BroadcastRecipientService {
   }
 
   /**
-   * Adds 1 to a broadcast's `taps` (§ 7.A.10, BC8) and stamps her `tapped_at` once
-   * (feat-launch-ui-api-gaps § 11.B-D3, D20) — intake's, after the run engine, in the tap's unit (the
-   * one lock order: contact → automation → runs, then the broadcast, then her recipient row).
+   * Her tap on a broadcast's button or quick reply (§ 7.A.10, BC8; feat-launch-ui-api-gaps § 11.B-D3,
+   * D20) — intake's, after the run engine, in the tap's unit: her first tap or link opening stamps her
+   * `tapped_at` and adds 1 to the broadcast's `taps`, the number of people
+   * (fix-broadcasts-tell-the-truth BR2).
    *
    * @remarks
-   * Algorithm: one guarded `UPDATE` of the broadcast's numbers, then her row's `tapped_at` set only
-   * while empty. Failure modes: database errors roll the caller's unit back. Side effects: the
-   * broadcast's `taps`; her recipient row's `tapped_at` on her first tap (none when she has no row —
-   * an old broadcast past its keep). Notes: the event is final once, so a tap counts once in `taps`;
-   * a second tap of hers adds to `taps` but leaves `tapped_at` as first set.
+   * Algorithm: {@link BroadcastRecipientService.countFirstTap}. Failure modes: database errors roll the
+   * caller's unit back. Side effects: her recipient row's `tapped_at` and the broadcast's `taps`, once
+   * per person. Notes: a later tap of hers changes nothing, nor does one with no row (a broadcast past
+   * its 90 days).
    */
   async recordBroadcastTap({
     databaseHandle,
@@ -919,36 +948,37 @@ export class BroadcastRecipientService {
     /** The contact who tapped — her recipient row takes `tapped_at`. */
     contactId: number;
   }): Promise<void> {
-    const repository = new BroadcastRecipientRepository(databaseHandle);
-    await repository.addToBroadcastNumbers({
-      organizationId,
-      broadcastId,
-      change: { taps: 1 },
-    });
-    await repository.markTapped({ organizationId, broadcastId, contactId });
+    await this.countFirstTap({ databaseHandle, organizationId, broadcastId, contactId });
   }
 
   /**
    * A counted click on one of the broadcast's tracked links (feat-launch-ui-api-gaps § 11.B-D3, D20)
-   * — the tracked-link open's, in the click's unit: her `tapped_at`, set once.
+   * — the tracked-link open's, in the click's unit: her tap, counted as a button's is
+   * (fix-broadcasts-tell-the-truth BR2).
    *
    * @remarks
-   * Algorithm: one `UPDATE … WHERE tapped_at IS NULL` on her row. Failure modes: database errors roll
-   * the caller's unit back (the open itself fails open). Side effects: her recipient row's
-   * `tapped_at` on her first tap or click; nothing when she has no row. Notes: the broadcast's
-   * `taps` counts button taps only (§ 7.A.10) — a click does not add to it.
+   * Algorithm: {@link BroadcastRecipientService.countFirstTap}. Failure modes: database errors roll the
+   * caller's unit back (the open itself fails open). Side effects: her recipient row's `tapped_at` and
+   * the broadcast's `taps`, once per person; nothing when she has no row.
    */
-  async recordLinkTap({
+  async recordLinkTap(input: BroadcastRecipientKey): Promise<void> {
+    await this.countFirstTap(input);
+  }
+
+  /**
+   * Her first tap or link opening: `tapped_at` set only while empty, then the broadcast's `taps` + 1
+   * only when this call set it — two at once count once. Her row first, then the broadcast: the lock
+   * order of {@link BroadcastRecipientService.recordMessageResult}.
+   */
+  private async countFirstTap({
     databaseHandle,
     organizationId,
     broadcastId,
     contactId,
   }: BroadcastRecipientKey): Promise<void> {
-    await new BroadcastRecipientRepository(databaseHandle).markTapped({
-      organizationId,
-      broadcastId,
-      contactId,
-    });
+    const repository = new BroadcastRecipientRepository(databaseHandle);
+    if (!(await repository.markTapped({ organizationId, broadcastId, contactId }))) return;
+    await repository.addToBroadcastNumbers({ organizationId, broadcastId, change: { taps: 1 } });
   }
 
   /**

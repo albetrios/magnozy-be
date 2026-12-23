@@ -25,7 +25,7 @@ export function buildBroadcastButtonPayload({
 }
 
 /**
- * Reads a postback payload as `<brc_…>::<igm_…>` (intake's tap on a broadcast button — `taps` + 1
+ * Reads a postback payload as `<brc_…>::<igm_…>` (intake's tap on a broadcast button — her tap
  * and the "start automation X" run, ROUTE row R38); `null` when it is anything else.
  *
  * @remarks

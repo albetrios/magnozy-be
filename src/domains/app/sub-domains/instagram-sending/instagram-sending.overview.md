@@ -94,6 +94,10 @@ instagram_not_connected` for another organization's, a revoked or a non-Instagra
   `findEarliestWaitingNotBefore` or the repair takes it); a lane asleep on its box, gap, hour or day limit, `working`
   or `stopped` is never touched, so nothing is woken earlier than its turn; it logs and never throws.
   `wakeLaneTurns` marks every idle slow-queue lane due now with the same write before its wake (D18).
+  `readBroadcastStops` (fix-broadcasts-tell-the-truth BT5) is the broadcasts' stop port
+  (`ChannelBroadcastStopPort`): the live error stop of the `broadcast` lane of a list of accounts, one read in the
+  caller's unit; a stop past its `stop_until` on Postgres' clock is left out, though its row stays until the lane tries
+  again.
 - `instagram-send-stop.schema.ts` / `.repository.ts` — `app.instagram_send_stops`: every stop that starts (lane or
   `all`; a stop group or a plan stop), its end and by what. 90 days (WC-53). The next stop of the same group on a
   lane (the ladder's next step) ends that lane's open row the moment its own row starts (`test`), so a lane holds at
