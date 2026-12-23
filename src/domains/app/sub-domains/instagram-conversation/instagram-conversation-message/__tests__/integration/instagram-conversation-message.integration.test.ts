@@ -16,6 +16,7 @@ import {
   InstagramConversationMessageService,
   type InstagramConversationMessageServiceDependencies,
 } from '@/domains/app/sub-domains/instagram-conversation/instagram-conversation-message/instagram-conversation-message.service.js';
+import { generatePublicId } from '@/shared/utils/identity/public-id.util.js';
 import { testApiPath } from '@/tests/helpers/test-api-prefix.helper.js';
 import { createTestApp } from '@/tests/helpers/test-app.js';
 import { cleanupDatabase } from '@/tests/helpers/test-database.js';
@@ -467,6 +468,50 @@ describe('Instagram conversation message routes (thread, reply, reaction, typing
         .filter((part): part is string => typeof part === 'string' && part.length > 0)
         .join(' '),
     );
+  });
+
+  it('a photo the team sent has a link in the message list, never in the send’s answer or its replay (fix-inbox-truth-and-handover #3)', async () => {
+    const uploadPublicId = generatePublicId('upload');
+    await operatorQuery`
+      INSERT INTO upload.uploads (public_id, user_id, organization_id, file_name, file_key, mime_type,
+        file_size, storage_provider, bucket, status)
+      VALUES (${uploadPublicId}, ${team.owner.id}, ${team.organization.id}, 'bag.png',
+        ${`message-media/${team.organization.public_id}/bag.png`}, 'image/png', 2048, 's3',
+        'test-bucket', 'UPLOADED')`;
+    nock(META_GRAPH_BASE_URL)
+      .post(/\/message_attachments$/)
+      .query(true)
+      .reply(200, { attachment_id: '9001' });
+    metaSend().once().reply(200, {
+      message_id: 'mid.team.photo',
+      recipient_id: contactInstagramUserId,
+    });
+    const idempotencyKey = randomUUID();
+    const send = () =>
+      request({
+        method: 'POST',
+        url: conversationPath(conversation.public_id, 'messages'),
+        payload: { upload_id: uploadPublicId },
+        idempotencyKey,
+      });
+
+    const first = await send();
+    const replay = await send();
+
+    expect(first.statusCode, first.body).toBe(200);
+    expect(replay.headers['x-idempotency-replay']).toBe('true');
+    for (const answer of [first, replay]) {
+      expect(dataOf<{ attachments: unknown[] }>(answer).attachments).toEqual([
+        { type: 'image', url: null, caption: null },
+      ]);
+    }
+    const list = await injectAuthenticated(app, {
+      method: 'GET',
+      url: conversationPath(conversation.public_id, 'messages'),
+      token: team.ownerToken,
+    });
+    expect(list.statusCode, list.body).toBe(200);
+    expect(list.body).toContain(`message-media/${team.organization.public_id}/bag.png`);
   });
 
   describe('hand-over (feat-launch-ui-api-gaps D9, 7-D2, 7-D3, A-8)', () => {

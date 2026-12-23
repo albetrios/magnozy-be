@@ -23,8 +23,8 @@ Folder: `src/domains/app/sub-domains/instagram-conversation/` · Status: **final
 
 ### 1.1 Decisions
 
-- **IE1 (bug #1)** — an echo settles a team reply only by its words, or is told by an id already saved. While a reply of the chat is `sending` and the words do not tell, the echo is kept as the owner's at once ([D6](decisions.md), [D20](decisions.md)).
-- **IE3 (bug #1)** — the reply's settlement removes the kept copy that carries one of its own ids, with the list line and the Instagram app's take it made ([D20](decisions.md)).
+- **IE1 (bug #1)** — an echo settles a team reply only by its words, or is told by an id already saved. While a reply of the chat is `sending` and the words do not tell, the echo is kept as the owner's at once ([D6](decisions.md), [D20](decisions.md)); a file that may be the reply's own changes nothing else until its answer ([D23](decisions.md)).
+- **IE3 (bug #1)** — the reply's settlement removes the kept copy that carries one of its own ids, or shows it as the owner's ([D20](decisions.md), [D23](decisions.md)).
 - **IE2 (bug #1)** — a sent file reply keeps the file message's id in its stored file, so a second echo is told by id ([D7](decisions.md)).
 - **IL1 (bug #2)** — an unsend or an edit of the newest message rewrites the preview in the same commit, behind the conversation lock; an older message's does not ([D8](decisions.md)).
 - **IL2 (bug #2)** — one migration corrects the lines saved wrong before ([D9](decisions.md)).

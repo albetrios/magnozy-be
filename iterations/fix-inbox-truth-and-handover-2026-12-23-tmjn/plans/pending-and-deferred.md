@@ -5,3 +5,4 @@
 - **Not recoverable:** the words of button messages sent before this change ([D16](decisions.md)).
 - **Chats a Viewer already holds when this ships** are not released by it; the existing 24-hour idle release frees them.
 - **Custom roles** are switched off; if they are ever turned on, editing a role's rights must release chats too ([D15](decisions.md)).
+- **Deploy, the API before the worker, off-peak:** a new worker beside an old API could keep a duplicate of a team photo sent in those minutes. Time the migration on a copy of production first; it gives up after 20 seconds.

@@ -116,11 +116,13 @@ the message object, and ROUTE row R8 the failed team reply's retry
   IE1–IE3, bug #1): an echo is ours by Meta's id — the row's, or the one a file reply keeps for its file's own message
   (`attachments[0].meta_message_id`; a file with a text is two messages) — or by its words, never by time alone. One
   that carries the words of a reply still `sending` in the last two minutes settles it `sent` and makes its
-  conversation change. One that cannot be told while a reply is being sent (other words, or a file with no words) is
-  kept as the owner's at once — the intake never waits — and the reply's settlement, which knows Meta's ids, removes
-  the copy that was the reply's own, with the list line and the Instagram app's take it made
-  (`removeEchoCopiesOfReply`). A reply whose answer never comes keeps that copy: a photo may then show as sent from
-  the Instagram app beside a reply that says it may have arrived. Any other echo is the Instagram
+  conversation change. A file that may
+  be a reply's own (one of its kind is being sent, or its caption's echo came first) is kept as the owner's message at
+  once — the intake never waits — with nothing else on the conversation changed; the reply's settlement, which knows
+  Meta's ids, removes it when it was the reply's own (`removeEchoCopiesOfReply`), else shows it as the owner's: the
+  list line and the Instagram app's take (`showKeptOwnerMessage`). Other words are the owner's beyond doubt. A reply
+  whose answer never comes keeps the copy: a photo may then show as sent from the Instagram app beside a reply that
+  says it may have arrived. Any other echo is the Instagram
   app's message (its takeover is ROUTE row R11's), stored with its kind and files as the echo reader reads them,
   its file copy answered by the copy job's own check (`isCopyPending` — a file on Meta's link, not copied, not
   refused), which her message's write uses too — fix-lane-twelve-edge-cases AF1–AF2, #6.

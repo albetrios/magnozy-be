@@ -1,4 +1,4 @@
-import { and, desc, eq, getTableColumns, gte, inArray, ne, type SQL, sql } from 'drizzle-orm';
+import { and, desc, eq, getTableColumns, gte, inArray, lt, ne, type SQL, sql } from 'drizzle-orm';
 import {
   type RequestScopedPostgresDatabase,
   resolveRepositoryDatabaseHandle,
@@ -82,6 +82,11 @@ export interface InstagramConversationMessagePage {
  */
 export interface InstagramConversationTeamReplyEcho {
   isOurs: boolean;
+  /**
+   * A file that may be a reply's own, whose id is not known yet: kept as the owner's message, with
+   * nothing else changed, until the reply's answer tells (fix-inbox-truth-and-handover IE3).
+   */
+  isUndecided: boolean;
   settled: {
     sent_at: Date;
     text: string | null;
@@ -520,9 +525,9 @@ export class InstagramConversationMessageRepository {
    *      reply keeps the echo's id as its file's; with a caption it saves `text_not_sent` (D28), as
    *      its send failed before the caption left.
    *   2. *Is it a message of a reply already `sent`?* Its own id, or its file's (IE2: a file with a
-   *      text is two messages). The caption's echo of a reply settled by its file's; the file's echo
-   *      of a reply settled by its caption's before the file's id was saved; a reply Meta gave no id
-   *      for: by looks. The caption's echo of a reply saved `text_not_sent` clears the reason (D35).
+   *      text is two messages). The caption's echo of a reply settled by its file's; a reply Meta gave no id for: by looks. A file that may
+   *      be one still being sent, or the file of a reply its caption's echo settled first, is
+   *      `isUndecided`. The caption's echo of a reply saved `text_not_sent` clears the reason (D35).
    * - **Failure modes:** database errors propagate. **Side effects:** at most one reply's row.
    * - **Notes:** of several candidates one still `sending` goes before a `failed` one, then the oldest
    *   (D34): a member who retypes a failed reply's text gets the new reply's echo on the new reply.
@@ -574,6 +579,7 @@ export class InstagramConversationMessageRepository {
     if (reply !== undefined) {
       return {
         isOurs: true,
+        isUndecided: false,
         settled: {
           sent_at: new Date(reply.sent_at),
           text: reply.text,
@@ -596,38 +602,49 @@ export class InstagramConversationMessageRepository {
           ORDER BY reply.sent_at, reply.id
           LIMIT 1)
         RETURNING message.id`);
-      if (rowsOf(captioned).length > 0) return { isOurs: true, settled: null };
+      if (rowsOf(captioned).length > 0) return { isOurs: true, isUndecided: false, settled: null };
     }
     const fileMetaMessageId = sql`reply.attachments -> 0 ->> 'meta_message_id'`;
-    const ours = await this.db().execute(sql`
-      SELECT 1 FROM app.instagram_conversation_messages AS reply
-      WHERE ${recentTeamReplies} AND reply.send_status = 'sent' AND (
-        reply.meta_message_id = ${metaMessageId}
-        OR ${fileMetaMessageId} = ${metaMessageId}
-        OR (reply.meta_message_id IS NULL AND ${looksLikeEcho})
-        OR (reply.kind <> 'text' AND COALESCE(reply.text, '') <> '' AND CASE
-          WHEN ${text}::text IS NULL THEN ${fileMetaMessageId} IS NULL AND reply.kind = ${kind}
-          ELSE reply.text = ${text}::text
-            AND (${fileMetaMessageId} IS NULL OR ${fileMetaMessageId} = reply.meta_message_id) END))
-      LIMIT 1`);
-    return { isOurs: rowsOf(ours).length > 0, settled: null };
+    const [verdict] = rowsOf(
+      await this.db().execute(sql`
+        SELECT
+          COALESCE(bool_or(reply.send_status = 'sent' AND (
+            reply.meta_message_id = ${metaMessageId}
+            OR ${fileMetaMessageId} = ${metaMessageId}
+            OR (reply.meta_message_id IS NULL AND ${looksLikeEcho})
+            OR (reply.kind <> 'text' AND reply.text = ${text}::text
+              AND (${fileMetaMessageId} IS NULL OR ${fileMetaMessageId} = reply.meta_message_id))
+          )), false) AS is_ours,
+          COALESCE(bool_or(${text}::text IS NULL AND reply.kind <> 'text' AND reply.kind = ${kind}
+            AND (reply.send_status = 'sending' OR (reply.send_status = 'sent'
+              AND COALESCE(reply.text, '') <> '' AND ${fileMetaMessageId} IS NULL))
+          ), false) AS is_undecided
+        FROM app.instagram_conversation_messages AS reply
+        WHERE ${recentTeamReplies}`),
+    ) as Array<{ is_ours: boolean; is_undecided: boolean }>;
+    const isOurs = verdict?.is_ours === true;
+    return { isOurs, isUndecided: !isOurs && verdict?.is_undecided === true, settled: null };
   }
 
   /**
    * Removes the Instagram-app copies of a team reply's own messages (fix-inbox-truth-and-handover
    * IE3): an echo that came before the reply's answer and could not be told was kept as the owner's;
-   * Meta's ids in that answer say it was the reply's. Answers the removed rows; run behind the
-   * conversation lock.
+   * Meta's ids in that answer say it was the reply's. Answers the removed rows' files; run behind the
+   * conversation lock. One probe of the Meta-id index per month part since `since`.
    */
   async removeEchoCopies({
     organizationId,
     conversationId,
+    channelAccountId,
+    since,
     metaMessageIds,
   }: {
     organizationId: number;
     conversationId: number;
+    channelAccountId: number;
+    since: Date;
     metaMessageIds: readonly string[];
-  }): Promise<Array<Pick<InstagramConversationMessageRow, 'sent_at' | 'attachments'>>> {
+  }): Promise<Array<Pick<InstagramConversationMessageRow, 'attachments'>>> {
     if (metaMessageIds.length === 0) return [];
     return this.db()
       .delete(instagram_conversation_messages)
@@ -635,25 +652,29 @@ export class InstagramConversationMessageRepository {
         and(
           eq(instagram_conversation_messages.organization_id, organizationId),
           eq(instagram_conversation_messages.instagram_conversation_id, conversationId),
+          eq(instagram_conversation_messages.channel_account_id, channelAccountId),
+          gte(instagram_conversation_messages.sent_at, since),
           eq(instagram_conversation_messages.sender_type, 'instagram_app'),
           inArray(instagram_conversation_messages.meta_message_id, [...metaMessageIds]),
         ),
       )
-      .returning({
-        sent_at: instagram_conversation_messages.sent_at,
-        attachments: instagram_conversation_messages.attachments,
-      });
+      .returning({ attachments: instagram_conversation_messages.attachments });
   }
 
-  /** The conversation's newest message, `exceptMessageId` left out, or `null`. */
+  /**
+   * The conversation's newest message of the senders named (all when none is), sent before `before`
+   * when given, or `null`. A team reply that did not go out is never one, nor her reaction.
+   */
   async findNewest({
     organizationId,
     conversationId,
-    exceptMessageId,
+    senderType,
+    before,
   }: {
     organizationId: number;
     conversationId: number;
-    exceptMessageId: number | null;
+    senderType?: string | undefined;
+    before?: Date | undefined;
   }): Promise<InstagramConversationMessageRow | null> {
     const rows = await this.db()
       .select()
@@ -662,9 +683,12 @@ export class InstagramConversationMessageRepository {
         and(
           eq(instagram_conversation_messages.organization_id, organizationId),
           eq(instagram_conversation_messages.instagram_conversation_id, conversationId),
-          exceptMessageId === null
+          senderType === undefined
             ? undefined
-            : ne(instagram_conversation_messages.id, exceptMessageId),
+            : eq(instagram_conversation_messages.sender_type, senderType),
+          before === undefined ? undefined : lt(instagram_conversation_messages.sent_at, before),
+          sql`(${instagram_conversation_messages.send_status} IS NULL OR ${instagram_conversation_messages.send_status} = 'sent')`,
+          ne(instagram_conversation_messages.kind, 'reaction'),
         ),
       )
       .orderBy(

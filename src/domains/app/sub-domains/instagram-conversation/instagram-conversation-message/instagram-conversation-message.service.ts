@@ -163,6 +163,9 @@ interface TeamReplySettlement {
   failureReason: string | null;
 }
 
+/** The database handle of a team reply's settlement unit. */
+type TeamReplyUnitHandle = Parameters<InstagramConversationHandOverPort>[0]['databaseHandle'];
+
 /** What {@link TeamReplySettlement} reads of a reply's sends: the file's own id, and the text's failure. */
 interface SentTeamReplyParts {
   fileMetaMessageId: string | null;
@@ -605,7 +608,12 @@ export class InstagramConversationMessageService implements InstagramConversatio
         // Nothing reached Meta: the error (503, or 409 for a stop it found) frees the idempotency key,
         // so the reply is removed — the resend that key allows is its one copy (bug #34).
         if (answersWithError(outcome)) {
-          await this.discardUnsentTeamReply({ scope, key });
+          await this.discardUnsentTeamReply({
+            scope,
+            key,
+            conversation: prepared.conversation,
+            isHandOverEnabled,
+          });
           throw outcome.error;
         }
         // Anything that may have reached Meta answers the reply as a cacheable 200 — the same key
@@ -812,61 +820,64 @@ export class InstagramConversationMessageService implements InstagramConversatio
     savedReplyId?: number | null | undefined;
   }): Promise<boolean> {
     let copiedUploadPublicIds: string[] = [];
-    const isSettled = await this.runTeamReplySettlementUnit({
+    const stopRuns = (databaseHandle: TeamReplyUnitHandle) =>
+      this.stopRunsForHandOver({
+        databaseHandle,
+        organizationId: conversation.organization_id,
+        contactId: conversation.contact_id,
+      });
+    const isStopNeeded = settlement.sendStatus === 'sent' && accepted.isHandOverEnabled;
+    const settle = async (databaseHandle: TeamReplyUnitHandle): Promise<void> => {
+      const messages = new InstagramConversationMessageRepository();
+      const conversations = new InstagramConversationRepository();
+      if (settlement.sendStatus === 'failed') {
+        await messages.finishTeamReply({ ...key, ...settlement, restoreSentAt });
+      } else {
+        const locked = await conversations.findViewByPublicId({
+          organizationId: key.organizationId,
+          conversationPublicId: conversation.public_id,
+          lock: true,
+        });
+        const isFinished = await messages.finishTeamReply({ ...key, ...settlement });
+        copiedUploadPublicIds = await this.removeEchoCopiesOfReply({
+          messages,
+          conversation,
+          key,
+          isFinished,
+          settlement,
+        });
+        if (isFinished && locked !== null) {
+          await this.applyAcceptedTeamReply({
+            databaseHandle,
+            conversations,
+            conversation: locked,
+            reply: accepted,
+          });
+        }
+      }
+      await this.showKeptOwnerMessage({
+        conversation,
+        isHandOverEnabled: accepted.isHandOverEnabled,
+      });
+      await this.recordSavedReplyUse({
+        organizationId: key.organizationId,
+        savedReplyId,
+        usedAt: key.sentAt,
+      });
+    };
+    let isSettled = await this.runTeamReplySettlementUnit({
       scope,
       callback: async (databaseHandle) => {
-        const messages = new InstagramConversationMessageRepository();
-        if (settlement.sendStatus === 'failed') {
-          await messages.finishTeamReply({ ...key, ...settlement, restoreSentAt });
-        } else {
-          // Instagram took it: her automation stops now, before the conversation lock (bug #4).
-          if (accepted.isHandOverEnabled) {
-            await this.stopRunsForHandOver({
-              databaseHandle,
-              organizationId: conversation.organization_id,
-              contactId: conversation.contact_id,
-            });
-          }
-          const conversations = new InstagramConversationRepository();
-          const locked = await conversations.findViewByPublicId({
-            organizationId: key.organizationId,
-            conversationPublicId: conversation.public_id,
-            lock: true,
-          });
-          const isFinished = await messages.finishTeamReply({ ...key, ...settlement });
-          if (!isFinished && settlement.fileMetaMessageId !== null) {
-            await messages.saveFileMetaMessageId({
-              ...key,
-              fileMetaMessageId: settlement.fileMetaMessageId,
-            });
-          }
-          const cleared =
-            locked === null
-              ? null
-              : await this.removeEchoCopiesOfReply({
-                  messages,
-                  conversations,
-                  conversation: locked,
-                  reply: { id: key.messageId, sentAt: key.sentAt, isChangeToCome: isFinished },
-                  settlement,
-                });
-          copiedUploadPublicIds = cleared?.uploadPublicIds ?? [];
-          if (isFinished && cleared !== null) {
-            await this.applyAcceptedTeamReply({
-              databaseHandle,
-              conversations,
-              conversation: cleared.conversation,
-              reply: accepted,
-            });
-          }
-        }
-        await this.recordSavedReplyUse({
-          organizationId: key.organizationId,
-          savedReplyId,
-          usedAt: key.sentAt,
-        });
+        // Instagram took it: her automation stops now, before the conversation lock (bug #4).
+        if (isStopNeeded) await stopRuns(databaseHandle);
+        await settle(databaseHandle);
       },
     });
+    if (!isSettled && isStopNeeded) {
+      // The stop must not cost the reply its ids: settled without it, then stopped on its own.
+      isSettled = await this.runTeamReplySettlementUnit({ scope, callback: settle });
+      await this.runTeamReplySettlementUnit({ scope, callback: stopRuns });
+    }
     if (isSettled) {
       await this.deleteCopiedFiles({
         scope,
@@ -879,69 +890,73 @@ export class InstagramConversationMessageService implements InstagramConversatio
   }
 
   /**
-   * Puts right what an early echo of this reply did (fix-inbox-truth-and-handover IE3, bug #1): one
-   * that came before Meta's answer and could not be told from the owner's own message was kept as
-   * the owner's. Its id is now known to be the reply's, so the copy goes — with the list line and the
-   * Instagram app's take it made — in the commit that settles the reply.
-   *
-   * @remarks
-   * Algorithm: the copies removed by the reply's ids; none → the conversation as it is. Else the
-   * newest message gives the line back — without the reply while its own change is still to come — and a take made at a copy's own time is
-   * cleared (a member's, or one an older or newer app message made, stays). Answers the conversation
-   * as it is now, for the accepted reply's change, and the copies' uploads to delete after the
-   * commit. Failure modes: a database error rolls the settlement back.
+   * Removes what an early echo of this reply's file left (fix-inbox-truth-and-handover IE3, bug #1):
+   * one that came before Meta's answer and could not be told from a photo of the owner's was kept
+   * as the owner's message, with nothing else changed. Its id is now known to be the reply's, so the
+   * copy goes, in the commit that settles the reply; answers its files' uploads, deleted after it.
+   * A reply its caption's echo settled first keeps its file's id here (IE2).
    */
   private async removeEchoCopiesOfReply({
     messages,
-    conversations,
     conversation,
-    reply,
+    key,
+    isFinished,
     settlement,
   }: {
     messages: InstagramConversationMessageRepository;
-    conversations: InstagramConversationRepository;
     conversation: InstagramConversationViewRow;
-    /** `isChangeToCome`: this commit still makes the accepted reply's change; else its echo made it. */
-    reply: { id: number; sentAt: Date; isChangeToCome: boolean };
+    key: { organizationId: number; messageId: number; sentAt: Date };
+    isFinished: boolean;
     settlement: TeamReplySettlement;
-  }): Promise<{ conversation: InstagramConversationRow; uploadPublicIds: string[] }> {
-    const key = {
+  }): Promise<string[]> {
+    const { metaMessageId, fileMetaMessageId } = settlement;
+    if (!isFinished && fileMetaMessageId !== null) {
+      await messages.saveFileMetaMessageId({ ...key, fileMetaMessageId });
+    }
+    const copies = await messages.removeEchoCopies({
       organizationId: conversation.organization_id,
       conversationId: conversation.id,
-    };
-    const copies = await messages.removeEchoCopies({
-      ...key,
-      metaMessageIds: [settlement.metaMessageId, settlement.fileMetaMessageId].filter(
-        (id): id is string => id !== null,
-      ),
+      channelAccountId: conversation.channel_account_id,
+      since: new Date(key.sentAt.getTime() - TEAM_REPLY_ECHO_GRACE_MILLISECONDS),
+      metaMessageIds: [metaMessageId, fileMetaMessageId].filter((id): id is string => id !== null),
     });
-    if (copies.length === 0) return { conversation, uploadPublicIds: [] };
-    const newest = await messages.findNewest({
+    return copies.flatMap((copy) =>
+      copy.attachments.flatMap((file) => (file.upload_id === null ? [] : [file.upload_id])),
+    );
+  }
+
+  /**
+   * Shows a photo of the owner's that was kept while a reply was being sent, once that reply's end
+   * is known (IE3): newer than the conversation's newest message, it takes the list line and, with
+   * hand-over on and no member holding the chat, the chat for the Instagram app — what
+   * {@link recordInstagramAppMessage} does for a message that is the owner's beyond doubt. Nothing
+   * newer kept → nothing changes.
+   */
+  private async showKeptOwnerMessage({
+    conversation,
+    isHandOverEnabled,
+  }: {
+    conversation: InstagramConversationViewRow;
+    isHandOverEnabled: boolean;
+  }): Promise<void> {
+    const key = { organizationId: conversation.organization_id, conversationId: conversation.id };
+    const kept = await new InstagramConversationMessageRepository().findNewest({
       ...key,
-      exceptMessageId: reply.isChangeToCome ? reply.id : null,
+      senderType: 'instagram_app',
     });
-    const isTakenByCopy =
-      conversation.taken_by === 'instagram_app' &&
-      copies.some((copy) => copy.sent_at.getTime() === conversation.taken_at?.getTime());
-    const change = {
-      ...(newest === null
-        ? { last_message_at: reply.sentAt }
-        : {
-            last_message_at: newest.sent_at,
-            last_message_sender_type: newest.sender_type,
-            last_message_preview: listPreview(newest.reaction?.emoji ?? newest.text),
-          }),
-      // Settled by its echo behind a newer copy, the reply is the newest message only now.
-      ...(newest?.id === reply.id ? { state: 'waiting_on_contact', snoozed_until: null } : {}),
-      ...(isTakenByCopy ? { taken_by: null, taken_by_membership_id: null, taken_at: null } : {}),
-    };
-    await conversations.update({ ...key, change });
-    return {
-      conversation: { ...conversation, ...change },
-      uploadPublicIds: copies.flatMap((copy) =>
-        copy.attachments.flatMap((file) => (file.upload_id === null ? [] : [file.upload_id])),
-      ),
-    };
+    if (kept === null) return;
+    const conversations = new InstagramConversationRepository();
+    const now = await conversations.lockById(key);
+    if (now === null || kept.sent_at <= now.last_message_at) return;
+    await conversations.update({
+      ...key,
+      change: instagramAppMessageChange({
+        conversation: now,
+        sentAt: kept.sent_at,
+        text: kept.text,
+        isHandOverEnabled,
+      }),
+    });
   }
 
   /**
@@ -952,14 +967,19 @@ export class InstagramConversationMessageService implements InstagramConversatio
   private async discardUnsentTeamReply({
     scope,
     key,
+    conversation,
+    isHandOverEnabled,
   }: {
     scope: OrganizationPrincipalDatabaseScope;
     key: { organizationId: number; messageId: number; sentAt: Date };
+    conversation: InstagramConversationViewRow;
+    isHandOverEnabled: boolean;
   }): Promise<void> {
     await this.runTeamReplySettlementUnit({
       scope,
       callback: async () => {
         await new InstagramConversationMessageRepository().deleteUnsentTeamReply(key);
+        await this.showKeptOwnerMessage({ conversation, isHandOverEnabled });
       },
     });
   }
@@ -973,9 +993,7 @@ export class InstagramConversationMessageService implements InstagramConversatio
     callback,
   }: {
     scope: OrganizationPrincipalDatabaseScope;
-    callback: (
-      databaseHandle: Parameters<InstagramConversationHandOverPort>[0]['databaseHandle'],
-    ) => Promise<void>;
+    callback: (databaseHandle: TeamReplyUnitHandle) => Promise<void>;
   }): Promise<boolean> {
     for (let attempt = 1; attempt <= TEAM_REPLY_SETTLE_ATTEMPTS; attempt += 1) {
       try {
@@ -1008,12 +1026,24 @@ export class InstagramConversationMessageService implements InstagramConversatio
     conversation,
     reply,
   }: {
-    databaseHandle: AnalyticsDayCountAdd['databaseHandle'];
+    databaseHandle: TeamReplyUnitHandle;
     conversations: InstagramConversationRepository;
     conversation: InstagramConversationRow;
     reply: AcceptedTeamReply;
   }): Promise<void> {
-    await this.countTeamResponse({ databaseHandle, conversation, sentAt: reply.sentAt });
+    const { isLastWord, answeredAt } = await this.readReplyPlace({
+      messages: new InstagramConversationMessageRepository(databaseHandle),
+      conversation,
+      sentAt: reply.sentAt,
+    });
+    if (answeredAt !== null) {
+      await this.countTeamResponse({
+        databaseHandle,
+        conversation,
+        sentAt: reply.sentAt,
+        answeredAt,
+      });
+    }
     // Re-read only for a take: the conversation is free under this commit's lock, so a removal's
     // release never waits on it while this waits on the membership row.
     const replyMembershipId = reply.membershipId;
@@ -1039,8 +1069,41 @@ export class InstagramConversationMessageService implements InstagramConversatio
         text: reply.text,
         sentAt: reply.sentAt,
         isHandOverEnabled: reply.isHandOverEnabled,
+        isLastWord,
       }),
     });
+  }
+
+  /**
+   * Where a settling reply stands in the thread: whether nothing of hers came after it, and the time
+   * of the message of hers it answers (`null` when she did not write last before it). A message the
+   * owner sent from the Instagram app while the reply was on its way is newer than the reply and
+   * changes neither (fix-inbox-truth-and-handover, bug #1).
+   */
+  private async readReplyPlace({
+    messages,
+    conversation,
+    sentAt,
+  }: {
+    messages: InstagramConversationMessageRepository;
+    conversation: InstagramConversationRow;
+    sentAt: Date;
+  }): Promise<{ isLastWord: boolean; answeredAt: Date | null }> {
+    const { last_message_at, last_message_sender_type } = conversation;
+    if (isNewestMessage({ conversation, sentAt })) {
+      const isHers = last_message_sender_type === 'contact';
+      return { isLastWord: true, answeredAt: isHers ? last_message_at : null };
+    }
+    if (last_message_sender_type !== 'instagram_app')
+      return { isLastWord: false, answeredAt: null };
+    const key = { organizationId: conversation.organization_id, conversationId: conversation.id };
+    const hers = await messages.findNewest({ ...key, senderType: 'contact' });
+    if (hers !== null && hers.sent_at > sentAt) return { isLastWord: false, answeredAt: null };
+    const previous = await messages.findNewest({ ...key, before: sentAt });
+    return {
+      isLastWord: true,
+      answeredAt: previous?.sender_type === 'contact' ? previous.sent_at : null,
+    };
   }
 
   /**
@@ -1651,22 +1714,18 @@ export class InstagramConversationMessageService implements InstagramConversatio
     // automation DM to her waits; a member's hold stays theirs, and each new app message refreshes
     // the Instagram app's hold (the 24-hour idle release reads `taken_at`). With the account's
     // hand-over off nothing is taken (7-D4).
-    const takeover: InstagramConversationChange =
-      !isHandOverEnabled || conversation.taken_by === 'team_member'
-        ? {}
-        : { taken_by: 'instagram_app', taken_by_membership_id: null, taken_at: input.sentAt };
+    // One that may still be a reply's own file changes nothing yet: the reply's end decides (IE3).
     await conversations.update({
       organizationId: input.organizationId,
       conversationId: conversation.id,
-      change: {
-        ...takeover,
-        ...newestMessageChange({
-          conversation,
-          sentAt: input.sentAt,
-          senderType: 'instagram_app',
-          text: input.text,
-        }),
-      },
+      change: echo.isUndecided
+        ? {}
+        : instagramAppMessageChange({
+            conversation,
+            sentAt: input.sentAt,
+            text: input.text,
+            isHandOverEnabled,
+          }),
     });
     // The copy job's own check (`isCopyPending`) — the one her message's write uses (AF2).
     const hasFileToCopy = inserted.attachments.some(isCopyPending);
@@ -2465,14 +2524,15 @@ export class InstagramConversationMessageService implements InstagramConversatio
     databaseHandle,
     conversation,
     sentAt,
+    answeredAt,
   }: {
     databaseHandle: AnalyticsDayCountAdd['databaseHandle'];
     conversation: InstagramConversationRow;
     sentAt: Date;
+    /** When she wrote the message the reply answers ({@link readReplyPlace}). */
+    answeredAt: Date;
   }): Promise<void> {
-    if (conversation.last_message_sender_type !== 'contact') return;
-    if (!isNewestMessage({ conversation, sentAt })) return;
-    const waitedMilliseconds = sentAt.getTime() - conversation.last_message_at.getTime();
+    const waitedMilliseconds = sentAt.getTime() - answeredAt.getTime();
     await this.dependencies.dayCounts?.({
       databaseHandle,
       organizationId: conversation.organization_id,
@@ -2751,6 +2811,30 @@ function newestMessageChange({
   };
 }
 
+/**
+ * What the owner's message from the Instagram app changes on its conversation (CV4): the list line
+ * when it is the newest, and — with hand-over on and no member holding it — the Instagram app's
+ * take. Pure; the caller writes it.
+ */
+function instagramAppMessageChange({
+  conversation,
+  sentAt,
+  text,
+  isHandOverEnabled,
+}: {
+  conversation: InstagramConversationRow;
+  sentAt: Date;
+  text: string | null;
+  isHandOverEnabled: boolean;
+}): InstagramConversationChange {
+  return {
+    ...(!isHandOverEnabled || conversation.taken_by === 'team_member'
+      ? {}
+      : { taken_by: 'instagram_app', taken_by_membership_id: null, taken_at: sentAt }),
+    ...newestMessageChange({ conversation, sentAt, senderType: 'instagram_app', text }),
+  };
+}
+
 /** The list line's preview of a newest message's text (2.A.3), cut to its column. */
 function listPreview(text: string | null): string | null {
   return conversationMessagePreview({
@@ -2838,6 +2922,7 @@ export function teamReplyChange({
   text,
   sentAt,
   isHandOverEnabled,
+  isLastWord = isNewestMessage({ conversation, sentAt }),
 }: {
   conversation: InstagramConversationRow;
   /**
@@ -2849,6 +2934,8 @@ export function teamReplyChange({
   sentAt: Date;
   /** The account's `is_hand_over_enabled` (no settings row → `true`). */
   isHandOverEnabled: boolean;
+  /** Nothing of hers came after the reply; absent → the reply is the newest message. */
+  isLastWord?: boolean | undefined;
 }): InstagramConversationChange {
   const isNobodyHolding = isHandOverTake({ conversation, membershipId, isHandOverEnabled });
   // A reply confirmed late (its echo, after a newer reply was sent) never moves these back.
@@ -2856,9 +2943,7 @@ export function teamReplyChange({
     stored === null || sentAt.getTime() >= stored.getTime();
   return {
     ...newestMessageChange({ conversation, sentAt, senderType: 'team_member', text }),
-    ...(isNewestMessage({ conversation, sentAt })
-      ? { state: 'waiting_on_contact', snoozed_until: null }
-      : {}),
+    ...(isLastWord ? { state: 'waiting_on_contact', snoozed_until: null } : {}),
     ...(isNotOlderThan(conversation.last_team_message_at) ? { last_team_message_at: sentAt } : {}),
     ...(isNotOlderThan(conversation.last_response_at) ? { last_response_at: sentAt } : {}),
     ...(conversation.first_response_at === null ? { first_response_at: sentAt } : {}),

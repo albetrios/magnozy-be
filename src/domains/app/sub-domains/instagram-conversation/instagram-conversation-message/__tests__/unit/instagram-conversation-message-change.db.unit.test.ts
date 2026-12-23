@@ -1122,6 +1122,9 @@ describe('InstagramConversationMessageService — message changes and the takeov
    * or by its words; anything else is the owner's message and is kept.
    */
   describe('an echo is ours only by its id or its words (fix-inbox-truth-and-handover #1)', () => {
+    const service = new InstagramConversationMessageService({
+      dayCounts: addAnalyticsDayCounts,
+    } as unknown as InstagramConversationMessageServiceDependencies);
     const ourPhoto = (fileMetaMessageId?: string) => [
       {
         type: 'image',
@@ -1185,7 +1188,8 @@ describe('InstagramConversationMessageService — message changes and the takeov
         }>
       >`SELECT sender_type, text, send_status, meta_message_id
         FROM app.instagram_conversation_messages
-        WHERE instagram_conversation_id = ${conversationId} ORDER BY sent_at, id`;
+        WHERE instagram_conversation_id = ${conversationId} AND sender_type <> 'contact'
+        ORDER BY sent_at, id`;
     }
 
     it.each([
@@ -1267,19 +1271,42 @@ describe('InstagramConversationMessageService — message changes and the takeov
       expect(isSettled).toBe(true);
     }
 
+    /** Her message a minute ago, the newest: the reply answers it. */
+    async function sheAsked(): Promise<void> {
+      await insertMessage({
+        metaMessageId: 'm_question',
+        senderType: 'contact',
+        sentAgo: '1 minute',
+      });
+      await operatorQuery`
+        UPDATE app.instagram_conversations SET state = 'waiting_on_us', last_message_preview = 'first text',
+          last_message_at = (SELECT max(sent_at) FROM app.instagram_conversation_messages
+            WHERE instagram_conversation_id = ${conversationId})
+        WHERE id = ${conversationId}`;
+    }
+
+    async function responses(): Promise<number> {
+      const [counted] = await operatorQuery<Array<{ responses: number }>>`
+        SELECT coalesce(sum(responses), 0)::int AS responses
+        FROM app.instagram_analytics_day_counts WHERE organization_id = ${organizationId}`;
+      return counted?.responses ?? 0;
+    }
+
     async function conversationNow() {
       const [row] = await operatorQuery<
         Array<{
+          state: string;
           taken_by: string | null;
           last_message_sender_type: string;
           last_message_preview: string | null;
         }>
-      >`SELECT taken_by, last_message_sender_type, last_message_preview
+      >`SELECT state, taken_by, last_message_sender_type, last_message_preview
         FROM app.instagram_conversations WHERE id = ${conversationId}`;
       return row;
     }
 
     it('keeps the owner’s message at once while a reply with other words is being sent; the reply’s own answer settles the reply', async () => {
+      await sheAsked();
       await insertReply({ text: 'Yes, red is in stock', kind: 'text', sendStatus: 'sending' });
 
       await echo({ metaMessageId: 'm_owner', text: 'only 2 left!' });
@@ -1295,12 +1322,16 @@ describe('InstagramConversationMessageService — message changes and the takeov
         },
         { sender_type: 'instagram_app', text: 'only 2 left!', meta_message_id: 'm_owner' },
       ]);
+      // The owner wrote after the reply, but she wrote nothing since: it is her turn, one response.
+      expect(await conversationNow()).toMatchObject({
+        state: 'waiting_on_contact',
+        last_message_preview: 'only 2 left!',
+      });
+      expect(await responses()).toBe(1);
     });
 
     it('a photo’s copy that comes before its answer is gone once the answer names it: one photo, the line and the take the reply’s (IE3)', async () => {
-      await operatorQuery`
-        UPDATE app.instagram_conversations SET last_message_at = now() - interval '1 minute',
-          last_message_preview = 'Can I see it?' WHERE id = ${conversationId}`;
+      await sheAsked();
       await insertReply({
         text: null,
         kind: 'image',
@@ -1309,6 +1340,12 @@ describe('InstagramConversationMessageService — message changes and the takeov
       });
 
       await echo({ metaMessageId: 'm_team_photo', text: null });
+      // Not told yet: the photo is kept, the line and the holder stay as they were.
+      expect(await conversationNow()).toMatchObject({
+        state: 'waiting_on_us',
+        taken_by: null,
+        last_message_preview: 'first text',
+      });
       await answer({ metaMessageId: 'm_team_photo', fileMetaMessageId: 'm_team_photo' });
       await echo({ metaMessageId: 'm_team_photo', text: null });
 
@@ -1320,7 +1357,9 @@ describe('InstagramConversationMessageService — message changes and the takeov
           meta_message_id: 'm_team_photo',
         },
       ]);
+      expect(await responses()).toBe(1);
       expect(await conversationNow()).toEqual({
+        state: 'waiting_on_contact',
         taken_by: 'team_member',
         last_message_sender_type: 'team_member',
         last_message_preview: null,
@@ -1343,9 +1382,36 @@ describe('InstagramConversationMessageService — message changes and the takeov
         { sender_type: 'team_member', meta_message_id: 'm_team_photo', send_status: 'sent' },
         { sender_type: 'instagram_app', meta_message_id: 'm_owner' },
       ]);
+      // The owner's photo is the newest: it is the line, and the member who answered holds the chat.
+      expect(await conversationNow()).toMatchObject({
+        last_message_sender_type: 'instagram_app',
+        taken_by: 'team_member',
+      });
+    });
+
+    it('a hold the owner already had survives an early copy of a team photo', async () => {
+      await echo({ metaMessageId: 'm_owner_before', text: 'I will help her' });
+      await operatorQuery`
+        UPDATE app.instagram_conversation_messages SET sent_at = now() - interval '1 minute'
+        WHERE meta_message_id = 'm_owner_before'`;
+      await operatorQuery`
+        UPDATE app.instagram_conversations SET last_message_at = now() - interval '1 minute'
+        WHERE id = ${conversationId}`;
+      await insertReply({
+        text: null,
+        kind: 'image',
+        sendStatus: 'sending',
+        attachments: ourPhoto(),
+      });
+
+      await echo({ metaMessageId: 'm_team_photo', text: null });
+      await answer({ metaMessageId: 'm_team_photo', fileMetaMessageId: 'm_team_photo' });
+
+      expect((await conversationNow())?.taken_by).toBe('instagram_app');
     });
 
     it('a photo and caption reply whose caption’s echo settled it first still ends one message, and the owner’s next photo stays', async () => {
+      await sheAsked();
       await insertReply({
         text: 'Here is the bag',
         kind: 'image',
@@ -1357,7 +1423,10 @@ describe('InstagramConversationMessageService — message changes and the takeov
       await echo({ metaMessageId: 'm_caption', text: 'Here is the bag' });
       await answer({ metaMessageId: 'm_caption', fileMetaMessageId: 'm_file' });
       expect(await thread()).toHaveLength(1);
+      expect(await responses()).toBe(1);
       expect(await conversationNow()).toMatchObject({
+        state: 'waiting_on_contact',
+        taken_by: 'team_member',
         last_message_sender_type: 'team_member',
         last_message_preview: 'Here is the bag',
       });
@@ -1472,18 +1541,25 @@ describe('InstagramConversationMessageService — message changes and the takeov
       expect(rows).toEqual([{ meta_message_id: 'm_caption', attachments: ourPhoto('m_file') }]);
     });
 
-    it('still takes both messages of a photo and caption reply whose file’s id was not saved', async () => {
+    it('a file’s copy after its caption’s echo settled the reply is kept with nothing changed, and goes with the answer', async () => {
+      await sheAsked();
       await insertReply({
         text: 'Here is the bag',
         kind: 'image',
-        sendStatus: 'sent',
-        metaMessageId: 'm_caption',
+        sendStatus: 'sending',
         attachments: ourPhoto(),
       });
 
+      await echo({ metaMessageId: 'm_caption', text: 'Here is the bag' });
       await echo({ metaMessageId: 'm_file', text: null });
+      expect(await conversationNow()).toMatchObject({
+        taken_by: 'team_member',
+        last_message_sender_type: 'team_member',
+      });
+      await answer({ metaMessageId: 'm_caption', fileMetaMessageId: 'm_file' });
 
       expect(await thread()).toHaveLength(1);
+      expect(await responses()).toBe(1);
     });
   });
 
