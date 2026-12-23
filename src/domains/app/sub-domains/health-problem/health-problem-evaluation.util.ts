@@ -204,7 +204,7 @@ function accountProblems({
  * The automations' delivery problems (HP4): at least {@link HEALTH_DELIVERY_FAILING_MIN_SETTLED}
  * settled with {@link HEALTH_DELIVERY_FAILING_SHARE} or more failed → `delivery_failing`; runs
  * started (before the grace) but nothing sent → `delivery_stopped`, from
- * {@link HEALTH_DELIVERY_STOPPED_MIN_RUNS} of them (#28). An automation with an automatic stop has
+ * {@link HEALTH_DELIVERY_STOPPED_MIN_RUNS} of them since the last sent message, one in the window (#28). An automation with an automatic stop has
  * its own notice and opens none (#25).
  */
 function deliveryProblems(automations: readonly HealthAutomationFacts[]): PresentHealthProblem[] {
@@ -212,7 +212,11 @@ function deliveryProblems(automations: readonly HealthAutomationFacts[]): Presen
   for (const automation of automations) {
     const keys = { automationId: automation.id, channelAccountId: automation.channelAccountId };
     if (automation.isStopped) continue;
-    if (automation.runCount >= HEALTH_DELIVERY_STOPPED_MIN_RUNS && automation.sentCount === 0) {
+    if (
+      automation.recentRunCount > 0 &&
+      automation.runCount >= HEALTH_DELIVERY_STOPPED_MIN_RUNS &&
+      automation.sentCount === 0
+    ) {
       problems.push({
         key: keyOf({ kind: 'delivery_stopped', ...keys }),
         detail: { run_count: automation.runCount, settled_count: automation.settledCount },

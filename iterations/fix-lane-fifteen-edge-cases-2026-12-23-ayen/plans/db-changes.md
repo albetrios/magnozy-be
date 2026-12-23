@@ -1,6 +1,6 @@
 # Data changes — fix-lane-fifteen-edge-cases-2026-12-23-ayen
 
-No table, column, index, constraint or policy changes; no migration.
+No table, column, index, constraint or policy changes. One migration, `20261223071528_app_member_organization_counts_stopped_automations.sql`, replaces the body of `app.list_organization_counts_for_user` ([D17](decisions.md)): `live_automations_count` leaves stopped automations out.
 
 ```mermaid
 erDiagram

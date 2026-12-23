@@ -37,7 +37,8 @@ and the `health` of routes 5–6. ROUTE row R2 built it.
   the accounts' status, own scopes and messages-webhook mark, the live automations' last 24 hours of messages and runs.
   Nothing here calls Meta; the checks are unchanged.
 - **Thresholds (HP4):** ≥ 20 settled with ≥ 25 % failed → `delivery_failing`; runs started (older than 30 minutes)
-  but nothing sent → `delivery_stopped`, from three such runs — a run whose next message waits on a planned future
+  but nothing sent → `delivery_stopped`, from three such runs since the last sent message, over up to
+  seven days and one in the last 24 hours — a run whose next message waits on a planned future
   `not_before` (the 24-hour gap between opening DMs to one person, quiet hours, an owner retry) does not count: it is
   waiting, not stopped; nor does a run held back because of the person or her comment (`INSTAGRAM_MESSAGE_PERSON_REASONS`:
   closed messages, an opt-out, a deleted comment …) unless another message of it failed (fix-lane-fifteen-edge-cases #28). Stopped by the first open stopping kind, degraded by a failing delivery,
@@ -45,9 +46,10 @@ and the `health` of routes 5–6. ROUTE row R2 built it.
 - **An automatic stop (fix-lane-fifteen-edge-cases #25):** an automation Instagram's refusals stopped
   (`stopped_reason`) opens no delivery problem — its own notice tells it, and a retry cannot help a refused text. Every
   read serves it as `stopped` with that reason (`automation/automation-health.util.ts`), without waiting for the
-  evaluation. A text refused before the automation was last saved counts nowhere: the owner has edited it since.
+  evaluation. A text refused before the automation was last saved (any save) counts nowhere, here or toward the
+  next stop.
 - **Why (fix-lane-fifteen-edge-cases #29):** a delivery problem's detail holds `reasons` — `[{ reason, count }]` of the
-  messages that did not go out in the window, most frequent first, at most five, those about the person left out; `[]`
+  messages that did not go out in the window, most frequent first, at most five, those about the person left out, an unclear send as `no_answer`; `[]`
   while nothing has ended. A problem about one automation links its notice to `/automations/<aut_…>`; the others to the
   automations page.
 - **Conversation routing (feat-never-silent RG4):** `conversation_routing` is open while the account's

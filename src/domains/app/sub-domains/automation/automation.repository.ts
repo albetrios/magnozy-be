@@ -713,13 +713,14 @@ export class AutomationRepository {
 
   /**
    * Stops a live, not yet stopped automation for refused texts (`bad_text`, plan §33.1, §33.2 rule
-   * 7 — ROUTE row R54): `stopped_reason` + `stopped_at` now. Answers its public id, name and its
-   * account's display name, or `null` when it was already stopped or deleted (a repeat does nothing).
+   * 7 — ROUTE row R54): `stopped_reason` + `stopped_at` now. Answers its public id, name, its
+   * account's display name and the stop's time, or `null` when it was already stopped or deleted (a repeat does nothing).
    */
   async markStoppedForRefusedText({ organizationId, automationId }: AutomationKey): Promise<{
     publicId: string;
     name: string;
     accountDisplayName: string;
+    stoppedAt: Date | null;
   } | null> {
     const rows = await this.db()
       .update(automations)
@@ -742,6 +743,7 @@ export class AutomationRepository {
         publicId: automations.public_id,
         name: automations.name,
         accountDisplayName: channel_accounts.display_name,
+        stoppedAt: automations.stopped_at,
       });
     return rows[0] ?? null;
   }

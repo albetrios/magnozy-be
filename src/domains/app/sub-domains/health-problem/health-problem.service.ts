@@ -3,6 +3,7 @@ import {
   withAppDatabaseContext,
 } from '@/infrastructure/database/contexts/database-context.js';
 import {
+  MILLISECONDS_PER_DAY,
   MILLISECONDS_PER_HOUR,
   MILLISECONDS_PER_MINUTE,
 } from '@/shared/constants/ttl.constants.js';
@@ -21,6 +22,7 @@ import { InstagramAnalyticsRepository } from '@/domains/app/sub-domains/instagra
 import type { SendingStateService } from '@/domains/app/sub-domains/instagram-sending/sending-state.service.js';
 import {
   HEALTH_DELIVERY_STOPPED_GRACE_MINUTES,
+  HEALTH_DELIVERY_STOPPED_WINDOW_DAYS,
   HEALTH_DELIVERY_WINDOW_HOURS,
   HEALTH_PROBLEM_DEDUPE_KEY_PREFIX,
   HEALTH_PROBLEM_KIND_SUBJECTS,
@@ -152,6 +154,9 @@ export class HealthProblemService {
         const windowStart = new Date(
           now.getTime() - HEALTH_DELIVERY_WINDOW_HOURS * MILLISECONDS_PER_HOUR,
         );
+        const stoppedWindowStart = new Date(
+          now.getTime() - HEALTH_DELIVERY_STOPPED_WINDOW_DAYS * MILLISECONDS_PER_DAY,
+        );
         const runsBefore = new Date(
           now.getTime() - HEALTH_DELIVERY_STOPPED_GRACE_MINUTES * MILLISECONDS_PER_MINUTE,
         );
@@ -161,6 +166,7 @@ export class HealthProblemService {
           await repository.readAutomationFacts({
             organizationId: organization.id,
             windowStart,
+            stoppedWindowStart,
             runsBefore,
           }),
         ];
@@ -173,11 +179,15 @@ export class HealthProblemService {
         });
         // Only a delivery problem names its reasons, so only its automation is read for them (#29).
         for (const problem of present) {
-          if (problem.key.automationId === null || !isDeliveryKind(problem.key.kind)) continue;
+          const { automationId, kind } = problem.key;
+          if (automationId === null || !isDeliveryKind(kind)) continue;
+          // A stop is judged since its last sent message, a failing delivery over the window.
+          const newestSentAt = automations.find((row) => row.id === automationId)?.newestSentAt;
+          const stoppedSince = laterOf({ left: stoppedWindowStart, right: newestSentAt ?? null });
           problem.detail.reasons = await repository.readDeliveryReasons({
             organizationId: organization.id,
-            automationId: problem.key.automationId,
-            windowStart,
+            automationId,
+            since: kind === 'delivery_stopped' ? (stoppedSince ?? windowStart) : windowStart,
           });
         }
         const open = await repository.listOpen(organization.id);

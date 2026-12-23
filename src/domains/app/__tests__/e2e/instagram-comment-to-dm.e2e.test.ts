@@ -920,6 +920,38 @@ describe('Flow — a comment becomes a DM (e2e)', () => {
       await riyaComments('GUIDE');
       expect(driver.calls).toHaveLength(callsBefore);
       expect(await flow.runsOf(automation)).toHaveLength(5);
+
+      // The owner edits the text (fix-lane-fifteen-edge-cases #25): it answers again, one more refusal
+      // is one and not the fifth, and a second stop is told like the first.
+      await flow.editAutomation({
+        automation,
+        body: {
+          steps: { messages: [{ kind: 'text', wait_minutes: 0, text: 'The guide, again' }] },
+        },
+      });
+      expect(await flow.readAutomation(automation.public_id)).toMatchObject({
+        stopped_reason: null,
+      });
+      for (let index = 5; index < 10; index += 1) {
+        expect(await flow.readAutomation(automation.public_id)).toMatchObject({
+          stopped_reason: null,
+        });
+        driver.refuseNext({ kind: 'direct_message', code: 100 });
+        await flow.commentAndProcess({
+          person: flow.instagram.person(`fan${index}`),
+          postId,
+          text: 'GUIDE',
+        });
+        await driver.drain({ passTime: true });
+      }
+      expect(await flow.readAutomation(automation.public_id)).toMatchObject({
+        stopped_reason: 'bad_text',
+      });
+      const told = await readNotificationEmailUserIds({
+        type: 'automation.stopped',
+        emitterKeyStart: `automation-stopped:${automation.public_id}:bad_text`,
+      });
+      expect(told).toHaveLength(emailed.length * 2);
     });
 
     it("a hand-sent DM's echo does not reset the 24-hour opening rule: a comment 2 hours after her last opening DM waits in the slow lane (launch AC-7.19, D8)", async () => {

@@ -91,13 +91,13 @@ describe('HealthProblemService.evaluateOrganization (database)', () => {
   });
 
   /** A run of a new person: one person has one open run per automation. */
-  async function insertStartedRun() {
+  async function insertStartedRun(started_at = new Date(Date.now() - 60 * 60 * 1000)) {
     const contact = await insertContact({ organizationId: organization.id, instagramAccountId });
     return insertAutomationRun({
       organizationId: organization.id,
       automationId: automation.id,
       contactId: contact.id,
-      started_at: new Date(Date.now() - 60 * 60 * 1000),
+      started_at,
     });
   }
 
@@ -229,6 +229,62 @@ describe('HealthProblemService.evaluateOrganization (database)', () => {
           { reason: 'tries_used_up', count: 1 },
         ],
       ],
+    ]);
+  });
+
+  it('stops an automation another app silences: that is about the account, not one person (#28)', async () => {
+    const [first, second, third] = await insertStartedRuns();
+    const skip = (
+      run: typeof first,
+      ended: Pick<
+        Parameters<typeof insertInstagramOutgoingMessage>[0],
+        'reason' | 'error_code' | 'error_subcode'
+      >,
+    ) => insertInstagramOutgoingMessage({ run, channelAccountId, status: 'skipped', ...ended });
+    await skip(first, { reason: 'conversation_owned_elsewhere' });
+    await skip(second, { reason: 'conversation_owned_elsewhere' });
+    // The older form of the same refusal is stored as a person's.
+    await skip(third, { reason: 'person_error', error_code: 10, error_subcode: 2_018_300 });
+
+    await evaluate();
+
+    expect((await problemDetails()).map((row) => [row.kind, row.detail.reasons])).toEqual([
+      ['delivery_stopped', [{ reason: 'conversation_owned_elsewhere', count: 3 }]],
+    ]);
+  });
+
+  it('gathers the runs of a quiet automation over days, and only since its last sent message (#28)', async () => {
+    const daysAgo = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+    const oldest = await insertStartedRun(daysAgo(4));
+    await insertStartedRun(daysAgo(2));
+    await insertStartedRun();
+    await evaluate();
+    expect((await problemDetails()).map((row) => row.kind)).toEqual(['delivery_stopped']);
+
+    // The oldest one did reach someone, after it: two are left.
+    await insertInstagramOutgoingMessage({
+      run: oldest,
+      channelAccountId,
+      status: 'sent',
+      reason: null,
+      sent_at: daysAgo(3),
+    });
+    await evaluate();
+    expect(await problemDetails()).toEqual([]);
+  });
+
+  it('names an unclear send as no answer, never as nothing ended (#29)', async () => {
+    for (const run of await insertStartedRuns()) {
+      await insertInstagramOutgoingMessage({
+        run,
+        channelAccountId,
+        status: 'unknown',
+        reason: null,
+      });
+    }
+    await evaluate();
+    expect((await problemDetails()).map((row) => row.detail.reasons)).toEqual([
+      [{ reason: 'no_answer', count: 3 }],
     ]);
   });
 

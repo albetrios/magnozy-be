@@ -15,7 +15,7 @@ Domain total: 0 routes added, 0 removed.
 
 ### 1.1 Decisions
 
-- **HP-A** (#28) — `delivery_stopped` opens when at least three runs in the window reached nobody and none reached anyone. A run is left out when what it wanted to send was held back because of the person or her comment. Today: one run is enough, whatever the cause ([D4](decisions.md), [D5](decisions.md)).
+- **HP-A** (#28) — `delivery_stopped` opens when at least three runs since the last sent message, over up to seven days and one in the last 24 hours, reached nobody ([D15](decisions.md)). A run is left out when what it wanted to send was held back because of the person or her comment. Today: one run is enough, whatever the cause ([D4](decisions.md), [D5](decisions.md)).
 - **HP-B** (#25) — an automation with an automatic stop opens no delivery problem ([D8](decisions.md)).
 - **HP-C** (#29, **C1**) — the detail of `delivery_stopped` and `delivery_failing` also holds `reasons`: `[{ "reason": "wrong_permission", "count": 3 }]`, the endings that reached nobody in the window, most frequent first, at most five, `[]` when nothing has ended yet ([D10](decisions.md)).
 - **HP-D** (#29) — the notice of a problem about one automation links to `/automations/<automation id>`; the text no longer names a health page ([D11](decisions.md)).
@@ -50,7 +50,7 @@ None new.
 ### 2.1 Decisions
 
 - **AU-A** (#25, **C1**) — the health served for a live automation with an automatic stop is `{ status: "stopped", reason: <the stop's reason>, since: <the stop's time> }`, in the list, the detail, the `health_status` filter and the totals. Today: the stored health, `healthy` or `degraded` ([D7](decisions.md)).
-- **AU-B** (#25, **C1**) — `meta.totals.live_count` counts live automations that are not stopped, by AU-A or by their health ([D9](decisions.md)).
+- **AU-B** (#25, **C1**) — `meta.totals.live_count` counts live automations that are not stopped, by AU-A or by their health ([D9](decisions.md)); the organization chooser's `live_automations_count` agrees ([D17](decisions.md)).
 
 ### 2.2 Open questions
 

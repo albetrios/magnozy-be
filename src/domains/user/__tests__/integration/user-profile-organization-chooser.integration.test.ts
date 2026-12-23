@@ -245,6 +245,15 @@ describe('§ 11.A — the person and the organization chooser', () => {
         name: 'Deleted one',
         deleted_at: new Date(),
       });
+      // Stopped by Instagram's refusals: the page shows the number as "live" (fix-lane-fifteen-edge-cases #25).
+      await insertAutomation({
+        organizationId: owned.organization.id,
+        channelAccountId: account.id,
+        status: 'live',
+        name: 'Stopped one',
+        stopped_reason: 'bad_text',
+        stopped_at: new Date(),
+      });
 
       // Joined as a member of the stranger's organization, with a custom main role.
       const joined = await createTeamOrganization({ ownerUserId: stranger.id, name: 'Bloom Co' });

@@ -8,5 +8,6 @@ No route is added, removed or renamed; no field is added to a typed shape. Value
 | CHANGED | `GET /api/v1/app/automations/{automation_id}` (and every write that answers the automation) | as above | `health` is `stopped` with the stop's reason and time | [D7](decisions.md) | ✅ as planned |
 | CHANGED | `GET /api/v1/app/automations/{automation_id}/health` | the stored health | the same rule | [D7](decisions.md) | ✅ as planned |
 | CHANGED | `GET /api/v1/app/health/problems` | a delivery problem's `detail` has counts only; `totals` count a refused-text stop as healthy | `detail.reasons` too; `totals` count it as stopped | [D7](decisions.md), [D10](decisions.md) | ✅ as planned |
+| CHANGED | `GET /api/v1/users/me/organizations` | `live_automations_count` counts a stopped automation | it leaves it out | [D17](decisions.md) | ✅ from the review |
 
-NEW 0 · CHANGED 4 (values only) · REMOVED 0.
+NEW 0 · CHANGED 5 (values only) · REMOVED 0.

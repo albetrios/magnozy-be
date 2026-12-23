@@ -18,6 +18,8 @@ describe('INSTAGRAM_MESSAGE_PERSON_REASONS', () => {
       'reply_too_old',
       'plan_limit',
       'hour_limit',
+      'live_ended',
+      'conversation_owned_elsewhere',
     ] as const) {
       expect(INSTAGRAM_MESSAGE_PERSON_REASONS).not.toContain(reason);
     }
