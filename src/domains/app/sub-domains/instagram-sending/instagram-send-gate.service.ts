@@ -535,9 +535,9 @@ export class InstagramSendGateService {
       key: input.key,
       lane: input.lane,
       channel: input.channel,
-      place: found,
+      readAt: found.updated_at,
     });
-    // Settled meanwhile, or moved by a live edit: a fresh read tells which (D24).
+    // Settled meanwhile, or changed by a live edit: a fresh read tells which (D24).
     if (message === null) return { kind: 'refused', reason: 'changed' };
     if (input.countGroup !== 'none') {
       await minutes.addToMinute({ ...account, countGroup: input.countGroup, count: 1 });

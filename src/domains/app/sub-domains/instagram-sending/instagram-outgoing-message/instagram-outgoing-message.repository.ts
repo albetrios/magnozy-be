@@ -1114,16 +1114,17 @@ export class InstagramOutgoingMessageRepository {
     key,
     lane,
     channel,
-    place,
+    readAt,
   }: {
     key: InstagramOutgoingMessageKey;
     lane: InstagramSendLane;
     channel: InstagramOutgoingMessageChannel | null;
     /**
-     * The list place the caller read: a live edit that moved the message meanwhile is not claimed
+     * The `updated_at` the caller read: a row changed since is not claimed. A live edit can give a
+     * message the number and kind a removed one had, so its place alone does not tell
      * (fix-lane-thirteen-edge-cases D24). Absent → not checked.
      */
-    place?: Pick<InstagramOutgoingMessageRow, 'message_number' | 'message_kind'> | undefined;
+    readAt?: Date | undefined;
   }): Promise<InstagramOutgoingMessageRow | null> {
     const [row] = await this.db()
       .update(instagram_outgoing_messages)
@@ -1138,10 +1139,9 @@ export class InstagramOutgoingMessageRepository {
           channel === null
             ? sql`${instagram_outgoing_messages.channel} IS NULL`
             : eq(instagram_outgoing_messages.channel, channel),
-          place === undefined
+          readAt === undefined
             ? undefined
-            : sql`${instagram_outgoing_messages.message_number} IS NOT DISTINCT FROM ${place.message_number}::smallint
-                AND ${instagram_outgoing_messages.message_kind} IS NOT DISTINCT FROM ${place.message_kind}`,
+            : sql`date_trunc('milliseconds', ${instagram_outgoing_messages.updated_at}) = ${readAt.toISOString()}::timestamptz`,
         ),
       )
       .returning();

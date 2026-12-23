@@ -658,6 +658,43 @@ describe('the fenced send (database)', () => {
           },
         }));
 
+      it('a message that took the place of a removed one between the read and the claim is composed again', () =>
+        withHardeningFlags({
+          isOn,
+          run: async () => {
+            await waitingDirectMessage({ message_type: 'message', message_number: 2 });
+            const meta = metaAnswers('mid.same-place');
+            const composedAt: Array<number | null> = [];
+            const plain = rules();
+            const laneRules: InstagramSendLaneRules = {
+              ...plain,
+              composeMessage: async (input) => {
+                composedAt.push(input.message.message_number);
+                const composition = await plain.composeMessage(input);
+                if (composedAt.length > 1 || composition.kind !== 'send') return composition;
+                return {
+                  ...composition,
+                  // The save commits after the claim read the row: number and kind stay the same.
+                  claimStep: async () => {
+                    await operatorQuery`
+                    UPDATE app.instagram_outgoing_messages
+                    SET updated_at = clock_timestamp() + interval '1 second'
+                    WHERE public_id = ${input.message.public_id}`;
+                    return null;
+                  },
+                };
+              },
+            };
+
+            await turn(buildCore({ laneRules }));
+
+            // Fence off composes after the claim, so nothing is overtaken there.
+            expect(composedAt).toEqual(isOn ? [2, 2] : [2]);
+            expect(meta.isDone()).toBe(true);
+            expect(await readInstagramSendAttempts(organization.id)).toHaveLength(1);
+          },
+        }));
+
       it('a skip decided at the old place does not end the message', () =>
         withHardeningFlags({
           isOn,
