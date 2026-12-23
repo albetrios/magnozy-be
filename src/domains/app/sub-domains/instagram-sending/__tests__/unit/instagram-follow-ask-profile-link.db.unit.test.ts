@@ -43,6 +43,8 @@ interface SendingAccount {
  */
 describe('the follow ask profile button (database)', () => {
   let organization: { id: number; public_id: string };
+  /** The text of each sent DM as the inbox gets it. */
+  let inboxTexts: Array<string | null>;
 
   async function sendingAccount(): Promise<SendingAccount> {
     const account = await insertInstagramAccount({ organizationId: organization.id });
@@ -71,6 +73,11 @@ describe('the follow ask profile button (database)', () => {
     const harness = buildLaneHarness({
       organization,
       account,
+      messageServiceOptions: {
+        recordConversationMessage: async ({ text }) => {
+          inboxTexts.push(text);
+        },
+      },
       laneRules: (messageService) => ({
         fast: new InstagramFastLaneRules({
           messageService,
@@ -167,6 +174,7 @@ describe('the follow ask profile button (database)', () => {
   beforeEach(async () => {
     await cleanupDatabase();
     nock.cleanAll();
+    inboxTexts = [];
     organization = await createTestOrganization({ ownerUserId: (await createTestUser()).id });
   });
 
@@ -202,6 +210,14 @@ describe('the follow ask profile button (database)', () => {
       },
     });
     expect(await messageOf(followAsk.public_id)).toMatchObject({ status: 'sent' });
+  });
+
+  it('keeps its words for the inbox, as any message with a tap button (fix-inbox-truth-and-handover IS1)', async () => {
+    const sending = await sendingAccount();
+    const meta = metaSend(sending, []);
+    await sending.harness.fast(await waitingFollowAsk(sending));
+    expect(meta.isDone()).toBe(true);
+    expect(inboxTexts).toEqual(['Follow us first, Riya']);
   });
 
   it('AC-12: after the stored username changes (the daily refresh or a reconnect), the next follow ask opens the new one', async () => {
