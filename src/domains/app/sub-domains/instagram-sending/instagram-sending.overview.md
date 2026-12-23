@@ -335,7 +335,9 @@ instagram_not_connected` for another organization's, a revoked or a non-Instagra
   call, so a retry keeps its codes (A4 TL4, TL5 — `tracked-link/`). The composer also hands over what the message
   sends beyond its text — the buttons, quick replies or cards with the drawn version and the owner's original URLs
   (never `/l/…`) — as the composition's `content`; the result save writes it to the inbox message's `sent_content`
-  (A4 IX1, IX2 — the outgoing row still keeps no text, D53)
+  (A4 IX1, IX2 — the outgoing row still keeps no text, D53). The call answers the text that went — a plain text's, or
+  a button message's words — for the inbox message's `text` and the list preview; cards have none
+  (fix-inbox-truth-and-handover IS1).
 - `instagram-send-pace.util.ts` — the boxes, the mix, the reply box second and the line pick (pure).
 - `instagram-send-gate.service.ts` — gate 1 (an advisory Redis sorted set per account and count group, 100 ms, skipped
   30 s after 3 timeouts; with `FAIR_SENDING_ENABLED` an atomic semaphore on its own key `app:instagram_send_gate_slot:…`

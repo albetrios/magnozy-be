@@ -271,6 +271,56 @@ describe('Flow — a broadcast from draft to done (R56)', () => {
     ).toBe(0);
   });
 
+  it('a message with a link button keeps its words in the inbox: the message, its button and the list preview (fix-inbox-truth-and-handover AC10)', async () => {
+    const [contactId] = await insertAudience({
+      team,
+      account,
+      count: 1,
+      tags: ['vip'],
+      openHoursAgo: 2,
+    });
+    await sendBroadcastOverRoutes({
+      app,
+      token: team.editorToken,
+      account,
+      name: 'Button drop',
+      audience: { conditions: VIP },
+      send: { mode: 'now' },
+      messages: [
+        {
+          kind: 'text',
+          wait_minutes: 0,
+          text: 'The drop is live.',
+          buttons: [{ title: 'Shop', url: 'https://shop.example/drop' }],
+        },
+      ],
+    });
+    expect(await workDatabaseTasks({ app, queue: queues[0]! })).toContain('broadcast-audience');
+    const { bodies } = mockInstagramSends();
+    await freeTheBox({ account, lane: 'broadcast' });
+    await workLaneTurn({ app, team, account, lane: 'broadcast' });
+    expect(bodies).toMatchObject([
+      { message: { attachment: { type: 'template', payload: { text: 'The drop is live.' } } } },
+    ]);
+    const stored = await operatorQuery<
+      Array<{ text: string | null; sent_content: unknown; last_message_preview: string | null }>
+    >`
+      SELECT message.text, message.sent_content, conversation.last_message_preview
+      FROM app.instagram_conversation_messages message
+      JOIN app.instagram_conversations conversation
+        ON conversation.id = message.instagram_conversation_id
+      WHERE message.organization_id = ${team.organization.id} AND message.contact_id = ${contactId!}`;
+    expect(stored).toMatchObject([
+      {
+        text: 'The drop is live.',
+        sent_content: {
+          buttons: [{ title: 'Shop', kind: 'url', url: 'https://shop.example/drop' }],
+        },
+        last_message_preview: 'The drop is live.',
+      },
+    ]);
+  });
+
   it('builds the audience 500 at a time, chained, each person once, the mark on the last piece', async () => {
     await insertAudience({ team, account, count: 620, tags: ['vip'], openHoursAgo: 1 });
     const publicId = await sendBroadcastOverRoutes({

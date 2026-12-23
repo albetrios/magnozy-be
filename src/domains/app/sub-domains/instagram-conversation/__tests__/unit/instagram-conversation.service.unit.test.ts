@@ -76,6 +76,7 @@ function conversationRow(
     last_direct_message_received_at: at,
     ad_conversation_started_at: null,
     last_message_kind: 'text',
+    last_message_is_unsent: false,
     contact_instagram_user_id: '17841400000000001',
     ...overrides,
   };
@@ -340,6 +341,10 @@ describe('InstagramConversationService', () => {
         membership: { publicId: 'mem_abcdefghij0123456789k' },
         isShareLocked: true,
       });
+      // The membership before the conversation — the order of the take and of a role change's release.
+      const [membershipOrder] = repository.findActiveMembershipId?.mock.invocationCallOrder ?? [];
+      const [conversationOrder] = repository.findViewByPublicId?.mock.invocationCallOrder ?? [];
+      expect(membershipOrder).toBeLessThan(conversationOrder ?? 0);
     });
 
     it('writes nothing when nothing changed', async () => {
@@ -438,6 +443,18 @@ describe('InstagramConversationService', () => {
         conversationPublicId: CONVERSATION_PUBLIC_ID,
       });
       await expect(refused).rejects.toBeInstanceOf(ForbiddenError);
+    });
+
+    it('answers 403 missing_permission for a member who lost the right to answer meanwhile (fix-inbox-truth-and-handover D14)', async () => {
+      // The locked read refuses them; they are still an active member.
+      repository.findActiveMembershipIdOfUser?.mockResolvedValueOnce(null);
+      const refused = service().takeConversation({
+        caller,
+        conversationPublicId: CONVERSATION_PUBLIC_ID,
+      });
+      await expect(refused).rejects.toBeInstanceOf(ForbiddenError);
+      expect(await reasonOf(refused)).toBe('missing_permission');
+      expect(repository.update).not.toHaveBeenCalled();
     });
 
     it('answers 422 for a personal organization on a write', async () => {
@@ -549,6 +566,33 @@ describe('InstagramConversationService', () => {
       ]);
       wakeContactHeldMessages.mockRejectedValueOnce(new Error('redis down'));
       await expect(serviceWithWaker().releaseEndedMembership(endingInput)).resolves.toBeUndefined();
+    });
+  });
+
+  describe('a role change — holds released when the right to answer is gone (fix-inbox-truth-and-handover MR1, bug #5)', () => {
+    const roleChange = { scope, organizationId: 7, membershipId: 11 };
+
+    it('releases what the member holds when contact:update is not among their codes', async () => {
+      await service().releaseMembershipHolds({ ...roleChange, permissionCodes: ['contact:read'] });
+      expect(repository.releaseHeldByMembership).toHaveBeenCalledWith({
+        organizationId: 7,
+        membershipId: 11,
+      });
+    });
+
+    it('releases nothing while the member may answer chats', async () => {
+      await service().releaseMembershipHolds({
+        ...roleChange,
+        permissionCodes: ['contact:read', 'contact:update'],
+      });
+      expect(repository.releaseHeldByMembership).not.toHaveBeenCalled();
+    });
+
+    it('lets a failed release reject, so the role change rolls back', async () => {
+      repository.releaseHeldByMembership?.mockRejectedValueOnce(new Error('connection lost'));
+      await expect(
+        service().releaseMembershipHolds({ ...roleChange, permissionCodes: [] }),
+      ).rejects.toThrow('connection lost');
     });
   });
 

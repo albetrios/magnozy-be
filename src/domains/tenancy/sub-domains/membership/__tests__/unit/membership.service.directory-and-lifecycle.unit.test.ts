@@ -195,6 +195,7 @@ describe('MembershipService — directory, restore, wired ports and setup reads'
   // K4: the product domain's leave step, late-wired by the composition root.
   const leaveStep: MembershipLeavePort = {
     releaseEndedMembership: vi.fn().mockResolvedValue(undefined),
+    releaseMembershipHolds: vi.fn().mockResolvedValue(undefined),
   };
 
   /** The minimal harness: no ports wired, as the existing lifecycle suite builds it. */

@@ -21,7 +21,7 @@ What was actually built, row by row, against the approved plan in [`KICKOFF.md`]
 ## Summary
 
 - Planned, not built (deferred — user OK): none
-- Built, not planned: people already reached are left out of an edit ([D25](plans/decisions.md)); Meta's callbacks cancel at once ([D24](plans/decisions.md)); the recount's cut-off from the database's own record ([D23](plans/decisions.md)); a picked message is stopped at its claim ([D27](plans/decisions.md)); late results and replies of not confirmed people count
+- Built, not planned: people already reached are left out of an edit ([D25](plans/decisions.md)); Meta's callbacks cancel at once ([D24](plans/decisions.md)); the recount's cut-off from the database's own record ([D23](plans/decisions.md)); a picked message is stopped at its claim ([D27](plans/decisions.md)); late results and replies of not confirmed people count; one CI test group shared out ([D29](plans/decisions.md))
 - Follow-ups for the next iteration: see [pending-and-deferred.md](plans/pending-and-deferred.md)
 
 ## Standing deviations

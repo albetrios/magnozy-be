@@ -112,8 +112,17 @@ the message object, and ROUTE row R8 the failed team reply's retry
   message.
 - **Direct calls are guarded** (I-D10): her 24-hour window, the account's `login_expired` / `access_off` /
   `account_not_shared` stops, Meta's usage (`429 meta_usage_wait`); a `190` breaks the connection.
-- **An echo of ours is never stored twice**: matched by Meta's id, or by a team reply still `sending` in the last two
-  minutes — that echo settles the reply `sent` and makes its conversation change; any other echo is the Instagram
+- **An echo of ours never ends up stored twice, and the owner's is never dropped** (fix-inbox-truth-and-handover
+  IE1–IE3, bug #1): an echo is ours by Meta's id — the row's, or the one a file reply keeps for its file's own message
+  (`attachments[0].meta_message_id`; a file with a text is two messages) — or by its words, never by time alone. One
+  that carries the words of a reply still `sending` in the last two minutes settles it `sent` and makes its
+  conversation change. A file that may
+  be a reply's own (one of its kind is being sent, or its caption's echo came first) is kept as the owner's message at
+  once — the intake never waits — with nothing else on the conversation changed; the reply's settlement, which knows
+  Meta's ids, removes it when it was the reply's own (`removeEchoCopiesOfReply`), else shows it as the owner's: the
+  list line and the Instagram app's take (`showKeptOwnerFile`, which the upkeep's `worker_lost` runs too). Other words are the owner's beyond doubt. A reply
+  whose answer never comes keeps the copy: a photo may then show as sent from the Instagram app beside a reply that
+  says it may have arrived. Any other echo is the Instagram
   app's message (its takeover is ROUTE row R11's), stored with its kind and files as the echo reader reads them,
   its file copy answered by the copy job's own check (`isCopyPending` — a file on Meta's link, not copied, not
   refused), which her message's write uses too — fix-lane-twelve-edge-cases AF1–AF2, #6.
@@ -121,7 +130,7 @@ the message object, and ROUTE row R8 the failed team reply's retry
   `failed` with a reason of `INSTAGRAM_TEAM_REPLY_MAYBE_DELIVERED_REASONS` (`no_answer`, `worker_lost` — the one
   list the Retry's `confirm_resend` check reads) is matched by an echo within the same two minutes (counted back from
   Meta's time of the echo) that looks like it — the same text, or an echo without text for a reply that carried a
-  file. The reply turns `sent` with the echo's Meta id and no failure reason — `text_not_sent` when a file echo
+  file of the same kind (IE1). The reply turns `sent` with the echo's Meta id and no failure reason — `text_not_sent` when a file echo
   confirms a captioned reply, whose caption never left (D28) — and in that commit makes the accepted reply's change
   once (a `failed` reply made none; the team and response times never move back behind a newer reply's, D29): no
   `instagram_app` copy is stored and the Instagram app takes nothing. A later Retry answers `409 instagram_message_not_retryable`, as for every sent reply. A reply Meta refused
@@ -130,9 +139,11 @@ the message object, and ROUTE row R8 the failed team reply's retry
   reply's text typed again as a new reply gets the new reply's echo, so only one ends `sent` (D34). The caption's
   echo of a file reply saved `text_not_sent` clears that reason: the caption did leave (no second change, D35).
 - **Hand-over** (feat-launch-ui-api-gaps D9, 7-D2–7-D4): the account's `is_hand_over_enabled` (no settings row →
-  on). On, a team reply stops the contact's open automation runs (`hand_over`) through the hand-over port
-  (`InstagramConversationHandOverPort`, late-bound by the app container to the run service) in the reply's first
-  unit, before the conversation lock — contact → automations → runs → conversation, the intake's and the result
+  on). On, a team reply Instagram took stops the contact's open automation runs (`hand_over`) through the hand-over
+  port (`InstagramConversationHandOverPort`, late-bound by the app container to the run service) in the commit that
+  marks it `sent` — its settlement, a retry's, or the echo that proves it arrived — before the conversation lock; one
+  that failed stops nothing, so her automation goes on (fix-inbox-truth-and-handover IH1, bug #4). The lock order is
+  contact → automations → runs → conversation, the intake's and the result
   save's order — and takes a free conversation for the replier once Instagram took it. Off, a team reply Instagram
   took records the times and `waiting_on_contact` but takes nothing and stops nothing, and an Instagram-app echo
   takes nothing either; it never stops a run (7-Q4). The explicit take and assignment are unchanged (7-Q5).
