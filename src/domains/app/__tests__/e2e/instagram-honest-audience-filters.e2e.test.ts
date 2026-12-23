@@ -244,4 +244,76 @@ describe('Flow — honest audience filters (e2e)', () => {
       expect(await listed(within(5))).toEqual([earlier.username, recent.username].sort());
     });
   });
+
+  describe('everyone who commented on one post (bug 11, C3)', () => {
+    const commentedOn = (post: string, more: Record<string, unknown> = {}) =>
+      only({ field: 'commented', post, ...more });
+
+    it('holds the commenter whose words matched nothing beside the answered one, each counted once', async () => {
+      const postId = nextInstagramObjectId();
+      await flow.createAutomation({ name: 'PRICE', keywords: ['price'] });
+      const answered = flow.instagram.person('asked.price');
+      const unmatched = flow.instagram.person('said.nice');
+      const elsewhere = flow.instagram.person('other.post');
+      const answeredComment = await flow.commentAndProcess({
+        person: answered,
+        postId,
+        text: 'price please',
+      });
+      const unmatchedComment = await flow.commentAndProcess({
+        person: unmatched,
+        postId,
+        text: 'nice photo',
+      });
+      await flow.commentAndProcess({
+        person: elsewhere,
+        postId: nextInstagramObjectId(),
+        text: 'nice photo',
+      });
+      // One comment an automation answered, one it logged as matched by nothing.
+      expect((await flow.logsOf(answeredComment)).map((log) => log.overall_status)).not.toContain(
+        'nothing_matched',
+      );
+      expect((await flow.logsOf(unmatchedComment)).map((log) => log.overall_status)).toEqual([
+        'nothing_matched',
+      ]);
+
+      await expectEveryReaderHolds({
+        conditions: commentedOn(postId),
+        people: [answered, unmatched],
+      });
+      expect(await listed(commentedOn(postId, { days: 1 }))).toEqual(
+        [answered.username, unmatched.username].sort(),
+      );
+      expect(await listed(commentedOn(postId, { keyword: 'NICE' }))).toEqual([unmatched.username]);
+      // The answered comment is stored twice (its row and its log) and is still one comment.
+      expect(await listed(commentedOn(postId, { at_least: 2 }))).toEqual([]);
+      await flow.commentAndProcess({ person: unmatched, postId, text: 'so nice' });
+      await expectEveryReaderHolds({
+        conditions: commentedOn('any', { days: 1, at_least: 2 }),
+        people: [unmatched],
+      });
+      // Any post, no keyword: unchanged — everyone who commented.
+      expect(await listed(commentedOn('any', { days: 1 }))).toEqual(
+        [answered, unmatched, elsewhere].map((person) => person.username).sort(),
+      );
+    });
+
+    it('holds a commenter while no comment automation is live, and never another organization’s', async () => {
+      const postId = nextInstagramObjectId();
+      const quiet = flow.instagram.person('quiet.commenter');
+      const comment = await flow.commentAndProcess({ person: quiet, postId, text: 'lovely' });
+      expect(await flow.logsOf(comment)).toEqual([]);
+
+      // Another team's person comments on a post of the same Meta id.
+      const ownFlow = flow;
+      flow = await openTeam();
+      const stranger = flow.instagram.person('stranger');
+      await flow.commentAndProcess({ person: stranger, postId, text: 'lovely' });
+      expect(await listed(commentedOn(postId))).toEqual([stranger.username]);
+
+      flow = ownFlow;
+      await expectEveryReaderHolds({ conditions: commentedOn(postId), people: [quiet] });
+    });
+  });
 });

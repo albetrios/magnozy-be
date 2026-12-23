@@ -33,9 +33,10 @@ Access (feat-audience routes-final § 2.B BS1, AU-D14): `contact:read` lists, op
   - `broadcast-segment-condition.service.ts` — `parseConditionsText`, `readStoredConditions`,
     `resolveConditionReferences`, `buildAudienceSql` and `buildContactFilterSql` (the contact
     service's `ContactAudienceFilterPort` — the list's `assignee` resolved there, feat-audience CT4);
-    its one port, `inbox` (`ContactInboxConditionPort` — `has_unread` and `assignee`, the app-level
-    inbox reader `src/domains/app/app-contact-inbox.repository.ts`, AU-A9); the app container builds
-    one with it and hands it to the segment, broadcast, recipient and contact services
+    its one port, `inbox` (`SegmentInboxConditionPort` — `has_unread`, `assignee` and her stored
+    comments for `commented`, the app-level inbox reader `src/domains/app/app-contact-inbox.repository.ts`,
+    AU-A9); the app container builds one with it and hands it to the segment, broadcast, recipient and
+    contact services
 - `broadcast-segment.dto.ts` — the route DTOs on the shared tree schema
 - `broadcast-segment.repository.ts` — the CRUD statements and the audience count of a built
   expression under its own 2 s statement timeout: `matched`, `can_receive_now` and
@@ -71,12 +72,19 @@ Access (feat-audience routes-final § 2.B BS1, AU-D14): `contact:read` lists, op
   fix-lane-nine-edge-cases C4 — `all` asks for one spelling of every value); `assignee` is never a field (it
   depends on who is looking, AU-D8); snake_case keys; strict (an unknown field or key is a `400`).
   A stored tree is re-read with the same schema before any SQL: one that no longer reads is never
-  read as "no condition" (BS4). A tree with `has_unread` built without the `inbox` port throws (a
-  wiring error).
+  read as "no condition" (BS4). A tree with `has_unread`, or a `commented` that counts comments,
+  built without the `inbox` port throws (a wiring error).
 - `active` takes exactly one of four windows: `last_message_within_hours` and `last_message_within_days` (her last
   event of any kind, a comment too — `contact_activities.last_message_received_at`), `last_direct_message_within_days`
   (1–365: her last DM, story reply or button tap — `last_direct_message_received_at`, which a comment never sets and
   whose empty value never matches; fix-audience-tags-notes-and-filters bug 10) and `first_seen_within_days`.
+- `commented` on any post, with no keyword, reads her activity row (`comment_count`, or `last_comment_at` for one
+  comment within `days`). With a post, a keyword, or more than one comment within `days` it counts her distinct Meta
+  comment ids over `app.instagram_comments` (through the `inbox` port: every comment, answered or not, also with no
+  comment automation live; hidden and deleted ones too) and `app.automation_comment_logs` — kept beside it because only the logs hold a comment
+  logged before the comment inbox existed, or whose inbox month part went first (the parts split on the comment's time
+  there, on the log's time here). `days` reads the comment's own time in both; each is probed by its contact index
+  (fix-audience-tags-notes-and-filters bug 11).
 - A day window an owner picks (`days`, `within_days`, `last_message_within_days`, `last_direct_message_within_days`,
   `first_seen_within_days`) counts calendar days in the organization's time zone, today included: 1 starts at midnight today, 7 at
   midnight six days ago (fix-lane-fourteen #8). The condition service reads the time zone once, only for a
@@ -98,7 +106,7 @@ Access (feat-audience routes-final § 2.B BS1, AU-D14): `contact:read` lists, op
   names, so a property's delete or option removal sees the saved segment and answers `409
   contact_property_in_use` (`findPropertyUsage`, which also reads the broadcasts that are not done
   or cancelled). Instagram media ids are kept as given: they are matched only against the account's
-  own contacts' comment logs (P309).
+  own contacts' comments (P309).
 - Always left out of an audience: opted out, paused (`automations_off_at`), deleted, and anyone who
   got a broadcast in the last 24 hours. "Can receive now" adds her open chat — her last direct
   message within 24 hours less 15 minutes. `skipped_in_automation` (feat-audience R4, BS5) is the

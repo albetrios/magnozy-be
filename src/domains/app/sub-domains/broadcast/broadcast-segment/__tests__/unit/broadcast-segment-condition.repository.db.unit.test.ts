@@ -16,6 +16,7 @@ import { contacts } from '@/domains/app/sub-domains/contact/contact.schema.js';
 import { contact_activities } from '@/domains/app/sub-domains/contact/contact-activity.schema.js';
 import type { ContactFilter } from '@/domains/app/sub-domains/contact/contact.types.js';
 import { contactHadRunOfAutomation } from '@/domains/app/sub-domains/automation/automation-run/automation-run.schema.js';
+import { instagram_comments } from '@/domains/app/sub-domains/instagram-account/instagram-comment/instagram-comment.schema.js';
 import { appContactInboxConditions } from '@/domains/app/app-contact-inbox.repository.js';
 import { insertInstagramConversation } from '@/domains/app/sub-domains/instagram-conversation/__tests__/factories/instagram-conversation.factory.js';
 import {
@@ -36,8 +37,10 @@ import {
 } from '@/domains/app/sub-domains/contact/__tests__/factories/contact.factory.js';
 import { insertAutomation } from '@/domains/app/sub-domains/automation/__tests__/factories/automation.factory.js';
 import {
+  insertAutomationCommentLog,
   insertAutomationRun,
   insertAutomationRunEvent,
+  nextInstagramObjectId,
 } from '@/domains/app/sub-domains/automation/automation-run/__tests__/factories/automation-run.factory.js';
 import { BroadcastSegmentConditionService } from '@/domains/app/sub-domains/broadcast/broadcast-segment/broadcast-segment-condition.service.js';
 import {
@@ -898,6 +901,163 @@ describe('broadcast-segment condition builders (database)', () => {
       expect(await select(selected.list)).toEqual(['after-midnight', 'blake']);
       // Blake opted out, so the audience leaves him out as always.
       expect(await select(selected.audience)).toEqual(['after-midnight']);
+    });
+  });
+
+  describe('commented on a post, with a keyword or more than once (fix-audience-tags-notes-and-filters bug 11)', () => {
+    const postId = '18030000000000777';
+
+    /** One stored comment of a contact on the post, a new Meta comment id each. */
+    async function storeComment(
+      name: string,
+      overrides: Partial<typeof instagram_comments.$inferInsert> = {},
+    ): Promise<string> {
+      const [row] = await getOperatorDatabase()
+        .insert(instagram_comments)
+        .values({
+          public_id: generatePublicId('instagramComment'),
+          organization_id: organizationId,
+          channel_account_id: channelAccountId,
+          instagram_media_id: postId,
+          instagram_comment_id: nextInstagramObjectId(),
+          contact_id: ids[name] ?? 0,
+          text: 'nice photo',
+          commented_at: new Date(),
+          ...overrides,
+        })
+        .returning({ commentId: instagram_comments.instagram_comment_id });
+      return row?.commentId ?? '';
+    }
+
+    const commented = (more: Partial<Extract<SegmentCondition, { field: 'commented' }>> = {}) =>
+      select(
+        buildConditionTreeSql({
+          conditions: only({ field: 'commented', post: postId, ...more }),
+          references,
+          inbox: appContactInboxConditions,
+        }),
+      );
+
+    it('counts a stored comment no automation logged, a hidden and a deleted one too', async () => {
+      await storeComment('avery');
+      await storeComment('blake', { is_hidden: true, hidden_at: new Date() });
+      await storeComment('gray', { deleted_at: new Date() });
+      await storeComment('river', { instagram_media_id: '18030000000000778' });
+      expect(await commented()).toEqual(['avery', 'blake', 'gray']);
+    });
+
+    it('keeps a comment only the log holds, and counts one held in both once', async () => {
+      // Logged before comments were stored (or whose stored part is dropped): the log alone.
+      await insertAutomationCommentLog({
+        organizationId,
+        automationId,
+        contactId: ids.avery ?? 0,
+        instagram_media_id: postId,
+        comment_text: 'price please',
+      });
+      const both = await storeComment('blake', { text: 'price please' });
+      await insertAutomationCommentLog({
+        organizationId,
+        automationId,
+        contactId: ids.blake ?? 0,
+        instagram_media_id: postId,
+        instagram_comment_id: both,
+        comment_text: 'price please',
+      });
+      expect(await commented()).toEqual(['avery', 'blake']);
+      expect(await commented({ keyword: 'PRICE' })).toEqual(['avery', 'blake']);
+      expect(await commented({ at_least: 2 })).toEqual([]);
+      await storeComment('blake');
+      expect(await commented({ at_least: 2 })).toEqual(['blake']);
+      expect(await commented({ keyword: 'nice' })).toEqual(['blake']);
+    });
+
+    it("bounds days by the comment's own time, not by when it was stored or logged", async () => {
+      const commentedAt = ago(3 * MILLISECONDS_PER_DAY);
+      const old = await storeComment('avery', { commented_at: commentedAt });
+      await insertAutomationCommentLog({
+        organizationId,
+        automationId,
+        contactId: ids.avery ?? 0,
+        instagram_media_id: postId,
+        instagram_comment_id: old,
+        comment_occurred_at: commentedAt,
+      });
+      expect(await commented({ days: 1 })).toEqual([]);
+      expect(await commented({ days: 7 })).toEqual(['avery']);
+    });
+
+    it('throws without the inbox port instead of counting the logs alone; any post reads her activity', () => {
+      const build = (condition: SegmentCondition) => () =>
+        buildConditionTreeSql({ conditions: only(condition), references });
+      expect(build({ field: 'commented', post: postId })).toThrow(/inbox port/);
+      expect(build({ field: 'commented', post: 'any', days: 7 })).not.toThrow();
+    });
+
+    it('probes both tables by contact through their contact indexes, never a whole month part', async () => {
+      await operatorQuery`
+        INSERT INTO app.contacts
+          (public_id, organization_id, channel_account_id, instagram_user_id, username, first_seen_at)
+        SELECT 'con_' || lpad(series::text, 21, '0'), ${organizationId}, ${channelAccountId},
+               (17900000000000000 + series)::text, 'crowd' || series, now()
+          FROM generate_series(1, 2000) AS series`;
+      await operatorQuery`
+        INSERT INTO app.instagram_comments
+          (public_id, organization_id, channel_account_id, instagram_media_id, instagram_comment_id,
+           contact_id, text, commented_at)
+        SELECT 'igco_' || lpad((contacts.id * 10 + series)::text, 21, '0'), organization_id,
+               channel_account_id, ${postId}, (18000000000000000 + contacts.id * 10 + series)::text,
+               contacts.id, 'nice photo', now()
+          FROM app.contacts, generate_series(1, 5) AS series
+         WHERE organization_id = ${organizationId} AND username LIKE 'crowd%'`;
+      await operatorQuery`
+        INSERT INTO app.automation_comment_logs
+          (public_id, organization_id, contact_id, instagram_media_id, instagram_comment_id,
+           overall_status)
+        SELECT 'acl_' || lpad(id::text, 21, '0'), organization_id, contact_id, instagram_media_id,
+               instagram_comment_id, 'nothing_matched'
+          FROM app.instagram_comments WHERE organization_id = ${organizationId}`;
+      for (const table of ['contacts', 'instagram_comments', 'automation_comment_logs']) {
+        await operatorQuery.unsafe(`ANALYZE app.${table}`);
+      }
+      const where = buildConditionTreeSql({
+        conditions: only({ field: 'commented', post: postId, keyword: 'nice' }),
+        references,
+        inbox: appContactInboxConditions,
+      });
+      const plan = await getOperatorDatabase().execute<{ 'QUERY PLAN': string }>(sql`
+        EXPLAIN SELECT ${contacts.id} FROM ${contacts}
+         WHERE ${contacts.organization_id} = ${organizationId} AND ${where}`);
+      const lines = plan.rows.map((row) => row['QUERY PLAN']);
+      const parts = await operatorQuery<Array<{ part: string; name: string }>>`
+        SELECT parent.relname AS name, child.relname AS part
+          FROM pg_inherits
+          JOIN pg_class AS child ON child.oid = pg_inherits.inhrelid
+          JOIN pg_class AS parent ON parent.oid = pg_inherits.inhparent
+         WHERE pg_inherits.inhparent IN ('app.idx_instagram_comments_contact'::regclass,
+                                         'app.idx_automation_comment_logs_contact'::regclass)`;
+      for (const parent of [
+        'idx_instagram_comments_contact',
+        'idx_automation_comment_logs_contact',
+      ]) {
+        const partIndexes = parts.filter((row) => row.name === parent).map((row) => row.part);
+        expect(
+          lines.some((line) => partIndexes.some((name) => line.includes(name))),
+          lines.join('\n'),
+        ).toBe(true);
+      }
+      // The month part that holds the rows is never read whole.
+      const [stored] = await operatorQuery<Array<{ comments: string; logs: string }>>`
+        SELECT (SELECT split_part(tableoid::regclass::text, '.', 2)
+                  FROM app.instagram_comments LIMIT 1) AS comments,
+               (SELECT split_part(tableoid::regclass::text, '.', 2)
+                  FROM app.automation_comment_logs LIMIT 1) AS logs`;
+      for (const part of [stored?.comments, stored?.logs]) {
+        expect(
+          lines.filter((line) => line.includes(`Seq Scan on ${part}`)),
+          lines.join('\n'),
+        ).toEqual([]);
+      }
     });
   });
 

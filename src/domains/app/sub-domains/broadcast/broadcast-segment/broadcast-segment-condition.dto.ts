@@ -129,7 +129,8 @@ const usernameConditionSchema = z
 
 /**
  * `commented`: she commented on one post (an Instagram media id) or any, within `days` (all time
- * when absent), with `keyword` in it, at least `at_least` times (default 1) (BC12).
+ * when absent), with `keyword` in it, at least `at_least` times (default 1) (BC12). Every comment
+ * counts, answered by an automation or not (fix-audience-tags-notes-and-filters bug 11).
  */
 const commentedConditionSchema = z
   .object({
