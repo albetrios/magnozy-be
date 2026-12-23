@@ -62,7 +62,7 @@ describe('InstagramConversationMessageService — message changes and the takeov
     attachments = [],
   }: {
     metaMessageId: string;
-    senderType: 'contact' | 'automation';
+    senderType: 'contact' | 'automation' | 'broadcast';
     sentAgo: string;
     attachments?: unknown[];
   }): Promise<number> {
@@ -1523,6 +1523,66 @@ describe('InstagramConversationMessageService — message changes and the takeov
       });
 
       expect((await conversationNow())?.taken_by).toBe('instagram_app');
+    });
+
+    it.each(['automation', 'broadcast'] as const)(
+      'a reply an %s message overtook while it was being sent still answers her (bug #4)',
+      async (senderType) => {
+        await sheAsked();
+        await insertReply({ text: 'On its way', kind: 'text', sendStatus: 'sending' });
+        await insertMessage({ metaMessageId: 'm_automation', senderType, sentAgo: '0 seconds' });
+        await operatorQuery`
+          UPDATE app.instagram_conversation_messages SET sent_at = now() + interval '1 second'
+          WHERE meta_message_id = 'm_automation'`;
+        await operatorQuery`
+          UPDATE app.instagram_conversations SET last_message_sender_type = ${senderType},
+            last_message_at = now() + interval '1 second' WHERE id = ${conversationId}`;
+
+        await answer({ metaMessageId: 'm_team' });
+
+        expect(await conversationNow()).toMatchObject({
+          state: 'waiting_on_contact',
+          taken_by: 'team_member',
+          last_message_sender_type: senderType,
+        });
+        expect(await responses()).toBe(1);
+      },
+    );
+
+    it('stops her automation when the photo reply failed between the echo’s check and its lock (bug #4)', async () => {
+      const handOverPort = vi.fn(async () => 1);
+      const stopping = new InstagramConversationMessageService({
+        dayCounts: addAnalyticsDayCounts,
+        handOverPort,
+      } as unknown as InstagramConversationMessageServiceDependencies);
+      await insertReply({
+        text: null,
+        kind: 'image',
+        sendStatus: 'sending',
+        attachments: ourPhoto(),
+      });
+      await operatorQuery`
+        UPDATE app.instagram_conversation_messages SET send_status = 'failed', failure_reason = 'no_answer'
+        WHERE instagram_conversation_id = ${conversationId} AND sender_type = 'team_member'`;
+      const check = vi
+        .spyOn(InstagramConversationMessageRepository.prototype, 'hasTeamReplyToSettle')
+        .mockResolvedValueOnce(false);
+
+      await stopping.recordInstagramAppMessage({
+        databaseHandle: handle(),
+        organizationId,
+        channelAccountId,
+        contactInstagramUserId: contact.instagram_user_id ?? '',
+        metaMessageId: 'm_team_photo',
+        kind: 'image',
+        attachments: ourPhoto(),
+        text: null,
+        sentAt: new Date(),
+      });
+      check.mockRestore();
+
+      expect(handOverPort).toHaveBeenCalledTimes(1);
+      expect(await thread()).toMatchObject([{ sender_type: 'team_member', send_status: 'sent' }]);
     });
 
     it('a hold the owner already had survives an early copy of a team photo', async () => {

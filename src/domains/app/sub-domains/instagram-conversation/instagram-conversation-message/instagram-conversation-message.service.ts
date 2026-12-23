@@ -1061,9 +1061,10 @@ export class InstagramConversationMessageService implements InstagramConversatio
 
   /**
    * Where a settling reply stands in the thread: whether nothing of hers came after it, and the time
-   * of the message of hers it answers (`null` when she did not write last before it). A message the
-   * owner sent from the Instagram app while the reply was on its way is newer than the reply and
-   * changes neither (fix-inbox-truth-and-handover, bug #1).
+   * of the message of hers it answers (`null` when she did not write last before it). What our side
+   * sent while the reply was on its way — the owner from the Instagram app, an automation (it runs
+   * on until Instagram took the reply), a broadcast — is newer than the reply and changes neither
+   * (fix-inbox-truth-and-handover, bugs #1 and #4).
    */
   private async readReplyPlace({
     messages,
@@ -1079,8 +1080,6 @@ export class InstagramConversationMessageService implements InstagramConversatio
       const isHers = last_message_sender_type === 'contact';
       return { isLastWord: true, answeredAt: isHers ? last_message_at : null };
     }
-    if (last_message_sender_type !== 'instagram_app')
-      return { isLastWord: false, answeredAt: null };
     const key = { organizationId: conversation.organization_id, conversationId: conversation.id };
     // She wrote again, or a newer reply already answered her: this one changes neither.
     for (const senderType of ['contact', 'team_member']) {
@@ -1646,13 +1645,15 @@ export class InstagramConversationMessageService implements InstagramConversatio
       text: input.text,
     };
     // An echo that proves a team reply arrived stops her automation, before the conversation lock.
-    if (isHandOverEnabled && (await messages.hasTeamReplyToSettle({ ...replyWindow, contactId }))) {
-      await this.stopRunsForHandOver({
+    const stopRuns = () =>
+      this.stopRunsForHandOver({
         databaseHandle: input.databaseHandle,
         organizationId: input.organizationId,
         contactId,
       });
-    }
+    const isStopped =
+      isHandOverEnabled && (await messages.hasTeamReplyToSettle({ ...replyWindow, contactId }));
+    if (isStopped) await stopRuns();
     const conversation = await conversations.lockOrCreateForContact({
       organizationId: input.organizationId,
       channelAccountId: input.channelAccountId,
@@ -1672,6 +1673,9 @@ export class InstagramConversationMessageService implements InstagramConversatio
       // (fix-lane-twelve-edge-cases D14): Instagram took it, so the accepted reply's change is made
       // here, in the commit that moved it to `sent` (bug #42) — a settlement still to come finds it
       // settled and changes nothing, and a `failed` reply made no change.
+      // The reply failed between the check above and the lock: stopped now. Her contact is locked by
+      // the event already; a send in between that waits on this one is a deadlock the retry heals.
+      if (isHandOverEnabled && !isStopped) await stopRuns();
       await this.applyAcceptedTeamReply({
         databaseHandle: input.databaseHandle,
         conversations,
