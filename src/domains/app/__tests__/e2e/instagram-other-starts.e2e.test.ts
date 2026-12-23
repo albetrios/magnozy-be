@@ -21,6 +21,7 @@ import { processInstagramTagEventIntakeJob } from '@/domains/app/sub-domains/ins
 import {
   type AutomationFixtureRow,
   automationActionPath,
+  automationPath,
   insertAutomation,
 } from '@/domains/app/sub-domains/automation/__tests__/factories/automation.factory.js';
 import { nextInstagramObjectId } from '@/domains/app/sub-domains/automation/automation-run/__tests__/factories/automation-run.factory.js';
@@ -734,6 +735,55 @@ describe('Flow — every other way to start (e2e)', () => {
         expect((await flow.readAutomation(draft.public_id)).status).toBe('draft');
       }
       expect(await flow.runs()).toEqual([]);
+    });
+  });
+
+  describe('a message removed from a live automation, then added back (fix-automation-delivery-and-builder #21)', () => {
+    it('the save that adds it back ends nobody, and she can start again', async () => {
+      const messages = [
+        { kind: 'text', wait_minutes: 0, text: 'One' },
+        { kind: 'text', wait_minutes: 600, text: 'Two' },
+      ];
+      const price = await flow.createAutomation({
+        name: 'PRICE',
+        trigger_type: 'dm_keyword',
+        keywords: ['price'],
+        steps: { messages },
+      });
+      const save = async (kept: typeof messages) => {
+        const response = await injectAuthenticated(app, {
+          method: 'PATCH',
+          url: automationPath(price.public_id),
+          token: flow.team.ownerToken,
+          payload: { steps: { messages: kept } },
+        });
+        expect(response.statusCode, response.body).toBe(200);
+      };
+      const writesPrice = async (person: TestInstagramPerson) => {
+        await driver.deliverMessaging({
+          person,
+          item: { message: { mid: `m_${randomUUID()}`, text: 'PRICE' } },
+        });
+        await driver.drain({ passTime: true });
+      };
+      const statuses = async () => (await flow.runsOf(price)).map((run) => run.status);
+
+      await writesPrice(riya);
+      expect(await statuses()).toEqual(['running']);
+      await save(messages.slice(0, 1));
+      expect(await statuses()).toEqual(['cancelled']);
+
+      await save(messages);
+      expect(await statuses()).toEqual(['cancelled']);
+      await nextDay();
+      await writesPrice(riya);
+      await writesPrice(flow.instagram.person('maya'));
+      expect(await statuses()).toEqual(['cancelled', 'running', 'running']);
+      // The same content saved again: both wait for message 2 and go on.
+      await save(messages);
+      await driver.drain({ passTime: true, horizonMilliseconds: 11 * HOUR });
+      expect(await statuses()).toEqual(['cancelled', 'completed', 'completed']);
+      expect(hellosSent().filter((sent) => sent === 'Two')).toHaveLength(2);
     });
   });
 

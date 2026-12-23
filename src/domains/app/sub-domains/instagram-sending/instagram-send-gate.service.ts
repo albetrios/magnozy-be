@@ -149,7 +149,7 @@ export type InstagramSendClaim =
 /**
  * The two gates and the month count of a send (feat-instagram-dm-sending routes-final § 6 SN3, SN8,
  * SNC3, SNC7): gate 1 in Redis (advisory), then one Postgres commit that checks gate 2 and her hour
- * limit, adds to the minute and month counts, marks the message `sending` and starts its attempt.
+ * limit, marks the message `sending`, adds to the minute and month counts and starts its attempt.
  *
  * @remarks
  * - **Algorithm:** gate 1 — a sorted set per account and count group of the last hour's claims
@@ -161,9 +161,9 @@ export type InstagramSendClaim =
  *   claims of one account and group never check and add at once), the message still `waiting` in
  *   this lane and channel, the fast places — the account's 20 `sending`, 5 audio, the organization's
  *   25 (S21; else `fast_busy`) — gate 2 (the 61 minute rows of the group against the hour limit), her
- *   sent messages of the last hour, the
+ *   sent messages of the last hour, `sending`, the
  *   adds (a counted DM one more in the month's slot — the month is counted, never refused, locked
- *   or stopped on: change-flowdm-no-limits IS1, K6), `sending` (a fast one + 1 on `sending_count`),
+ *   or stopped on: change-flowdm-no-limits IS1, K6; a fast one + 1 on `sending_count`),
  *   the attempt.
  * - **Failure modes:** gate 1 fails open (Postgres decides, P32); database errors roll the claim back
  *   (nothing was sent, the ticket goes back).
@@ -426,7 +426,7 @@ export class InstagramSendGateService {
   }
 
   /**
-   * The claim's one commit (SN3 (a)–(d), SN8): gate 2, her hour, the adds, `sending` and the
+   * The claim's one commit (SN3 (a)–(d), SN8): gate 2, her hour, `sending`, the adds and the
    * attempt — or why the message stays `waiting`.
    *
    * @remarks
@@ -519,6 +519,14 @@ export class InstagramSendGateService {
     const isCounted = found.is_counted_as_direct_message;
     const skipReason = (await input.claimStep?.()) ?? null;
     if (skipReason !== null) return { kind: 'skipped', reason: skipReason };
+    // The message before the counts: an echo that settles it and a result save lock in this order
+    // too, and a claim that lost to either adds nothing (fix-automation-delivery-and-builder #22).
+    const message = await messages.claimWaiting({
+      key: input.key,
+      lane: input.lane,
+      channel: input.channel,
+    });
+    if (message === null) return { kind: 'refused', reason: 'gone' };
     if (input.countGroup !== 'none') {
       await minutes.addToMinute({ ...account, countGroup: input.countGroup, count: 1 });
     }
@@ -532,12 +540,6 @@ export class InstagramSendGateService {
         settleCachedMessageMonthCountAfterWrite(input.scope.organizationPublicId),
       );
     }
-    const message = await messages.claimWaiting({
-      key: input.key,
-      lane: input.lane,
-      channel: input.channel,
-    });
-    if (message === null) return { kind: 'refused', reason: 'gone' };
     if (input.lane === 'fast') await lanes.addToSendingCount({ ...account, delta: 1 });
     const attempt = await new InstagramSendAttemptRepository(databaseHandle).start({
       ...account,

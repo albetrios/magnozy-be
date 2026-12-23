@@ -125,6 +125,11 @@ export interface InstagramSendResultInput {
   errorSubcode: number | null;
   /** `sent` or a group of 6.A.10. */
   resultGroup: string;
+  /**
+   * The called payload's fingerprint, kept on the attempt with its answer: with the fence off the
+   * claim comes before the composition (fix-automation-delivery-and-builder #22).
+   */
+  payloadFingerprint?: string | null | undefined;
   httpStatus: number | null;
   durationMilliseconds: number | null;
   /**

@@ -990,6 +990,8 @@ function createAutomationServices({
       goLiveBackfills: automationBackfillService,
       storedPosts,
       sendingPorts: channelSendingPorts,
+      // #21: a live edit ends the runs held at what it removed; the run engine is built below.
+      cancelRemovedSteps: (input) => automationRunService.cancelRunsOfRemovedSteps(input),
       // WC-32's upload ahead of the sends (R46) — the channel's attachment service.
       attachmentUploads,
       // IA6, WC-31 (R40): the account's ice breakers rewritten after a starter automation's change.
@@ -1032,6 +1034,7 @@ function createAutomationServices({
     // Plan §27.15 rule 1 (R56): her run's end makes her "when her chat opens" recipient row.
     runEndedHook: (input) =>
       broadcastRecipientService.handleChatOpened({ ...input, isOwnerChatting: false }),
+    prepareRunEndedHook: (input) => broadcastRecipientService.prepareChatOpenedForEndedRuns(input),
     // Taps, emails and phones on the account's day (feat-instagram-insights AN1, WC-4).
     dayCounts: addAnalyticsDayCounts,
     // fix-dm-engine-hardening AU3: her answer still waiting in Instagram's intake holds the 7-day expiry.
@@ -1117,6 +1120,8 @@ function createChannelSendingServices(late: {
   conversationMessages: () => Pick<InstagramConversationMessageService, 'recordSentMessage'>;
   /** The lanes' idle-lane wake (fix-instagram-automation-test-run SN1) — built after the senders. */
   lanes: () => Pick<InstagramSendLaneService, 'markIdleLaneDue'>;
+  /** This month's count (fix-automation-delivery-and-builder #22) — built after the senders. */
+  monthCounts: () => Pick<MessageMonthCountService, 'addMessages'>;
   /** The plan read of a broadcast recipient's version draw (feat-automation-messages M-D21). */
   entitlementService: ChannelAccountEntitlementService;
   /** The recipient report's team check (feat-launch-ui-api-gaps § 11.B). */
@@ -1132,6 +1137,7 @@ function createChannelSendingServices(late: {
     recordBroadcastMessageResult: (input) => broadcastRecipientService.recordMessageResult(input),
     recordContactOpeningMessage: (input) =>
       late.automation().contactService.recordContactOpeningMessage(input),
+    addMonthMessages: (input) => late.monthCounts().addMessages(input),
     recordContactBroadcastSent: (input) =>
       late.automation().contactService.recordContactBroadcastSent(input),
     enqueueFastMessage: enqueueInstagramSendFastMessage,
@@ -1919,6 +1925,7 @@ export function createAppContainer({
       automation: () => automation,
       conversationMessages: () => conversations.instagramConversationMessageService,
       lanes: () => sending.instagramSendLaneService,
+      monthCounts: () => sending.messageMonthCountService,
       entitlementService,
       organizationService,
     });

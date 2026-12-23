@@ -196,6 +196,7 @@ describe('automation-run repositories (database)', () => {
           started_at: run.started_at,
           automation_id: automationId,
           contact_id: contactId,
+          direct_message_sent_at: null,
         },
       ]);
       return createWorkerAutomationRunOpenKeyRepository(databaseHandle).deleteForRuns({
@@ -205,6 +206,72 @@ describe('automation-run repositories (database)', () => {
     });
     expect(deleted).toBe(1);
     expect(await readOpenRunKeys(organization.id)).toEqual([]);
+  });
+
+  it('ends the runs held at a removed place only while they are still there (#21)', async () => {
+    const run = await insertAutomationRun({
+      organizationId: organization.id,
+      automationId,
+      contactId,
+      status: 'running',
+      current_step: 'messages',
+      last_message_number: 1,
+      waiting_for: null,
+      waiting_since_at: null,
+    });
+    const endedAt = (currentStep: 'messages' | 'email_collect', messageNumber: number | null) =>
+      inJob((databaseHandle) =>
+        createWorkerAutomationRunRepository(databaseHandle).cancelRunsHeldAt({
+          organizationId: organization.id,
+          automationId,
+          heldAt: [{ runId: run.id, currentStep, messageNumber }],
+        }),
+      );
+    // Another message number or step: the run has moved on from there, or is not there yet.
+    expect(await endedAt('messages', 3)).toEqual([]);
+    expect(await endedAt('email_collect', null)).toEqual([]);
+    expect((await endedAt('messages', 2)).map((ended) => ended.id)).toEqual([run.id]);
+    // A repeat finds it ended already.
+    expect(await endedAt('messages', 2)).toEqual([]);
+  });
+
+  // One statement binds at most 65,535 parameters; an end of many runs may name more (#21).
+  it('ends one run among 70,000 named ones: the run, its key and its log', async () => {
+    const run = await insertAutomationRun({
+      organizationId: organization.id,
+      automationId,
+      contactId,
+      status: 'running',
+      current_step: 'messages',
+      waiting_for: null,
+      waiting_since_at: null,
+    });
+    await insertAutomationCommentLog({
+      organizationId: organization.id,
+      automationId,
+      contactId,
+      run,
+      overall_status: 'started',
+    });
+    const runIds = Array.from({ length: 70_000 }, (_, index) => run.id + index);
+    const organizationId = organization.id;
+    const ended = await inJob(async (databaseHandle) => ({
+      runs: await createWorkerAutomationRunRepository(databaseHandle).cancelRunsHeldAt({
+        organizationId,
+        automationId,
+        heldAt: runIds.map((runId) => ({ runId, currentStep: 'messages', messageNumber: 1 })),
+      }),
+      keys: await createWorkerAutomationRunOpenKeyRepository(databaseHandle).deleteForRuns({
+        organizationId,
+        runs: runIds.map((id) => ({ id, started_at: run.started_at })),
+      }),
+      logs: await createWorkerAutomationCommentLogRepository(databaseHandle).markRunsCancelled({
+        organizationId,
+        runIds,
+        waitingStepEnds: { publicReply: null, hide: null },
+      }),
+    }));
+    expect(ended).toEqual({ runs: [expect.objectContaining({ id: run.id })], keys: 1, logs: 1 });
   });
 
   it('the repair duty removes a key whose run ended and keeps an open run’s key (WC-67, P100)', async () => {

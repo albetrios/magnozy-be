@@ -56,6 +56,12 @@ const COMMENT_MAYBE_GONE_SUBCODES: ReadonlySet<number> = new Set([33, 2_534_025]
 /** The request id the lanes' Meta calls carry (no HTTP request behind a ticket). */
 const SEND_REQUEST_ID = 'instagram-send';
 
+/** The visible text of a button template; `null` for any other message. */
+function templateTextOf(message: InstagramOutgoingMessage): string | null {
+  const text = message.attachment?.payload.text;
+  return message.attachment?.type === 'template' && typeof text === 'string' ? text : null;
+}
+
 /** The English default texts (`AUTOMATION_MESSAGE_KEYS`), translated by the worker's i18next. */
 function translateDefault(key: string): string {
   return i18next.t(key, { lng: 'en' });
@@ -591,7 +597,9 @@ export class InstagramSendComposeService {
   /**
    * The call of a composed message: the send, its plain-text fallback, a private reply's comment
    * check — with the claim's re-checks and the payload fingerprint (her id, the first form's text
-   * and attachment type; SNM4, A3).
+   * and attachment type; SNM4, A3). With the fence off a button message's fingerprint is its visible
+   * text's: a text echo is then told from one the owner typed, and a template echo needs no
+   * fingerprint — nobody types one (`matchEchoedMessage`, fix-automation-delivery-and-builder #22).
    */
   private sendComposed({
     composed,
@@ -608,6 +616,7 @@ export class InstagramSendComposeService {
     claimStep: InstagramSendClaimStep;
   }): InstagramSendComposition {
     const shape = composed.build(null);
+    const templateText = env.SEND_FENCE_ENABLED ? null : templateTextOf(shape);
     return {
       kind: 'send',
       uploadPublicId: composed.uploadPublicId,
@@ -619,8 +628,8 @@ export class InstagramSendComposeService {
           ? null
           : fingerprintInstagramPayload({
               recipientInstagramUserId,
-              text: shape.text ?? null,
-              attachmentType: shape.attachment?.type ?? null,
+              text: templateText ?? shape.text ?? null,
+              attachmentType: templateText === null ? (shape.attachment?.type ?? null) : null,
             }),
       call: async ({ access, attachmentId, recordUsage }) => {
         const send = (outgoing: InstagramOutgoingMessage) =>

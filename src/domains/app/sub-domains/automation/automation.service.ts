@@ -54,6 +54,7 @@ import {
   AUTOMATION_NAME_MAX_LENGTH,
   AUTOMATION_NEXT_TARGET_SCOPES,
   AUTOMATION_STARTER_QUESTIONS_MAX_COUNT,
+  effectiveAutomationTargetIds,
   effectiveAutomationTargetScope,
   type AutomationSortField,
   type AutomationTargetScope,
@@ -65,6 +66,8 @@ import type {
   AutomationRow,
   AutomationWithAccountRow,
 } from './automation.repository.js';
+import type { WorkerDatabaseHandle } from '@/infrastructure/queue/worker-runtime/worker-processor.util.js';
+import type { ChannelAccountChannel } from '@/domains/app/sub-domains/channel-account/channel-account.constants.js';
 import type { AutomationCountService } from './automation-count.service.js';
 import {
   automationExactTargetOf,
@@ -100,6 +103,7 @@ import type {
   AutomationPageOutput,
   AutomationPauseInput,
   AutomationProblem,
+  AutomationRemovedStepsCancel,
   AutomationAttachmentUploadPort,
   AutomationStarterQuestionSyncQueue,
   AutomationSuggestionOutput,
@@ -153,8 +157,10 @@ export interface AutomationServicePorts {
   starterQuestionSync?: AutomationStarterQuestionSyncQueue | undefined;
   /** The message files' upload after a go-live or a live file change (WC-32, R46). */
   attachmentUploads?: AutomationAttachmentUploadPort | undefined;
-  /** Each channel's sending port (AU35, R19–R20): the waiting messages a delete or edit ends. */
+  /** Each channel's sending port (AU35, R19–R20): the waiting messages a delete ends. */
   sendingPorts?: ChannelSendingPorts | undefined;
+  /** A live edit's removed steps: their waiting messages and the runs held at them (#21). */
+  cancelRemovedSteps?: AutomationRemovedStepsCancel | undefined;
   /** The automation's open past-comments read on its object (`open_backfill`, 4.C — R15). */
   openBackfills?: AutomationOpenBackfillReader | undefined;
   /** The go-live past-comments read (feat-backfill-recheck-and-auto-on-publish); absent → none. */
@@ -233,8 +239,8 @@ function toWritableFields(row: AutomationRow): AutomationWritableFields {
       triggerType: row.trigger_type,
       targetScope: row.target_scope as AutomationWritableFields['target_scope'],
     }),
-    target_instagram_media_id: row.target_instagram_media_id,
-    target_instagram_story_id: row.target_instagram_story_id,
+    // An id left from an earlier choice is forgotten; a linked "next post"'s is kept (#17).
+    ...effectiveAutomationTargetIds(row),
     target_starts_at: row.target_starts_at,
     target_ends_at: row.target_ends_at,
     keywords: [...row.keywords],
@@ -539,7 +545,8 @@ export class AutomationService {
    * Algorithm — one unit: the team check (`422`); the account by its public id (not the
    * organization's → `400 channel_account_id`; revoked → `409 instagram_not_connected`; an `error`
    * one is fine); "Reply like a person" defaults to the plan's switch (D59); an end date not after
-   * its start (`400 active_ends_at` / `target_ends_at`, #53); a `ref_link` without a
+   * its start (`400 active_ends_at` / `target_ends_at`, #53); a target id the scope does not use is
+   * dropped (#17); a `ref_link` without a
    * `ref_code` gets a free one, a given one must be free on the account (`409
    * automation_ref_code_exists`); the insert as `draft`. Nothing is sent; a read-only plan may
    * create (P10). Failure modes: as above. Side effects: one row.
@@ -620,7 +627,8 @@ export class AutomationService {
    * (linking's, so a save and a link take turns — launch D26); the channel account, then the row,
    * locked `FOR UPDATE` (go-live's order, fix B-01); `expected_updated_at`
    * (`409 record_changed`); a way to start only inside its group (`400 trigger_type`); a linked "next
-   * post"'s target is fixed (`409 next_post_already_linked`); the merge; an end date not after its
+   * post"'s target is fixed (`409 next_post_already_linked`); the merge, which drops a target id the
+   * scope does not use (#17); an end date not after its
    * start, draft or live (`400 active_ends_at` / `target_ends_at`, #53); for a `live` or `paused` one
    * the content checks (`400`) and no PRO part turned on that the plan lacks (`403`); for a `live`
    * one go-live's account checks for what the save changes — one catch-all, the starter questions'
@@ -629,8 +637,8 @@ export class AutomationService {
    * B-04), the feature check on added parts, a changed `specific` post one of the account's stored
    * posts, still there and not a story (fix-lane-two D16, #51) (`409 automation_not_ready`, fix
    * B-01); the ref code free; the write (a fixed text clears a `bad_text` stop); a reply-step change
-   * empties the box; the waiting messages of the channel's removed steps end through its sending
-   * port (when wired).
+   * empties the box; the waiting messages of the removed steps end, and with them the runs held at
+   * them (`cancelled_by_owner`, #21), through the run engine (when wired).
    * Failure modes: as above. Side effects: the row, the reply state; the starter-question sync after
    * commit for such a live save.
    */
@@ -643,7 +651,7 @@ export class AutomationService {
   }: AutomationUpdateInput): Promise<AutomationWithWarningsOutput> {
     return withAppDatabaseContext({
       scope,
-      callback: async () => {
+      callback: async (databaseHandle) => {
         const organization = await this.organizationService.requireOrganizationByPublicId(
           scope.organizationPublicId,
         );
@@ -733,7 +741,13 @@ export class AutomationService {
             key: { organizationId: organization.id, automationId: stored.id },
           });
         }
-        await this.skipRemovedWaitingMessages({ stored, merged, organizationId: organization.id });
+        await this.cancelWhatWaitedForRemovedSteps({
+          scope,
+          databaseHandle,
+          stored,
+          merged,
+          organizationId: organization.id,
+        });
         if (stored.status === 'live') {
           const storedUploads = new Set(
             listAutomationUploads(storedFields.steps).map((upload) => upload.uploadPublicId),
@@ -860,7 +874,8 @@ export class AutomationService {
    *    `permission_not_granted`, `plan_lacks_feature`, `feature_not_offered`); the starter questions'
    *    account total ≤ 4, none repeated; the `ref_code` free; one live `first_message` and
    *    `default_reply` per account; each file usable (R12's read).
-   * 3. `live`; a `next` one waits from now (AU20). Warnings: a shared keyword; a private account on
+   * 3. `live`; a `next` one waits from now (AU20); a target id the scope does not use, stored by an
+   *    earlier save, is cleared (#17). Warnings: a shared keyword; a private account on
    *    a comment kind.
    * 4. A comment or ad-comment one queues the go-live past-comments read (7 days; skipped without
    *    `past_comments` or with a read open).
@@ -943,6 +958,10 @@ export class AutomationService {
               isNextTargetScope(stored) && stored.next_post_status === null
                 ? { targetStartsAt: serverDate() }
                 : undefined,
+            targetIds: {
+              target_instagram_media_id: fields.target_instagram_media_id,
+              target_instagram_story_id: fields.target_instagram_story_id,
+            },
           },
           updatedByUserId,
         });
@@ -1216,7 +1235,8 @@ export class AutomationService {
   /**
    * Duplicates an automation as a draft (route 34, AU15): "<name> (copy)" (cut to 255) on the same
    * account, `steps` and settings copied (files by the same upload ids); counters, reply state,
-   * backfills, the stop, the next-post state and the cancel cut-off not copied; a `ref_link` one gets
+   * backfills, the stop, the next-post state, a target id the scope does not use (#17) and the
+   * cancel cut-off not copied; a `ref_link` one gets
    * a new free `ref_code`. From any status. Sent `public_reply_texts` replace the copied lines (AL9).
    *
    * @remarks
@@ -2019,10 +2039,6 @@ export class AutomationService {
   }
 
   /**
-   * The `next` target as the server keeps it (AU20): the go-live time and, once linked, the post; a
-   * scope that leaves `next` keeps the client's target.
-   */
-  /**
    * `from_post` (feat-automation-triggers AT7, T-D18): the picked post's stored publish time into
    * `target_starts_at` on every save (read-only — the body's value never wins), no end, no story; a
    * post not stored leaves it empty, which go-live answers `target_post_not_found`.
@@ -2090,6 +2106,10 @@ export class AutomationService {
     );
   }
 
+  /**
+   * The `next` target as the server keeps it (AU20): the go-live time and, once linked, the post —
+   * never an id the client sent; any other scope is left as merged.
+   */
   private withNextPostTarget({
     stored,
     merged,
@@ -2113,33 +2133,39 @@ export class AutomationService {
   }
 
   /**
-   * A live edit's removed steps and messages (plan §5.1 — `cancelled_by_owner`, sub-domain 6): their
-   * waiting messages end through the channel's sending port when it is wired (R19).
+   * A live or paused edit's removed steps and messages (plan §5.1 — `cancelled_by_owner`): their
+   * waiting messages and the runs held at them end in the save's own commit
+   * (fix-automation-delivery-and-builder #21, D8, D9); whoever waits for something kept goes on.
    */
-  private async skipRemovedWaitingMessages({
+  private async cancelWhatWaitedForRemovedSteps({
+    scope,
+    databaseHandle,
     stored,
     merged,
     organizationId,
   }: {
+    scope: OrganizationPrincipalDatabaseScope;
+    databaseHandle: WorkerDatabaseHandle;
     stored: AutomationRow;
     merged: AutomationWritableFields;
     organizationId: number;
   }): Promise<void> {
-    const sendingPort = this.ports.sendingPorts?.[stored.channel as keyof ChannelSendingPorts];
-    if (sendingPort === undefined || stored.status === 'draft') return;
+    if (stored.status === 'draft') return;
     const storedCount = stored.steps.messages?.length ?? 0;
     const mergedCount = merged.steps.messages?.length ?? 0;
-    const isStepRemoved = (['hello', 'follow', 'email', 'phone'] as const).some(
+    const steps = (['hello', 'follow', 'email', 'phone'] as const).filter(
       (part) => stored.steps[part]?.on === true && merged.steps[part]?.on !== true,
     );
-    if (mergedCount < storedCount || isStepRemoved) {
-      await sendingPort.cancelWaitingMessages({
-        organizationId,
-        by: 'automation',
-        id: stored.id,
-        reason: 'cancelled_by_owner',
-      });
-    }
+    if (mergedCount >= storedCount && steps.length === 0) return;
+    await this.ports.cancelRemovedSteps?.({
+      scope,
+      databaseHandle,
+      organizationId,
+      automationId: stored.id,
+      channel: stored.channel as ChannelAccountChannel,
+      steps,
+      keptMessageCount: mergedCount < storedCount ? mergedCount : null,
+    });
   }
 
   /**

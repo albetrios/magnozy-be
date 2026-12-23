@@ -1,0 +1,11 @@
+# Background work changes — fix-automation-delivery-and-builder-2026-12-22-vjpa
+
+| Change  | Work                                                                       | Before                                                                | After                                                                            | Decision                               | Built |
+| ------- | -------------------------------------------------------------------------- | --------------------------------------------------------------------- | -------------------------------------------------------------------------------- | -------------------------------------- | ----- |
+| CHANGED | Instagram sending: a private reply answered "already sent to this comment" | `failed` · `wrong_permission`; three people in a row stop the account | `sent` after an earlier unclear try, else `skipped` · `duplicate`; never counted | [D5](decisions.md)                     | ✅ plus the echo that arrives before the retry (`e88c15a`, `d3bda23`) |
+| CHANGED | Instagram sending: the comment lanes giving way to a due DM                | any due DM, sendable or not                                           | only a DM that can go now                                                        | [D7](decisions.md)                     | ✅ as planned (`e9131a9`) |
+| CHANGED | Automation run: a live edit that removes a step or message                 | its messages cancelled, the runs left open for good                   | the runs that waited for it end in the same commit; the others go on             | [D8](decisions.md), [D9](decisions.md) | ✅ as planned (`2f4bbe9`) |
+| CHANGED | Automation run: a start that meets an open run with nothing left to send   | ignored as "already in progress" for good                             | that run ends and the start goes on                                              | [D10](decisions.md)                    | ✅ as planned (`2f4bbe9`) |
+| CHANGED | Automation run: a second comment while the first run is open               | always replaces it                                                    | replaces it only when the new first DM can go now                                | [D11](decisions.md)                    | ✅ as planned (`80a6bd9`) |
+
+NEW 0 · CHANGED 5 · REMOVED 0. No queue, schedule or retry policy changes.

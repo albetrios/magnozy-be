@@ -245,6 +245,7 @@ function setup({
     listChannelAccountAutomationProblems: vi.fn(async () => []),
   };
   const cancelWaitingMessages = vi.fn(async () => 0);
+  const cancelRemovedSteps = vi.fn(async () => 0);
   const enqueueStarterQuestionSync = vi.fn(async () => undefined);
   const readStoredPostPublishedAt = vi.fn(
     async ({ mediaId, isAvailablePostOnly }: { mediaId: string; isAvailablePostOnly: boolean }) => {
@@ -271,6 +272,7 @@ function setup({
             } as unknown as ChannelSendingPorts,
           }
         : {}),
+      cancelRemovedSteps,
       ...(withStarterSync ? { starterQuestionSync: { enqueueStarterQuestionSync } } : {}),
       ...(storedPostIds === undefined ? {} : { storedPosts: { readStoredPostPublishedAt } }),
     },
@@ -281,6 +283,7 @@ function setup({
     countService,
     channelAccountPort,
     cancelWaitingMessages,
+    cancelRemovedSteps,
     enqueueStarterQuestionSync,
     readStoredPostPublishedAt,
   };
@@ -765,6 +768,73 @@ describe('AutomationService.findAutomationIdForFilter', () => {
         automationPublicId: AUTOMATION_PUBLIC_ID,
       }),
     ).resolves.toBeNull();
+  });
+});
+
+// fix-automation-delivery-and-builder #21 (D8, D9): the run engine is told what the save removed —
+// never "everything of this automation".
+describe('AutomationService.updateAutomation — what a save removes (#21)', () => {
+  const text = (body: string) => ({ kind: 'text', wait_minutes: 0, text: body }) as const;
+  const question = { on: true, wordings: ['What is it?'] };
+  const steps = {
+    email: question,
+    phone: question,
+    messages: [text('One'), text('Two'), text('Three')],
+  };
+  const stored = (status: 'live' | 'paused' | 'draft') => automationRow({ status, steps });
+  const saved = (next: object) =>
+    save({ steps: next } as Parameters<AutomationService['updateAutomation']>[0]['changes']);
+
+  it.each(['live', 'paused'] as const)(
+    'a %s one: names the steps turned off and how many messages are kept',
+    async (status) => {
+      const { service, cancelRemovedSteps, cancelWaitingMessages } = setup({
+        stored: stored(status),
+        withSendingPort: true,
+        planFeatures: CREATOR_PLAN_FEATURES,
+      });
+
+      await service.updateAutomation(
+        saved({ ...steps, email: { ...question, on: false }, messages: [text('One')] }),
+      );
+
+      expect(cancelRemovedSteps).toHaveBeenCalledTimes(1);
+      expect(cancelRemovedSteps).toHaveBeenCalledWith({
+        scope,
+        databaseHandle: expect.anything(),
+        organizationId: ORGANIZATION_ID,
+        automationId: 11,
+        channel: 'instagram',
+        steps: ['email'],
+        keptMessageCount: 1,
+      });
+      expect(cancelWaitingMessages).not.toHaveBeenCalled();
+    },
+  );
+
+  it('a step turned off with every message kept removes no list message', async () => {
+    const { service, cancelRemovedSteps } = setup({
+      stored: stored('live'),
+      planFeatures: CREATOR_PLAN_FEATURES,
+    });
+
+    await service.updateAutomation(saved({ ...steps, phone: { ...question, on: false } }));
+
+    expect(cancelRemovedSteps).toHaveBeenCalledWith(
+      expect.objectContaining({ steps: ['phone'], keptMessageCount: null }),
+    );
+  });
+
+  it('ends nothing when the save changes words, adds a message, or edits a draft', async () => {
+    const live = setup({ stored: stored('live'), planFeatures: CREATOR_PLAN_FEATURES });
+    await live.service.updateAutomation(
+      saved({ ...steps, messages: [...steps.messages, text('Four')] }),
+    );
+    expect(live.cancelRemovedSteps).not.toHaveBeenCalled();
+
+    const draft = setup({ stored: stored('draft'), planFeatures: CREATOR_PLAN_FEATURES });
+    await draft.service.updateAutomation(saved({ messages: [text('One')] }));
+    expect(draft.cancelRemovedSteps).not.toHaveBeenCalled();
   });
 });
 
@@ -1273,5 +1343,109 @@ describe('AutomationService — a "specific" post is one of the account\'s store
         expect(automationRepository.update).toHaveBeenCalledTimes(1);
       },
     );
+  });
+});
+
+describe('AutomationService — a target id the scope does not use is forgotten (#17, C1)', () => {
+  const POST = '17900000000004242';
+  const STORY = '17800000000004242';
+  const NONE = { target_instagram_media_id: null, target_instagram_story_id: null };
+  const POST_ONLY = { ...NONE, target_instagram_media_id: POST };
+  const STORY_ONLY = { ...NONE, target_instagram_story_id: STORY };
+  const TARGET_DATES = {
+    target_starts_at: new Date('2026-12-01T10:00:00.000Z'),
+    target_ends_at: new Date('2100-01-01T10:00:00.000Z'),
+  };
+  const OPEN_END = { ...TARGET_DATES, target_ends_at: null };
+
+  function setupConnected(stored: AutomationWithAccountRow) {
+    const context = setup({ stored, planFeatures: CREATOR_PLAN_FEATURES, storedPostIds: [POST] });
+    context.channelAccountPort.readAutomationAccount.mockResolvedValue(CONNECTED_ACCOUNT);
+    return context;
+  }
+
+  it.each([
+    [{ target_scope: 'any' }, NONE],
+    [{ target_scope: 'between', ...TARGET_DATES }, NONE],
+    [{ target_scope: 'next' }, NONE],
+    [{ target_scope: 'specific' }, POST_ONLY],
+    [{ target_scope: 'from_post', ...OPEN_END }, POST_ONLY],
+    [{ target_scope: 'specific', trigger_type: 'story_reply' }, STORY_ONLY],
+    [{ target_scope: 'any', trigger_type: 'live_comment' }, NONE],
+    [{ target_scope: 'next_live', trigger_type: 'live_comment' }, NONE],
+  ])(
+    'go-live and a duplicate of a stored draft %o clear the ids it does not use',
+    async (overrides, kept) => {
+      const { service, automationRepository } = setupConnected(
+        automationRow({
+          status: 'draft',
+          target_instagram_media_id: POST,
+          target_instagram_story_id: STORY,
+          ...overrides,
+        }),
+      );
+
+      await service.goLiveAutomation(goLiveInput());
+      await service.duplicateAutomation({
+        scope,
+        automationPublicId: AUTOMATION_PUBLIC_ID,
+        actingUserPublicId: USER_PUBLIC_ID,
+      });
+
+      expect(automationRepository.changeState).toHaveBeenCalledWith(
+        expect.objectContaining({ change: expect.objectContaining({ targetIds: kept }) }),
+      );
+      expect(automationRepository.insert.mock.calls[0]?.[0]).toMatchObject({ fields: kept });
+    },
+  );
+
+  it('a linked "next post" keeps its post on a save and when it goes live again', async () => {
+    const linked = automationRow({
+      status: 'paused',
+      target_scope: 'next',
+      target_starts_at: CREATED_AT,
+      next_post_status: 'linked',
+      next_post_linked_at: CREATED_AT,
+      target_instagram_media_id: POST,
+    });
+    const { service, automationRepository } = setupConnected(linked);
+
+    await service.updateAutomation(save({ name: 'Renamed', target_instagram_story_id: STORY }));
+    await service.goLiveAutomation(goLiveInput());
+
+    expect(automationRepository.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        fields: expect.objectContaining(POST_ONLY),
+        nextPost: { status: 'linked', linkedAt: CREATED_AT },
+      }),
+    );
+    expect(automationRepository.changeState).toHaveBeenCalledWith(
+      expect.objectContaining({
+        change: { status: 'live', nextPost: undefined, targetIds: POST_ONLY },
+      }),
+    );
+  });
+
+  it('a linked "next post" still refuses another scope or post (409 next_post_already_linked)', async () => {
+    const { service, automationRepository } = setupConnected(
+      automationRow({
+        target_scope: 'next',
+        target_starts_at: CREATED_AT,
+        next_post_status: 'linked',
+        next_post_linked_at: CREATED_AT,
+        target_instagram_media_id: POST,
+      }),
+    );
+
+    for (const changes of [
+      { target_scope: 'any' },
+      { target_instagram_media_id: '17900000000009999' },
+      { target_instagram_media_id: null },
+    ]) {
+      await expect(service.updateAutomation(save(changes))).rejects.toMatchObject({
+        reason: 'next_post_already_linked',
+      });
+    }
+    expect(automationRepository.update).not.toHaveBeenCalled();
   });
 });

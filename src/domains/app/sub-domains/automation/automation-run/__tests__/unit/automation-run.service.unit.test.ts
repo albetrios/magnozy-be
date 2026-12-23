@@ -22,6 +22,7 @@ const { runs, runEvents, commentLogs, openKeys, automations, retentionOpenKeys }
   () => ({
     runs: {
       cancelOpenRunsOfAutomation: vi.fn(),
+      cancelRunsHeldAt: vi.fn(async (): Promise<unknown[]> => []),
       cancelOpenRunsOfContact: vi.fn(),
       cancelExpiredWaitingRuns: vi.fn(),
       hasRunMovedByEvent: vi.fn(),
@@ -169,7 +170,13 @@ function tagInput(overrides: Partial<AutomationTagRunInput> = {}): AutomationTag
 }
 
 function endedRun(id: number, automationId = 3): AutomationEndedRun {
-  return { id, started_at: STARTED_AT, automation_id: automationId, contact_id: CONTACT_ID };
+  return {
+    id,
+    started_at: STARTED_AT,
+    automation_id: automationId,
+    contact_id: CONTACT_ID,
+    direct_message_sent_at: STARTED_AT,
+  };
 }
 
 function createHarness() {
@@ -369,6 +376,78 @@ describe('AutomationRunService', () => {
           publicReply: { status: 'skipped', skipReason: 'cancelled_by_owner' },
           hide: null,
         },
+      });
+    });
+
+    // fix-automation-delivery-and-builder #21 (D8, D9).
+    describe('a live edit that removed steps or messages (#21)', () => {
+      const removed = {
+        scope,
+        databaseHandle: {} as WorkerDatabaseHandle,
+        organizationId: ORGANIZATION_ID,
+        automationId: 3,
+        channel: 'instagram' as const,
+        steps: ['hello', 'follow'] as const,
+        keptMessageCount: 2,
+      };
+
+      it('ends the runs held at the cancelled messages, never one that lost only a nudge', async () => {
+        const { service, port } = createHarness();
+        const cancelRemovedStepMessages = vi.fn(async () => [
+          { automationRunId: 1, step: 'messages' as const, messageNumber: 3 },
+          { automationRunId: 2, step: 'hello' as const, messageNumber: null },
+          { automationRunId: 4, step: 'nudge' as const, messageNumber: null },
+        ]);
+        port.cancelRemovedStepMessages = cancelRemovedStepMessages;
+        runs.cancelRunsHeldAt.mockResolvedValueOnce([
+          endedRun(1),
+          { ...endedRun(2), direct_message_sent_at: null },
+        ]);
+
+        expect(await service.cancelRunsOfRemovedSteps(removed)).toBe(2);
+
+        expect(cancelRemovedStepMessages).toHaveBeenCalledWith({
+          databaseHandle: removed.databaseHandle,
+          organizationId: ORGANIZATION_ID,
+          automationId: 3,
+          steps: ['hello', 'nudge', 'follow', 'follow_check'],
+          keptMessageCount: 2,
+          reason: 'cancelled_by_owner',
+        });
+        expect(runs.cancelRunsHeldAt).toHaveBeenCalledWith({
+          organizationId: ORGANIZATION_ID,
+          automationId: 3,
+          heldAt: [
+            { runId: 1, currentStep: 'messages', messageNumber: 3 },
+            { runId: 2, currentStep: 'comment_reply', messageNumber: null },
+          ],
+        });
+        // Only the run whose DM never went loses its other waiting messages and its log's steps.
+        expect(port.cancelWaitingMessages).toHaveBeenCalledTimes(1);
+        expect(port.cancelWaitingMessages).toHaveBeenCalledWith(
+          expect.objectContaining({ by: 'run', id: [2], reason: 'cancelled_by_owner' }),
+        );
+        expect(commentLogs.markRunsCancelled).toHaveBeenCalledWith({
+          organizationId: ORGANIZATION_ID,
+          runIds: [1],
+          waitingStepEnds: { publicReply: null, hide: null },
+        });
+        expect(commentLogs.markRunsCancelled).toHaveBeenCalledWith({
+          organizationId: ORGANIZATION_ID,
+          runIds: [2],
+          waitingStepEnds: {
+            publicReply: { status: 'skipped', skipReason: 'cancelled_by_owner' },
+            hide: null,
+          },
+        });
+      });
+
+      it('ends no run when nothing waited, or the channel names no message', async () => {
+        const { service, port } = createHarness();
+        expect(await service.cancelRunsOfRemovedSteps(removed)).toBe(0);
+        port.cancelRemovedStepMessages = vi.fn(async () => []);
+        expect(await service.cancelRunsOfRemovedSteps(removed)).toBe(0);
+        expect(runs.cancelRunsHeldAt).not.toHaveBeenCalled();
       });
     });
 

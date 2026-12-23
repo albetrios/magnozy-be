@@ -403,7 +403,9 @@ function stopOf({
  *   `conversation_owned_elsewhere` (feat-never-silent RG1); `window_closed` → `skipped`;
  *   `comment_gone` → `skipped` · `deleted_comment`; `live_ended` → `expired`; `wrong_permission` →
  *   `failed`; `bad_text` and `hide_failed` → `failed` · `bad_text`; `check_not_possible` → one more
- *   try after a random 2–5 s, then `sent` · `assumed_following`; `already_sent_first` → `skipped` · `duplicate`.
+ *   try after a random 2–5 s, then `sent` · `assumed_following`; `already_sent_first` → a
+ *   private reply with an unclear earlier try of ours (`hasUnclearEarlierTry`) → `sent`, with no Meta
+ *   id (that try delivered it), else `skipped` · `duplicate` (fix-automation-delivery-and-builder #22).
  * - **Failure modes:** none — pure but for the follow check's random retry wait.
  * - **Side effects:** none.
  * - **Notes:** the counts stay for a final status: Meta was tried (WC-20's daily check compares the
@@ -411,8 +413,8 @@ function stopOf({
  *   (`callWithCommentCheck`, R43); the automation's `bad_text` stop after 5 in a row is the send
  *   core's, read from the attempts (`automationBadTextInARow`, R54). With `SEND_FENCE_ENABLED`
  *   (fix-dm-engine-hardening SNM7) an opening private reply's `try_later` that is a 5xx is
- *   `unknown`, never tried again: Meta may have delivered it ("already replied" is unmapped) — its
- *   echo (duplicate net 2) settles it. With `FAIR_SENDING_ENABLED` (fix-dm-engine-hardening SN8,
+ *   `unknown`, never tried again: Meta may have delivered it — its echo (duplicate net 2)
+ *   settles it. With `FAIR_SENDING_ENABLED` (fix-dm-engine-hardening SN8,
  *   K4, F9) `never_connected` backs off exponentially from 5 s by the message's
  *   `connection_failures` with full jitter (`computeBackoffDelayMilliseconds`), at most 10 minutes
  *   and never past `retryDeadlineAt` (her chat window or the private reply's 7 days, less their
@@ -423,6 +425,7 @@ export function decideInstagramSendOutcome({
   lane,
   channel,
   tries,
+  hasUnclearEarlierTry = false,
   connectionFailures = 0,
   retryDeadlineAt = null,
   now = serverNow(),
@@ -433,6 +436,12 @@ export function decideInstagramSendOutcome({
   channel: InstagramOutgoingMessageChannel | null;
   /** The message's tries before this call. */
   tries: number;
+  /**
+   * Whether an earlier call for this message ended with no clear answer, so Meta may have delivered
+   * it (`InstagramSendAttemptRepository.hasMaybeDeliveredAttempt`) — `tries` cannot tell: a refused
+   * file uses a try too, and an owner's retry sets it back to 0.
+   */
+  hasUnclearEarlierTry?: boolean | undefined;
   /** The message's sure "not sent" answers before this one (SN8). */
   connectionFailures?: number | undefined;
   /** When waiting longer would pass her window's margin (SN8); `null` = no window caps it. */
@@ -509,7 +518,10 @@ export function decideInstagramSendOutcome({
           })
         : settle({ status: 'sent', reason: 'assumed_following' });
     case 'already_sent_first':
-      return settle({ status: 'skipped', reason: 'duplicate' });
+      // Meta takes one private reply per comment: ours, when an earlier try may have gone out.
+      return channel === 'private_reply' && hasUnclearEarlierTry
+        ? settle({ status: 'sent', reason: null })
+        : settle({ status: 'skipped', reason: 'duplicate' });
     default:
       return settle({ status: 'failed', reason: 'bad_text' });
   }

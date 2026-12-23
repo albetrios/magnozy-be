@@ -409,8 +409,13 @@ export const INSTAGRAM_SEND_MAYBE_DELIVERED_GROUPS: ReadonlySet<string> =
  * 100) or `try_later` (any other code) — `classifyInstagramSendError`.
  *
  * @remarks
- * `CODES_ALREADY_SENT`, `CODES_LIVE_ENDED`, `CODES_ATTACHMENT_GONE` and the "account no longer
- * shared" code are still to be named by Meta's tests (SN5, P36): those groups have no entry yet.
+ * - "A private reply was already sent to this comment" is 10 / 2534023, 100 / 2534023 and 10900
+ *   (fix-automation-delivery-and-builder D6): `already_sent_first`, never the code-10 or code-100
+ *   fallback. All are unverified against the live service: the 2534023 forms come from our QA test
+ *   fake, 10900 from a third-party tool's help page (Agorapulse); no page of Meta's was found that
+ *   names them.
+ * - `CODES_LIVE_ENDED`, `CODES_ATTACHMENT_GONE` and the "account no longer shared" code are still to
+ *   be named by Meta's tests (SN5, P36): those groups have no entry yet.
  */
 export const INSTAGRAM_SEND_ERROR_CODE_GROUPS: readonly {
   code: number;
@@ -440,12 +445,27 @@ export const INSTAGRAM_SEND_ERROR_CODE_GROUPS: readonly {
   { code: 551, subcode: 'any', group: 'person' },
   { code: 1_545_041, subcode: 'any', group: 'person' },
   { code: 10, subcode: 2_018_108, group: 'person' },
+  { code: 10, subcode: 2_534_023, group: 'already_sent_first' },
+  { code: 100, subcode: 2_534_023, group: 'already_sent_first' },
+  { code: 10_900, subcode: 'any', group: 'already_sent_first' },
   { code: 100, subcode: 2_534_014, group: 'person' },
   { code: 100, subcode: 2_018_001, group: 'person' },
   { code: 100, subcode: 33, group: 'comment_gone' },
   { code: 100, subcode: 2_534_025, group: 'comment_gone' },
   { code: 1, subcode: 'any', group: 'try_later' },
   { code: 2, subcode: 'any', group: 'try_later' },
+];
+
+/**
+ * The result groups after which an earlier try of a queued message may have been delivered: a direct
+ * reply's list ({@link INSTAGRAM_SEND_MAYBE_DELIVERED_GROUPS}) plus "try later" (a 5xx, codes 1 and
+ * 2, a code we do not know). Wider because the lane tries again and only has to tell "already sent"
+ * apart from a duplicate; a direct reply tells its sender "failed" there. Every other failure is a
+ * sure "not sent".
+ */
+export const INSTAGRAM_QUEUED_SEND_MAYBE_DELIVERED_GROUPS: readonly InstagramSendResultGroup[] = [
+  'no_answer',
+  'try_later',
 ];
 
 /**

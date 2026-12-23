@@ -218,6 +218,42 @@ export const AUTOMATION_NEXT_POST_STATUSES = ['waiting', 'linked'] as const;
 /** One value of {@link AUTOMATION_NEXT_POST_STATUSES}. */
 export type AutomationNextPostStatus = (typeof AUTOMATION_NEXT_POST_STATUSES)[number];
 
+/** The two target ids of an automation: the post (or Live) and the story it listens to. */
+export interface AutomationTargetIds {
+  target_instagram_media_id: string | null;
+  target_instagram_story_id: string | null;
+}
+
+/**
+ * The target ids an automation's scope uses (fix-automation-delivery-and-builder #17, C1, D13): the
+ * post of `specific` (the story instead on a `story_reply`) and of `from_post`, and the post or Live
+ * a `next` / `next_live` one is linked to. Every other id — left from an earlier choice, or sent for
+ * a scope that takes none — reads as `null`, as `chk_automations_live_target` wants it.
+ *
+ * @remarks
+ * Pure and idempotent. `next_post_status` is the server's own lock: `null` for fields a client sent,
+ * so a sent id never passes for a linked one.
+ */
+export function effectiveAutomationTargetIds(
+  automation: AutomationTargetIds & {
+    trigger_type: string;
+    target_scope: string;
+    next_post_status: string | null;
+  },
+): AutomationTargetIds {
+  const scope = automation.target_scope as AutomationTargetScope;
+  const isStory = automation.trigger_type === 'story_reply';
+  const isPostUsed =
+    scope === 'from_post' ||
+    (scope === 'specific' && !isStory) ||
+    (AUTOMATION_NEXT_TARGET_SCOPES.includes(scope) && automation.next_post_status === 'linked');
+  return {
+    target_instagram_media_id: isPostUsed ? automation.target_instagram_media_id : null,
+    target_instagram_story_id:
+      scope === 'specific' && isStory ? automation.target_instagram_story_id : null,
+  };
+}
+
 /** The other events an automation may also start from (D38 — replaces the launch's DM switch). */
 export const AUTOMATION_ALSO_START_FROM_VALUES = ['story_reply', 'dm'] as const;
 

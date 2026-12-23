@@ -1,11 +1,28 @@
-import { type SQL, and, eq, gt, gte, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm';
+import {
+  type SQL,
+  and,
+  desc,
+  eq,
+  exists,
+  gt,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  ne,
+  not,
+  or,
+  sql,
+} from 'drizzle-orm';
 import type { WorkerDatabaseHandle } from '@/infrastructure/queue/worker-runtime/worker-processor.util.js';
 import {
   type RequestScopedPostgresDatabase,
   assertWorkerDatabaseContext,
   resolveRepositoryDatabaseHandle,
 } from '@/infrastructure/database/contexts/database-context-runtime.js';
+import { sqlArrayParameter } from '@/infrastructure/database/utils/sql-array.util.js';
 import { generatePublicId } from '@/shared/utils/identity/public-id.util.js';
+import { MILLISECONDS_PER_MINUTE } from '@/shared/constants/ttl.constants.js';
 import { organizations } from '@/domains/tenancy/sub-domains/organization/organization.schema.js';
 import { automations } from '@/domains/app/sub-domains/automation/automation.schema.js';
 import { automation_runs } from '@/domains/app/sub-domains/automation/automation-run/automation-run.schema.js';
@@ -17,7 +34,10 @@ import { broadcasts } from '@/domains/app/sub-domains/broadcast/broadcast.schema
 import { contact_activities } from '@/domains/app/sub-domains/contact/contact-activity.schema.js';
 import { instagram_conversations } from '@/domains/app/sub-domains/instagram-conversation/instagram-conversation.schema.js';
 import { contactChatWindowOpenSql } from '@/domains/app/sub-domains/contact/contact-chat-window.repository.js';
-import type { InstagramSendLane } from '@/domains/app/sub-domains/instagram-sending/instagram-sending.constants.js';
+import {
+  INSTAGRAM_QUEUED_SEND_MAYBE_DELIVERED_GROUPS,
+  type InstagramSendLane,
+} from '@/domains/app/sub-domains/instagram-sending/instagram-sending.constants.js';
 import {
   INSTAGRAM_COMMENT_REPLY_EXPIRY_MILLISECONDS,
   INSTAGRAM_MESSAGE_KEEP_DAYS,
@@ -30,6 +50,7 @@ import {
   type InstagramOutgoingMessageType,
 } from './instagram-outgoing-message.constants.js';
 import { instagram_outgoing_messages } from './instagram-outgoing-message.schema.js';
+import { instagram_send_attempts } from './instagram-send-attempt.schema.js';
 
 /**
  * The fenced result save's guard (fix-dm-engine-hardening SNM2): the claim stamps `sending_at` and
@@ -99,7 +120,7 @@ export interface InstagramOutgoingMessageRunPlace {
 export interface InstagramOutgoingMessageWaitingSelection {
   organizationId: number;
   by: 'run' | 'automation' | 'contact' | 'broadcast';
-  id: number;
+  id: number | readonly number[];
   /** At most this many, oldest first (a repair duty's piece); absent — every one. */
   limit?: number | undefined;
 }
@@ -167,7 +188,9 @@ function selectionCondition({
   const column = SELECTION_COLUMNS[by];
   return and(
     eq(instagram_outgoing_messages.organization_id, organizationId),
-    eq(column, id),
+    typeof id === 'number'
+      ? eq(column, id)
+      : sql`${column} = ANY(${sqlArrayParameter({ type: 'bigint', values: id })})`,
   ) as SQL;
 }
 
@@ -275,6 +298,42 @@ const CONTACT_CONVERSATION_NOT_TAKEN = sql`NOT EXISTS (
           AND held.taken_by IS NOT NULL)`;
 
 /**
+ * The slow lane sends for this automation (its pick's rule, plan §28.2): live, not deleted and not
+ * stopped by the system — `automation` is the table's alias.
+ */
+function slowLaneAutomationCondition(automation: SQL): SQL {
+  return sql`${automation}.status = 'live' AND ${automation}.deleted_at IS NULL AND ${automation}.stopped_reason IS NULL`;
+}
+
+/** The slow lane's message `m` was made after its automation's pause with cancel, if it had one. */
+function slowLaneCancelCondition(automation: SQL): SQL {
+  return sql`(${automation}.cancelled_before_at IS NULL OR m.created_at > ${automation}.cancelled_before_at)`;
+}
+
+/**
+ * The fast lane sends the message `m` as far as its automation goes: it has none, a deleted one, or
+ * a live one that did not cancel it since (`automationHoldOf`, `instagram-fast-lane.service.ts`) —
+ * `automation` is the alias of the left-joined table.
+ */
+function fastLaneAutomationCondition(automation: SQL): SQL {
+  return sql`(${automation}.id IS NULL OR ${automation}.deleted_at IS NOT NULL OR (
+            ${automation}.status = 'live'
+            AND (${automation}.cancelled_before_at IS NULL OR m.created_at >= ${automation}.cancelled_before_at)))`;
+}
+
+/**
+ * The account's fast lane may send now: no stop, or one already over (its test is due), and no hold
+ * of the account — the lane row's alias `l`, the account's `a`.
+ */
+function fastLaneFreeCondition(now: Date): SQL {
+  return sql`(l.stop_reason IS NULL OR l.stop_until <= ${now.toISOString()}::timestamptz)
+        AND a.paused_at IS NULL AND a.suspended_at IS NULL AND a.plan_stop_reason IS NULL`;
+}
+
+/** The most messages one echo is compared with: more unconfirmed ones to one person are unclear anyway. */
+const ECHO_CANDIDATES_MAX = 20;
+
+/**
  * Drizzle access to `app.instagram_outgoing_messages` (feat-instagram-dm-sending routes-final § 6.B.3, SN16):
  * the waiting rows the run engine and broadcasts write through the sending port, the guarded moves
  * of waiting rows (cancel, skip, lane move, the owner's retry), the claim and the result save, and
@@ -321,18 +380,26 @@ export class InstagramOutgoingMessageRepository {
     return row?.trigger_type ?? null;
   }
 
-  /** Her last DM, story reply or tap — the 24-hour window's start (D8); `null` when none. */
+  /**
+   * Her chat's times: her last DM, story reply or tap and her ad-started first message (the window,
+   * D8), and her last opening DM (the 24-hour person rule); each `null` when none.
+   */
   async findChatWindowFacts({
     organizationId,
     contactId,
   }: {
     organizationId: number;
     contactId: number;
-  }): Promise<{ lastDirectMessageReceivedAt: Date | null; adConversationStartedAt: Date | null }> {
+  }): Promise<{
+    lastDirectMessageReceivedAt: Date | null;
+    adConversationStartedAt: Date | null;
+    lastOpeningMessageAt: Date | null;
+  }> {
     const [row] = await this.db()
       .select({
         lastDirectMessageReceivedAt: contact_activities.last_direct_message_received_at,
         adConversationStartedAt: contact_activities.ad_conversation_started_at,
+        lastOpeningMessageAt: contact_activities.last_opening_message_at,
       })
       .from(contact_activities)
       .where(
@@ -345,7 +412,52 @@ export class InstagramOutgoingMessageRepository {
     return {
       lastDirectMessageReceivedAt: row?.lastDirectMessageReceivedAt ?? null,
       adConversationStartedAt: row?.adConversationStartedAt ?? null,
+      lastOpeningMessageAt: row?.lastOpeningMessageAt ?? null,
     };
+  }
+
+  /**
+   * Whether an opening DM of hers ({@link isInstagramOpeningDirectMessage}) is on its way out: its row
+   * is `sending`; it waits for another run than `replacedRunId` and the lane that holds it would send
+   * it; or a lane holds the row to claim it.
+   *
+   * @remarks
+   * A waiting opening its lane leaves alone goes to nobody, so it holds nobody: each lane's own rule
+   * on its automation (paused, stopped, deleted, cut off by a cancel). A row left out so is still tried
+   * for its lock with the others: a lane that locked it before the pause may yet send it. A taken
+   * conversation is the caller's check ({@link isContactConversationTaken}): it holds every DM to her.
+   * Her `waiting` ones stay locked to the end of the caller's transaction, so no lane claims one
+   * meanwhile; it never waits for a lane's lock.
+   */
+  async isOpeningMessageGoingOut({
+    organizationId,
+    contactId,
+    replacedRunId,
+  }: {
+    organizationId: number;
+    contactId: number;
+    /** The run about to end: its own waiting opening ends with it. */
+    replacedRunId: number;
+  }): Promise<boolean> {
+    const hers = sql`m.organization_id = ${organizationId} AND m.contact_id = ${contactId}
+        AND (m.message_type = 'opening_message' OR m.channel = 'private_reply')`;
+    const unsent = await this.db().execute(sql`
+      SELECT (m.status = 'sending' OR (
+          m.automation_run_id IS DISTINCT FROM ${replacedRunId}
+          AND CASE WHEN m.lane = 'slow'
+            THEN ${slowLaneAutomationCondition(sql`made_by`)} AND ${slowLaneCancelCondition(sql`made_by`)}
+            ELSE ${fastLaneAutomationCondition(sql`made_by`)} END)) IS TRUE AS is_going_out
+      FROM ${instagram_outgoing_messages} AS m
+      LEFT JOIN ${automations} AS made_by
+        ON made_by.organization_id = m.organization_id AND made_by.id = m.automation_id
+      WHERE ${hers} AND m.status IN ('waiting', 'sending')`);
+    if (unsent.rows.length === 0) return false;
+    if (unsent.rows.some((row) => row.is_going_out === true)) return true;
+    const locked = await this.db().execute(sql`
+      SELECT m.id FROM ${instagram_outgoing_messages} AS m
+      WHERE ${hers} AND m.status = 'waiting'
+      FOR UPDATE SKIP LOCKED`);
+    return locked.rows.length < unsent.rows.length;
   }
 
   /** The row of one run place, locked `FOR UPDATE`, or `null`. */
@@ -515,6 +627,115 @@ export class InstagramOutgoingMessageRepository {
       )
       .returning({ id: instagram_outgoing_messages.id });
     return ended.length;
+  }
+
+  /**
+   * Cancels an automation's `waiting` run messages of the given types, and its list messages numbered
+   * above `keptMessageCount` (a live edit's removed parts, #21). Answers each one's run and place; a
+   * text's picture is cancelled but not answered — the text beside it speaks for the pair
+   * ({@link hasTextBeside}).
+   */
+  async cancelWaitingOfRemovedParts({
+    organizationId,
+    automationId,
+    messageTypes,
+    keptMessageCount,
+    reason,
+  }: {
+    organizationId: number;
+    automationId: number;
+    messageTypes: readonly InstagramOutgoingMessageType[];
+    keptMessageCount: number | null;
+    reason: InstagramOutgoingMessageReason;
+  }): Promise<
+    Array<{
+      automation_run_id: number;
+      message_type: InstagramOutgoingMessageType;
+      message_number: number | null;
+    }>
+  > {
+    const removed = or(
+      messageTypes.length === 0
+        ? undefined
+        : inArray(instagram_outgoing_messages.message_type, [...messageTypes]),
+      keptMessageCount === null
+        ? undefined
+        : and(
+            eq(instagram_outgoing_messages.message_type, 'message'),
+            gt(instagram_outgoing_messages.message_number, keptMessageCount),
+          ),
+    );
+    if (removed === undefined) return [];
+    const ended = await this.db()
+      .update(instagram_outgoing_messages)
+      .set({ status: 'cancelled', reason, updated_at: sql`now()` })
+      .where(
+        and(
+          selectionCondition({ organizationId, by: 'automation', id: automationId }),
+          isNotNull(instagram_outgoing_messages.automation_run_id),
+          eq(instagram_outgoing_messages.status, 'waiting'),
+          removed,
+        ),
+      )
+      .returning({
+        automation_run_id: instagram_outgoing_messages.automation_run_id,
+        message_type: instagram_outgoing_messages.message_type,
+        message_number: instagram_outgoing_messages.message_number,
+        is_picture_of_text: sql<boolean>`(
+          app.instagram_outgoing_messages.message_type = 'message'
+          AND app.instagram_outgoing_messages.message_kind = 'image'
+          AND EXISTS (
+            SELECT 1 FROM app.instagram_outgoing_messages beside
+            WHERE beside.organization_id = app.instagram_outgoing_messages.organization_id
+              AND beside.automation_run_id = app.instagram_outgoing_messages.automation_run_id
+              AND beside.automation_run_started_at = app.instagram_outgoing_messages.automation_run_started_at
+              AND beside.message_type = 'message'
+              AND beside.message_number = app.instagram_outgoing_messages.message_number
+              AND beside.message_kind = 'text'))`,
+      });
+    return ended
+      .filter((row) => !row.is_picture_of_text)
+      .map((row) => ({
+        automation_run_id: row.automation_run_id as number,
+        message_type: row.message_type as InstagramOutgoingMessageType,
+        message_number: row.message_number,
+      }));
+  }
+
+  /**
+   * Whether the run has a message of the given types (and number, when one is given) that is
+   * `waiting`, `sending` or `unknown` — one whose result can still move the run (#21, D10).
+   */
+  async hasUnsettledOfRun({
+    organizationId,
+    automationRunId,
+    automationRunStartedAt,
+    messageTypes,
+    messageNumber,
+  }: {
+    organizationId: number;
+    automationRunId: number;
+    automationRunStartedAt: Date;
+    messageTypes: readonly InstagramOutgoingMessageType[];
+    messageNumber: number | null;
+  }): Promise<boolean> {
+    const rows = await this.db()
+      .select({ id: instagram_outgoing_messages.id })
+      .from(instagram_outgoing_messages)
+      .where(
+        and(
+          eq(instagram_outgoing_messages.organization_id, organizationId),
+          eq(instagram_outgoing_messages.automation_run_id, automationRunId),
+          eq(instagram_outgoing_messages.automation_run_started_at, automationRunStartedAt),
+          inArray(instagram_outgoing_messages.message_type, [...messageTypes]),
+          messageNumber === null
+            ? undefined
+            : eq(instagram_outgoing_messages.message_number, messageNumber),
+          inArray(instagram_outgoing_messages.status, ['waiting', 'sending', 'unknown']),
+        ),
+      )
+      .limit(1);
+    return rows.length > 0;
   }
 
   /**
@@ -980,21 +1201,57 @@ export class InstagramOutgoingMessageRepository {
    * Her direct messages of the account that are `sending`, `unknown` or `sent` without Meta's id
    * (her tap proved it first — fix-instagram-automation-test-run Close verify), or `waiting` again
    * after a send without Meta's id (`asks` above 0: her next action re-opened it, D17 —
-   * fix-unknown-question-reask B5), changed since `since` — what an echo of the owner's chat may be
-   * one of (WH10, P62); at most 2 rows (the caller only needs "exactly one").
+   * fix-unknown-question-reask B5) or for the retry of a call Meta may have delivered
+   * (fix-automation-delivery-and-builder #22), changed since `since` — what an echo of the owner's
+   * chat may be one of (WH10, P62); one being sent first, at most
+   * {@link ECHO_CANDIDATES_MAX} rows. One waiting
+   * for that retry, or `sent` because Meta said "already sent", counts only when such a call's
+   * payload fingerprint is the echo's (`echoFingerprint`; `null` takes any, for a template echo the
+   * caller checks itself): the owner may type to her meanwhile.
    */
   async listUnconfirmedDirectMessagesSince({
     organizationId,
     channelAccountId,
     contactInstagramUserId,
     since,
+    echoFingerprint,
   }: {
     organizationId: number;
     channelAccountId: number;
     /** Her Instagram id — the contact is found by it (an echo carries no contact of ours). */
     contactInstagramUserId: string;
     since: Date;
+    /** The echo's payload fingerprint; `null` = a form only our own sends have (a template). */
+    echoFingerprint: string | null;
   }): Promise<InstagramOutgoingMessageRow[]> {
+    const attemptOfMessage = and(
+      eq(instagram_send_attempts.organization_id, organizationId),
+      eq(instagram_send_attempts.instagram_message_id, instagram_outgoing_messages.id),
+    );
+    const isEchoOfUnclearCall = exists(
+      this.db()
+        .select({ id: instagram_send_attempts.id })
+        .from(instagram_send_attempts)
+        .where(
+          and(
+            attemptOfMessage,
+            inArray(instagram_send_attempts.result_group, [
+              ...INSTAGRAM_QUEUED_SEND_MAYBE_DELIVERED_GROUPS,
+            ]),
+            echoFingerprint === null
+              ? undefined
+              : eq(instagram_send_attempts.payload_fingerprint, echoFingerprint),
+          ),
+        ),
+    );
+    const isSaidAlreadySent = exists(
+      this.db()
+        .select({ id: instagram_send_attempts.id })
+        .from(instagram_send_attempts)
+        .where(
+          and(attemptOfMessage, eq(instagram_send_attempts.result_group, 'already_sent_first')),
+        ),
+    );
     return this.db()
       .select()
       .from(instagram_outgoing_messages)
@@ -1011,11 +1268,16 @@ export class InstagramOutgoingMessageRepository {
           ),
           or(
             // `sent` with no Meta id: her tap proved it before its echo came (the echo writes the id).
-            inArray(instagram_outgoing_messages.status, ['sending', 'unknown', 'sent']),
-            // Re-opened before its echo came: the echo proves the earlier call (B5).
+            inArray(instagram_outgoing_messages.status, ['sending', 'unknown']),
+            and(
+              eq(instagram_outgoing_messages.status, 'sent'),
+              or(not(isSaidAlreadySent), isEchoOfUnclearCall),
+            ),
+            // Re-opened, or put back for its retry, before its echo came: the echo proves the
+            // earlier call (B5, #22).
             and(
               eq(instagram_outgoing_messages.status, 'waiting'),
-              gt(instagram_outgoing_messages.asks, 0),
+              or(gt(instagram_outgoing_messages.asks, 0), isEchoOfUnclearCall),
             ),
           ),
           inArray(instagram_outgoing_messages.channel, ['direct', 'private_reply']),
@@ -1023,7 +1285,8 @@ export class InstagramOutgoingMessageRepository {
           gte(instagram_outgoing_messages.updated_at, since),
         ),
       )
-      .limit(2);
+      .orderBy(desc(eq(instagram_outgoing_messages.status, 'sending')))
+      .limit(ECHO_CANDIDATES_MAX);
   }
 
   /**
@@ -1574,7 +1837,7 @@ export class InstagramOutgoingMessageRepository {
         AND m.automation_id = live.id
         AND m.lane = 'slow' AND m.status = 'waiting'
         AND (m.not_before IS NULL OR m.not_before <= ${now.toISOString()}::timestamptz)
-        AND (live.cancelled_before_at IS NULL OR m.created_at > live.cancelled_before_at)
+        AND ${slowLaneCancelCondition(sql`live`)}
         AND ${CONTACT_CONVERSATION_NOT_TAKEN}
         AND ${
           isNew
@@ -1588,7 +1851,7 @@ export class InstagramOutgoingMessageRepository {
       WITH live AS (
         SELECT a.id, a.cancelled_before_at FROM ${automations} AS a
         WHERE a.organization_id = ${organizationId} AND a.channel_account_id = ${channelAccountId}
-          AND a.status = 'live' AND a.deleted_at IS NULL AND a.stopped_reason IS NULL
+          AND ${slowLaneAutomationCondition(sql`a`)}
       ), newest AS (
         SELECT 'new' AS place, picked.* FROM live CROSS JOIN LATERAL (${waitingOf(true)}) AS picked
         ORDER BY picked.trigger_occurred_at DESC LIMIT 1
@@ -1609,7 +1872,15 @@ export class InstagramOutgoingMessageRepository {
   /**
    * Whether the account has a fast-lane message due now that became due within the last
    * `windowMinutes` (fix-send-live-taps-first A): a waiting DM answer whose `not_before` (its
-   * `created_at` when it has none) has passed but is no older than the window.
+   * `created_at` when it has none) has passed but is no older than the window. Only one the fast lane
+   * could send now counts (fix-automation-delivery-and-builder #23): the lane and the account free, her
+   * conversation not taken, and its automation none, deleted, or live and not cancelled since
+   * (`automationHoldOf`, `instagram-fast-lane.service.ts`) — a held one would only stop the bulk
+   * lanes for nothing.
+   *
+   * @remarks
+   * Reads the account's waiting fast rows due in the window over
+   * `idx_instagram_outgoing_messages_pick` (account, lane, `not_before`), then their holds by key.
    */
   async hasLiveFastMessageDue({
     organizationId,
@@ -1622,15 +1893,26 @@ export class InstagramOutgoingMessageRepository {
     now: Date;
     windowMinutes: number;
   }): Promise<boolean> {
+    const dueSince = new Date(
+      now.getTime() - windowMinutes * MILLISECONDS_PER_MINUTE,
+    ).toISOString();
     const result = await this.db().execute(sql`
       SELECT EXISTS (
-        SELECT 1 FROM ${instagram_outgoing_messages} AS m
-        WHERE m.organization_id = ${organizationId}
-          AND m.channel_account_id = ${channelAccountId}
+        SELECT 1 FROM app.instagram_send_lanes l
+        JOIN app.channel_accounts a
+          ON a.organization_id = l.organization_id AND a.id = l.channel_account_id
+        JOIN ${instagram_outgoing_messages} AS m
+          ON m.organization_id = l.organization_id AND m.channel_account_id = l.channel_account_id
+        LEFT JOIN ${automations} AS made_by
+          ON made_by.organization_id = m.organization_id AND made_by.id = m.automation_id
+        WHERE l.organization_id = ${organizationId} AND l.channel_account_id = ${channelAccountId}
+          AND l.lane = 'fast' AND ${fastLaneFreeCondition(now)}
           AND m.lane = 'fast' AND m.status = 'waiting'
+          AND (m.not_before IS NULL OR m.not_before > ${dueSince}::timestamptz)
           AND COALESCE(m.not_before, m.created_at) <= ${now.toISOString()}::timestamptz
-          AND COALESCE(m.not_before, m.created_at)
-            > ${now.toISOString()}::timestamptz - make_interval(mins => ${windowMinutes})
+          AND COALESCE(m.not_before, m.created_at) > ${dueSince}::timestamptz
+          AND ${fastLaneAutomationCondition(sql`made_by`)}
+          AND ${CONTACT_CONVERSATION_NOT_TAKEN}
       ) AS is_due`);
     return result.rows[0]?.is_due === true;
   }
@@ -1728,7 +2010,8 @@ export class InstagramOutgoingMessageRepository {
   }
 
   /**
-   * Whether her conversation is taken (feat-instagram-inbox CV4, WC-14): the claim's hand-off hold.
+   * Whether her conversation is taken (feat-instagram-inbox CV4, WC-14): the claim's hand-off hold, and
+   * why a new opening DM cannot go now (fix-automation-delivery-and-builder #15).
    */
   async isContactConversationTaken({
     organizationId,
@@ -1856,8 +2139,7 @@ export class InstagramOutgoingMessageRepository {
         ORDER BY w.not_before
         LIMIT ${limit}) m
       WHERE l.organization_id = ${organizationId} AND l.lane = 'fast'
-        AND (l.stop_reason IS NULL OR l.stop_until <= ${now.toISOString()}::timestamptz)
-        AND a.paused_at IS NULL AND a.suspended_at IS NULL AND a.plan_stop_reason IS NULL
+        AND ${fastLaneFreeCondition(now)}
       ORDER BY m.not_before
       LIMIT ${limit}`);
     return rowsOf<InstagramFastTicketRow>(result).map((row) => ({

@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { PRINCIPAL_SCOPE } from '@/infrastructure/database/contexts/database-context.js';
+import {
+  PRINCIPAL_SCOPE,
+  withAppDatabaseContext,
+} from '@/infrastructure/database/contexts/database-context.js';
 import type { ChannelMessageResultInput } from '@/domains/app/app.channel-ports.js';
 import { InstagramOutgoingMessageService } from '@/domains/app/sub-domains/instagram-sending/instagram-outgoing-message/instagram-outgoing-message.service.js';
 import type { InstagramSendResultInput } from '@/domains/app/sub-domains/instagram-sending/instagram-outgoing-message/instagram-outgoing-message.types.js';
@@ -9,7 +12,10 @@ import {
 } from '@/domains/app/sub-domains/contact/__tests__/factories/contact.factory.js';
 import { insertAutomation } from '@/domains/app/sub-domains/automation/__tests__/factories/automation.factory.js';
 import { insertAutomationRun } from '@/domains/app/sub-domains/automation/automation-run/__tests__/factories/automation-run.factory.js';
-import { insertInstagramOutgoingMessage } from '@/domains/app/sub-domains/instagram-sending/instagram-outgoing-message/__tests__/factories/instagram-outgoing-message.factory.js';
+import {
+  insertInstagramOutgoingMessage,
+  readInstagramOutgoingMessages,
+} from '@/domains/app/sub-domains/instagram-sending/instagram-outgoing-message/__tests__/factories/instagram-outgoing-message.factory.js';
 import { createTestOrganization } from '@/tests/factories/organization.factory.js';
 import { createTestUser } from '@/tests/factories/user.factory.js';
 import { cleanupDatabase } from '@/tests/helpers/test-database.js';
@@ -60,6 +66,62 @@ describe('ChannelSendingPort — Instagram reports each result to the engine onc
       },
       recordBroadcastMessageResult: async () => undefined,
     });
+  });
+
+  // fix-automation-delivery-and-builder #21 (D9).
+  it('cancels only what a live edit removed, and names one message per run it can move', async () => {
+    const waiting = (columns: Partial<Parameters<typeof insertInstagramOutgoingMessage>[0]>) =>
+      insertInstagramOutgoingMessage({
+        run,
+        channelAccountId,
+        status: 'waiting',
+        reason: null,
+        ...columns,
+      });
+    const kept = await waiting({ message_number: 1 });
+    await waiting({ message_number: 2, message_kind: 'image' });
+    await waiting({ message_number: 2 });
+    // Its text is already going out: the picture ends, but it does not speak for the run.
+    await waiting({ message_number: 3, message_kind: 'image' });
+    const sending = await waiting({
+      message_number: 3,
+      status: 'sending',
+      sending_at: new Date(),
+    });
+    // A picture message of its own has no text beside it, so it does.
+    await waiting({ message_number: 4, message_kind: 'image' });
+    await waiting({ message_number: null, message_type: 'nudge' });
+    const question = await waiting({ message_number: null, message_type: 'email_question' });
+
+    const cancelled = await withAppDatabaseContext({
+      scope: scope(),
+      callback: (databaseHandle) =>
+        messages.cancelRemovedStepMessages({
+          databaseHandle,
+          organizationId: organization.id,
+          automationId: run.automation_id,
+          steps: ['hello', 'nudge'],
+          keptMessageCount: 1,
+          reason: 'cancelled_by_owner',
+        }),
+    });
+
+    expect(cancelled).toHaveLength(3);
+    expect(cancelled).toEqual(
+      expect.arrayContaining([
+        { automationRunId: run.id, step: 'messages', messageNumber: 2 },
+        { automationRunId: run.id, step: 'messages', messageNumber: 4 },
+        { automationRunId: run.id, step: 'nudge', messageNumber: null },
+      ]),
+    );
+    const left = (await readInstagramOutgoingMessages(organization.id)).filter(
+      (row) => row.status !== 'cancelled',
+    );
+    expect(left.map((row) => [row.id, row.status])).toEqual([
+      [kept.id, 'waiting'],
+      [sending.id, 'sending'],
+      [question.id, 'waiting'],
+    ]);
   });
 
   /** One waiting list message of the run, claimed in the fast lane. */

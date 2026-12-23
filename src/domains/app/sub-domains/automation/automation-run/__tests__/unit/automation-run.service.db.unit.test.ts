@@ -1,4 +1,5 @@
 import { eq, sql } from 'drizzle-orm';
+import { automations } from '@/domains/app/sub-domains/automation/automation.schema.js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { describeWithHardeningFlags } from '@/tests/helpers/hardening-flags.helper.js';
 import { generatePublicId } from '@/shared/utils/identity/public-id.util.js';
@@ -1794,6 +1795,176 @@ describe('AutomationRunService (database, recording sending port)', () => {
     ]);
   });
 
+  it('asks the channel whether the new opening DM can go now, and holds the comment when it cannot (#15, D11)', async () => {
+    const automation = await liveAutomation({ keywords: ['guide'] });
+    await comment({ mediaId: POST });
+    const [first] = await readRunRows(organization.id);
+    const canOpeningMessageGoNow = vi.fn().mockResolvedValue(false);
+    Object.assign(port, { canOpeningMessageGoNow });
+
+    // Her once rule is read first: the same post is never asked about.
+    await comment({ mediaId: POST });
+    expect(canOpeningMessageGoNow).not.toHaveBeenCalled();
+
+    expect((await comment({ mediaId: OTHER_POST })).result.outcome).toBe('comment_logged');
+    expect(canOpeningMessageGoNow).toHaveBeenCalledExactlyOnceWith({
+      databaseHandle: expect.anything(),
+      organizationId: organization.id,
+      contactId: contact.id,
+      triggerType: 'comment',
+      answersEventId: expect.any(String),
+      replacedRunId: first!.id,
+    });
+    expect(port.skipped).toEqual([]);
+    expect(await readOpenRunKeys(organization.id)).toEqual([
+      `${automation.id}:${contact.id}:${first!.id}`,
+    ]);
+
+    canOpeningMessageGoNow.mockResolvedValue(true);
+    expect((await comment({ mediaId: OTHER_POST })).result.outcome).toBe('run_replaced');
+  });
+
+  /**
+   * fix-automation-delivery-and-builder #21 (D10), its review: a stuck run is freed before the once
+   * rule is asked, so a person whose first DM never went is not refused the same start for ever. A DM
+   * that went holds her by the runs' own record, whatever became of the run.
+   */
+  describe('a stuck run and the once rule (#21 review)', () => {
+    /** The channel's answer for every open run from here on: does it still hold the run's message? */
+    function channelHoldsRunMessage(isHeld: boolean) {
+      Object.assign(port, { hasUnsettledRunMessage: async () => isHeld });
+    }
+
+    async function commentAutomation() {
+      return liveAutomation({
+        keywords: ['guide'],
+        is_public_reply_enabled: true,
+        public_reply_texts: ['Sent you a DM!'],
+        is_hide_comment_after_direct_message_enabled: true,
+      });
+    }
+
+    async function firstLog() {
+      const [log] = await readCommentLogRows(organization.id);
+      return log;
+    }
+
+    it('the same post, no DM went: the stuck run ends and a new one starts', async () => {
+      const automation = await commentAutomation();
+      port.nextHeldCount = 1;
+      await comment();
+      const [stuck] = await readRunRows(organization.id);
+      expect(stuck).toMatchObject({ status: 'running', direct_message_sent_at: null });
+      expect(await firstLog()).toMatchObject({ public_reply_status: 'waiting' });
+      channelHoldsRunMessage(false);
+
+      expect((await comment()).result.outcome).toBe('run_started');
+
+      const [old, started] = await readRunRows(organization.id);
+      expect(old).toMatchObject({ status: 'cancelled', cancel_reason: 'cancelled_by_owner' });
+      expect(started).toMatchObject({ status: 'running', once_key: POST });
+      expect(await readOpenRunKeys(organization.id)).toEqual([
+        `${automation.id}:${contact.id}:${started!.id}`,
+      ]);
+      // No DM went, so the reply that would name one goes with the run.
+      expect(await firstLog()).toMatchObject({
+        overall_status: 'cancelled',
+        public_reply_status: 'skipped',
+        public_reply_skip_reason: 'cancelled_by_owner',
+      });
+      expect(port.cancelled).toEqual([
+        {
+          organizationId: organization.id,
+          by: 'run',
+          id: stuck!.id,
+          reason: 'cancelled_by_owner',
+        },
+      ]);
+    });
+
+    it('the same post, its message still to come: `once_per_post`, the run untouched', async () => {
+      await commentAutomation();
+      await comment();
+      channelHoldsRunMessage(true);
+      expect((await comment()).result.outcome).toBe('comment_logged');
+      const runs = await readRunRows(organization.id);
+      expect(runs.map((run) => run.status)).toEqual(['running']);
+      const logs = await readCommentLogRows(organization.id);
+      expect(logs.map((log) => log.ignored_reason)).toEqual([null, 'once_per_post']);
+    });
+
+    /** Her comment's run whose hello went and that is stuck at its list message. */
+    async function stuckAfterDirectMessage() {
+      const automation = await commentAutomation();
+      await comment();
+      await report('hello', 'sent');
+      const [run] = await readRunRows(organization.id);
+      await tap(run!.public_id, automation.public_id);
+      const stuck = await readRunRow(run!.id);
+      expect(stuck).toMatchObject({
+        status: 'running',
+        current_step: 'messages',
+        direct_message_sent_at: expect.any(Date),
+      });
+      channelHoldsRunMessage(false);
+      return stuck!;
+    }
+
+    it('the same post, its DM went: still `once_per_post`', async () => {
+      await stuckAfterDirectMessage();
+      expect((await comment()).result.outcome).toBe('comment_logged');
+      expect(await readRunRows(organization.id)).toHaveLength(1);
+      const logs = await readCommentLogRows(organization.id);
+      expect(logs.map((log) => log.ignored_reason)).toEqual([null, 'once_per_post']);
+    });
+
+    it('a freed run whose DM went keeps its waiting public reply and hide (D41, D43)', async () => {
+      const stuck = await stuckAfterDirectMessage();
+      port.cancelled.length = 0;
+
+      expect((await comment({ mediaId: OTHER_POST })).result.outcome).toBe('run_started');
+
+      expect(await readRunRow(stuck.id)).toMatchObject({
+        status: 'cancelled',
+        cancel_reason: 'cancelled_by_owner',
+      });
+      expect(await firstLog()).toMatchObject({
+        overall_status: 'cancelled',
+        public_reply_status: 'waiting',
+        hide_status: 'waiting',
+      });
+      expect(port.cancelled).toEqual([]);
+    });
+
+    it('a first message (key `first`), no DM went: the stuck run ends and a new one starts', async () => {
+      await liveAutomation({ trigger_type: 'first_message', keywords: [] });
+      const firstMessage = async (text: string) =>
+        service.handleDirectMessage({
+          scope: scope(),
+          channelAccountPublicId: account.public_id,
+          contact: await freshContact(),
+          event: event(`message:m_${nextInstagramObjectId()}`),
+          kind: 'message',
+          text,
+          quickReplyPayload: null,
+          attachmentEmail: null,
+          isFirstMessage: true,
+        });
+      expect((await firstMessage('hello there')).outcome).toBe('run_started');
+      const [stuck] = await readRunRows(organization.id);
+      expect(stuck).toMatchObject({ once_key: 'first', direct_message_sent_at: null });
+      channelHoldsRunMessage(false);
+
+      expect((await firstMessage('anyone there?')).outcome).toBe('run_started');
+
+      const runs = await readRunRows(organization.id);
+      expect(runs.map((run) => [run.status, run.cancel_reason, run.once_key])).toEqual([
+        ['cancelled', 'cancelled_by_owner', 'first'],
+        ['running', null, 'first'],
+      ]);
+    });
+  });
+
   it('an opted-out person’s message no automation takes is ignored `opted_out`; she stays opted out (S-PDM-15)', async () => {
     await liveAutomation({ trigger_type: 'dm_keyword', keywords: ['price'] });
     await getOperatorDatabase().execute(
@@ -1895,6 +2066,88 @@ describe('AutomationRunService (database, recording sending port)', () => {
       'ignored',
     );
     expect(await readRunRows(organization.id)).toHaveLength(1);
+  });
+
+  // fix-automation-delivery-and-builder #21: a step turned off while her run waits at it (the edit
+  // ends only the runs held by a waiting message) neither keeps her there nor asks her again.
+  describe('a run that waits at a step a live edit turned off (#21)', () => {
+    const question = { on: true, wordings: ['Tell me?'] };
+    const everyStep = () =>
+      stepsWith({
+        hello: undefined,
+        follow: {
+          on: true,
+          versions: [
+            {
+              text: 'Follow first',
+              profile_button_title: 'Profile',
+              following_button_title: "I'm following",
+            },
+          ],
+        },
+        email: question,
+        phone: question,
+      });
+
+    async function turnOff({
+      automation,
+      parts,
+    }: {
+      automation: AutomationFixtureRow;
+      parts: ReadonlyArray<'follow' | 'email' | 'phone'>;
+    }) {
+      const steps = everyStep();
+      for (const part of parts) steps[part] = { ...steps[part], on: false } as never;
+      await getOperatorDatabase()
+        .update(automations)
+        .set({ steps })
+        .where(eq(automations.id, automation.id));
+    }
+
+    async function runAtFollowCheck() {
+      const automation = await liveAutomation({
+        trigger_type: 'story_reply',
+        keywords: [],
+        steps: everyStep(),
+      });
+      await directMessage('love it', 'story_reply', '17910000000000001');
+      const [run] = await readRunRows(organization.id);
+      return { automation, run: run! };
+    }
+
+    it('her follow tap goes on to the next step, with no check and no new ask', async () => {
+      const { automation, run } = await runAtFollowCheck();
+      await report('follow_check', 'sent', 'not_following');
+      await report('follow', 'sent');
+      await turnOff({ automation, parts: ['follow'] });
+      const result = await tap(run.public_id, automation.public_id, 'follow');
+      expect(result.outcome).toBe('run_continued');
+      expect(port.steps()).toEqual(['follow_check', 'follow', 'email']);
+    });
+
+    it('a check already out that answers "not following" asks nothing and goes on', async () => {
+      const { automation } = await runAtFollowCheck();
+      await turnOff({ automation, parts: ['follow'] });
+      await report('follow_check', 'sent', 'not_following');
+      expect(port.steps()).toEqual(['follow_check', 'email']);
+    });
+
+    it.each([
+      ['follow', ['follow'], ['follow_check', 'follow', 'email']],
+      ['email', ['email'], ['follow_check', 'email', 'phone']],
+      ['phone', ['email', 'phone'], ['follow_check', 'phone', 'messages#1']],
+    ] as const)(
+      'an unclear %s ask is not sent again on her next message: the run goes on',
+      async (step, parts, steps) => {
+        const { automation } = await runAtFollowCheck();
+        if (step === 'phone') await turnOff({ automation, parts: ['email'] });
+        await report('follow_check', 'sent', step === 'follow' ? 'not_following' : 'following');
+        await report(step, 'unknown');
+        await turnOff({ automation, parts });
+        expect((await directMessage('hello?')).outcome).toBe('run_continued');
+        expect(port.steps()).toEqual(steps);
+      },
+    );
   });
 
   it('an unknown result is never sent again by itself: the run waits for any message of hers (D17, AU25)', async () => {

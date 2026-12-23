@@ -97,8 +97,20 @@ No routes of its own: contacts (routes 24–26) and automations (routes 36–37)
   (`markWaitingSent`, guarded by `waiting` — a claim that won first answers `in_flight`) and is reported as
   any late proof, so the re-ask is never sent and the echo is never stored as a message the owner typed
   (TB-39). Such a row among several candidates answers `in_flight`: ours, unclear which — nothing settled,
-  nothing taken over. A never-sent `waiting` row (`asks` 0) is no candidate. With the fence on, the open
+  nothing taken over. A `waiting` row with `asks` 0 is a candidate only
+  while it waits for the retry of a private reply Meta may have delivered (an attempt `try_later` or `no_answer`) and
+  the echo is that call's — the fingerprint kept on the attempt with its answer, or, for a template echo, the reply being a
+  template itself by its automation's steps; it
+  settles as a sent result does, its month count added again, and the retry never goes
+  (fix-automation-delivery-and-builder #22). An echo whose id one of our messages already holds is that message's and
+  settles nothing else. The echo locks as the claim does — the message, then the month — and a claim that finds the
+  message settled counts nothing. A text the owner typed meanwhile stays the owner's. Only a private reply
+  waits so: any other DM with no clear answer is `unknown` at once. With the fence on, the open
   earlier call holds the echo and net 3 (`settleProvenResend`) settles the re-ask at its claim.
+- **Sent, with no Meta id** (fix-automation-delivery-and-builder #22): a private reply Meta refuses as "already
+  sent to this comment" after an unclear try of ours is saved `sent` with no id and no text in the thread. Its late
+  echo adds the id and reports nothing again: by the first call's fingerprint with the fence on (the refused call is
+  no open call) and with it off (so a text the owner types after it stays the owner's).
 - **The lane rule:** a comment's first DM is a slow private reply while her chat is closed, a fast DM
   once it is open, a fast private reply for a Live comment; public replies and hides wait in the reply
   lane; a follow check is a channel-less read in the fast lane; any other DM whose chat is closed is
@@ -115,6 +127,20 @@ No routes of its own: contacts (routes 24–26) and automations (routes 36–37)
   same version. A `no_reply` message is skipped `replied` when her newest DM, story reply or tap
   (`contact_activity.last_direct_message_received_at`) is after the row's `created_at` — checked at
   compose and again at the claim; `replied` is never a failure.
+- **A live edit's removed parts** (fix-automation-delivery-and-builder #21): `cancelRemovedStepMessages`
+  cancels the automation's `waiting` messages of the steps turned off (by message type, `invalid_email` with
+  the email) and its list messages past the kept count, and names each one's run — not for a text's picture,
+  whose text speaks for the pair. `hasUnsettledRunMessage` answers whether a run still has a message
+  `waiting`, `sending` or `unknown` at the step it is held at.
+- **Whether an opening DM can go now** (fix-automation-delivery-and-builder #15): `canOpeningMessageGoNow` —
+  no while a person has taken her conversation (the claim refuses every DM to her until the release); else yes
+  in an open chat or for a Live comment; as a slow private reply only when the 24-hour person rule
+  (`instagramOpeningHeldUntil`, the one function the slow lane holds with too) lets it, no opening of
+  hers is `sending` or being claimed, and none of another run waits for a lane that would send it (it goes
+  first and starts the 24 hours; the replaced run's own, `replacedRunId`, ends with it). One its lane leaves
+  alone holds nobody: in the slow lane its automation paused, stopped by the system, deleted or cut off by a
+  cancel, in the fast lane paused or cut off. Resumed later, a slow one waits
+  out the 24 hours itself. A lane stop or quiet hours do not count.
 - **The wake after the save's commit:** a fast message gets its ticket at its `not_before` (R44); a
   slow or reply message due now marks its lane, when idle, due now with its turn ticket
   (`markIdleLaneDue`, fix-instagram-automation-test-run SN1, D28 — one dated later marks nothing: the
