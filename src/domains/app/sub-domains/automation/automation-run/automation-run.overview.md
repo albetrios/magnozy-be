@@ -194,6 +194,7 @@ reader (the contact's "what happened").
   `contact_activities.welcome_closed_at`): on her typed DM, whichever automation takes it, or when a
   welcome run starts on another start. A typed answer a waiting run takes at level 1 leaves it due. So
   it goes once per person, and a second "hi" goes on to the catch-all.
+  When she wrote before (`isFirstInChat: false`) and the owner answers her by hand, no welcome goes.
 - **Her tap on an automation's quick reply** (fix-lane-eight-edge-cases AC4, #41, D25, D26): her message
   carries `quickReplyTap` (the payload's ids, the tapped step, whether her tap just proved its message
   `sent`). The tap goes to its run first, as a button tap (`tapOurButton`); when it moves that run —

@@ -2414,6 +2414,27 @@ describe('AutomationRunService (database, recording sending port)', () => {
       expect(port.steps()).toEqual(['hello']);
     });
 
+    it('a hidden hello still waiting when the fix lands is skipped, and the run goes on with the message of the owner', async () => {
+      const automation = await liveAutomation({
+        trigger_type: 'dm_keyword',
+        keywords: ['love'],
+        steps: hiddenHello,
+      });
+      await directMessage('love this');
+      expect(port.steps()).toEqual(['hello']);
+      await getOperatorDatabase().execute(
+        sql`UPDATE app.automations SET trigger_type = 'story_reply', keywords = '{}'::text[]
+            WHERE id = ${automation.id}`,
+      );
+
+      await report('hello', 'skipped', 'cancelled_by_owner');
+
+      expect(port.steps()).toEqual(['hello', 'messages#1']);
+      await report('messages', 'sent');
+      const [run] = await readRunRows(organization.id);
+      expect(run).toMatchObject({ status: 'completed' });
+    });
+
     it('a hidden hello already on its way when the fix lands makes no nudge: the run waits for her tap', async () => {
       const automation = await liveAutomation({
         trigger_type: 'dm_keyword',

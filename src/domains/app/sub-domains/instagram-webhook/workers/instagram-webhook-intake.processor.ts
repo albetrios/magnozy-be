@@ -910,6 +910,7 @@ async function handleDirectMessageDispatch({
   trigger,
   dispatch,
   isFirstMessage,
+  isFirstInChat,
   tappedStep,
   isTappedMessageProved,
 }: {
@@ -921,6 +922,7 @@ async function handleDirectMessageDispatch({
     { inboundKind: 'message' | 'story_reply' | 'story_mention' | 'shared_post' }
   >;
   isFirstMessage: boolean;
+  isFirstInChat: boolean;
   tappedStep: ChannelMessageStep | null;
   isTappedMessageProved: boolean;
 }): Promise<AutomationRunHandlingResult | null> {
@@ -943,6 +945,7 @@ async function handleDirectMessageDispatch({
     sharedMediaId: dispatch.sharedMediaId,
     isStoryShare: dispatch.isStoryShare,
     isFirstMessage,
+    isFirstInChat,
     isTypedMessage: isTypedMessage(dispatch),
     isOwnerChatting: prepared.isOwnerChatting,
     // Her tap on an automation's quick reply goes to its run first (D25).
@@ -1000,6 +1003,7 @@ async function callRunEngine({
   prepared,
   trigger,
   isFirstMessage,
+  isFirstInChat,
   broadcastStartAutomationPublicId = null,
   tappedStep = null,
   isTappedMessageProved = false,
@@ -1009,6 +1013,8 @@ async function callRunEngine({
   trigger: AutomationRunTriggerInput;
   /** The welcome may start on this event (`InboundContactEventResult`, bug 46) — plan §4.3 level 4. */
   isFirstMessage: boolean;
+  /** Her very first message in the chat: the welcome then goes even while the owner chats. */
+  isFirstInChat: boolean;
   /** A tapped broadcast button's "start automation" (§ 7.A.10); `null` — none. */
   broadcastStartAutomationPublicId?: string | null;
   /** The step of the message whose automation button she tapped; `null` — not known. */
@@ -1032,6 +1038,7 @@ async function callRunEngine({
         trigger,
         dispatch,
         isFirstMessage,
+        isFirstInChat,
         tappedStep,
         isTappedMessageProved,
       });
@@ -1063,6 +1070,7 @@ async function callRunEngine({
             : {
                 ...dispatch.carriedMessage,
                 isFirstMessage,
+                isFirstInChat,
                 isTypedMessage: isTypedMessage(dispatch),
                 isOwnerChatting: prepared.isOwnerChatting,
               },
@@ -1266,6 +1274,7 @@ async function decideAfterContact({
       event: runEventOf({ context, prepared }),
     },
     isFirstMessage: recorded.isFirstMessage,
+    isFirstInChat: recorded.isFirstInChat,
     broadcastStartAutomationPublicId: broadcastTap?.startAutomationPublicId ?? null,
     tappedStep,
     isTappedMessageProved: isSendProved,

@@ -88,6 +88,8 @@ describe('the welcome back-fill (bug 46, database)', () => {
       await personWith([{ kind: 'text' }]),
       await personWith([{ kind: 'story_reply' }, { kind: 'text', sentAt: later }]),
       await personWith([{ kind: 'image' }]),
+      // The DM a link's or an ad's referral rode on: she typed it.
+      await personWith([{ kind: 'referral' }]),
       // Her first message was purged, or none is stored: not proven, so no late welcome.
       await personWith([{ kind: 'story_reply', sentAt: later }]),
       await personWith([]),

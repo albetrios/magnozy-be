@@ -297,6 +297,7 @@ export class InstagramCanaryService {
           quickReplyPayload: null,
           attachmentEmail: null,
           isFirstMessage: recorded.isFirstMessage,
+          isFirstInChat: recorded.isFirstInChat,
           isTypedMessage: true,
         });
         return handled.outcome;

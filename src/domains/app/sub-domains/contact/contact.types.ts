@@ -585,6 +585,8 @@ export interface InboundContactEventResult extends ContactInteractionResult {
    * empty) or a DM she typed after only other starts (a story reply, a mention, a tap).
    */
   isFirstMessage: boolean;
+  /** `true` when it is her very first message in the chat (`first_message_at` was empty). */
+  isFirstInChat: boolean;
 }
 
 /** The result of `recordContactInteraction`: the live contact and whether this event created it. */

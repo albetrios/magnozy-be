@@ -134,6 +134,8 @@ export interface AutomationDirectMessageInput extends AutomationRunTriggerInput 
    * story reply, a mention, a tap (fix-partly-fixed-bugs-final, bug 46).
    */
   isFirstMessage?: boolean;
+  /** `false` — not her very first message in the chat (bug 46); absent reads `true`. */
+  isFirstInChat?: boolean;
   /** She typed (or sent) it herself: once no waiting run takes it, it settles the welcome (bug 46). */
   isTypedMessage?: boolean;
   /** The owner typed to her by hand in the last 6 hours — "no other automation answered" waits. */
@@ -198,6 +200,7 @@ export interface AutomationButtonClickInput extends AutomationRunTriggerInput {
     | 'quickReplyPayload'
     | 'attachmentEmail'
     | 'isFirstMessage'
+    | 'isFirstInChat'
     | 'isTypedMessage'
     | 'isOwnerChatting'
   > | null;

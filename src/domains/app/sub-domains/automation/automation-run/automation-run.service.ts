@@ -1,3 +1,4 @@
+import { hasAutomationHelloStep } from '@/domains/app/sub-domains/automation/automation-hello.util.js';
 import { isContactChatWindowOpen } from '@/domains/app/sub-domains/contact/contact-chat-window.util.js';
 import { randomInt } from 'node:crypto';
 import {
@@ -1948,6 +1949,7 @@ export class AutomationRunService {
       sharedMediaId: input.sharedMediaId ?? null,
       isStoryShare: input.isStoryShare ?? false,
       isFirstMessage: input.isFirstMessage ?? false,
+      isFirstInChat: input.isFirstInChat ?? true,
       isOwnerChatting: input.isOwnerChatting ?? false,
       isQuickReplyTap: quickReplyTap !== null,
     };
@@ -3778,6 +3780,17 @@ export class AutomationRunService {
     }
     if (step === 'messages' && result === 'skipped' && reason === 'replied') {
       await this.moveOnAfterReplied({ unit, run, automation });
+      return;
+    }
+    // A hidden hello that still waited when bug 35 was fixed is skipped, not sent: no step of the
+    // owner's went missing, so the run goes on with the next one instead of ending.
+    if (
+      step === 'hello' &&
+      result === 'skipped' &&
+      reason === 'cancelled_by_owner' &&
+      !hasAutomationHelloStep(automation.trigger_type)
+    ) {
+      await this.proceed({ unit, run, automation, from: 'follow' });
       return;
     }
     if (result === 'failed' || result === 'skipped') {

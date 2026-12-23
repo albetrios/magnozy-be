@@ -382,6 +382,31 @@ describe('Flow — every other way to start (e2e)', () => {
         expect(hellosSent()).toEqual(['Prices']);
       });
 
+      it('never cuts into a chat the owner answers by hand, and is settled by it', async () => {
+        await flow.createAutomation({
+          name: 'STORY',
+          trigger_type: 'story_reply',
+          steps: textStep('Thank you!'),
+        });
+        await welcome();
+        await storyReply();
+        await flow.deliver({
+          messaging: [
+            {
+              sender: { id: flow.account.instagramUserId },
+              recipient: { id: riya.instagramUserId },
+              timestamp: Date.now(),
+              message: { mid: `m_${randomUUID()}`, text: 'Hi, how can I help?', is_echo: true },
+            },
+          ],
+        });
+        await flow.processEvents();
+        await riyaWrites('thank you');
+        expect(hellosSent()).toEqual(['Thank you!']);
+        await riyaWrites('hi');
+        expect(hellosSent()).toEqual(['Thank you!']);
+      });
+
       it('her typed answer to a waiting question leaves it due', async () => {
         await flow.createAutomation({
           name: 'STORY',

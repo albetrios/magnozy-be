@@ -2700,7 +2700,7 @@ export class ContactService implements ContactTagJobPort {
       isChatMessage &&
       recorded.contact.welcome_closed_at === null &&
       (isFirstInChat || input.isTypedMessage === true);
-    return { ...recorded, contact: contact ?? recorded.contact, isFirstMessage };
+    return { ...recorded, contact: contact ?? recorded.contact, isFirstMessage, isFirstInChat };
   }
 
   /**
