@@ -44,7 +44,7 @@ R1 and R2 start together, each in its own lane; R3 and R4 follow R2 (the same fi
 | R3 | Bug 11 — every comment on the post ([routes-final § 2](plans/routes-final.md), SG1, C3) | sub-domain | R2 | `/be-build-requirement` (CHANGE) + `be-rls-tenant-isolation-guard` | AC3 | Claude | done |
 | R4 | Bug 12 — any source automation ([routes-final § 2](plans/routes-final.md), SG1, C2) | sub-domain | R3 | `/be-build-requirement` (CHANGE) + `be-api-contract-guard` → `be-route-schema-doc-guard` | AC4 | Claude | done |
 | R5 | Bug 14 — whole tags in the export ([routes-final § 3](plans/routes-final.md), EX1, C5) | background | R1 | `/be-build-requirement` (CHANGE) + `be-workers-events` | AC5 | Claude | done |
-| R6 | Acceptance: `plans/acceptance.md` and the Close gates | flow | R1–R5 | be-kickoff-iteration › Close | AC1–AC5 | Claude | open |
+| R6 | Acceptance: `plans/acceptance.md` and the Close gates | flow | R1–R5 | be-kickoff-iteration › Close | AC1–AC5 | Claude | done |
 
 ## 6. Requirements index
 
