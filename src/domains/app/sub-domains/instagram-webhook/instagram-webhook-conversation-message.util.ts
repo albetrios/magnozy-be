@@ -127,6 +127,17 @@ function readAttachments(message: MetaObject): InstagramConversationMessageAttac
   });
 }
 
+/**
+ * The story a story reply answers (fix-lane-twelve-edge-cases SR1, D20): `reply_to.story.url` in the
+ * story mention's attachment shape, type `story_reply`, no copy yet and no expiry; `null` when the
+ * reply carries no link or one past 2 KB (as today: no attachment).
+ */
+function readRepliedStory(message: MetaObject): InstagramConversationMessageAttachment | null {
+  const url = asMetaObject(asMetaObject(message.reply_to)?.story)?.url;
+  if (typeof url !== 'string' || url.length === 0 || url.length > META_URL_MAX_LENGTH) return null;
+  return { type: 'story_reply', upload_id: null, meta_url: url, meta_url_expires_at: null };
+}
+
 /** A plain message's kind from its first file, else `text`. */
 function kindOfPlainMessage(
   attachments: InstagramConversationMessageAttachment[],
@@ -144,10 +155,13 @@ function kindOfPlainMessage(
  * echo, a `messaging_referral` without a message).
  *
  * @remarks
- * - **Algorithm:** the messaging item (a `messages` change's `value`, D18), then by saved kind.
+ * - **Algorithm:** the messaging item (a `messages` change's `value`, D18), then by saved kind; a
+ *   story reply's first file is the story she answered (`reply_to.story.url`, type `story_reply` —
+ *   fix-lane-twelve-edge-cases SR1, D20), her own files after it, within the 10-file cap — copied
+ *   after the commit like every file of hers.
  * - **Failure modes:** none — a value that does not fit is dropped (bounded in code, the CHECKs
  *   are the backstop): a text past 2,200 characters is cut, an id past 1,024 or a link past 2 KB is
- *   left out.
+ *   left out (a story link past 2 KB, or none, adds no file).
  * - **Side effects:** none; pure. Never logs — the payload holds personal data (K2).
  * - **Notes:** ⚠️ the reaction's emoji field (`emoji`, else `reaction`) is owner test I1.
  */
@@ -192,7 +206,12 @@ export function readInstagramWebhookConversationMessage({
   if (!Object.hasOwn(MESSAGE_EVENT_KINDS, eventKind)) return null;
   const message = asMetaObject(item.message);
   if (message === null) return null;
-  const attachments = readAttachments(message);
+  // A story reply keeps the story she answered first, her own files after it, within the cap (SR1).
+  const story = eventKind === 'story_reply' ? readRepliedStory(message) : null;
+  const attachments = [...(story === null ? [] : [story]), ...readAttachments(message)].slice(
+    0,
+    INSTAGRAM_CONVERSATION_MESSAGE_ATTACHMENTS_MAX,
+  );
   return {
     metaMessageId: readOpaqueId(message.mid),
     kind: MESSAGE_EVENT_KINDS[eventKind] ?? kindOfPlainMessage(attachments),
@@ -206,17 +225,30 @@ export function readInstagramWebhookConversationMessage({
 }
 
 /**
- * The text of a stored echo (the account's own message to her), or `null` — the Instagram-app
- * message the intake writes when the echo is not ours (CV4).
+ * The message of a stored echo (the account's own message to her) — the Instagram-app message the
+ * intake writes when the echo is not ours (CV4): its text, its files and its kind
+ * (fix-lane-twelve-edge-cases AF1, D18), so a photo sent from the Instagram app is a photo, not an
+ * empty text.
  *
  * @remarks
- * Algorithm: the messaging item's `message.text`, cut as {@link readInstagramWebhookConversationMessage}
- * cuts it. Failure modes: none. Side effects: none; pure, never logs.
+ * Algorithm: the messaging item's `message`, read as {@link readInstagramWebhookConversationMessage}
+ * reads her plain message — the text cut the same way, the files through the one attachment
+ * reader, the kind by the plain-message rule (its first file's, else `text`); a payload without a
+ * message is a text without text or files. Failure modes: none. Side effects: none; pure, never
+ * logs (the payload holds personal data, K2).
  */
-export function readInstagramWebhookEchoText(payload: unknown): string | null {
+export function readInstagramWebhookEchoMessage(
+  payload: unknown,
+): Pick<InboundInstagramConversationMessage, 'kind' | 'text' | 'attachments'> {
   const object = asMetaObject(payload);
-  if (object === null) return null;
-  return readMessageText(asMetaObject(readMessagingItem(object).message)?.text);
+  const message = object === null ? null : asMetaObject(readMessagingItem(object).message);
+  if (message === null) return { kind: 'text', text: null, attachments: [] };
+  const attachments = readAttachments(message);
+  return {
+    kind: kindOfPlainMessage(attachments),
+    text: readMessageText(message.text),
+    attachments,
+  };
 }
 
 /**

@@ -37,7 +37,7 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY patches ./patches
 
 RUN corepack enable \
-  && corepack prepare pnpm@12.8.1 --activate
+  && corepack prepare pnpm@12.10.1 --activate
 RUN pnpm install --frozen-lockfile
 
 COPY . .

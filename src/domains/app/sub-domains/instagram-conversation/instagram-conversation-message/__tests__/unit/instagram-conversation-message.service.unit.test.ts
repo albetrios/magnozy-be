@@ -25,6 +25,7 @@ const mocks = vi.hoisted(() => ({
     claimFailedTeamReply: vi.fn(),
     findViewByPublicId: vi.fn(),
     findTapNames: vi.fn(),
+    findContactReactions: vi.fn(),
   },
   savedReplies: {
     findByPublicId: vi.fn(),
@@ -291,6 +292,7 @@ describe('InstagramConversationMessageService', () => {
       automations: new Map(),
       broadcasts: new Map(),
     });
+    mocks.messages.findContactReactions.mockResolvedValue(new Map());
     dependencies = {
       organizationService: {
         requireOrganizationByPublicId: vi.fn(async () => ({ id: 7, type: 'TEAM' })),
@@ -913,6 +915,67 @@ describe('InstagramConversationMessageService', () => {
       expect(mocks.conversations.update).not.toHaveBeenCalled();
       expect(dayCounts).not.toHaveBeenCalled();
     });
+
+    it('a retry Meta may have taken (no answer) stays failed no_answer at the retry time, so its late echo finds it (fix-lane-twelve-edge-cases D26, bug #1)', async () => {
+      dependencies.metaClient.sendMessage.mockRejectedValue(
+        new MetaGraphApiError({
+          errorClass: 'outage',
+          category: 'timeout',
+          fallbackMessage: 'Meta did not answer in time',
+        }),
+      );
+
+      // Maybe delivered: answered as the message (a 200 the key replays), never an error.
+      await expect(retry()).resolves.toBeDefined();
+
+      expect(mocks.messages.finishTeamReply).toHaveBeenCalledWith(
+        expect.objectContaining({
+          sendStatus: 'failed',
+          failureReason: 'no_answer',
+          restoreSentAt: undefined,
+        }),
+      );
+      const [settled] = mocks.messages.finishTeamReply.mock.calls[0] ?? [];
+      expect((settled as { sentAt: Date }).sentAt.getTime()).toBeGreaterThan(
+        failedSentAt.getTime(),
+      );
+      expect(mocks.conversations.update).not.toHaveBeenCalled();
+    });
+
+    it.each(['no_answer', 'worker_lost'])(
+      'a confirmed retry of a %s reply that reaches nothing keeps that reason and puts its time back — its first send may still arrive (fix-lane-twelve-edge-cases D27, bug #1)',
+      async (failureReason) => {
+        const maybeDelivered = messageRow({
+          send_status: 'failed',
+          failure_reason: failureReason,
+          meta_message_id: null,
+          sent_at: failedSentAt,
+        });
+        mocks.messages.findViewByPublicId.mockResolvedValue(maybeDelivered);
+        mocks.messages.claimFailedTeamReply.mockResolvedValue({
+          ...maybeDelivered,
+          send_status: 'sending',
+        });
+        dependencies.metaClient.sendMessage.mockRejectedValue(new Error('connect ECONNREFUSED'));
+
+        await expect(
+          service().retryTeamReply({
+            caller,
+            conversationPublicId: CONVERSATION_PUBLIC_ID,
+            messagePublicId: MESSAGE_PUBLIC_ID,
+            input: { confirmResend: true },
+          }),
+        ).rejects.toMatchObject({ statusCode: 503, reason: 'instagram_unavailable' });
+
+        expect(mocks.messages.finishTeamReply).toHaveBeenCalledWith(
+          expect.objectContaining({
+            sendStatus: 'failed',
+            failureReason,
+            restoreSentAt: failedSentAt,
+          }),
+        );
+      },
+    );
   });
 
   describe('listMessages (route 164)', () => {
@@ -941,6 +1004,50 @@ describe('InstagramConversationMessageService', () => {
         items: [{ id: MESSAGE_PUBLIC_ID }],
       });
     });
+
+    it('reads her newest reaction to the page’s messages from the oldest of them, less the echo hold, on — never for a reaction row, an unsent message or one without Meta’s id (fix-lane-twelve-edge-cases RE1–RE2)', async () => {
+      const older = new Date('2026-11-27T08:00:00.000Z');
+      mocks.messages.list.mockResolvedValue({
+        items: [
+          messageRow({ public_id: 'igcm_newer', meta_message_id: 'm_newer' }),
+          messageRow({ public_id: 'igcm_older', meta_message_id: 'm_older', sent_at: older }),
+          messageRow({ public_id: 'igcm_unsent', meta_message_id: 'm_unsent', is_unsent: true }),
+          messageRow({ public_id: 'igcm_without_id', meta_message_id: null }),
+          messageRow({
+            public_id: 'igcm_reaction',
+            kind: 'reaction',
+            meta_message_id: 'm_reaction',
+            sent_at: new Date('2026-11-27T07:00:00.000Z'),
+            reaction: { emoji: '😮', target_meta_message_id: 'm_newer' },
+          }),
+        ],
+        limit: 25,
+        has_more: false,
+        next_cursor: null,
+      });
+      mocks.messages.findContactReactions.mockResolvedValue(new Map([['m_older', '❤️']]));
+
+      const page = await service().listMessages({
+        scope,
+        conversationPublicId: CONVERSATION_PUBLIC_ID,
+        query: { kind: undefined, senderType: undefined, limit: 25, after: undefined },
+      });
+
+      expect(mocks.messages.findContactReactions).toHaveBeenCalledWith({
+        organizationId: 7,
+        conversationId: 31,
+        targetMetaMessageIds: ['m_newer', 'm_older'],
+        // The oldest target less the echo hold: a late send proof stores our copy up to then (D16).
+        since: new Date(older.getTime() - 15 * 60_000),
+      });
+      expect(page.items.map((item) => [item.id, item.reaction])).toEqual([
+        ['igcm_newer', null],
+        ['igcm_older', { emoji: '❤️' }],
+        ['igcm_unsent', null],
+        ['igcm_without_id', null],
+        ['igcm_reaction', { emoji: '😮' }],
+      ]);
+    });
   });
 
   describe('reactToMessage (route 166) and sendTyping (route 163)', () => {
@@ -955,6 +1062,22 @@ describe('InstagramConversationMessageService', () => {
       expect(dependencies.metaClient.sendReaction).toHaveBeenCalledWith(
         expect.objectContaining({ metaMessageId: 'm_meta_1', reaction: 'love' }),
       );
+    });
+
+    it('answers the message with her own reaction to it (fix-lane-twelve-edge-cases RE3)', async () => {
+      mocks.messages.findContactReactions.mockResolvedValue(new Map([['m_meta_1', '❤️']]));
+
+      const answer = await service().reactToMessage({
+        caller,
+        conversationPublicId: CONVERSATION_PUBLIC_ID,
+        messagePublicId: MESSAGE_PUBLIC_ID,
+        input: { reaction: 'love' },
+      });
+
+      expect(mocks.messages.findContactReactions).toHaveBeenCalledWith(
+        expect.objectContaining({ organizationId: 7, targetMetaMessageIds: ['m_meta_1'] }),
+      );
+      expect(answer.reaction).toEqual({ emoji: '❤️' });
     });
 
     it('answers 404 for a message without Meta’s id, and 409 window closed outside the window', async () => {
@@ -1116,6 +1239,44 @@ describe('teamReplyChange', () => {
     expect(change).not.toHaveProperty('state');
     expect(change).not.toHaveProperty('last_message_at');
     expect(change).toMatchObject({ last_team_message_at: sentAt, taken_by: 'team_member' });
+  });
+
+  it('a reply a late echo confirms after a newer reply never moves the team and response times back (fix-lane-twelve-edge-cases D29)', () => {
+    const newerReplyAt = new Date(sentAt.getTime() + 60_000);
+    const change = teamReplyChange({
+      conversation: answered({
+        last_message_at: newerReplyAt,
+        last_team_message_at: newerReplyAt,
+        last_response_at: newerReplyAt,
+        first_response_at: newerReplyAt,
+        taken_by: 'team_member',
+      }),
+      membershipId: 61,
+      text: 'On its way',
+      sentAt,
+      isHandOverEnabled: true,
+    });
+
+    expect(change).not.toHaveProperty('last_team_message_at');
+    expect(change).not.toHaveProperty('last_response_at');
+    expect(change).not.toHaveProperty('first_response_at');
+    expect(change).not.toHaveProperty('last_message_at');
+  });
+
+  it('a reply a late echo confirms moves the times forward from older ones', () => {
+    const olderReplyAt = new Date(sentAt.getTime() - 120_000);
+    const change = teamReplyChange({
+      conversation: answered({
+        last_team_message_at: olderReplyAt,
+        last_response_at: olderReplyAt,
+      }),
+      membershipId: 61,
+      text: 'On its way',
+      sentAt,
+      isHandOverEnabled: true,
+    });
+
+    expect(change).toMatchObject({ last_team_message_at: sentAt, last_response_at: sentAt });
   });
 
   it('a reply whose member is gone takes nothing', () => {
