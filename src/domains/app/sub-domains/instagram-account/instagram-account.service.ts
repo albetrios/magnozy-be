@@ -619,11 +619,12 @@ export class InstagramAccountService {
         channelAccountId: account.channel_account_id,
       });
       if (revoked !== null) {
-        await this.extensionService.clearOnRevoke({ scope, instagramAccount: key });
+        // The broadcasts before the lanes, as a message's claim locks them.
         await new BroadcastRepository().cancelForDisconnectedAccount({
           organizationId: account.organization_id,
           channelAccountId: account.channel_account_id,
         });
+        await this.extensionService.clearOnRevoke({ scope, instagramAccount: key });
       }
       const wasTokenErased = await this.releaseConnectionWhenUnused({ scope, account });
       const erased = shouldEraseProfile

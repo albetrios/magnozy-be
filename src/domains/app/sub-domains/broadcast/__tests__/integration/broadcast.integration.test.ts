@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { env } from '@/shared/config/env.config.js';
 import { seedAllPermissions } from '@/domains/tenancy/__tests__/factories/permission.factory.js';
 import { APP_PERMISSIONS } from '@/domains/app/app.permissions.js';
@@ -27,7 +27,12 @@ import {
   readStagedAuditRows,
   type InstagramTeamFixture,
 } from '@/domains/app/sub-domains/instagram-account/__tests__/factories/instagram-account.factory.js';
-import { insertInstagramAccount } from '@/domains/app/sub-domains/contact/__tests__/factories/contact.factory.js';
+import { BroadcastRecipientRepository } from '@/domains/app/sub-domains/broadcast/broadcast-recipient/broadcast-recipient.repository.js';
+import { runBroadcastStartDuty } from '@/domains/app/sub-domains/broadcast/workers/broadcast-start.processor.js';
+import {
+  insertContact,
+  insertInstagramAccount,
+} from '@/domains/app/sub-domains/contact/__tests__/factories/contact.factory.js';
 import { insertLanes } from '@/domains/app/sub-domains/instagram-sending/__tests__/factories/instagram-sending.factory.js';
 import { insertContactProperty } from '@/domains/app/sub-domains/contact/contact-property/__tests__/factories/contact-property.factory.js';
 import {
@@ -780,6 +785,40 @@ describe('Broadcast routes (list, draft, open, edit, delete, send, cancel)', () 
         expect((await readBroadcast(old.id)).status).toBe('cancelled');
       });
 
+      it('keeps out the people the old one reached, also after the start (D25)', async () => {
+        const old = await createCompleteDraft();
+        await send(old.id, { mode: 'when_chat_opens', open_wait_days: 1 });
+        const reached = await insertContact({
+          organizationId: team.organization.id,
+          instagramAccountId: account.id,
+        });
+        await operatorQuery`
+          INSERT INTO app.broadcast_recipients (organization_id, channel_account_id, broadcast_id,
+            contact_id, broadcast_started_at, status, sent_at)
+          SELECT organization_id, channel_account_id, id, ${reached.id}, started_at, 'sent', now()
+          FROM app.broadcasts WHERE public_id = ${old.id}`;
+        const copy = await createCompleteDraft();
+        const response = await send(copy.id, { ...inOneHour(), replaces_broadcast_id: old.id });
+        expect(response.statusCode, response.body).toBe(200);
+        await operatorQuery`
+          UPDATE app.broadcasts SET scheduled_at = now() - interval '1 second'
+          WHERE public_id = ${copy.id}`;
+
+        await runBroadcastStartDuty({
+          context: { now: new Date(), isBudgetSpent: () => false },
+          sendQueue: {
+            enqueueBroadcastAudience: async () => undefined,
+            enqueueBroadcastMatchedCount: async () => undefined,
+          },
+          runInDatabaseSlot: (callback) => callback(),
+        });
+
+        expect(await readBroadcast(copy.id)).toMatchObject({
+          status: 'sending',
+          numbers: { matched: 1, sent: 0, skipped: 1 },
+        });
+      });
+
       it('leaves the old one scheduled when the copy cannot be sent', async () => {
         const old = await scheduleBroadcast();
         const empty = await createBroadcast({ conditions: EMAIL_CONDITIONS });
@@ -787,6 +826,21 @@ describe('Broadcast routes (list, draft, open, edit, delete, send, cancel)', () 
         expect(response.statusCode).toBe(422);
         expect((await readBroadcast(old.id)).status).toBe('scheduled');
         expect((await readBroadcast(empty.id)).status).toBe('draft');
+      });
+
+      it('leaves the old one scheduled when the swap fails halfway', async () => {
+        const old = await scheduleBroadcast();
+        const copy = await createCompleteDraft();
+        // After the old one is cancelled and the copy marked sent, in the same unit.
+        const failing = vi
+          .spyOn(BroadcastRecipientRepository.prototype, 'insertAlreadyReceived')
+          .mockRejectedValueOnce(new Error('the connection dropped'));
+        const response = await send(copy.id, { ...inOneHour(), replaces_broadcast_id: old.id });
+        expect(failing).toHaveBeenCalledTimes(1);
+        failing.mockRestore();
+        expect(response.statusCode).toBe(500);
+        expect((await readBroadcast(old.id)).status).toBe('scheduled');
+        expect((await readBroadcast(copy.id)).status).toBe('draft');
       });
 
       it.each(['sending', 'done'] as const)(
@@ -803,7 +857,7 @@ describe('Broadcast routes (list, draft, open, edit, delete, send, cancel)', () 
         },
       );
 
-      it('refuses a cancelled one, itself, an unknown one and one of another account', async () => {
+      it('refuses a cancelled one, itself, an unknown one and one of another account or organization', async () => {
         const copy = await createCompleteDraft();
         const cancelled = await scheduleBroadcast();
         await cancel(cancelled.id);
@@ -815,6 +869,21 @@ describe('Broadcast routes (list, draft, open, edit, delete, send, cancel)', () 
           }),
         );
         await send(other.id, inOneHour());
+        const otherTeam = await createInstagramTeam();
+        const otherAccount = await insertInstagramAccount({
+          organizationId: otherTeam.organization.id,
+        });
+        await usePlan({
+          features: CREATOR_PLAN_FEATURES,
+          organizationId: otherTeam.organization.id,
+        });
+        const foreign = dataOf<BroadcastAnswer>(
+          await create({
+            token: otherTeam.ownerToken,
+            accountPublicId: otherAccount.public_id,
+            body: { messages: [TEXT_MESSAGE], conditions: EMAIL_CONDITIONS },
+          }),
+        );
         const reasonFor = async (replaced: string): Promise<[number, string | undefined]> => {
           const response = await send(copy.id, { mode: 'now', replaces_broadcast_id: replaced });
           return [response.statusCode, errorOf(response).reason];
@@ -826,6 +895,7 @@ describe('Broadcast routes (list, draft, open, edit, delete, send, cancel)', () 
           'broadcast_not_found',
         ]);
         expect(await reasonFor(other.id)).toEqual([404, 'broadcast_not_found']);
+        expect(await reasonFor(foreign.id)).toEqual([404, 'broadcast_not_found']);
         expect((await reasonFor('not-an-id'))[0]).toBe(400);
         expect((await readBroadcast(copy.id)).status).toBe('draft');
         expect((await readBroadcast(other.id)).status).toBe('scheduled');
@@ -845,11 +915,28 @@ describe('Broadcast routes (list, draft, open, edit, delete, send, cancel)', () 
         token: team.ownerToken,
       });
       expect(deleted.statusCode).toBe(204);
-      expect(await readBroadcast(broadcast.id)).toMatchObject({
+      const kept = await readBroadcast(broadcast.id);
+      expect(kept).toMatchObject({
         status: 'scheduled',
         segment_id: null,
         conditions: EMAIL_CONDITIONS,
       });
+
+      // The whole edit: a copy of what was read takes its place, to the same people.
+      const copy = await createBroadcast({
+        messages: [TEXT_MESSAGE],
+        conditions: kept.conditions,
+      });
+      const response = await send(copy.id, {
+        ...inOneHour(),
+        replaces_broadcast_id: broadcast.id,
+      });
+      expect(response.statusCode, response.body).toBe(200);
+      expect(dataOf<BroadcastAnswer>(response)).toMatchObject({
+        status: 'scheduled',
+        conditions: EMAIL_CONDITIONS,
+      });
+      expect((await readBroadcast(broadcast.id)).status).toBe('cancelled');
     });
 
     describe("Instagram's stop of the account's broadcasts (fix-broadcasts-tell-the-truth BT5, bug 26)", () => {

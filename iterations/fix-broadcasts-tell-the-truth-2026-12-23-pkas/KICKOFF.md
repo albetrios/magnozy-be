@@ -42,12 +42,12 @@ No screen features (the website's are in its own iteration). Flow features:
 
 | # | Work item | Kind | Depends on | Skill/driver | Acceptance | Assignee | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| R1 | Bug 16: the send replaces a scheduled broadcast in one step; a deleted segment is no longer named ([routes-final § 1](plans/routes-final.md), BT1, BT2) | sub-domain | none | `/be-build-requirement` (CHANGE) + `be-idempotency-guard`, `be-i18n-message-guard` | AC1, AC2 | Claude | open |
-| R2 | Bug 17: the guarded cancel, and a started broadcast is never replaced ([routes-final § 1](plans/routes-final.md), BT3) | sub-domain | R1 | `/be-build-requirement` (CHANGE) | AC4 | Claude | open |
-| R3 | Bug 19: a disconnect ends the account's broadcasts ([routes-final §§ 1, 3, 4](plans/routes-final.md), BT4, CA1, CC1) | sub-domain | R2 | `/be-build-requirement` (CHANGE) + `be-db-migration-maintainer`, `be-workers-events` | AC6 | Claude | open |
-| R4 | Bug 22: not sure people count in sent, with their own number ([routes-final § 2](plans/routes-final.md), BR1, BR3) | sub-domain | none | `/be-build-requirement` (CHANGE) + `be-db-migration-maintainer` | AC9 | Claude | open |
-| R5 | Bug 23: tapped counts people ([routes-final § 2](plans/routes-final.md), BR2, BR3) | sub-domain | R4 | `/be-build-requirement` (CHANGE) + `be-db-migration-maintainer` | AC10 | Claude | open |
-| R6 | Bug 26: the broadcast tells Instagram's stop ([routes-final § 1](plans/routes-final.md), BT5) | sub-domain | none | `/be-build-requirement` (CHANGE) | AC13 | Claude | open |
+| R1 | Bug 16: the send replaces a scheduled broadcast in one step; a deleted segment is no longer named ([routes-final § 1](plans/routes-final.md), BT1, BT2) | sub-domain | none | `/be-build-requirement` (CHANGE) + `be-idempotency-guard`, `be-i18n-message-guard` | AC1, AC2 | Claude | done |
+| R2 | Bug 17: the guarded cancel, and a started broadcast is never replaced ([routes-final § 1](plans/routes-final.md), BT3) | sub-domain | R1 | `/be-build-requirement` (CHANGE) | AC4 | Claude | done |
+| R3 | Bug 19: a disconnect ends the account's broadcasts ([routes-final §§ 1, 3, 4](plans/routes-final.md), BT4, CA1, CC1) | sub-domain | R2 | `/be-build-requirement` (CHANGE) + `be-db-migration-maintainer`, `be-workers-events` | AC6 | Claude | done |
+| R4 | Bug 22: not sure people count in sent, with their own number ([routes-final § 2](plans/routes-final.md), BR1, BR3) | sub-domain | none | `/be-build-requirement` (CHANGE) + `be-db-migration-maintainer` | AC9 | Claude | done |
+| R5 | Bug 23: tapped counts people ([routes-final § 2](plans/routes-final.md), BR2, BR3) | sub-domain | R4 | `/be-build-requirement` (CHANGE) + `be-db-migration-maintainer` | AC10 | Claude | done |
+| R6 | Bug 26: the broadcast tells Instagram's stop ([routes-final § 1](plans/routes-final.md), BT5) | sub-domain | none | `/be-build-requirement` (CHANGE) | AC13 | Claude | done |
 | R7 | Acceptance: `plans/acceptance.md`, the relevant tests across R1–R6 | flow | R1–R6 | be-kickoff-iteration › Close | AC1–AC13 | Claude | open |
 
 ## 6. Requirements index

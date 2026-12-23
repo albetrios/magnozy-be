@@ -34,6 +34,7 @@ import { assertRecordNotChangedSince } from '@/shared/utils/validation/record-fi
 import { buildCopyName } from '@/domains/app/app-copy-name.util.js';
 import {
   audienceWithoutRecipientsSql,
+  recipientCountSql,
   BroadcastRecipientRepository,
 } from '@/domains/app/sub-domains/broadcast/broadcast-recipient/broadcast-recipient.repository.js';
 import {
@@ -696,12 +697,11 @@ export class BroadcastService {
             conditions,
           });
           if (references === null) return null;
-          // Everyone recorded already, plus the audience without them: nobody counts twice.
+          // Everyone recorded already, plus the audience without them, in one read: nobody counts
+          // twice, and nobody whose chat opens meanwhile is missed.
           const recipientKey = { organizationId: organization.id, broadcastId: broadcast.id };
-          const recordedCount = await new BroadcastRecipientRepository().countOfBroadcast(
-            recipientKey,
-          );
-          const count = await this.segmentRepository.countAudience({
+          const { matched } = await this.segmentRepository.countAudience({
+            alsoMatched: recipientCountSql(recipientKey),
             where: audienceWithoutRecipientsSql({
               ...recipientKey,
               where: this.conditionService.buildAudienceSql({
@@ -713,7 +713,6 @@ export class BroadcastService {
             }),
             statementTimeoutMilliseconds: SEGMENT_BACKGROUND_COUNT_STATEMENT_TIMEOUT_MS,
           });
-          const matched = recordedCount + count.matched;
           const isSet = await this.broadcastRepository.setWaitingMatched({
             ...recipientKey,
             matched,

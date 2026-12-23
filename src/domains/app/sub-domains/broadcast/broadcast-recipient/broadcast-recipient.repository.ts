@@ -1,3 +1,4 @@
+import { BROADCAST_ACTIVE_STATUSES } from '@/domains/app/sub-domains/broadcast/broadcast.constants.js';
 import {
   type AnyColumn,
   and,
@@ -167,6 +168,20 @@ const SKIPPED_BY_BROADCAST_END = and(
   eq(broadcast_recipients.status, 'skipped'),
   inArray(broadcast_recipients.reason, [...BROADCAST_END_SKIP_REASONS]),
 );
+
+/** How many recipients a broadcast has, whatever their status — a number inside another read. */
+export function recipientCountSql({
+  organizationId,
+  broadcastId,
+}: {
+  organizationId: number;
+  broadcastId: number;
+}): SQL<number> {
+  return sql<number>`(
+    SELECT count(*) FROM ${broadcast_recipients}
+    WHERE ${broadcast_recipients.organization_id} = ${organizationId}
+      AND ${broadcast_recipients.broadcast_id} = ${broadcastId})`;
+}
 
 /**
  * An audience (`where` on `app.contacts`) without the people who have a recipient row of the broadcast
@@ -714,24 +729,29 @@ export class BroadcastRecipientRepository {
     return Number(result.rows[0]?.count ?? 0);
   }
 
-  /** How many recipients a broadcast has, whatever their status. */
-  async countOfBroadcast({
+  /**
+   * Whether a broadcast still sends, read in a message's claim and held until that commits
+   * (fix-broadcasts-tell-the-truth BT1, BT4). An edit, a cancel and a disconnect lock the row
+   * `FOR UPDATE`: one that came first stops the message, one that comes after sees it `sending`.
+   * `KEY SHARE` lets the numbers of other results go on.
+   */
+  async lockStillSending({
     organizationId,
     broadcastId,
   }: {
     organizationId: number;
     broadcastId: number;
-  }): Promise<number> {
+  }): Promise<boolean> {
     const [row] = await this.db()
-      .select({ count: sql<number>`count(*)::int` })
-      .from(broadcast_recipients)
-      .where(
-        and(
-          eq(broadcast_recipients.organization_id, organizationId),
-          eq(broadcast_recipients.broadcast_id, broadcastId),
-        ),
-      );
-    return row?.count ?? 0;
+      .select({ status: broadcasts.status, deleted_at: broadcasts.deleted_at })
+      .from(broadcasts)
+      .where(and(eq(broadcasts.organization_id, organizationId), eq(broadcasts.id, broadcastId)))
+      .for('key share');
+    return (
+      row !== undefined &&
+      row.deleted_at === null &&
+      (BROADCAST_ACTIVE_STATUSES as readonly string[]).includes(row.status)
+    );
   }
 
   /** Her row of the broadcast, or `null`. */

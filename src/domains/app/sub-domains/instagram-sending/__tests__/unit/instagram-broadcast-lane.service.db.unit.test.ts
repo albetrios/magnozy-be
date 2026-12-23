@@ -399,6 +399,30 @@ describe('InstagramBroadcastLaneRules (database)', () => {
     });
   });
 
+  it('sends nothing for a broadcast cancelled after its message was picked (fix-broadcasts-tell-the-truth D27)', async () => {
+    // The pick reads the status, then composes; with the fence off the claim comes first.
+    if (!env.SEND_FENCE_ENABLED) throw new Error('this case needs the send fence on');
+    await lead(1);
+    const broadcast = await insertBroadcast();
+    await buildAudience(broadcast.public_id);
+    harness.beforeCompose.value = async () => {
+      await operatorQuery`
+        UPDATE app.broadcasts
+        SET status = 'cancelled', cancelled_at = now(), cancel_reason = 'owner'
+        WHERE id = ${broadcast.id}`;
+    };
+    const meta = metaSends([{ status: 200, body: { recipient_id: '1', message_id: 'mid.never' } }]);
+
+    await harness.turn('broadcast');
+
+    expect(meta.isDone()).toBe(false);
+    expect((await readNumbers(broadcast.id)).sent).toBe(0);
+    expect(await monthUsed()).toBe(0);
+    const [message] = await readInstagramOutgoingMessages(organization.id);
+    expect(message?.status).not.toBe('sending');
+    expect(message?.status).not.toBe('sent');
+  });
+
   it('settles a claimed broadcast message `skipped` · `contact_deleted` without a Meta call when she is erased mid-send, her recipient too', async () => {
     const contact = await lead(1);
     const broadcast = await insertBroadcast();

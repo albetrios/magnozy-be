@@ -1,3 +1,4 @@
+import { BroadcastRecipientRepository } from '@/domains/app/sub-domains/broadcast/broadcast-recipient/broadcast-recipient.repository.js';
 import { randomUUID } from 'node:crypto';
 import type { MessageQuotaPeriodKey } from './message-month-count.repository.js';
 import type { Redis } from 'ioredis';
@@ -493,6 +494,17 @@ export class InstagramSendGateService {
     const messages = new InstagramOutgoingMessageRepository(databaseHandle);
     const found = await messages.findByKey(input.key);
     if (found === null || found.status !== 'waiting' || found.lane !== input.lane) {
+      return { kind: 'refused', reason: 'gone' };
+    }
+    // Its broadcast first, before her contact and the lane (a disconnect locks them in this order): one
+    // cancelled, replaced or disconnected since the pick sends nothing more; the lane ends the message.
+    if (
+      found.broadcast_id !== null &&
+      !(await new BroadcastRecipientRepository(databaseHandle).lockStillSending({
+        organizationId: found.organization_id,
+        broadcastId: found.broadcast_id,
+      }))
+    ) {
       return { kind: 'refused', reason: 'gone' };
     }
     const account = {
