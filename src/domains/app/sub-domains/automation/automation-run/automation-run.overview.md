@@ -187,6 +187,10 @@ reader (the contact's "what happened").
   after level 3 and the catch-all never lands mid-question. That wait is read without a lock, and only
   when level 3 took nothing (`hasWaitingRunOfLiveAutomation`, D28); a waiting run of another account or
   of a deleted automation does not hold her back.
+- **A start nothing answers never uses up the welcome** (fix-lane-thirteen-edge-cases WL1, WL2, #9): a
+  starter question no automation takes goes on as her message with its first-message and owner-chatting
+  flags, so "first message" answers a new person's tap; a link or ad opened without a message counts as
+  her first message only when an automation took it (the intake writes the time after the engine).
 - **"One of your posts" is the account's own** (fix-lane-thirteen-edge-cases SP1, #3): a `shared_post`
   automation on "any post" starts only when the channel says the shared post is the account's
   (`isOwnSharedPost`); a stranger's post goes on to the welcome and the catch-all.

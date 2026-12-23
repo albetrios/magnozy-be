@@ -181,6 +181,13 @@ export interface AutomationButtonClickInput extends AutomationRunTriggerInput {
   tappedStep?: ChannelMessageStep | null;
   /** The starter question's text (`starter_question`). */
   starterQuestion?: string | null;
+  /**
+   * The tap is her first message, and the owner typed to her by hand lately (`starter_question`):
+   * they travel with a question no automation takes, which goes on as her message
+   * (fix-lane-thirteen-edge-cases WL1, #9).
+   */
+  isFirstMessage?: boolean;
+  isOwnerChatting?: boolean;
   /** The link's `ref` (`ref_link`). */
   refCode?: string | null;
   /** The ad's id (`ad_message`). */

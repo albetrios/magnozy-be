@@ -2654,7 +2654,8 @@ export class ContactService implements ContactTagJobPort {
    * MN2; a past-comments re-check (`isRecheck`) of a contact who already existed adds nothing either
    * — fix-lane-seven-edge-cases NA3, #19), a story reply or story mention moves `last_story_activity_at`, and a chat
    * message kind (`message`, `story_reply`, `story_mention`, `shared_post`, `referral`,
-   * `starter_question`) sets `first_message_at` once. Failure modes: throws on a person id that is
+   * `starter_question`) sets `first_message_at` once — not a link or ad opened without a message
+   * (`isBareOpen`), which counts only once an automation took it. Failure modes: throws on a person id that is
    * not digits (a caller bug). Side effects: the contact and its activity row. Contacts import no
    * channel sub-domain (CTC12): the kind is the seam's, never the channel's own.
    */
@@ -2691,7 +2692,9 @@ export class ContactService implements ContactTagJobPort {
     }
     const isFirstMessage =
       INBOUND_CHAT_MESSAGE_KINDS.has(input.kind) && recorded.contact.first_message_at === null;
-    if (isFirstMessage) contact = await this.recordContactFirstMessage(key);
+    if (isFirstMessage && input.isBareOpen !== true) {
+      contact = await this.recordContactFirstMessage(key);
+    }
     return { ...recorded, contact: contact ?? recorded.contact, isFirstMessage };
   }
 

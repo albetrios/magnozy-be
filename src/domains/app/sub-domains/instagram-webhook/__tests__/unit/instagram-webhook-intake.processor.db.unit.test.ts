@@ -1138,6 +1138,125 @@ describe('processInstagramWebhookIntakeJob (database, the real run engine)', () 
     });
   });
 
+  // fix-lane-thirteen-edge-cases #9 (WL1, WL2, D12–D14): an old link or question first.
+  describe('a start nothing answers never uses up the welcome (#9)', () => {
+    const PLAIN: AutomationFixtureOverrides = {
+      keywords: [],
+      is_opening_message_enabled: false,
+      opening_message: null,
+    };
+
+    const welcome = () =>
+      liveAutomation({ ...PLAIN, trigger_type: 'first_message', name: 'Welcome' });
+
+    function storeLinkOpen(ref: string, text?: string) {
+      const messageId = `m_${nextInstagramObjectId()}`;
+      const referral = { ref, source: 'SHORTLINK', type: 'OPEN_THREAD' };
+      return storeEvent({
+        eventKind: 'referral',
+        eventKey: `referral:${SENDER}:${messageId}`,
+        payload: {
+          sender: { id: SENDER },
+          timestamp: Date.now(),
+          ...(text === undefined ? { referral } : { message: { mid: messageId, text, referral } }),
+        },
+      });
+    }
+
+    function storeQuestionTap(question: string) {
+      const messageId = `m_${nextInstagramObjectId()}`;
+      return storeEvent({
+        eventKind: 'ice_breaker',
+        eventKey: `postback:${messageId}`,
+        payload: {
+          sender: { id: SENDER },
+          timestamp: Date.now(),
+          postback: { mid: messageId, title: question, payload: `starter:${question}` },
+        },
+      });
+    }
+
+    async function startedTriggers(): Promise<string[]> {
+      return (await readRunRows(organization.id)).map((run) => run.trigger_type).sort();
+    }
+
+    async function firstMessageAt() {
+      const [contact] = await readAccountContactRows({
+        organizationId: organization.id,
+        instagramAccountId: account.id,
+      });
+      return contact?.first_message_at ?? null;
+    }
+
+    it('an old link, then "hi": the open is not her first message, "hi" gets the welcome — once', async () => {
+      await welcome();
+      await liveAutomation({
+        ...PLAIN,
+        trigger_type: 'ref_link',
+        ref_code: 'summer',
+        status: 'paused',
+      });
+      await storeLinkOpen('summer');
+      await runJob();
+      expect(await startedTriggers()).toEqual([]);
+      expect(await firstMessageAt()).toBeNull();
+
+      await storeDirectMessage('hi there');
+      await runJob();
+      expect(await startedTriggers()).toEqual(['first_message']);
+      expect(await firstMessageAt()).not.toBeNull();
+
+      await storeDirectMessage('hello again');
+      await runJob();
+      expect(await startedTriggers()).toEqual(['first_message']);
+    });
+
+    it('a live link starts its own automation and counts as her first message: no welcome after it', async () => {
+      await welcome();
+      await liveAutomation({ ...PLAIN, trigger_type: 'ref_link', ref_code: 'summer' });
+      await storeLinkOpen('summer');
+      await runJob();
+      expect(await startedTriggers()).toEqual(['ref_link']);
+      expect(await firstMessageAt()).not.toBeNull();
+
+      await storeDirectMessage('hi there');
+      await runJob();
+      expect(await startedTriggers()).toEqual(['ref_link']);
+    });
+
+    it('an old link opened with a message: that message gets the welcome, as before', async () => {
+      await welcome();
+      await storeLinkOpen('summer', 'hi, is this open?');
+      await runJob();
+      expect(await startedTriggers()).toEqual(['first_message']);
+      expect(await firstMessageAt()).not.toBeNull();
+    });
+
+    it('an old starter question: the welcome answers the tap — once', async () => {
+      await welcome();
+      await storeQuestionTap('Old question?');
+      await runJob();
+      expect(await startedTriggers()).toEqual(['first_message']);
+
+      await storeQuestionTap('Old question?');
+      await storeDirectMessage('hi there');
+      await runJob();
+      expect(await startedTriggers()).toEqual(['first_message']);
+    });
+
+    it('a live starter question starts its own automation, not the welcome', async () => {
+      await welcome();
+      await liveAutomation({
+        ...PLAIN,
+        trigger_type: 'starter_question',
+        starter_questions: ['Prices?'],
+      });
+      await storeQuestionTap('Prices?');
+      await runJob();
+      expect(await startedTriggers()).toEqual(['starter_question']);
+    });
+  });
+
   it('a story reply: the story-reply automation runs for that story', async () => {
     const automation = await liveAutomation({
       trigger_type: 'story_reply',

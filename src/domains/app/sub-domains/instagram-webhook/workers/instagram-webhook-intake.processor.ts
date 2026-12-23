@@ -183,6 +183,7 @@ export interface InstagramWebhookIntakeServices {
     ContactService,
     | 'lockInboundContact'
     | 'recordInboundContactEvent'
+    | 'recordContactFirstMessage'
     | 'recordContactOptOut'
     | 'recordContactAdConversation'
     | 'findLiveContactByUsername'
@@ -612,6 +613,7 @@ async function prepareEvent({
     dispatch.inboundKind === 'story_reply' ||
     dispatch.inboundKind === 'story_mention' ||
     dispatch.inboundKind === 'shared_post' ||
+    dispatch.inboundKind === 'starter_question' ||
     (dispatch.inboundKind === 'referral' && dispatch.carriedMessage !== null)
   ) {
     isOwnerChatting = await readIsOwnerChatting({
@@ -1140,6 +1142,9 @@ async function callRunEngine({
         ...trigger,
         kind: 'starter_question',
         starterQuestion: dispatch.starterQuestion,
+        // A question no automation takes goes on as her message (WL1).
+        isFirstMessage,
+        isOwnerChatting: prepared.isOwnerChatting,
       });
     case 'referral':
       // Her message the referral rode on goes on as a message when no automation takes the
@@ -1261,6 +1266,11 @@ async function readLockedSkipReason({
   return null;
 }
 
+/** A link or an ad she opened without writing anything (fix-lane-thirteen-edge-cases WL2, #9). */
+function isBareOpen(dispatch: InstagramWebhookEventDispatch): boolean {
+  return dispatch.inboundKind === 'referral' && dispatch.carriedMessage === null;
+}
+
 /**
  * Keeps why the run engine started or moved nothing (fix-instagram-automation-test-run WH1): the
  * engine's `ignoredReason` as the event's `ignored_reason`, in the event's unit, after the engine —
@@ -1287,7 +1297,8 @@ async function recordIgnoredReason({
  * stop word opts her out first (even inside a flood); a skipped event starts no run — one skipped
  * `automation_disabled`, `flood` or `account_disconnected` still counts for her broadcast
  * (fix-instagram-automation-test-run WH3); a reaction stops there; else the run engine's entry
- * point (automation → runs, the one lock order), then her broadcast.
+ * point (automation → runs, the one lock order), then her first message time when an automation took a
+ * bare open (WL2), then her broadcast.
  */
 async function decideAfterContact({
   context,
@@ -1348,6 +1359,16 @@ async function decideAfterContact({
     isTappedMessageProved: isSendProved,
   });
   if (handled?.outcome === 'account_unavailable') throw new AccountUnavailableDuringIntake();
+  if (isBareOpen(prepared.dispatch) && recorded.isFirstMessage && handled?.runPublicIds.length) {
+    // An automation answered the open, so it was her first message; one nothing answered was not,
+    // and her first "hi" still gets the welcome (WL2, #9).
+    await services.contactService.recordContactFirstMessage({
+      databaseHandle,
+      organizationId: prepared.account.instagramAccount.organizationId,
+      contactId: recorded.contact.id,
+      occurredAt: prepared.occurredAt,
+    });
+  }
   await recordIgnoredReason({ context, handled });
   await recordBroadcastActivity({
     context,
@@ -1646,6 +1667,7 @@ async function runEventTransaction({
           username: isComment ? dispatch.username : null,
           // A past-comments re-check of a comment already taken in counts it once (NA3, #19).
           isRecheck: context.event.event_key.includes(INSTAGRAM_WEBHOOK_RECHECK_KEY_MARKER),
+          isBareOpen: isBareOpen(dispatch),
         });
         await recordAdConversationStart({
           context,

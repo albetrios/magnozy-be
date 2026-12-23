@@ -570,6 +570,12 @@ export interface RecordInboundContactEventInput extends ContactWorkerTarget {
    * as it is (fix-lane-seven-edge-cases NA3, #19). Default `false`.
    */
   isRecheck?: boolean;
+  /**
+   * `true` for a link or an ad opened without a message (`referral`): she has written nothing yet, so
+   * `first_message_at` is not set here — the intake sets it with `recordContactFirstMessage` once an
+   * automation took the open (fix-lane-thirteen-edge-cases WL2, #9). Default `false`.
+   */
+  isBareOpen?: boolean;
 }
 
 /** The result of `recordInboundContactEvent`. */

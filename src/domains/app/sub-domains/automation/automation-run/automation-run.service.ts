@@ -2021,8 +2021,9 @@ export class AutomationRunService {
 
   /**
    * A tap value no automation takes and no message rode on ({@link handleTap}): a starter question
-   * goes on as a message with its text (plan §4.3 rule 5 — a paused automation's question); any
-   * other kind matched nothing.
+   * goes on as a message with its text (plan §4.3 rule 5 — a paused automation's question), first
+   * message and owner-chatting flags with it, so a new person's tap gets the welcome
+   * (fix-lane-thirteen-edge-cases WL1, #9); any other kind matched nothing.
    */
   private async handleUnmatchedTapValue({
     unit,
