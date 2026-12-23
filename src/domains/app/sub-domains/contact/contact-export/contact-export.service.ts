@@ -143,7 +143,7 @@ function contactExportFileName({
  * One CSV row (CE5, AU-A14): the fixed columns from her row, activity and counts, then her property
  * values by key — a `one_of` value as its option's label; a property she has no value for is absent
  * (an empty cell). Dates and booleans are written by `toCsv` (ISO, `true` / `false`), tags joined
- * with `|`.
+ * with `|` (one that holds `|` or a quote in quotes, so it stays one tag — bug 14).
  */
 function toExportRecord({
   contact,

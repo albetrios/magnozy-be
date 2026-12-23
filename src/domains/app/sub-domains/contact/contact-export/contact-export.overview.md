@@ -58,6 +58,8 @@ shared `instagram-database-tasks` queue (AU-A20); the hourly app table clean-up 
 - **The file** (CE4, CE5, AU-D16, AU-A14): pages of 1,000 contacts in internal-key order, each its own unit of work
   (the page, her engagement counts, her property values); at most 100,000 rows, then cut with `is_truncated`; a
   UTF-8 CSV with a byte-order mark, the fixed columns then one per custom property (a one-of value as its label);
+  the tags in one cell joined with `|`, a tag that holds `|` or a double quote in double quotes with its own doubled
+  (`one more|"red|blue"|green` — fix-audience-tags-notes-and-filters EX1, D10, bug 14), so each stays one tag;
   one `putObject` outside any unit of work, then the row completed in a final unit (the object deleted, best effort,
   if that unit fails).
 - **A lost build is re-queued by the requester's status read** (CE9, AU-A15): `pending` for over 2 minutes or
