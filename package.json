@@ -7,7 +7,7 @@
   "type": "module",
   "engines": {
     "node": ">=24.15",
-    "pnpm": ">=12.8.1"
+    "pnpm": ">=12.10.1"
   },
   "scripts": {
     "dev": "tsx watch src/server.ts",
@@ -249,7 +249,7 @@
     "test:contract:live": "CONTRACT_TESTS_ENABLED=true LIVE_PROVIDER_CONTRACTS=true NODE_OPTIONS=--import=nock vitest run --config tooling/vitest/contract.config.ts --no-file-parallelism",
     "load:read-surface": "k6 run src/tests/load/k6/scenarios/read-surface.js"
   },
-  "packageManager": "pnpm@12.8.1+sha512.f64ba907507f5ceafe06c8d38e6052d0179444580ec1279ddd5bfc11cb48aa8a2644b66598e07e761da84872a9fc57d5f902b87fa49d024198d558612aabbe45",
+  "packageManager": "pnpm@12.10.1+sha512.ba40a37eb1a370d60fea8c4cf1d364c13bcccef518e98ad2bcee954f539d38da37458e58261a3fa55e06523450ea0ffff9f497b135be41f2c15c1642bacace6c",
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1189.0",
     "@aws-sdk/s3-presigned-post": "^3.1189.0",

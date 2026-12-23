@@ -2503,7 +2503,13 @@ export const instagramConversationSchema = {
           enum: ['contact', 'automation', 'broadcast', 'team_member', 'instagram_app'],
         },
         kind: { type: 'string', nullable: true },
-        preview: { type: 'string', nullable: true, maxLength: 200 },
+        preview: {
+          type: 'string',
+          nullable: true,
+          maxLength: 200,
+          description:
+            "The newest message's text, cut to 200 characters; for a `reaction`, her emoji (`null` for a reaction taken in before fix-lane-twelve-edge-cases C2, #4).",
+        },
         at: { type: 'string', format: 'date-time' },
       },
     },
@@ -2583,13 +2589,24 @@ export const instagramConversationMessageSchema = {
       type: 'array',
       items: {
         type: 'object',
-        properties: { type: { type: 'string' }, url: { type: 'string', nullable: true } },
+        properties: {
+          type: { type: 'string' },
+          url: { type: 'string', nullable: true },
+          caption: {
+            type: 'string',
+            nullable: true,
+            description:
+              'A shared post’s caption, the account’s own from the Instagram app too (`null` for any other file) — fix-lane-twelve-edge-cases C3, #6.',
+          },
+        },
       },
     },
     reply_to_message_id: { type: 'string', nullable: true },
     reaction: {
       type: 'object',
       nullable: true,
+      description:
+        'Her newest reaction to this message (`null` when she has none, or the message has no Meta id or was unsent); a `reaction` row shows its own emoji and stays listed — fix-lane-twelve-edge-cases C2, #4.',
       properties: { emoji: { type: 'string' } },
     },
     automation: {

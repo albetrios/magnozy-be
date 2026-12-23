@@ -18,10 +18,16 @@ import {
   CONTACT_CHAT_WINDOW_MS,
 } from '@/domains/app/sub-domains/contact/contact.constants.js';
 import {
+  getOperatorDatabase,
   operatorQuery,
   waitForLockWait,
   withOperatorTransaction,
 } from '@/tests/helpers/operator-database.js';
+import type { WorkerDatabaseHandle } from '@/infrastructure/queue/worker-runtime/worker-processor.util.js';
+import {
+  InstagramConversationMessageService,
+  type InstagramConversationMessageServiceDependencies,
+} from '@/domains/app/sub-domains/instagram-conversation/instagram-conversation-message/instagram-conversation-message.service.js';
 import { createTestApp } from '@/tests/helpers/test-app.js';
 import { cleanupDatabase } from '@/tests/helpers/test-database.js';
 import { testApiPath } from '@/tests/helpers/test-api-prefix.helper.js';
@@ -206,6 +212,38 @@ describe('Instagram conversation routes (list, counts, changes, open, change, ta
         expect(page.statusCode, query).toBe(200);
         expect(dataOf<unknown[]>(page), query).toHaveLength(expected);
       }
+    });
+
+    it('a reaction taken in as her newest message: last_message is kind reaction with her emoji as the preview, in the list and the one conversation (fix-lane-twelve-edge-cases RE4, #4)', async () => {
+      await new InstagramConversationMessageService(
+        {} as InstagramConversationMessageServiceDependencies,
+      ).recordInboundMessage({
+        databaseHandle: getOperatorDatabase() as unknown as WorkerDatabaseHandle,
+        organizationId: team.organization.id,
+        channelAccountId: account.channel_account_id,
+        contactId,
+        message: {
+          metaMessageId: null,
+          kind: 'reaction',
+          text: null,
+          attachments: [],
+          replyToMetaMessageId: null,
+          reaction: { emoji: '❤️', target_meta_message_id: 'm_ours' },
+        },
+        sentAt: new Date(),
+      });
+
+      const list = await request({ method: 'GET', url: CONVERSATIONS_PATH });
+      const one = await request({
+        method: 'GET',
+        url: `${CONVERSATIONS_PATH}/${conversation.public_id}`,
+      });
+
+      const reacted = { sender_type: 'contact', kind: 'reaction', preview: '❤️' };
+      expect(dataOf<ConversationAnswer[]>(list)[0]?.last_message).toMatchObject(reacted);
+      expect(dataOf<ConversationAnswer>(one).last_message).toMatchObject(reacted);
+      // A reaction is uncounted: the unread count is unchanged.
+      expect(dataOf<ConversationAnswer>(one).unread_count).toBe(2);
     });
 
     it('matches the tag filter as typed and single-spaced: a legacy two-space tag finds both spellings (fix-lane-nine-edge-cases C4, #56)', async () => {

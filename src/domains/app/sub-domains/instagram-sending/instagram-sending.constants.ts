@@ -392,6 +392,16 @@ export const INSTAGRAM_SEND_RESULT_GROUPS = [
 export type InstagramSendResultGroup = (typeof INSTAGRAM_SEND_RESULT_GROUPS)[number];
 
 /**
+ * The result groups after which a direct Meta call may have reached her ("maybe sent"): a time-out,
+ * a cut connection, an answer we cannot read (`no_answer`). The one list every direct reply reads
+ * (fix-lane-twelve-edge-cases D30) — route 165's team reply and route 176's comment reply answer it
+ * as a `200` their idempotency key replays, so a reply is never sent twice; the team reply's
+ * maybe-delivered reasons build on it (`INSTAGRAM_TEAM_REPLY_MAYBE_DELIVERED_REASONS`).
+ */
+export const INSTAGRAM_SEND_MAYBE_DELIVERED_GROUPS: ReadonlySet<string> =
+  new Set<InstagramSendResultGroup>(['no_answer']);
+
+/**
  * Meta's error codes and the group each maps to (plan §33.1, 6.A.10; P4 — the code lists are
  * constants). `subcode`: a number matches that subcode only, `'none'` an answer without a subcode,
  * `'any'` every subcode. The first entry that matches wins, so a code's subcode entries come before

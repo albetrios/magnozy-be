@@ -20,9 +20,9 @@ the message object, and ROUTE row R8 the failed team reply's retry
 
 - `instagram-conversation-message.schema.ts` — the table, split by month of `sent_at`: the conversation key
   (`CASCADE`) and the sending member; copies of the account, contact, automation, run, broadcast and ledger ids; the
-  thread keyset, once-per-Meta-id, stuck-`sending` and key indexes; the checks; RLS; what we sent (`sent_content`,
-  a JSON object of at most 16 KB) and a tap's raw payload (`tap_payload`) — feat-notifications-links-tags-and-inbox
-  ROUTE row R6 (IXC1)
+  thread keyset, once-per-Meta-id, stuck-`sending`, her-reactions (fix-lane-twelve-edge-cases D32) and key indexes;
+  the checks; RLS; what we sent (`sent_content`, a JSON object of at most 16 KB) and a tap's raw payload
+  (`tap_payload`) — feat-notifications-links-tags-and-inbox ROUTE row R6 (IXC1)
 - `instagram-conversation-message.constants.ts` — kinds, send statuses, the text, file, `sent_content` and
   `tap_payload` caps, the 365-day keep, the reply lock's life, wait and poll
 - `instagram-conversation-message.repository.ts` — the thread's keyset page, one message, the once-per-Meta-id
@@ -37,8 +37,9 @@ the message object, and ROUTE row R8 the failed team reply's retry
 - `instagram-inbound-file.util.ts` — the copy job's download of a DM file from Meta's link (`meta-cdn`, Meta's
   file hosts only, 25 MB) (R11)
 - `queues/instagram-inbound-file-copy.job.schema.ts` / `workers/instagram-inbound-file-copy.processor.ts` — the
-  `inbound-file-copy` task on `instagram-tasks`: her files copied into the `instagram-inbound-media` upload
-  purpose, added after the intake's commit and re-added by the inbox upkeep (WC-6, I-D7 — R11)
+  `inbound-file-copy` task on `instagram-tasks`: her files — and the files of a message the owner sent from the
+  Instagram app (fix-lane-twelve-edge-cases AF2, #6) — copied into the `instagram-inbound-media` upload
+  purpose, added after the intake's commit and, for hers, re-added by the inbox upkeep (WC-6, I-D7 — R11; AF3)
 - `instagram-conversation-message.controller.ts` / `.routes.ts` / `.dto.ts` / `.validator.ts` / `.serializer.ts` /
   `.types.ts` — routes 163–166 and the retry; the serializer types `tap` from the stored payload with the
   dispatcher's own parser (`readInstagramTapPayload`)
@@ -53,6 +54,16 @@ the message object, and ROUTE row R8 the failed team reply's retry
   message from her: the intake adds no unread, moves no state and counts no reply for them; route
   162's recount and the analytics and automation-outcome reply fills (`uncountedMessageKindsSql()` in the
   repository) leave them out too.
+- **Her reaction shows on the message she reacted to** (fix-lane-twelve-edge-cases RE1–RE4, D15–D17, bug #4): a
+  message's `reaction` is her newest `reaction` row (`sender_type` `contact`) whose target is its Meta id — Meta
+  keeps one reaction of hers per message — read for routes 164 and 166 by a second bounded query in the page's unit
+  (`findContactReactions`: the page's Meta ids, from the oldest of them less `INSTAGRAM_ECHO_HOLD_MINUTES` on —
+  our automation's or broadcast's copy is stored at its settle time, which a late send proof puts up to that long
+  after Meta delivered it (D31) — newest per target, on the partial index of her reactions
+  `idx_instagram_conversation_messages_contact_reactions`, D32); `null` with none, no Meta id or unsent. A reaction row keeps its own emoji and stays in the page as kind
+  `reaction`. As the newest message, a reaction's preview is its emoji (`recordInboundMessage` →
+  `newestMessageChange`). Taking a reaction back (`unreact`) is skipped by the intake, so a heart she took back
+  still shows.
 - **A saved reply** (route 165's `saved_reply_id`, R10): its text when none is typed, `{first_name}` /
   `{username}` filled from her, its use counted once with the reply that is kept (its settlement's commit; a reply
   removed because nothing reached Meta counts none); another organization's is `404 saved_reply_not_found` and
@@ -91,16 +102,33 @@ the message object, and ROUTE row R8 the failed team reply's retry
   (`button` · `quick_reply` · `starter`), `title`, the automation or broadcast it names; a quick-reply tap stays
   `kind: text`; an older tap shows its title only.
 - **A failed team reply is retried on the same row** (A4 IX3, IX4): only `team_member` + `failed`, her window open,
-  a `no_answer` failure only with `confirm_resend`; one guarded update takes it (`sending`, `sent_at` = the retry
+  a `no_answer` or `worker_lost` failure only with `confirm_resend`; one guarded update takes it (`sending`, `sent_at` = the retry
   time, so its echo and the stuck-`sending` upkeep read the retry), then it settles as a reply does — `sent` keeps
   the retry time and makes the accepted reply's change (the newest message, `waiting_on_contact`, the times, the
-  response, the take by the reply's member); `failed` puts `sent_at` back and changes nothing else (the row is
-  kept: it is the message the Retry button shows). Never a second message.
+  response, the take by the reply's member); `failed` changes nothing else (the row is kept: it is the message the
+  Retry button shows). A failed retry that may have reached her (`no_answer`) keeps the retry time, so its late echo
+  confirms it; one that reached nothing puts `sent_at` back and, after a maybe-delivered first try, keeps that try's
+  reason, so the first send's late echo still confirms it (fix-lane-twelve-edge-cases D26–D27). Never a second
+  message.
 - **Direct calls are guarded** (I-D10): her 24-hour window, the account's `login_expired` / `access_off` /
   `account_not_shared` stops, Meta's usage (`429 meta_usage_wait`); a `190` breaks the connection.
 - **An echo of ours is never stored twice**: matched by Meta's id, or by a team reply still `sending` in the last two
   minutes — that echo settles the reply `sent` and makes its conversation change; any other echo is the Instagram
-  app's message (its takeover is ROUTE row R11's).
+  app's message (its takeover is ROUTE row R11's), stored with its kind and files as the echo reader reads them,
+  its file copy answered by the copy job's own check (`isCopyPending` — a file on Meta's link, not copied, not
+  refused), which her message's write uses too — fix-lane-twelve-edge-cases AF1–AF2, #6.
+- **A late echo confirms a maybe-delivered reply** (fix-lane-twelve-edge-cases D12–D14, bug #1): a reply settled
+  `failed` with a reason of `INSTAGRAM_TEAM_REPLY_MAYBE_DELIVERED_REASONS` (`no_answer`, `worker_lost` — the one
+  list the Retry's `confirm_resend` check reads) is matched by an echo within the same two minutes (counted back from
+  Meta's time of the echo) that looks like it — the same text, or an echo without text for a reply that carried a
+  file. The reply turns `sent` with the echo's Meta id and no failure reason — `text_not_sent` when a file echo
+  confirms a captioned reply, whose caption never left (D28) — and in that commit makes the accepted reply's change
+  once (a `failed` reply made none; the team and response times never move back behind a newer reply's, D29): no
+  `instagram_app` copy is stored and the Instagram app takes nothing. A later Retry answers `409 instagram_message_not_retryable`, as for every sent reply. A reply Meta refused
+  never reached her and is never matched; an echo with other text stays the Instagram app's message. Of several
+  candidates the echo takes the reply it looks like first, then one still `sending`, then the oldest — a failed
+  reply's text typed again as a new reply gets the new reply's echo, so only one ends `sent` (D34). The caption's
+  echo of a file reply saved `text_not_sent` clears that reason: the caption did leave (no second change, D35).
 - **Hand-over** (feat-launch-ui-api-gaps D9, 7-D2–7-D4): the account's `is_hand_over_enabled` (no settings row →
   on). On, a team reply stops the contact's open automation runs (`hand_over`) through the hand-over port
   (`InstagramConversationHandOverPort`, late-bound by the app container to the run service) in the reply's first

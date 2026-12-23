@@ -9,7 +9,13 @@ import {
 } from '@/domains/app/sub-domains/channel-connection/channel-connection-meta/meta-graph.client.js';
 import { CONTACT_CHAT_WINDOW_MS } from '@/domains/app/sub-domains/contact/contact.constants.js';
 import { seedAllPermissions } from '@/domains/tenancy/__tests__/factories/permission.factory.js';
-import { operatorQuery } from '@/tests/helpers/operator-database.js';
+import { getOperatorDatabase, operatorQuery } from '@/tests/helpers/operator-database.js';
+import type { WorkerDatabaseHandle } from '@/infrastructure/queue/worker-runtime/worker-processor.util.js';
+import { addAnalyticsDayCounts } from '@/domains/app/sub-domains/instagram-analytics/instagram-analytics.service.js';
+import {
+  InstagramConversationMessageService,
+  type InstagramConversationMessageServiceDependencies,
+} from '@/domains/app/sub-domains/instagram-conversation/instagram-conversation-message/instagram-conversation-message.service.js';
 import { testApiPath } from '@/tests/helpers/test-api-prefix.helper.js';
 import { createTestApp } from '@/tests/helpers/test-app.js';
 import { cleanupDatabase } from '@/tests/helpers/test-database.js';
@@ -270,6 +276,76 @@ describe('Instagram conversation message routes (thread, reply, reaction, typing
       token: team.viewerToken,
     });
     expect(dataOf<MessageAnswer[]>(filtered)).toHaveLength(1);
+  });
+
+  it('shows her newest heart on the message she hearted; her reaction rows stay listed (164, fix-lane-twelve-edge-cases #4, AC2)', async () => {
+    const now = Date.now();
+    const hearted = await insertInstagramConversationMessage({
+      conversation,
+      sentAt: new Date(now - 120_000),
+      senderType: 'automation',
+      metaMessageId: 'm_ours',
+    });
+    await insertInstagramConversationMessage({
+      conversation,
+      sentAt: new Date(now - 60_000),
+      kind: 'reaction',
+      overrides: { reaction: { emoji: '😮', target_meta_message_id: 'm_ours' } },
+    });
+    await insertInstagramConversationMessage({
+      conversation,
+      sentAt: new Date(now),
+      kind: 'reaction',
+      overrides: { reaction: { emoji: '❤️', target_meta_message_id: 'm_ours' } },
+    });
+
+    const thread = await request({
+      method: 'GET',
+      url: conversationPath(conversation.public_id, 'messages'),
+      token: team.viewerToken,
+    });
+
+    expect(thread.statusCode).toBe(200);
+    expect(
+      dataOf<Array<MessageAnswer & { reaction: { emoji: string } | null }>>(thread).map(
+        (message) => ({ id: message.id, kind: message.kind, reaction: message.reaction }),
+      ),
+    ).toEqual([
+      { id: expect.any(String), kind: 'reaction', reaction: { emoji: '❤️' } },
+      { id: expect.any(String), kind: 'reaction', reaction: { emoji: '😮' } },
+      { id: hearted, kind: 'text', reaction: { emoji: '❤️' } },
+    ]);
+  });
+
+  it('shows her heart on our message stored after it — a late send proof stores our copy up to the echo hold after Meta delivered it (164, fix-lane-twelve-edge-cases D16, #4)', async () => {
+    const now = Date.now();
+    // Meta delivered our automation's message at about now − 6 minutes; she hearted it at now − 5
+    // minutes; the send was proven (and our copy stored) at now.
+    await insertInstagramConversationMessage({
+      conversation,
+      sentAt: new Date(now - 5 * 60_000),
+      kind: 'reaction',
+      overrides: { reaction: { emoji: '❤️', target_meta_message_id: 'm_proven_late' } },
+    });
+    const proven = await insertInstagramConversationMessage({
+      conversation,
+      sentAt: new Date(now),
+      senderType: 'automation',
+      metaMessageId: 'm_proven_late',
+    });
+
+    const thread = await request({
+      method: 'GET',
+      url: `${conversationPath(conversation.public_id, 'messages')}?kind=text`,
+      token: team.viewerToken,
+    });
+
+    expect(thread.statusCode).toBe(200);
+    expect(
+      dataOf<Array<MessageAnswer & { reaction: { emoji: string } | null }>>(thread).map(
+        (message) => ({ id: message.id, reaction: message.reaction }),
+      ),
+    ).toEqual([{ id: proven, reaction: { emoji: '❤️' } }]);
   });
 
   it('returns what an automation sent and her typed taps, never the raw payload (164, A4 IX2, IX5)', async () => {
@@ -703,6 +779,13 @@ describe('Instagram conversation message routes (thread, reply, reaction, typing
       conversation,
       sentAt: new Date(),
     });
+    // She hearted this message too (fix-lane-twelve-edge-cases RE3): the answer shows her reaction.
+    await insertInstagramConversationMessage({
+      conversation,
+      sentAt: new Date(),
+      kind: 'reaction',
+      overrides: { reaction: { emoji: '❤️', target_meta_message_id: 'mid.contact.1' } },
+    });
     const reacted = metaSend().reply(200, { recipient_id: contactInstagramUserId });
     const response = await request({
       method: 'POST',
@@ -711,6 +794,10 @@ describe('Instagram conversation message routes (thread, reply, reaction, typing
     });
     expect(response.statusCode).toBe(200);
     expect(reacted.isDone()).toBe(true);
+    expect(dataOf<{ id: string; reaction: { emoji: string } | null }>(response)).toMatchObject({
+      id: withId,
+      reaction: { emoji: '❤️' },
+    });
     const missing = await request({
       method: 'POST',
       url: `${conversationPath(conversation.public_id, 'messages')}/${withoutId}/reactions`,
@@ -1022,6 +1109,103 @@ describe('Instagram conversation message routes (thread, reply, reaction, typing
     expect(await countMessages()).toBe(1);
     expect(await readReplyEffects()).toEqual(effectsBefore);
   });
+
+  /** Instagram's late echo of our reply, as the webhook intake records it (its Meta time). */
+  function lateEcho({ metaMessageId, sentAt }: { metaMessageId: string; sentAt: Date }) {
+    return new InstagramConversationMessageService({
+      dayCounts: addAnalyticsDayCounts,
+    } as unknown as InstagramConversationMessageServiceDependencies).recordInstagramAppMessage({
+      databaseHandle: getOperatorDatabase() as unknown as WorkerDatabaseHandle,
+      organizationId: team.organization.id,
+      channelAccountId: conversation.channel_account_id,
+      contactInstagramUserId,
+      metaMessageId,
+      kind: 'text',
+      text: 'Your order ships today.',
+      attachments: [],
+      sentAt,
+    });
+  }
+
+  it('a retry Meta may have taken stays failed no_answer at the retry time; its late echo confirms it — no Instagram-app copy, no hand-over (fix-lane-twelve-edge-cases D26, bug #1)', async () => {
+    const editor = await readMembership({
+      organizationId: team.organization.id,
+      userId: team.editor.id,
+    });
+    // The first try failed ten minutes ago: far outside the echo's two minutes.
+    const replyId = await insertFailedReply({ sentByMembershipId: editor.id });
+    const before = await readReply(replyId);
+    const sent = metaSend().once().reply(200, 'not json at all');
+    const idempotencyKey = randomUUID();
+    const retry = () =>
+      request({ method: 'POST', url: retryPath(replyId), payload: {}, idempotencyKey });
+    const response = await retry();
+    expect(response.statusCode, response.body).toBe(200);
+    expect(dataOf<MessageAnswer>(response)).toMatchObject({
+      send_status: 'failed',
+      failure_reason: 'no_answer',
+    });
+    const retried = await readReply(replyId);
+    expect(retried?.sent_at.getTime()).toBeGreaterThan(before?.sent_at.getTime() ?? 0);
+
+    await lateEcho({
+      metaMessageId: 'mid.retry.late',
+      sentAt: new Date((retried?.sent_at.getTime() ?? 0) + 5_000),
+    });
+
+    expect(await readReply(replyId)).toMatchObject({
+      send_status: 'sent',
+      failure_reason: null,
+      meta_message_id: 'mid.retry.late',
+    });
+    expect(await countMessages()).toBe(1);
+    // The same key again replays the saved answer: Meta is called once, never a second send.
+    const repeat = await retry();
+    expect(repeat.statusCode, repeat.body).toBe(200);
+    expect(repeat.headers['x-idempotency-replay']).toBe('true');
+    expect(sent.isDone()).toBe(true);
+    expect(await countMessages()).toBe(1);
+    expect(await readReplyEffects()).toMatchObject({
+      state: 'waiting_on_contact',
+      taken_by: 'team_member',
+      taken_by_membership_id: editor.id,
+      last_message_sender_type: 'team_member',
+      responses: 1,
+    });
+  });
+
+  it.each(['no_answer', 'worker_lost'])(
+    'a confirmed retry of a %s reply that reaches nothing keeps that reason at its first time; the first send’s late echo still confirms it (fix-lane-twelve-edge-cases D27, bug #1)',
+    async (failureReason) => {
+      // The first try failed a minute ago: its late echo is still due.
+      const replyId = await insertFailedReply({ failureReason, sentAgo: 60_000 });
+      const before = await readReply(replyId);
+      metaSend().reply(500, graphError(2));
+      const response = await request({
+        method: 'POST',
+        url: retryPath(replyId),
+        payload: { confirm_resend: true },
+        idempotencyKey: randomUUID(),
+      });
+      expect(response.statusCode).toBe(503);
+      const after = await readReply(replyId);
+      expect(after).toMatchObject({ send_status: 'failed', failure_reason: failureReason });
+      expect(after?.sent_at.getTime()).toBe(before?.sent_at.getTime());
+
+      await lateEcho({
+        metaMessageId: `mid.first.${failureReason}`,
+        sentAt: new Date((before?.sent_at.getTime() ?? 0) + 5_000),
+      });
+
+      expect(await readReply(replyId)).toMatchObject({
+        send_status: 'sent',
+        failure_reason: null,
+        meta_message_id: `mid.first.${failureReason}`,
+      });
+      expect(await countMessages()).toBe(1);
+      expect((await readReplyEffects()).taken_by).not.toBe('instagram_app');
+    },
+  );
 
   it('refuses a retry without a key, a bad body, an unknown message and a Viewer (A4 route 7)', async () => {
     const replyId = await insertFailedReply();

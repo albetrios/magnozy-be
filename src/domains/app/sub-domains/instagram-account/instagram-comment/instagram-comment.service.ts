@@ -35,6 +35,7 @@ import {
   type InstagramSendErrorReading,
 } from '@/domains/app/sub-domains/instagram-sending/instagram-send-error.util.js';
 import type { InstagramOutgoingMessageChannel } from '@/domains/app/sub-domains/instagram-sending/instagram-outgoing-message/instagram-outgoing-message.constants.js';
+import { INSTAGRAM_SEND_MAYBE_DELIVERED_GROUPS } from '@/domains/app/sub-domains/instagram-sending/instagram-sending.constants.js';
 import type { InstagramSendAccess } from '@/domains/app/sub-domains/instagram-sending/instagram-sending.types.js';
 import type { WorkerDatabaseHandle } from '@/infrastructure/queue/worker-runtime/worker-processor.util.js';
 import {
@@ -93,12 +94,6 @@ export const INSTAGRAM_COMMENT_META_UNAVAILABLE_GROUPS: ReadonlySet<string> = ne
 
 /** Route 176's save once Meta took the reply — tried twice, as route 165's team reply. */
 const REPLY_SETTLE_ATTEMPTS = 2;
-
-/**
- * The answer after which Meta may have acted (a time-out, a cut connection, an answer we cannot
- * read): a reply is never sent twice — route 176 answers `200` (the idempotency key replays it).
- */
-const MAYBE_DELIVERED_GROUPS: ReadonlySet<string> = new Set(['no_answer']);
 
 /**
  * `404 instagram_comment_not_found` (routes-final § 1.9).
@@ -1253,7 +1248,9 @@ export class InstagramCommentService implements InstagramCommentRecorder, Channe
  * text `400 text`; `null` for any other reading.
  */
 function readReplyOutcome(reading: InstagramSendErrorReading): MetaCallOutcome | null {
-  if (MAYBE_DELIVERED_GROUPS.has(reading.group)) return { kind: 'maybe' };
+  // The one maybe-delivered list (`INSTAGRAM_SEND_MAYBE_DELIVERED_GROUPS`): a reply is never sent
+  // twice — route 176 answers `200` (the idempotency key replays it).
+  if (INSTAGRAM_SEND_MAYBE_DELIVERED_GROUPS.has(reading.group)) return { kind: 'maybe' };
   if (reading.group !== 'bad_text') return null;
   return {
     kind: 'error',
