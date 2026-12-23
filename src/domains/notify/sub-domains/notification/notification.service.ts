@@ -67,7 +67,8 @@ export interface OrganizationNotificationContent {
  * - **Failure modes:** none — pure.
  * - **Side effects:** none.
  * - **Notes:** the one link builder of every organization notice — the slug comes with the
- *   organization's id in {@link NotificationService.createOrganizationNotifications} (D27). A team
+ *   organization's id in {@link NotificationService.createOrganizationNotifications} (D27), or in
+ *   the event a tenancy notice's handler reads. A team
  *   renamed later leaves older links on the old slug (P1).
  */
 export function buildNotificationActionUrl({

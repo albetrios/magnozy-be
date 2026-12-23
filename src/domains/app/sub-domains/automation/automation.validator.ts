@@ -68,6 +68,7 @@ import {
   messageVersionOf,
   uploadPublicIdsOf,
 } from './automation-message-version.util.js';
+import { withoutHiddenAutomationHello } from './automation-hello.util.js';
 import { cleanAutomationTags, withAutomationTagsWhen } from './automation-tags.util.js';
 import type {
   AutomationCreateChanges,
@@ -313,7 +314,8 @@ export function validateDraftKeywordTest(data: unknown): AutomationDraftKeywordT
  * (`any_live` on a Live comment, AM9),
  * the mention on, every other part off or empty, `steps` `{}`. "Reply like a person" defaults to
  * the plan's switch (D59) — the caller passes it. A target id the scope does not use is dropped
- * ({@link effectiveAutomationTargetIds}, #17).
+ * ({@link effectiveAutomationTargetIds}, #17), and a hello its way to start has no step for is
+ * switched off ({@link withoutHiddenAutomationHello}, bug 35).
  */
 export function mergeAutomationForCreate({
   changes,
@@ -345,8 +347,11 @@ export function mergeAutomationForCreate({
     is_reply_like_person_enabled: isReplyLikePersonDefault,
     public_reply_hour_limit: null,
     is_hide_comment_after_direct_message_enabled: false,
-    steps: {},
     ...fields,
+    steps: withoutHiddenAutomationHello({
+      triggerType: fields.trigger_type,
+      steps: fields.steps ?? {},
+    }),
     // A Live comment created without a scope (or with `any`) gets `any_live` (AM9, M-D24).
     target_scope: effectiveAutomationTargetScope({
       triggerType: fields.trigger_type,
@@ -365,7 +370,8 @@ export function mergeAutomationForCreate({
 /**
  * The automation an edit saves: the stored fields with the body over them (AU12), its match mode
  * made effective (T-D28 — no keywords on a comment, story-reply or shared-post trigger is `any`;
- * keywords added to an `any` one by a body that leaves the mode out are `contains`), and every
+ * keywords added to an `any` one by a body that leaves the mode out are `contains`), a hello its
+ * way to start has no step for switched off ({@link withoutHiddenAutomationHello}, bug 35), and every
  * target id its scope does not use dropped ({@link effectiveAutomationTargetIds}, #17). A linked
  * "next post"'s id is dropped here too — the server's lock is not a written field; the service puts
  * it back from the stored row.
@@ -382,6 +388,10 @@ export function mergeAutomationForUpdate({
   merged.target_scope = effectiveAutomationTargetScope({
     triggerType: merged.trigger_type,
     targetScope: merged.target_scope,
+  });
+  merged.steps = withoutHiddenAutomationHello({
+    triggerType: merged.trigger_type,
+    steps: merged.steps,
   });
   // Keywords added to an `any` one by a body that leaves the mode out match as written (T-D28).
   const isAnyGivenKeywords =

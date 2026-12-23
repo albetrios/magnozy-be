@@ -17,6 +17,8 @@ import { AutomationCountRepository } from '@/domains/app/sub-domains/automation/
 import { AutomationCountService } from '@/domains/app/sub-domains/automation/automation-count.service.js';
 import { AutomationReplyStateRepository } from '@/domains/app/sub-domains/automation/automation-reply-state.repository.js';
 import { AutomationReplyStateService } from '@/domains/app/sub-domains/automation/automation-reply-state.service.js';
+import { AUTOMATION_TRIGGER_TYPES } from '@/domains/app/sub-domains/automation/automation.constants.js';
+import { hasAutomationHelloStep } from '@/domains/app/sub-domains/automation/automation-hello.util.js';
 import type { AutomationSteps } from '@/domains/app/sub-domains/automation/automation-steps.dto.js';
 import { automation_runs } from '@/domains/app/sub-domains/automation/automation-run/automation-run.schema.js';
 import { AutomationRunService } from '@/domains/app/sub-domains/automation/automation-run/automation-run.service.js';
@@ -2230,62 +2232,168 @@ describe('AutomationRunService (database, recording sending port)', () => {
     }
   });
 
-  describe('no hidden hello on a link, starter or story start (fix-partly-fixed-bugs AR1, bug 35)', () => {
+  describe('no hidden hello on a start whose builder shows no hello step (bug 35)', () => {
     /** The steps saved before 22 Dec 2026: the hello on, though the builder shows no hello step. */
     const hiddenHello = stepsWith();
 
-    it('a link automation with a stored hello on sends its first list message, never the hello', async () => {
-      await liveAutomation({
-        trigger_type: 'ref_link',
-        keywords: [],
-        ref_code: 'spring',
-        steps: hiddenHello,
+    /** Her DM to the account: plain words, a shared post, a story event or her very first message. */
+    async function writes({
+      kind = 'message',
+      storyId,
+      isFirstMessage = false,
+      isStoryShare = false,
+    }: {
+      kind?: 'message' | 'story_reply' | 'story_mention' | 'shared_post';
+      storyId?: string;
+      isFirstMessage?: boolean;
+      isStoryShare?: boolean;
+    } = {}) {
+      return service.handleDirectMessage({
+        scope: scope(),
+        channelAccountPublicId: account.public_id,
+        contact: await freshContact(),
+        event: event(`message:m_${nextInstagramObjectId()}`),
+        kind,
+        text: 'love this',
+        quickReplyPayload: null,
+        attachmentEmail: null,
+        isFirstMessage,
+        isStoryShare,
+        ...(storyId === undefined ? {} : { storyId }),
       });
-      const result = await service.handleButtonClick({
+    }
+
+    /** Her tap that opens the chat: an ig.me link, a conversation starter or an ad's "Send message". */
+    async function opens(
+      input:
+        | { kind: 'ref_link'; refCode: string }
+        | { kind: 'starter_question'; starterQuestion: string }
+        | { kind: 'ad_message'; adId: string },
+    ) {
+      return service.handleButtonClick({
         scope: scope(),
         channelAccountPublicId: account.public_id,
         contact: await freshContact(),
         event: event(`referral:${nextInstagramObjectId()}`),
-        kind: 'ref_link',
-        refCode: 'spring',
+        ...input,
       });
-      expect(result.outcome).toBe('run_started');
-      expect(port.steps()).toEqual(['messages#1']);
-      expect(port.last('messages')).toMatchObject({ messageNumber: 1, messageKind: 'text' });
-      const [run] = await readRunRows(organization.id);
-      expect(run?.version_numbers).not.toHaveProperty('hello');
-    });
+    }
 
-    it('a conversation-starter automation with a stored hello on sends no hello', async () => {
-      await liveAutomation({
-        trigger_type: 'starter_question',
-        keywords: [],
-        starter_questions: ['Where is my order?'],
-        steps: hiddenHello,
+    /** The "vip" tag added to or removed from her while her chat window is open. */
+    async function tagged(change: 'added' | 'removed') {
+      await updateContactActivity({
+        contactId: contact.id,
+        values: { last_direct_message_received_at: new Date() },
       });
-      const result = await service.handleButtonClick({
+      return service.startTagRun({
         scope: scope(),
         channelAccountPublicId: account.public_id,
         contact: await freshContact(),
-        event: event(`postback:${nextInstagramObjectId()}`),
-        kind: 'starter_question',
-        starterQuestion: 'Where is my order?',
+        event: event('tag:101'),
+        change,
+        tag: 'vip',
+        tagEventId: 101,
+        chainNumber: 0,
+        sourceAutomationId: null,
       });
-      expect(result.outcome).toBe('run_started');
-      expect(port.steps()).toEqual(['messages#1']);
+    }
+
+    /** Every start without a hello step: the columns it needs and the event that starts it. */
+    const STARTS_WITHOUT_HELLO: Record<
+      string,
+      { columns: Record<string, unknown>; start: () => Promise<{ outcome: string }> }
+    > = {
+      ref_link: {
+        columns: { ref_code: 'spring' },
+        start: () => opens({ kind: 'ref_link', refCode: 'spring' }),
+      },
+      starter_question: {
+        columns: { starter_questions: ['Where is my order?'] },
+        start: () => opens({ kind: 'starter_question', starterQuestion: 'Where is my order?' }),
+      },
+      story_reply: {
+        columns: {},
+        start: () => writes({ kind: 'story_reply', storyId: nextInstagramObjectId() }),
+      },
+      story_mention: { columns: {}, start: () => writes({ kind: 'story_mention' }) },
+      story_repost: { columns: {}, start: () => writes({ isStoryShare: true }) },
+      shared_post: { columns: {}, start: () => writes({ kind: 'shared_post' }) },
+      first_message: { columns: {}, start: () => writes({ isFirstMessage: true }) },
+      default_reply: {
+        columns: { default_reply_mode: 'every_time' },
+        start: () => writes(),
+      },
+      tag_added: { columns: { trigger_tag: 'vip' }, start: () => tagged('added') },
+      tag_removed: { columns: { trigger_tag: 'vip' }, start: () => tagged('removed') },
+      ad_message: {
+        columns: { ad_id: '1203' },
+        start: () => opens({ kind: 'ad_message', adId: '1203' }),
+      },
+    };
+
+    it('covers every way to start without a hello step', () => {
+      expect(Object.keys(STARTS_WITHOUT_HELLO).sort()).toEqual(
+        AUTOMATION_TRIGGER_TYPES.filter((type) => !hasAutomationHelloStep(type)).sort(),
+      );
     });
 
-    it.each(['story_reply', 'story_mention'] as const)(
-      'a %s automation with a stored hello on sends no hello',
+    it.each(Object.keys(STARTS_WITHOUT_HELLO))(
+      "a live %s automation with a stored hello on sends only the owner's message and never waits",
       async (triggerType) => {
-        await liveAutomation({ trigger_type: triggerType, keywords: [], steps: hiddenHello });
-        // A story reply names the story she answered; a mention may come without one.
-        const storyId = triggerType === 'story_reply' ? nextInstagramObjectId() : undefined;
-        const result = await directMessage('love this', triggerType, storyId);
-        expect(result.outcome).toBe('run_started');
+        const { columns, start } = STARTS_WITHOUT_HELLO[triggerType]!;
+        await liveAutomation({
+          trigger_type: triggerType,
+          keywords: [],
+          steps: hiddenHello,
+          ...columns,
+        });
+
+        expect((await start()).outcome).toBe('run_started');
+
+        expect(port.steps()).toEqual(['messages#1']);
+        expect(port.last('messages')).toMatchObject({ messageNumber: 1, messageKind: 'text' });
+        const [run] = await readRunRows(organization.id);
+        expect(run?.version_numbers).not.toHaveProperty('hello');
+        await report('messages', 'sent');
+        expect(await readRunRow(run!.id)).toMatchObject({ status: 'completed', waiting_for: null });
         expect(port.steps()).toEqual(['messages#1']);
       },
     );
+
+    it('a comment and an @mention with the hello on still send it and go on after her tap', async () => {
+      const guide = await liveAutomation({ keywords: ['guide'], steps: hiddenHello });
+      await comment();
+      const mentioned = await liveAutomation({
+        trigger_type: 'mention',
+        keywords: [],
+        steps: hiddenHello,
+      });
+      for (const automation of [guide, mentioned]) {
+        if (automation === mentioned) {
+          await service.startMentionRun({
+            scope: scope(),
+            channelAccountPublicId: account.public_id,
+            contact: await freshContact(),
+            event: event(`mention:${OTHER_POST}:1`, 'igmn_aaaaaaaaaaaaaaaaaaaaa'),
+            source: 'comment',
+            mediaId: OTHER_POST,
+            commentId: nextInstagramObjectId(),
+          });
+        }
+        expect(port.steps().at(-1)).toBe('hello');
+        await report('hello', 'sent');
+        const run = (await readRunRows(organization.id)).at(-1);
+        expect(run).toMatchObject({
+          automation_id: automation.id,
+          status: 'waiting',
+          waiting_for: 'opening_message_button',
+        });
+        expect((await tap(run!.public_id, automation.public_id)).outcome).toBe('run_continued');
+        expect(port.steps().at(-1)).toBe('messages#1');
+        await report('messages', 'sent');
+        expect(await readRunRow(run!.id)).toMatchObject({ status: 'completed' });
+      }
+    });
 
     it('a keyword DM automation with the hello on still sends its hello first', async () => {
       await liveAutomation({ trigger_type: 'dm_keyword', keywords: ['guide'], steps: hiddenHello });
@@ -2306,6 +2414,46 @@ describe('AutomationRunService (database, recording sending port)', () => {
       expect(port.steps()).toEqual(['hello']);
     });
 
+    it('a hidden hello still waiting when the fix lands is skipped, and the run goes on with the message of the owner', async () => {
+      const automation = await liveAutomation({
+        trigger_type: 'dm_keyword',
+        keywords: ['love'],
+        steps: hiddenHello,
+      });
+      await directMessage('love this');
+      expect(port.steps()).toEqual(['hello']);
+      await getOperatorDatabase().execute(
+        sql`UPDATE app.automations SET trigger_type = 'story_reply', keywords = '{}'::text[]
+            WHERE id = ${automation.id}`,
+      );
+
+      await report('hello', 'skipped', 'cancelled_by_owner');
+
+      expect(port.steps()).toEqual(['hello', 'messages#1']);
+      await report('messages', 'sent');
+      const [run] = await readRunRows(organization.id);
+      expect(run).toMatchObject({ status: 'completed' });
+    });
+
+    it('a hidden hello already on its way when the fix lands makes no nudge: the run waits for her tap', async () => {
+      const automation = await liveAutomation({
+        trigger_type: 'dm_keyword',
+        keywords: ['love'],
+        steps: stepsWith({ hello: { ...hiddenHello.hello!, nudge: true } }),
+      });
+      await directMessage('love this');
+      await getOperatorDatabase().execute(
+        sql`UPDATE app.automations SET trigger_type = 'story_reply', keywords = '{}'::text[]
+            WHERE id = ${automation.id}`,
+      );
+
+      await report('hello', 'sent');
+
+      expect(port.steps()).toEqual(['hello']);
+      const [run] = await readRunRows(organization.id);
+      expect(run).toMatchObject({ status: 'waiting', waiting_for: 'opening_message_button' });
+    });
+
     it('a story run already waiting on a hello sent before the fix carries on at her tap (D9)', async () => {
       // The run started while its hello was still sent; the automation is then the story start
       // an automation saved before 22 Dec 2026 is.
@@ -2318,8 +2466,10 @@ describe('AutomationRunService (database, recording sending port)', () => {
       await report('hello', 'sent');
       const [run] = await readRunRows(organization.id);
       expect(run).toMatchObject({ status: 'waiting', waiting_for: 'opening_message_button' });
+      // … and with its stored hello switched off, as the data fix leaves it.
       await getOperatorDatabase().execute(
-        sql`UPDATE app.automations SET trigger_type = 'story_reply', keywords = '{}'::text[]
+        sql`UPDATE app.automations SET trigger_type = 'story_reply', keywords = '{}'::text[],
+              steps = jsonb_set(steps, '{hello,on}', 'false'::jsonb)
             WHERE id = ${automation.id}`,
       );
 

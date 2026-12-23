@@ -393,17 +393,20 @@ export const AUTOMATION_MESSAGE_VERSIONS_MAX_COUNT = 3;
 export const AUTOMATION_BUTTON_TEXT_MAX_LENGTH = 640;
 
 /**
- * The ways to start whose stored hello is never sent (fix-partly-fixed-bugs AR1, bug 35, D5–D6): a
- * link (ref / QR), a conversation starter and the story starts. Their builder shows no "Say hello
- * first" step, yet automations saved before 22 Dec 2026 hold one switched on; the run engine skips
- * it, so no stored row changes. Every other way to start sends its hello as saved.
+ * The ways to start with a "Say hello first" step (bug 35): the comment kinds, an @mention and a
+ * keyword in a DM — the website's builder shows the step for these only. Every other way to start
+ * has no such step, so a hello left on in an automation saved before 22 Dec 2026 is never sent,
+ * counted or saved again (`automation-hello.util.ts`).
+ *
+ * @remarks
+ * The same list as `HELLO_TRIGGERS` (`hasHelloStep`) in magnozy-fe's automations
+ * `shared/trigger-catalog.ts`: change both together. `automation-hello.util.unit.test.ts` pins this
+ * one, that file's own test pins the other.
  */
-export const AUTOMATION_NO_HELLO_TRIGGER_TYPES: readonly AutomationTriggerType[] = [
-  'ref_link',
-  'starter_question',
-  'story_reply',
-  'story_mention',
-  'story_repost',
+export const AUTOMATION_HELLO_TRIGGER_TYPES: readonly AutomationTriggerType[] = [
+  ...AUTOMATION_COMMENT_TRIGGER_TYPES,
+  'mention',
+  'dm_keyword',
 ];
 
 /** The most hello buttons (`HELLO_BUTTONS_MAX`). */

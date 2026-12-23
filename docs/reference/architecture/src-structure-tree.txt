@@ -85,6 +85,8 @@ src/
     │   │   │   │   │       └── worker/
     │   │   │   │   │       │   └── automation-tombstone-retention.worker.unit.test.ts
     │   │   │   │   │   ├── automation-channel-neutral.policy.unit.test.ts
+    │   │   │   │   │   ├── automation-hello.util.unit.test.ts
+    │   │   │   │   │   ├── automation-hidden-hello-migration.db.unit.test.ts
     │   │   │   │   │   ├── automation-test.service.unit.test.ts
     │   │   │   │   │   ├── automation-tombstone-retention.processor.db.unit.test.ts
     │   │   │   │   │   ├── automation.repository.db.unit.test.ts
@@ -178,6 +180,7 @@ src/
     │   │   │   ├── automation-count.schema.ts
     │   │   │   ├── automation-count.service.ts
     │   │   │   ├── automation-health.util.ts
+    │   │   │   ├── automation-hello.util.ts
     │   │   │   ├── automation-message-version.util.ts
     │   │   │   ├── automation-reply-state.repository.ts
     │   │   │   ├── automation-reply-state.schema.ts
@@ -458,6 +461,7 @@ src/
     │   │   │   │   │   ├── contact-routes-rate-limit.policy.unit.test.ts
     │   │   │   │   │   ├── contact-tag-count-fold.db.unit.test.ts
     │   │   │   │   │   ├── contact-tag-spelling.util.unit.test.ts
+    │   │   │   │   │   ├── contact-welcome-closed-migration.db.unit.test.ts
     │   │   │   │   │   ├── contact.repository.db.unit.test.ts
     │   │   │   │   │   ├── contact.serializer.unit.test.ts
     │   │   │   │   │   ├── contact.service.db.unit.test.ts
@@ -476,6 +480,7 @@ src/
     │   │   │   │   │   ├── integration/
     │   │   │   │   │   │   └── contact-export.integration.test.ts
     │   │   │   │   │   └── unit/
+    │   │   │   │   │   │   ├── contact-export-headers.util.unit.test.ts
     │   │   │   │   │   │   ├── contact-export.controller.unit.test.ts
     │   │   │   │   │   │   ├── contact-export.processor.db.unit.test.ts
     │   │   │   │   │   │   ├── contact-export.repository.db.unit.test.ts
@@ -486,6 +491,7 @@ src/
     │   │   │   │   │   └── contact-export.job.schema.ts
     │   │   │   │   ├── workers/
     │   │   │   │   │   └── contact-export.processor.ts
+    │   │   │   │   ├── contact-export-headers.util.ts
     │   │   │   │   ├── contact-export.constants.ts
     │   │   │   │   ├── contact-export.controller.ts
     │   │   │   │   ├── contact-export.dto.ts
@@ -968,6 +974,7 @@ src/
     │   │   │   │   │   ├── instagram-reply-lane.service.db.unit.test.ts
     │   │   │   │   │   ├── instagram-send-access.service.unit.test.ts
     │   │   │   │   │   ├── instagram-send-compose.broadcast-no-reply.db.unit.test.ts
+    │   │   │   │   │   ├── instagram-send-compose.hidden-hello.db.unit.test.ts
     │   │   │   │   │   ├── instagram-send-compose.no-reply.db.unit.test.ts
     │   │   │   │   │   ├── instagram-send-compose.tracked-links.db.unit.test.ts
     │   │   │   │   │   ├── instagram-send-core.service.db.unit.test.ts
@@ -1905,6 +1912,7 @@ src/
     │   │   │   │   │   └── notification.worker.unit.test.ts
     │   │   │   ├── events/
     │   │   │   │   ├── membership-invitation.event-handlers.ts
+    │   │   │   │   ├── membership-notice-pages.constants.ts
     │   │   │   │   └── membership-notice.event-handlers.ts
     │   │   │   ├── queues/
     │   │   │   │   ├── notification-contact-details.job.schema.ts
@@ -3547,6 +3555,7 @@ src/
     │   │   ├── database-error-redaction.integration.test.ts
     │   │   ├── database-pool-priming.integration.test.ts
     │   │   ├── index-hygiene.integration.test.ts
+    │   │   ├── migration-notices.integration.test.ts
     │   │   ├── migration-rollback.integration.test.ts
     │   │   ├── migrations-backward.integration.test.ts
     │   │   ├── migrations-forward.integration.test.ts

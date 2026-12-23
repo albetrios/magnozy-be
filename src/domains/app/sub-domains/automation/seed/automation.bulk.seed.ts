@@ -14,6 +14,7 @@ import { getRequestDatabase } from '@/infrastructure/database/contexts/database-
 import { channel_accounts } from '@/domains/app/sub-domains/channel-account/channel-account.schema.js';
 import { automations } from '@/domains/app/sub-domains/automation/automation.schema.js';
 import { automation_counts } from '@/domains/app/sub-domains/automation/automation-count.schema.js';
+import { withoutHiddenAutomationHello } from '@/domains/app/sub-domains/automation/automation-hello.util.js';
 import type { AutomationSteps } from '@/domains/app/sub-domains/automation/automation-steps.dto.js';
 import { generatePublicId } from '@/shared/utils/identity/public-id.util.js';
 import { MILLISECONDS_PER_DAY } from '@/shared/constants/ttl.constants.js';
@@ -358,6 +359,11 @@ async function seedAutomationsForOrganization({
     .values(
       rows.map(({ seededRunsStarted: _runs, seededTaps: _taps, ...row }) => ({
         ...row,
+        // As a save stores it: no hello on a way to start without the step (bug 35).
+        steps: withoutHiddenAutomationHello({
+          triggerType: row.trigger_type,
+          steps: row.steps ?? {},
+        }),
         public_id: generatePublicId('automation'),
         organization_id: organization.id,
         channel_account_id: account.channelAccountId,

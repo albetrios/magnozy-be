@@ -48,6 +48,7 @@ import { INSTAGRAM_ACCOUNT_FRONTEND_PATH } from '@/domains/app/sub-domains/insta
 import { INSTAGRAM_INBOX_FRONTEND_PATH } from '@/domains/app/sub-domains/instagram-conversation/instagram-conversation-notice.constants.js';
 import { runInstagramOwnerProblemEmailJob } from '@/domains/app/sub-domains/instagram-sending/workers/instagram-owner-problem-email.processor.js';
 import { BILLING_FRONTEND_PATH } from '@/domains/billing/sub-domains/subscription/workers/subscription-plan-state-check.constants.js';
+import { MEMBERS_FRONTEND_PATH } from '@/domains/notify/sub-domains/notification/events/membership-notice-pages.constants.js';
 import { processNotificationContactDetailsJob } from '@/domains/notify/sub-domains/notification/workers/notification-contact-details.processor.js';
 import { processNotificationWeeklySummaryJob } from '@/domains/notify/sub-domains/notification/workers/notification-weekly-summary.processor.js';
 
@@ -79,6 +80,11 @@ describe('notice pages (contract C1)', () => {
       '/automations#settings/organization/connected-accounts',
     ],
     ['the inbox (a chat — `/inbox/<igcv_…>`)', INSTAGRAM_INBOX_FRONTEND_PATH, '/inbox'],
+    [
+      'the members list (role changed, member removed, invitation accepted)',
+      MEMBERS_FRONTEND_PATH,
+      '/automations#settings/organization/members',
+    ],
   ])('%s is %s', (_page, constant, page) => {
     expect(constant).toBe(page);
   });

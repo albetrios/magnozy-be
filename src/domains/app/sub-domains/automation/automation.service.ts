@@ -76,6 +76,7 @@ import {
   isKeywordSpecific,
   isTargetSpecificAutomation,
 } from '@/domains/app/sub-domains/automation/automation-run/automation-run-matching.util.js';
+import { withoutHiddenAutomationHello } from '@/domains/app/sub-domains/automation/automation-hello.util.js';
 import type {
   AutomationGoLiveBackfillStarter,
   AutomationOpenBackfillReader,
@@ -228,7 +229,10 @@ function defaultAutomationOrder(sort: AutomationSortField): 'asc' | 'desc' {
   return sort === 'name' ? 'asc' : 'desc';
 }
 
-/** The fields of a stored row a person writes — what an edit merges its body over. */
+/**
+ * The fields of a stored row a person writes — what an edit merges its body over, go-live checks and
+ * a duplicate copies; a hidden hello of an older save reads as off (bug 35).
+ */
 function toWritableFields(row: AutomationRow): AutomationWritableFields {
   return {
     name: row.name,
@@ -263,7 +267,7 @@ function toWritableFields(row: AutomationRow): AutomationWritableFields {
     is_reply_like_person_enabled: row.is_reply_like_person_enabled,
     public_reply_hour_limit: row.public_reply_hour_limit,
     is_hide_comment_after_direct_message_enabled: row.is_hide_comment_after_direct_message_enabled,
-    steps: row.steps,
+    steps: withoutHiddenAutomationHello({ triggerType: row.trigger_type, steps: row.steps }),
   };
 }
 
@@ -745,6 +749,7 @@ export class AutomationService {
           scope,
           databaseHandle,
           stored,
+          storedSteps: storedFields.steps,
           merged,
           organizationId: organization.id,
         });
@@ -875,7 +880,8 @@ export class AutomationService {
    *    account total ≤ 4, none repeated; the `ref_code` free; one live `first_message` and
    *    `default_reply` per account; each file usable (R12's read).
    * 3. `live`; a `next` one waits from now (AU20); a target id the scope does not use, stored by an
-   *    earlier save, is cleared (#17). Warnings: a shared keyword; a private account on
+   *    earlier save, is cleared (#17), and a hidden hello of one is switched off (bug 35).
+   *    Warnings: a shared keyword; a private account on
    *    a comment kind.
    * 4. A comment or ad-comment one queues the go-live past-comments read (7 days; skipped without
    *    `past_comments` or with a read open).
@@ -962,6 +968,7 @@ export class AutomationService {
               target_instagram_media_id: fields.target_instagram_media_id,
               target_instagram_story_id: fields.target_instagram_story_id,
             },
+            steps: fields.steps === stored.steps ? undefined : fields.steps,
           },
           updatedByUserId,
         });
@@ -1235,8 +1242,8 @@ export class AutomationService {
   /**
    * Duplicates an automation as a draft (route 34, AU15): "<name> (copy)" (cut to 255) on the same
    * account, `steps` and settings copied (files by the same upload ids); counters, reply state,
-   * backfills, the stop, the next-post state, a target id the scope does not use (#17) and the
-   * cancel cut-off not copied; a `ref_link` one gets
+   * backfills, the stop, the next-post state, a target id the scope does not use (#17), a hidden
+   * hello's switch (bug 35) and the cancel cut-off not copied; a `ref_link` one gets
    * a new free `ref_code`. From any status. Sent `public_reply_texts` replace the copied lines (AL9).
    *
    * @remarks
@@ -2136,26 +2143,31 @@ export class AutomationService {
   /**
    * A live or paused edit's removed steps and messages (plan §5.1 — `cancelled_by_owner`): their
    * waiting messages and the runs held at them end in the save's own commit
-   * (fix-automation-delivery-and-builder #21, D8, D9); whoever waits for something kept goes on.
+   * (fix-automation-delivery-and-builder #21, D8, D9); whoever waits for something kept goes on. A
+   * hidden hello of an older save was no step of the owner's (bug 35): switching it off removes
+   * nothing, so a run waiting on one already sent goes on at her tap.
    */
   private async cancelWhatWaitedForRemovedSteps({
     scope,
     databaseHandle,
     stored,
+    storedSteps,
     merged,
     organizationId,
   }: {
     scope: OrganizationPrincipalDatabaseScope;
     databaseHandle: WorkerDatabaseHandle;
     stored: AutomationRow;
+    /** The stored steps as {@link toWritableFields} reads them. */
+    storedSteps: AutomationWritableFields['steps'];
     merged: AutomationWritableFields;
     organizationId: number;
   }): Promise<void> {
     if (stored.status === 'draft') return;
-    const storedCount = stored.steps.messages?.length ?? 0;
+    const storedCount = storedSteps.messages?.length ?? 0;
     const mergedCount = merged.steps.messages?.length ?? 0;
     const steps = (['hello', 'follow', 'email', 'phone'] as const).filter(
-      (part) => stored.steps[part]?.on === true && merged.steps[part]?.on !== true,
+      (part) => storedSteps[part]?.on === true && merged.steps[part]?.on !== true,
     );
     if (mergedCount >= storedCount && steps.length === 0) return;
     await this.ports.cancelRemovedSteps?.({

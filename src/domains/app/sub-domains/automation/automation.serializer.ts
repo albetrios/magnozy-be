@@ -17,6 +17,7 @@ import {
 } from './automation-run/automation-run-matching.util.js';
 import type { AutomationSteps } from './automation-steps.dto.js';
 import { withAutomationTagsWhen } from './automation-tags.util.js';
+import { withoutHiddenAutomationHello } from './automation-hello.util.js';
 import type { AutomationBackfillOutput } from './automation-backfill/automation-backfill.types.js';
 import type {
   AutomationCountsOutput,
@@ -206,7 +207,12 @@ export function serializeAutomation({
     public_reply_hour_limit: automation.public_reply_hour_limit,
     is_hide_comment_after_direct_message_enabled:
       automation.is_hide_comment_after_direct_message_enabled,
-    steps: withAutomationTagsWhen(automation.steps),
+    steps: withAutomationTagsWhen(
+      withoutHiddenAutomationHello({
+        triggerType: automation.trigger_type,
+        steps: automation.steps,
+      }),
+    ),
     stopped_reason: automation.stopped_reason,
     stopped_at: toIso(automation.stopped_at),
     cancelled_before_at: toIso(automation.cancelled_before_at),
