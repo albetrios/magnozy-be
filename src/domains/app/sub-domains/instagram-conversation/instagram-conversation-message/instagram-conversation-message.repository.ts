@@ -530,8 +530,8 @@ export class InstagramConversationMessageRepository {
    *      reply keeps the echo's id as its file's; with a caption it saves `text_not_sent` (D28), as
    *      its send failed before the caption left.
    *   2. *Is it a message of a reply already `sent`?* Its own id, or its file's (IE2: a file with a
-   *      text is two messages). The caption's echo of a reply settled by its file's; a reply Meta gave no id for: by looks. A file that may
-   *      be one still being sent, or the file of a reply its caption's echo settled first, is
+   *      text is two messages). The caption's echo of a reply settled by its file's; a reply Meta gave
+   *      no id for: by looks. A file that may be one still being sent, or the file of a reply its caption's echo settled first, is
    *      `isUndecided`. The caption's echo of a reply saved `text_not_sent` clears the reason (D35).
    * - **Failure modes:** database errors propagate. **Side effects:** at most one reply's row.
    * - **Notes:** of several candidates one still `sending` goes before a `failed` one, then the oldest
@@ -541,6 +541,7 @@ export class InstagramConversationMessageRepository {
     organizationId,
     conversationId,
     since,
+    undecidedUntil,
     metaMessageId,
     kind,
     text,
@@ -548,6 +549,8 @@ export class InstagramConversationMessageRepository {
     organizationId: number;
     conversationId: number;
     since: Date;
+    /** A reply sent later than this is never the one a file is undecided for: Instagram's late delivery. */
+    undecidedUntil: Date;
     metaMessageId: string;
     /** The echo's kind — its file's, for an echo without text. */
     kind: string;
@@ -623,6 +626,7 @@ export class InstagramConversationMessageRepository {
           COALESCE(bool_or(${text}::text IS NULL AND reply.kind <> 'text' AND reply.kind = ${kind}
             AND (reply.send_status = 'sending' OR (reply.send_status = 'sent'
               AND COALESCE(reply.text, '') <> '' AND ${fileMetaMessageId} IS NULL))
+            AND reply.sent_at <= ${undecidedUntil.toISOString()}::timestamptz
           ), false) AS is_undecided
         FROM app.instagram_conversation_messages AS reply
         WHERE ${recentTeamReplies}`),

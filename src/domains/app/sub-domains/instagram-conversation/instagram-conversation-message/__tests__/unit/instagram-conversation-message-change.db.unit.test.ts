@@ -1502,6 +1502,29 @@ describe('InstagramConversationMessageService — message changes and the takeov
       },
     );
 
+    it('a photo Instagram delivers late, sent well before the team photo, is the owner’s at once', async () => {
+      await insertReply({
+        text: null,
+        kind: 'image',
+        sendStatus: 'sending',
+        attachments: ourPhoto(),
+      });
+
+      await service.recordInstagramAppMessage({
+        databaseHandle: handle(),
+        organizationId,
+        channelAccountId,
+        contactInstagramUserId: contact.instagram_user_id ?? '',
+        metaMessageId: 'm_owner_late',
+        kind: 'image',
+        attachments: ourPhoto(),
+        text: null,
+        sentAt: new Date(Date.now() - 10 * 60_000),
+      });
+
+      expect((await conversationNow())?.taken_by).toBe('instagram_app');
+    });
+
     it('a hold the owner already had survives an early copy of a team photo', async () => {
       await echo({ metaMessageId: 'm_owner_before', text: 'I will help her' });
       await operatorQuery`

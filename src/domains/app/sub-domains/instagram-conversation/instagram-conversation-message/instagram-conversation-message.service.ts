@@ -1663,6 +1663,7 @@ export class InstagramConversationMessageService implements InstagramConversatio
     });
     const echo = await messages.matchTeamReplyEcho({
       ...replyWindow,
+      undecidedUntil: new Date(input.sentAt.getTime() + TEAM_REPLY_ECHO_GRACE_MILLISECONDS),
       conversationId: conversation.id,
       metaMessageId: input.metaMessageId,
     });
