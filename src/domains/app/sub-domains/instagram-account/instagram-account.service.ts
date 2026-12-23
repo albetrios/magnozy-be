@@ -619,7 +619,7 @@ export class InstagramAccountService {
         channelAccountId: account.channel_account_id,
       });
       if (revoked !== null) {
-        // The broadcasts before the lanes, as a message's claim locks them.
+        // Before the caller stops the lanes: a message's claim locks its broadcast, then the lane.
         await new BroadcastRepository().cancelForDisconnectedAccount({
           organizationId: account.organization_id,
           channelAccountId: account.channel_account_id,
