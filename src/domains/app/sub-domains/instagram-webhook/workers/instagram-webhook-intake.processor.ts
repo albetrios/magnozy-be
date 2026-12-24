@@ -31,10 +31,16 @@ import type { InstagramWebhookProcessingAccount } from '@/domains/app/sub-domain
 import type { InstagramAccountSettingsService } from '@/domains/app/sub-domains/instagram-account/instagram-account-settings/instagram-account-settings.service.js';
 import type { InstagramMediaService } from '@/domains/app/sub-domains/instagram-account/instagram-media/instagram-media.service.js';
 import type { InstagramMediaRow } from '@/domains/app/sub-domains/instagram-account/instagram-media/instagram-media.repository.js';
+import { readInstagramPostLink } from '@/domains/app/sub-domains/instagram-account/instagram-media/instagram-media-link.util.js';
+import {
+  INSTAGRAM_MEDIA_FILTER_MAX_META_PAGES,
+  INSTAGRAM_MEDIA_PAGE_SIZE,
+} from '@/domains/app/sub-domains/instagram-account/instagram-media/instagram-media.constants.js';
 import {
   type InstagramMediaGraphItem,
   type InstagramMentionGraphText,
   type MetaGraphUsageRecorder,
+  listInstagramMedia,
   readInstagramMediaItem,
   readInstagramMentionedComment,
   readInstagramMentionedMedia,
@@ -190,7 +196,7 @@ export interface InstagramWebhookIntakeServices {
   >;
   instagramMediaService: Pick<
     InstagramMediaService,
-    'findStoredMedia' | 'upsertFromInstagram' | 'updateCommentWatch'
+    'findStoredMedia' | 'findStoredMediaByShortcode' | 'upsertFromInstagram' | 'updateCommentWatch'
   >;
   automationService: Pick<
     AutomationService,
@@ -317,15 +323,18 @@ export const NO_LATE_COMMENT_TIME_READ: InstagramLateCommentTimeReader = async (
  */
 export interface InstagramWebhookIntakeInstagramClient {
   readInstagramMediaItem: typeof readInstagramMediaItem;
+  /** The account's own posts, for one shared by its link only (R4 #3); absent → stored posts only. */
+  listInstagramMedia?: typeof listInstagramMedia;
   /** A caption mention's one text read (feat-instagram-engage IM2); absent → no text read. */
   readInstagramMentionedMedia?: typeof readInstagramMentionedMedia;
   /** A comment mention's one text read (IM2); absent → no text read. */
   readInstagramMentionedComment?: typeof readInstagramMentionedComment;
 }
 
-/** The real Instagram client's post read and mention reads. */
+/** The real Instagram client's post read, post list and mention reads. */
 const INSTAGRAM_CLIENT: InstagramWebhookIntakeInstagramClient = {
   readInstagramMediaItem,
+  listInstagramMedia,
   readInstagramMentionedMedia,
   readInstagramMentionedComment,
 };
@@ -500,8 +509,15 @@ interface PreparedEvent {
   isOwnerChatting: boolean;
   /** A comment's post as stored, or read from Meta when not stored yet (`null` when neither). */
   commentedPost: PostOfEvent | null;
-  /** The post she shared is the account's own (fix-lane-thirteen-edge-cases SP2, #3). */
-  isOwnSharedPost: boolean;
+  /** The post she shared (fix-lane-thirteen-edge-cases SP2, #3). */
+  sharedPost: SharedPostOfEvent;
+}
+
+/** The post she shared: its media id — Meta's, or read from its link (R4 #3) — and whose it is. */
+interface SharedPostOfEvent {
+  instagramMediaId: string | null;
+  /** It is the account's own. */
+  isOwn: boolean;
 }
 
 /** Whether the owner typed to her by hand in the last 6 hours (WH10): an echo not of ours. */
@@ -626,17 +642,13 @@ async function prepareEvent({
     dispatch.inboundKind === 'comment' || dispatch.inboundKind === 'live_comment'
       ? await readPostOfEvent({ context, account, instagramMediaId: dispatch.instagramMediaId })
       : null;
-  const isOwnSharedPost =
-    dispatch.inboundKind === 'shared_post' &&
-    decision.status === 'processed' &&
-    account.isAutomationEnabled
-      ? await readIsOwnSharedPost({
-          context,
-          account,
-          instagramMediaId: dispatch.sharedMediaId,
-          occurredAt,
-        })
-      : false;
+  let sharedPost: SharedPostOfEvent = { instagramMediaId: null, isOwn: false };
+  if (dispatch.inboundKind === 'shared_post') {
+    sharedPost =
+      decision.status === 'processed' && account.isAutomationEnabled
+        ? await readSharedPost({ context, account, dispatch, occurredAt })
+        : { instagramMediaId: dispatch.sharedMediaId, isOwn: false };
+  }
   return {
     dispatch,
     account,
@@ -645,7 +657,7 @@ async function prepareEvent({
     isStopWord: stopWord,
     isOwnerChatting,
     commentedPost,
-    isOwnSharedPost,
+    sharedPost,
   };
 }
 
@@ -726,19 +738,29 @@ async function readPostOfEvent({
     });
     return { stored, read };
   } catch (error) {
-    // "No permission" on a post that may be another account's says nothing about this account's
-    // login: only a refused token breaks it there (SP2).
-    const isPostRefused =
-      isOwnerIncluded &&
-      error instanceof MetaGraphApiError &&
-      error.instagramErrorCode !== INSTAGRAM_ACCESS_TOKEN_ERROR_CODE;
-    if (!isPostRefused) await failOnTokenRefusal({ context, account, error, isOwnerIncluded });
-    logger.warn(
-      { ...eventLogFields(context), failure: describeInstagramWebhookIntakeError(error) },
-      'app.instagram_webhook.post_read_failed',
-    );
+    await settleFailedPostRead({ context, account, error, isOwnerIncluded });
     return { stored, read: null };
   }
+}
+
+/** A post read that failed, for the caller to go on without the post — unless the token was refused. */
+async function settleFailedPostRead({
+  context,
+  account,
+  error,
+  isOwnerIncluded,
+}: Parameters<typeof failOnTokenRefusal>[0]): Promise<void> {
+  // "No permission" on a post that may be another account's says nothing about this account's
+  // login: only a refused token breaks it there (SP2).
+  const isPostRefused =
+    isOwnerIncluded &&
+    error instanceof MetaGraphApiError &&
+    error.instagramErrorCode !== INSTAGRAM_ACCESS_TOKEN_ERROR_CODE;
+  if (!isPostRefused) await failOnTokenRefusal({ context, account, error, isOwnerIncluded });
+  logger.warn(
+    { ...eventLogFields(context), failure: describeInstagramWebhookIntakeError(error) },
+    'app.instagram_webhook.post_read_failed',
+  );
 }
 
 /**
@@ -753,24 +775,16 @@ async function readIsOwnSharedPost({
   account,
   instagramMediaId,
   occurredAt,
+  isOwnerNameRequired = false,
 }: {
   context: ClaimedEventContext;
   account: InstagramWebhookProcessingAccount;
-  instagramMediaId: string | null;
+  instagramMediaId: string;
   occurredAt: Date;
+  /** The id may not be a post's at all: an answer that names no owner is no proof. */
+  isOwnerNameRequired?: boolean;
 }): Promise<boolean> {
-  if (instagramMediaId === null) return false;
-  const { scope, services } = context;
-  const channelAccount = {
-    organizationId: account.instagramAccount.organizationId,
-    channelAccountId: account.channelAccountId,
-  };
-  const canStart = await services.automationService.hasAnySharedPostCandidate({
-    scope,
-    channelAccount,
-    at: occurredAt,
-  });
-  if (!canStart) return false;
+  if (!(await canAnyPostShareStart({ context, account, occurredAt }))) return false;
   const { stored, read } = await readPostOfEvent({
     context,
     account,
@@ -779,27 +793,181 @@ async function readIsOwnSharedPost({
   });
   if (stored !== null) return true;
   if (read === null) return false;
-  if (
-    read.username !== undefined &&
-    read.username.toLowerCase() !== account.username?.toLowerCase()
-  ) {
+  if (read.username === undefined) {
+    if (isOwnerNameRequired) return false;
+  } else if (read.username.toLowerCase() !== account.username?.toLowerCase()) {
     return false;
   }
+  return storeOwnSharedPost({ context, account, mediaItem: read });
+}
+
+/** Whether a live "any post" automation could answer the share — asked before Instagram is (D10). */
+function canAnyPostShareStart({
+  context,
+  account,
+  occurredAt,
+}: {
+  context: ClaimedEventContext;
+  account: InstagramWebhookProcessingAccount;
+  occurredAt: Date;
+}): Promise<boolean> {
+  return context.services.automationService.hasAnySharedPostCandidate({
+    scope: context.scope,
+    channelAccount: channelAccountKeyOf(account),
+    at: occurredAt,
+  });
+}
+
+/** The key the account's posts and automations are read by. */
+function channelAccountKeyOf(account: InstagramWebhookProcessingAccount) {
+  return {
+    organizationId: account.instagramAccount.organizationId,
+    channelAccountId: account.channelAccountId,
+  };
+}
+
+/**
+ * Stores the account's own post she shared, so its next share needs no read (D11); a failed store is
+ * logged. `false` when it is stored under another account of the organization: it is that account's.
+ */
+async function storeOwnSharedPost({
+  context,
+  account,
+  mediaItem,
+}: {
+  context: ClaimedEventContext;
+  account: InstagramWebhookProcessingAccount;
+  mediaItem: InstagramMediaGraphItem;
+}): Promise<boolean> {
   try {
-    const post = await services.instagramMediaService.upsertFromInstagram({
-      scope,
-      channelAccount,
-      mediaItem: read,
+    const post = await context.services.instagramMediaService.upsertFromInstagram({
+      scope: context.scope,
+      channelAccount: channelAccountKeyOf(account),
+      mediaItem,
     });
-    // Stored under another account of the organization: it is that account's post.
-    if (post === null) return false;
+    return post !== null;
   } catch (error) {
     logger.warn(
       { ...eventLogFields(context), failure: describeInstagramWebhookIntakeError(error) },
       'app.instagram_webhook.post_store_failed',
     );
+    return true;
   }
-  return true;
+}
+
+/**
+ * The post she shared and whether it is the account's own, before the event's transaction: by the id
+ * Meta named ({@link readIsOwnSharedPost}), or — a share that carries only a link (R4 #3) — by the
+ * account's own post the link leads to. Then its id is known too, so "one post" and the once-per-post
+ * rule hold as for any share. A link that leads to none of the account's posts starts no thank-you:
+ * the share can still get the welcome or the catch-all.
+ *
+ * @remarks
+ * - **Algorithm:** the link's short code among the account's stored posts, then — only when a live
+ *   "any post" automation could answer (D10) and the link names no other profile — among its newest
+ *   posts, read from Instagram ({@link findOwnListedPost}). Instagram's own file link names a file:
+ *   its id counts only as a stored post of the account, or one Instagram names the account the owner
+ *   of.
+ * - **Failure modes:** Instagram not answering is logged and the post stays unknown; only a refused
+ *   token breaks the login (D20, D25). Database errors propagate.
+ * - **Side effects:** up to {@link INSTAGRAM_MEDIA_FILTER_MAX_META_PAGES} Instagram reads; the own
+ *   post is stored (D11).
+ * - **Notes:** that a share can carry only a link, and which link, needs a real Instagram check.
+ */
+async function readSharedPost({
+  context,
+  account,
+  dispatch,
+  occurredAt,
+}: {
+  context: ClaimedEventContext;
+  account: InstagramWebhookProcessingAccount;
+  dispatch: { sharedMediaId: string | null; sharedMediaLink: string | null };
+  occurredAt: Date;
+}): Promise<SharedPostOfEvent> {
+  const { sharedMediaId, sharedMediaLink } = dispatch;
+  if (sharedMediaId !== null) {
+    return {
+      instagramMediaId: sharedMediaId,
+      isOwn: await readIsOwnSharedPost({
+        context,
+        account,
+        instagramMediaId: sharedMediaId,
+        occurredAt,
+      }),
+    };
+  }
+  const unknownPost: SharedPostOfEvent = { instagramMediaId: null, isOwn: false };
+  const link = sharedMediaLink === null ? null : readInstagramPostLink(sharedMediaLink);
+  if (link === null) return unknownPost;
+  const { instagramMediaService } = context.services;
+  const target = { scope: context.scope, channelAccount: channelAccountKeyOf(account) };
+  if (link.kind === 'media_id') {
+    const { instagramMediaId } = link;
+    const isOwn =
+      (await instagramMediaService.findStoredMedia({ ...target, instagramMediaId })) !== null ||
+      (await readIsOwnSharedPost({
+        context,
+        account,
+        instagramMediaId,
+        occurredAt,
+        isOwnerNameRequired: true,
+      }));
+    return isOwn ? { instagramMediaId, isOwn } : unknownPost;
+  }
+  const { shortcode, username } = link;
+  const stored = await instagramMediaService.findStoredMediaByShortcode({ ...target, shortcode });
+  if (stored !== null) return { instagramMediaId: stored.instagram_media_id, isOwn: true };
+  const isOthersProfile =
+    username !== null && username.toLowerCase() !== account.username?.toLowerCase();
+  if (isOthersProfile || !(await canAnyPostShareStart({ context, account, occurredAt }))) {
+    return unknownPost;
+  }
+  const listed = await findOwnListedPost({ context, account, shortcode });
+  return listed !== null && (await storeOwnSharedPost({ context, account, mediaItem: listed }))
+    ? { instagramMediaId: listed.id, isOwn: true }
+    : unknownPost;
+}
+
+/**
+ * The account's own post with this short code among its newest ones, as Instagram lists them (R4 #3)
+ * — at most {@link INSTAGRAM_MEDIA_FILTER_MAX_META_PAGES} pages, no lock held; `null` when it is not
+ * there or Instagram does not answer.
+ */
+async function findOwnListedPost({
+  context,
+  account,
+  shortcode,
+}: {
+  context: ClaimedEventContext;
+  account: InstagramWebhookProcessingAccount;
+  shortcode: string;
+}): Promise<InstagramMediaGraphItem | null> {
+  const list = context.instagramClient.listInstagramMedia;
+  if (list === undefined || account.encryptedAccessToken === null) return null;
+  try {
+    let after: string | undefined;
+    for (let page = 0; page < INSTAGRAM_MEDIA_FILTER_MAX_META_PAGES; page += 1) {
+      const { items, nextCursor } = await list({
+        encryptedAccessToken: account.encryptedAccessToken,
+        instagramUserId: account.instagramUserId,
+        limit: INSTAGRAM_MEDIA_PAGE_SIZE.maximum,
+        after,
+        isCollaboratorsIncluded: account.isCollaboratorsAccessGranted,
+        requestId: context.requestId,
+      });
+      const found = items.find((item) => {
+        const link = readInstagramPostLink(item.permalink ?? '');
+        return link?.kind === 'shortcode' && link.shortcode === shortcode;
+      });
+      if (found !== undefined) return found;
+      if (nextCursor === null) return null;
+      after = nextCursor;
+    }
+  } catch (error) {
+    await settleFailedPostRead({ context, account, error, isOwnerIncluded: true });
+  }
+  return null;
 }
 
 /**
@@ -1045,8 +1213,8 @@ async function handleDirectMessageDispatch({
             instagramMediaId: dispatch.storyId,
           })
         : null,
-    sharedMediaId: dispatch.sharedMediaId,
-    isOwnSharedPost: prepared.isOwnSharedPost,
+    sharedMediaId: prepared.sharedPost.instagramMediaId,
+    isOwnSharedPost: prepared.sharedPost.isOwn,
     isStoryShare: dispatch.isStoryShare,
     isFirstMessage,
     isFirstInChat,

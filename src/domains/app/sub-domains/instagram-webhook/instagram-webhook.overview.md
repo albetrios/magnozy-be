@@ -311,7 +311,11 @@ service.
   post gone, feat-instagram-collabs-and-media WK3), whose post she shared (fix-lane-thirteen-edge-cases SP2 — only with a
   live "any post" `shared_post` automation: a stored post is the account's own; another one when Instagram answers the
   account's login for it and names no other owner, and it is then stored; "no permission" is a stranger's post and never
-  breaks the login; a refused token does, her message still taken in; not asked while automations are off), a late comment's time (R39's reader, failing open). A story reply's
+  breaks the login; a refused token does, her message still taken in; not asked while automations are off; a share that
+  carries only a link, R4 #3, is matched by the post's short code to the account's stored posts, then — a live "any
+  post" automation, no other profile in the link — to its newest 150 posts read from Instagram, so its id is known for
+  "one post" and once per post too; Instagram's file link counts only when its `asset_id` is a stored post or one
+  Instagram names the account the owner of; needs a real Instagram check), a late comment's time (R39's reader, failing open). A story reply's
   `between` reads the replied-to story's stored row only — stored when the story picker (route 14) listed it,
   fix-instagram-flow-tests S-TRIG-42 — never Meta (T-D33); a story never listed matches no dates. A new contact's profile is a
   `contact-profile` task after the commit (S11).
