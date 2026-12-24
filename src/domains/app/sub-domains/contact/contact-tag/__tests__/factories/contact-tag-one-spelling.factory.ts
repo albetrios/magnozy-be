@@ -6,7 +6,7 @@ import { getOperatorPool } from '@/tests/helpers/operator-database.js';
 const ONE_SPELLING_MIGRATION = '20261224120000_app_contact_tags_one_spelling.sql';
 
 /** Where the migration's one run starts, after its functions and grants. */
-const RUN_START = 'ALTER TABLE app.contacts NO FORCE ROW LEVEL SECURITY;';
+const RUN_START = 'ALTER TABLE app.contact_tags NO FORCE ROW LEVEL SECURITY;';
 
 const MERGE_FUNCTIONS =
   'app.fn_contact_tag_key (TEXT), app.fn_respell_tag_conditions (JSONB, TEXT, TEXT), app.fn_merge_contact_tag_spellings (BIGINT)';

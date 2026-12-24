@@ -31,14 +31,18 @@
 -- tags just changed. It is SECURITY INVOKER: there it sees its own organization only. Safe to run
 -- again: nothing left to join, nothing written.
 --
--- The migrator is RLS-subject, so the run sits between NO FORCE and FORCE ROW LEVEL SECURITY, contacts
--- first as a tag change locks them; the file is one transaction, so a failure restores FORCE too. The
--- tables are locked only for that one block: three small tables read, then only the contacts who hold
--- such a tag (idx_contacts_tags_gin). It gives up after 20 seconds rather than hold up the inbox:
--- before the release, time it on a copy of production (locally: 2 s for 20,000 holders of one tag, 14 s
--- for 100,000).
+-- The migrator is RLS-subject, so the run sits between NO FORCE and FORCE ROW LEVEL SECURITY; the file
+-- is one transaction, so a failure restores FORCE too. NO FORCE takes ACCESS EXCLUSIVE until commit:
+-- app.contacts is taken last, so nobody waits for it while this file waits for another table, and each
+-- wait ends after 2 seconds (the runner then tries the file again). From there the inbox waits for the
+-- merge itself: three small tables read, then only the contacts who hold such a tag
+-- (idx_contacts_tags_gin): 2 s for 20,000 holders of one tag locally, 14 s for 100,000, nothing to
+-- merge = milliseconds. It gives up after 20 seconds, which stops the deploy with nothing changed.
+-- Before the release, time it on a copy of production: docs/reference/data/migrations.md, "Long-held
+-- locks in the release after v9.9.0".
 
 SET LOCAL statement_timeout = '20s';
+SET LOCAL lock_timeout = '2s';
 
 CREATE OR REPLACE FUNCTION app.fn_contact_tag_key (name_param TEXT) RETURNS TEXT
 LANGUAGE sql
@@ -278,13 +282,13 @@ GRANT EXECUTE ON FUNCTION app.fn_contact_tag_key (TEXT) TO magnozy_be_app;
 GRANT EXECUTE ON FUNCTION app.fn_respell_tag_conditions (JSONB, TEXT, TEXT) TO magnozy_be_app;
 GRANT EXECUTE ON FUNCTION app.fn_merge_contact_tag_spellings (BIGINT) TO magnozy_be_app;
 
-ALTER TABLE app.contacts NO FORCE ROW LEVEL SECURITY;
 ALTER TABLE app.contact_tags NO FORCE ROW LEVEL SECURITY;
 ALTER TABLE app.contact_tag_counts NO FORCE ROW LEVEL SECURITY;
 ALTER TABLE app.contact_tag_count_deltas NO FORCE ROW LEVEL SECURITY;
 ALTER TABLE app.contact_bulk_actions NO FORCE ROW LEVEL SECURITY;
 ALTER TABLE app.segments NO FORCE ROW LEVEL SECURITY;
 ALTER TABLE app.broadcasts NO FORCE ROW LEVEL SECURITY;
+ALTER TABLE app.contacts NO FORCE ROW LEVEL SECURITY;
 
 DO $$
 DECLARE
@@ -304,10 +308,10 @@ BEGIN
 END;
 $$;
 
+ALTER TABLE app.contacts FORCE ROW LEVEL SECURITY;
 ALTER TABLE app.broadcasts FORCE ROW LEVEL SECURITY;
 ALTER TABLE app.segments FORCE ROW LEVEL SECURITY;
 ALTER TABLE app.contact_bulk_actions FORCE ROW LEVEL SECURITY;
 ALTER TABLE app.contact_tag_count_deltas FORCE ROW LEVEL SECURITY;
 ALTER TABLE app.contact_tag_counts FORCE ROW LEVEL SECURITY;
 ALTER TABLE app.contact_tags FORCE ROW LEVEL SECURITY;
-ALTER TABLE app.contacts FORCE ROW LEVEL SECURITY;

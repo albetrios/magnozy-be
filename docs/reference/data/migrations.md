@@ -158,6 +158,24 @@ while it already holds `auth.users`, up to three attempts. Deploy these two file
 transaction open (`SELECT pid, now() - xact_start, state, query FROM pg_stat_activity WHERE xact_start <
 now() - interval '5 seconds'`), and expect sign-in to pause for a few seconds at worst.
 
+### Long-held locks in the release after v9.9.0
+
+`20261224120000_app_contact_tags_one_spelling.sql` joins the tags saved in two Unicode forms of one word, in
+one transaction with `NO FORCE` on seven `app.` tables. `app.contacts` is locked last, and from there every
+read and write of a contact waits until the merge is done: milliseconds with nothing to join, 2 s for 20,000
+holders of one tag, 14 s for 100,000 (locally, on a busy 4-core machine). Past 20 s it gives up: nothing is
+changed and the deploy stops.
+
+**Before that release**, count the work on production (read-only, as a role that sees every row):
+
+```sql
+SELECT count(*) FROM app.contact_tags WHERE name IS NOT NFC NORMALIZED;
+SELECT sum(contact_count) FROM app.contact_tag_counts WHERE tag IS NOT NFC NORMALIZED;
+```
+
+Up to about 20,000 holders, deploy off-peak. Above that, time the file on a branch of production first (Neon
+branch rehearsal, below).
+
 ### Partitioned tables — `NOT VALID` CHECKs work, `NOT VALID` foreign keys do not
 
 A partitioned table (the month- and day-split tables under `app.`) takes the usual safe two-step CHECK:
