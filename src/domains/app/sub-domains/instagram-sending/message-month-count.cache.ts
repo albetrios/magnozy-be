@@ -124,7 +124,8 @@ export async function setCachedMessageMonthCount({
  *   few seconds behind authorizes nothing (the claim reads the slots), so no Sentry report.
  * - **Side effects:** one short-lived Redis key.
  * - **Notes:** called through {@link settleCachedMessageMonthCountAfterWrite} by the writers
- *   (`MessageMonthCountService.addMessages`, the send's claim, ROUTE row R42, and the give-back). The 13-month delete (WC-54) removes past months only, which no copy holds.
+ *   (`MessageMonthCountService.addMessages`, the send's claim, ROUTE row R42, and the give-back), and
+ *   directly by the once-only recount, whatever the flag (bug R4 #10). The 13-month delete (WC-54) removes past months only, which no copy holds.
  */
 export async function invalidateCachedMessageMonthCount(
   organizationPublicId: string,

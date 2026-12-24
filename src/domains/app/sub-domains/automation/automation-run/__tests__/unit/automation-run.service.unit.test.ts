@@ -388,11 +388,13 @@ describe('AutomationRunService', () => {
         automationId: 3,
         channel: 'instagram' as const,
         steps: ['hello', 'follow'] as const,
-        messagePlaces: [
-          { number: 1, isKept: true, next: { number: 1, kind: 'text' as const } },
-          { number: 2, isKept: true, next: { number: 2, kind: 'text' as const } },
-          { number: 3, isKept: false, next: null },
-        ],
+        messagePlaces: {
+          numbers: [1, 2, null],
+          messages: [
+            { kind: 'text' as const, hasPicture: false },
+            { kind: 'text' as const, hasPicture: false },
+          ],
+        },
       };
 
       it('ends the runs held at the cancelled messages, never one that lost only a nudge', async () => {

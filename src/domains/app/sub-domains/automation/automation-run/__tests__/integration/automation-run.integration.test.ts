@@ -540,17 +540,21 @@ describe('Automation runs through the routes', () => {
         username,
         next,
         status = 'waiting',
+        isChatOpen = false,
         run = {},
       }: {
         edited: AutomationFixtureRow;
         username: string;
         next: number;
         status?: 'waiting' | 'sending';
+        /** Her window is open, so a message saved after an earlier one's result may go. */
+        isChatOpen?: boolean;
         run?: Partial<AutomationRunFixtureRow>;
       }) {
         const held = await heldRun({
           edited,
           username,
+          isChatOpen,
           run: { last_message_number: next === 1 ? null : next - 1, ...run },
           message: {
             message_number: next,
@@ -709,13 +713,353 @@ describe('Automation runs through the routes', () => {
         ]);
       });
 
-      it('a new place taken by an old row that stays: the save goes through and nobody is moved onto it', async () => {
+      const numbered = (count: number) =>
+        Array.from({ length: count }, (_value, index) =>
+          text(`Message ${index + 1}, about ${'abcdefghij'[index]?.repeat(12)}`),
+        );
+      /** The list without one message (1 is the first). */
+      const without = <Message>({ list, number }: { list: Message[]; number: number }): Message[] =>
+        list.filter((_message, index) => index !== number - 1);
+      const saveList = (edited: AutomationFixtureRow, messages: AutomationSteps['messages']) =>
+        editSteps(edited, { ...everything(), messages });
+      /** Every list message of the run as she gets them: number, kind, status and time. */
+      const listOf = async (run: AutomationRunFixtureRow) =>
+        (await readInstagramOutgoingMessages(team.organization.id))
+          .filter((row) => row.automation_run_id === run.id)
+          .map((row) => ({
+            number: row.message_number,
+            kind: row.message_kind,
+            status: row.status,
+            at: row.not_before?.toISOString(),
+            row,
+          }));
+      const waitingOf = async (run: AutomationRunFixtureRow) =>
+        (await listOf(run)).filter(({ status }) => status === 'waiting');
+
+      /** The result of the message she waits for, or of the one named. */
+      async function settle({
+        run,
+        status = 'sent',
+        reason = null,
+        message,
+      }: {
+        run: AutomationRunFixtureRow;
+        status?: 'sent' | 'skipped' | 'unknown';
+        reason?: string | null;
+        message?: Awaited<ReturnType<typeof listOf>>[number] | undefined;
+      }) {
+        const row = (message ?? (await waitingOf(run)).at(-1))?.row;
+        if (row === undefined) throw new Error('nothing waits');
+        await operatorQuery`
+          UPDATE app.instagram_outgoing_messages
+          SET status = ${status}, reason = ${reason}, sending_at = NULL,
+              sent_at = ${status === 'sent' ? new Date().toISOString() : null}
+          WHERE id = ${row.id}`;
+        await app.appDomain.automationRunService.recordMessageResult({
+          scope: PRINCIPAL_SCOPE.VERIFIED({ organizationPublicId: team.organization.public_id }),
+          databaseHandle: undefined as never,
+          organizationId: team.organization.id,
+          channelAccountId: account.channel_account_id,
+          automationRunId: run.id,
+          automationRunStartedAt: run.started_at,
+          messagePublicId: row.public_id,
+          step: 'messages',
+          messageNumber: row.message_number,
+          result: status,
+          reason,
+          occurredAt: new Date(),
+        });
+      }
+
+      // R4 #2 a).
+      it('a message removed and the next one’s typo fixed in the same save: she still gets the next one', async () => {
         const edited = await editedAutomation();
-        const numbered = (count: number) =>
-          Array.from({ length: count }, (_value, index) => text(`Message ${index + 1}`));
-        await editSteps(edited, { ...everything(), messages: numbered(9) });
+        const guide = text('Here is your free gudie to baking bread at home.');
+        const offer = text('Our course starts on Monday, use the code BREAD.');
+        await saveList(edited, [text('One'), guide, offer]);
+        const waitsForOffer = await waitingFor({ edited, username: 'waits.for.offer', next: 3 });
+        const waitsForGuide = await waitingFor({ edited, username: 'waits.for.guide', next: 2 });
+
+        await saveList(edited, [text('One'), { ...offer, text: `${offer.text} Bye!` }]);
+
+        for (const run of [waitsForOffer, waitsForGuide]) {
+          expect(await placeOf(run)).toEqual({
+            status: 'running',
+            last: 1,
+            open: [['message', 2, 'waiting', null]],
+          });
+        }
+        await settle({ run: waitsForOffer });
+        expect((await readRunRow(waitsForOffer.id))?.status).toBe('completed');
+      });
+
+      it.each([
+        [
+          'its link',
+          'Here is your guide: https://example.com/a',
+          'Here is your course',
+          'Here is your course: https://example.com/a',
+        ],
+        ['its words', 'Download the guide here.', 'Enjoy!', 'Download the guide here. Enjoy!'],
+      ])(
+        'a message removed and %s put into the next one in the same save: she still gets the next one',
+        async (_case, removed, next, nextEdited) => {
+          const edited = await editedAutomation();
+          await saveList(edited, [text('One'), text(removed), text(next)]);
+          const third = await waitingFor({ edited, username: 'waits.for.third', next: 3 });
+          const second = await waitingFor({ edited, username: 'waits.for.second', next: 2 });
+
+          await saveList(edited, [text('One'), text(nextEdited)]);
+
+          for (const run of [third, second]) {
+            expect(await placeOf(run)).toEqual({
+              status: 'running',
+              last: 1,
+              open: [['message', 2, 'waiting', null]],
+            });
+          }
+        },
+      );
+
+      // R4 #2 b).
+      describe('the next message is a text with a picture', () => {
+        const PICTURE = 'upl_a1b2c3d4e5f6g7h8i9j0k';
+        const OTHER_PICTURE = 'upl_k1b2c3d4e5f6g7h8i9j0a';
+        const at = new Date(Date.now() + 3_600_000);
+
+        /** Seeds the stored list: an upload's own checks are the save's, not this move's. */
+        async function automationOf(messages: AutomationSteps['messages']) {
+          return insertAutomation({
+            organizationId: team.organization.id,
+            instagramAccountId: account.id,
+            name: 'With pictures',
+            status: 'paused',
+            steps: { ...everything(), messages },
+          });
+        }
+
+        async function waitsForSecond(
+          edited: AutomationFixtureRow,
+          columns: Partial<Parameters<typeof insertInstagramOutgoingMessage>[0]> = {},
+        ) {
+          return heldRun({
+            edited,
+            username: 'waits.for.second',
+            run: { last_message_number: 1 },
+            message: { message_number: 2, not_before: at, ...columns },
+          });
+        }
+
+        const withPicture = { ...text('Three'), image_upload_id: PICTURE };
+
+        it('she who waited for the removed one gets both, the picture first, at the same time', async () => {
+          const edited = await automationOf([text('One'), text('Two'), withPicture]);
+          const second = await waitsForSecond(edited);
+          const [removed] = await waitingOf(second);
+
+          await saveList(edited, [text('One'), withPicture]);
+
+          const waiting = await waitingOf(second);
+          expect(waiting.map(({ number, kind, at: time }) => [number, kind, time])).toEqual([
+            [2, 'image', at.toISOString()],
+            [2, 'text', at.toISOString()],
+          ]);
+          for (const { row } of waiting) {
+            expect(row).toMatchObject({
+              lane: 'fast',
+              channel: 'direct',
+              version_number: 1,
+              is_counted_as_direct_message: true,
+              created_at: removed?.row.created_at,
+              trigger_occurred_at: removed?.row.trigger_occurred_at,
+            });
+          }
+          expect((await listOf(second)).filter(({ status }) => status !== 'waiting')).toMatchObject(
+            [{ number: 11, kind: 'text', status: 'cancelled' }],
+          );
+          // The pair's text moves the run on, as any does.
+          await settle({ run: second });
+          expect((await readRunRow(second.id))?.status).toBe('completed');
+        });
+
+        it('the removed one was a picture alone: she gets the next one’s text and picture', async () => {
+          const image = { kind: 'image' as const, wait_minutes: 0, upload_id: OTHER_PICTURE };
+          const edited = await automationOf([text('One'), image, withPicture]);
+          const second = await waitsForSecond(edited, { message_kind: 'image' });
+
+          await saveList(edited, [text('One'), withPicture]);
+
+          expect((await waitingOf(second)).map(({ number, kind }) => [number, kind])).toEqual([
+            [2, 'image'],
+            [2, 'text'],
+          ]);
+        });
+
+        it('the removed one had a picture too: one picture and one text wait', async () => {
+          const edited = await automationOf([
+            text('One'),
+            { ...text('Two'), image_upload_id: OTHER_PICTURE },
+            withPicture,
+          ]);
+          const second = await waitsForSecond(edited, { message_kind: 'image' });
+          await insertInstagramOutgoingMessage({
+            run: second,
+            channelAccountId: account.channel_account_id,
+            status: 'waiting',
+            reason: null,
+            message_number: 2,
+            not_before: at,
+          });
+
+          await saveList(edited, [text('One'), withPicture]);
+
+          expect(
+            (await listOf(second)).map(({ number, kind, status }) => [number, kind, status]),
+          ).toEqual([
+            [2, 'image', 'waiting'],
+            [2, 'text', 'waiting'],
+          ]);
+        });
+
+        it('the removed one’s picture went already: the next one comes with its own', async () => {
+          const edited = await automationOf([
+            text('One'),
+            { ...text('Two'), image_upload_id: OTHER_PICTURE },
+            withPicture,
+          ]);
+          const second = await waitsForSecond(edited, {
+            message_kind: 'image',
+            status: 'sent',
+            sent_at: new Date(),
+          });
+          await insertInstagramOutgoingMessage({
+            run: second,
+            channelAccountId: account.channel_account_id,
+            status: 'waiting',
+            reason: null,
+            message_number: 2,
+            not_before: at,
+          });
+
+          await saveList(edited, [text('One'), withPicture]);
+
+          expect(
+            (await listOf(second)).map(({ number, kind, status }) => [number, kind, status]),
+          ).toEqual([
+            [11, 'image', 'sent'],
+            [11, 'text', 'cancelled'],
+            [2, 'image', 'waiting'],
+            [2, 'text', 'waiting'],
+          ]);
+        });
+
+        it('the reverse: the removed one had a picture and the next has none — only the text waits', async () => {
+          const edited = await automationOf([text('One'), withPicture, text('Something else')]);
+          const second = await waitsForSecond(edited, { message_kind: 'image' });
+          await insertInstagramOutgoingMessage({
+            run: second,
+            channelAccountId: account.channel_account_id,
+            status: 'waiting',
+            reason: null,
+            message_number: 2,
+            not_before: at,
+          });
+
+          await saveList(edited, [text('One'), text('Something else')]);
+
+          expect(
+            (await listOf(second)).map(({ number, kind, status }) => [number, kind, status]),
+          ).toEqual([
+            [11, 'image', 'cancelled'],
+            [2, 'text', 'waiting'],
+          ]);
+        });
+
+        it('a private reply to her comment takes the text alone', async () => {
+          const edited = await automationOf([text('One'), text('Two'), withPicture]);
+          const second = await waitsForSecond(edited, { lane: 'slow', channel: 'private_reply' });
+
+          await saveList(edited, [text('One'), withPicture]);
+
+          expect(
+            (await listOf(second)).map(({ number, kind, status }) => [number, kind, status]),
+          ).toEqual([[2, 'text', 'waiting']]);
+        });
+      });
+
+      // R4 #2 c).
+      describe('a full list of ten', () => {
+        it('the ninth removed: she who got it and waits for the tenth still gets it', async () => {
+          const edited = await editedAutomation();
+          await saveList(edited, numbered(10));
+          const tenth = await waitingFor({ edited, username: 'waits.for.tenth', next: 10 });
+
+          await saveList(edited, without({ list: numbered(10), number: 9 }));
+
+          expect(await placeOf(tenth)).toEqual({
+            status: 'running',
+            last: 8,
+            open: [['message', 9, 'waiting', null]],
+          });
+          // What she got of the removed one stays in the history, out of the list.
+          expect((await listOf(tenth)).filter(({ number }) => number === 11)).toMatchObject([
+            { status: 'sent' },
+          ]);
+        });
+
+        it('removed, added, removed again and again: she still gets her message', async () => {
+          const edited = await editedAutomation();
+          const last = text('The very last words of this whole conversation');
+          await saveList(edited, [...numbered(9), last]);
+          const tenth = await waitingFor({ edited, username: 'waits.for.tenth', next: 10 });
+
+          for (let round = 0; round < 3; round += 1) {
+            await saveList(edited, [...without({ list: numbered(9), number: 4 }), last]);
+            expect(await placeOf(tenth)).toMatchObject({
+              last: 8,
+              open: [['message', 9, 'waiting', null]],
+            });
+            await saveList(edited, [
+              text(`New ${'xyz'[round]?.repeat(9)}`),
+              ...without({ list: numbered(9), number: 4 }),
+              last,
+            ]);
+            expect(await placeOf(tenth)).toMatchObject({
+              last: 9,
+              open: [['message', 10, 'waiting', null]],
+            });
+          }
+          expect((await listOf(tenth)).filter(({ status }) => status === 'sent')).toHaveLength(9);
+        });
+
+        it('a contact’s history names no place for a removed message', async () => {
+          const edited = await editedAutomation();
+          await saveList(edited, numbered(10));
+          const tenth = await waitingFor({ edited, username: 'waits.for.tenth', next: 10 });
+          await saveList(edited, without({ list: numbered(10), number: 9 }));
+          const person = await operatorQuery<Array<{ public_id: string }>>`
+            SELECT public_id FROM app.contacts WHERE id = ${tenth.contact_id}`;
+
+          const response = await injectAuthenticated(app, {
+            method: 'GET',
+            url: `${contactPath(person[0]?.public_id ?? '')}/activity?limit=50`,
+            token: team.ownerToken,
+          });
+
+          const entries = (response.json() as { data: Array<Record<string, unknown>> }).data;
+          const numbers = entries
+            .filter((entry) => entry.message_type === 'message')
+            .map((entry) => entry.message_number);
+          expect(numbers).toHaveLength(10);
+          expect(numbers).toContain(null);
+          expect(numbers).not.toContain(11);
+        });
+      });
+
+      it('a new place taken by a row an older edit left at the end: it makes room, she keeps her message', async () => {
+        const edited = await editedAutomation();
+        await saveList(edited, numbered(9));
         const ninth = await waitingFor({ edited, username: 'waits.for.ninth', next: 9 });
-        // An earlier edit put a message she got at the end.
         await insertInstagramOutgoingMessage({
           run: ninth,
           channelAccountId: account.channel_account_id,
@@ -725,9 +1069,115 @@ describe('Automation runs through the routes', () => {
           message_number: 10,
         });
 
-        await editSteps(edited, { ...everything(), messages: [text('New first'), ...numbered(9)] });
+        await saveList(edited, [text('New first'), ...numbered(9)]);
 
-        expect(await placeOf(ninth)).toMatchObject({ open: [['message', 9, 'waiting', null]] });
+        expect(await placeOf(ninth)).toMatchObject({
+          last: 9,
+          open: [['message', 10, 'waiting', null]],
+        });
+      });
+
+      it('one removed and the others swapped: she gets each message she missed once, none twice', async () => {
+        const edited = await editedAutomation();
+        const [one, two, three, four] = numbered(4) as [
+          ReturnType<typeof text>,
+          ReturnType<typeof text>,
+          ReturnType<typeof text>,
+          ReturnType<typeof text>,
+        ];
+        await saveList(edited, [one, two, three, four]);
+        const third = await waitingFor({
+          edited,
+          username: 'waits.for.third',
+          next: 3,
+          isChatOpen: true,
+        });
+
+        // Three, One, Four: she got One and waits for Three.
+        await saveList(edited, [three, one, four]);
+        expect(await placeOf(third)).toMatchObject({
+          last: null,
+          open: [['message', 1, 'waiting', null]],
+        });
+        await settle({ run: third });
+        // Four, never One again.
+        expect(await placeOf(third)).toMatchObject({
+          last: 2,
+          open: [['message', 3, 'waiting', null]],
+        });
+        await settle({ run: third });
+        expect((await readRunRow(third.id))?.status).toBe('completed');
+      });
+
+      it('nothing left but what she already got: her run ends, nothing is sent', async () => {
+        const edited = await editedAutomation();
+        const [one, two, three] = numbered(3) as [
+          ReturnType<typeof text>,
+          ReturnType<typeof text>,
+          ReturnType<typeof text>,
+        ];
+        await saveList(edited, [one, two, three]);
+        const third = await waitingFor({ edited, username: 'waits.for.third', next: 3 });
+        await saveList(edited, [three, one]);
+        await saveList(edited, [one]);
+
+        expect(await readRunRow(third.id)).toMatchObject(CANCELLED);
+        expect(await waitingOf(third)).toEqual([]);
+        expect(await readRunEventTrail(third.id)).toEqual(['status_changed:cancelled']);
+      });
+
+      it.each([
+        ['sent', null],
+        ['skipped', 'cancelled_by_owner'],
+      ] as const)(
+        'the removed one is being sent and comes back %s: she goes on with the next',
+        async (status, reason) => {
+          const edited = await editedAutomation();
+          const four = numbered(4);
+          await saveList(edited, four);
+          const second = await waitingFor({
+            edited,
+            username: 'second.going.out',
+            next: 2,
+            status: 'sending',
+            isChatOpen: true,
+          });
+
+          await saveList(edited, without({ list: four, number: 2 }));
+          expect(await waitingOf(second)).toEqual([]);
+          const goingOut = (await listOf(second)).find((row) => row.status === 'sending');
+          await settle({ run: second, status, reason, message: goingOut });
+
+          expect(await placeOf(second)).toEqual({
+            status: 'running',
+            last: 1,
+            open: [['message', 2, 'waiting', null]],
+          });
+        },
+      );
+
+      it('whether the removed one went is unclear: its late proof brings the next, once', async () => {
+        const edited = await editedAutomation();
+        const four = numbered(4);
+        await saveList(edited, four);
+        const second = await waitingFor({
+          edited,
+          username: 'second.unclear',
+          next: 2,
+          isChatOpen: true,
+        });
+        await settle({ run: second, status: 'unknown' });
+        await saveList(edited, without({ list: four, number: 2 }));
+        const unclear = (await listOf(second)).find((row) => row.status === 'unknown');
+
+        await settle({ run: second, message: unclear });
+        await settle({ run: second, message: unclear });
+
+        expect(await placeOf(second)).toEqual({
+          status: 'running',
+          last: 1,
+          open: [['message', 2, 'waiting', null]],
+        });
       });
 
       it('the version drawn for each message moves with it', async () => {

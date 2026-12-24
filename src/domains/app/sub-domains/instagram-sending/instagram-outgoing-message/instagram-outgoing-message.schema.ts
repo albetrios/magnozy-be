@@ -51,7 +51,10 @@ const instagramOutgoingMessageColumns = {
   /** A copy of the person, no reference. */
   contact_id: bigint('contact_id', { mode: 'number' }).notNull(),
   message_type: varchar('message_type', { length: 16 }).notNull(),
-  /** The list place (D29): 1–10, a broadcast's 1–3; set exactly for those two types. */
+  /**
+   * The list place (D29): 1–10, a broadcast's 1–3; set exactly for those two types. Above 10: a list
+   * message a live edit removed, kept for the history (fix-lane-thirteen-edge-cases #2).
+   */
   message_number: smallint('message_number'),
   message_kind: varchar('message_kind', { length: 14 }).notNull(),
   version_number: smallint('version_number'),
@@ -141,7 +144,8 @@ function instagramOutgoingMessageChecks(table: InstagramOutgoingMessageTableColu
     check(
       'chk_instagram_outgoing_messages_numbers',
       sql`(${table.message_number} IS NOT NULL) = (${table.message_type} IN ('message', 'broadcast'))
-        AND ${table.message_number} BETWEEN 1 AND (CASE WHEN ${table.message_type} = 'broadcast' THEN 3 ELSE 10 END)
+        AND ${table.message_number} >= 1
+        AND (${table.message_type} <> 'broadcast' OR ${table.message_number} <= 3)
         AND ${table.version_number} BETWEEN 1 AND 3
         AND ${table.wording_number} BETWEEN 1 AND 10
         AND ${table.text_number} BETWEEN 1 AND 10`,

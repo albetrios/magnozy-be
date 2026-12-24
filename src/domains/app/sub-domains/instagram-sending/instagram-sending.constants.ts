@@ -252,6 +252,41 @@ export type InstagramSendCountGroup = (typeof INSTAGRAM_SEND_COUNT_GROUPS)[numbe
 /** The slots one organization's month count is split into, by account (D34). */
 export const MESSAGE_MONTH_COUNT_SLOTS = 16;
 
+/**
+ * The two ways the month count is kept (`BILLING_PERIOD_COUNTERS_ENABLED` off, on) — what
+ * `app.message_month_counts.recounted_as` names once an organization's current month was recounted.
+ */
+export const MESSAGE_MONTH_COUNT_MODES = ['calendar_month', 'quota_period'] as const;
+
+/** One value of {@link MESSAGE_MONTH_COUNT_MODES}. */
+export type MessageMonthCountMode = (typeof MESSAGE_MONTH_COUNT_MODES)[number];
+
+/**
+ * The advisory-lock namespace (`classid`) that lets one worker at a time recount an organization's
+ * month — combined with the organization's internal id as the `objid`. ASCII `MMCR`; only its
+ * stability and distinctness matter.
+ */
+export const MESSAGE_MONTH_RECOUNT_ADVISORY_LOCK_NAMESPACE = 0x4d_4d_43_52;
+
+/**
+ * How long the recount waits for a carry under way when it gives an empty period its rows — under
+ * the send claim's own 1 s and Postgres's 1 s deadlock check, so the recount gives way, never the send.
+ */
+export const MESSAGE_MONTH_OPEN_LOCK_TIMEOUT = '500ms';
+
+/**
+ * How long one statement of an organization's month recount may run, instead of a worker's 5 minutes:
+ * its read of a very large organization ends here and the organization is tried again later.
+ */
+export const MESSAGE_MONTH_RECOUNT_STATEMENT_TIMEOUT = '30s';
+
+/**
+ * The same limit once the recount gave an empty period its rows: until it commits, a send's claim or
+ * a meter read of that period waits on them. Under the 3 s a request waits for a lock
+ * (`DATABASE_LOCK_TIMEOUT_MS`); a claim gives up after its own 1 s and is tried again.
+ */
+export const MESSAGE_MONTH_OPENED_STATEMENT_TIMEOUT = '2s';
+
 /** Days an ended stop stays in the stop history before the hourly clean-up deletes it (WC-53, P33). */
 export const INSTAGRAM_SEND_STOP_KEEP_DAYS = 90;
 
@@ -400,6 +435,24 @@ export type InstagramSendResultGroup = (typeof INSTAGRAM_SEND_RESULT_GROUPS)[num
  */
 export const INSTAGRAM_SEND_MAYBE_DELIVERED_GROUPS: ReadonlySet<string> =
   new Set<InstagramSendResultGroup>(['no_answer']);
+
+/**
+ * The result groups of a claim Meta refused for good, whatever became of its message: the release
+ * before kept such a claim's DM in the month (bug R4 #10), and the once-only recount takes it out. Not
+ * here: a group that put the message back or ended it before the call (its count went back even then),
+ * and the two whose answer alone does not tell — `try_later`, final only as `tries_used_up`, and
+ * `already_sent_first`, which can end `sent`.
+ */
+export const INSTAGRAM_REFUSED_RESULT_GROUPS: readonly InstagramSendResultGroup[] = [
+  'comment_gone',
+  'live_ended',
+  'other_app',
+  'conversation_owned_elsewhere',
+  'window_closed',
+  'person',
+  'wrong_permission',
+  'bad_text',
+];
 
 /**
  * Meta's error codes and the group each maps to (plan §33.1, 6.A.10; P4 — the code lists are
@@ -772,4 +825,15 @@ export const INSTAGRAM_SENDING_REPAIR_SETTINGS = {
   quickCountTolerance: 2,
   /** The UTC hour of the daily month-count comparison (WC-20, "once a day"). */
   dailyMonthCheckHourUtc: 3,
+  /**
+   * The month recount starts only in a worker process up this long (bug R4 #10): by then the previous
+   * release's worker, which counts into the other row with billing periods on, has left the roll-out.
+   */
+  monthRecountMinimumUptimeMilliseconds: 10 * 60_000,
+  /** An organization whose month recount failed waits this long, twice as long after each next failure. */
+  monthRecountRetryDelayMilliseconds: 5 * 60_000,
+  /** The longest that wait gets. */
+  monthRecountRetryMaxDelayMilliseconds: 6 * 60 * 60_000,
+  /** Failed organizations a worker process remembers; past it the one that failed longest ago is forgotten. */
+  monthRecountFailuresMax: 1000,
 } as const;

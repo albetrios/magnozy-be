@@ -22,7 +22,8 @@ No routes of its own: contacts (routes 24–26) and automations (routes 36–37)
   the DM count, `sending_at` / `sent_at`, the reason list), one row per run place
   (`idx_instagram_outgoing_messages_run_type`, `NULLS NOT DISTINCT`).
 - `instagram-send-attempt.schema.ts` — `app.instagram_send_attempts`, split by UTC day, 8 days; the
-  fenced send's facts (`call_started_at`, `provider_message_id`, `payload_fingerprint` — fix-dm-engine-hardening R7).
+  fenced send's facts (`call_started_at`, `provider_message_id`, `payload_fingerprint` — fix-dm-engine-hardening R7) and
+  `is_month_count_returned`, written with every give-back of the claim's month count (bug R4 #10).
 - `instagram-unmatched-echo.schema.ts` / `instagram-unmatched-echo.repository.ts` —
   `app.instagram_unmatched_echoes`: echoes of our sends that matched no message yet, held 15 minutes
   (`INSTAGRAM_ECHO_HOLD_MINUTES`) for the id write to claim (R7 table, R8 code); the hourly app
@@ -44,6 +45,7 @@ No routes of its own: contacts (routes 24–26) and automations (routes 36–37)
   `recordMessageResult` in its commit, a `sent` message's text with it — the public reply's comment-log
   copy, fix-instagram-automation-test-run AR2), the lane move, the own-echo lookup (`findOwnSentMessageIds`,
   the webhook receiver's 4th argument) and route 63's sources (`countWaitingByLane`, `findLastRetry`).
+- `instagram-outgoing-message-move.util.ts` — what a live edit changes on a run's list messages (`planListMessageMove`).
 - `instagram-outgoing-message-compose.util.ts` — a waiting message's Meta `message` built from its automation's steps at
   the last moment (ROUTE row R43): the hello and nudge, the follow ask, the email / phone questions as plain
   text — no Instagram button since Meta disabled them on 5 Oct 2026, fix-meta-unified-login F2 (the default texts
@@ -103,7 +105,9 @@ No routes of its own: contacts (routes 24–26) and automations (routes 36–37)
   the echo is that call's — the fingerprint kept on the attempt with its answer, or, for a template echo, the reply being a
   template itself by its automation's steps; it
   settles as a sent result does, its month count added again, and the retry never goes
-  (fix-automation-delivery-and-builder #22). An echo whose id one of our messages already holds is that message's and
+  (fix-automation-delivery-and-builder #22). A `failed` message the owner retried settles the same way: its count
+  had gone back when it failed, so its `asks` of 1 stands for no earlier counted send (`isEarlierSendCounted`, bug R4
+  #10). An echo whose id one of our messages already holds is that message's and
   settles nothing else. The echo locks as the claim does — the message, then the month — and a claim that finds the
   message settled counts nothing. A text the owner typed meanwhile stays the owner's. Only a private reply
   waits so: any other DM with no clear answer is `unknown` at once. With the fence on, the open
@@ -133,6 +137,14 @@ No routes of its own: contacts (routes 24–26) and automations (routes 36–37)
   the email) and its list messages past the kept count, and names each one's run — not for a text's picture,
   whose text speaks for the pair. `hasUnsettledRunMessage` answers whether a run still has a message
   `waiting`, `sending` or `unknown` at the step it is held at.
+- **A live edit's moved messages** (fix-lane-thirteen-edge-cases #2, R4 #2): `moveListMessages` gives every list
+  message of the open runs its number in the edited list. A removed message's row stays for the history under a
+  number above 10, which no list has (`chk_instagram_outgoing_messages_numbers`), so one is always free however often
+  messages are removed and added; route 24 answers `message_number: null` for it, a retry of it sends nothing. She who
+  waited for a removed one waits, at the same time, for the next one she did not get: its row becomes that
+  message, a removed text's picture is cancelled, and a next text with a picture is written as the two rows a save
+  writes, the picture first, each with its ticket (a private reply takes the text alone). `isListMessagePassed`
+  tells the engine that a message moved after the ones she waits for went to her already.
 - **Whether an opening DM can go now** (fix-automation-delivery-and-builder #15): `canOpeningMessageGoNow` —
   no while a person has taken her conversation (the claim refuses every DM to her until the release); else yes
   in an open chat or for a Live comment; as a slow private reply only when the 24-hour person rule

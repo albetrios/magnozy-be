@@ -135,6 +135,7 @@ describe('readInstagramWebhookEventDispatch', () => {
       attachmentEmail: 'other@example.com',
       storyId: null,
       sharedMediaId: null,
+      sharedMediaLink: null,
       isStoryShare: false,
       automationTap: null,
     };
@@ -202,7 +203,27 @@ describe('readInstagramWebhookEventDispatch', () => {
           },
         }),
       }),
-    ).toMatchObject({ inboundKind: 'shared_post', sharedMediaId: '17900000000000009' });
+    ).toMatchObject({
+      inboundKind: 'shared_post',
+      sharedMediaId: '17900000000000009',
+      sharedMediaLink: null,
+    });
+  });
+
+  it('carries the link of a shared post that has no id (R4 #3)', () => {
+    const url = 'https://www.instagram.com/p/DAbc/';
+    const share = (payload: Record<string, unknown>) =>
+      readInstagramWebhookEventDispatch({
+        eventKind: 'shared_post',
+        contactInstagramUserId: SENDER,
+        payload: messaging({ message: { mid: 'm_5', attachments: [{ type: 'share', payload }] } }),
+      });
+    expect(share({ url })).toMatchObject({ sharedMediaId: null, sharedMediaLink: url });
+    expect(share({ url, id: '17900000000000009' })).toMatchObject({
+      sharedMediaId: '17900000000000009',
+      sharedMediaLink: null,
+    });
+    expect(share({})).toMatchObject({ sharedMediaId: null, sharedMediaLink: null });
   });
 
   it('marks a DM sharing a story (`story` / `ig_story`) a story share — a plain message otherwise (AT10)', () => {
@@ -360,6 +381,7 @@ describe('readInstagramWebhookEventDispatch', () => {
         attachmentEmail: null,
         storyId: null,
         sharedMediaId: null,
+        sharedMediaLink: null,
         isStoryShare: false,
         automationTap: {
           button: { automationPublicId: AUTOMATION, runPublicId: RUN },

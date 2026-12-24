@@ -3,10 +3,15 @@ import {
   type OrganizationPrincipalDatabaseScope,
   withAppDatabaseContext,
 } from '@/infrastructure/database/contexts/database-context.js';
+import { setLocalDatabaseConfig } from '@/infrastructure/database/contexts/database-context-runtime.js';
 import { runEnqueueAfterCommit } from '@/core/events/event-bus.js';
 import type { ChannelAccountPortScope } from '@/domains/app/sub-domains/channel-account/channel-account.types.js';
 import { env } from '@/shared/config/env.config.js';
 import type { SubscriptionService } from '@/domains/billing/sub-domains/subscription/subscription.service.js';
+import {
+  MESSAGE_MONTH_RECOUNT_STATEMENT_TIMEOUT,
+  type MessageMonthCountMode,
+} from './instagram-sending.constants.js';
 import type {
   MessageMonthCountRead,
   MessageMonthCountRepository,
@@ -15,9 +20,16 @@ import type {
 } from './message-month-count.repository.js';
 import {
   getCachedMessageMonthCount,
+  invalidateCachedMessageMonthCount,
   settleCachedMessageMonthCountAfterWrite,
   setCachedMessageMonthCount,
 } from './message-month-count.cache.js';
+import {
+  chooseCarriedStretches,
+  resolveMonthRecountReach,
+  utcDate,
+} from './message-month-recount.util.js';
+import { isPostgresLockTimeout } from '@/shared/utils/infrastructure/postgres-error.util.js';
 import { serverNow } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /**
@@ -27,7 +39,10 @@ import { serverNow } from '@/shared/utils/infrastructure/server-clock.util.js';
  * Notes: the subscription service in production (`AppContainerDependencies.quotaPeriodReader`);
  * absent, the month count stays on the calendar month.
  */
-export type MessageQuotaPeriodReader = Pick<SubscriptionService, 'readQuotaPeriod'>;
+export type MessageQuotaPeriodReader = Pick<
+  SubscriptionService,
+  'readQuotaPeriod' | 'readQuotaPeriodHistory'
+>;
 
 /** How long one organization's current period is kept in process at most (it also ends at the period's end). */
 const QUOTA_PERIOD_CACHE_MILLISECONDS = 5 * MILLISECONDS_PER_MINUTE;
@@ -45,9 +60,59 @@ function quotaPeriodCarry(
   return read.hadSubscription ? 'none' : 'calendar_month';
 }
 
-/** `YYYY-MM-DD` of an instant in UTC — the month count's period key. */
-function utcDate(instant: Date): string {
-  return instant.toISOString().slice(0, 10);
+/** The larger of the two counts of every slot. */
+function largerOfEachSlot({
+  first,
+  second,
+}: {
+  first: ReadonlyMap<number, number>;
+  second: ReadonlyMap<number, number>;
+}): Map<number, number> {
+  return new Map(
+    [...new Set([...first.keys(), ...second.keys()])].map((slot) => [
+      slot,
+      Math.max(first.get(slot) ?? 0, second.get(slot) ?? 0),
+    ]),
+  );
+}
+
+/** The counts of several maps added up, slot by slot. */
+function sumOfEachSlot(counts: readonly ReadonlyMap<number, number>[]): Map<number, number> {
+  const sums = new Map<number, number>();
+  for (const [slot, count] of counts.flatMap((slots) => [...slots])) {
+    sums.set(slot, (sums.get(slot) ?? 0) + count);
+  }
+  return sums;
+}
+
+/** Each slot's count without the DMs refused in it. */
+function withoutRefused({
+  counts,
+  refused,
+}: {
+  counts: ReadonlyMap<number, number>;
+  refused: ReadonlyMap<number, number>;
+}): Map<number, number> {
+  return new Map([...counts].map(([slot, count]) => [slot, count - (refused.get(slot) ?? 0)]));
+}
+
+/** All slots together. */
+function totalOf(counts: ReadonlyMap<number, number>): number {
+  return [...counts.values()].reduce((total, count) => total + count, 0);
+}
+
+/**
+ * What one organization's recount changed (bug R4 #10), over its slots.
+ *
+ * @remarks
+ * Notes: a slot is raised or lowered, never both; two accounts' slots may go different ways, so both
+ * numbers can be above 0. The repair duty logs them.
+ */
+export interface MonthRecountResult {
+  /** DMs really sent that were missing. */
+  addedCount: number;
+  /** DMs on record as refused, their count never given back. */
+  removedCount: number;
 }
 
 /**
@@ -131,6 +196,216 @@ export class MessageMonthCountService {
       expiresAt: Math.min(read.end.getTime(), nowMilliseconds + QUOTA_PERIOD_CACHE_MILLISECONDS),
     });
     return period;
+  }
+
+  /**
+   * How the month is counted now: billing's quota period with `BILLING_PERIOD_COUNTERS_ENABLED` on and
+   * a billing reader wired, else the calendar month.
+   */
+  get mode(): MessageMonthCountMode {
+    return env.BILLING_PERIOD_COUNTERS_ENABLED && this.quotaPeriodReader !== undefined
+      ? 'quota_period'
+      : 'calendar_month';
+  }
+
+  /**
+   * Recounts one organization's current month from the DMs really sent, once (bug R4 #10): a team
+   * whose number had stopped gets the DMs it misses, and the DMs Instagram refused whose count the
+   * release before never gave back are taken out. Answers what changed, or `null` when it was recounted
+   * already, another worker is at it, or a send held its period (it stays due then).
+   *
+   * @remarks
+   * - **Algorithm:** billing's period history first, in its own unit (never nested in another). Then
+   *   one unit in the scope: the organization's recount lock, the done record, one snapshot of the DMs
+   *   really sent and the stored counts (`MessageMonthCountRepository.readRecount`), the missing DMs
+   *   added, else those on record as refused taken out, the done record written — all or nothing, so a
+   *   crash leaves the organization due. A quota period's number is its own DMs and those of every period it carried in, back to the first
+   *   (`chooseCarriedStretches`). The record names the way of counting: after
+   *   `BILLING_PERIOD_COUNTERS_ENABLED` is flipped the month is recounted once more, into the row that
+   *   is read from then on.
+   * - **Failure modes:** a billing or database error propagates; the organization stays due. So does a
+   *   statement cancelled at {@link MESSAGE_MONTH_RECOUNT_STATEMENT_TIMEOUT} — sooner where the unit
+   *   holds rows a send waits for (`MessageMonthCountRepository.openPeriod`).
+   * - **Side effects:** the raised and lowered slots, the done record; the meter's Redis copy tombstoned
+   *   after the commit, whatever the flag, when something changed.
+   * - **Notes:** a count above the DMs found is lowered only by the DMs on record as refused, never
+   *   below those found: history can be gone — a message row 30 days after its week, a conversation
+   *   copy with its erased contact. That happens at an organization's first recount only: it leaves the
+   *   attempts as they are, so a later one (the flag flipped) would find the same DMs again.
+   */
+  async recountMonth({
+    scope,
+    organizationId,
+    runInDatabaseSlot,
+  }: ChannelAccountPortScope & {
+    /** The worker's slot of the database limiter, taken for each unit. */
+    runInDatabaseSlot: <T>(callback: () => Promise<T>) => Promise<T>;
+  }): Promise<MonthRecountResult | null> {
+    const { mode, quotaPeriodReader } = this;
+    const history =
+      mode === 'quota_period' && quotaPeriodReader !== undefined
+        ? await runInDatabaseSlot(() => quotaPeriodReader.readQuotaPeriodHistory(scope))
+        : null;
+    const recounted = runInDatabaseSlot(() =>
+      withAppDatabaseContext({
+        scope,
+        callback: async (databaseHandle) => {
+          await setLocalDatabaseConfig({
+            databaseHandle,
+            key: 'statement_timeout',
+            value: MESSAGE_MONTH_RECOUNT_STATEMENT_TIMEOUT,
+          });
+          if (!(await this.repository.tryLockRecount(organizationId))) return null;
+          const recountedAs = await this.repository.readRecountedAs(organizationId);
+          if (recountedAs === mode) return null;
+          // Recounted once already: the refused DMs still counted were taken out then.
+          const isRefusedRead = recountedAs === null;
+          const result =
+            history === null
+              ? await this.correctCalendarMonth({ organizationId, isRefusedRead })
+              : await this.correctQuotaPeriod({ organizationId, history, isRefusedRead });
+          await this.repository.markRecounted({ organizationId, mode });
+          if (result.addedCount > 0 || result.removedCount > 0) {
+            await runEnqueueAfterCommit(() =>
+              invalidateCachedMessageMonthCount(scope.organizationPublicId),
+            );
+          }
+          return result;
+        },
+      }),
+    );
+    return recounted.catch((error: unknown) => {
+      // A claim's carry held the period: the claim goes first, the organization stays due.
+      if (isPostgresLockTimeout(error)) return null;
+      throw error;
+    });
+  }
+
+  /** {@link recountMonth} of the calendar month: every DM since the 1st in its time zone. */
+  private async correctCalendarMonth({
+    organizationId,
+    isRefusedRead,
+  }: {
+    organizationId: number;
+    isRefusedRead: boolean;
+  }): Promise<MonthRecountResult> {
+    const periodStart = await this.repository.readMonthStart(organizationId);
+    const { sends, refused, stored } = await this.repository.readRecount({
+      organizationId,
+      ranges: [{ fromDate: periodStart, toAt: null }],
+      isRefusedRead,
+    });
+    return this.correctTo({
+      organizationId,
+      periodStart,
+      stored: stored.get(periodStart) ?? new Map(),
+      counted: sumOfEachSlot(sends),
+      refused: sumOfEachSlot(refused),
+    });
+  }
+
+  /**
+   * {@link recountMonth} of billing's quota period. A period with no row yet gets its rows first
+   * (`MessageMonthCountRepository.openPeriod`): the count it carries is settled here, once, and no
+   * claim or read carries one beside it or after it.
+   */
+  private async correctQuotaPeriod({
+    organizationId,
+    history,
+    isRefusedRead,
+  }: {
+    organizationId: number;
+    history: Awaited<ReturnType<MessageQuotaPeriodReader['readQuotaPeriodHistory']>>;
+    isRefusedRead: boolean;
+  }): Promise<MonthRecountResult> {
+    const reach = resolveMonthRecountReach(history);
+    const { stretches, cutovers } = reach;
+    const current = stretches.at(-1);
+    if (current === undefined) return { addedCount: 0, removedCount: 0 };
+    const wasEmpty = await this.repository.openPeriod({
+      organizationId,
+      periodStart: current.startDate,
+    });
+    const { sends, refused, stored } = await this.repository.readRecount({
+      organizationId,
+      isRefusedRead,
+      ranges: [
+        ...stretches.map(({ from, to }) => ({ fromAt: from, toAt: to })),
+        ...cutovers.map(({ stretchIndex, monthDate }) => ({
+          fromDate: monthDate,
+          toAt: stretches[stretchIndex]?.from ?? null,
+        })),
+      ],
+    });
+    const carried = chooseCarriedStretches({
+      reach,
+      storedPeriodStarts: new Set(stored.keys()),
+      hasSendsIn: (stretchIndex) => (sends[stretchIndex]?.size ?? 0) > 0,
+    });
+    const rangeIndexes = [
+      ...carried.stretchIndexes,
+      ...(carried.cutoverIndex === null ? [] : [stretches.length + carried.cutoverIndex]),
+    ];
+    const sumOfRanges = (byRange: readonly ReadonlyMap<number, number>[]) =>
+      sumOfEachSlot(rangeIndexes.map((index) => byRange[index] ?? new Map<number, number>()));
+    const reallySent = sumOfRanges(sends);
+    const reallyRefused = sumOfRanges(refused);
+    // Not read or counted into yet: it takes in the stored count of the period before, when larger.
+    const taken =
+      wasEmpty && carried.carriedFrom !== null ? stored.get(carried.carriedFrom) : undefined;
+    return this.correctTo({
+      organizationId,
+      periodStart: current.startDate,
+      stored: stored.get(current.startDate) ?? new Map(),
+      counted: largerOfEachSlot({
+        first: reallySent,
+        second: withoutRefused({ counts: taken ?? new Map(), refused: reallyRefused }),
+      }),
+      refused: reallyRefused,
+      isLastCounted: true,
+    });
+  }
+
+  /**
+   * Adds what each slot misses of `counted`; from a slot above it takes out its `refused` DMs, down to
+   * `counted` at most. Answers how many of each. `isLastCounted`: the period is marked as counted into
+   * last in any case, so the next one never takes a wrong row's count (BP3).
+   */
+  private async correctTo({
+    organizationId,
+    periodStart,
+    stored,
+    counted,
+    refused,
+    isLastCounted = false,
+  }: {
+    organizationId: number;
+    periodStart: string;
+    stored: ReadonlyMap<number, number>;
+    counted: ReadonlyMap<number, number>;
+    /** Slot → DMs on record as refused though counted. */
+    refused: ReadonlyMap<number, number>;
+    isLastCounted?: boolean;
+  }): Promise<MonthRecountResult> {
+    const missing = new Map(
+      [...counted]
+        .map(([slot, count]) => [slot, count - (stored.get(slot) ?? 0)] as const)
+        .filter(([, count]) => count > 0),
+    );
+    const lowest = largerOfEachSlot({
+      first: counted,
+      second: withoutRefused({ counts: stored, refused }),
+    });
+    const stillCounted = new Map(
+      [...stored]
+        .map(([slot, count]) => [slot, count - (lowest.get(slot) ?? 0)] as const)
+        .filter(([, count]) => count > 0),
+    );
+    const addedCount = totalOf(missing);
+    if (isLastCounted && missing.size === 0) missing.set([...stored.keys()][0] ?? 0, 0);
+    await this.repository.raiseMonth({ organizationId, periodStart, missing });
+    await this.repository.lowerMonth({ organizationId, periodStart, refused: stillCounted });
+    return { addedCount, removedCount: totalOf(stillCounted) };
   }
 
   /**

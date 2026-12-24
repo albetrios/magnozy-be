@@ -21,7 +21,7 @@ const { messages, lanes, attempts, dayCounts, minuteCounts, monthCounts, afterCo
     // The slow lane's hold check of a run's private reply (fix-instagram-flow-tests SE-7, SE-11): no
     // lane rows, no quiet hours — a free lane, so the public reply keeps the old order.
     lanes: { listByAccount: vi.fn(), readQuietHours: vi.fn() },
-    attempts: { start: vi.fn(), finish: vi.fn() },
+    attempts: { start: vi.fn(), finish: vi.fn(), markMonthCountReturned: vi.fn() },
     dayCounts: { addToToday: vi.fn() },
     minuteCounts: { subtractFromMinute: vi.fn() },
     monthCounts: { subtractFromMonth: vi.fn() },
@@ -247,6 +247,7 @@ describe('InstagramOutgoingMessageService', () => {
         instagramMessageId: null,
         isTryUsed: true,
         giveBack: { countGroup: 'fast', claimedAt },
+        monthClaim: { attempt: { organizationId: 7, id: 100, startedAt: claimedAt } },
       }),
     );
     expect(messages.putBackWaiting).toHaveBeenCalledWith(
@@ -263,12 +264,54 @@ describe('InstagramOutgoingMessageService', () => {
       organizationId: 7,
       channelAccountId: 11,
       count: 1,
+      claimedAt,
     });
     expect(afterCommit).toHaveBeenCalledTimes(1);
     expect(dayCounts.addToToday).not.toHaveBeenCalled();
     expect(recordRunMessageResult).not.toHaveBeenCalled();
     expect(recordBroadcastMessageResult).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ['sent', 0],
+    ['unknown', 0],
+    ['failed', 1],
+    ['skipped', 1],
+    ['expired', 1],
+  ] as const)(
+    'a counted DM that ends %s: %i taken out of the period its claim counted in, the pace count kept (bug R4 #10)',
+    async (status, taken) => {
+      const claimedAt = new Date('2026-11-25T09:00:00.000Z');
+      const period = { startDate: '2026-11-10', endDate: '2026-12-10', carry: 'none' as const };
+      const attempt = { organizationId: 7, id: 100, startedAt: claimedAt };
+      const input = resultInput({ status, monthClaim: { attempt, period } });
+
+      await service.saveSendResult(input);
+      expect(monthCounts.subtractFromMonth).toHaveBeenCalledTimes(taken);
+      expect(attempts.markMonthCountReturned.mock.calls).toEqual(taken > 0 ? [[attempt]] : []);
+      if (taken > 0) {
+        expect(monthCounts.subtractFromMonth).toHaveBeenCalledWith({
+          organizationId: 7,
+          channelAccountId: 11,
+          count: 1,
+          claimedAt,
+          period,
+        });
+      }
+      expect(minuteCounts.subtractFromMinute).not.toHaveBeenCalled();
+
+      // No DM, or a claim whose month the caller does not know: never.
+      monthCounts.subtractFromMonth.mockClear();
+      attempts.markMonthCountReturned.mockClear();
+      messages.finishSending.mockResolvedValueOnce(
+        messageRow({ is_counted_as_direct_message: false }),
+      );
+      await service.saveSendResult(input);
+      await service.saveSendResult(resultInput({ status }));
+      expect(monthCounts.subtractFromMonth).not.toHaveBeenCalled();
+      expect(attempts.markMonthCountReturned).not.toHaveBeenCalled();
+    },
+  );
 
   it('a repeat save for a settled message changes nothing', async () => {
     messages.finishSending.mockResolvedValueOnce(null);

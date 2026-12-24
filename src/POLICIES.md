@@ -353,6 +353,16 @@ The canonical exports live under [src/shared/constants/](src/shared/constants/) 
   - Increasing → a flooded account's comments and a bulk change's tag events wait longer behind DMs and normal comments (at the old "never", they could wait without end).
 - **Last reviewed**: 2026-12-04
 
+## INSTAGRAM_SHARED_POST_MISS_TTL_SECONDS
+
+- **Value**: 600 seconds (10 minutes)
+- **Source**: [src/domains/app/sub-domains/instagram-webhook/instagram-webhook.constants.ts](src/domains/app/sub-domains/instagram-webhook/instagram-webhook.constants.ts) (domain-local constant)
+- **Rationale**: A shared post that arrives with only a link is looked for among the account's newest 150 posts on Instagram (up to three calls, fix-finish-partly-fixed D18), and when those are all newer than the time its short code carries, among the posts of the days around that time (normally one call more, at most three). A link found among none of them — a stranger's post, or an own post scheduled more than two days ahead and behind the newest 150 — is remembered this long in Redis (`app:instagram_webhook:shared_post_miss:<account>:<short code>`), so the same post passed around costs one look, not one per share. A search that stopped at its page limit is remembered too; a failed read, or one held by Meta's usage, is not. Redis unavailable → the link is looked for again (fail open).
+- **Consequences of change**:
+  - Decreasing → more Instagram calls when many people share the same post of another account.
+  - Increasing → an own post Instagram listed late stays without its thank-you for longer, unless it is stored meanwhile (stored posts are asked first).
+- **Last reviewed**: 2026-12-24
+
 ## INSTAGRAM_WEBHOOK_EVENTS_PER_JOB
 
 - **Value**: 25 events

@@ -22,6 +22,7 @@ function reader(
       source,
       hadSubscription,
     })),
+    readQuotaPeriodHistory: vi.fn(async (_scope: unknown) => []),
   };
 }
 

@@ -482,6 +482,27 @@ export class InstagramMediaService {
   }
 
   /**
+   * The account's stored post with this short code, or `null` when it is not stored — a post shared
+   * by its link only (R4 #3).
+   *
+   * @remarks
+   * Algorithm: one read keyed by the account, in its organization scope (joining the caller's unit
+   * of work when one is open). Failure modes: none of its own. Side effects: none — never Instagram.
+   */
+  async findStoredMediaByShortcode({
+    scope,
+    channelAccount,
+    shortcode,
+  }: Omit<InstagramStoredMediaTarget, 'instagramMediaId'> & {
+    shortcode: string;
+  }): Promise<InstagramMediaRow | null> {
+    return withAppDatabaseContext({
+      scope,
+      callback: () => this.mediaRepository.findByShortcode({ ...channelAccount, shortcode }),
+    });
+  }
+
+  /**
    * The missed-comment watch's write on a stored post (D40, IA17): when it read the comments, when it
    * reads next (`null` stops the watch) and the newest comment it saw — for the missed-comment look
    * (WC-26, sub-domain 5) and whoever starts or stops watching a post (sub-domain 4).

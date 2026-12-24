@@ -372,6 +372,7 @@ export function createInstagramSendRepairDutyServices({
   heldMessageWaker,
   runInDatabaseSlot,
   readMonthPeriod,
+  monthCountService,
 }: {
   sendingGate: RepairDutyGate;
   messageService: Pick<
@@ -396,6 +397,8 @@ export function createInstagramSendRepairDutyServices({
   runInDatabaseSlot: <T>(callback: () => Promise<T>) => Promise<T>;
   /** The quota period now (`MessageMonthCountService.readMonthPeriod`, fix-dm-engine-hardening SNM6). */
   readMonthPeriod?: InstagramSendingRepairDependencies['readMonthPeriod'];
+  /** The month count service — the once-only month recount of `repair-counts` (bug R4 #10). */
+  monthCountService?: InstagramSendingRepairDependencies['monthCountService'];
 }): InstagramSendRepairDutyServices {
   return {
     sendingGate,
@@ -407,6 +410,7 @@ export function createInstagramSendRepairDutyServices({
       runInDatabaseSlot,
       jobScopeFor: (organizationPublicId) => PRINCIPAL_SCOPE.JOB({ organizationPublicId }),
       readMonthPeriod,
+      monthCountService,
     }),
     broadcastSendQueue,
     broadcastAudienceResumeQueue,

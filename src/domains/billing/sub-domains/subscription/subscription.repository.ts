@@ -34,6 +34,7 @@ import { generatePublicId } from '@/shared/utils/identity/public-id.util.js';
 import {
   NEVER_BILLED_SUBSCRIPTION_STATUSES,
   QUOTA_PERIOD_ANCHOR_STATUSES,
+  type QuotaPeriodHistorySubscription,
 } from './subscription-period.util.js';
 import { runInsertWithPublicIdentifierRetry } from '@/shared/utils/infrastructure/postgres-error.util.js';
 import { parsePlanFeaturesWithDefaults } from '@/domains/billing/sub-domains/plan/plan-features.util.js';
@@ -304,6 +305,47 @@ export class SubscriptionRepository {
       database_now: organization.database_now,
       had_subscription: organization.had_subscription,
       subscription: subscription ?? null,
+    };
+  }
+
+  /**
+   * What the DM count's past periods are read back from (bug R4 #10): the organization's creation
+   * time, the database clock and its subscription rows, the newest {@link DEFAULT_REPOSITORY_LIST_LIMIT}.
+   * `null` when the organization does not exist.
+   */
+  async findQuotaPeriodHistorySubject(organization_public_id: string): Promise<{
+    organization_created_at: Date;
+    database_now: Date;
+    subscriptions: QuotaPeriodHistorySubscription[];
+  } | null> {
+    const [organization] = await this.db()
+      .select({
+        id: organizations.id,
+        created_at: organizations.created_at,
+        database_now: sql<Date>`now()`.mapWith((value: string | Date) => new Date(value)),
+      })
+      .from(organizations)
+      .where(eq(organizations.public_id, organization_public_id))
+      .limit(1);
+    if (organization === undefined) return null;
+    const rows = await this.db()
+      .select({
+        status: subscriptions.status,
+        created_at: subscriptions.created_at,
+        updated_at: subscriptions.updated_at,
+        current_period_start: subscriptions.current_period_start,
+        trial_end: subscriptions.trial_end,
+        canceled_at: subscriptions.canceled_at,
+        last_stripe_event_created_at: subscriptions.last_stripe_event_created_at,
+      })
+      .from(subscriptions)
+      .where(eq(subscriptions.organization_id, organization.id))
+      .orderBy(desc(subscriptions.created_at), desc(subscriptions.id))
+      .limit(DEFAULT_REPOSITORY_LIST_LIMIT);
+    return {
+      organization_created_at: organization.created_at,
+      database_now: organization.database_now,
+      subscriptions: rows,
     };
   }
 

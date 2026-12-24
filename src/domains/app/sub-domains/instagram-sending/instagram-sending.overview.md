@@ -35,7 +35,7 @@ instagram_not_connected` for another organization's, a revoked or a non-Instagra
 
 - **Repair duties (R47, SN6, P94)** — `instagram-sending-repair.service.ts` (`InstagramSendingRepairService`: WC-13 lost
   turns, WC-14 stuck sends, WC-15 the 7-day expiry, WC-17 closed windows, WC-18 the reply trim, WC-19 the paused cancel,
-  WC-20 the send counts) over `instagram-sending-repair.repository.ts` (the cross-organization reads under the
+  WC-20 the send counts and the once-only month recount) over `instagram-sending-repair.repository.ts` (the cross-organization reads under the
   `app.global_retention_cleanup` arm, each organization's writes in its job scope); `workers/instagram-send-repair-duties.processor.ts`
   routes the nineteen every-minute jobs on the repair queue `instagram-sending-repair` — each at its own second of the minute, its index × 3 s (`instagramSendRepairDutyCron`, fix-instagram-pipeline-tuning T2, P-D6), so they do not all ask for the database slots at second 0 — (these seven, 7's broadcast start
   and end, 3.B's tag-event pick-up and 4.B's open-run key repair; feat-instagram-inbox R11's inbox upkeep
@@ -125,6 +125,34 @@ instagram_not_connected` for another organization's, a revoked or a non-Instagra
   A plain roll-forward never carries; a give-back still lands in its claim's period (D42). The service is the month's
   period read, the month add (tombstones the copy after commit; TTL-only with `BILLING_PERIOD_COUNTERS_ENABLED`, R6) and route 64's read through the 10-second
   Redis copy `app:message_month_count:<organization>`.
+  **What stays in the month (bug R4 #10)**: a DM is counted in its claim's commit and stays only when it ends `sent`, or
+  `unknown` (Meta may have delivered it) — `INSTAGRAM_MONTH_COUNTED_RESULTS`. Any other result (`failed`, `skipped`,
+  `expired`, back to `waiting`) takes it out again in the result save's commit, from the period or calendar month its claim
+  counted in (`subtractFromMonth`), never below zero: a DM Instagram refuses reached nobody. The pace counts (gate 1, the
+  minutes) are apart: they count calls to Meta, so a refused one stays in them.
+  **The once-only recount (bug R4 #10)**: `repair-counts` recounts each organization's current month once, from the DMs
+  really sent (`recountMonth` → `readRecount`, `raiseMonth`), so a number that had stopped is right again. A DM really sent is a
+  counted message `sent`, `unknown` or `sending`, plus the earlier sends its conversation copies tell of (a question asked
+  again, a message row already deleted). One statement reads the DMs and the stored counts together and the difference is
+  added, never written as a total, so a claim beside it is neither lost nor doubled. A count above the DMs found is
+  lowered only on evidence, at an organization's first recount: by the claims on record as refused whose count was
+  never given back (`lowerMonth`), never below the DMs found. Such a claim was refused for good
+  (`INSTAGRAM_REFUSED_RESULT_GROUPS`; `try_later` or `already_sent_first` only where it ended the message so) and its
+  send attempt is not marked `is_month_count_returned`. The result save marks each claim whose count it gives back, in
+  the same commit; the release before gave none back for a refusal and wrote no mark. So it does not matter which
+  process recounts, or when, nor what the owner's retry made of the message. Attempts are kept 8 days, so older
+  refusals stay counted. Anything else that explains a higher count may be deleted history, so it stays. A period with no row yet gets its 16 rows at 0 first (`openPeriod`), so what it carries is brought in
+  once: by the recount, or by the claim or meter read already carrying it, never by both. A DM counts at its claim, as
+  the live count does, while its send attempt is kept (8 days), else when it was sent. A quota period's number holds the DMs of every period it carried in, back to the first
+  (`message-month-recount.util.ts` over billing's `readQuotaPeriodHistory`): Free → trial → paid counts all three, a
+  cancelled plan's DMs stay out of the Free window and of the plan after it. The done record is
+  `recounted_as` on one of the organization's rows: the way of counting it was recounted for, so a switch of
+  `BILLING_PERIOD_COUNTERS_ENABLED` recounts once more, into the row read from then on. The record is deleted with its row
+  after 13 months; the month current then may be recounted once more, which adds what is missing (every claim refused since is marked). Each statement of a
+  recount gets 30 s (`MESSAGE_MONTH_RECOUNT_STATEMENT_TIMEOUT`), 2 s once it made an empty period's rows, which a send's
+  claim waits on until it commits (`MESSAGE_MONTH_OPENED_STATEMENT_TIMEOUT`). An organization whose recount fails is passed
+  over by that worker process for 5 minutes, doubling up to 6 hours, while the others go on. The recount waits until the worker process
+  is up 10 minutes: the previous release's worker counts into the wrong row until it is gone.
   The month is counted, never limited (change-flowdm-no-limits K6, IS1–IS4): no plan limit is read, the claim takes no
   month lock and answers no `month_limit` / `month_busy`, nothing starts `plan_limit` and there are no 80 % / 100 %
   notices. `workers/message-month-notice-check.constants.ts` keeps only the old backup check's job name, so the intake
@@ -429,4 +457,5 @@ instagram_not_connected` for another organization's, a revoked or a non-Instagra
 - **Meta's usage is the connection's** (P51, SN23): every Meta call of this sub-domain reads its pace through
   `InstagramSendAccessService` first and passes the connection's recorder; `wait` means no call before `waitUntil`.
 - **No piece sends twice** (D17): only the claim moves a message to `sending`; a timeout or a cut call saves `unknown`,
-  never sent again by itself; a stop never fails a DM — it goes back to `waiting`, no try used, its counts given back.
+  never sent again by itself; a stop never fails a DM — it goes back to `waiting`, no try used, its counts given back; a DM refused
+  for good leaves the month but not the pace counts.

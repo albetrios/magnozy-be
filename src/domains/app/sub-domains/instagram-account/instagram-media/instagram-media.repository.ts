@@ -211,6 +211,37 @@ export class InstagramMediaRepository {
   }
 
   /**
+   * The account's stored post with this short code, or `null` (R4 #3): the `shortcode` column when
+   * Instagram gave it, else the code in the stored `permalink`. A stored story is none.
+   */
+  async findByShortcode({
+    organizationId,
+    channelAccountId,
+    shortcode,
+  }: ChannelAccountKey & {
+    /** Letters, digits, `-` and `_` only (`readInstagramPostLink`), so the pattern holds no wildcard. */
+    shortcode: string;
+  }): Promise<InstagramMediaRow | null> {
+    const postPath = `/(p|reel|reels|tv)/${shortcode}([/?#]|$)`;
+    const rows = await this.db()
+      .select()
+      .from(instagram_media)
+      .where(
+        and(
+          eq(instagram_media.organization_id, organizationId),
+          eq(instagram_media.channel_account_id, channelAccountId),
+          NOT_A_STORY,
+          or(
+            eq(instagram_media.shortcode, shortcode),
+            sql`${instagram_media.permalink} ~ ${postPath}`,
+          ),
+        ),
+      )
+      .limit(1);
+    return rows[0] ?? null;
+  }
+
+  /**
    * The account's stored post with this Instagram media id, or `null` — event processing reads it
    * from Instagram only when it is not stored yet (WH13). With `isAvailablePostOnly`, only a post an
    * automation can still target: not one Instagram reported gone (`unavailable_at`, IM8) and not a

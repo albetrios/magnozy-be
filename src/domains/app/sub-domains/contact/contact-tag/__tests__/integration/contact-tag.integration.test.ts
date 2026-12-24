@@ -17,6 +17,9 @@ import { contact_tags } from '@/domains/app/sub-domains/contact/contact-tag/cont
 import { contact_bulk_actions } from '@/domains/app/sub-domains/contact/contact-bulk-action/contact-bulk-action.schema.js';
 import { generatePublicId } from '@/shared/utils/identity/public-id.util.js';
 import { CONTACT_TAG_LIST_MAX_COUNT } from '@/domains/app/sub-domains/contact/contact.constants.js';
+import { applyOneSpellingMigration } from '@/domains/app/sub-domains/contact/contact-tag/__tests__/factories/contact-tag-one-spelling.factory.js';
+import { runContactTagCountFoldDuty } from '@/domains/app/sub-domains/contact/workers/contact-tag-count-fold.processor.js';
+import { runOrganizationScopedWorkerJob } from '@/infrastructure/queue/worker-runtime/worker-processor.util.js';
 import { createTestApp } from '@/tests/helpers/test-app.js';
 import { getOperatorDatabase } from '@/tests/helpers/operator-database.js';
 import { cleanupDatabase } from '@/tests/helpers/test-database.js';
@@ -1386,6 +1389,106 @@ describe('Contact tag routes (list rows, rename, merge, delete)', () => {
       expect((await readContactRow(twins.both.id))?.tags).toEqual([composed]);
       expect(await tagEventsOf(twins.composedOnly.id)).toEqual([]);
       expect(await tagRowNames()).toEqual([composed]);
+    });
+
+    describe('after the migration that joins the stored pairs (Round 5 bug 9)', () => {
+      /** Who the contact list answers for a query, by public id. */
+      async function peopleBy(query: string): Promise<string[]> {
+        const response = await injectAuthenticated(app, {
+          method: 'GET',
+          url: `${CONTACTS_PATH}?channel_account_id=${account.public_id}&${query}`,
+          token: team.ownerToken,
+        });
+        expect(response.statusCode, response.body).toBe(200);
+        return (response.json() as { data: { id: string }[] }).data.map((each) => each.id).sort();
+      }
+
+      /** The list's `tags` filter and a saved group's `tags` condition, by one spelling. */
+      async function peopleTagged(name: string): Promise<string[][]> {
+        const tree = { op: 'and', items: [{ field: 'tags', match: 'any', values: [name] }] };
+        return [
+          await peopleBy(`tags=${encodeURIComponent(name)}`),
+          await peopleBy(`conditions=${encodeURIComponent(JSON.stringify(tree))}`),
+        ];
+      }
+
+      it.each([
+        ['café', composed, decomposed],
+        ['naïve', 'na\u00EFve fan', 'nai\u0308ve fan'],
+        [
+          'the Hindi word',
+          '\u091C\u093C\u0930\u0942\u0930\u0940',
+          '\u095B\u0930\u0942\u0930\u0940',
+        ],
+      ])(
+        '%s: Manage tags shows one row with its people, and either spelling finds the same people as before',
+        async (_word, kept, other) => {
+          const people = [
+            await contactOfTeam([kept, other]),
+            await contactOfTeam([other]),
+            await contactOfTeam([kept]),
+          ];
+          await contactOfTeam(['vip']);
+          expect(await tagList()).toHaveLength(3);
+          const before = [...(await peopleTagged(kept)), ...(await peopleTagged(other))];
+          expect(before[0]).toEqual(people.map((person) => person.public_id).sort());
+
+          await applyOneSpellingMigration();
+
+          expect([...(await peopleTagged(kept)), ...(await peopleTagged(other))]).toEqual(before);
+          expect((await tagList()).map((each) => [each.name, each.contact_count])).toEqual([
+            [kept, 3],
+            ['vip', 1],
+          ]);
+          for (const person of people) {
+            expect((await readContactRow(person.id))?.tags).toEqual([kept]);
+          }
+        },
+      );
+
+      it('an automation adding the other form keeps one tag', async () => {
+        const holder = await contactOfTeam([decomposed]);
+        const newcomer = await contactOfTeam([]);
+        await applyOneSpellingMigration();
+
+        for (const contact of [holder, newcomer]) {
+          await runOrganizationScopedWorkerJob({
+            job: { organizationPublicId: team.organization.public_id },
+            processor: (databaseHandle) =>
+              app.appDomain.contactService.addContactTags({
+                databaseHandle,
+                organizationId: team.organization.id,
+                contactId: contact.id,
+                tags: [decomposed],
+              }),
+          });
+        }
+
+        expect((await readContactRow(holder.id))?.tags).toEqual([composed]);
+        expect((await readContactRow(newcomer.id))?.tags).toEqual([composed]);
+        expect((await tagList()).map((each) => [each.name, each.contact_count])).toEqual([
+          [composed, 2],
+        ]);
+      });
+
+      it("the minute's fold joins a pair saved after it, on the worker's own connection", async () => {
+        await storedTwins();
+        await getOperatorDatabase().insert(contact_tag_count_deltas).values({
+          organization_id: team.organization.id,
+          channel_account_id: account.channel_account_id,
+          tag: decomposed,
+          change: 1,
+        });
+
+        await runContactTagCountFoldDuty({
+          context: { now: new Date(), isBudgetSpent: () => false },
+          runInDatabaseSlot: (callback) => callback(),
+        });
+
+        expect((await tagList()).map((each) => [each.name, each.contact_count])).toEqual([
+          [composed, 3],
+        ]);
+      });
     });
   });
 });

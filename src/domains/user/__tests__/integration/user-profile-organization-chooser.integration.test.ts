@@ -254,6 +254,21 @@ describe('§ 11.A — the person and the organization chooser', () => {
         stopped_reason: 'bad_text',
         stopped_at: new Date(),
       });
+      // On an account the owner paused: nothing answers until it is resumed (fix-finish-partly-fixed, Round 4 #7).
+      const pausedAccount = await insertChannelAccount({
+        organizationId: owned.organization.id,
+        providerAccountId: '17841400000000004',
+      });
+      await operatorQuery.unsafe(
+        'UPDATE app.channel_accounts SET paused_at = now() WHERE id = $1',
+        [pausedAccount.id],
+      );
+      await insertAutomation({
+        organizationId: owned.organization.id,
+        channelAccountId: pausedAccount.id,
+        status: 'live',
+        name: 'Live on a paused account',
+      });
 
       // Joined as a member of the stranger's organization, with a custom main role.
       const joined = await createTeamOrganization({ ownerUserId: stranger.id, name: 'Bloom Co' });
@@ -287,7 +302,7 @@ describe('§ 11.A — the person and the organization chooser', () => {
         name: 'Acme Studio',
         role: { name: 'Owner' },
         members_count: 2,
-        channel_accounts_count: 1,
+        channel_accounts_count: 2,
         live_automations_count: 1,
       });
       expect(items[1]).toMatchObject({
@@ -298,6 +313,15 @@ describe('§ 11.A — the person and the organization chooser', () => {
         live_automations_count: 0,
       });
       expect(items[0]).toHaveProperty('logo_color');
+
+      // Resumed: its live automation counts again.
+      await operatorQuery.unsafe('UPDATE app.channel_accounts SET paused_at = NULL WHERE id = $1', [
+        pausedAccount.id,
+      ]);
+      const resumed = await call({ method: 'GET', path: '/users/me/organizations', token });
+      expect((resumed.json() as { data: Record<string, unknown>[] }).data[0]).toMatchObject({
+        live_automations_count: 2,
+      });
       expect(items[0]).toHaveProperty('slug');
 
       // The app's function never counts an organization the user is not an active member of.

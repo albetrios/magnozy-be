@@ -118,6 +118,11 @@ export type InstagramWebhookEventDispatch =
       /** The shared post, when Meta named it. */
       sharedMediaId: string | null;
       /**
+       * The shared post's link when Meta sent no id (R4 #3) — whose post it is, is read from the
+       * account's own posts; needs a real Instagram check.
+       */
+      sharedMediaLink: string | null;
+      /**
        * A plain `message` whose attachment shares a story (`story` / `ig_story`) — offered to
        * story-repost automations first (feat-automation-triggers AT10, T-D20, T-D21).
        */
@@ -286,6 +291,14 @@ function readAttachmentId({
   return null;
 }
 
+/** The link of the first attachment that shares a post (`payload.url`); `null` when it has none. */
+function readSharedPostLink(message: MetaObject): string | null {
+  const shared = readAttachments(message).find(
+    ({ type }) => typeof type === 'string' && INSTAGRAM_SHARED_POST_ATTACHMENT_TYPES.includes(type),
+  );
+  return readText(asMetaObject(shared?.payload)?.url);
+}
+
 /** A stored comment or Live comment: its id, post, parent, ad, text and the commenter's username. */
 function readComment({
   inboundKind,
@@ -383,15 +396,18 @@ function readMessage({
   } else if (inboundKind === 'story_mention') {
     storyId = readAttachmentId({ message, types: ['story_mention'] });
   }
+  const sharedMediaId =
+    inboundKind === 'shared_post'
+      ? readAttachmentId({ message, types: INSTAGRAM_SHARED_POST_ATTACHMENT_TYPES })
+      : null;
   return {
     inboundKind,
     contactInstagramUserId,
     ...carried,
     storyId,
-    sharedMediaId:
-      inboundKind === 'shared_post'
-        ? readAttachmentId({ message, types: INSTAGRAM_SHARED_POST_ATTACHMENT_TYPES })
-        : null,
+    sharedMediaId,
+    sharedMediaLink:
+      inboundKind === 'shared_post' && sharedMediaId === null ? readSharedPostLink(message) : null,
     isStoryShare:
       inboundKind === 'message' &&
       readAttachments(message).some(
