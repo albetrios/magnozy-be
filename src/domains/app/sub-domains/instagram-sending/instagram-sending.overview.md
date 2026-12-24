@@ -134,8 +134,12 @@ instagram_not_connected` for another organization's, a revoked or a non-Instagra
   really sent (`recountMonth` → `readRecount`, `raiseMonth`), so a number that had stopped is right again. A DM really sent is a
   counted message `sent`, `unknown` or `sending`, plus the earlier sends its conversation copies tell of (a question asked
   again, a message row already deleted). One statement reads the DMs and the stored counts together and the difference is
-  added, never written as a total, so a claim beside it is neither lost nor doubled; a count is never lowered, since old
-  history may be gone. A period with no row yet gets its 16 rows at 0 first (`openPeriod`), so what it carries is brought in
+  added, never written as a total, so a claim beside it is neither lost nor doubled. A count above the DMs found is
+  lowered only on evidence, at an organization's first recount: by the DMs on record as refused though counted
+  (`lowerMonth`), never below the DMs found. Such a DM ended `failed`, `skipped` or `expired`, and its newest send
+  attempt was refused for good (`INSTAGRAM_REFUSED_RESULT_GROUPS`, or `tries_used_up`) and began before this worker
+  process did — the release before gave no such count back; this one does. Attempts are kept 8 days, so older refusals
+  stay counted. Anything else that explains a higher count may be deleted history, so it stays. A period with no row yet gets its 16 rows at 0 first (`openPeriod`), so what it carries is brought in
   once: by the recount, or by the claim or meter read already carrying it, never by both. A DM counts at its claim, as
   the live count does, while its send attempt is kept (8 days), else when it was sent. A quota period's number holds the DMs of every period it carried in, back to the first
   (`message-month-recount.util.ts` over billing's `readQuotaPeriodHistory`): Free → trial → paid counts all three, a

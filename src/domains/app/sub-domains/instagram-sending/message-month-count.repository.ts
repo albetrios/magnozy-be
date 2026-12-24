@@ -1,4 +1,4 @@
-import { type SQL, and, eq, sql } from 'drizzle-orm';
+import { type SQL, and, eq, isNotNull, sql } from 'drizzle-orm';
 import {
   type RequestScopedPostgresDatabase,
   assertWorkerDatabaseContext,
@@ -11,10 +11,12 @@ import {
   type BatchDeleteResult,
   readOldestOverdueSeconds,
 } from '@/infrastructure/database/utils/batch-delete.util.js';
+import { sqlArrayParameter } from '@/infrastructure/database/utils/sql-array.util.js';
 import { DEFAULT_BATCH_DELETE_ROW_COUNT } from '@/shared/constants/limits.constants.js';
 import { organizations } from '@/domains/tenancy/sub-domains/organization/organization.schema.js';
 import { message_month_counts } from './message-month-count.schema.js';
 import {
+  INSTAGRAM_REFUSED_RESULT_GROUPS,
   MESSAGE_MONTH_COUNT_SLOTS,
   MESSAGE_MONTH_OPENED_STATEMENT_TIMEOUT,
   MESSAGE_MONTH_OPEN_LOCK_TIMEOUT,
@@ -74,6 +76,8 @@ export type MessageMonthRecountRange = ({ fromAt: Date } | { fromDate: string })
 export interface MessageMonthRecountRead {
   /** By range: slot → DMs really sent. */
   sends: Map<number, number>[];
+  /** By range: slot → DMs on record as refused though their claim stayed counted. */
+  refused: Map<number, number>[];
   /** By stored `period_start`: slot → count. */
   stored: Map<string, Map<number, number>>;
 }
@@ -126,7 +130,8 @@ function rowsOf<Row>(result: unknown): Row[] {
  *   wait on each other's row lock. Every statement names `organization_id`.
  * - **Failure modes:** none of its own; an organization the scope cannot see reads a zero month.
  * - **Side effects:** the add upserts one slot row; the once-only recount (bug R4 #10,
- *   {@link MessageMonthCountRepository.raiseMonth}) raises the slots that miss DMs.
+ *   {@link MessageMonthCountRepository.raiseMonth}) raises the slots that miss DMs and takes out those
+ *   on record as refused ({@link MessageMonthCountRepository.lowerMonth}).
  * - **Notes:** the 13-month delete (WC-54) is the hourly clean-up's (ROUTE row R50, {@link MessageMonthCountRepository.deleteMonthsBefore}).
  */
 export class MessageMonthCountRepository {
@@ -257,30 +262,24 @@ export class MessageMonthCountRepository {
     return row?.is_locked === true;
   }
 
-  /** Whether the organization's current month was already recounted for this way of counting. */
-  async isRecounted({
-    organizationId,
-    mode,
-  }: {
-    organizationId: number;
-    mode: MessageMonthCountMode;
-  }): Promise<boolean> {
-    const rows = await this.db()
-      .select({ slot: message_month_counts.slot })
+  /** The way of counting the organization's month was last recounted for; `null` = never recounted. */
+  async readRecountedAs(organizationId: number): Promise<string | null> {
+    const [row] = await this.db()
+      .select({ recountedAs: message_month_counts.recounted_as })
       .from(message_month_counts)
       .where(
         and(
           eq(message_month_counts.organization_id, organizationId),
-          eq(message_month_counts.recounted_as, mode),
+          isNotNull(message_month_counts.recounted_as),
         ),
       )
       .limit(1);
-    return rows.length > 0;
+    return row?.recountedAs ?? null;
   }
 
   /**
-   * What the recount decides from (bug R4 #10), as one snapshot: the DMs really sent in each range,
-   * by slot, and every count row of the organization.
+   * What the recount decides from (bug R4 #10), as one snapshot: the DMs really sent and the DMs
+   * refused though counted in each range, by slot, and every count row of the organization.
    *
    * @remarks
    * - **Algorithm:** one statement, so each claim is seen whole (its message `sending` and its add) or
@@ -294,6 +293,11 @@ export class MessageMonthCountRepository {
    *   earlier sends of a question asked again (the message row keeps only the newest) and the DMs
    *   whose message row went with its week part (30 days after the week). An erased contact's DMs are
    *   in the message rows only.
+   * - **A DM refused though counted:** a message counted as a DM that ended `failed`, `skipped` or
+   *   `expired`, whose newest send attempt began in the range and before `refusedBefore` and was
+   *   refused for good ({@link INSTAGRAM_REFUSED_RESULT_GROUPS}, or `tries_used_up`): the release
+   *   before gave no such count back. A message put back and ended while it waited is none. Attempts
+   *   are kept 8 days, so an older refusal is not on record.
    * - **When it counts:** at its claim, as the live count does: a DM claimed just before a month's end
    *   and sent just after it is the old month's. The claim is the message's newest send attempt begun
    *   by the time it was sent; attempts are kept 8 days, an older DM is dated by when it was sent.
@@ -304,11 +308,15 @@ export class MessageMonthCountRepository {
   async readRecount({
     organizationId,
     ranges,
+    refusedBefore,
   }: {
     organizationId: number;
     ranges: readonly MessageMonthRecountRange[];
+    /** Refused claims begun before it are read; `null` = none. */
+    refusedBefore: Date | null;
   }): Promise<MessageMonthRecountRead> {
     const rows = rowsOf<{
+      kind: 'sent' | 'refused' | 'stored';
       range_index: number | null;
       period_start: string | null;
       slot: number;
@@ -331,7 +339,7 @@ export class MessageMonthCountRepository {
           WHERE o.id = ${organizationId}
         ),
         claims AS MATERIALIZED (
-          SELECT a.instagram_message_id AS id, a.started_at
+          SELECT a.instagram_message_id AS id, a.started_at, a.result_group
           FROM app.instagram_send_attempts a
           WHERE a.organization_id = ${organizationId}
         ),
@@ -369,9 +377,28 @@ export class MessageMonthCountRepository {
           FROM dated_copies c
           JOIN ranges r ON c.counted_at >= r.from_at AND c.counted_at < r.to_at
           GROUP BY r.range_index, c.id, c.channel_account_id
+        ),
+        refused AS (
+          SELECT r.range_index, m.channel_account_id
+          FROM claims c
+          JOIN ranges r ON c.started_at >= r.from_at AND c.started_at < r.to_at
+          JOIN app.instagram_outgoing_messages m ON m.id = c.id
+          WHERE c.started_at < ${refusedBefore?.toISOString() ?? '-infinity'}::timestamptz
+            AND NOT EXISTS (
+              SELECT 1 FROM claims later WHERE later.id = c.id AND later.started_at > c.started_at)
+            AND m.organization_id = ${organizationId}
+            AND m.is_counted_as_direct_message
+            AND m.status IN ('failed', 'skipped', 'expired')
+            AND m.updated_at >= (SELECT min(from_at) FROM ranges)
+            AND (c.result_group = ANY(${sqlArrayParameter({
+              type: 'text',
+              values: INSTAGRAM_REFUSED_RESULT_GROUPS,
+            })})
+              OR (c.result_group = 'try_later' AND m.reason = 'tries_used_up'))
         )
         -- A sent message has its own copy (unless erased); one unknown or on its way has none yet.
-        SELECT coalesce(m.range_index, c.range_index) AS range_index, NULL::text AS period_start,
+        SELECT 'sent' AS kind, coalesce(m.range_index, c.range_index) AS range_index,
+               NULL::text AS period_start,
                (coalesce(m.channel_account_id, c.channel_account_id)
                  % ${sql.raw(String(MESSAGE_MONTH_COUNT_SLOTS))})::int AS slot,
                sum(CASE
@@ -381,19 +408,26 @@ export class MessageMonthCountRepository {
                END)::int AS count
         FROM messages m
         FULL JOIN copies c ON c.id = m.id AND c.range_index = m.range_index
-        GROUP BY 1, 3
+        GROUP BY 2, 4
         UNION ALL
-        SELECT NULL, k.period_start::text, k.slot, k.count
+        SELECT 'refused', range_index, NULL,
+               (channel_account_id % ${sql.raw(String(MESSAGE_MONTH_COUNT_SLOTS))})::int, count(*)::int
+        FROM refused
+        GROUP BY 2, 4
+        UNION ALL
+        SELECT 'stored', NULL, k.period_start::text, k.slot, k.count
         FROM app.message_month_counts k
         WHERE k.organization_id = ${organizationId}`),
     );
     const read: MessageMonthRecountRead = {
       sends: ranges.map(() => new Map<number, number>()),
+      refused: ranges.map(() => new Map<number, number>()),
       stored: new Map(),
     };
     for (const row of rows) {
       if (row.range_index !== null) {
-        read.sends[row.range_index]?.set(Number(row.slot), Number(row.count));
+        const byRange = row.kind === 'refused' ? read.refused : read.sends;
+        byRange[row.range_index]?.set(Number(row.slot), Number(row.count));
       } else if (row.period_start !== null) {
         const slots = read.stored.get(row.period_start) ?? new Map<number, number>();
         read.stored.set(row.period_start, slots.set(Number(row.slot), Number(row.count)));
@@ -517,6 +551,38 @@ export class MessageMonthCountRepository {
           updated_at: sql`greatest(${message_month_counts.updated_at}, now())`,
         },
       });
+  }
+
+  /**
+   * Takes DMs on record as refused out of the slots of one period (bug R4 #10) — subtracted from
+   * whatever each slot holds by now, never below zero.
+   */
+  async lowerMonth({
+    organizationId,
+    periodStart,
+    refused,
+  }: {
+    organizationId: number;
+    periodStart: string;
+    /** Slot → DMs to take out. */
+    refused: ReadonlyMap<number, number>;
+  }): Promise<void> {
+    // One order for every writer of several slots.
+    for (const [slot, count] of [...refused].sort(([first], [second]) => first - second)) {
+      await this.db()
+        .update(message_month_counts)
+        .set({
+          count: sql`greatest(${message_month_counts.count} - ${count}, 0)`,
+          updated_at: sql`greatest(${message_month_counts.updated_at}, now())`,
+        })
+        .where(
+          and(
+            eq(message_month_counts.organization_id, organizationId),
+            eq(message_month_counts.period_start, periodStart),
+            eq(message_month_counts.slot, slot),
+          ),
+        );
+    }
   }
 
   /**

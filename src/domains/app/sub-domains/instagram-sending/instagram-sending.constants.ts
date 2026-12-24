@@ -437,6 +437,24 @@ export const INSTAGRAM_SEND_MAYBE_DELIVERED_GROUPS: ReadonlySet<string> =
   new Set<InstagramSendResultGroup>(['no_answer']);
 
 /**
+ * The result groups of a DM Meta refused for good, whose claim stayed counted in the month until the
+ * save began to give it back (bug R4 #10) — what the once-only recount takes out again. Not here: a
+ * group that put the message back or ended it before the call (its count went back even then), and
+ * `try_later`, final only as `tries_used_up`.
+ */
+export const INSTAGRAM_REFUSED_RESULT_GROUPS: readonly InstagramSendResultGroup[] = [
+  'comment_gone',
+  'live_ended',
+  'other_app',
+  'conversation_owned_elsewhere',
+  'window_closed',
+  'person',
+  'wrong_permission',
+  'bad_text',
+  'already_sent_first',
+];
+
+/**
  * Meta's error codes and the group each maps to (plan §33.1, 6.A.10; P4 — the code lists are
  * constants). `subcode`: a number matches that subcode only, `'none'` an answer without a subcode,
  * `'any'` every subcode. The first entry that matches wins, so a code's subcode entries come before

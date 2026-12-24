@@ -75,6 +75,7 @@ describeWithHardeningFlags({
     let counts: MessageMonthCountService;
     let harness: LaneHarness;
     let scope: OrganizationPrincipalDatabaseScope;
+    let workerStartedAt: Date;
     /** What the lane composes instead of the plain DM. */
     let composedAs: Partial<InstagramSendComposition> | null;
 
@@ -247,7 +248,12 @@ describeWithHardeningFlags({
       await operatorQuery`
         UPDATE app.message_month_counts SET recounted_as = NULL
         WHERE organization_id = ${organization.id}`;
-      return counts.recountMonth({ ...target(), runInDatabaseSlot: (callback) => callback() });
+      const recounted = await counts.recountMonth({
+        ...target(),
+        workerStartedAt,
+        runInDatabaseSlot: (callback) => callback(),
+      });
+      return recounted?.addedCount;
     };
 
     /** The meter shows `count`; the recount misses nothing, and from nothing finds the same number. */
@@ -266,6 +272,7 @@ describeWithHardeningFlags({
       await cleanupDatabase();
       nock.cleanAll();
       composedAs = null;
+      workerStartedAt = new Date();
       organization = await createTestOrganization({ ownerUserId: (await createTestUser()).id });
       const signedUpAt = new Date(Date.now() - 10 * DAY);
       await operatorQuery`

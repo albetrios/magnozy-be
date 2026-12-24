@@ -48,6 +48,7 @@ import {
   waitForLockWait,
 } from '@/tests/helpers/operator-database.js';
 import { cleanupDatabase } from '@/tests/helpers/test-database.js';
+import { logger } from '@/shared/utils/infrastructure/logger.util.js';
 import { getPostgresErrorCode } from '@/shared/utils/infrastructure/postgres-error.util.js';
 import { createWorkerContainers } from '@/worker-containers.js';
 
@@ -188,12 +189,20 @@ describe('the month recount from the DMs really sent (database)', () => {
     return Object.fromEntries(rows.map((row) => [`${row.period_start}:${row.slot}`, row.count]));
   }
 
-  const recount = (of = team) =>
+  /** One recount: what it added and took out, `null` when it did not run. */
+  const recountBoth = (of = team, workerStartedAt = new Date()) =>
     counts.recountMonth({
       scope: of.scope,
       organizationId: of.organizationId,
+      workerStartedAt,
       runInDatabaseSlot: (callback) => callback(),
     });
+  /** The DMs a recount added, having taken none out. */
+  const addedBy = (result: Awaited<ReturnType<typeof recountBoth>>): number | null => {
+    expect(result?.removedCount ?? 0).toBe(0);
+    return result?.addedCount ?? null;
+  };
+  const recount = async (of = team) => addedBy(await recountBoth(of));
   /** What Billing shows. */
   const shown = async (of = team) =>
     (await counts.readMonthFromDatabase({ scope: of.scope, organizationId: of.organizationId }))
@@ -351,6 +360,146 @@ describe('the month recount from the DMs really sent (database)', () => {
     await insertMessages({ of: erased, count: 3 });
     expect(await recount(erased)).toBe(0);
     expect(await shown(erased)).toBe(9);
+  });
+
+  describe.each([true, false])(
+    'a DM Instagram refused before this worker started, never given back (billing periods %s)',
+    (isByBillingPeriod) => {
+      const workerStartedAt = () => new Date(Date.now() - 5_000);
+      const before = () => new Date(Date.now() - 10_000);
+
+      beforeEach(() => {
+        env.BILLING_PERIOD_COUNTERS_ENABLED = isByBillingPeriod;
+      });
+
+      /** One counted DM that ended so, its claims' result groups oldest first. */
+      async function endedMessage({
+        status = 'skipped',
+        reason = 'person_error',
+        groups = ['person'],
+        startedAt = before(),
+      }: {
+        status?: string;
+        reason?: string;
+        groups?: string[];
+        startedAt?: Date;
+      } = {}): Promise<void> {
+        const [message] = await insertMessages({ count: 1, status, reason, sent_at: null });
+        for (const [index, resultGroup] of groups.entries()) {
+          await insertAttempt({
+            message: message!,
+            startedAt: new Date(startedAt.getTime() + index),
+            resultGroup,
+          });
+        }
+      }
+
+      /** Recounts `stored`, says what changed, and that a second run changes nothing. */
+      async function recountStored(stored: number) {
+        await storeCount({ periodStart: currentRow(), count: stored });
+        const changed = await recountBoth(team, workerStartedAt());
+        const month = await shown();
+        expect(await recountBoth(team, workerStartedAt())).toBeNull();
+        expect(await shown()).toBe(month);
+        return { ...changed, month };
+      }
+
+      it('is taken out: 3 stored, 2 sent and 1 refused → 2', async () => {
+        await insertMessages({ count: 2 });
+        await endedMessage();
+        await setCachedMessageMonthCount({
+          organizationPublicId: team.organizationPublicId,
+          month: { monthStart: currentRow(), resetsOn: '2099-01-01', used: 3 },
+        });
+        expect(await recountStored(3)).toEqual({ addedCount: 0, removedCount: 1, month: 2 });
+        expect(await getCachedMessageMonthCount(team.organizationPublicId)).toBeNull();
+      });
+
+      it('leaves what nothing on record explains: 9 stored, 3 sent → 9, and → 8 with 1 refused', async () => {
+        await insertMessages({ count: 3 });
+        expect(await recountStored(9)).toEqual({ addedCount: 0, removedCount: 0, month: 9 });
+        team = await createTeam();
+        await insertMessages({ count: 3 });
+        await endedMessage();
+        expect(await recountStored(9)).toEqual({ addedCount: 0, removedCount: 1, month: 8 });
+      });
+
+      it('never goes under the DMs found: 1 stored, 4 sent, 1 refused → 4; 3 stored, 2 sent, 5 refused → 2', async () => {
+        await insertMessages({ count: 4 });
+        await endedMessage();
+        expect(await recountStored(1)).toEqual({ addedCount: 3, removedCount: 0, month: 4 });
+        team = await createTeam();
+        await insertMessages({ count: 2 });
+        for (let index = 0; index < 5; index += 1) await endedMessage();
+        expect(await recountStored(3)).toEqual({ addedCount: 0, removedCount: 1, month: 2 });
+      });
+
+      it.each([
+        ['refused since the worker started', { startedAt: new Date(Date.now() + 60_000) }],
+        [
+          'put back, then cancelled',
+          { status: 'cancelled', reason: 'cancelled_by_owner', groups: ['too_fast'] },
+        ],
+        [
+          'put back, then expired while it waited',
+          { status: 'expired', reason: 'expired', groups: ['try_later'] },
+        ],
+        ['skipped before its call', { reason: 'window_closed', groups: ['never_connected'] }],
+        [
+          'its file refused',
+          { status: 'failed', reason: 'attachment_failed', groups: ['attachment'] },
+        ],
+        ['never claimed', { reason: 'window_closed', groups: [] }],
+        ['claimed before the month', { startedAt: new Date(Date.now() - 40 * DAY) }],
+      ])('is not one %s: its count went back, or was never there', async (_label, message) => {
+        await insertMessages({ count: 2 });
+        await endedMessage(message);
+        expect(await recountStored(3)).toEqual({ addedCount: 0, removedCount: 0, month: 3 });
+      });
+
+      it('is one after a put-back, or as its last try-later', async () => {
+        await insertMessages({ count: 2 });
+        await endedMessage({ groups: ['too_fast', 'person'] });
+        await endedMessage({ status: 'failed', reason: 'tries_used_up', groups: ['try_later'] });
+        expect(await recountStored(4)).toEqual({ addedCount: 0, removedCount: 2, month: 2 });
+      });
+
+      it('is looked for once: a recount for the other way of counting takes nothing out', async () => {
+        await insertMessages({ count: 2 });
+        await endedMessage();
+        await recountStored(3);
+        env.BILLING_PERIOD_COUNTERS_ENABLED = !isByBillingPeriod;
+        await storeCount({ periodStart: currentRow(), count: 3 });
+        expect(await recountBoth(team, workerStartedAt())).toEqual({
+          addedCount: 0,
+          removedCount: 0,
+        });
+        expect(await shown()).toBe(3);
+      });
+    },
+  );
+
+  it('takes a refused DM out of the count a paid period carries in', async () => {
+    // Refused in the Free window; the paid period has no row yet and takes the Free one's count.
+    await insertMessages({ count: 2, sent_at: new Date(team.periodStartsAt.getTime() + HOUR) });
+    const [refused] = await insertMessages({
+      count: 1,
+      status: 'skipped',
+      reason: 'person_error',
+      sent_at: null,
+    });
+    await insertAttempt({
+      message: refused!,
+      startedAt: new Date(Date.now() - 5 * DAY),
+      resultGroup: 'person',
+    });
+    const freeRow = currentRow();
+    await storeCount({ periodStart: freeRow, count: 3 });
+    const paidSince = new Date(Date.now() - DAY);
+    await subscribe({ createdAt: paidSince, periodStart: paidSince });
+
+    expect(await recountBoth()).toEqual({ addedCount: 2, removedCount: 0 });
+    expect(await shown()).toBe(2);
   });
 
   it('keeps two organizations apart', async () => {
@@ -631,7 +780,7 @@ describe('the month recount from the DMs really sent (database)', () => {
   });
 
   /** A recount that runs `beforeRead` in its unit right before it reads the DMs. */
-  function recountWith(beforeRead: () => Promise<unknown>): Promise<number | null> {
+  async function recountWith(beforeRead: () => Promise<unknown>): Promise<number | null> {
     class ObservedRepository extends MessageMonthCountRepository {
       override async readRecount(
         options: Parameters<MessageMonthCountRepository['readRecount']>[0],
@@ -640,14 +789,18 @@ describe('the month recount from the DMs really sent (database)', () => {
         return super.readRecount(options);
       }
     }
-    return new MessageMonthCountService(
+    const service = new MessageMonthCountService(
       new ObservedRepository(),
       createWorkerContainers().billingDomain.subscriptionService,
-    ).recountMonth({
-      scope: team.scope,
-      organizationId: team.organizationId,
-      runInDatabaseSlot: (callback) => callback(),
-    });
+    );
+    return addedBy(
+      await service.recountMonth({
+        scope: team.scope,
+        organizationId: team.organizationId,
+        workerStartedAt: new Date(),
+        runInDatabaseSlot: (callback) => callback(),
+      }),
+    );
   }
 
   /** The recount's own unit runs `query`. */
@@ -900,11 +1053,14 @@ describe('the month recount from the DMs really sent (database)', () => {
         new HeldRepository(),
         createWorkerContainers().billingDomain.subscriptionService,
       );
-      const recounted = service.recountMonth({
-        scope: team.scope,
-        organizationId: team.organizationId,
-        runInDatabaseSlot: (callback) => callback(),
-      });
+      const recounted = service
+        .recountMonth({
+          scope: team.scope,
+          organizationId: team.organizationId,
+          workerStartedAt: new Date(),
+          runInDatabaseSlot: (callback) => callback(),
+        })
+        .then(addedBy);
       await Promise.race([written.fired, recounted]);
       return { recounted, commit: commit.fire };
     }
@@ -1048,15 +1204,18 @@ describe('the month recount from the DMs really sent (database)', () => {
   async function insertAttempt({
     message,
     startedAt,
+    resultGroup = 'sent',
   }: {
     message: InstagramOutgoingMessageFixtureRow;
     startedAt: Date;
+    resultGroup?: string;
   }): Promise<void> {
     await operatorQuery`
       INSERT INTO app.instagram_send_attempts
-        (organization_id, channel_account_id, instagram_message_id, contact_id, lane, count_group, started_at)
+        (organization_id, channel_account_id, instagram_message_id, contact_id, lane, count_group,
+         started_at, result_group)
       VALUES (${team.organizationId}, ${team.channelAccountId}, ${message.id}, ${message.contact_id},
-        'fast', 'fast', ${startedAt.toISOString()}::timestamptz)`;
+        'fast', 'fast', ${startedAt.toISOString()}::timestamptz, ${resultGroup})`;
   }
 
   /** Runs `callback` as the team's job does. */
@@ -1118,6 +1277,35 @@ describe('the month recount from the DMs really sent (database)', () => {
       expect((await runDuty(service)).done).toBe(0);
       expect((await runDuty(repairService())).done).toBe(0);
       expect([await storedCounts(), await storedCounts(other)]).toEqual(stored);
+    });
+
+    it('takes out what was refused before its process started, not since, and logs it', async () => {
+      const uptimeMilliseconds = upLongEnough;
+      const processStartedAt = Date.now() - uptimeMilliseconds;
+      await insertMessages({ count: 2 });
+      for (const startedAt of [processStartedAt - 60_000, processStartedAt + 60_000]) {
+        const [message] = await insertMessages({
+          count: 1,
+          status: 'skipped',
+          reason: 'person_error',
+          sent_at: null,
+        });
+        await insertAttempt({
+          message: message!,
+          startedAt: new Date(startedAt),
+          resultGroup: 'person',
+        });
+      }
+      await storeCount({ periodStart: currentRow(), count: 9 });
+      const info = vi.spyOn(logger, 'info');
+
+      expect((await runDuty(repairService({ uptimeMilliseconds }))).done).toBe(1);
+      expect(await shown()).toBe(8);
+      expect(info).toHaveBeenCalledWith(
+        { organizationPublicId: team.organizationPublicId, addedCount: 0, removedCount: 1 },
+        'app.instagram_sending.month_recounted',
+      );
+      info.mockRestore();
     });
 
     it("waits until the previous release's worker is gone", async () => {
