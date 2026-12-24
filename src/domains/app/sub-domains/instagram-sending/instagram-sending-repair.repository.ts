@@ -13,6 +13,7 @@ import {
   INSTAGRAM_SENDING_REPAIR_SETTINGS,
   INSTAGRAM_TESTABLE_STOP_REASONS,
   type InstagramSendLane,
+  type MessageMonthCountMode,
 } from './instagram-sending.constants.js';
 import type { InstagramOutgoingMessageType } from './instagram-outgoing-message/instagram-outgoing-message.constants.js';
 
@@ -89,6 +90,12 @@ export interface InstagramRepairMinuteTotalRow {
   channel_account_public_id: string;
   count_group: string;
   total: number;
+}
+
+/** One organization whose current month was not recounted yet (bug R4 #10). */
+export interface InstagramRepairMonthRecountRow {
+  organization_id: number;
+  organization_public_id: string;
 }
 
 /** One organization's month: the count's slots against the counted DMs tried (WC-20, daily). */
@@ -611,6 +618,33 @@ export class InstagramSendingRepairRepository {
         GROUP BY organization_id, period_start) k
       JOIN tenancy.organizations o ON o.id = k.organization_id
       ORDER BY k.organization_id
+      LIMIT ${limit}`);
+  }
+
+  /**
+   * The organizations that ever counted a DM and whose current month was not recounted for `mode`
+   * (bug R4 #10): no count row of theirs carries it in `recounted_as`. A deleted organization, or one
+   * being erased, is left out.
+   */
+  async listMonthRecountsDue({
+    mode,
+    afterOrganizationId,
+    limit,
+  }: {
+    mode: MessageMonthCountMode;
+    afterOrganizationId: number;
+    limit: number;
+  }): Promise<InstagramRepairMonthRecountRow[]> {
+    return this.rows<InstagramRepairMonthRecountRow>(sql`
+      SELECT o.id AS organization_id, o.public_id AS organization_public_id
+      FROM tenancy.organizations o
+      WHERE o.id > ${afterOrganizationId}
+        AND o.deleted_at IS NULL AND o.deletion_started_at IS NULL
+        AND EXISTS (SELECT 1 FROM app.message_month_counts k WHERE k.organization_id = o.id)
+        AND NOT EXISTS (
+          SELECT 1 FROM app.message_month_counts done
+          WHERE done.organization_id = o.id AND done.recounted_as = ${mode})
+      ORDER BY o.id
       LIMIT ${limit}`);
   }
 

@@ -10,7 +10,10 @@ import {
   runOrganizationScopedWorkerJob,
   type WorkerDatabaseHandle,
 } from '@/infrastructure/queue/worker-runtime/worker-processor.util.js';
-import { MILLISECONDS_PER_HOUR } from '@/shared/constants/ttl.constants.js';
+import {
+  MILLISECONDS_PER_HOUR,
+  MILLISECONDS_PER_SECOND,
+} from '@/shared/constants/ttl.constants.js';
 import { env } from '@/shared/config/env.config.js';
 import type { MessageMonthCountService } from './message-month-count.service.js';
 import type { InstagramSendResultInput } from './instagram-outgoing-message/instagram-outgoing-message.types.js';
@@ -85,6 +88,10 @@ export interface InstagramSendingRepairDependencies {
    * the calendar month.
    */
   readMonthPeriod?: MessageMonthCountService['readMonthPeriod'] | undefined;
+  /** The month count service (the once-only month recount, bug R4 #10); absent, no month is recounted. */
+  monthCountService?: Pick<MessageMonthCountService, 'mode' | 'recountMonth'> | undefined;
+  /** How long this worker process is up (the recount waits for it); default the process's own uptime. */
+  processUptimeMilliseconds?: (() => number) | undefined;
   addLaneTurns(tickets: readonly InstagramRepairLaneTicket[]): Promise<{ added: number }>;
   addFastMessages(tickets: readonly InstagramRepairFastTicket[]): Promise<{ added: number }>;
   runInDatabaseSlot<T>(callback: () => Promise<T>): Promise<T>;
@@ -169,14 +176,18 @@ function sumOutcomes(outcomes: readonly RepairDutyOutcome[]): RepairDutyOutcome 
  * - **Side effects:** the lanes, the messages (through the one result save or the waiting settle),
  *   the reply states, the minute counts; tickets on the send queues; warning logs for count
  *   mismatches (WC-20's alert).
- * - **Notes:** safe to run twice — every write is guarded on the state it repairs. Counters are never
- *   rebuilt from messages or runs (WC-20). With `FAIR_SENDING_ENABLED` (fix-dm-engine-hardening
+ * - **Notes:** safe to run twice — every write is guarded on the state it repairs. Counters are not
+ *   rebuilt from messages or runs (WC-20), but for the month count's one recount per organization
+ *   (bug R4 #10). With `FAIR_SENDING_ENABLED` (fix-dm-engine-hardening
  *   R17): `repair-lost-turns` also wakes held lanes (SN10, WC-15) instead of re-ticketing every
  *   stopped lane, the expired-test end only ends a claim whose time ran out, and every read that
  *   wakes or re-tickets resolves the organization first — a suspended, deleted or erased
  *   organization's lanes are left stopped (SN13, K12).
  */
 export class InstagramSendingRepairService {
+  /** No organization was due a month recount at the last look: this process looks no more. */
+  private areMonthsRecounted = false;
+
   constructor(private readonly dependencies: InstagramSendingRepairDependencies) {}
 
   /** A cross-organization read in a database slot. */
@@ -887,13 +898,16 @@ export class InstagramSendingRepairService {
   /**
    * WC-20 — keeps the send counts right: deletes minute counts over 2 hours old; compares gate 1's
    * quick counts (Redis) with the last hour's minute counts, and once a day each organization's
-   * month count with the counted DMs tried this month — a mismatch is logged for the team's alert.
-   * Counters are never rebuilt from messages or runs.
+   * month count with the counted DMs tried this month — a mismatch is logged for the team's alert;
+   * and recounts each organization's current month once ({@link recountMonths}). No other counter is
+   * rebuilt from messages or runs.
    *
    * @remarks
-   * Algorithm: the delete in pieces until the budget is spent, then one comparison read each.
+   * Algorithm: the delete in pieces until the budget is spent, then one comparison read each, then
+   * the due month recounts while the budget lasts.
    * `isDailyCheck` comes from the job (the first round after 03:00 UTC). Failure modes: a Redis
-   * read that does not answer is skipped. Side effects: the deleted minute counts; warning logs.
+   * read that does not answer is skipped. Side effects: the deleted minute counts; the recounted
+   * months; warning logs.
    */
   async keepSendCounts(
     context: RepairDutyContext & { isDailyCheck: boolean },
@@ -915,7 +929,74 @@ export class InstagramSendingRepairService {
     });
     await this.compareQuickCounts(new Date(context.now.getTime() - MILLISECONDS_PER_HOUR));
     if (context.isDailyCheck) await this.compareMonthCounts();
-    return deleted;
+    return sumOutcomes([deleted, await this.recountMonths(context)]);
+  }
+
+  /**
+   * Bug R4 #10 — recounts each organization's current month once, from the DMs really sent: one whose
+   * number had stopped shows them all again. Works the organizations still due, by id, until the
+   * budget is spent; the next minute goes on. A failed one stays due and is tried again.
+   *
+   * Starts only in a process up for `monthRecountMinimumUptimeMilliseconds`: until the previous
+   * release's worker is gone, it still counts DMs into a row Billing does not read (billing periods
+   * on), and a DM it counts after the organization's recount would be missed for good.
+   */
+  private async recountMonths(context: RepairDutyContext): Promise<RepairDutyOutcome> {
+    const { monthCountService, runInDatabaseSlot, jobScopeFor } = this.dependencies;
+    const uptimeMilliseconds =
+      this.dependencies.processUptimeMilliseconds?.() ?? process.uptime() * MILLISECONDS_PER_SECOND;
+    if (
+      monthCountService === undefined ||
+      this.areMonthsRecounted ||
+      uptimeMilliseconds <
+        INSTAGRAM_SENDING_REPAIR_SETTINGS.monthRecountMinimumUptimeMilliseconds ||
+      context.isBudgetSpent()
+    ) {
+      return { done: 0, backlog: 0 };
+    }
+    return runRepairDutyPieces<number>({
+      context,
+      runPiece: async (cursor) => {
+        const due = await this.read((databaseHandle) =>
+          createRetentionInstagramSendingRepairRepository(databaseHandle).listMonthRecountsDue({
+            mode: monthCountService.mode,
+            afterOrganizationId: cursor ?? 0,
+            limit: REPAIR_DUTY_PIECE_SIZE,
+          }),
+        );
+        if (cursor === null && due.length === 0) this.areMonthsRecounted = true;
+        let done = 0;
+        for (const [index, organization] of due.entries()) {
+          // An organization's recount is a unit of its own, so the budget is looked at between them.
+          if (index > 0 && context.isBudgetSpent()) {
+            const lastDone = Number(due[index - 1]?.organization_id ?? 0);
+            return { done, size: due.length - index, nextCursor: lastDone };
+          }
+          const organizationPublicId = organization.organization_public_id;
+          try {
+            const addedCount = await monthCountService.recountMonth({
+              scope: jobScopeFor(organizationPublicId),
+              organizationId: Number(organization.organization_id),
+              runInDatabaseSlot: (callback) => runInDatabaseSlot(callback),
+            });
+            if (addedCount === null) continue;
+            done += 1;
+            if (addedCount > 0) {
+              logger.info(
+                { organizationPublicId, addedCount },
+                'app.instagram_sending.month_recounted',
+              );
+            }
+          } catch (error) {
+            logger.warn(
+              { error, organizationPublicId, duty: 'repair-counts' },
+              'app.instagram_sending.repair_failed',
+            );
+          }
+        }
+        return pieceOf({ rows: due, done, idOf: (row) => Number(row.organization_id) });
+      },
+    });
   }
 
   /** WC-20's quick counts: gate 1 against the minute counts of the last hour, per account and group. */

@@ -7,6 +7,7 @@ import { runEnqueueAfterCommit } from '@/core/events/event-bus.js';
 import type { ChannelAccountPortScope } from '@/domains/app/sub-domains/channel-account/channel-account.types.js';
 import { env } from '@/shared/config/env.config.js';
 import type { SubscriptionService } from '@/domains/billing/sub-domains/subscription/subscription.service.js';
+import type { MessageMonthCountMode } from './instagram-sending.constants.js';
 import type {
   MessageMonthCountRead,
   MessageMonthCountRepository,
@@ -15,6 +16,7 @@ import type {
 } from './message-month-count.repository.js';
 import {
   getCachedMessageMonthCount,
+  invalidateCachedMessageMonthCount,
   settleCachedMessageMonthCountAfterWrite,
   setCachedMessageMonthCount,
 } from './message-month-count.cache.js';
@@ -48,6 +50,17 @@ function quotaPeriodCarry(
 /** `YYYY-MM-DD` of an instant in UTC — the month count's period key. */
 function utcDate(instant: Date): string {
   return instant.toISOString().slice(0, 10);
+}
+
+/** The month count's key of one billing period read. */
+function quotaPeriodKey(
+  read: Awaited<ReturnType<MessageQuotaPeriodReader['readQuotaPeriod']>>,
+): MessageQuotaPeriodKey {
+  return {
+    startDate: utcDate(read.start),
+    endDate: utcDate(read.end),
+    carry: quotaPeriodCarry(read),
+  };
 }
 
 /**
@@ -121,16 +134,75 @@ export class MessageMonthCountService {
     if (cached !== undefined && cached.expiresAt > nowMilliseconds) return cached.period;
     const { quotaPeriodReader } = this;
     const read = await runInDatabaseSlot(() => quotaPeriodReader.readQuotaPeriod(scope));
-    const period = {
-      startDate: utcDate(read.start),
-      endDate: utcDate(read.end),
-      carry: quotaPeriodCarry(read),
-    };
+    const period = quotaPeriodKey(read);
     this.periodCache.set(key, {
       period,
       expiresAt: Math.min(read.end.getTime(), nowMilliseconds + QUOTA_PERIOD_CACHE_MILLISECONDS),
     });
     return period;
+  }
+
+  /**
+   * How the month is counted now: billing's quota period with `BILLING_PERIOD_COUNTERS_ENABLED` on and
+   * a billing reader wired, else the calendar month.
+   */
+  get mode(): MessageMonthCountMode {
+    return env.BILLING_PERIOD_COUNTERS_ENABLED && this.quotaPeriodReader !== undefined
+      ? 'quota_period'
+      : 'calendar_month';
+  }
+
+  /**
+   * Recounts one organization's current month from the DMs really sent, once (bug R4 #10): a team
+   * whose number had stopped gets the DMs it misses. Answers how many were added, or `null` when it
+   * was recounted already or another worker is at it.
+   *
+   * @remarks
+   * - **Algorithm:** billing's period read first, in its own unit (never nested in another). Then one
+   *   unit in the scope: the organization's recount lock, the done record, the missing DMs added
+   *   (`MessageMonthCountRepository.addMissingToMonth`), the done record written — all or nothing, so
+   *   a crash leaves the organization due. The record names the way of counting: after
+   *   `BILLING_PERIOD_COUNTERS_ENABLED` is flipped the month is recounted once more, into the row that
+   *   is read from then on.
+   * - **Failure modes:** a billing or database error propagates; the organization stays due.
+   * - **Side effects:** the raised slots, the done record; the meter's Redis copy tombstoned after the
+   *   commit, whatever the flag, when something was added.
+   * - **Notes:** a count is never lowered. History can be gone — a message row 30 days after its
+   *   week, a conversation copy with its erased contact — and a period's carried-in count is larger
+   *   than its own DMs by design (D8, BP3).
+   */
+  async recountMonth({
+    scope,
+    organizationId,
+    runInDatabaseSlot,
+  }: ChannelAccountPortScope & {
+    /** The worker's slot of the database limiter, taken for each unit. */
+    runInDatabaseSlot: <T>(callback: () => Promise<T>) => Promise<T>;
+  }): Promise<number | null> {
+    const { mode, quotaPeriodReader } = this;
+    const read =
+      mode === 'quota_period' && quotaPeriodReader !== undefined
+        ? await runInDatabaseSlot(() => quotaPeriodReader.readQuotaPeriod(scope))
+        : undefined;
+    const period =
+      read === undefined ? undefined : { ...quotaPeriodKey(read), startsAt: read.start };
+    return runInDatabaseSlot(() =>
+      withAppDatabaseContext({
+        scope,
+        callback: async () => {
+          if (!(await this.repository.tryLockRecount(organizationId))) return null;
+          if (await this.repository.isRecounted({ organizationId, mode })) return null;
+          const added = await this.repository.addMissingToMonth({ organizationId, period });
+          await this.repository.markRecounted({ organizationId, mode });
+          if (added > 0) {
+            await runEnqueueAfterCommit(() =>
+              invalidateCachedMessageMonthCount(scope.organizationPublicId),
+            );
+          }
+          return added;
+        },
+      }),
+    );
   }
 
   /**

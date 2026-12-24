@@ -915,6 +915,8 @@ const WORKER_QUEUE_REGISTRATION_DEFINITIONS: WorkerQueueRegistrationDefinition[]
           heldMessageWaker: appDomain.instagramSendLaneService,
           runInDatabaseSlot,
           readMonthPeriod: (input) => appDomain.messageMonthCountService.readMonthPeriod(input),
+          // The once-only month recount of `repair-counts` (bug R4 #10).
+          monthCountService: appDomain.messageMonthCountService,
         }),
         watch: {
           watchService: workerContainers.appDomain.instagramSendingWatchService,

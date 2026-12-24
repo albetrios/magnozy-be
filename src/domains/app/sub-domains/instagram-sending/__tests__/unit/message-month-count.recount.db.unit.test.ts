@@ -1,0 +1,649 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { sql } from 'drizzle-orm';
+import type { RequestScopedPostgresDatabase } from '@/infrastructure/database/contexts/database-context-runtime.js';
+import type { RepairDutyContext } from '@/infrastructure/queue/worker-runtime/repair-duty.util.js';
+import {
+  type OrganizationPrincipalDatabaseScope,
+  PRINCIPAL_SCOPE,
+  withAppDatabaseContext,
+} from '@/infrastructure/database/contexts/database-context.js';
+import { insertAutomation } from '@/domains/app/sub-domains/automation/__tests__/factories/automation.factory.js';
+import { insertAutomationRun } from '@/domains/app/sub-domains/automation/automation-run/__tests__/factories/automation-run.factory.js';
+import {
+  insertContact,
+  insertInstagramAccount,
+} from '@/domains/app/sub-domains/contact/__tests__/factories/contact.factory.js';
+import {
+  insertInstagramConversation,
+  insertInstagramConversationMessage,
+} from '@/domains/app/sub-domains/instagram-conversation/__tests__/factories/instagram-conversation.factory.js';
+import { insertLanes } from '@/domains/app/sub-domains/instagram-sending/__tests__/factories/instagram-sending.factory.js';
+import {
+  type InstagramOutgoingMessageFixtureRow,
+  insertInstagramOutgoingMessage,
+} from '@/domains/app/sub-domains/instagram-sending/instagram-outgoing-message/__tests__/factories/instagram-outgoing-message.factory.js';
+import { InstagramOutgoingMessageService } from '@/domains/app/sub-domains/instagram-sending/instagram-outgoing-message/instagram-outgoing-message.service.js';
+import { InstagramSendGateService } from '@/domains/app/sub-domains/instagram-sending/instagram-send-gate.service.js';
+import { InstagramSendingRepairService } from '@/domains/app/sub-domains/instagram-sending/instagram-sending-repair.service.js';
+import { INSTAGRAM_SENDING_REPAIR_SETTINGS } from '@/domains/app/sub-domains/instagram-sending/instagram-sending.constants.js';
+import {
+  getCachedMessageMonthCount,
+  setCachedMessageMonthCount,
+} from '@/domains/app/sub-domains/instagram-sending/message-month-count.cache.js';
+import {
+  MessageMonthCountRepository,
+  type MessageQuotaPeriodKey,
+} from '@/domains/app/sub-domains/instagram-sending/message-month-count.repository.js';
+import type { MessageMonthCountService } from '@/domains/app/sub-domains/instagram-sending/message-month-count.service.js';
+import { env } from '@/shared/config/env.config.js';
+import { createTestOrganization } from '@/tests/factories/organization.factory.js';
+import { createTestUser } from '@/tests/factories/user.factory.js';
+import {
+  getOperatorDatabase,
+  operatorQuery,
+  waitForLockWait,
+} from '@/tests/helpers/operator-database.js';
+import { cleanupDatabase } from '@/tests/helpers/test-database.js';
+import { createWorkerContainers } from '@/worker-containers.js';
+
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
+
+const HOUR = 60 * 60_000;
+const DAY = 24 * HOUR;
+
+/** A team with one Instagram account, its automation and one contact. */
+interface Team {
+  organizationId: number;
+  organizationPublicId: string;
+  /** When its billing month began — off the 1st, so the two ways of counting use different rows. */
+  periodStartsAt: Date;
+  channelAccountId: number;
+  automationId: number;
+  contactId: number;
+  scope: OrganizationPrincipalDatabaseScope;
+}
+
+/** The `YYYY-MM-DD` (UTC) of a time. */
+function dateOf(time: Date): string {
+  return time.toISOString().slice(0, 10);
+}
+
+/** The 1st of this month (the test organizations' time zone is UTC). */
+function thisMonth(): string {
+  return `${new Date().toISOString().slice(0, 7)}-01`;
+}
+
+/** A time about ten days ago whose day is not a 1st. */
+function aboutTenDaysAgo(): Date {
+  const time = new Date(Date.now() - 10 * DAY);
+  return time.getUTCDate() === 1 ? new Date(time.getTime() - DAY) : time;
+}
+
+/**
+ * The once-only recount of "DMs sent this month" (bug R4 #10): a team whose number had stopped shows
+ * every DM really sent again, with the billing-period counters on and off.
+ */
+describe('the month recount from the DMs really sent (database)', () => {
+  const enabled = env.BILLING_PERIOD_COUNTERS_ENABLED;
+  let counts: MessageMonthCountService;
+  let team: Team;
+
+  async function createTeam(): Promise<Team> {
+    const organization = await createTestOrganization({ ownerUserId: (await createTestUser()).id });
+    const periodStartsAt = aboutTenDaysAgo();
+    await operatorQuery`
+      UPDATE tenancy.organizations SET created_at = ${periodStartsAt.toISOString()}::timestamptz
+      WHERE id = ${organization.id}`;
+    const account = await insertInstagramAccount({ organizationId: organization.id });
+    await insertLanes({
+      organizationId: organization.id,
+      channelAccountId: account.channel_account_id,
+    });
+    const contact = await insertContact({
+      organizationId: organization.id,
+      instagramAccountId: account.id,
+    });
+    const automation = await insertAutomation({
+      organizationId: organization.id,
+      channelAccountId: account.channel_account_id,
+      status: 'live',
+    });
+    return {
+      organizationId: organization.id,
+      organizationPublicId: organization.public_id,
+      periodStartsAt,
+      channelAccountId: account.channel_account_id,
+      automationId: automation.id,
+      contactId: contact.id,
+      scope: PRINCIPAL_SCOPE.JOB({ organizationPublicId: organization.public_id }),
+    };
+  }
+
+  /** `count` message rows of the team, ten of a run; `sent` now unless said otherwise. */
+  async function insertMessages({
+    of = team,
+    count,
+    ...overrides
+  }: { of?: Team; count: number } & Partial<InstagramOutgoingMessageFixtureRow>) {
+    const messages: InstagramOutgoingMessageFixtureRow[] = [];
+    let run: Awaited<ReturnType<typeof insertAutomationRun>> | undefined;
+    for (let index = 0; index < count; index += 1) {
+      if (run === undefined || index % 10 === 0) {
+        run = await insertAutomationRun({
+          organizationId: of.organizationId,
+          automationId: of.automationId,
+          contactId: of.contactId,
+          isOpenKeyLeftOut: true,
+          once_key: `dm:recount-${crypto.randomUUID()}`,
+        });
+      }
+      messages.push(
+        await insertInstagramOutgoingMessage({
+          run,
+          channelAccountId: of.channelAccountId,
+          message_number: (index % 10) + 1,
+          status: 'sent',
+          reason: null,
+          sent_at: new Date(),
+          ...overrides,
+        }),
+      );
+    }
+    return messages;
+  }
+
+  /** The team's stored count in one row, as the bug left it. */
+  async function storeCount({
+    of = team,
+    periodStart,
+    count,
+    updatedAt = new Date(),
+  }: {
+    of?: Team;
+    periodStart: string;
+    count: number;
+    updatedAt?: Date;
+  }): Promise<void> {
+    await operatorQuery`
+      INSERT INTO app.message_month_counts (organization_id, period_start, slot, count, updated_at)
+      VALUES (${of.organizationId}, ${periodStart}, ${of.channelAccountId % 16}, ${count},
+        ${updatedAt.toISOString()}::timestamptz)`;
+  }
+
+  /** Every count row of the team, as `<period>:<slot>` → count. */
+  async function storedCounts(of = team): Promise<Record<string, number>> {
+    const rows = await operatorQuery<{ period_start: string; slot: number; count: number }[]>`
+      SELECT period_start::text, slot, count FROM app.message_month_counts
+      WHERE organization_id = ${of.organizationId}`;
+    return Object.fromEntries(rows.map((row) => [`${row.period_start}:${row.slot}`, row.count]));
+  }
+
+  const recount = (of = team) =>
+    counts.recountMonth({
+      scope: of.scope,
+      organizationId: of.organizationId,
+      runInDatabaseSlot: (callback) => callback(),
+    });
+  /** What Billing shows. */
+  const shown = async (of = team) =>
+    (await counts.readMonthFromDatabase({ scope: of.scope, organizationId: of.organizationId }))
+      .used;
+  /** The row the current way of counting reads. */
+  const currentRow = (of = team) =>
+    env.BILLING_PERIOD_COUNTERS_ENABLED ? dateOf(of.periodStartsAt) : thisMonth();
+
+  beforeEach(async () => {
+    await cleanupDatabase();
+    env.BILLING_PERIOD_COUNTERS_ENABLED = true;
+    counts = createWorkerContainers().appDomain.messageMonthCountService;
+    team = await createTeam();
+  });
+  afterEach(() => {
+    env.BILLING_PERIOD_COUNTERS_ENABLED = enabled;
+  });
+
+  it.each([true, false])(
+    'shows the DMs really sent where the number stopped, and a second run changes nothing (billing periods %s)',
+    async (isByBillingPeriod) => {
+      env.BILLING_PERIOD_COUNTERS_ENABLED = isByBillingPeriod;
+      await insertMessages({ count: 22 });
+      await storeCount({ periodStart: currentRow(), count: 10 });
+      expect(await shown()).toBe(10);
+      // The copy the meter reads first.
+      await setCachedMessageMonthCount({
+        organizationPublicId: team.organizationPublicId,
+        month: { monthStart: currentRow(), resetsOn: '2099-01-01', used: 10 },
+      });
+
+      expect(await recount()).toBe(12);
+      expect(await shown()).toBe(22);
+      expect(await getCachedMessageMonthCount(team.organizationPublicId)).toBeNull();
+
+      const stored = await storedCounts();
+      await insertMessages({ count: 1 });
+      expect(await recount()).toBeNull();
+      expect(await storedCounts()).toEqual(stored);
+    },
+  );
+
+  it.each([true, false])(
+    'counts the next DM after the recount exactly once (billing periods %s)',
+    async (isByBillingPeriod) => {
+      env.BILLING_PERIOD_COUNTERS_ENABLED = isByBillingPeriod;
+      await insertMessages({ count: 22 });
+      await storeCount({ periodStart: currentRow(), count: 10 });
+      await recount();
+      const [waiting] = await insertMessages({ count: 1, status: 'waiting', sent_at: null });
+
+      expect((await claim(waiting!)).kind).toBe('claimed');
+      expect(await shown()).toBe(23);
+    },
+  );
+
+  /** The send's own claim of one message (its DM counted in the same commit). */
+  async function claim(message: InstagramOutgoingMessageFixtureRow) {
+    return new InstagramSendGateService({ redis: null }).claimSend({
+      scope: team.scope,
+      key: {
+        organizationId: team.organizationId,
+        publicId: message.public_id,
+        automationRunStartedAt: message.automation_run_started_at,
+      },
+      lane: 'fast',
+      channel: 'direct',
+      countGroup: 'fast',
+      hourLimit: 10_000,
+      personHourLimit: null,
+      monthPeriod: await counts.readMonthPeriod({ scope: team.scope }),
+    });
+  }
+
+  it('counts the DMs sent, on their way or with no clear answer, and none put back, ended or not a DM', async () => {
+    await storeCount({ periodStart: currentRow(), count: 0 });
+    await insertMessages({ count: 3 });
+    await insertMessages({
+      count: 1,
+      status: 'sending',
+      sent_at: null,
+      sending_at: new Date(),
+    });
+    await insertMessages({ count: 1, status: 'unknown', reason: 'worker_lost', sent_at: null });
+    // Put back after a claim whose DM never left, and the ends that sent nothing.
+    await insertMessages({ count: 1, status: 'waiting', sent_at: null, connection_failures: 1 });
+    await insertMessages({
+      count: 1,
+      status: 'failed',
+      reason: 'attachment_failed',
+      sent_at: null,
+    });
+    await insertMessages({ count: 1, status: 'skipped', reason: 'window_closed', sent_at: null });
+    await insertMessages({
+      count: 1,
+      status: 'cancelled',
+      reason: 'cancelled_by_owner',
+      sent_at: null,
+    });
+    // A public reply is no DM.
+    await insertMessages({
+      count: 1,
+      message_type: 'public_reply',
+      message_number: null,
+      lane: 'reply',
+      channel: 'comment_reply',
+      is_counted_as_direct_message: false,
+    });
+
+    expect(await recount()).toBe(5);
+    expect(await shown()).toBe(5);
+  });
+
+  it('counts a question asked again twice, and a DM whose message row is already deleted', async () => {
+    await storeCount({ periodStart: currentRow(), count: 0 });
+    const conversation = await insertInstagramConversation({
+      organizationId: team.organizationId,
+      channelAccountId: team.channelAccountId,
+      contactId: team.contactId,
+    });
+    const copy = (outgoingMessageId: number, sentAt = new Date()) =>
+      insertInstagramConversationMessage({
+        conversation,
+        sentAt,
+        senderType: 'automation',
+        overrides: { instagram_outgoing_message_id: outgoingMessageId },
+      });
+    const [askedAgain] = await insertMessages({ count: 1, asks: 1 });
+    await copy(askedAgain!.id);
+    await copy(askedAgain!.id);
+    // Its week part went; only the conversation's copy tells of it.
+    await copy(987_654_321);
+    // The person's own message and one of the last billing month are no DM of this one.
+    await insertInstagramConversationMessage({ conversation, sentAt: new Date() });
+    await copy(987_654_322, new Date(team.periodStartsAt.getTime() - HOUR));
+
+    expect(await recount()).toBe(3);
+  });
+
+  it('starts at the exact start of the billing month, and never lowers a count', async () => {
+    await insertMessages({
+      count: 4,
+      sent_at: new Date(team.periodStartsAt.getTime() - 60_000),
+    });
+    await insertMessages({
+      count: 2,
+      sent_at: new Date(team.periodStartsAt.getTime() + 60_000),
+    });
+    await storeCount({ periodStart: currentRow(), count: 1 });
+    expect(await recount()).toBe(1);
+    expect(await shown()).toBe(2);
+
+    const erased = await createTeam();
+    await storeCount({ of: erased, periodStart: currentRow(erased), count: 9 });
+    await insertMessages({ of: erased, count: 3 });
+    expect(await recount(erased)).toBe(0);
+    expect(await shown(erased)).toBe(9);
+  });
+
+  it('keeps two organizations apart', async () => {
+    const other = await createTeam();
+    await insertMessages({ count: 7 });
+    await insertMessages({ of: other, count: 3 });
+    await storeCount({ periodStart: currentRow(), count: 2 });
+    await storeCount({ of: other, periodStart: currentRow(other), count: 1 });
+
+    expect(await recount()).toBe(5);
+    expect(await shown()).toBe(7);
+    expect(await shown(other)).toBe(1);
+    expect(await recount(other)).toBe(2);
+    expect(await shown(other)).toBe(3);
+  });
+
+  it('keeps what a period carried in: the DMs since the carried period began', async () => {
+    // Trial from about ten days ago, paid since yesterday: the paid period carried the trial's 5.
+    const paidStart = new Date(Date.now() - DAY);
+    const repository = new MessageMonthCountRepository();
+    await insertMessages({ count: 5, sent_at: new Date(Date.now() - 2 * DAY) });
+    await insertMessages({ count: 4 });
+    await storeCount({
+      periodStart: dateOf(team.periodStartsAt),
+      count: 5,
+      updatedAt: new Date(Date.now() - 2 * DAY),
+    });
+    const period = {
+      startDate: dateOf(paidStart),
+      endDate: dateOf(new Date(paidStart.getTime() + 30 * DAY)),
+      carry: 'previous_period' as const,
+      startsAt: paidStart,
+    };
+    expect(
+      await inScope(() =>
+        repository.addMissingToMonth({ organizationId: team.organizationId, period }),
+      ),
+    ).toBe(4);
+    expect((await inScope(() => repository.readMonth(team.organizationId, period)))?.used).toBe(9);
+  });
+
+  it('takes no DM of the last billing month from the calendar row the old worker counted into', async () => {
+    // Paid for months: this period follows the last one, and the calendar row was counted into last.
+    const lastStart = new Date(team.periodStartsAt);
+    // A 29th to 31st may not exist in the month before.
+    lastStart.setUTCDate(Math.min(lastStart.getUTCDate(), 28));
+    lastStart.setUTCMonth(lastStart.getUTCMonth() - 1);
+    const firstOfStartMonth = `${dateOf(team.periodStartsAt).slice(0, 7)}-01`;
+    await storeCount({
+      periodStart: dateOf(lastStart),
+      count: 6,
+      updatedAt: new Date(team.periodStartsAt.getTime() - DAY),
+    });
+    await storeCount({ periodStart: firstOfStartMonth, count: 8 });
+    await storeCount({
+      periodStart: dateOf(team.periodStartsAt),
+      count: 1,
+      updatedAt: new Date(team.periodStartsAt.getTime() + HOUR),
+    });
+    await insertMessages({ count: 6, sent_at: new Date(team.periodStartsAt.getTime() - HOUR) });
+    await insertMessages({ count: 2 });
+    expect(
+      await inScope(() =>
+        new MessageMonthCountRepository().addMissingToMonth({
+          organizationId: team.organizationId,
+          period: {
+            startDate: dateOf(team.periodStartsAt),
+            endDate: '2099-01-01',
+            carry: 'previous_period',
+            startsAt: team.periodStartsAt,
+          },
+        }),
+      ),
+    ).toBe(1);
+  });
+
+  it('starts the next billing month at 0', async () => {
+    await insertMessages({ count: 22 });
+    // The old worker's row, then the number that stopped.
+    await storeCount({ periodStart: thisMonth(), count: 22 });
+    await storeCount({
+      periodStart: currentRow(),
+      count: 10,
+      updatedAt: new Date(Date.now() - DAY),
+    });
+    await recount();
+    expect(await shown()).toBe(22);
+
+    const current = (await counts.readMonthPeriod({ scope: team.scope }))!;
+    for (const carry of ['calendar_month', 'previous_period'] as const) {
+      const next: MessageQuotaPeriodKey = {
+        startDate: current.endDate,
+        endDate: '2099-01-01',
+        carry,
+      };
+      const month = await inScope(() =>
+        new MessageMonthCountRepository().readMonth(team.organizationId, next),
+      );
+      expect(month?.used).toBe(0);
+    }
+  });
+
+  it('recounts once more after the way of counting is switched, back and forth', async () => {
+    await insertMessages({ count: 5 });
+    await storeCount({ periodStart: thisMonth(), count: 5 });
+    env.BILLING_PERIOD_COUNTERS_ENABLED = false;
+    expect(await recount()).toBe(0);
+    expect(await shown()).toBe(5);
+
+    // On: the period row (carried from the calendar month's when it holds the period's start).
+    env.BILLING_PERIOD_COUNTERS_ENABLED = true;
+    expect(await recount()).not.toBeNull();
+    expect(await shown()).toBe(5);
+    await insertMessages({ count: 3 });
+    await storeAdd(3);
+    expect(await shown()).toBe(8);
+
+    // Off again: the calendar row missed those 3; on again: the period row missed the next 2.
+    env.BILLING_PERIOD_COUNTERS_ENABLED = false;
+    expect(await shown()).toBe(5);
+    expect(await recount()).toBe(3);
+    expect(await shown()).toBe(8);
+    await insertMessages({ count: 2 });
+    await storeAdd(2);
+    env.BILLING_PERIOD_COUNTERS_ENABLED = true;
+    expect(await recount()).toBe(2);
+    expect(await shown()).toBe(10);
+  });
+
+  /** Counts `count` DMs as the claim does, into the current row. */
+  async function storeAdd(count: number): Promise<void> {
+    await counts.addMessages({
+      scope: team.scope,
+      organizationId: team.organizationId,
+      channelAccountId: team.channelAccountId,
+      count,
+    });
+  }
+
+  it('neither loses nor doubles a claim that commits while the recount runs', async () => {
+    await insertMessages({ count: 22 });
+    await storeCount({ periodStart: currentRow(), count: 10 });
+    const [waiting] = await insertMessages({ count: 1, status: 'waiting', sent_at: null });
+    const period = await counts.readMonthPeriod({ scope: team.scope });
+    let commitClaim: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      commitClaim = resolve;
+    });
+    let claimWritten: () => void = () => undefined;
+    const written = new Promise<void>((resolve) => {
+      claimWritten = resolve;
+    });
+    // The claim's two writes, its commit held back.
+    const claimUnit = getOperatorDatabase().transaction(async (transaction) => {
+      await transaction.execute(sql`
+        UPDATE app.instagram_outgoing_messages SET status = 'sending', sending_at = now(), updated_at = now()
+        WHERE organization_id = ${team.organizationId} AND id = ${waiting!.id}`);
+      await new MessageMonthCountRepository(
+        transaction as unknown as RequestScopedPostgresDatabase,
+      ).addToMonth({
+        organizationId: team.organizationId,
+        channelAccountId: team.channelAccountId,
+        count: 1,
+        period,
+      });
+      claimWritten();
+      await held;
+    });
+    await written;
+    const recounted = recount();
+    await waitForLockWait({
+      tableName: 'message_month_counts',
+      failureMessage: 'the recount never waited for the claim',
+    });
+    commitClaim();
+    await claimUnit;
+
+    expect(await recounted).toBe(12);
+    expect(await shown()).toBe(23);
+  });
+
+  it('is exact with real claims and a second recount running beside it', async () => {
+    await insertMessages({ count: 12 });
+    await storeCount({ periodStart: currentRow(), count: 4 });
+    const waiting = await insertMessages({
+      count: 8,
+      status: 'waiting',
+      sent_at: null,
+      lane: 'slow',
+      channel: 'private_reply',
+    });
+    const monthPeriod = await counts.readMonthPeriod({ scope: team.scope });
+    const gate = new InstagramSendGateService({ redis: null });
+    const [first, second, ...claims] = await Promise.all([
+      recount(),
+      recount(),
+      ...waiting.map((message) =>
+        gate.claimSend({
+          scope: team.scope,
+          key: {
+            organizationId: team.organizationId,
+            publicId: message.public_id,
+            automationRunStartedAt: message.automation_run_started_at,
+          },
+          lane: 'slow',
+          channel: 'private_reply',
+          countGroup: 'open',
+          hourLimit: 10_000,
+          personHourLimit: null,
+          monthPeriod,
+        }),
+      ),
+    ]);
+    expect([first, second].filter((added) => added !== null)).toEqual([8]);
+    expect(claims.map((answer) => (answer as { kind: string }).kind)).toEqual(
+      waiting.map(() => 'claimed'),
+    );
+    expect(await shown()).toBe(20);
+  });
+
+  /** Runs `callback` as the team's job does. */
+  function inScope<T>(callback: () => Promise<T>): Promise<T> {
+    return withAppDatabaseContext({ scope: team.scope, callback: () => callback() });
+  }
+
+  describe('the repair duty that runs it (repair-counts)', () => {
+    const context = (isBudgetSpent = () => false): RepairDutyContext => ({
+      now: new Date(),
+      isBudgetSpent,
+    });
+    const upLongEnough = INSTAGRAM_SENDING_REPAIR_SETTINGS.monthRecountMinimumUptimeMilliseconds;
+
+    function repairService({
+      uptimeMilliseconds = upLongEnough,
+      recountMonth = (input) => counts.recountMonth(input),
+    }: {
+      uptimeMilliseconds?: number;
+      recountMonth?: MessageMonthCountService['recountMonth'];
+    } = {}): InstagramSendingRepairService {
+      return new InstagramSendingRepairService({
+        jobScopeFor: (organizationPublicId) => PRINCIPAL_SCOPE.JOB({ organizationPublicId }),
+        messageService: new InstagramOutgoingMessageService({
+          recordRunMessageResult: async () => undefined,
+          recordBroadcastMessageResult: async () => undefined,
+        }),
+        gateService: { readGateOneCount: async () => 0 },
+        addLaneTurns: async () => ({ added: 0 }),
+        addFastMessages: async () => ({ added: 0 }),
+        runInDatabaseSlot: (callback) => callback(),
+        processUptimeMilliseconds: () => uptimeMilliseconds,
+        monthCountService: {
+          get mode() {
+            return counts.mode;
+          },
+          recountMonth,
+        },
+      });
+    }
+    const runDuty = (service: InstagramSendingRepairService, isBudgetSpent?: () => boolean) =>
+      service.keepSendCounts({ ...context(isBudgetSpent), isDailyCheck: false });
+
+    async function twoStoppedTeams(): Promise<Team> {
+      const other = await createTeam();
+      for (const of of [team, other]) {
+        await insertMessages({ of, count: 6 });
+        await storeCount({ of, periodStart: currentRow(of), count: 2 });
+      }
+      return other;
+    }
+
+    it('recounts every team once, whichever worker runs it', async () => {
+      const other = await twoStoppedTeams();
+      const service = repairService();
+      expect((await runDuty(service)).done).toBe(2);
+      expect([await shown(), await shown(other)]).toEqual([6, 6]);
+      const stored = [await storedCounts(), await storedCounts(other)];
+      expect((await runDuty(service)).done).toBe(0);
+      expect((await runDuty(repairService())).done).toBe(0);
+      expect([await storedCounts(), await storedCounts(other)]).toEqual(stored);
+    });
+
+    it("waits until the previous release's worker is gone", async () => {
+      await twoStoppedTeams();
+      expect((await runDuty(repairService({ uptimeMilliseconds: upLongEnough - 1 }))).done).toBe(0);
+      expect(await shown()).toBe(2);
+    });
+
+    it('goes on with the teams left after a spent budget and after a failure', async () => {
+      const other = await twoStoppedTeams();
+      let looks = 0;
+      // Spent from the second look on: after the first team's recount.
+      const first = await runDuty(repairService(), () => {
+        looks += 1;
+        return looks > 1;
+      });
+      expect(first).toEqual({ done: 1, backlog: 1 });
+      expect([await shown(), await shown(other)]).toEqual([6, 2]);
+
+      const failing = repairService({ recountMonth: () => Promise.reject(new Error('crash')) });
+      expect((await runDuty(failing)).done).toBe(0);
+      expect(await shown(other)).toBe(2);
+      expect((await runDuty(repairService())).done).toBe(1);
+      expect(await shown(other)).toBe(6);
+    });
+  });
+});

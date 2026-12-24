@@ -1369,6 +1369,7 @@ Table app.message_month_counts {
   count int [not null]
   month_start date [not null]
   organization_id bigint [not null]
+  recounted_as varchar(14)
   slot smallint [not null]
   updated_at timestamptz [not null]
   indexes {

@@ -252,6 +252,22 @@ export type InstagramSendCountGroup = (typeof INSTAGRAM_SEND_COUNT_GROUPS)[numbe
 /** The slots one organization's month count is split into, by account (D34). */
 export const MESSAGE_MONTH_COUNT_SLOTS = 16;
 
+/**
+ * The two ways the month count is kept (`BILLING_PERIOD_COUNTERS_ENABLED` off, on) — what
+ * `app.message_month_counts.recounted_as` names once an organization's current month was recounted.
+ */
+export const MESSAGE_MONTH_COUNT_MODES = ['calendar_month', 'quota_period'] as const;
+
+/** One value of {@link MESSAGE_MONTH_COUNT_MODES}. */
+export type MessageMonthCountMode = (typeof MESSAGE_MONTH_COUNT_MODES)[number];
+
+/**
+ * The advisory-lock namespace (`classid`) that lets one worker at a time recount an organization's
+ * month — combined with the organization's internal id as the `objid`. ASCII `MMCR`; only its
+ * stability and distinctness matter.
+ */
+export const MESSAGE_MONTH_RECOUNT_ADVISORY_LOCK_NAMESPACE = 0x4d_4d_43_52;
+
 /** Days an ended stop stays in the stop history before the hourly clean-up deletes it (WC-53, P33). */
 export const INSTAGRAM_SEND_STOP_KEEP_DAYS = 90;
 
@@ -772,4 +788,9 @@ export const INSTAGRAM_SENDING_REPAIR_SETTINGS = {
   quickCountTolerance: 2,
   /** The UTC hour of the daily month-count comparison (WC-20, "once a day"). */
   dailyMonthCheckHourUtc: 3,
+  /**
+   * The month recount starts only in a worker process up this long (bug R4 #10): by then the previous
+   * release's worker, which counts into the other row with billing periods on, has left the roll-out.
+   */
+  monthRecountMinimumUptimeMilliseconds: 10 * 60_000,
 } as const;
