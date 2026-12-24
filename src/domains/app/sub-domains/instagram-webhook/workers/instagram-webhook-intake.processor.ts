@@ -5,6 +5,10 @@ import {
 } from '@/infrastructure/database/contexts/database-context.js';
 import { withSavepoint } from '@/infrastructure/database/transaction.js';
 import {
+  populateTombstonedCacheEntry,
+  readTombstonedCacheEntry,
+} from '@/infrastructure/cache/redis-tombstone-cache.util.js';
+import {
   type WorkerDatabaseSlotLimiter,
   WorkerDatabaseSlotUnavailableError,
   toDatabaseSlotRunner,
@@ -110,6 +114,8 @@ import {
   INSTAGRAM_LATE_COMMENT_MINUTES,
   INSTAGRAM_MISSED_COMMENT_ROUND_MINUTES,
   INSTAGRAM_OWNER_CHAT_QUIET_HOURS,
+  INSTAGRAM_SHARED_POST_MISS_KEY_PREFIX,
+  INSTAGRAM_SHARED_POST_MISS_TTL_SECONDS,
   INSTAGRAM_WEBHOOK_EVENT_RETRY_AFTER_MINUTES,
 } from '@/domains/app/sub-domains/instagram-webhook/instagram-webhook.constants.js';
 import {
@@ -121,6 +127,9 @@ import { serverNow } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /** One minute, in milliseconds (the flood window, WH16). */
 const ONE_MINUTE_MILLISECONDS = 60_000;
+
+/** Log-event namespace of the "not one of the newest posts" marks (R4 #3). */
+const SHARED_POST_MISS_NAME = 'app_instagram_shared_post_miss';
 
 /**
  * The kinds that are her reply to a broadcast (BC17 — her first message after it): her chat
@@ -223,8 +232,9 @@ export interface InstagramWebhookIntakeServices {
     | Pick<InstagramStoryInsightService, 'recordStoryInsight'>
     | undefined;
   /**
-   * The mention read's usage (MC19, feat-instagram-engage review): the account's send access, its
-   * pace and usage recorder; absent (older unit tests) → the read records no usage.
+   * The usage of the mention read (MC19, feat-instagram-engage review) and of a link-only share's
+   * reads (R4 #3): the account's send access, its pace and usage recorder; absent (older unit
+   * tests) → the reads record no usage.
    */
   instagramSendAccessService?:
     | Pick<InstagramSendAccessService, 'readSendAccess' | 'readSendPace' | 'buildUsageRecorder'>
@@ -513,6 +523,9 @@ interface PreparedEvent {
   sharedPost: SharedPostOfEvent;
 }
 
+/** A prepared event before its post is read — the part made in one database slot. */
+type PreparedEventWithoutPosts = Omit<PreparedEvent, 'commentedPost' | 'sharedPost'>;
+
 /** The post she shared: its media id — Meta's, or read from its link (R4 #3) — and whose it is. */
 interface SharedPostOfEvent {
   instagramMediaId: string | null;
@@ -546,14 +559,18 @@ async function readIsOwnerChatting({
   return echoMessageIds.some((messageId) => !ours.has(messageId));
 }
 
-/** WH12 step 2: the account check, the dispatch and the reads its decision needs. */
+/**
+ * WH12 step 2: the account check, the dispatch and the reads its decision needs, in one database
+ * slot (a late comment's time with them) — the event's post is read after it, with no slot held
+ * ({@link readPostsOfPreparedEvent}).
+ */
 async function prepareEvent({
   context,
   account,
 }: {
   context: ClaimedEventContext;
   account: InstagramWebhookProcessingAccount;
-}): Promise<PreparedEvent> {
+}): Promise<PreparedEventWithoutPosts> {
   const { event, scope, services } = context;
   const dispatch = readInstagramWebhookEventDispatch({
     eventKind: event.event_kind,
@@ -638,6 +655,31 @@ async function prepareEvent({
       contactInstagramUserId: dispatch.contactInstagramUserId,
     });
   }
+  return {
+    dispatch,
+    account,
+    decision,
+    occurredAt,
+    isStopWord: stopWord,
+    isOwnerChatting,
+  };
+}
+
+/**
+ * The post of a prepared event — a comment's, or the one she shared — read with no database slot
+ * held: only its database steps take one, each its own, so Instagram's answer time never keeps one
+ * of the process's few slots from the sends (SN24).
+ */
+async function readPostsOfPreparedEvent({
+  context,
+  account,
+  prepared,
+}: {
+  context: ClaimedEventContext;
+  account: InstagramWebhookProcessingAccount;
+  prepared: PreparedEventWithoutPosts;
+}): Promise<PreparedEvent> {
+  const { dispatch, decision, occurredAt } = prepared;
   const commentedPost =
     dispatch.inboundKind === 'comment' || dispatch.inboundKind === 'live_comment'
       ? await readPostOfEvent({ context, account, instagramMediaId: dispatch.instagramMediaId })
@@ -649,16 +691,7 @@ async function prepareEvent({
         ? await readSharedPost({ context, account, dispatch, occurredAt })
         : { instagramMediaId: dispatch.sharedMediaId, isOwn: false };
   }
-  return {
-    dispatch,
-    account,
-    decision,
-    occurredAt,
-    isStopWord: stopWord,
-    isOwnerChatting,
-    commentedPost,
-    sharedPost,
-  };
+  return { ...prepared, commentedPost, sharedPost };
 }
 
 /** `instagram_api:<code>/<subcode>` — or the error's class when Meta sent no code. */
@@ -689,18 +722,20 @@ async function failOnTokenRefusal({
 }): Promise<void> {
   if (!(error instanceof MetaGraphApiError) || error.errorClass !== 'auth') return;
   // The channel account's break: the status change, the reconnect notice and the lanes' login stop.
-  await context.services.channelAccountService.markAccountBroken({
-    scope: context.scope,
-    organizationId: account.instagramAccount.organizationId,
-    channelAccountId: account.channelAccountId,
-    requestId: context.requestId,
-  });
+  await context.runInDatabaseSlot(() =>
+    context.services.channelAccountService.markAccountBroken({
+      scope: context.scope,
+      organizationId: account.instagramAccount.organizationId,
+      channelAccountId: account.channelAccountId,
+      requestId: context.requestId,
+    }),
+  );
   if (isOwnerIncluded) return;
   throw new InstagramWebhookEventPermanentError(describeMetaGraphApiError(error), { cause: error });
 }
 
 /**
- * An event's post (D18, IA17) — a comment's, or one she shared: the stored row, else one fail-open Meta read of it (no lock held) —
+ * An event's post (D18, IA17) — a comment's, or one she shared: the stored row (in a database slot), else one fail-open Meta read of it (no lock and no slot held) —
  * its publish time for the `between` scope and "next post" linking, its row for the missed-comment
  * watch (P315). The read asks for the post's collab partners only when the account's connection holds
  * `pages_read_engagement`; the client reads again without them when Meta refuses the expansion, so the
@@ -712,21 +747,23 @@ async function readPostOfEvent({
   account,
   instagramMediaId,
   isOwnerIncluded = false,
+  recordUsage,
 }: {
   context: ClaimedEventContext;
   account: InstagramWebhookProcessingAccount;
   instagramMediaId: string;
   /** Ask whose post it is — a shared post may be anyone's (fix-lane-thirteen-edge-cases SP2). */
   isOwnerIncluded?: boolean;
+  /** The usage recorder of a paced read ({@link readMetaReadUsage}). */
+  recordUsage?: MetaGraphUsageRecorder | undefined;
 }): Promise<PostOfEvent> {
-  const stored = await context.services.instagramMediaService.findStoredMedia({
-    scope: context.scope,
-    channelAccount: {
-      organizationId: account.instagramAccount.organizationId,
-      channelAccountId: account.channelAccountId,
-    },
-    instagramMediaId,
-  });
+  const stored = await context.runInDatabaseSlot(() =>
+    context.services.instagramMediaService.findStoredMedia({
+      scope: context.scope,
+      channelAccount: channelAccountKeyOf(account),
+      instagramMediaId,
+    }),
+  );
   if (stored !== null || account.encryptedAccessToken === null) return { stored, read: null };
   try {
     const read = await context.instagramClient.readInstagramMediaItem({
@@ -735,6 +772,7 @@ async function readPostOfEvent({
       isCollaboratorsIncluded: account.isCollaboratorsAccessGranted,
       isOwnerIncluded,
       requestId: context.requestId,
+      recordUsage,
     });
     return { stored, read };
   } catch (error) {
@@ -775,30 +813,47 @@ async function readIsOwnSharedPost({
   account,
   instagramMediaId,
   occurredAt,
-  isOwnerNameRequired = false,
+  isFromFileLink = false,
 }: {
   context: ClaimedEventContext;
   account: InstagramWebhookProcessingAccount;
   instagramMediaId: string;
   occurredAt: Date;
-  /** The id may not be a post's at all: an answer that names no owner is no proof. */
-  isOwnerNameRequired?: boolean;
+  /**
+   * The id is a file link's (R4 #3), so it may not be a post's at all: an answer that names no owner
+   * is no proof. Its read keeps to Meta's usage: at `wait` nothing is read, the post stays unknown.
+   */
+  isFromFileLink?: boolean;
 }): Promise<boolean> {
   if (!(await canAnyPostShareStart({ context, account, occurredAt }))) return false;
+  const recordUsage = isFromFileLink ? await readSharedLinkUsage(context) : undefined;
+  if (recordUsage === 'wait') return false;
   const { stored, read } = await readPostOfEvent({
     context,
     account,
     instagramMediaId,
     isOwnerIncluded: true,
+    recordUsage,
   });
   if (stored !== null) return true;
   if (read === null) return false;
   if (read.username === undefined) {
-    if (isOwnerNameRequired) return false;
+    if (isFromFileLink) return false;
   } else if (read.username.toLowerCase() !== account.username?.toLowerCase()) {
     return false;
   }
   return storeOwnSharedPost({ context, account, mediaItem: read });
+}
+
+/** {@link readMetaReadUsage} for a link-only share's read (R4 #3), a held one logged. */
+async function readSharedLinkUsage(
+  context: ClaimedEventContext,
+): Promise<MetaGraphUsageRecorder | undefined | 'wait'> {
+  const recordUsage = await readMetaReadUsage(context);
+  if (recordUsage === 'wait') {
+    logger.info(eventLogFields(context), 'app.instagram_webhook.shared_post_read_held');
+  }
+  return recordUsage;
 }
 
 /** Whether a live "any post" automation could answer the share — asked before Instagram is (D10). */
@@ -811,11 +866,13 @@ function canAnyPostShareStart({
   account: InstagramWebhookProcessingAccount;
   occurredAt: Date;
 }): Promise<boolean> {
-  return context.services.automationService.hasAnySharedPostCandidate({
-    scope: context.scope,
-    channelAccount: channelAccountKeyOf(account),
-    at: occurredAt,
-  });
+  return context.runInDatabaseSlot(() =>
+    context.services.automationService.hasAnySharedPostCandidate({
+      scope: context.scope,
+      channelAccount: channelAccountKeyOf(account),
+      at: occurredAt,
+    }),
+  );
 }
 
 /** The key the account's posts and automations are read by. */
@@ -840,11 +897,13 @@ async function storeOwnSharedPost({
   mediaItem: InstagramMediaGraphItem;
 }): Promise<boolean> {
   try {
-    const post = await context.services.instagramMediaService.upsertFromInstagram({
-      scope: context.scope,
-      channelAccount: channelAccountKeyOf(account),
-      mediaItem,
-    });
+    const post = await context.runInDatabaseSlot(() =>
+      context.services.instagramMediaService.upsertFromInstagram({
+        scope: context.scope,
+        channelAccount: channelAccountKeyOf(account),
+        mediaItem,
+      }),
+    );
     return post !== null;
   } catch (error) {
     logger.warn(
@@ -868,11 +927,12 @@ async function storeOwnSharedPost({
  *   posts, read from Instagram ({@link findOwnListedPost}). Instagram's own file link names a file:
  *   its id counts only as a stored post of the account, or one Instagram names the account the owner
  *   of.
- * - **Failure modes:** Instagram not answering is logged and the post stays unknown; only a refused
- *   token breaks the login (D20, D25). Database errors propagate.
- * - **Side effects:** up to {@link INSTAGRAM_MEDIA_FILTER_MAX_META_PAGES} Instagram reads; the own
- *   post is stored (D11).
- * - **Notes:** that a share can carry only a link, and which link, needs a real Instagram check.
+ * - **Failure modes:** Instagram not answering is logged and the post stays unknown, as it does while
+ *   Meta's usage says wait (MC19); only a refused token breaks the login (D20, D25). Database errors
+ *   propagate.
+ * - **Side effects:** up to {@link INSTAGRAM_MEDIA_FILTER_MAX_META_PAGES} Instagram reads and their
+ *   usage; the own post is stored (D11); a link found among none of them is remembered in Redis.
+ * - **Notes:** called with no database slot held — each database step takes its own. That a share can carry only a link, and which link, needs a real Instagram check.
  */
 async function readSharedPost({
   context,
@@ -905,18 +965,22 @@ async function readSharedPost({
   if (link.kind === 'media_id') {
     const { instagramMediaId } = link;
     const isOwn =
-      (await instagramMediaService.findStoredMedia({ ...target, instagramMediaId })) !== null ||
+      (await context.runInDatabaseSlot(() =>
+        instagramMediaService.findStoredMedia({ ...target, instagramMediaId }),
+      )) !== null ||
       (await readIsOwnSharedPost({
         context,
         account,
         instagramMediaId,
         occurredAt,
-        isOwnerNameRequired: true,
+        isFromFileLink: true,
       }));
     return isOwn ? { instagramMediaId, isOwn } : unknownPost;
   }
   const { shortcode, username } = link;
-  const stored = await instagramMediaService.findStoredMediaByShortcode({ ...target, shortcode });
+  const stored = await context.runInDatabaseSlot(() =>
+    instagramMediaService.findStoredMediaByShortcode({ ...target, shortcode }),
+  );
   if (stored !== null) return { instagramMediaId: stored.instagram_media_id, isOwn: true };
   const isOthersProfile =
     username !== null && username.toLowerCase() !== account.username?.toLowerCase();
@@ -931,8 +995,10 @@ async function readSharedPost({
 
 /**
  * The account's own post with this short code among its newest ones, as Instagram lists them (R4 #3)
- * — at most {@link INSTAGRAM_MEDIA_FILTER_MAX_META_PAGES} pages, no lock held; `null` when it is not
- * there or Instagram does not answer.
+ * — at most {@link INSTAGRAM_MEDIA_FILTER_MAX_META_PAGES} pages, no lock and no database slot held;
+ * `null` when it is not there, Instagram does not answer or Meta's usage says wait. A short code that
+ * is not there is not looked for again for {@link INSTAGRAM_SHARED_POST_MISS_TTL_SECONDS} seconds
+ * (one Redis key per account and short code); without Redis it is.
  */
 async function findOwnListedPost({
   context,
@@ -945,6 +1011,13 @@ async function findOwnListedPost({
 }): Promise<InstagramMediaGraphItem | null> {
   const list = context.instagramClient.listInstagramMedia;
   if (list === undefined || account.encryptedAccessToken === null) return null;
+  const missMark = {
+    key: `${INSTAGRAM_SHARED_POST_MISS_KEY_PREFIX}:${context.channelAccountPublicId}:${shortcode}`,
+    metricName: SHARED_POST_MISS_NAME,
+  };
+  if ((await readTombstonedCacheEntry(missMark)) !== null) return null;
+  const recordUsage = await readSharedLinkUsage(context);
+  if (recordUsage === 'wait') return null;
   try {
     let after: string | undefined;
     for (let page = 0; page < INSTAGRAM_MEDIA_FILTER_MAX_META_PAGES; page += 1) {
@@ -955,18 +1028,25 @@ async function findOwnListedPost({
         after,
         isCollaboratorsIncluded: account.isCollaboratorsAccessGranted,
         requestId: context.requestId,
+        recordUsage,
       });
       const found = items.find((item) => {
         const link = readInstagramPostLink(item.permalink ?? '');
         return link?.kind === 'shortcode' && link.shortcode === shortcode;
       });
       if (found !== undefined) return found;
-      if (nextCursor === null) return null;
+      if (nextCursor === null) break;
       after = nextCursor;
     }
   } catch (error) {
     await settleFailedPostRead({ context, account, error, isOwnerIncluded: true });
+    return null;
   }
+  await populateTombstonedCacheEntry({
+    ...missMark,
+    value: '1',
+    ttlSeconds: INSTAGRAM_SHARED_POST_MISS_TTL_SECONDS,
+  });
   return null;
 }
 
@@ -2249,11 +2329,11 @@ function isTransientMentionReadFailure(error: unknown): boolean {
 }
 
 /**
- * The mention read's usage hook (MC19): the account's usage recorder, or `'wait'` when Meta's usage
+ * The usage hook of a mention's or a link-only share's read (MC19): the account's usage recorder, or `'wait'` when Meta's usage
  * says to hold every call of this account — the read is then not made. No send access service
  * (older unit tests) → no recorder.
  */
-async function readMentionUsage(
+async function readMetaReadUsage(
   context: ClaimedEventContext,
 ): Promise<MetaGraphUsageRecorder | undefined | 'wait'> {
   const sendAccessService = context.services.instagramSendAccessService;
@@ -2292,7 +2372,7 @@ async function readMentionText({
 }): Promise<InstagramMentionGraphText | null> {
   const { instagramClient } = context;
   if (account.encryptedAccessToken === null) return null;
-  const recordUsage = await readMentionUsage(context);
+  const recordUsage = await readMetaReadUsage(context);
   if (recordUsage === 'wait') {
     logger.info(eventLogFields(context), 'app.instagram_webhook.mention_text_read_held');
     return null;
@@ -2754,9 +2834,11 @@ async function takeInClaimedEvent({
     if (context.event.event_kind === 'story_insight') {
       return await takeInStoryInsight({ context, account });
     }
-    const preparedForAutomations = await context.runInDatabaseSlot(() =>
-      prepareEvent({ context, account }),
-    );
+    const preparedForAutomations = await readPostsOfPreparedEvent({
+      context,
+      account,
+      prepared: await context.runInDatabaseSlot(() => prepareEvent({ context, account })),
+    });
     // The switch off (I-D22): her contact and the inbox take the event in; no automation runs.
     const prepared: PreparedEvent =
       account.isAutomationEnabled || preparedForAutomations.decision.status === 'skipped'
@@ -2920,8 +3002,8 @@ function countEventOutcome({
  *   claim back without a try — the 5th try included — and rethrows (the job's backoff); a permanent
  *   refusal (an unreadable payload) fails the event at once; the 5th failed try fails it with
  *   `next_attempt_at` an hour later; an earlier failure keeps the try and rethrows — only that
- *   group of that account waits. Never paused by a provider outage (WH25): intake makes no Meta
- *   call but the late comment's time read, which fails open.
+ *   group of that account waits. Never paused by a provider outage (WH25): the late
+ *   comment's time and the event's post are read from Meta failing open.
  * - **Side effects:** event status, tries and lease (5.B); the contact (3), runs, run events,
  *   comment logs, counts and waiting messages (4.B, 6) — in the event's one commit; a profile-read
  *   task; at most a few follow-up jobs.

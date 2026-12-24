@@ -59,6 +59,7 @@ import { createTestUser } from '@/tests/factories/user.factory.js';
 import { cleanupDatabase } from '@/tests/helpers/test-database.js';
 import { operatorQuery } from '@/tests/helpers/operator-database.js';
 import { env } from '@/shared/config/env.config.js';
+import { redisConnection } from '@/infrastructure/cache/redis.client.js';
 import {
   PRINCIPAL_SCOPE,
   withAppDatabaseContext,
@@ -194,9 +195,11 @@ describe('processInstagramWebhookIntakeJob (database, the real run engine)', () 
   function runJob(
     intakeKind: InstagramWebhookEventIntakeGroup = 'messages',
     instagramClient?: Parameters<typeof processInstagramWebhookIntakeJob>[0]['instagramClient'],
+    limiter?: Parameters<typeof processInstagramWebhookIntakeJob>[0]['limiter'],
   ): Promise<InstagramWebhookIntakeJobResult> {
     return processInstagramWebhookIntakeJob({
       ...(instagramClient === undefined ? {} : { instagramClient }),
+      limiter,
       jobData: {
         organizationPublicId: organization.public_id,
         channelAccountPublicId: processingAccount.instagramAccountPublicId,
@@ -1283,6 +1286,9 @@ describe('processInstagramWebhookIntakeJob (database, the real run engine)', () 
         } as never);
       }
 
+      const fileLink = (mediaId: string) =>
+        `https://lookaside.fbsbx.com/ig_messaging_cdn/?asset_id=${mediaId}&signature=abc`;
+
       async function startedPosts() {
         return (await readRunRows(organization.id)).map((run) => [
           run.trigger_type,
@@ -1448,10 +1454,187 @@ describe('processInstagramWebhookIntakeJob (database, the real run engine)', () 
         },
       );
 
-      describe("Instagram's own file link", () => {
-        const fileLink = (mediaId: string) =>
-          `https://lookaside.fbsbx.com/ig_messaging_cdn/?asset_id=${mediaId}&signature=abc`;
+      // The production review of R4 #3: one of the few database slots is never held over a Meta call.
+      it.each([
+        ['the list, for a link', () => storeSharedLink(LINK), 'messages'],
+        [
+          'the owner, for a file link',
+          () => storeSharedLink(fileLink(nextInstagramObjectId())),
+          'messages',
+        ],
+        ['the owner, for a post id', () => storeSharedPost(nextInstagramObjectId()), 'messages'],
+        [
+          "a comment's post",
+          () => storeComment({ text: 'hello', postId: nextInstagramObjectId() }),
+          'comments',
+        ],
+      ] as const)(
+        'no database slot is held while Instagram is asked for %s',
+        async (_case, storeShare, intakeKind) => {
+          await liveAutomation(THANKS);
+          let heldSlots = 0;
+          let mostHeldSlots = 0;
+          const slotsHeldDuringReads: number[] = [];
+          const limiter = {
+            runInSlot: async ({ callback }: { callback: () => Promise<unknown> }) => {
+              heldSlots += 1;
+              mostHeldSlots = Math.max(mostHeldSlots, heldSlots);
+              try {
+                return await callback();
+              } finally {
+                heldSlots -= 1;
+              }
+            },
+          };
+          const slotsHeldDuringStores: number[] = [];
+          const { instagramMediaService } = services;
+          vi.spyOn(instagramMediaService, 'upsertFromInstagram').mockImplementation(async () => {
+            slotsHeldDuringStores.push(heldSlots);
+            return null;
+          });
+          await storeShare();
 
+          await runJob(
+            intakeKind,
+            {
+              readInstagramMediaItem: async (input: { instagramMediaId: string }) => {
+                slotsHeldDuringReads.push(heldSlots);
+                return ownerRead('acme.shop')(input);
+              },
+              listInstagramMedia: async () => {
+                slotsHeldDuringReads.push(heldSlots);
+                return { items: [post({ permalink: LINK })], nextCursor: null };
+              },
+            } as never,
+            limiter as never,
+          );
+
+          expect(slotsHeldDuringReads).toEqual([0]);
+          // The database steps still take one, and never a second inside it.
+          expect(slotsHeldDuringStores).toEqual([1]);
+          expect(mostHeldSlots).toBe(1);
+        },
+      );
+
+      describe("Meta's usage (MC19)", () => {
+        const recordUsage = vi.fn();
+        let readSendPace: ReturnType<typeof vi.fn>;
+
+        beforeEach(() => {
+          readSendPace = vi.fn(async () => ({ pace: 'normal', waitUntil: null }));
+          services = {
+            ...services,
+            instagramSendAccessService: {
+              readSendAccess: vi.fn(async () => ({ channelConnectionPublicId: 'chc_x' })),
+              readSendPace,
+              buildUsageRecorder: vi.fn(() => recordUsage),
+            } as never,
+          };
+        });
+
+        it("the list's pages and a file link's owner read record their usage", async () => {
+          await liveAutomation(THANKS);
+          const list = vi.fn(async ({ after }: { after?: string }) => ({
+            items: [],
+            nextCursor: after === undefined ? 'next' : null,
+          }));
+          await storeSharedLink(LINK);
+          await runWithClient({ list });
+          const read = ownerRead('acme.shop');
+          await storeSharedLink(fileLink(nextInstagramObjectId()));
+          await runWithClient({ read });
+
+          expect(list.mock.calls).toEqual([
+            [expect.objectContaining({ recordUsage })],
+            [expect.objectContaining({ recordUsage, after: 'next' })],
+          ]);
+          expect(read.mock.calls).toEqual([[expect.objectContaining({ recordUsage })]]);
+        });
+
+        it.each([
+          ['a link', LINK],
+          ['a file link', fileLink('17900000000000099')],
+        ])(
+          'Meta says wait: %s reads nothing and sends no thank-you; the next share is read again',
+          async (_case, url) => {
+            await liveAutomation(THANKS);
+            await catchAll();
+            readSendPace.mockResolvedValueOnce({ pace: 'wait', waitUntil: null });
+            const list = vi.fn(async () => ({
+              items: [post({ permalink: LINK })],
+              nextCursor: null,
+            }));
+            const read = ownerRead('acme.shop');
+            await storeSharedLink(url);
+            await runWithClient({ list, read });
+
+            expect(list).not.toHaveBeenCalled();
+            expect(read).not.toHaveBeenCalled();
+            expect(await startedPosts()).toEqual([['default_reply', null]]);
+
+            await storeSharedLink(url);
+            await runWithClient({ list, read });
+            expect(list.mock.calls.length + read.mock.calls.length).toBe(1);
+            expect(await startedTriggers()).toContain('shared_post');
+          },
+        );
+      });
+
+      describe('a link to none of the newest posts', () => {
+        const STRANGER_LINK = 'https://www.instagram.com/p/DStranger/';
+        const emptyList = () => vi.fn(async () => ({ items: [], nextCursor: null }));
+
+        it('is not looked for again when it is shared again; another link is', async () => {
+          await liveAutomation(THANKS);
+          const list = emptyList();
+          await storeSharedLink(STRANGER_LINK);
+          await runWithClient({ list });
+          await storeSharedLink(`${STRANGER_LINK}?igsh=abc`);
+          await runWithClient({ list });
+          expect(list).toHaveBeenCalledTimes(1);
+
+          await storeSharedLink('https://www.instagram.com/p/DAnother/');
+          await runWithClient({ list });
+          expect(list).toHaveBeenCalledTimes(2);
+        });
+
+        it('is looked for again after a list Instagram did not answer', async () => {
+          await liveAutomation(THANKS);
+          const list = emptyList().mockRejectedValueOnce(new Error('socket hang up'));
+          await storeSharedLink(STRANGER_LINK);
+          await runWithClient({ list });
+          await storeSharedLink(STRANGER_LINK);
+          await runWithClient({ list });
+          expect(list).toHaveBeenCalledTimes(2);
+        });
+
+        it('is looked for each time while Redis is down, and an own post is still thanked', async () => {
+          await liveAutomation(THANKS);
+          const redisDown = new Error('redis down');
+          const reads = vi.spyOn(redisConnection, 'get').mockRejectedValue(redisDown);
+          const writes = vi.spyOn(redisConnection, 'set').mockRejectedValue(redisDown);
+          try {
+            const own = post({ permalink: LINK });
+            const list = vi.fn(async () => ({ items: [own], nextCursor: null }));
+            await storeSharedLink(STRANGER_LINK);
+            await runWithClient({ list });
+            await storeSharedLink(STRANGER_LINK);
+            await runWithClient({ list });
+            await storeSharedLink(LINK);
+            await runWithClient({ list });
+
+            expect(list).toHaveBeenCalledTimes(3);
+            expect(await startedPosts()).toEqual([['shared_post', own.id]]);
+            expect(reads).toHaveBeenCalled();
+            expect(writes).toHaveBeenCalled();
+          } finally {
+            reads.mockRestore();
+            writes.mockRestore();
+          }
+        });
+      });
+
+      describe("Instagram's own file link", () => {
         it('its file id is a stored post of the account: thanked, no read', async () => {
           await liveAutomation(THANKS);
           const mediaId = await storePost({ permalink: LINK });

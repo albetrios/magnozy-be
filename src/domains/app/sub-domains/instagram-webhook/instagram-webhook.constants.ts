@@ -107,6 +107,19 @@ export const INSTAGRAM_ECHO_MATCH_MINUTES = 10;
  */
 export const INSTAGRAM_LATE_COMMENT_MINUTES = 60;
 
+/**
+ * The Redis key that says a shared link's post is not one of the account's newest posts (R4 #3):
+ * `…:<channel_account_public_id>:<short code>`.
+ */
+export const INSTAGRAM_SHARED_POST_MISS_KEY_PREFIX = 'app:instagram_webhook:shared_post_miss';
+
+/**
+ * How long a shared link that led to none of the account's newest posts is not looked for on
+ * Instagram again (R4 #3): 10 minutes — a stranger's post passed around costs one look (up to three
+ * Instagram calls), not one per share.
+ */
+export const INSTAGRAM_SHARED_POST_MISS_TTL_SECONDS = 10 * 60;
+
 /** A deadlock or a lock timeout retries the event's transaction this many times (WH12). */
 export const INSTAGRAM_INTAKE_LOCK_RETRIES = 3;
 
