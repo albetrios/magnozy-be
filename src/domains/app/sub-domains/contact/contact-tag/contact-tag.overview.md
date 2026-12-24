@@ -32,8 +32,8 @@ contact holds, and gave the contact sub-domain's tag adds the account's spelling
   adds); the job port
   `ContactTagJobPort` the contact service implements
 - `contact-tag.repository.ts` — the rows, locks, the add lock (`CONTACT_TAG` quota lock — the create's, and the
-  contact tag adds' spelling read) and count, the running-job check, the counts, the spellings and the in-use reads
-  over automations and segments
+  contact tag adds' spelling read) and count, the running-job check, the counts, the spellings, the in-use reads
+  over automations and segments and the joining of stored spellings (`mergeStoredSpellings`)
 - `contact-tag.dto.ts` / `.validator.ts` / `.serializer.ts` / `.types.ts` — the bodies and the `contact_tag` object;
   the name is the contact sub-domain's `contactTagNameSchema` (`contact.dto.ts`), the one rule every typed tag name
   goes through
@@ -52,10 +52,17 @@ contact holds, and gave the contact sub-domain's tag adds the account's spelling
 - **One tag per name in either Unicode form** (fix-audience-tags-notes-and-filters TG1, D4, D5, bug 9): a typed name is
   saved composed (NFC), and the catalog's compares — the taken and clash checks, the spelling and
   held-spelling reads — go through one SQL fold (`foldedName`: composed, lower case), so a name stored earlier in the
-  other form is reused, never doubled. The list's on-demand insert folds the case only: contacts that hold both forms
-  keep two rows, each with its count, until they are merged; `used_by` and the in-use warnings compare composed too, case apart. No stored
-  row is rewritten: two rows an account already had stay two until they are merged (a rename or create naming one form
-  exactly takes that row), each changed alone, and a rename to the composed form of a tag's own name is a plain rename.
+  other form is reused, never doubled. The list's on-demand insert folds the case only; `used_by` and the
+  in-use warnings compare composed too, case apart. A rename to the composed form of a tag's own name is a plain rename.
+- **Pairs saved before that are joined, once, at the deploy** (Round 5 bug 9, migration
+  `20261224120000_app_contact_tags_one_spelling.sql`, which replaces D5's "leave them"): per account, every spelling of
+  one word (the same fold, `app.fn_contact_tag_key`) with a name that is not composed becomes one tag — the oldest
+  row's id and colour, its name composed (kept as it is when composing takes it past 50 characters); each contact holds
+  it once; the count is the live holders and the pending deltas of the word go; segments' and broadcasts' `tags`
+  conditions name it. No tag event is written. Two composed names that differ only in case stay (DS-2), and so do names
+  that differ in spaces; a tag a job is changing now waits for the next run. The release before can save another pair
+  until its last pod is gone, so the every-minute tag-count fold runs the same function
+  (`mergeStoredSpellings`) for each organization with a pending count change; until then both rows are listed.
 - **A typed name is checked, never cut** (fix-lane-three-and-five-edge-cases CT3, CT4, D17, D18): the create, the
   rename and the contact sub-domain's tag adds take a name of 1–50 characters once a comma becomes a space, every run
   of white space one space (fix-lane-nine-edge-cases C4, fix-tag-inner-spaces TS1 — bug 56: `sale  2026` is `sale 2026`, so it answers `409

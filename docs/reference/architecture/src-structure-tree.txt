@@ -540,9 +540,12 @@ src/
     │   │   │   │   └── contact-property.validator.ts
     │   │   │   ├── contact-tag/
     │   │   │   │   ├── __tests__/
+    │   │   │   │   │   ├── factories/
+    │   │   │   │   │   │   └── contact-tag-one-spelling.factory.ts
     │   │   │   │   │   ├── integration/
     │   │   │   │   │   │   └── contact-tag.integration.test.ts
     │   │   │   │   │   └── unit/
+    │   │   │   │   │   │   ├── contact-tag-one-spelling-migration.db.unit.test.ts
     │   │   │   │   │   │   ├── contact-tag.repository.db.unit.test.ts
     │   │   │   │   │   │   ├── contact-tag.service.unit.test.ts
     │   │   │   │   │   │   └── contact-tag.validator.unit.test.ts

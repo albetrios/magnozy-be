@@ -108,7 +108,8 @@ in pages through `ContactService.readExportPage` (`ContactRepository.listExportP
   routes and no service — the contact service writes it, the resume duty reads it
 - `workers/contact-bulk-action-resume.processor.ts` — the `repair-bulk-action-resume` duty (WC-12):
   every minute, re-adds the next piece of a running action whose last piece is older than 2 minutes,
-  the organization resolved first (K12); `workers/contact-tag-count-fold.processor.ts` — R5's fold
+  the organization resolved first (K12); `workers/contact-tag-count-fold.processor.ts` — R5's fold,
+  which first joins an organization's tags saved in two Unicode forms ([contact tag](contact-tag/contact-tag.overview.md))
 - `contact.dto.ts`, `contact.validator.ts` — the list and tag-list queries, route 20's and 21's
   bodies and the bulk erase's; the email, phone and tag rules (CT9) and `spellContactTags` (a tag add's
   names as the account spells them, 9-D5, two spellings of one name in one save kept once — the first; a tag

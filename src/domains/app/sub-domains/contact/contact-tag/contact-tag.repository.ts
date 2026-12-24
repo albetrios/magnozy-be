@@ -91,7 +91,8 @@ const TAG_COLUMNS = {
  *   `ON CONFLICT DO NOTHING`, so two lists at once make one row; the rename's clash check and the
  *   create's taken check compare the folded name (the create under the account's add lock). Every
  *   such compare goes through one fold — composed Unicode form and lower case — so a name stored in
- *   the other form before fix-audience-tags-notes-and-filters TG1 is found and reused. The
+ *   the other form before fix-audience-tags-notes-and-filters TG1 is found and reused; migration
+ *   `20261224120000` joined the pairs, its key the same fold in SQL (`app.fn_contact_tag_key`). The
  *   spelling read maps a typed name to the account's own spelling of it (9-D5); the contact
  *   sub-domain's tag adds read it under the same add lock (fix-lane-three-and-five-edge-cases CT1,
  *   D11), so two first adds of one name in two cases at the same moment hold one spelling. No
@@ -99,8 +100,9 @@ const TAG_COLUMNS = {
  *   finds what older writes left.
  * - **Failure modes:** none of its own; database errors propagate (the create's name conflict as a
  *   unique violation — {@link isContactTagNameConflict}).
- * - **Side effects:** writes `app.contact_tags` only; the in-use, running, count and spelling reads
- *   are read-only; the create's add lock is a transaction-scoped advisory lock.
+ * - **Side effects:** writes `app.contact_tags` only — {@link ContactTagRepository.mergeStoredSpellings}
+ *   also the contacts, counts, segments and broadcasts naming the tag; the in-use, running, count and
+ *   spelling reads are read-only; the create's add lock is a transaction-scoped advisory lock.
  */
 export class ContactTagRepository {
   constructor(private readonly databaseHandle?: RequestScopedPostgresDatabase) {}
@@ -142,7 +144,7 @@ export class ContactTagRepository {
   /**
    * Makes a gray row for each name that has none (CG2); a name another call made first — or that
    * another row, or an earlier name of the list, holds in another case (9-D2) — is skipped; the
-   * other Unicode form of a name is a row of its own (fix-audience-tags-notes-and-filters D5).
+   * other Unicode form of a name is a row of its own until {@link mergeStoredSpellings} joins them.
    */
   async insertMissing({
     organizationId,
@@ -155,7 +157,7 @@ export class ContactTagRepository {
   }): Promise<void> {
     if (names.length === 0) return;
     // Case only, never the Unicode form: contacts that hold both forms of a name keep both tags in
-    // the list, each with its count, so the two can be merged (D5). No new pair is made here: an
+    // the list, each with its count, until the two are joined. No new pair is made here: an
     // add stores the account's own spelling (`findSpellings`).
     const result = await this.db().execute(sql`
       SELECT picked.name FROM (
@@ -441,8 +443,8 @@ export class ContactTagRepository {
    * The account's row of this name in ANY case (feat-launch-ui-api-gaps 9-D2, 9-D6), locked
    * `FOR UPDATE`, or `null` — the rename's clash check (leaving out the renamed tag itself, so a
    * new case, or the composed form, of its own name stays a rename) and the create's taken check.
-   * An account may hold two Unicode forms of one name as two rows, stored before
-   * fix-audience-tags-notes-and-filters (D5): the row of exactly this name is then the answer.
+   * An account may hold two Unicode forms of one name as two rows, saved by the release before
+   * and not joined yet ({@link mergeStoredSpellings}): the row of exactly this name is then the answer.
    */
   async lockByName({
     organizationId,
@@ -521,6 +523,20 @@ export class ContactTagRepository {
           eq(contact_tags.name, name),
         ),
       );
+  }
+
+  /**
+   * Joins the organization's tags saved in more than one Unicode form of one word, and writes one
+   * saved only in another form composed (Round 5 bug 9): `app.fn_merge_contact_tag_spellings`, the
+   * function its migration ran once at the deploy. Answers how many tags it joined or rewrote; a tag
+   * a rename, merge or delete job is changing now is left for the next call.
+   */
+  async mergeStoredSpellings(organizationId: number): Promise<number> {
+    const result = await this.db().execute(sql`
+      SELECT app.fn_merge_contact_tag_spellings(${organizationId}) AS merged
+    `);
+    const rows = ((result as { rows?: unknown[] }).rows ?? result) as Array<{ merged: number }>;
+    return Number(rows[0]?.merged ?? 0);
   }
 
   /**
