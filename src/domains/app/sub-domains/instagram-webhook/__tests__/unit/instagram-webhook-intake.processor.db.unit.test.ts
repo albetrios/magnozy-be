@@ -1634,6 +1634,194 @@ describe('processInstagramWebhookIntakeJob (database, the real run engine)', () 
         });
       });
 
+      // A real code: its post was made on 2022-12-18T21:21:43.903Z.
+      describe('a link whose short code says when the post was made', () => {
+        const OLD_LINK = 'https://www.instagram.com/p/CmUv48DLvxd/';
+        const SINCE = new Date('2022-12-17T21:21:43.903Z');
+        const UNTIL = new Date('2022-12-20T21:21:43.903Z');
+        type ListInput = { after?: string; since?: Date; until?: Date };
+
+        /** A post Instagram lists, published at this time. */
+        const listedPost = (timestamp: string | undefined, permalink?: string) => ({
+          ...post(permalink === undefined ? {} : { permalink }),
+          timestamp,
+        });
+
+        /** Full pages of newer posts without end, and this answer to the dated read. */
+        const endlessList = (
+          answerDatedRead: (input: ListInput) => unknown = () => ({ items: [], nextCursor: null }),
+        ) =>
+          vi.fn(async (input: ListInput) =>
+            input.since === undefined
+              ? { items: [listedPost('2026-12-01T10:00:00+0000')], nextCursor: 'more' }
+              : answerDatedRead(input),
+          );
+
+        const datedReadsOf = (list: ReturnType<typeof vi.fn>) =>
+          list.mock.calls.map(([input]) => input as ListInput).filter((input) => input.since);
+
+        const share = async (list: ReturnType<typeof vi.fn>, link = OLD_LINK) => {
+          await storeSharedLink(link);
+          await runWithClient({ list });
+        };
+
+        it('an own post behind three full pages is found by its date, thanked and stored', async () => {
+          await liveAutomation(THANKS);
+          const own = listedPost('2022-12-18T21:21:43+0000', OLD_LINK);
+          const list = endlessList(() => ({ items: [own], nextCursor: null }));
+          await share(list);
+
+          expect(list).toHaveBeenCalledTimes(4);
+          expect(list.mock.calls[3]?.[0]).toMatchObject({
+            since: SINCE,
+            until: UNTIL,
+            limit: 50,
+            after: undefined,
+          });
+          expect(datedReadsOf(list)).toHaveLength(1);
+          expect(await startedPosts()).toEqual([['shared_post', own.id]]);
+          expect(await storedPostIds()).toEqual([own.id]);
+        });
+
+        it("a stranger's old post: one dated read, nothing sent, and nothing read when shared again", async () => {
+          await liveAutomation(THANKS);
+          const list = endlessList();
+          await share(list);
+          expect(list).toHaveBeenCalledTimes(4);
+          expect(datedReadsOf(list)).toHaveLength(1);
+
+          await share(list);
+          expect(list).toHaveBeenCalledTimes(4);
+          expect(await startedPosts()).toEqual([]);
+          expect(await storedPostIds()).toEqual([]);
+        });
+
+        it('the dated read is at most three pages of the same range', async () => {
+          await liveAutomation(THANKS);
+          const list = endlessList(() => ({
+            items: [listedPost('2022-12-19T10:00:00+0000')],
+            nextCursor: 'more of the range',
+          }));
+          await share(list);
+
+          expect(datedReadsOf(list)).toEqual([
+            expect.objectContaining({ since: SINCE, until: UNTIL, after: undefined }),
+            expect.objectContaining({ since: SINCE, until: UNTIL, after: 'more of the range' }),
+            expect.objectContaining({ since: SINCE, until: UNTIL, after: 'more of the range' }),
+          ]);
+          expect(list).toHaveBeenCalledTimes(6);
+        });
+
+        it("a stranger's post newer than the page's oldest one costs one read", async () => {
+          await liveAutomation(THANKS);
+          const list = vi.fn(async () => ({
+            items: [listedPost('2026-12-01T10:00:00+0000'), listedPost('2022-12-17T21:21:42+0000')],
+            nextCursor: 'more',
+          }));
+          await share(list);
+          await share(list);
+
+          expect(list).toHaveBeenCalledTimes(1);
+          expect(await startedPosts()).toEqual([]);
+        });
+
+        it("the shared post is the page's oldest, its timestamp the same second rounded down: thanked", async () => {
+          await liveAutomation(THANKS);
+          const own = listedPost('2022-12-18T21:21:43+0000', OLD_LINK);
+          const list = vi.fn(async () => ({
+            items: [listedPost('2026-12-01T10:00:00+0000'), own],
+            nextCursor: 'more',
+          }));
+          await share(list);
+
+          expect(list).toHaveBeenCalledTimes(1);
+          expect(await startedPosts()).toEqual([['shared_post', own.id]]);
+        });
+
+        it.each([
+          ['of the same second, rounded down', '2022-12-18T21:21:43+0000'],
+          ['less than a day older', '2022-12-17T21:21:44+0000'],
+          ['without a timestamp', undefined],
+          ['with an unreadable timestamp', 'yesterday'],
+        ])("a page's oldest post %s does not end the search", async (_case, timestamp) => {
+          await liveAutomation(THANKS);
+          const own = listedPost('2022-12-18T21:21:43+0000', OLD_LINK);
+          const list = vi.fn(async ({ after }: ListInput) =>
+            after === undefined
+              ? { items: [listedPost(timestamp)], nextCursor: 'next' }
+              : { items: [own], nextCursor: 'more' },
+          );
+          await share(list);
+
+          expect(list).toHaveBeenCalledTimes(2);
+          expect(await startedPosts()).toEqual([['shared_post', own.id]]);
+        });
+
+        it('an account whose whole list was read needs no dated read', async () => {
+          await liveAutomation(THANKS);
+          const list = vi.fn(async () => ({
+            items: [listedPost('2026-12-01T10:00:00+0000')],
+            nextCursor: null,
+          }));
+          await share(list);
+          expect(list).toHaveBeenCalledTimes(1);
+        });
+
+        it.each([
+          ['too short to carry a time', 'https://www.instagram.com/p/DStranger/'],
+          ['of a time still ahead', 'https://www.instagram.com/p/___________/'],
+        ])('a code %s keeps to the three newest pages, with no dated read', async (_case, link) => {
+          await liveAutomation(THANKS);
+          const list = endlessList();
+          await share(list, link);
+          expect(list).toHaveBeenCalledTimes(3);
+          expect(datedReadsOf(list)).toEqual([]);
+        });
+
+        it('a failed dated read is no miss: the next share is looked for again', async () => {
+          await liveAutomation(THANKS);
+          const own = listedPost('2022-12-18T21:21:43+0000', OLD_LINK);
+          const answerDatedRead = vi
+            .fn(() => ({ items: [own], nextCursor: null }))
+            .mockImplementationOnce(() => {
+              throw new Error('socket hang up');
+            });
+          const list = endlessList(answerDatedRead);
+          await share(list);
+          expect(await startedPosts()).toEqual([]);
+
+          await share(list);
+          expect(list).toHaveBeenCalledTimes(8);
+          expect(await startedPosts()).toEqual([['shared_post', own.id]]);
+        });
+
+        it('Meta says wait before the dated read: it is not made, and that is no miss', async () => {
+          await liveAutomation(THANKS);
+          const recordUsage = vi.fn();
+          const readSendPace = vi
+            .fn(async () => ({ pace: 'normal', waitUntil: null }))
+            .mockResolvedValueOnce({ pace: 'normal', waitUntil: null })
+            .mockResolvedValueOnce({ pace: 'wait', waitUntil: null });
+          services = {
+            ...services,
+            instagramSendAccessService: {
+              readSendAccess: vi.fn(async () => ({ channelConnectionPublicId: 'chc_x' })),
+              readSendPace,
+              buildUsageRecorder: vi.fn(() => recordUsage),
+            } as never,
+          };
+          const own = listedPost('2022-12-18T21:21:43+0000', OLD_LINK);
+          const list = endlessList(() => ({ items: [own], nextCursor: null }));
+          await share(list);
+          expect(list).toHaveBeenCalledTimes(3);
+          expect(datedReadsOf(list)).toEqual([]);
+
+          await share(list);
+          expect(datedReadsOf(list)).toEqual([expect.objectContaining({ recordUsage })]);
+          expect(await startedPosts()).toEqual([['shared_post', own.id]]);
+        });
+      });
+
       describe("Instagram's own file link", () => {
         it('its file id is a stored post of the account: thanked, no read', async () => {
           await liveAutomation(THANKS);

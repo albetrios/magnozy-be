@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { readInstagramPostLink } from '@/domains/app/sub-domains/instagram-account/instagram-media/instagram-media-link.util.js';
+import {
+  readInstagramPostLink,
+  readInstagramShortcodeCreatedAt,
+} from '@/domains/app/sub-domains/instagram-account/instagram-media/instagram-media-link.util.js';
 
 /** Which post a shared link names (R4 #3). */
 describe('readInstagramPostLink', () => {
@@ -58,5 +61,38 @@ describe('readInstagramPostLink', () => {
     ],
   ])('reads nothing from %s', (_case, link) => {
     expect(readInstagramPostLink(link)).toBeNull();
+  });
+});
+
+/** When a short code's post was made, read from the code itself (R4 #3). */
+describe('readInstagramShortcodeCreatedAt', () => {
+  const sharedAt = new Date('2026-12-24T10:00:00.000Z');
+
+  // Two public posts, whose codes were compared with their publish times.
+  it.each([
+    ['BsOGulcndj-', '2019-01-04T17:05:45.106Z'],
+    ['CmUv48DLvxd', '2022-12-18T21:21:43.903Z'],
+  ])('reads the creation time of %s', (shortcode, createdAt) => {
+    expect(readInstagramShortcodeCreatedAt({ shortcode, sharedAt })?.toISOString()).toBe(createdAt);
+  });
+
+  it('takes a time up to a day after the share, not a later one', () => {
+    const shortcode = 'CmUv48DLvxd';
+    const read = (at: string) =>
+      readInstagramShortcodeCreatedAt({ shortcode, sharedAt: new Date(at) });
+    expect(read('2022-12-17T21:21:44.000Z')).not.toBeNull();
+    expect(read('2022-12-17T21:21:43.000Z')).toBeNull();
+  });
+
+  it.each([
+    ['an empty code', ''],
+    ['another character', 'CmUv48DLvx!'],
+    ['more than 11 characters (a private post)', 'CmUv48DLvxdCmUv48DLvxd'],
+    ['a counted id, from before ids carried a time', 'C'],
+    ['a short invented code', 'DStranger'],
+    ['a code of leading zeros', 'AAAAAAAAAAB'],
+    ['a time far ahead', '___________'],
+  ])('reads no time from %s', (_case, shortcode) => {
+    expect(readInstagramShortcodeCreatedAt({ shortcode, sharedAt })).toBeNull();
   });
 });

@@ -25,6 +25,26 @@ const INSTAGRAM_SHORTCODE_REGEX = new RegExp(
 const INSTAGRAM_MESSAGE_FILE_HOST = 'lookaside.fbsbx.com';
 const INSTAGRAM_MESSAGE_FILE_PATH = /^\/ig_messaging_cdn\/?$/;
 
+/** A short code's characters, in the order of their values: the code is the post's id in base 64. */
+const INSTAGRAM_SHORTCODE_ALPHABET =
+  'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+
+/** The longest code that is an id alone; a private post's is longer. */
+const INSTAGRAM_SHORTCODE_ID_MAX_LENGTH = 11;
+
+/** An id's lowest 23 bits say nothing of the time; the bits above count milliseconds from this one. */
+const INSTAGRAM_ID_TIME_SHIFT = 23n;
+const INSTAGRAM_ID_CLOCK_START_MILLISECONDS = 1_314_220_021_721n;
+
+/**
+ * The first time a code is trusted to carry. The ids' clock starts on 24 August 2011, so an older
+ * post's id — a plain count — would read as that day, and so would any short invented code.
+ */
+const INSTAGRAM_SHORTCODE_FIRST_TRUSTED_TIME = Date.UTC(2011, 9, 1);
+
+/** How far after the share a code's time may lie: the two clocks are not the same one. */
+const INSTAGRAM_SHORTCODE_CLOCK_MARGIN_MILLISECONDS = 24 * 60 * 60_000;
+
 /** What a link to a post says: the post's short code, or a file id that may be the post's media id. */
 export type InstagramPostLink =
   | {
@@ -75,4 +95,40 @@ export function readInstagramPostLink(link: string): InstagramPostLink | null {
   return INSTAGRAM_SHORTCODE_REGEX.test(shortcode)
     ? { kind: 'shortcode', shortcode, username: isWithUsername ? first : null }
     : null;
+}
+
+/**
+ * When the post of a short code was made, as the code itself carries it (R4 #3); `null` when the code
+ * carries no plausible time.
+ *
+ * @remarks
+ * - **Algorithm:** the code is the media id in base 64, and the id's top bits are its creation time.
+ *   `null` for an empty code or another character, more than 11 characters (a private post), a time
+ *   before October 2011 (ids were plain counts until then) or more than a day after the share.
+ * - **Failure modes:** none. **Side effects:** none — pure.
+ * - **Notes:** Instagram does not document this; it held for the public posts it was checked on. So it
+ *   may only narrow a search, never prove whose post it is. A scheduled post is published later than
+ *   it was made.
+ */
+export function readInstagramShortcodeCreatedAt({
+  shortcode,
+  sharedAt,
+}: {
+  shortcode: string;
+  sharedAt: Date;
+}): Date | null {
+  if (shortcode.length === 0 || shortcode.length > INSTAGRAM_SHORTCODE_ID_MAX_LENGTH) return null;
+  let instagramMediaId = 0n;
+  for (const character of shortcode) {
+    const value = INSTAGRAM_SHORTCODE_ALPHABET.indexOf(character);
+    if (value === -1) return null;
+    instagramMediaId = instagramMediaId * 64n + BigInt(value);
+  }
+  const createdAt = Number(
+    (instagramMediaId >> INSTAGRAM_ID_TIME_SHIFT) + INSTAGRAM_ID_CLOCK_START_MILLISECONDS,
+  );
+  const isPlausible =
+    createdAt >= INSTAGRAM_SHORTCODE_FIRST_TRUSTED_TIME &&
+    createdAt <= sharedAt.getTime() + INSTAGRAM_SHORTCODE_CLOCK_MARGIN_MILLISECONDS;
+  return isPlausible ? new Date(createdAt) : null;
 }

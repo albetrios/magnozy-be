@@ -35,7 +35,11 @@ import type { InstagramWebhookProcessingAccount } from '@/domains/app/sub-domain
 import type { InstagramAccountSettingsService } from '@/domains/app/sub-domains/instagram-account/instagram-account-settings/instagram-account-settings.service.js';
 import type { InstagramMediaService } from '@/domains/app/sub-domains/instagram-account/instagram-media/instagram-media.service.js';
 import type { InstagramMediaRow } from '@/domains/app/sub-domains/instagram-account/instagram-media/instagram-media.repository.js';
-import { readInstagramPostLink } from '@/domains/app/sub-domains/instagram-account/instagram-media/instagram-media-link.util.js';
+import {
+  readInstagramPostLink,
+  readInstagramShortcodeCreatedAt,
+} from '@/domains/app/sub-domains/instagram-account/instagram-media/instagram-media-link.util.js';
+import { readInstagramTimestamp } from '@/domains/app/sub-domains/instagram-account/instagram-media/instagram-media.serializer.js';
 import {
   INSTAGRAM_MEDIA_FILTER_MAX_META_PAGES,
   INSTAGRAM_MEDIA_PAGE_SIZE,
@@ -128,7 +132,10 @@ import { serverNow } from '@/shared/utils/infrastructure/server-clock.util.js';
 /** One minute, in milliseconds (the flood window, WH16). */
 const ONE_MINUTE_MILLISECONDS = 60_000;
 
-/** Log-event namespace of the "not one of the newest posts" marks (R4 #3). */
+/** One day, in milliseconds (the dated read of a shared post's link, R4 #3). */
+const ONE_DAY_MILLISECONDS = 24 * 60 * ONE_MINUTE_MILLISECONDS;
+
+/** Log-event namespace of the "not one of the account's listed posts" marks (R4 #3). */
 const SHARED_POST_MISS_NAME = 'app_instagram_shared_post_miss';
 
 /**
@@ -924,14 +931,15 @@ async function storeOwnSharedPost({
  * @remarks
  * - **Algorithm:** the link's short code among the account's stored posts, then — only when a live
  *   "any post" automation could answer (D10) and the link names no other profile — among its newest
- *   posts, read from Instagram ({@link findOwnListedPost}). Instagram's own file link names a file:
- *   its id counts only as a stored post of the account, or one Instagram names the account the owner
- *   of.
+ *   posts and those of the days the code was made, read from Instagram
+ *   ({@link findOwnListedPost}). Instagram's own file link names a file: its id counts only as a
+ *   stored post of the account, or one Instagram names the account the owner of.
  * - **Failure modes:** Instagram not answering is logged and the post stays unknown, as it does while
  *   Meta's usage says wait (MC19); only a refused token breaks the login (D20, D25). Database errors
  *   propagate.
- * - **Side effects:** up to {@link INSTAGRAM_MEDIA_FILTER_MAX_META_PAGES} Instagram reads and their
- *   usage; the own post is stored (D11); a link found among none of them is remembered in Redis.
+ * - **Side effects:** up to {@link INSTAGRAM_MEDIA_FILTER_MAX_META_PAGES} Instagram reads of the newest
+ *   posts, as many of the dated ones (one, in the normal case) and their usage; the own post is
+ *   stored (D11); a link found among none of them is remembered in Redis.
  * - **Notes:** called with no database slot held — each database step takes its own. That a share can carry only a link, and which link, needs a real Instagram check.
  */
 async function readSharedPost({
@@ -987,61 +995,125 @@ async function readSharedPost({
   if (isOthersProfile || !(await canAnyPostShareStart({ context, account, occurredAt }))) {
     return unknownPost;
   }
-  const listed = await findOwnListedPost({ context, account, shortcode });
+  const listed = await findOwnListedPost({ context, account, shortcode, occurredAt });
   return listed !== null && (await storeOwnSharedPost({ context, account, mediaItem: listed }))
     ? { instagramMediaId: listed.id, isOwn: true }
     : unknownPost;
 }
 
+/** What a search of the account's listed posts found ({@link searchListedPosts}). */
+interface ListedPostSearch {
+  found: InstagramMediaGraphItem | null;
+  /** The list ended, or went back past the asked time: no page after it can hold the post. */
+  isFinished: boolean;
+}
+
 /**
- * The account's own post with this short code among its newest ones, as Instagram lists them (R4 #3)
- * — at most {@link INSTAGRAM_MEDIA_FILTER_MAX_META_PAGES} pages, no lock and no database slot held;
- * `null` when it is not there, Instagram does not answer or Meta's usage says wait. A short code that
- * is not there is not looked for again for {@link INSTAGRAM_SHARED_POST_MISS_TTL_SECONDS} seconds
- * (one Redis key per account and short code); without Redis it is.
+ * Reads the account's posts, newest first, until one has this short code — at most
+ * {@link INSTAGRAM_MEDIA_FILTER_MAX_META_PAGES} pages, and none after a page whose oldest post was
+ * published before `oldestPublishedAt`. A post without a readable timestamp never ends the search.
+ */
+async function searchListedPosts({
+  readPage,
+  shortcode,
+  oldestPublishedAt,
+}: {
+  readPage: (after: string | undefined) => ReturnType<typeof listInstagramMedia>;
+  shortcode: string;
+  oldestPublishedAt: Date | null;
+}): Promise<ListedPostSearch> {
+  let after: string | undefined;
+  for (let page = 0; page < INSTAGRAM_MEDIA_FILTER_MAX_META_PAGES; page += 1) {
+    const { items, nextCursor } = await readPage(after);
+    const found = items.find((item) => {
+      const link = readInstagramPostLink(item.permalink ?? '');
+      return link?.kind === 'shortcode' && link.shortcode === shortcode;
+    });
+    if (found !== undefined) return { found, isFinished: true };
+    const oldestOfPage = readInstagramTimestamp(items.at(-1)?.timestamp);
+    const isPastOldest =
+      oldestPublishedAt !== null && oldestOfPage !== null && oldestOfPage < oldestPublishedAt;
+    if (nextCursor === null || isPastOldest) return { found: null, isFinished: true };
+    after = nextCursor;
+  }
+  return { found: null, isFinished: false };
+}
+
+/**
+ * The account's own post with this short code, as Instagram lists its posts (R4 #3); `null` when it is
+ * not found, Instagram does not answer or Meta's usage says wait.
+ *
+ * @remarks
+ * - **Algorithm:** the newest posts first ({@link searchListedPosts}). The code carries the time its
+ *   post was made ({@link readInstagramShortcodeCreatedAt}) and a post is never published before that,
+ *   so a page that goes back more than a day past it ends the search (the day covers Instagram's
+ *   timestamps in whole seconds and its clocks). Newest pages that do not reach that far are followed
+ *   by one dated read: the posts published from a day before that time to two days after it. A code
+ *   without a plausible time gets the newest pages only.
+ * - **Failure modes:** a failed read is logged and the post stays unknown; only a refused token breaks
+ *   the login (D20, D25). Without Redis the miss is not remembered. Database errors propagate.
+ * - **Side effects:** Instagram reads, with no lock and no database slot held, and their usage — asked
+ *   again before the dated read. A search made to its end without the post is remembered for
+ *   {@link INSTAGRAM_SHARED_POST_MISS_TTL_SECONDS} seconds (one Redis key per account and short code).
+ * - **Notes:** the code's time only narrows the search; the post is the account's because Instagram
+ *   lists it as such. Not found: a post scheduled more than two days ahead that is also behind the
+ *   newest 150.
  */
 async function findOwnListedPost({
   context,
   account,
   shortcode,
+  occurredAt,
 }: {
   context: ClaimedEventContext;
   account: InstagramWebhookProcessingAccount;
   shortcode: string;
+  occurredAt: Date;
 }): Promise<InstagramMediaGraphItem | null> {
   const list = context.instagramClient.listInstagramMedia;
-  if (list === undefined || account.encryptedAccessToken === null) return null;
+  const { encryptedAccessToken } = account;
+  if (list === undefined || encryptedAccessToken === null) return null;
   const missMark = {
     key: `${INSTAGRAM_SHARED_POST_MISS_KEY_PREFIX}:${context.channelAccountPublicId}:${shortcode}`,
     metricName: SHARED_POST_MISS_NAME,
   };
   if ((await readTombstonedCacheEntry(missMark)) !== null) return null;
-  const recordUsage = await readSharedLinkUsage(context);
-  if (recordUsage === 'wait') return null;
-  try {
-    let after: string | undefined;
-    for (let page = 0; page < INSTAGRAM_MEDIA_FILTER_MAX_META_PAGES; page += 1) {
-      const { items, nextCursor } = await list({
-        encryptedAccessToken: account.encryptedAccessToken,
-        instagramUserId: account.instagramUserId,
-        limit: INSTAGRAM_MEDIA_PAGE_SIZE.maximum,
-        after,
-        isCollaboratorsIncluded: account.isCollaboratorsAccessGranted,
-        requestId: context.requestId,
-        recordUsage,
+  const createdAt = readInstagramShortcodeCreatedAt({ shortcode, sharedAt: occurredAt });
+  const since = createdAt && new Date(createdAt.getTime() - ONE_DAY_MILLISECONDS);
+  /** One search, paced and recorded; `null` when Meta says wait or Instagram does not answer. */
+  const search = async (timeRange: {
+    since?: Date;
+    until?: Date;
+  }): Promise<ListedPostSearch | null> => {
+    const recordUsage = await readSharedLinkUsage(context);
+    if (recordUsage === 'wait') return null;
+    try {
+      return await searchListedPosts({
+        shortcode,
+        oldestPublishedAt: since,
+        readPage: (after) =>
+          list({
+            encryptedAccessToken,
+            instagramUserId: account.instagramUserId,
+            limit: INSTAGRAM_MEDIA_PAGE_SIZE.maximum,
+            after,
+            ...timeRange,
+            isCollaboratorsIncluded: account.isCollaboratorsAccessGranted,
+            requestId: context.requestId,
+            recordUsage,
+          }),
       });
-      const found = items.find((item) => {
-        const link = readInstagramPostLink(item.permalink ?? '');
-        return link?.kind === 'shortcode' && link.shortcode === shortcode;
-      });
-      if (found !== undefined) return found;
-      if (nextCursor === null) break;
-      after = nextCursor;
+    } catch (error) {
+      await settleFailedPostRead({ context, account, error, isOwnerIncluded: true });
+      return null;
     }
-  } catch (error) {
-    await settleFailedPostRead({ context, account, error, isOwnerIncluded: true });
-    return null;
+  };
+  let result = await search({});
+  if (result?.isFinished === false && createdAt !== null && since !== null) {
+    const until = new Date(createdAt.getTime() + 2 * ONE_DAY_MILLISECONDS);
+    result = await search({ since, until });
   }
+  if (result === null || result.found !== null) return result?.found ?? null;
   await populateTombstonedCacheEntry({
     ...missMark,
     value: '1',

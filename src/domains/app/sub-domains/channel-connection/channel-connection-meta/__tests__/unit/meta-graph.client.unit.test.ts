@@ -367,6 +367,32 @@ describe('Graph reads (token in the Authorization header, never the URL)', () =>
     });
   });
 
+  it('lists the media of a time range, asked for in whole Unix seconds, page by page', async () => {
+    graphWithAccountToken()
+      .get(`${VERSION_PATH}/${APP_USER_ID}/media`)
+      .query(
+        withProof({
+          fields: MEDIA_FIELDS,
+          limit: '50',
+          after: 'cursor-one',
+          since: '1546535145',
+          until: '1546794345',
+        }),
+      )
+      .reply(200, { data: [{ id: '18000000000000001' }] });
+
+    await expect(
+      listInstagramMedia({
+        encryptedAccessToken: encryptedAccountToken,
+        instagramUserId: APP_USER_ID,
+        limit: 50,
+        after: 'cursor-one',
+        since: new Date('2019-01-03T17:05:45.106Z'),
+        until: new Date('2019-01-06T17:05:45.106Z'),
+      }),
+    ).resolves.toMatchObject({ items: [{ id: '18000000000000001' }], nextCursor: null });
+  });
+
   it('lists live stories with the story fields and no cursor on the first page', async () => {
     graphWithAccountToken()
       .get(`${VERSION_PATH}/${APP_USER_ID}/stories`)

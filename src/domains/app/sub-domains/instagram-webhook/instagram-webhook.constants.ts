@@ -114,9 +114,9 @@ export const INSTAGRAM_LATE_COMMENT_MINUTES = 60;
 export const INSTAGRAM_SHARED_POST_MISS_KEY_PREFIX = 'app:instagram_webhook:shared_post_miss';
 
 /**
- * How long a shared link that led to none of the account's newest posts is not looked for on
- * Instagram again (R4 #3): 10 minutes — a stranger's post passed around costs one look (up to three
- * Instagram calls), not one per share.
+ * How long a shared link that led to none of the account's posts is not looked for on Instagram again
+ * (R4 #3): 10 minutes — a stranger's post passed around costs one look (up to three Instagram calls,
+ * and for an old post normally one more), not one per share.
  */
 export const INSTAGRAM_SHARED_POST_MISS_TTL_SECONDS = 10 * 60;
 

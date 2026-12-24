@@ -61,7 +61,8 @@ named account and given the watch and Live columns by ROUTE row R8 of
   watch index, its checks and RLS policy (`migrations/20261121094404_app_instagram_media.sql`)
 - `instagram-media.repository.ts` — the insert-or-refresh of one post, the watch's write, the Live end,
   the erase of an account's posts; a worker factory for event processing and "next post" linking
-- `instagram-media-link.util.ts` — which post a link names (`readInstagramPostLink`, R4 #3).
+- `instagram-media-link.util.ts` — which post a link names (`readInstagramPostLink`, R4 #3) and
+  when a short code's post was made (`readInstagramShortcodeCreatedAt`; `null` when implausible).
 - `instagram-media.service.ts` — `listMedia` / `listStories` (routes 13–14), `upsertFromInstagram`,
   `findStoredMediaByShortcode` (a post shared by its link only), `findStoredMedia` (with `isAvailablePostOnly`, a post read as gone or a stored story is not found —
   an automation's `specific` post check, fix-lane-two D16, #51), `updateCommentWatch`,

@@ -664,15 +664,17 @@ async function listInstagramEdge<TItem extends { id: string }>({
   options,
   edge,
   fields,
+  timeRange,
 }: {
   options: ListInstagramItemsOptions;
   edge: 'media' | 'stories' | 'live_media' | 'tags' | 'collaborative_media';
   fields: string;
+  timeRange?: { since: string | undefined; until: string | undefined };
 }): Promise<InstagramGraphPage<TItem>> {
   const answer = await callMetaGraphWithToken<InstagramGraphListAnswer>({
     encryptedAccessToken: options.encryptedAccessToken,
     path: `${encodeURIComponent(options.instagramUserId)}/${edge}`,
-    query: { fields, limit: String(options.limit), after: options.after },
+    query: { fields, limit: String(options.limit), after: options.after, ...timeRange },
     requestId: options.requestId,
     recordUsage: options.recordUsage,
   });
@@ -692,6 +694,15 @@ async function listInstagramEdge<TItem extends { id: string }>({
 export interface ListInstagramMediaOptions extends ListInstagramItemsOptions {
   /** Ask for `collaborators{…}` — only when the connection holds `pages_read_engagement` (IM3). */
   isCollaboratorsIncluded?: boolean | undefined;
+  /** Only posts published from this time on, to the whole second (R4 #3). */
+  since?: Date | undefined;
+  /** Only posts published up to this time, to the whole second (R4 #3). */
+  until?: Date | undefined;
+}
+
+/** A time as Meta's `since` / `until` takes it: whole Unix seconds. */
+function writeUnixSeconds(time: Date | undefined): string | undefined {
+  return time === undefined ? undefined : String(Math.floor(time.getTime() / 1000));
 }
 
 /**
@@ -708,7 +719,8 @@ export interface InstagramMediaGraphPage extends InstagramGraphPage<InstagramMed
  *
  * @remarks
  * - **Algorithm:** `GET /v27.0/{id}/media?fields=…&limit=…&after=…` with the token in the
- *   `Authorization` header; items without an id are dropped. With `isCollaboratorsIncluded`, the
+ *   `Authorization` header; items without an id are dropped. `since` / `until` narrow the list to
+ *   the posts published in that time (Meta's time-based pagination). With `isCollaboratorsIncluded`, the
  *   fields add `collaborators{id,username,invite_status}`; when Meta refuses that read
  *   ({@link isMetaCollaboratorsExpansionRefused}), the page is read once more without it and
  *   answered with `isCollaboratorsExpansionRefused` — the caller's fallback reads each post's
@@ -724,6 +736,10 @@ export async function listInstagramMedia(
   options: ListInstagramMediaOptions,
 ): Promise<InstagramMediaGraphPage> {
   const isCollaboratorsIncluded = options.isCollaboratorsIncluded === true;
+  const timeRange = {
+    since: writeUnixSeconds(options.since),
+    until: writeUnixSeconds(options.until),
+  };
   try {
     const page = await listInstagramEdge<InstagramMediaGraphItem>({
       options,
@@ -731,6 +747,7 @@ export async function listInstagramMedia(
       fields: isCollaboratorsIncluded
         ? INSTAGRAM_MEDIA_FIELDS_WITH_COLLABORATORS
         : INSTAGRAM_MEDIA_FIELDS,
+      timeRange,
     });
     return { ...page, isCollaboratorsExpansionRefused: false };
   } catch (error) {
@@ -740,6 +757,7 @@ export async function listInstagramMedia(
       options,
       edge: 'media',
       fields: INSTAGRAM_MEDIA_FIELDS,
+      timeRange,
     });
     return { ...page, isCollaboratorsExpansionRefused: true };
   }
