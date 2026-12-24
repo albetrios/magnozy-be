@@ -217,6 +217,9 @@ export function initSentry(): void {
     integrations,
 
     // ── Tracing ─────────────────────────────────────────────────────
+    // Sentry 11 streams spans by default and then ignores `beforeSendTransaction` below — the
+    // redaction and the slow-request tag. Keep whole transactions (magnozy-fe does the same).
+    traceLifecycle: 'static',
     // Env var override → code default (0.05 prod) → tracesSampler boosts errors/5xx
     tracesSampleRate: defaultTracesSampleRate,
     tracesSampler: (samplingContext) =>
@@ -248,7 +251,8 @@ export function initSentry(): void {
     beforeSendTransaction(event) {
       const tailDecision = resolveTailTransactionDecision({
         input: event,
-        baselineTracesSampleRate: defaultTracesSampleRate,
+        // `tracesSampler` already applied the baseline; a second pass would square it (0.1 → 0.01).
+        baselineTracesSampleRate: 1,
         slowTransactionThresholdMs,
       });
       if (tailDecision === 'drop') {
