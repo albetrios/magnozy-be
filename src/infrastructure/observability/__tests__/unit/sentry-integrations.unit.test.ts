@@ -42,6 +42,7 @@ vi.mock('@/shared/config/env.config.js', async (importOriginal) => {
 interface InitOptions {
   integrations: Array<{ name: string }>;
   dataCollection: { urlQueryParams: unknown };
+  traceLifecycle: unknown;
   beforeSend: (event: ErrorEvent) => ErrorEvent | null;
   beforeSendTransaction: (event: TransactionEvent) => TransactionEvent | null;
 }
@@ -93,6 +94,30 @@ describe('initSentry integrations', () => {
     expect(postgresJsIntegrationCalls).toBe(0);
     expect(options.integrations.map((integration) => integration.name)).toContain('Postgres');
     expect(options.integrations.map((integration) => integration.name)).not.toContain('PostgresJs');
+  });
+});
+
+describe('initSentry — finished transactions pass beforeSendTransaction', () => {
+  it("keeps whole transactions: Sentry 11's streamed spans skip the hook", async () => {
+    const options = await initOptions();
+
+    expect(options.traceLifecycle).toBe('static');
+  });
+
+  it('keeps every fast request the head sampler chose, so the baseline applies once', async () => {
+    const { beforeSendTransaction } = await initOptions();
+
+    const kept = Array.from({ length: 50 }, (_, index) =>
+      beforeSendTransaction({
+        type: 'transaction',
+        event_id: `head-sampled-${index}`,
+        transaction: 'GET /api/v1/tenancy/organizations',
+        start_timestamp: 1,
+        timestamp: 1.05,
+      }),
+    ).filter((event) => event !== null);
+
+    expect(kept).toHaveLength(50);
   });
 });
 
