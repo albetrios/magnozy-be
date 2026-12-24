@@ -108,7 +108,13 @@ describe('the month count by quota period (fix-dm-engine-hardening R4, D8, D41, 
       });
     });
     await inTransaction((repository) =>
-      repository.subtractFromMonth({ organizationId, channelAccountId: 1, count: 1, period }),
+      repository.subtractFromMonth({
+        organizationId,
+        channelAccountId: 1,
+        count: 1,
+        claimedAt: new Date(),
+        period,
+      }),
     );
     const rows = await rowsOf(organizationId);
     expect(rows).toEqual([
@@ -314,6 +320,7 @@ describe('the trial → paid carry (fix-dm-engine-hardening BP3, BPC1, D65)', ()
         organizationId,
         channelAccountId: 1,
         count: 1,
+        claimedAt: new Date(),
         period: trialPeriod,
       }),
     );

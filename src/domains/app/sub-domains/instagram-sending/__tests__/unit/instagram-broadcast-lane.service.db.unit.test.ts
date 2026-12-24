@@ -258,6 +258,22 @@ describe('InstagramBroadcastLaneRules (database)', () => {
     expect(INSTAGRAM_BROADCAST_TURN_PRIORITY).toBe(10);
   });
 
+  it('a broadcast DM Instagram refuses for good is in no month (bug R4 #10)', async () => {
+    await lead(1);
+    const broadcast = await insertBroadcast();
+    await buildAudience(broadcast.public_id);
+    metaSends([{ status: 400, body: { error: { code: 100, error_subcode: 2_534_014 } } }]);
+
+    await harness.turn('broadcast');
+
+    expect((await readInstagramOutgoingMessages(organization.id))[0]).toMatchObject({
+      status: 'skipped',
+      reason: 'person_error',
+    });
+    expect((await readRecipients(broadcast.id))[0]?.status).toBe('skipped');
+    expect(await monthUsed()).toBe(0);
+  });
+
   it('waits for its box second, and stays within the broadcast hour limit (AC-9.10)', async () => {
     await operatorQuery`
       INSERT INTO app.instagram_account_settings (organization_id, channel_account_id, broadcast_hour_limit)

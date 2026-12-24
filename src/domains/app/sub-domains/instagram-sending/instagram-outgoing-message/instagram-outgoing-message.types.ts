@@ -146,15 +146,26 @@ export interface InstagramSendResultInput {
    */
   isConnectionFailure?: boolean | undefined;
   /**
-   * The claim's counts to give back in this commit (SN4: a sure "not sent") — the attempt's count
-   * group and when the claim added it; the month only for a counted DM.
+   * The claim's pace count (gate 2's minute) to give back in this commit: the message goes back, or
+   * Meta was never called for it. It counts calls to Meta, so a refused one keeps it.
    */
   giveBack?:
     | {
         countGroup: InstagramSendAttemptCountGroup;
         claimedAt: Date;
-        /** The quota period the claim counted in (fix-dm-engine-hardening D42); absent = the calendar month. */
-        monthPeriod?: MessageQuotaPeriodKey | undefined;
+      }
+    | null
+    | undefined;
+  /**
+   * The claim whose DM this save settles, as the month counted it (bug R4 #10): the save takes it out
+   * again unless the DM ends `sent` or `unknown` ({@link INSTAGRAM_MONTH_COUNTED_RESULTS}). Absent =
+   * the caller does not know the claim's month; its count stays.
+   */
+  monthClaim?:
+    | {
+        claimedAt: Date;
+        /** The quota period the claim counted in (fix-dm-engine-hardening D42); absent = the calendar month of `claimedAt`. */
+        period?: MessageQuotaPeriodKey | undefined;
       }
     | null
     | undefined;

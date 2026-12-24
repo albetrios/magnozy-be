@@ -1382,7 +1382,7 @@ export class InstagramSendCoreService implements InstagramLaneTurnWork, Instagra
       rules,
       message: claim.message,
       attempt: claim.attempt,
-      giveBack: { countGroup, claimedAt: claim.attempt.startedAt, monthPeriod },
+      counted: { countGroup, claimedAt: claim.attempt.startedAt, monthPeriod },
       gateOneSlot: gateOne.slot,
       context,
     });
@@ -1459,7 +1459,7 @@ export class InstagramSendCoreService implements InstagramLaneTurnWork, Instagra
       rules,
       message: claim.message,
       attempt: claim.attempt,
-      giveBack: { countGroup, claimedAt: claim.attempt.startedAt, monthPeriod },
+      counted: { countGroup, claimedAt: claim.attempt.startedAt, monthPeriod },
       gateOneSlot: gateOne.slot,
       context,
       prepared,
@@ -1640,8 +1640,9 @@ export class InstagramSendCoreService implements InstagramLaneTurnWork, Instagra
   }
 
   /**
-   * The part of a send after its claim committed: nothing here gives the ticket back. `giveBack` is
-   * what a given-back outcome returns: the count group and the quota period the claim counted in (D42).
+   * The part of a send after its claim committed: nothing here gives the ticket back. `counted` is
+   * what the claim counted: its count group, given back with the outcome's `isGivenBack`, and the quota
+   * period (D42), where the save takes a DM that was not sent out of the month again (bug R4 #10).
    * Without a prepared file (the unfenced send) the file is prepared here, and an error doing so is
    * settled as a sure "not sent" ({@link resolveAttachmentAfterClaim}) — never left `sending`.
    * A file that is not ready settles with one outcome, decided once as for the DM call: its own,
@@ -1655,13 +1656,17 @@ export class InstagramSendCoreService implements InstagramLaneTurnWork, Instagra
     rules,
     message,
     attempt,
-    giveBack,
+    counted,
     gateOneSlot = null,
     context,
     prepared,
   }: {
-    giveBack: NonNullable<InstagramSendResultInput['giveBack']>;
-    /** The send's gate-1 place (SN7) — given back with the claim's counts. */
+    counted: {
+      countGroup: InstagramSendAttemptCountGroup;
+      claimedAt: Date;
+      monthPeriod: MessageQuotaPeriodKey | undefined;
+    };
+    /** The send's gate-1 place (SN7) — given back with the claim's pace count. */
     gateOneSlot?: InstagramGateOneSlot | null | undefined;
     target: InstagramSendLaneTarget;
     access: InstagramSendAccess;
@@ -1714,7 +1719,8 @@ export class InstagramSendCoreService implements InstagramLaneTurnWork, Instagra
           status: outcome.status,
           reason: outcome.reason,
           resultGroup: reading.group,
-          giveBack: outcome.isGivenBack ? giveBack : null,
+          giveBack: outcome.isGivenBack ? counted : null,
+          monthClaim: { claimedAt: counted.claimedAt, period: counted.monthPeriod },
           isConnectionFailure: outcome.isConnectionFailure === true,
           sent,
           payloadFingerprint,
@@ -1722,7 +1728,7 @@ export class InstagramSendCoreService implements InstagramLaneTurnWork, Instagra
         outcome,
         message,
       });
-      // SN7: the place in gate 1 goes back with the claim's counts.
+      // SN7: the place in gate 1 goes back with the claim's pace count.
       if (outcome.isGivenBack) await this.dependencies.gateService.giveBackGateOne(gateOneSlot);
       return result;
     };

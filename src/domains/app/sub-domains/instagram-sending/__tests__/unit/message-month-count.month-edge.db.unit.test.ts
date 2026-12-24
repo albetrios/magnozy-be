@@ -132,6 +132,24 @@ describe('the month count at the Asia/Kolkata month edge (database)', () => {
     ]);
   });
 
+  it('a DM claimed in November and refused in December is taken out of November', async () => {
+    const slot = { organizationId: organization.id, channelAccountId: account.channel_account_id };
+    for (const moment of [LAST_SECOND, FIRST_SECOND]) {
+      await at(moment, (databaseHandle) =>
+        new MessageMonthCountRepository(databaseHandle).addToMonth({ ...slot, count: 1 }),
+      );
+    }
+    await at(FIRST_SECOND, (databaseHandle) =>
+      new MessageMonthCountRepository(databaseHandle).subtractFromMonth({
+        ...slot,
+        count: 1,
+        claimedAt: new Date(LAST_SECOND),
+      }),
+    );
+    expect((await readMonth(LAST_SECOND))?.used).toBe(0);
+    expect((await readMonth(FIRST_SECOND))?.used).toBe(1);
+  });
+
   it('the month count turns at 18:30 UTC — not at UTC midnight — and the plan-limit stop’s wake comes due only then (AC-22.6)', async () => {
     // November is full: 1,000 of 1,000, the stop began on the 30th in the afternoon (local).
     await operatorQuery`

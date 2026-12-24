@@ -543,7 +543,13 @@ export class InstagramSendingRepairService {
   }): Promise<
     Pick<
       InstagramSendResultInput,
-      'status' | 'reason' | 'instagramMessageId' | 'resultGroup' | 'isTryUsed' | 'giveBack'
+      | 'status'
+      | 'reason'
+      | 'instagramMessageId'
+      | 'resultGroup'
+      | 'isTryUsed'
+      | 'giveBack'
+      | 'monthClaim'
     >
   > {
     const isFenced = env.SEND_FENCE_ENABLED;
@@ -580,20 +586,19 @@ export class InstagramSendingRepairService {
     const isInPeriod =
       claimedAt !== null &&
       (monthPeriod === undefined || claimedAt.toISOString().slice(0, 10) >= monthPeriod.startDate);
-    return {
+    const settled = {
       status: 'waiting',
       reason: null,
       instagramMessageId: null,
       resultGroup: 'never_connected',
       isTryUsed: false,
-      giveBack:
-        isInPeriod && claimedAt !== null
-          ? {
-              countGroup: (message.count_group ?? 'none') as InstagramSendAttemptCountGroup,
-              claimedAt,
-              monthPeriod,
-            }
-          : null,
+    } as const;
+    if (!isInPeriod || claimedAt === null) return settled;
+    const countGroup = (message.count_group ?? 'none') as InstagramSendAttemptCountGroup;
+    return {
+      ...settled,
+      giveBack: { countGroup, claimedAt },
+      monthClaim: { claimedAt, period: monthPeriod },
     };
   }
 
@@ -904,8 +909,8 @@ export class InstagramSendingRepairService {
   /**
    * WC-20 — keeps the send counts right: deletes minute counts over 2 hours old; compares gate 1's
    * quick counts (Redis) with the last hour's minute counts, and once a day each organization's
-   * month count with the counted DMs tried this month — a mismatch is logged for the team's alert;
-   * and recounts each organization's current month once ({@link recountMonths}). No other counter is
+   * month count with the DMs `sent`, `unknown` or on their way this month — a mismatch is logged for
+   * the team's alert; and recounts each organization's current month once ({@link recountMonths}). No other counter is
    * rebuilt from messages or runs.
    *
    * @remarks
@@ -1088,7 +1093,7 @@ export class InstagramSendingRepairService {
     }
   }
 
-  /** WC-20's daily check: each organization's month count against the counted DMs tried. */
+  /** WC-20's daily check: each month count against its DMs `sent`, `unknown` or on their way. */
   private async compareMonthCounts(): Promise<void> {
     let afterOrganizationId = 0;
     for (;;) {

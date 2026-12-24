@@ -224,7 +224,11 @@ export interface InstagramSendOutcome {
   isTryUsed: boolean;
   /** Back to `waiting` only: not before this many milliseconds from now. */
   notBeforeDelayMilliseconds: number;
-  /** The claim's minute and month counts given back — exactly when the message goes back. */
+  /**
+   * The claim's pace counts (gate 1, the minute) given back: the message goes back, or Meta was never
+   * called for it. The month is not decided here: the save keeps a DM in it only `sent` or `unknown`
+   * (`INSTAGRAM_MONTH_COUNTED_RESULTS`).
+   */
   isGivenBack: boolean;
   stop: InstagramSendStopAction | null;
   /**
@@ -269,7 +273,7 @@ function putBack({
   };
 }
 
-/** A final status after a call (the counts stay: Meta was tried). */
+/** A final status after a call (the pace counts stay: Meta was tried). */
 function settle({
   status,
   reason,
@@ -388,10 +392,10 @@ function stopOf({
 /**
  * What one answer does to its message (feat-instagram-dm-sending routes-final § 6 SN4, SN5; plan
  * §33.1–§33.2): its status and reason, whether it goes back to `waiting` (with or without a used
- * try, and when), whether the claim's counts are given back, and the stop it starts.
+ * try, and when), whether the claim's pace counts are given back, and the stop it starts.
  *
  * @remarks
- * - **Algorithm:** a stop group → back to `waiting`, no try used, counts given back (rule 1) + its
+ * - **Algorithm:** a stop group → back to `waiting`, no try used, pace counts given back (rule 1) + its
  *   stop; `sent` → `sent`; `never_connected` → back after 5 / 15 / 60 s by the message's
  *   `connection_failures` (each one counted — a sure "not sent" never uses a try, so `tries` cannot
  *   grow the wait; fix-never-connected-retry-and-attachment-claim P-D1), no try used; `no_answer` →
@@ -408,9 +412,9 @@ function stopOf({
  *   id (that try delivered it), else `skipped` · `duplicate` (fix-automation-delivery-and-builder #22).
  * - **Failure modes:** none — pure but for the follow check's random retry wait.
  * - **Side effects:** none.
- * - **Notes:** the counts stay for a final status: Meta was tried (WC-20's daily check compares the
- *   month with the tried DMs). The comment's re-read before `deleted_comment` is the lane's call
- *   (`callWithCommentCheck`, R43); the automation's `bad_text` stop after 5 in a row is the send
+ * - **Notes:** the pace counts stay for a final status: Meta was tried. The month count does not:
+ *   the save takes a DM that ended neither `sent` nor `unknown` out of it (bug R4 #10).
+ *   The comment's re-read before `deleted_comment` is the lane's call (`callWithCommentCheck`, R43); the automation's `bad_text` stop after 5 in a row is the send
  *   core's, read from the attempts (`automationBadTextInARow`, R54). With `SEND_FENCE_ENABLED`
  *   (fix-dm-engine-hardening SNM7) an opening private reply's `try_later` that is a 5xx is
  *   `unknown`, never tried again: Meta may have delivered it — its echo (duplicate net 2)

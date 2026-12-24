@@ -107,6 +107,15 @@ export const INSTAGRAM_MESSAGE_FINAL_STATUSES = [
 export type InstagramOutgoingMessageFinalStatus = (typeof INSTAGRAM_MESSAGE_FINAL_STATUSES)[number];
 
 /**
+ * The results after which a claimed DM stays in "DMs sent this month" (bug R4 #10): it was sent, or
+ * Meta may have delivered it. Any other result is a sure "not sent", and the save takes the DM out of
+ * the month again. The month recount reads the same two, and `sending` for a claim under way.
+ */
+export const INSTAGRAM_MONTH_COUNTED_RESULTS: ReadonlySet<InstagramOutgoingMessageStatus> = new Set(
+  ['sent', 'unknown'],
+);
+
+/**
  * Every `reason` of a message, one place (plan §19.1 "All reason values", plus P35's `replaced`, the
  * engine's 7-day wait cancel `wait_expired` (R14), a follow check's `following` /
  * `not_following` on its `sent` result (P130) and the 7-day expiry's `plan_downgrade` behind that

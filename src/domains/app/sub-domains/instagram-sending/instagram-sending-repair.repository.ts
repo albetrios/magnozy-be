@@ -98,7 +98,7 @@ export interface InstagramRepairMonthRecountRow {
   organization_public_id: string;
 }
 
-/** One organization's month: the count's slots against the counted DMs tried (WC-20, daily). */
+/** One organization's month: the count's slots against the DMs that may have been delivered (WC-20, daily). */
 export interface InstagramRepairMonthCheckRow {
   organization_id: number;
   organization_public_id: string;
@@ -592,7 +592,8 @@ export class InstagramSendingRepairRepository {
 
   /**
    * Each organization's current month (WC-20, daily): the month count's slots against the counted
-   * DMs tried since the month began in its time zone (sent, unknown or on their way).
+   * DMs that may have been delivered since the month began in its time zone (sent, unknown or on
+   * their way).
    */
   async listMonthChecks({
     afterOrganizationId,

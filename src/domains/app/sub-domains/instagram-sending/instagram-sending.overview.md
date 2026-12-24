@@ -125,6 +125,11 @@ instagram_not_connected` for another organization's, a revoked or a non-Instagra
   A plain roll-forward never carries; a give-back still lands in its claim's period (D42). The service is the month's
   period read, the month add (tombstones the copy after commit; TTL-only with `BILLING_PERIOD_COUNTERS_ENABLED`, R6) and route 64's read through the 10-second
   Redis copy `app:message_month_count:<organization>`.
+  **What stays in the month (bug R4 #10)**: a DM is counted in its claim's commit and stays only when it ends `sent`, or
+  `unknown` (Meta may have delivered it) — `INSTAGRAM_MONTH_COUNTED_RESULTS`. Any other result (`failed`, `skipped`,
+  `expired`, back to `waiting`) takes it out again in the result save's commit, from the period or calendar month its claim
+  counted in (`subtractFromMonth`), never below zero: a DM Instagram refuses reached nobody. The pace counts (gate 1, the
+  minutes) are apart: they count calls to Meta, so a refused one stays in them.
   **The once-only recount (bug R4 #10)**: `repair-counts` recounts each organization's current month once, from the DMs
   really sent (`recountMonth` → `readRecount`, `raiseMonth`), so a number that had stopped is right again. A DM really sent is a
   counted message `sent`, `unknown` or `sending`, plus the earlier sends its conversation copies tell of (a question asked
@@ -446,4 +451,5 @@ instagram_not_connected` for another organization's, a revoked or a non-Instagra
 - **Meta's usage is the connection's** (P51, SN23): every Meta call of this sub-domain reads its pace through
   `InstagramSendAccessService` first and passes the connection's recorder; `wait` means no call before `waitUntil`.
 - **No piece sends twice** (D17): only the claim moves a message to `sending`; a timeout or a cut call saves `unknown`,
-  never sent again by itself; a stop never fails a DM — it goes back to `waiting`, no try used, its counts given back.
+  never sent again by itself; a stop never fails a DM — it goes back to `waiting`, no try used, its counts given back; a DM refused
+  for good leaves the month but not the pace counts.

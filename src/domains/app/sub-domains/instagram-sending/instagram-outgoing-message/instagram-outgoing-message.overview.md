@@ -104,7 +104,9 @@ No routes of its own: contacts (routes 24–26) and automations (routes 36–37)
   the echo is that call's — the fingerprint kept on the attempt with its answer, or, for a template echo, the reply being a
   template itself by its automation's steps; it
   settles as a sent result does, its month count added again, and the retry never goes
-  (fix-automation-delivery-and-builder #22). An echo whose id one of our messages already holds is that message's and
+  (fix-automation-delivery-and-builder #22). A `failed` message the owner retried settles the same way: its count
+  had gone back when it failed, so its `asks` of 1 stands for no earlier counted send (`isEarlierSendCounted`, bug R4
+  #10). An echo whose id one of our messages already holds is that message's and
   settles nothing else. The echo locks as the claim does — the message, then the month — and a claim that finds the
   message settled counts nothing. A text the owner typed meanwhile stays the owner's. Only a private reply
   waits so: any other DM with no clear answer is `unknown` at once. With the fence on, the open

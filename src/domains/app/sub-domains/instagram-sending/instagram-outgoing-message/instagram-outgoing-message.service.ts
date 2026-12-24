@@ -60,6 +60,7 @@ import {
   INSTAGRAM_MESSAGE_NOT_RETRYABLE_REASONS,
   INSTAGRAM_MESSAGE_REASONS,
   INSTAGRAM_MESSAGE_RETRY_PIECE_SIZE,
+  INSTAGRAM_MONTH_COUNTED_RESULTS,
   INSTAGRAM_PRIVATE_REPLY_EXPIRY_MILLISECONDS,
   type InstagramOutgoingMessageReason,
   type InstagramOutgoingMessageType,
@@ -221,6 +222,17 @@ function countDuplicate({
     { net, organizationId, metaMessageId: providerMessageId },
     'app.instagram_send.duplicate',
   );
+}
+
+/**
+ * Whether the month still holds an earlier send of a `waiting` message: her next action re-opened a
+ * `sent` or `unknown` one, which stays counted. `asks` counts those re-opens and the owner's one retry
+ * (`owner_retry_at`) — of a `failed` message, whose count was given back (bug R4 #10).
+ */
+function isEarlierSendCounted(
+  message: Pick<InstagramOutgoingMessageRow, 'asks' | 'owner_retry_at'>,
+): boolean {
+  return message.asks > (message.owner_retry_at === null ? 0 : 1);
 }
 
 /**
@@ -1462,7 +1474,7 @@ export class InstagramOutgoingMessageService implements ChannelSendingPort {
           const settled = await repository.markWaitingSent({ key, instagramMessageId });
           // A claim that won first is sending it again: still ours, never the owner's.
           if (settled === null) return 'in_flight';
-          if (settled.asks > 0) {
+          if (isEarlierSendCounted(settled)) {
             await this.reportProvedSent({ scope, databaseHandle, message: settled });
           } else {
             await this.recordEchoSettledSend({ scope, databaseHandle, message: settled });
@@ -1821,8 +1833,9 @@ export class InstagramOutgoingMessageService implements ChannelSendingPort {
 
   /**
    * A `waiting` message an echo of its earlier call settled `sent`, recorded as a sent result is. One
-   * never re-opened (`asks` 0) was put back with its counts given back, so its month count is added
-   * again here; a re-opened one still holds its earlier send's (fix-automation-delivery-and-builder #22).
+   * put back, or `failed` and retried by the owner, gave its month count back, so it is added again
+   * here; a re-opened one still holds its earlier send's ({@link isEarlierSendCounted},
+   * fix-automation-delivery-and-builder #22).
    */
   private async recordEchoSettledSend({
     scope,
@@ -1842,7 +1855,7 @@ export class InstagramOutgoingMessageService implements ChannelSendingPort {
     // message stays `waiting`, a lane turn picks it again, and a fast ticket, which fails, is added
     // again by the repair a minute later (WC-13). An echo's webhook event locks her contact first, so
     // such a claim steps aside; its unit is tried again on a lock error (WH12).
-    if (message.asks === 0 && message.is_counted_as_direct_message) {
+    if (!isEarlierSendCounted(message) && message.is_counted_as_direct_message) {
       await this.options.addMonthMessages?.({
         scope,
         organizationId: message.organization_id,
@@ -2038,7 +2051,8 @@ export class InstagramOutgoingMessageService implements ChannelSendingPort {
   /**
    * The one result save (SN4 `saveSendResult`): a `sending` message takes its final status, reason,
    * Meta's id and codes — or goes back to `waiting` (a stop, a sure "not sent") — its attempt is
-   * finished, the claim's counts are given back when asked, today's line moves (S8), an opening DM's
+   * finished, the claim's pace count is given back when asked and its month count unless the DM ended
+   * `sent` or `unknown` (bug R4 #10), today's line moves (S8), an opening DM's
    * bookkeeping moves, and a run's message reports to the engine's `recordMessageResult` — a
    * broadcast's to its recipients' `recordMessageResult` (R23) — in the same
    * commit (`expired` as `skipped`; `waiting` reports nothing). A repeat for a settled message
@@ -2211,7 +2225,10 @@ export class InstagramOutgoingMessageService implements ChannelSendingPort {
     });
   }
 
-  /** The claim's minute and month counts given back (SN4), in the save's unit. */
+  /**
+   * The claim's counts given back, in the save's unit: the pace's minute when the caller says so (SN4),
+   * the month's by the result — a DM stays in it only `sent` or `unknown` (bug R4 #10).
+   */
   private async giveCountsBack({
     input,
     message,
@@ -2222,12 +2239,12 @@ export class InstagramOutgoingMessageService implements ChannelSendingPort {
     databaseHandle: RequestScopedPostgresDatabase;
   }): Promise<void> {
     const giveBack = input.giveBack ?? null;
-    if (giveBack === null) return;
+    const monthClaim = input.monthClaim ?? null;
     const key = {
       organizationId: message.organization_id,
       channelAccountId: message.channel_account_id,
     };
-    if (giveBack.countGroup !== 'none') {
+    if (giveBack !== null && giveBack.countGroup !== 'none') {
       await new InstagramSendMinuteCountRepository(databaseHandle).subtractFromMinute({
         ...key,
         countGroup: giveBack.countGroup,
@@ -2235,11 +2252,15 @@ export class InstagramOutgoingMessageService implements ChannelSendingPort {
         claimedAt: giveBack.claimedAt,
       });
     }
-    if (message.is_counted_as_direct_message) {
+    if (
+      monthClaim !== null &&
+      message.is_counted_as_direct_message &&
+      !INSTAGRAM_MONTH_COUNTED_RESULTS.has(input.status)
+    ) {
       await new MessageMonthCountRepository(databaseHandle).subtractFromMonth({
         ...key,
         count: 1,
-        period: giveBack.monthPeriod,
+        ...monthClaim,
       });
       await runEnqueueAfterCommit(() =>
         settleCachedMessageMonthCountAfterWrite(input.scope.organizationPublicId),

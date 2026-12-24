@@ -78,9 +78,12 @@ export interface MessageMonthRecountRead {
   stored: Map<string, Map<number, number>>;
 }
 
-/** The month's 1st in the organization's time zone, as a `date` (`tenancy.organizations.timezone`). */
-function organizationMonthStart(organizationId: number) {
-  return sql`(SELECT date_trunc('month', now() AT TIME ZONE ${organizations.timezone})::date
+/**
+ * The 1st of the month `moment` is in (now, unless given) in the organization's time zone, as a `date`
+ * (`tenancy.organizations.timezone`).
+ */
+function organizationMonthStart(organizationId: number, moment: SQL = sql`now()`) {
+  return sql`(SELECT date_trunc('month', ${moment} AT TIME ZONE ${organizations.timezone})::date
     FROM ${organizations} WHERE ${organizations.id} = ${organizationId})`;
 }
 
@@ -580,19 +583,22 @@ export class MessageMonthCountRepository {
   }
 
   /**
-   * Gives `count` messages back to the channel account's slot (SN4: a claimed DM went back to
-   * `waiting`), never below zero — in `period` when given, the period the claim counted in
-   * (fix-dm-engine-hardening D42), else the current calendar month.
+   * Gives `count` messages back to the channel account's slot (a claimed DM was not sent: it went back
+   * to `waiting`, SN4, or ended so for good, bug R4 #10), never below zero — in the period the claim
+   * counted in: `period` when given (fix-dm-engine-hardening D42), else the calendar month of
+   * `claimedAt`, which can be over by now.
    */
   async subtractFromMonth({
     organizationId,
     channelAccountId,
     count,
+    claimedAt,
     period,
   }: {
     organizationId: number;
     channelAccountId: number;
     count: number;
+    claimedAt: Date;
     period?: MessageQuotaPeriodKey | undefined;
   }): Promise<void> {
     await this.db()
@@ -607,7 +613,7 @@ export class MessageMonthCountRepository {
           eq(
             message_month_counts.period_start,
             period === undefined
-              ? sql`${organizationMonthStart(organizationId)}`
+              ? organizationMonthStart(organizationId, sql`${claimedAt.toISOString()}::timestamptz`)
               : sql`${period.startDate}::date`,
           ),
           eq(message_month_counts.slot, channelAccountId % MESSAGE_MONTH_COUNT_SLOTS),
