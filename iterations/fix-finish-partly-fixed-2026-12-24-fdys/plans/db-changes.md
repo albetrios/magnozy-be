@@ -1,6 +1,6 @@
 # Data changes — fix-finish-partly-fixed-2026-12-24-fdys
 
-No new table, index or row-level security policy. One new column, two CHECKs, one replaced function, three new functions, and one data merge.
+No new table, index or row-level security policy. Two new columns, two CHECKs, one replaced function, three new functions, and one data merge.
 
 | # | Migration | What changes | Lock and size | Bug |
 | --- | --- | --- | --- | --- |
@@ -8,6 +8,7 @@ No new table, index or row-level security policy. One new column, two CHECKs, on
 | DB-2 | `20261224100000_…_removed_numbers.sql`, `20261224100001_…_removed_numbers_validate.sql` | `app.instagram_outgoing_messages`: the number CHECK also accepts numbers above 10, where a removed list message's row goes | `NOT VALID`, then validated in its own file | R4 #2, [D16](decisions.md) |
 | DB-3 | `20261224110000_app_message_month_counts_recounted_as.sql` and its validate file | `app.message_month_counts.recounted_as`: nullable; says that the organization's month was recounted, and for which way of counting | nullable column, no default; the CHECK validated on its own | R4 #10, [D12](decisions.md) |
 | DB-4 | `20261224120000_app_contact_tags_one_spelling.sql` | Functions `fn_contact_tag_key`, `fn_respell_tag_conditions`, `fn_merge_contact_tag_spellings`; then the merge of the stored pairs, organization by organization | ACCESS EXCLUSIVE on seven `app.` tables, `app.contacts` last, at most 20 s; time it before a release: `docs/reference/data/migrations.md` › Long-held locks in the release after v9.9.0 | R5 #9, [D3](decisions.md), [D9](decisions.md) |
+| DB-5 | `20261224130000_app_instagram_send_attempts_month_count_returned.sql` | `app.instagram_send_attempts.is_month_count_returned`: whether this send's count was given back to the month | `BOOLEAN NOT NULL DEFAULT FALSE`: the catalog only, no row rewritten, on the parent and every day part | R4 #10, [D31](decisions.md) |
 
 ## What the merge writes
 
