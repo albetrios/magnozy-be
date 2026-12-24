@@ -1077,7 +1077,8 @@ export class InstagramOutgoingMessageRepository {
   /**
    * Whether the run has a message of the given types (and number, when one is given) that is
    * `waiting`, `sending` or `unknown` — one whose result can still move the run (#21, D10). A list
-   * message a live edit removed while it was being sent counts too until its result is in.
+   * message a live edit removed while it was being sent counts too until its result is in, also when
+   * the send is put back to wait; once unclear it does not (it would hold the run for good).
    */
   async hasUnsettledOfRun({
     organizationId,
@@ -1107,7 +1108,7 @@ export class InstagramOutgoingMessageRepository {
                 eq(instagram_outgoing_messages.message_number, messageNumber),
                 and(
                   gt(instagram_outgoing_messages.message_number, AUTOMATION_MESSAGES_MAX_COUNT),
-                  eq(instagram_outgoing_messages.status, 'sending'),
+                  inArray(instagram_outgoing_messages.status, ['waiting', 'sending']),
                 ),
               ),
           inArray(instagram_outgoing_messages.status, ['waiting', 'sending', 'unknown']),

@@ -24,6 +24,7 @@ import {
 import { InstagramOutgoingMessageService } from '@/domains/app/sub-domains/instagram-sending/instagram-outgoing-message/instagram-outgoing-message.service.js';
 import { createTestOrganization } from '@/tests/factories/organization.factory.js';
 import { createTestUser } from '@/tests/factories/user.factory.js';
+import { operatorQuery } from '@/tests/helpers/operator-database.js';
 import { cleanupDatabase } from '@/tests/helpers/test-database.js';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
@@ -158,6 +159,35 @@ describe('InstagramOutgoingMessageService.moveListMessages (database)', () => {
     const passed: boolean[] = [];
     for (const number of [1, 2, 3, 4, 5]) passed.push(await isPassed(number));
     expect(passed).toEqual([true, true, false, false, false]);
+  });
+
+  it('a removed message holds its run while it is being sent or put back to wait, not once unclear', async () => {
+    const isHeld = () =>
+      inUnit((databaseHandle) =>
+        messages.hasUnsettledRunMessage({
+          databaseHandle,
+          organizationId: organization.id,
+          automationRunId: run.id,
+          automationRunStartedAt: run.started_at,
+          steps: ['messages'],
+          messageNumber: 2,
+        }),
+      );
+    expect(await isHeld()).toBe(false);
+    // An earlier removal's: its result moves nothing any more.
+    await insertRow({ message_number: 11, status: 'unknown', reason: null });
+    expect(await isHeld()).toBe(false);
+    const removed = await insertRow({
+      message_number: 12,
+      status: 'sending',
+      reason: null,
+      sending_at: new Date(),
+    });
+    expect(await isHeld()).toBe(true);
+    await operatorQuery`
+      UPDATE app.instagram_outgoing_messages SET status = 'waiting', sending_at = NULL
+      WHERE id = ${removed.id}`;
+    expect(await isHeld()).toBe(true);
   });
 
   it('a removed message may have any number above ten, and none is zero', async () => {

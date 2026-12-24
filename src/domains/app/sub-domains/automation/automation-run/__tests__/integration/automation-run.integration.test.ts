@@ -793,6 +793,34 @@ describe('Automation runs through the routes', () => {
         expect((await readRunRow(waitsForOffer.id))?.status).toBe('completed');
       });
 
+      it.each([
+        [
+          'its link',
+          'Here is your guide: https://example.com/a',
+          'Here is your course',
+          'Here is your course: https://example.com/a',
+        ],
+        ['its words', 'Download the guide here.', 'Enjoy!', 'Download the guide here. Enjoy!'],
+      ])(
+        'a message removed and %s put into the next one in the same save: she still gets the next one',
+        async (_case, removed, next, nextEdited) => {
+          const edited = await editedAutomation();
+          await saveList(edited, [text('One'), text(removed), text(next)]);
+          const third = await waitingFor({ edited, username: 'waits.for.third', next: 3 });
+          const second = await waitingFor({ edited, username: 'waits.for.second', next: 2 });
+
+          await saveList(edited, [text('One'), text(nextEdited)]);
+
+          for (const run of [third, second]) {
+            expect(await placeOf(run)).toEqual({
+              status: 'running',
+              last: 1,
+              open: [['message', 2, 'waiting', null]],
+            });
+          }
+        },
+      );
+
       // R4 #2 b).
       describe('the next message is a text with a picture', () => {
         const PICTURE = 'upl_a1b2c3d4e5f6g7h8i9j0k';

@@ -16,6 +16,12 @@ interface MessagePair {
 /** From this likeness on, two messages are read as one that was edited (0 — nothing alike, 1 — equal). */
 const SAME_MESSAGE_LIKENESS = 0.5;
 
+/** From this share of a removed message's own content in an edited one on, that one is it. */
+const MOVED_CONTENT_SHARE = 0.5;
+
+/** Finds the words of a text in any language. */
+const WORD_SEGMENTER = new Intl.Segmenter('en', { granularity: 'word' });
+
 /** The likeness of two messages with the same content but of another kind: still the same message. */
 const OTHER_KIND_FACTOR = 0.6;
 
@@ -202,14 +208,18 @@ function withPlainEditsInOrder({
     previous = unchanged;
   }
   read.pop();
-  // Not a plain edit when a stored message left without a place is the one that reads like it (moved).
+  // Not a plain edit when one of the two reads like a message left without a pair (moved).
   return read.filter(
     (pair) =>
       likeness(pair) >= SAME_MESSAGE_LIKENESS ||
-      !likenesses.some(
-        (row, stored) =>
-          (row[pair.merged] ?? 0) >= SAME_MESSAGE_LIKENESS &&
-          !read.some((other) => other.stored === stored),
+      !likenesses.some((row, stored) =>
+        row.some(
+          (alike, merged) =>
+            alike >= SAME_MESSAGE_LIKENESS &&
+            (stored === pair.stored
+              ? !read.some((other) => other.merged === merged)
+              : merged === pair.merged && !read.some((other) => other.stored === stored)),
+        ),
       ),
   );
 }
@@ -261,6 +271,103 @@ function addRewrittenPairs({
   }
 }
 
+/** The words of a message, each once, whatever their case; also of a language written without spaces. */
+function wordsOf(message: ListMessage): Set<string> {
+  const text = contentOf(message).words.join(' ').toLowerCase();
+  return new Set(
+    [...WORD_SEGMENTER.segment(text)].flatMap(({ segment }) =>
+      /[^\s\p{P}]/u.test(segment) ? [segment] : [],
+    ),
+  );
+}
+
+/** Whether two words are the same one, a small typo aside. */
+function isSameWord({ left, right }: { left: string; right: string }): boolean {
+  if (left === right) return true;
+  const alike = sharedPart({
+    left: characterPairsOf([left]),
+    right: characterPairsOf([right]),
+  });
+  return (alike ?? 0) > SAME_MESSAGE_LIKENESS;
+}
+
+/** The part of the wanted entries that is there, a longer one counting more: 0 — nothing, 1 — all. */
+function partThere({
+  wanted,
+  isThere,
+}: {
+  wanted: readonly string[];
+  isThere: (entry: string) => boolean;
+}): number {
+  const lengthOf = (entries: readonly string[]) => entries.join('').length;
+  return wanted.length === 0 ? 0 : lengthOf(wanted.filter(isThere)) / lengthOf(wanted);
+}
+
+/**
+ * Whether an edited message, read as `before` edited, now holds what sets the `removed` one apart:
+ * at least half of the words `before` does not have, or of the files and links. A small typo is no
+ * matter; what `before` said already is no sign of the other.
+ */
+function isRemovedContentMovedInto({
+  removed,
+  before,
+  after,
+}: {
+  removed: ListMessage;
+  before: ListMessage;
+  after: ListMessage;
+}): boolean {
+  const beforeWords = wordsOf(before);
+  const beforeReferences = new Set(contentOf(before).references);
+  const newWordsOf = (message: ListMessage) =>
+    [...wordsOf(message)].filter((word) => !beforeWords.has(word));
+  const newReferencesOf = (message: ListMessage) =>
+    contentOf(message).references.filter((reference) => !beforeReferences.has(reference));
+  const afterWords = newWordsOf(after);
+  const afterReferences = newReferencesOf(after);
+  const words = partThere({
+    wanted: newWordsOf(removed),
+    isThere: (word) => afterWords.some((right) => isSameWord({ left: word, right })),
+  });
+  const references = partThere({
+    wanted: newReferencesOf(removed),
+    isThere: (reference) => afterReferences.includes(reference),
+  });
+  return Math.max(words, references) >= MOVED_CONTENT_SHARE;
+}
+
+/**
+ * Gives a stored message left without a place the edited one that now holds its content, though that
+ * one reads more like an earlier message: the edit removed the earlier and put its words or its link
+ * into the later. Read the other way round, whoever waits for the later one would get nothing of it.
+ */
+function keepLaterMessages({
+  stored,
+  merged,
+  indexes,
+}: {
+  stored: ListMessages;
+  merged: ListMessages;
+  indexes: Array<number | null>;
+}): void {
+  for (let later = stored.length - 1; later > 0; later -= 1) {
+    if (indexes[later] !== null) continue;
+    for (let earlier = later - 1; earlier >= 0; earlier -= 1) {
+      const index = indexes[earlier] ?? null;
+      if (index === null) continue;
+      const isMoved = isRemovedContentMovedInto({
+        removed: stored[later] as ListMessage,
+        before: stored[earlier] as ListMessage,
+        after: merged[index] as ListMessage,
+      });
+      if (!isMoved) continue;
+      indexes[later] = index;
+      indexes[earlier] = null;
+      break;
+    }
+  }
+}
+
 /** Whether every stored message is still in the edited list exactly as it was (moved, nothing else). */
 function isEveryMessageUnchanged({
   stored,
@@ -288,7 +395,9 @@ function isEveryMessageUnchanged({
  *   (words, files and links, kind) — so a removal and a typo fixed in the same save are told apart.
  *   Then the messages the edit also moved. What is left between two pairs pairs in order (a rewritten
  *   message). **In doubt the later stored message is the one kept**: whoever waits for either then
- *   still gets it, while the other reading would leave the later one's people with nothing.
+ *   still gets it, while the other reading would leave the later one's people with nothing. So an
+ *   edited message that took over the content of a removed later one is that later one, however much
+ *   it reads like an earlier one.
  * - **An edit that only reorders** (every stored message still there, unchanged) is read by position,
  *   as a run counts its messages: every place keeps its number.
  * - **Failure modes:** none. **Side effects:** none — pure.
@@ -310,6 +419,7 @@ export function automationMessagePlaces({
   for (const pair of anchors) indexes[pair.stored] = pair.merged;
   addMovedPairs({ likenesses, indexes });
   addRewrittenPairs({ anchors, indexes, mergedCount });
+  keepLaterMessages({ stored, merged, indexes });
   if (indexes.every((index, position) => index === position)) return null;
   return {
     numbers: indexes.map((index) => (index === null ? null : index + 1)),

@@ -99,6 +99,85 @@ describe('automationMessagePlaces', () => {
     expect(placesOf(stored, merged)).toEqual(expected);
   });
 
+  // The later message's edit takes over words or the link of the removed one: she who waits for the
+  // later one would be left with nothing if it were read as the removed one, edited.
+  const LINK = 'https://example.com/guide';
+
+  it.each([
+    [
+      'its link moved into the next',
+      [WELCOME, 'Here is your guide: https://example.com/a', 'Here is your course'],
+      [WELCOME, 'Here is your course: https://example.com/a'],
+      ['1', '[2]', '2'],
+    ],
+    [
+      'its last words moved into the next',
+      [WELCOME, 'Part one is here', 'Part two'],
+      [WELCOME, 'Part two is here'],
+      ['1', '[2]', '2'],
+    ],
+    [
+      'one digit apart',
+      [WELCOME, 'Part 1 is here', 'Part 2'],
+      [WELCOME, 'Part 2 is here now'],
+      ['1', '[2]', '2'],
+    ],
+    [
+      'the whole of it put before the next',
+      [WELCOME, `Download the guide here: ${LINK}`, 'Enjoy!'],
+      [WELCOME, `Download the guide here: ${LINK} Enjoy!`],
+      ['1', '[2]', '2'],
+    ],
+    [
+      'the same, a typo of the next fixed too',
+      [WELCOME, `Download the guide here: ${LINK}`, 'Enjoi!'],
+      [WELCOME, `Download the guide here: ${LINK} Enjoy!`],
+      ['1', '[2]', '2'],
+    ],
+    [
+      'the whole of it put before the next, written without spaces',
+      [WELCOME, '请点击这里下载免费指南，祝您愉快', '再见'],
+      [WELCOME, '请点击这里下载免费指南，祝您愉快，再见'],
+      ['1', '[2]', '2'],
+    ],
+    [
+      'the same, before a message that stays',
+      [WELCOME, `Download the guide here: ${LINK}`, 'Enjoy!', GOODBYE],
+      [WELCOME, `Download the guide here: ${LINK} Enjoy!`, GOODBYE],
+      ['1', '[2]', '2', '3'],
+    ],
+    [
+      'the last one put into the one two before it',
+      [WELCOME, `Download the guide here: ${LINK}`, OFFER, 'Enjoy!'],
+      [WELCOME, `Download the guide here: ${LINK} Enjoy!`, OFFER],
+      // She who waits for the third gets the last one's words on the way, then the third.
+      ['1', '[2]', '[2]', '2'],
+    ],
+  ])('removed, %s: the later one is kept', (_case, stored, merged, expected) => {
+    expect(placesOf(stored, merged)).toEqual(expected);
+  });
+
+  it.each([
+    // The words it shares with the edited one stood in that one before.
+    ['Download the guide here. Enjoy!', 'Enjoy!', 'Download the free guide here. Enjoy!'],
+    // One small word in common is no sign of it.
+    ['Here is the guide', 'Thank you for the offer', 'Here is the guide for bread'],
+    ['Option A is here', 'Option B', 'Option A is here: the best choice'],
+    [GUIDE, OFFER, `${GUIDE} Use it on the weekend.`],
+    // Long texts share many letters, not their words.
+    [
+      GUIDE,
+      `${OFFER} Write to me when you have a question about the lessons or the price.`,
+      `${GUIDE} It takes about two hours, and most people have flour, water and salt in their kitchen.`,
+    ],
+  ])(
+    'the last one removed, "%s" edited, nothing of "%s" in it: it is not sent again',
+    (...texts) => {
+      const [before, last, edited] = texts;
+      expect(placesOf([WELCOME, before, last], [WELCOME, edited])).toEqual(['1', '2', '-']);
+    },
+  );
+
   it('an edit like none of them: whoever waits for any of the removed ones still gets it', () => {
     expect(placesOf([WELCOME, GUIDE, OFFER], [WELCOME, 'Zzz'])).toEqual(['1', '[2]', '2']);
     expect(placesOf([WELCOME, GUIDE, OFFER], ['Zzz'])).toEqual(['[1]', '[1]', '1']);
@@ -135,6 +214,13 @@ describe('automationMessagePlaces', () => {
         merged: [{ ...text(WELCOME, picture), wait_minutes: 5 }],
       }),
     ).toEqual(['1', '-']);
+    // The last one's picture put on the message before it: she who waits for it still gets it.
+    expect(
+      nextOf({
+        stored: [text(WELCOME), text(GUIDE), image(picture)],
+        merged: [text(WELCOME), text(GUIDE, picture)],
+      }),
+    ).toEqual(['1', '[2]', '2']);
     // The same words in another kind of message.
     expect(
       nextOf({
@@ -168,30 +254,58 @@ describe('automationMessagePlaces', () => {
     expect(nextMessageNumber({ places, messageNumber: 1, passedNumbers: [2] })).toBeNull();
   });
 
-  // Every edit of up to four messages into up to four, each kept, edited, new or gone, in any order.
-  it('whatever the edit: nobody ends with nothing while a message she never got is left', () => {
+  // Every edit of four messages into up to three: each kept, edited, new, gone, or edited with the
+  // words of the removed one before it, in any order. What she got is known from the texts, not from the answer.
+  it('whatever the edit: nobody ends with nothing, or gets one again, while a message she never got is left', () => {
     const texts = [WELCOME, GUIDE, OFFER, GOODBYE];
-    const choices = [...texts, ...texts.map((text) => `${text} Edited.`), 'Zzz', 'Yyy'];
+    /** Each text an edit may save, the stored message it is (`null` — new), and whose words it took. */
+    const choices: Array<{ text: string; origin: number | null; borrowed?: number }> = [
+      ...texts.map((text, index) => ({ text, origin: index + 1 })),
+      ...texts.map((text, index) => ({ text: `${text} Edited.`, origin: index + 1 })),
+      ...texts.slice(1).map((text, index) => ({
+        text: `${texts[index]} ${text}`,
+        origin: index + 2,
+        borrowed: index + 1,
+      })),
+      { text: 'Zzz', origin: null },
+      { text: 'Yyy', origin: null },
+    ];
     const stored = list(...texts);
     let checked = 0;
-    for (let code = 0; code < choices.length ** 3; code += 1) {
-      const picked = [0, 1, 2].map(
-        (place) => choices[Math.floor(code / choices.length ** place) % choices.length] as string,
+    for (let code = 0; code < choices.length ** 3 * 3; code += 1) {
+      const picked = [0, 1, 2]
+        .slice(0, (code % 3) + 1)
+        .map(
+          (place) =>
+            choices[
+              Math.floor(code / 3 / choices.length ** place) % choices.length
+            ] as (typeof choices)[number],
+        );
+      const origins = picked.map(({ origin }) => origin);
+      const known = origins.filter((origin) => origin !== null);
+      // The same message twice, or its words in two of them: which of the two is it?
+      const sources = picked.flatMap(({ origin, borrowed }) =>
+        [origin, borrowed ?? null].filter((source) => source !== null),
       );
-      const merged = list(...picked.slice(0, (code % 3) + 1));
-      const places = automationMessagePlaces({ stored, merged });
+      if (new Set(sources).size < sources.length) continue;
+      const places = automationMessagePlaces({
+        stored,
+        merged: list(...picked.map(({ text }) => text)),
+      });
       if (places === null) continue;
       const kept = places.numbers.filter((number) => number !== null);
       expect(new Set(kept).size).toBe(kept.length);
       for (let waits = 1; waits <= stored.length; waits += 1) {
         checked += 1;
-        const got = places.numbers.slice(0, waits - 1);
-        const missed = merged.map((_message, index) => index + 1).filter((n) => !got.includes(n));
         const next = nextMessageNumber({ places, messageNumber: waits });
-        const lastGot = Math.max(0, ...got.map((number) => number ?? 0));
-        const isStillHers = (number: number) => number > lastGot || places.numbers.includes(number);
-        if (next === null) expect(missed.filter(isStillHers)).toEqual([]);
-        else expect(missed.filter(isStillHers)).toContain(next);
+        const nextOrigin = next === null ? null : (origins[next - 1] ?? null);
+        const edit = `${origins.join(', ')} | ${picked.map(({ text }) => text).join(' / ')}`;
+        if (known.some((origin) => origin >= waits)) {
+          expect(next, `waits for ${waits}, nothing left: ${edit}`).not.toBeNull();
+        }
+        if (nextOrigin !== null) {
+          expect(nextOrigin, `waits for ${waits}, again: ${edit}`).toBeGreaterThanOrEqual(waits);
+        }
       }
     }
     expect(checked).toBeGreaterThan(1000);
