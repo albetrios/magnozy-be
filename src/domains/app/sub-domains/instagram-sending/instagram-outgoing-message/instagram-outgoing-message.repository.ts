@@ -26,6 +26,7 @@ import { generatePublicId } from '@/shared/utils/identity/public-id.util.js';
 import { MILLISECONDS_PER_MINUTE } from '@/shared/constants/ttl.constants.js';
 import { organizations } from '@/domains/tenancy/sub-domains/organization/organization.schema.js';
 import { AUTOMATION_MESSAGES_MAX_COUNT } from '@/domains/app/sub-domains/automation/automation.constants.js';
+import type { ChannelMovedMessageSelection } from '@/domains/app/app.channel-ports.js';
 import { AUTOMATION_RUN_OPEN_STATUSES } from '@/domains/app/sub-domains/automation/automation-run/automation-run.constants.js';
 import { automations } from '@/domains/app/sub-domains/automation/automation.schema.js';
 import { automation_runs } from '@/domains/app/sub-domains/automation/automation-run/automation-run.schema.js';
@@ -54,6 +55,12 @@ import {
 } from './instagram-outgoing-message.constants.js';
 import { instagram_outgoing_messages } from './instagram-outgoing-message.schema.js';
 import { instagram_send_attempts } from './instagram-send-attempt.schema.js';
+import {
+  type HeldListMessage,
+  type HeldListMessages,
+  type ListMessageMove,
+  planListMessageMove,
+} from './instagram-outgoing-message-move.util.js';
 
 /**
  * The fenced result save's guard (fix-dm-engine-hardening SNM2): the claim stamps `sending_at` and
@@ -71,21 +78,27 @@ const messageUpdatedAtTimestamp = databaseUpdatedAtTimestamp(
   instagram_outgoing_messages.created_at,
 );
 
-/** The list messages of the given runs with one number — a text and its picture share it. */
-function listMessageOfRuns({
+/**
+ * Where a list message's row stands while its run's messages change numbers: far above any number a
+ * list message or a removed one has.
+ */
+const LIST_MESSAGE_NUMBER_SHIFT = 10_000;
+
+/** How many replaced messages one insert takes (two rows each, under Postgres' parameter limit). */
+const REPLACED_MESSAGES_PER_INSERT = 1000;
+
+/** Every list message of the given runs — a text and its picture share a number. */
+function listMessagesOfRuns({
   organizationId,
   automationRunIds,
-  messageNumber,
 }: {
   organizationId: number;
   automationRunIds: readonly number[];
-  messageNumber: number;
 }): SQL | undefined {
   return and(
     eq(instagram_outgoing_messages.organization_id, organizationId),
     sql`${instagram_outgoing_messages.automation_run_id} = ANY(${sqlArrayParameter({ type: 'bigint', values: automationRunIds })})`,
     eq(instagram_outgoing_messages.message_type, 'message'),
-    eq(instagram_outgoing_messages.message_number, messageNumber),
   );
 }
 
@@ -764,18 +777,18 @@ export class InstagramOutgoingMessageRepository {
   }
 
   /**
-   * Renumbers the list messages of an automation's open runs after a live edit removed one before
-   * others (fix-lane-thirteen-edge-cases #2, D21–D23), so the message each run waits for is found at
-   * its new place: every message she already got follows its own, a removed one's row goes to a free
-   * number at the end, and a person who waited for a removed message now waits, at the same time, for
-   * the next one kept. Answers the runs moved, by the number they now wait for.
+   * Renumbers the list messages of an automation's open runs after a live edit moved or removed some
+   * (fix-lane-thirteen-edge-cases #2, D21–D23), so each run finds the message it waits for at its new
+   * place: a message she got follows its own, and she who waited for a removed one waits, at the same
+   * time, for the next one she did not get. Answers the runs moved, and the rows written anew, which
+   * have no ticket yet.
    *
    * @remarks
-   * Runs under the automation's `FOR UPDATE`; the rows waited for are locked first (messages before
-   * runs, the engine's order). A row is unique per run, number and kind, so the removed ones leave
-   * first, then the ones moving down go in rising order and the ones moving up in falling order. A run
-   * whose removed message is being sent, and one with no free number left (only near the
-   * {@link AUTOMATION_MESSAGES_MAX_COUNT}th message), are left as they are.
+   * Runs under the automation's `FOR UPDATE`, so no engine unit moves a run meanwhile; the messages
+   * are locked before the runs change (the engine's order). A removed message's row is kept for the
+   * history under a number above {@link AUTOMATION_MESSAGES_MAX_COUNT}, which no list message can
+   * have: however often messages are removed and added, a free number is always there. The runs that
+   * hold the same rows move together.
    */
   async moveListMessagesOfOpenRuns({
     organizationId,
@@ -784,266 +797,287 @@ export class InstagramOutgoingMessageRepository {
   }: {
     organizationId: number;
     automationId: number;
-    places: ReadonlyArray<{
-      number: number;
-      isKept: boolean;
-      next: { number: number; kind: string } | null;
+    places: ChannelMovedMessageSelection['places'];
+  }): Promise<{
+    moved: Array<{
+      heldAtNumber: number;
+      messageNumber: number | null;
+      automationRunIds: number[];
     }>;
-  }): Promise<Array<{ messageNumber: number; automationRunIds: number[] }>> {
-    const moving = places.flatMap(({ number, isKept, next }) =>
-      next !== null && (!isKept || next.number !== number) ? [{ number, isKept, next }] : [],
-    );
-    if (moving.length === 0) return [];
-    const awaited = await this.lockAwaitedListMessages({
+    written: InstagramOutgoingMessageRow[];
+  }> {
+    const heldAt = await this.listRunsHeldAtListMessage({ organizationId, automationId });
+    const rowsOfRun = await this.lockListMessages({
       organizationId,
-      automationId,
-      messageNumbers: moving.map(({ number }) => number),
+      automationRunIds: heldAt.map((run) => run.id),
     });
-    const heldNumbers = await this.readListMessageNumbers({
-      organizationId,
-      automationRunIds: [...new Set(awaited.map((row) => row.automation_run_id))],
-    });
-    const moved: Array<{ messageNumber: number; automationRunIds: number[] }> = [];
-    for (const place of moving) {
-      const rows = awaited.filter((row) => row.message_number === place.number);
-      const goingOut = new Set(
-        rows.filter((row) => row.status !== 'waiting').map((row) => row.automation_run_id),
+    const groups = new Map<string, HeldListMessages & { automationRunIds: number[] }>();
+    for (const run of heldAt) {
+      const rows = rowsOfRun.get(run.id) ?? [];
+      const held = {
+        awaitedNumber: run.awaitedNumber,
+        heldNumbers: [...new Set(rows.map((row) => row.number))].sort(
+          (left, right) => left - right,
+        ),
+        awaited: rows
+          .filter((row) => row.number === run.awaitedNumber)
+          .map(({ kind, status, channel }) => ({ kind, status, channel }))
+          .sort((left, right) => left.kind.localeCompare(right.kind)),
+      };
+      const key = JSON.stringify(held);
+      const group = groups.get(key) ?? { ...held, automationRunIds: [] };
+      group.automationRunIds.push(run.id);
+      groups.set(key, group);
+    }
+    const moved: Awaited<ReturnType<typeof this.moveListMessagesOfOpenRuns>>['moved'] = [];
+    const written: InstagramOutgoingMessageRow[] = [];
+    for (const { automationRunIds, ...held } of groups.values()) {
+      const move = planListMessageMove({ held, places });
+      if (move === null) continue;
+      written.push(
+        ...(await this.writeListMessageMove({ organizationId, automationRunIds, move })),
       );
-      // The runs that hold the same numbers move together, so each free number is free in all.
-      const runIdsByNumbers = new Map<string, { held: ReadonlySet<number>; runIds: number[] }>();
-      for (const runId of new Set(rows.map((row) => row.automation_run_id))) {
-        if (!place.isKept && goingOut.has(runId)) continue;
-        const held = heldNumbers.get(runId) ?? new Set<number>();
-        const key = [...held].sort((left, right) => left - right).join();
-        const group = runIdsByNumbers.get(key) ?? { held, runIds: [] };
-        group.runIds.push(runId);
-        runIdsByNumbers.set(key, group);
-      }
-      for (const { held, runIds } of runIdsByNumbers.values()) {
-        const isMoved = await this.moveListMessagesOfRuns({
-          organizationId,
-          automationRunIds: runIds,
-          held,
-          place,
-          before: places.filter(({ number }) => number < place.number),
-        });
-        if (isMoved) moved.push({ messageNumber: place.next.number, automationRunIds: runIds });
-      }
-    }
-    return moved;
-  }
-
-  /**
-   * One group of {@link moveListMessagesOfOpenRuns}: runs waiting for the same message and holding the
-   * same numbers. `false`, and nothing changed, when no number is free for a removed message's row or a
-   * new place is taken by a row that stays.
-   */
-  private async moveListMessagesOfRuns({
-    organizationId,
-    automationRunIds,
-    held,
-    place,
-    before,
-  }: {
-    organizationId: number;
-    automationRunIds: readonly number[];
-    held: ReadonlySet<number>;
-    place: { number: number; isKept: boolean; next: { number: number; kind: string } };
-    /** The list's places before the one waited for. */
-    before: ReadonlyArray<{
-      number: number;
-      isKept: boolean;
-      next: { number: number } | null;
-    }>;
-  }): Promise<boolean> {
-    const runs = { organizationId, automationRunIds };
-    const steps = [
-      ...before.flatMap(({ number, isKept, next }) =>
-        isKept && next !== null && held.has(number) ? [{ from: number, to: next.number }] : [],
-      ),
-      { from: place.number, to: place.next.number },
-    ];
-    const targets = new Set(steps.map(({ to }) => to));
-    const free: number[] = [];
-    for (let number = AUTOMATION_MESSAGES_MAX_COUNT; number > place.number; number -= 1) {
-      if (!(held.has(number) || targets.has(number))) free.push(number);
-    }
-    const removed = before.filter(({ number, isKept }) => !isKept && held.has(number));
-    if (free.length < removed.length + (place.isKept ? 0 : 1)) return false;
-    // A place already taken by a row that stays (one an earlier edit put at the end).
-    const leaving = new Set([
-      ...steps.map(({ from }) => from),
-      ...removed.map(({ number }) => number),
-    ]);
-    if ([...targets].some((to) => held.has(to) && !leaving.has(to))) return false;
-    for (const { number } of removed) {
-      await this.renumberListMessage({ ...runs, from: number, to: free.shift() as number });
-    }
-    if (!place.isKept) {
-      await this.replaceAwaitedMessage({
-        ...runs,
-        messageNumber: place.number,
-        messageKind: place.next.kind,
-        pictureNumber: free.shift() as number,
+      moved.push({
+        heldAtNumber: held.awaitedNumber,
+        messageNumber: move.messageNumber,
+        automationRunIds,
       });
     }
-    const down = steps.filter(({ from, to }) => to < from);
-    const up = steps.filter(({ from, to }) => to > from).reverse();
-    for (const step of [...down, ...up]) await this.renumberListMessage({ ...runs, ...step });
-    return true;
+    return { moved, written };
   }
 
-  /** The numbers of every list message each run holds, whatever its status. */
-  private async readListMessageNumbers({
-    organizationId,
-    automationRunIds,
-  }: {
-    organizationId: number;
-    automationRunIds: readonly number[];
-  }): Promise<Map<number, Set<number>>> {
-    const numbersOfRun = new Map<number, Set<number>>();
-    if (automationRunIds.length === 0) return numbersOfRun;
-    const rows = await this.db()
-      .select({
-        automation_run_id: instagram_outgoing_messages.automation_run_id,
-        message_number: instagram_outgoing_messages.message_number,
-      })
-      .from(instagram_outgoing_messages)
-      .where(
-        and(
-          eq(instagram_outgoing_messages.organization_id, organizationId),
-          sql`${instagram_outgoing_messages.automation_run_id} = ANY(${sqlArrayParameter({ type: 'bigint', values: automationRunIds })})`,
-          eq(instagram_outgoing_messages.message_type, 'message'),
-        ),
-      );
-    for (const row of rows) {
-      const runId = row.automation_run_id as number;
-      const numbers = numbersOfRun.get(runId) ?? new Set<number>();
-      numbers.add(row.message_number as number);
-      numbersOfRun.set(runId, numbers);
-    }
-    return numbersOfRun;
-  }
-
-  /** The list messages the automation's open runs are held at, with the given numbers, locked. */
-  private async lockAwaitedListMessages({
+  /** The automation's open runs at their list, each with the number of the message it waits for. */
+  private async listRunsHeldAtListMessage({
     organizationId,
     automationId,
-    messageNumbers,
   }: {
     organizationId: number;
     automationId: number;
-    messageNumbers: readonly number[];
-  }): Promise<Array<{ automation_run_id: number; message_number: number; status: string }>> {
+  }): Promise<Array<{ id: number; awaitedNumber: number }>> {
+    const rows = await this.db()
+      .select({ id: automation_runs.id, last_message_number: automation_runs.last_message_number })
+      .from(automation_runs)
+      .where(
+        and(
+          eq(automation_runs.organization_id, organizationId),
+          eq(automation_runs.automation_id, automationId),
+          inArray(automation_runs.status, [...AUTOMATION_RUN_OPEN_STATUSES]),
+          eq(automation_runs.current_step, 'messages'),
+        ),
+      );
+    return rows.map((row) => ({ id: row.id, awaitedNumber: (row.last_message_number ?? 0) + 1 }));
+  }
+
+  /** Every list message of the given runs, whatever its status, locked, by run. */
+  private async lockListMessages({
+    organizationId,
+    automationRunIds,
+  }: {
+    organizationId: number;
+    automationRunIds: readonly number[];
+  }): Promise<Map<number, Array<HeldListMessage & { number: number }>>> {
+    const rowsOfRun = new Map<number, Array<HeldListMessage & { number: number }>>();
+    if (automationRunIds.length === 0) return rowsOfRun;
     const rows = await this.db()
       .select({
         automation_run_id: instagram_outgoing_messages.automation_run_id,
         message_number: instagram_outgoing_messages.message_number,
+        message_kind: instagram_outgoing_messages.message_kind,
         status: instagram_outgoing_messages.status,
+        channel: instagram_outgoing_messages.channel,
       })
       .from(instagram_outgoing_messages)
-      .where(
-        and(
-          eq(instagram_outgoing_messages.organization_id, organizationId),
-          eq(instagram_outgoing_messages.automation_id, automationId),
-          eq(instagram_outgoing_messages.message_type, 'message'),
-          inArray(instagram_outgoing_messages.message_number, [...messageNumbers]),
-          exists(
-            this.db()
-              .select({ id: automation_runs.id })
-              .from(automation_runs)
-              .where(
-                and(
-                  eq(automation_runs.organization_id, instagram_outgoing_messages.organization_id),
-                  eq(automation_runs.id, instagram_outgoing_messages.automation_run_id),
-                  eq(
-                    automation_runs.started_at,
-                    instagram_outgoing_messages.automation_run_started_at,
-                  ),
-                  inArray(automation_runs.status, [...AUTOMATION_RUN_OPEN_STATUSES]),
-                  eq(automation_runs.current_step, 'messages'),
-                  sql`coalesce(${automation_runs.last_message_number}, 0) + 1 = ${instagram_outgoing_messages.message_number}`,
-                ),
-              ),
-          ),
-        ),
-      )
+      .where(listMessagesOfRuns({ organizationId, automationRunIds }))
+      .orderBy(instagram_outgoing_messages.id)
       .for('update');
-    return rows.map((row) => ({
-      automation_run_id: row.automation_run_id as number,
-      message_number: row.message_number as number,
-      status: row.status,
-    }));
+    for (const row of rows) {
+      const runId = row.automation_run_id as number;
+      const held = rowsOfRun.get(runId) ?? [];
+      held.push({
+        number: row.message_number as number,
+        kind: row.message_kind,
+        status: row.status,
+        channel: row.channel,
+      });
+      rowsOfRun.set(runId, held);
+    }
+    return rowsOfRun;
   }
 
-  /** Every list message of the given runs numbered `from` is numbered `to`. */
-  private async renumberListMessage({
+  /** Writes one group's {@link ListMessageMove}; answers the rows written anew. */
+  private async writeListMessageMove({
     organizationId,
     automationRunIds,
-    from,
-    to,
+    move,
   }: {
     organizationId: number;
     automationRunIds: readonly number[];
-    from: number;
-    to: number;
-  }): Promise<void> {
-    await this.db()
-      .update(instagram_outgoing_messages)
-      .set({ message_number: to, updated_at: messageUpdatedAtTimestamp })
-      .where(listMessageOfRuns({ organizationId, automationRunIds, messageNumber: from }));
+    move: ListMessageMove;
+  }): Promise<InstagramOutgoingMessageRow[]> {
+    const runs = { organizationId, automationRunIds };
+    const { awaited } = move;
+    const removedRows =
+      awaited.removedKinds.length === 0
+        ? []
+        : await this.db()
+            .update(instagram_outgoing_messages)
+            .set({
+              message_number: awaited.removedNumber,
+              status: sql`CASE WHEN ${instagram_outgoing_messages.status} = 'waiting' THEN 'cancelled' ELSE ${instagram_outgoing_messages.status} END`,
+              reason: sql`CASE WHEN ${instagram_outgoing_messages.status} = 'waiting' THEN 'cancelled_by_owner' ELSE ${instagram_outgoing_messages.reason} END`,
+              updated_at: messageUpdatedAtTimestamp,
+            })
+            .where(
+              and(
+                listMessagesOfRuns(runs),
+                eq(instagram_outgoing_messages.message_number, awaited.number),
+                inArray(instagram_outgoing_messages.message_kind, [...awaited.removedKinds]),
+              ),
+            )
+            .returning();
+    await this.renumberListMessages({ ...runs, numbers: move.numbers });
+    if (awaited.becomes === null || move.messageNumber === null) return [];
+    const { fromKind, kind, isWrittenAnew } = awaited.becomes;
+    if (!isWrittenAnew) {
+      // The first version: the only one every message has.
+      await this.db()
+        .update(instagram_outgoing_messages)
+        .set({
+          message_kind: sql`CASE WHEN ${instagram_outgoing_messages.message_kind} = ${fromKind} THEN ${kind} ELSE ${instagram_outgoing_messages.message_kind} END`,
+          version_number: 1,
+          updated_at: messageUpdatedAtTimestamp,
+        })
+        .where(
+          and(
+            listMessagesOfRuns(runs),
+            eq(instagram_outgoing_messages.message_number, move.messageNumber),
+          ),
+        );
+      return [];
+    }
+    return this.insertTextsWithPicture({
+      replaced: removedRows.filter((row) => row.message_kind === fromKind),
+      messageNumber: move.messageNumber,
+    });
   }
 
   /**
-   * The waiting message of a removed place becomes the next kept message's: its kind, the first
-   * version (the only one every message has). A removed text's picture is cancelled and moved away.
+   * A waiting text with its picture in the place of each given message: the picture's `image` row,
+   * then the text's, as a save writes them (feat-automation-messages AS8), with the time, the lane
+   * and the dates of the message they replace — `created_at` too, which her answer is read against.
    */
-  private async replaceAwaitedMessage({
+  private async insertTextsWithPicture({
+    replaced,
+    messageNumber,
+  }: {
+    replaced: readonly InstagramOutgoingMessageRow[];
+    messageNumber: number;
+  }): Promise<InstagramOutgoingMessageRow[]> {
+    const written: InstagramOutgoingMessageRow[] = [];
+    for (let start = 0; start < replaced.length; start += REPLACED_MESSAGES_PER_INSERT) {
+      const values = replaced.slice(start, start + REPLACED_MESSAGES_PER_INSERT).flatMap((row) =>
+        (['image', 'text'] as const).map((messageKind) => ({
+          public_id: generatePublicId('instagramMessage'),
+          organization_id: row.organization_id,
+          channel_account_id: row.channel_account_id,
+          automation_id: row.automation_id,
+          automation_run_id: row.automation_run_id,
+          automation_run_started_at: row.automation_run_started_at,
+          contact_id: row.contact_id,
+          message_type: row.message_type,
+          message_number: messageNumber,
+          message_kind: messageKind,
+          version_number: 1,
+          lane: row.lane,
+          channel: row.channel,
+          is_counted_as_direct_message: row.is_counted_as_direct_message,
+          not_before: row.not_before,
+          trigger_occurred_at: row.trigger_occurred_at,
+          created_at: row.created_at,
+        })),
+      );
+      written.push(
+        ...(await this.db().insert(instagram_outgoing_messages).values(values).returning()),
+      );
+    }
+    return written;
+  }
+
+  /**
+   * Gives the list messages of the given runs their new numbers, all at once: a row is unique per run,
+   * number and kind, so each goes by a number no list message has.
+   */
+  private async renumberListMessages({
     organizationId,
     automationRunIds,
-    messageNumber,
-    messageKind,
-    pictureNumber,
+    numbers,
   }: {
     organizationId: number;
     automationRunIds: readonly number[];
-    messageNumber: number;
-    messageKind: string;
-    /** A number free in every one of the runs. */
-    pictureNumber: number;
+    numbers: ReadonlyArray<{ from: number; to: number }>;
   }): Promise<void> {
-    const place = listMessageOfRuns({ organizationId, automationRunIds, messageNumber });
-    await this.db()
-      .update(instagram_outgoing_messages)
-      .set({
-        status: 'cancelled',
-        reason: 'cancelled_by_owner',
-        message_number: pictureNumber,
-        updated_at: messageUpdatedAtTimestamp,
-      })
+    if (numbers.length === 0) return;
+    const steps = [
+      numbers.map(({ from }) => ({ from, to: from + LIST_MESSAGE_NUMBER_SHIFT })),
+      numbers.map(({ from, to }) => ({ from: from + LIST_MESSAGE_NUMBER_SHIFT, to })),
+    ];
+    for (const step of steps) {
+      await this.db()
+        .update(instagram_outgoing_messages)
+        .set({
+          message_number: sql`(CASE ${instagram_outgoing_messages.message_number} ${sql.join(
+            step.map(({ from, to }) => sql`WHEN ${from}::smallint THEN ${to}::smallint`),
+            sql` `,
+          )} END)`,
+          updated_at: messageUpdatedAtTimestamp,
+        })
+        .where(
+          and(
+            listMessagesOfRuns({ organizationId, automationRunIds }),
+            inArray(
+              instagram_outgoing_messages.message_number,
+              step.map(({ from }) => from),
+            ),
+          ),
+        );
+    }
+  }
+
+  /**
+   * Whether the run's list message with that number went to her already, or was passed over as she
+   * had answered — and nothing of it still waits, goes out or is unclear.
+   */
+  async isListMessagePassed({
+    organizationId,
+    automationRunId,
+    automationRunStartedAt,
+    messageNumber,
+  }: {
+    organizationId: number;
+    automationRunId: number;
+    automationRunStartedAt: Date;
+    messageNumber: number;
+  }): Promise<boolean> {
+    const rows = await this.db()
+      .select({ status: instagram_outgoing_messages.status })
+      .from(instagram_outgoing_messages)
       .where(
         and(
-          place,
-          eq(instagram_outgoing_messages.message_kind, 'image'),
-          sql`EXISTS (
-            SELECT 1 FROM app.instagram_outgoing_messages beside
-            WHERE beside.organization_id = app.instagram_outgoing_messages.organization_id
-              AND beside.automation_run_id = app.instagram_outgoing_messages.automation_run_id
-              AND beside.automation_run_started_at = app.instagram_outgoing_messages.automation_run_started_at
-              AND beside.message_type = 'message'
-              AND beside.message_number = app.instagram_outgoing_messages.message_number
-              AND beside.message_kind = 'text')`,
+          listMessagesOfRuns({ organizationId, automationRunIds: [automationRunId] }),
+          eq(instagram_outgoing_messages.automation_run_started_at, automationRunStartedAt),
+          eq(instagram_outgoing_messages.message_number, messageNumber),
         ),
       );
-    await this.db()
-      .update(instagram_outgoing_messages)
-      .set({ message_kind: messageKind, version_number: 1, updated_at: messageUpdatedAtTimestamp })
-      .where(place);
+    return (
+      rows.some(({ status }) => status === 'sent' || status === 'skipped') &&
+      !rows.some(({ status }) => ['waiting', 'sending', 'unknown'].includes(status))
+    );
   }
 
   /**
    * Whether the run has a message of the given types (and number, when one is given) that is
-   * `waiting`, `sending` or `unknown` — one whose result can still move the run (#21, D10).
+   * `waiting`, `sending` or `unknown` — one whose result can still move the run (#21, D10). A list
+   * message a live edit removed while it was being sent counts too until its result is in.
    */
   async hasUnsettledOfRun({
     organizationId,
@@ -1069,7 +1103,13 @@ export class InstagramOutgoingMessageRepository {
           inArray(instagram_outgoing_messages.message_type, [...messageTypes]),
           messageNumber === null
             ? undefined
-            : eq(instagram_outgoing_messages.message_number, messageNumber),
+            : or(
+                eq(instagram_outgoing_messages.message_number, messageNumber),
+                and(
+                  gt(instagram_outgoing_messages.message_number, AUTOMATION_MESSAGES_MAX_COUNT),
+                  eq(instagram_outgoing_messages.status, 'sending'),
+                ),
+              ),
           inArray(instagram_outgoing_messages.status, ['waiting', 'sending', 'unknown']),
         ),
       )

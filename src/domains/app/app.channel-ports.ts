@@ -135,25 +135,28 @@ export interface ChannelRemovedStepSelection {
 }
 
 /**
- * The list messages a live edit gave another place (fix-lane-thirteen-edge-cases #2, D21, D22), by
- * their numbers before and after it.
+ * Where a live edit put the list messages (fix-lane-thirteen-edge-cases #2, D21, D22).
  */
 export interface ChannelMovedMessageSelection {
   /** The edit's transaction — the moves join its commit. */
   databaseHandle: ChannelPortDatabaseHandle;
+  /** The edit's scope — a message written anew gets its ticket after the commit with it. */
+  scope?: OrganizationPrincipalDatabaseScope | undefined;
   organizationId: number;
   automationId: number;
-  /** Every stored list message and where the people waiting for it go on; `null` — nowhere. */
-  places: ReadonlyArray<{
-    number: number;
-    isKept: boolean;
-    next: { number: number; kind: string } | null;
-  }>;
+  places: {
+    /** Each message's number after the edit, by its place before it; `null` — removed. */
+    numbers: ReadonlyArray<number | null>;
+    /** The edited list, in order: each message's kind, and whether its first version has a picture. */
+    messages: ReadonlyArray<{ kind: string; hasPicture: boolean }>;
+  };
 }
 
-/** The runs that now wait for the list message numbered `messageNumber`. */
+/** The runs that waited for list message `heldAtNumber` and now wait for `messageNumber`. */
 export interface ChannelMovedRuns {
-  messageNumber: number;
+  heldAtNumber: number;
+  /** `null` — nothing is left for them; what waited is cancelled. */
+  messageNumber: number | null;
   automationRunIds: number[];
 }
 
@@ -173,6 +176,12 @@ export interface ChannelRunMessageSelection {
   steps: readonly ChannelMessageStep[];
   /** The list message's number; `null` — any number. */
   messageNumber: number | null;
+}
+
+/** One list message of a run ({@link ChannelSendingPort.isListMessagePassed}). */
+export interface ChannelListMessageSelection
+  extends Omit<ChannelRunMessageSelection, 'steps' | 'messageNumber'> {
+  messageNumber: number;
 }
 
 /** The opening DM a start would send her (fix-automation-delivery-and-builder #15, D12). */
@@ -344,7 +353,8 @@ export interface ChannelSendingPort {
   /**
    * Gives the list messages of the open runs their place in the edited list, so each run still finds
    * the message it waits for (fix-lane-thirteen-edge-cases #2); the caller moves the runs with them.
-   * Absent → a message keeps its number and is read by position.
+   * A removed message keeps its row under a number above the longest list. Absent → a message keeps
+   * its number and is read by position.
    */
   moveListMessages?(input: ChannelMovedMessageSelection): Promise<ChannelMovedRuns[]>;
   /**
@@ -352,6 +362,12 @@ export interface ChannelSendingPort {
    * result can still move the run (#21, D10). Absent → the caller takes every run as healthy.
    */
   hasUnsettledRunMessage?(input: ChannelRunMessageSelection): Promise<boolean>;
+  /**
+   * Whether the run already got the list message at that number, before a live edit moved it after
+   * the ones she still waits for (fix-lane-thirteen-edge-cases #2) — it is passed over, never sent
+   * twice. Absent → no.
+   */
+  isListMessagePassed?(input: ChannelListMessageSelection): Promise<boolean>;
   /**
    * Whether the opening DM of a new run could go to her now, as far as her own limits say (#15, D12) —
    * `false` while a channel rule about her holds it back, or an earlier opening of hers is going out,

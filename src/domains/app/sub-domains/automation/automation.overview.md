@@ -187,7 +187,10 @@ the read job at R41); the automation object shows the open one as `open_backfill
   save's commit (`cancelRemovedSteps`, wired to the run engine — fix-automation-delivery-and-builder #21);
   everyone who waits for something kept goes on.
   Which message went is read from the two lists (`automationMessagePlaces`), so removing one before
-  others keeps the later ones on their way (fix-lane-thirteen-edge-cases #2, D21–D23).
+  others keeps the later ones on their way (fix-lane-thirteen-edge-cases #2, D21–D23). An edited message is told
+  from a removed one by how alike the texts, files, links and kind are, so a typo fixed in the same save is no
+  removal; in doubt the later message is the one kept, so nobody ends with nothing while a message she did not
+  get is left (`nextMessageNumber`).
 - **The restore (change-automation-lifecycle AL3):** a deleted automation comes back until the purge — a
   draft stays a draft, anything else comes back `paused` (never `live`; go-live reruns every check); a
   link name taken meanwhile gets a free one and the warning `ref_code_changed`; the runs the delete

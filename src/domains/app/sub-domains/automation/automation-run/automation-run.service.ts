@@ -46,7 +46,7 @@ import {
 } from '@/domains/app/sub-domains/automation/automation.repository.js';
 import type {
   AutomationOpenRunCancelInput,
-  AutomationMessagePlace,
+  AutomationMessagePlaces,
   AutomationRemovedStepsCancelInput,
   AutomationOpenRunCancelReason,
 } from '@/domains/app/sub-domains/automation/automation.types.js';
@@ -136,6 +136,10 @@ import {
   messageVersionCount,
   uploadPublicIdsOf,
 } from '@/domains/app/sub-domains/automation/automation-message-version.util.js';
+import {
+  isRemovedMessageNumber,
+  nextMessageNumber,
+} from '@/domains/app/sub-domains/automation/automation-message-places.util.js';
 import type {
   AutomationButtonClickInput,
   AutomationTapKind,
@@ -1046,46 +1050,62 @@ export class AutomationRunService {
    */
   async cancelRunsOfRemovedSteps(input: AutomationRemovedStepsCancelInput): Promise<number> {
     const endedCount = await this.endRunsOfRemovedSteps(input);
+    if (input.messagePlaces === null) return endedCount;
     // After the end, which reads the numbers from before the edit.
-    if (input.messagePlaces !== null) {
-      await this.moveRunsWithTheirMessages({ ...input, messagePlaces: input.messagePlaces });
-    }
-    return endedCount;
+    const endedAfterMoveCount = await this.moveRunsWithTheirMessages({
+      ...input,
+      messagePlaces: input.messagePlaces,
+    });
+    return endedCount + endedAfterMoveCount;
   }
 
   /**
    * The runs still open after a live edit follow their messages to their new places
    * (fix-lane-thirteen-edge-cases #2, D21, D22): the channel renumbers the messages and names the
-   * runs, then each run's place and the versions drawn for its messages move with them.
+   * runs, then each run's place and the versions drawn for its messages move with them. A run with
+   * nothing left — she already got every message still in the list — ends; answers how many did.
    */
   private async moveRunsWithTheirMessages({
-    databaseHandle,
-    organizationId,
-    automationId,
-    channel,
     messagePlaces,
-  }: AutomationRemovedStepsCancelInput & {
-    messagePlaces: readonly AutomationMessagePlace[];
-  }): Promise<void> {
+    ...input
+  }: Omit<AutomationRemovedStepsCancelInput, 'messagePlaces'> & {
+    messagePlaces: AutomationMessagePlaces;
+  }): Promise<number> {
+    const { scope, databaseHandle, organizationId, automationId, channel } = input;
     const port = this.dependencies.sendingPorts[channel];
-    if (port?.moveListMessages === undefined) return;
+    if (port?.moveListMessages === undefined) return 0;
     const moved = await port.moveListMessages({
       databaseHandle,
+      scope,
       organizationId,
       automationId,
       places: messagePlaces,
     });
+    const endedCount = await this.endRunsHeldAt({
+      ...input,
+      heldAt: moved.flatMap(({ heldAtNumber, messageNumber, automationRunIds }) =>
+        messageNumber === null
+          ? automationRunIds.map((runId) => ({
+              runId,
+              currentStep: 'messages' as const,
+              messageNumber: heldAtNumber,
+            }))
+          : [],
+      ),
+    });
     const { runs } = this.bindRepositories(databaseHandle);
     for (const { messageNumber, automationRunIds } of moved) {
+      if (messageNumber === null) continue;
       await runs.moveToListMessage({ organizationId, runIds: automationRunIds, messageNumber });
     }
     await runs.moveMessageVersions({
       organizationId,
       automationId,
-      numbers: messagePlaces.flatMap(({ number, isKept, next }) =>
-        isKept && next !== null ? [{ from: number, to: next.number }] : [],
+      numbers: messagePlaces.numbers.flatMap((to, index) =>
+        to === null ? [] : [{ from: index + 1, to }],
       ),
     });
+    return endedCount;
   }
 
   /** Ends what a live edit left with nothing to wait for ({@link cancelRunsOfRemovedSteps}). */
@@ -1104,8 +1124,11 @@ export class AutomationRunService {
       organizationId,
       automationId,
       steps: steps.flatMap((step) => MESSAGE_STEPS_OF_PART[step]),
-      messageNumbers: (messagePlaces ?? []).flatMap(({ number, next }) =>
-        next === null ? [number] : [],
+      messageNumbers: (messagePlaces?.numbers ?? []).flatMap((_number, index) =>
+        messagePlaces !== null &&
+        nextMessageNumber({ places: messagePlaces, messageNumber: index + 1 }) === null
+          ? [index + 1]
+          : [],
       ),
       reason: 'cancelled_by_owner',
     });
@@ -1115,7 +1138,33 @@ export class AutomationRunService {
         ? []
         : [{ runId: message.automationRunId, currentStep, messageNumber: message.messageNumber }];
     });
+    return this.endRunsHeldAt({
+      scope,
+      databaseHandle,
+      organizationId,
+      automationId,
+      channel,
+      heldAt,
+    });
+  }
+
+  /**
+   * Ends, `cancelled_by_owner`, the runs whose awaited message a live edit cancelled; one whose first
+   * DM never went loses its other waiting messages too. Answers how many ended.
+   */
+  private async endRunsHeldAt({
+    scope,
+    databaseHandle,
+    organizationId,
+    automationId,
+    channel,
+    heldAt,
+  }: Pick<
+    AutomationRemovedStepsCancelInput,
+    'scope' | 'databaseHandle' | 'organizationId' | 'automationId' | 'channel'
+  > & { heldAt: readonly AutomationRunHeldAt[] }): Promise<number> {
     if (heldAt.length === 0) return 0;
+    const port = this.dependencies.sendingPorts[channel];
     const ended = await this.endRun({
       unit: {
         ...this.bindRepositories(databaseHandle),
@@ -3329,7 +3378,10 @@ export class AutomationRunService {
     }
   }
 
-  /** The next message of the list, its wait as `not_before` (D29); `false` when the list is done. */
+  /**
+   * The next message of the list, its wait as `not_before` (D29); `false` when the list is done. One
+   * she already got before a live edit moved it here is passed over (fix-lane-thirteen-edge-cases #2).
+   */
   private async saveNextListMessage({
     unit,
     run,
@@ -3342,6 +3394,24 @@ export class AutomationRunService {
     const messageNumber = (run.last_message_number ?? 0) + 1;
     const message = messagesOf(automation.steps)[messageNumber - 1];
     if (message === undefined) return false;
+    const isPassed = await unit.port.isListMessagePassed?.({
+      databaseHandle: unit.databaseHandle,
+      organizationId: unit.organizationId,
+      automationRunId: run.id,
+      automationRunStartedAt: run.started_at,
+      messageNumber,
+    });
+    if (isPassed === true) {
+      const passed = await unit.runs.update({
+        ...runKeyOf({ organizationId: unit.organizationId, run }),
+        changes: { last_message_number: messageNumber },
+      });
+      return this.saveNextListMessage({
+        unit,
+        run: passed ?? { ...run, last_message_number: messageNumber },
+        automation,
+      });
+    }
     // The version drawn at the run's start (AM7); a message with one body is always version 1.
     const versionNumber = run.version_numbers.messages?.[String(messageNumber)] ?? 1;
     await this.saveBlockingMessage({
@@ -3731,10 +3801,16 @@ export class AutomationRunService {
     if (input.step === 'nudge' || input.step === 'broadcast') return;
     const isProvedAfterUnknown =
       run.status === 'waiting' && run.waiting_for === 'any' && input.result === 'sent';
-    if (
-      (run.status !== 'running' && !isProvedAfterUnknown) ||
-      !this.isPendingStep({ run, step: input.step, messageNumber: input.messageNumber })
-    ) {
+    if (run.status !== 'running' && !isProvedAfterUnknown) return;
+    const isOfRemovedMessage =
+      input.step === 'messages' && isRemovedMessageNumber(input.messageNumber);
+    const isPending = isOfRemovedMessage
+      ? await this.isNextMessageStillToSave({ unit, run })
+      : this.isPendingStep({ run, step: input.step, messageNumber: input.messageNumber });
+    if (!isPending) return;
+    if (isOfRemovedMessage && (input.result === 'failed' || input.result === 'skipped')) {
+      // The owner took it out while it was on its way: that it did not go ends nothing.
+      await this.proceed({ unit, run, automation, from: 'messages' });
       return;
     }
     await this.applyBlockingResult({
@@ -3744,7 +3820,31 @@ export class AutomationRunService {
       step: input.step,
       result: input.result,
       reason: input.reason,
+      isOfRemovedMessage,
     });
+  }
+
+  /**
+   * Whether the run stands before a list message that was not saved yet: the one it waited for was
+   * removed while it was on its way (fix-lane-thirteen-edge-cases #2), and its result saves the next.
+   */
+  private async isNextMessageStillToSave({
+    unit,
+    run,
+  }: {
+    unit: AutomationRunUnit;
+    run: AutomationRunRow;
+  }): Promise<boolean> {
+    if (run.current_step !== 'messages') return false;
+    const isSaved = await unit.port.hasUnsettledRunMessage?.({
+      databaseHandle: unit.databaseHandle,
+      organizationId: unit.organizationId,
+      automationRunId: run.id,
+      automationRunStartedAt: run.started_at,
+      steps: ['messages'],
+      messageNumber: (run.last_message_number ?? 0) + 1,
+    });
+    return isSaved !== true;
   }
 
   /** Whether a result names the step the run is held at (a repeat or a stale result does nothing). */
@@ -3817,6 +3917,7 @@ export class AutomationRunService {
     step,
     result,
     reason,
+    isOfRemovedMessage = false,
   }: {
     unit: AutomationRunUnit;
     run: AutomationRunRow;
@@ -3824,6 +3925,8 @@ export class AutomationRunService {
     step: ChannelMessageStep;
     result: ChannelMessageResultInput['result'];
     reason: string | null;
+    /** The list message was removed while it was on its way: the run already stands after it. */
+    isOfRemovedMessage?: boolean;
   }): Promise<void> {
     if (step === 'follow_check') {
       await this.applyFollowCheckResult({ unit, run, automation, result, reason });
@@ -3863,7 +3966,7 @@ export class AutomationRunService {
         ...runKeyOf({ organizationId: unit.organizationId, run }),
         changes: {
           ...(isFirstDirectMessage ? { direct_message_sent_at: unit.now } : {}),
-          ...(step === 'messages' && result === 'sent'
+          ...(step === 'messages' && result === 'sent' && !isOfRemovedMessage
             ? { last_message_number: (run.last_message_number ?? 0) + 1 }
             : {}),
           last_step_at: unit.now,

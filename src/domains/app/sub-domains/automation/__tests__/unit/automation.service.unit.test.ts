@@ -811,11 +811,10 @@ describe('AutomationService.updateAutomation — what a save removes (#21)', () 
         automationId: 11,
         channel: 'instagram',
         steps: ['email'],
-        messagePlaces: [
-          { number: 1, isKept: true, next: { number: 1, kind: 'text' } },
-          { number: 2, isKept: false, next: null },
-          { number: 3, isKept: false, next: null },
-        ],
+        messagePlaces: {
+          numbers: [1, null, null],
+          messages: [{ kind: 'text', hasPicture: false }],
+        },
       });
       expect(cancelWaitingMessages).not.toHaveBeenCalled();
     },

@@ -44,6 +44,7 @@ No routes of its own: contacts (routes 24–26) and automations (routes 36–37)
   `recordMessageResult` in its commit, a `sent` message's text with it — the public reply's comment-log
   copy, fix-instagram-automation-test-run AR2), the lane move, the own-echo lookup (`findOwnSentMessageIds`,
   the webhook receiver's 4th argument) and route 63's sources (`countWaitingByLane`, `findLastRetry`).
+- `instagram-outgoing-message-move.util.ts` — what a live edit changes on a run's list messages (`planListMessageMove`).
 - `instagram-outgoing-message-compose.util.ts` — a waiting message's Meta `message` built from its automation's steps at
   the last moment (ROUTE row R43): the hello and nudge, the follow ask, the email / phone questions as plain
   text — no Instagram button since Meta disabled them on 5 Oct 2026, fix-meta-unified-login F2 (the default texts
@@ -133,6 +134,14 @@ No routes of its own: contacts (routes 24–26) and automations (routes 36–37)
   the email) and its list messages past the kept count, and names each one's run — not for a text's picture,
   whose text speaks for the pair. `hasUnsettledRunMessage` answers whether a run still has a message
   `waiting`, `sending` or `unknown` at the step it is held at.
+- **A live edit's moved messages** (fix-lane-thirteen-edge-cases #2, R4 #2): `moveListMessages` gives every list
+  message of the open runs its number in the edited list. A removed message's row stays for the history under a
+  number above 10, which no list has (`chk_instagram_outgoing_messages_numbers`), so one is always free however often
+  messages are removed and added; route 24 answers `message_number: null` for it, a retry of it sends nothing. She who
+  waited for a removed one waits, at the same time, for the next one she did not get: its row becomes that
+  message, a removed text's picture is cancelled, and a next text with a picture is written as the two rows a save
+  writes, the picture first, each with its ticket (a private reply takes the text alone). `isListMessagePassed`
+  tells the engine that a message moved after the ones she waits for went to her already.
 - **Whether an opening DM can go now** (fix-automation-delivery-and-builder #15): `canOpeningMessageGoNow` —
   no while a person has taken her conversation (the claim refuses every DM to her until the release); else yes
   in an open chat or for a Live comment; as a slow private reply only when the 24-hour person rule

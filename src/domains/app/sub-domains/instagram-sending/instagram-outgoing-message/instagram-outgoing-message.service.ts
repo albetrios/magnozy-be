@@ -31,6 +31,7 @@ import type {
   ChannelFailedMessagesTarget,
   ChannelMessageStep,
   ChannelOpeningMessageCheck,
+  ChannelListMessageSelection,
   ChannelMovedMessageSelection,
   ChannelMovedRuns,
   ChannelRemovedStepSelection,
@@ -105,6 +106,7 @@ import {
   textPictureUploadIdOf,
 } from './instagram-outgoing-message.util.js';
 import { serverDate, serverNow } from '@/shared/utils/infrastructure/server-clock.util.js';
+import { isRemovedMessageNumber } from '@/domains/app/sub-domains/automation/automation-message-places.util.js';
 
 /** The conversation message kind of each ledger `message_kind` (feat-instagram-inbox CVC2). */
 const CONVERSATION_KIND_OF_MESSAGE_KIND: Readonly<
@@ -147,6 +149,16 @@ function echoWindowEndOf(echoOccurredAt: Date | null | undefined): Date {
   const now = serverNow();
   if (echoOccurredAt == null) return new Date(now);
   return new Date(Math.min(echoOccurredAt.getTime(), now));
+}
+
+/** What a waiting message's ticket names, and when the message may go. */
+interface WaitingMessageTicket {
+  publicId: string;
+  automationRunStartedAt: Date;
+  tries: number;
+  /** The reopen counter (fix-dm-engine-hardening SNM9); absent for a new message. */
+  reopenCount?: number | undefined;
+  notBefore: Date;
 }
 
 /** An empty count of every block (SN18). */
@@ -627,17 +639,30 @@ export class InstagramOutgoingMessageService implements ChannelSendingPort {
   }: {
     input: SaveWaitingMessageInput;
     place: { lane: InstagramSendLane };
-    ticket: {
-      publicId: string;
-      automationRunStartedAt: Date;
-      tries: number;
-      /** The reopen counter (fix-dm-engine-hardening SNM9); absent for a new message. */
-      reopenCount?: number | undefined;
-    };
+    ticket: Omit<WaitingMessageTicket, 'notBefore'>;
     notBefore: Date;
   }): Promise<void> {
+    await this.addTicketsAfterCommit({
+      input,
+      lane: place.lane,
+      tickets: [{ ...ticket, notBefore }],
+    });
+  }
+
+  /** {@link addTicketAfterCommit} for several messages of one account, in their order. */
+  private async addTicketsAfterCommit({
+    input,
+    lane,
+    tickets,
+  }: {
+    input: Pick<
+      SaveWaitingMessageInput,
+      'databaseHandle' | 'scope' | 'organizationId' | 'channelAccountId'
+    >;
+    lane: InstagramSendLane;
+    tickets: readonly WaitingMessageTicket[];
+  }): Promise<void> {
     const scope = input.scope;
-    const lane = place.lane;
     const enqueue = this.options.enqueueFastMessage;
     const markIdleLaneDue = this.options.markIdleLaneDue;
     const isWired =
@@ -649,7 +674,7 @@ export class InstagramOutgoingMessageService implements ChannelSendingPort {
       input.databaseHandle as RequestScopedPostgresDatabase,
     ).findById({ organizationId: input.organizationId, channelAccountId: input.channelAccountId });
     if (account === null) return;
-    await runEnqueueAfterCommit(async () => {
+    const addTicket = async ({ notBefore, ...ticket }: WaitingMessageTicket): Promise<void> => {
       if (lane === 'slow' || lane === 'reply') {
         // Never throws: a failed mark or add is logged, the repair wakes the lane (§ 1.10).
         await markIdleLaneDue?.({
@@ -678,6 +703,9 @@ export class InstagramOutgoingMessageService implements ChannelSendingPort {
           'app.instagram_send.enqueue_failed',
         );
       }
+    };
+    await runEnqueueAfterCommit(async () => {
+      for (const ticket of tickets) await addTicket(ticket);
     });
   }
 
@@ -895,15 +923,53 @@ export class InstagramOutgoingMessageService implements ChannelSendingPort {
    *
    * @remarks
    * Algorithm: {@link InstagramOutgoingMessageRepository.moveListMessagesOfOpenRuns} on the caller's
-   * handle. Failure modes: a database error rolls the edit back. Side effects: the rows' numbers.
+   * handle, then a ticket after the commit for each text and picture written anew, in their order, as
+   * a save adds it. Failure modes: a database error rolls the edit back. Side effects: the rows'
+   * numbers, a removed message's waiting rows cancelled, the next message's rows, their tickets.
    */
   async moveListMessages({
     databaseHandle,
+    scope,
     ...selection
   }: ChannelMovedMessageSelection): Promise<ChannelMovedRuns[]> {
-    return new InstagramOutgoingMessageRepository(databaseHandle).moveListMessagesOfOpenRuns(
-      selection,
-    );
+    const { moved, written } = await new InstagramOutgoingMessageRepository(
+      databaseHandle,
+    ).moveListMessagesOfOpenRuns(selection);
+    const accountIds = new Set(written.map((row) => row.channel_account_id));
+    for (const channelAccountId of accountIds) {
+      await this.addTicketsAfterCommit({
+        input: {
+          databaseHandle,
+          scope,
+          organizationId: selection.organizationId,
+          channelAccountId,
+        },
+        lane: 'fast',
+        tickets: written
+          .filter((row) => row.channel_account_id === channelAccountId)
+          .map((row) => ({
+            publicId: row.public_id,
+            automationRunStartedAt: row.automation_run_started_at,
+            tries: row.tries,
+            notBefore: row.not_before ?? serverDate(),
+          })),
+      });
+    }
+    return moved;
+  }
+
+  /**
+   * Whether the run already got the list message at that number (fix-lane-thirteen-edge-cases #2).
+   *
+   * @remarks
+   * Algorithm: one indexed read on the caller's handle. Failure modes: none of its own. Side effects:
+   * none.
+   */
+  async isListMessagePassed({
+    databaseHandle,
+    ...selection
+  }: ChannelListMessageSelection): Promise<boolean> {
+    return new InstagramOutgoingMessageRepository(databaseHandle).isListMessagePassed(selection);
   }
 
   /**
@@ -1026,7 +1092,8 @@ export class InstagramOutgoingMessageService implements ChannelSendingPort {
       automationRunPublicId: row.automation_run_public_id,
       broadcastPublicId: row.broadcast_public_id,
       messageType: row.message_type,
-      messageNumber: row.message_number,
+      // A message a live edit removed has no place in the list any more.
+      messageNumber: isRemovedMessageNumber(row.message_number) ? null : row.message_number,
       status: row.status,
       reason: row.reason,
       channel: row.channel,

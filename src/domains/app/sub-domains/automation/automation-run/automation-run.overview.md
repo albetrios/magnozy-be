@@ -99,7 +99,10 @@ reader (the contact's "what happened").
 - **A message removed before others moves the later ones down** (fix-lane-thirteen-edge-cases #2,
   D21–D23): in the same save the open runs' messages take their new numbers, each run's
   `last_message_number` and the versions drawn for it move with them, and whoever waited for the removed
-  one goes on with the next kept, at the time already planned. A reorder is still read by position.
+  one goes on with the next kept, at the time already planned — its picture too. One removed while it is being sent,
+  or whose send is `unknown`, does not end her run: its result, whatever it is, brings the next. A save that removes and
+  reorders gives her every message she did not get, and passes over the ones she did (`isListMessagePassed`); with
+  nothing else left her run ends `cancelled_by_owner`. A save that only reorders is still read by position.
 - **Results** (AU25, AU35): `sent` moves the run on; `unknown` is never sent again by itself — the run
   waits for `any` and only her next message or tap sends that step once more; `failed` fails the run;
   `skipped` cancels it with its reason (`window_closed`, `expired`, …) or fails it.
@@ -205,7 +208,7 @@ reader (the contact's "what happened").
   every start that is not typed does.
 - **"One of your posts" is the account's own** (fix-lane-thirteen-edge-cases SP1, #3): a `shared_post`
   automation on "any post" starts only when the channel says the shared post is the account's
-  (`isOwnSharedPost`); a stranger's post goes on to the welcome and the catch-all.
+  (`isOwnSharedPost`), by its id or by its link (R4 #3); a stranger's post goes on to the welcome and the catch-all.
 - **Her tap on an automation's quick reply** (fix-lane-eight-edge-cases AC4, #41, D25, D26): her message
   carries `quickReplyTap` (the payload's ids, the tapped step, whether her tap just proved its message
   `sent`). The tap goes to its run first, as a button tap (`tapOurButton`); when it moves that run —

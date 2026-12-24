@@ -342,19 +342,19 @@ export interface AutomationOpenRunCancelInput {
 export type AutomationOpenRunCancelStep = (input: AutomationOpenRunCancelInput) => Promise<number>;
 
 /**
- * Where an edit leaves the people waiting for one stored list message
- * (fix-lane-thirteen-edge-cases #2, D21, D22).
+ * Where a live edit put the stored list messages, and what the edited list holds
+ * (fix-lane-thirteen-edge-cases #2, D21, D22). Whom each person waiting goes on with is
+ * `nextMessageNumber`'s answer.
  */
-export interface AutomationMessagePlace {
-  /** The message's number before the edit (1 is the first). */
-  number: number;
-  /** `false` — the edit removed it. */
-  isKept: boolean;
-  /**
-   * The message they go on with, by its number and kind after the edit: the message itself, or a
-   * removed one's next kept message. `null` — none is left for them.
-   */
-  next: { number: number; kind: AutomationMessageKind } | null;
+export interface AutomationMessagePlaces {
+  /** Each stored message's number after the edit, the first message first; `null` — removed. */
+  numbers: ReadonlyArray<number | null>;
+  /** The edited list, in order. */
+  messages: ReadonlyArray<{
+    kind: AutomationMessageKind;
+    /** A text whose first version has a picture, which goes as a row of its own before the text. */
+    hasPicture: boolean;
+  }>;
 }
 
 /**
@@ -371,7 +371,7 @@ export interface AutomationRemovedStepsCancelInput {
   /** The steps turned off. */
   steps: ReadonlyArray<'hello' | 'follow' | 'email' | 'phone'>;
   /** Where each stored list message went; `null` — every one keeps its place. */
-  messagePlaces: readonly AutomationMessagePlace[] | null;
+  messagePlaces: AutomationMessagePlaces | null;
 }
 
 /**
