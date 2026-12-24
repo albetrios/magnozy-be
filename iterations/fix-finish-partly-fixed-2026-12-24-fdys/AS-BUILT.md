@@ -7,8 +7,8 @@ Lite fix, built from [`KICKOFF.md`](KICKOFF.md) in parallel lanes, then reviewed
 | # | Planned | Actually built | Difference | Decision | Commits |
 | --- | --- | --- | --- | --- | --- |
 | R1 | R4 #2: a removed message costs nobody a message | `automation-message-places.util.ts` matches the edited list to the stored one by likeness and by what an edited message took over. `instagram-outgoing-message-move.util.ts` moves the waiting rows, writes text and picture anew, and gives a removed message a number above 10 | Two migrations (a wider CHECK). A put-back removed message holds its run | D5, D15–D17, D20, D22, D23 | `baec192`, `c8f727e`, `a65decf` |
-| R2 | R4 #3: a link-only share of the own post is thanked | `instagram-media-link.util.ts` reads the link. The intake looks in the stored posts, then in the newest 150 on Instagram, outside the database slot and within Instagram's usage limits | A miss is remembered for 10 minutes | D6, D18, D19, D24 | `1cb617e`, `c48b077` |
-| R3 | R4 #10: the month recounted once for every organization | In the `repair-counts` duty, with `message-month-recount.util.ts` and billing's `readQuotaPeriodHistory`; the column `recounted_as`; a time limit and a growing delay of its own | The recount only adds | D4, D7, D12–D14, D21, D27 | `479ee45`, `bab6479`, `2993db8`, `47b7012`, `7c57ed0` |
+| R2 | R4 #3: a link-only share of the own post is thanked | `instagram-media-link.util.ts` reads the link. The intake looks in the stored posts, then in the newest 150 on Instagram, then in one read by the date the link carries, outside the database slot and within Instagram's usage limits | A miss is remembered for 10 minutes | D6, D18, D19, D24, D30 | `1cb617e`, `c48b077`, `8638346` |
+| R3 | R4 #10: the month recounted once for every organization | In the `repair-counts` duty, with `message-month-recount.util.ts` and billing's `readQuotaPeriodHistory`; the column `recounted_as`; a time limit and a growing delay of its own | A DM Instagram refused is no longer counted, and the recount takes out those on record | D4, D7, D12–D14, D21, D27–D29 | `479ee45`, `bab6479`, `2993db8`, `47b7012`, `7c57ed0`, `976bec1`, `ce46db0` |
 | R4 | R5 #9: stored pairs merged once | Migration `20261224120000`: three functions, then the merge per organization. The tag-count fold calls the same function for a pair saved during the deploy | `app.contacts` locked last, 20 s at most | D3, D9, D10, D25, D26 | `cdefe83`, `2fac5c7`, `39faf0b` |
 | R5 | R4 #7, R4 #13, R5 #20 | magnozy-fe's sibling iteration | — | — | there |
 | R6 | Every case twice in the running app | See Live check | — | — | — |
@@ -29,6 +29,7 @@ LIVE_CHECK_PLACEHOLDER
 ## Standing deviations
 
 - A link-only share **needs a real Instagram check**: only a real account shows what Instagram sends.
-- A link-only share of an own post that is not stored and is older than the newest 150 gets no thank-you (D18).
+- A link-only share of an own post scheduled more than two days ahead and behind the newest 150 gets no thank-you (D30).
+- A DM refused more than 8 days before the recount, by the previous release, stays in that month's count (D29).
 - A person who already waits for a message gets it without a picture added to it meanwhile (D23).
 - Reordering a live list, with nothing removed, is still read by position, as before.
