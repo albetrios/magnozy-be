@@ -49,6 +49,20 @@ SQL design, tenant isolation, idempotency, production hardening, and two verifie
 
 The other review findings and what was decided: D20, D21, D23, D26, D27.
 
+## Gates
+
+The selection was everything (a migration holds functions), so the database tests ran in CI's own slices, each once green on the code it can be reached by.
+
+| Gate | Result |
+| --- | --- |
+| Quality checks (`pnpm ci:quality`) and build | green on `ce46db0`; lint, types and the migration lint again at each later commit |
+| Fast tests (unit, property, global) | 10,852 passed, 2 skipped, on `fbbc829` |
+| Database, integration, security and performance tests | every slice green at least once. On `fbbc829`: sending 591, conversations 412 and accounts 230 in `unit-db`, sending routes 444. On `bde2a6b`: the other automation, audience and tenancy, billing and audit slices. On `a65decf`: security, performance, sign-in and user slices. They were not run again after the last commits, which change the sending code and three files by a refactor compared on 80,000 random inputs; CI runs the route and integration tests again |
+| Route and integration tests as `magnozy_be_app` | 2,381 passed on `bde2a6b`, the sending routes again on `fbbc829` |
+| `pnpm sonar:scan` | 0 issues, 0 hotspots |
+
+Not green at first and why: `auth-enforcement.security.test.ts` met the test server's own limit of 1,000 requests a minute (268 of 268 alone, twice); `instagram-missed-comment-sweep-duty.db.unit.test.ts` timed out while inserting its 6,000 accounts on a busy machine (4 of 4 alone). `plans/test-report.md` shows no stamps because the slices do not write them.
+
 ## Standing deviations
 
 - A link-only share **needs a real Instagram check**: only a real account shows what Instagram sends.
