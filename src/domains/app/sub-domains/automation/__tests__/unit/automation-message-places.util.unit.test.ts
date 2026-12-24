@@ -50,8 +50,8 @@ describe('automationMessagePlaces', () => {
     ['a middle and the last one', ['a', 'b', 'c', 'd'], ['a', 'c'], ['1', '[2]', '2', '-']],
     ['a middle one, a later one edited', ['a', 'b', 'c'], ['b', 'x'], ['[1]', '1', '2']],
     ['a middle one, a new one at the end', ['a', 'b', 'c'], ['a', 'c', 'x'], ['1', '[2]', '2']],
-    // Whoever waited for the removed last one still has a message she never got: the new one.
-    ['the last one, a new one first', ['a', 'b', 'c'], ['x', 'a', 'b'], ['2', '3', '[1]']],
+    // A new opening message was never on its way to whoever got the later ones.
+    ['the last one, a new one first', ['a', 'b', 'c'], ['x', 'a', 'b'], ['2', '3', '-']],
     // Never read by position: she who waits for the third got the first already.
     ['one, the others reordered', ['a', 'b', 'c'], ['c', 'a'], ['[1]', '[1]', '1']],
   ])('removed %s', (_case, stored, merged, expected) => {
@@ -188,8 +188,10 @@ describe('automationMessagePlaces', () => {
         const got = places.numbers.slice(0, waits - 1);
         const missed = merged.map((_message, index) => index + 1).filter((n) => !got.includes(n));
         const next = nextMessageNumber({ places, messageNumber: waits });
-        if (next === null) expect(missed).toEqual([]);
-        else expect(missed).toContain(next);
+        const lastGot = Math.max(0, ...got.map((number) => number ?? 0));
+        const isStillHers = (number: number) => number > lastGot || places.numbers.includes(number);
+        if (next === null) expect(missed.filter(isStillHers)).toEqual([]);
+        else expect(missed.filter(isStillHers)).toContain(next);
       }
     }
     expect(checked).toBeGreaterThan(1000);

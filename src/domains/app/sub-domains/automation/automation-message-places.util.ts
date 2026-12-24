@@ -324,12 +324,13 @@ export function automationMessagePlaces({
 /**
  * The number, after an edit, of the message a person goes on with who waited for message
  * `messageNumber` before it and got every one before that: the first message still in the list she
- * did not get, else one the edit added; `null` — nothing is left for her.
+ * did not get, else one the edit added after all she got; `null` — nothing is left for her.
  *
  * @remarks
  * Pure. With the order kept that is the message itself, or a removed one's next kept one. With the
  * order changed too it is the earliest one she still misses; the ones she already got after it are
- * passed over as the run comes to them.
+ * passed over as the run comes to them. A message the edit added before one she got was never on its
+ * way to her: a new opening message is not sent to someone at the end.
  */
 export function nextMessageNumber({
   places,
@@ -346,7 +347,15 @@ export function nextMessageNumber({
       number !== null && index + 1 >= messageNumber && !passedNumbers.includes(index + 1),
   );
   if (waited.length > 0) return Math.min(...waited);
-  const added = places.messages.findIndex((_message, index) => !places.numbers.includes(index + 1));
+  const lastGot = Math.max(
+    0,
+    ...places.numbers.map((number, index) =>
+      index + 1 < messageNumber || passedNumbers.includes(index + 1) ? (number ?? 0) : 0,
+    ),
+  );
+  const added = places.messages.findIndex(
+    (_message, index) => index + 1 > lastGot && !places.numbers.includes(index + 1),
+  );
   return added < 0 ? null : added + 1;
 }
 
