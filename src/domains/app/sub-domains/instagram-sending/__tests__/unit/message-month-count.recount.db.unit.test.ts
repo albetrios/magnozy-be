@@ -48,6 +48,7 @@ import {
   waitForLockWait,
 } from '@/tests/helpers/operator-database.js';
 import { cleanupDatabase } from '@/tests/helpers/test-database.js';
+import { getPostgresErrorCode } from '@/shared/utils/infrastructure/postgres-error.util.js';
 import { createWorkerContainers } from '@/worker-containers.js';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
@@ -629,6 +630,57 @@ describe('the month recount from the DMs really sent (database)', () => {
     expect(await shown()).toBe(23);
   });
 
+  /** A recount that runs `beforeRead` in its unit right before it reads the DMs. */
+  function recountWith(beforeRead: () => Promise<unknown>): Promise<number | null> {
+    class ObservedRepository extends MessageMonthCountRepository {
+      override async readRecount(
+        options: Parameters<MessageMonthCountRepository['readRecount']>[0],
+      ) {
+        await beforeRead();
+        return super.readRecount(options);
+      }
+    }
+    return new MessageMonthCountService(
+      new ObservedRepository(),
+      createWorkerContainers().billingDomain.subscriptionService,
+    ).recountMonth({
+      scope: team.scope,
+      organizationId: team.organizationId,
+      runInDatabaseSlot: (callback) => callback(),
+    });
+  }
+
+  /** The recount's own unit runs `query`. */
+  const inRecountUnit = (query: ReturnType<typeof sql>) =>
+    withAppDatabaseContext({
+      scope: team.scope,
+      callback: (databaseHandle) => databaseHandle.execute(query),
+    });
+
+  it('gives its statements 30 s at most, not the 5 minutes of a worker', async () => {
+    await insertMessages({ count: 3 });
+    await storeCount({ periodStart: currentRow(), count: 1 });
+    let limit: unknown;
+    const added = await recountWith(async () => {
+      limit = (await inRecountUnit(sql`SELECT current_setting('statement_timeout') AS value`))
+        .rows[0]?.value;
+    });
+    expect(added).toBe(2);
+    expect(limit).toBe('30s');
+  });
+
+  it('ends within 2 s a recount that holds the rows of a period it opened, and leaves none of them', async () => {
+    await insertMessages({ count: 3 });
+    const error = await recountWith(() => inRecountUnit(sql`SELECT pg_sleep(4)`)).catch(
+      (reason: unknown) => reason,
+    );
+    expect(getPostgresErrorCode(error)).toBe('57014');
+    expect(await storedCounts()).toEqual({});
+
+    // Still due: the next recount brings the DMs in.
+    expect(await recount()).toBe(3);
+  });
+
   it('is exact with real claims and a second recount running beside it', async () => {
     await insertMessages({ count: 12 });
     await storeCount({ periodStart: currentRow(), count: 4 });
@@ -1013,10 +1065,10 @@ describe('the month recount from the DMs really sent (database)', () => {
   }
 
   describe('the repair duty that runs it (repair-counts)', () => {
-    const context = (isBudgetSpent = () => false): RepairDutyContext => ({
-      now: new Date(),
-      isBudgetSpent,
-    });
+    const context = ({
+      isBudgetSpent = () => false,
+      now = new Date(),
+    }: Partial<RepairDutyContext> = {}): RepairDutyContext => ({ now, isBudgetSpent });
     const upLongEnough = INSTAGRAM_SENDING_REPAIR_SETTINGS.monthRecountMinimumUptimeMilliseconds;
 
     function repairService({
@@ -1045,8 +1097,8 @@ describe('the month recount from the DMs really sent (database)', () => {
         },
       });
     }
-    const runDuty = (service: InstagramSendingRepairService, isBudgetSpent?: () => boolean) =>
-      service.keepSendCounts({ ...context(isBudgetSpent), isDailyCheck: false });
+    const runDuty = (service: InstagramSendingRepairService, isBudgetSpent = () => false) =>
+      service.keepSendCounts({ ...context({ isBudgetSpent }), isDailyCheck: false });
 
     async function twoStoppedTeams(): Promise<Team> {
       const other = await createTeam();
@@ -1090,6 +1142,42 @@ describe('the month recount from the DMs really sent (database)', () => {
       expect(await shown(other)).toBe(2);
       expect((await runDuty(repairService())).done).toBe(1);
       expect(await shown(other)).toBe(6);
+    });
+
+    it('leaves a team whose recount failed alone for a growing time, then tries it again', async () => {
+      const other = await twoStoppedTeams();
+      const tried: number[] = [];
+      let isFailing = true;
+      const service = repairService({
+        recountMonth: (input) => {
+          tried.push(input.organizationId);
+          return isFailing && input.organizationId === team.organizationId
+            ? Promise.reject(new Error('canceling statement due to statement timeout'))
+            : counts.recountMonth(input);
+        },
+      });
+      const startedAt = Date.now();
+      /** The teams the duty tried in its round `minutes` after the first. */
+      const triedAt = async (minutes: number) => {
+        tried.length = 0;
+        await service.keepSendCounts({
+          ...context({ now: new Date(startedAt + minutes * 60_000) }),
+          isDailyCheck: false,
+        });
+        return [...tried];
+      };
+
+      // The failure stops nobody else.
+      expect(await triedAt(0)).toEqual([team.organizationId, other.organizationId]);
+      expect(await shown(other)).toBe(6);
+      // 5 minutes, then 10.
+      expect(await triedAt(1)).toEqual([]);
+      expect(await triedAt(4)).toEqual([]);
+      expect(await triedAt(5)).toEqual([team.organizationId]);
+      expect(await triedAt(10)).toEqual([]);
+      isFailing = false;
+      expect(await triedAt(15)).toEqual([team.organizationId]);
+      expect(await shown()).toBe(6);
     });
   });
 });

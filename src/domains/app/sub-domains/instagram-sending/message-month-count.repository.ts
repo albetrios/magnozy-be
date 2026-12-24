@@ -16,6 +16,7 @@ import { organizations } from '@/domains/tenancy/sub-domains/organization/organi
 import { message_month_counts } from './message-month-count.schema.js';
 import {
   MESSAGE_MONTH_COUNT_SLOTS,
+  MESSAGE_MONTH_OPENED_STATEMENT_TIMEOUT,
   MESSAGE_MONTH_OPEN_LOCK_TIMEOUT,
   MESSAGE_MONTH_RECOUNT_ADVISORY_LOCK_NAMESPACE,
   type MessageMonthCountMode,
@@ -281,7 +282,8 @@ export class MessageMonthCountRepository {
    * @remarks
    * - **Algorithm:** one statement, so each claim is seen whole (its message `sending` and its add) or
    *   not at all: the difference between the two is exact, and adding it later
-   *   ({@link raiseMonth}) neither loses nor doubles a claim that commits meanwhile. No slot is locked.
+   *   ({@link raiseMonth}) neither loses nor doubles a claim that commits meanwhile. The read locks no
+   *   slot; only the rows {@link openPeriod} just made in the same unit make a claim wait meanwhile.
    * - **A DM really sent:** a message counted as a DM that is `sent`, `unknown` (Meta may have
    *   delivered it) or `sending` — the statuses the daily check compares
    *   (`InstagramSendingRepairRepository.listMonthChecks`); a message put back, cancelled, skipped,
@@ -292,7 +294,8 @@ export class MessageMonthCountRepository {
    * - **When it counts:** at its claim, as the live count does: a DM claimed just before a month's end
    *   and sent just after it is the old month's. The claim is the message's newest send attempt begun
    *   by the time it was sent; attempts are kept 8 days, an older DM is dated by when it was sent.
-   * - **Failure modes:** none of its own. History already deleted is not found.
+   * - **Failure modes:** a very large organization's read is cancelled at the unit's
+   *   `statement_timeout` (`57014`). History already deleted is not found.
    * - **Side effects:** none.
    */
   async readRecount({
@@ -407,7 +410,10 @@ export class MessageMonthCountRepository {
    * - **Failure modes:** a claim's carry under way can hold a later slot and then want an earlier one
    *   of these. The wait here is short ({@link MESSAGE_MONTH_OPEN_LOCK_TIMEOUT}), under both the
    *   claim's own and Postgres's deadlock check, so this side gives way (`55P03`) and the claim goes on.
-   * - **Side effects:** the rows; the unit's `lock_timeout` is put back.
+   * - **Side effects:** the rows; the unit's `lock_timeout` is put back. A claim or a meter read of
+   *   the period waits on the new rows until the unit ends, so from here on its statements get
+   *   {@link MESSAGE_MONTH_OPENED_STATEMENT_TIMEOUT} only. An organization too large for that is
+   *   recounted once a claim or a read made the period's rows: nothing is held then.
    */
   async openPeriod({
     organizationId,
@@ -449,6 +455,13 @@ export class MessageMonthCountRepository {
       key: 'lock_timeout',
       value: usualLockTimeout ?? '0',
     });
+    if (opened.length > 0) {
+      await setLocalDatabaseConfig({
+        databaseHandle,
+        key: 'statement_timeout',
+        value: MESSAGE_MONTH_OPENED_STATEMENT_TIMEOUT,
+      });
+    }
     return opened.length === MESSAGE_MONTH_COUNT_SLOTS;
   }
 

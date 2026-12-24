@@ -136,7 +136,11 @@ instagram_not_connected` for another organization's, a revoked or a non-Instagra
   (`message-month-recount.util.ts` over billing's `readQuotaPeriodHistory`): Free → trial → paid counts all three, a
   cancelled plan's DMs stay out of the Free window and of the plan after it. The done record is
   `recounted_as` on one of the organization's rows: the way of counting it was recounted for, so a switch of
-  `BILLING_PERIOD_COUNTERS_ENABLED` recounts once more, into the row read from then on. It waits until the worker process
+  `BILLING_PERIOD_COUNTERS_ENABLED` recounts once more, into the row read from then on. The record is deleted with its row
+  after 13 months; the month current then may be recounted once more, which adds only what is missing. Each statement of a
+  recount gets 30 s (`MESSAGE_MONTH_RECOUNT_STATEMENT_TIMEOUT`), 2 s once it made an empty period's rows, which a send's
+  claim waits on until it commits (`MESSAGE_MONTH_OPENED_STATEMENT_TIMEOUT`). An organization whose recount fails is passed
+  over by that worker process for 5 minutes, doubling up to 6 hours, while the others go on. The recount waits until the worker process
   is up 10 minutes: the previous release's worker counts into the wrong row until it is gone.
   The month is counted, never limited (change-flowdm-no-limits K6, IS1–IS4): no plan limit is read, the claim takes no
   month lock and answers no `month_limit` / `month_busy`, nothing starts `plan_limit` and there are no 80 % / 100 %

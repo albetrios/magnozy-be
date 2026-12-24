@@ -5,6 +5,7 @@ import {
   type RepairDutyOutcome,
   runRepairDutyPieces,
 } from '@/infrastructure/queue/worker-runtime/repair-duty.util.js';
+import { computeBackoffDelayMilliseconds } from '@/infrastructure/resilience/retry-with-backoff.util.js';
 import {
   runGlobalRetentionWorkerJob,
   runOrganizationScopedWorkerJob,
@@ -177,8 +178,8 @@ function sumOutcomes(outcomes: readonly RepairDutyOutcome[]): RepairDutyOutcome 
  *   the reply states, the minute counts; tickets on the send queues; warning logs for count
  *   mismatches (WC-20's alert).
  * - **Notes:** safe to run twice — every write is guarded on the state it repairs. Counters are not
- *   rebuilt from messages or runs (WC-20), but for the month count's one recount per organization
- *   (bug R4 #10). With `FAIR_SENDING_ENABLED` (fix-dm-engine-hardening
+ *   rebuilt from messages or runs (WC-20), but for the month count's one recount of the current
+ *   month (bug R4 #10). With `FAIR_SENDING_ENABLED` (fix-dm-engine-hardening
  *   R17): `repair-lost-turns` also wakes held lanes (SN10, WC-15) instead of re-ticketing every
  *   stopped lane, the expired-test end only ends a claim whose time ran out, and every read that
  *   wakes or re-tickets resolves the organization first — a suspended, deleted or erased
@@ -187,6 +188,11 @@ function sumOutcomes(outcomes: readonly RepairDutyOutcome[]): RepairDutyOutcome 
 export class InstagramSendingRepairService {
   /** No organization was due a month recount at the last look: this process looks no more. */
   private areMonthsRecounted = false;
+  /** Organizations whose month recount failed in this process, by id: how often, and when to try again. */
+  private readonly monthRecountFailures = new Map<
+    number,
+    { count: number; retryAtMilliseconds: number }
+  >();
 
   constructor(private readonly dependencies: InstagramSendingRepairDependencies) {}
 
@@ -935,7 +941,9 @@ export class InstagramSendingRepairService {
   /**
    * Bug R4 #10 — recounts each organization's current month once, from the DMs really sent: one whose
    * number had stopped shows them all again. Works the organizations still due, by id, until the
-   * budget is spent; the next minute goes on. A failed one stays due and is tried again.
+   * budget is spent; the next minute goes on. A failed one stays due; this process passes it over for
+   * a growing time ({@link noteMonthRecountFailure}), so the others go on and its read does not run
+   * again every minute.
    *
    * Starts only in a process up for `monthRecountMinimumUptimeMilliseconds`: until the previous
    * release's worker is gone, it still counts DMs into a row Billing does not read (billing periods
@@ -973,12 +981,18 @@ export class InstagramSendingRepairService {
             return { done, size: due.length - index, nextCursor: lastDone };
           }
           const organizationPublicId = organization.organization_public_id;
+          const organizationId = Number(organization.organization_id);
+          const failure = this.monthRecountFailures.get(organizationId);
+          if (failure !== undefined && context.now.getTime() < failure.retryAtMilliseconds) {
+            continue;
+          }
           try {
             const addedCount = await monthCountService.recountMonth({
               scope: jobScopeFor(organizationPublicId),
-              organizationId: Number(organization.organization_id),
+              organizationId,
               runInDatabaseSlot: (callback) => runInDatabaseSlot(callback),
             });
+            this.monthRecountFailures.delete(organizationId);
             if (addedCount === null) continue;
             done += 1;
             if (addedCount > 0) {
@@ -988,6 +1002,7 @@ export class InstagramSendingRepairService {
               );
             }
           } catch (error) {
+            this.noteMonthRecountFailure({ organizationId, now: context.now });
             logger.warn(
               { error, organizationPublicId, duty: 'repair-counts' },
               'app.instagram_sending.repair_failed',
@@ -996,6 +1011,40 @@ export class InstagramSendingRepairService {
         }
         return pieceOf({ rows: due, done, idOf: (row) => Number(row.organization_id) });
       },
+    });
+  }
+
+  /**
+   * Has {@link recountMonths} pass an organization over from `now` on: 5 minutes, doubling with each
+   * failure up to 6 hours. In this process only, so a new worker tries it at once.
+   */
+  private noteMonthRecountFailure({
+    organizationId,
+    now,
+  }: {
+    organizationId: number;
+    now: Date;
+  }): void {
+    const failures = this.monthRecountFailures;
+    const count = (failures.get(organizationId)?.count ?? 0) + 1;
+    // Taken out first: the map keeps the order of the last failure, so the first key is the oldest.
+    failures.delete(organizationId);
+    const [oldest] = failures.keys();
+    if (
+      oldest !== undefined &&
+      failures.size >= INSTAGRAM_SENDING_REPAIR_SETTINGS.monthRecountFailuresMax
+    ) {
+      failures.delete(oldest);
+    }
+    const delayMilliseconds = computeBackoffDelayMilliseconds({
+      attempt: count,
+      baseDelayMs: INSTAGRAM_SENDING_REPAIR_SETTINGS.monthRecountRetryDelayMilliseconds,
+      maxDelayMs: INSTAGRAM_SENDING_REPAIR_SETTINGS.monthRecountRetryMaxDelayMilliseconds,
+      jitter: { ratio: 0 },
+    });
+    failures.set(organizationId, {
+      count,
+      retryAtMilliseconds: now.getTime() + delayMilliseconds,
     });
   }
 

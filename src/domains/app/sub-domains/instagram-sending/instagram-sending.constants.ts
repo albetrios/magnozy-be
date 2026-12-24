@@ -274,6 +274,19 @@ export const MESSAGE_MONTH_RECOUNT_ADVISORY_LOCK_NAMESPACE = 0x4d_4d_43_52;
  */
 export const MESSAGE_MONTH_OPEN_LOCK_TIMEOUT = '500ms';
 
+/**
+ * How long one statement of an organization's month recount may run, instead of a worker's 5 minutes:
+ * its read of a very large organization ends here and the organization is tried again later.
+ */
+export const MESSAGE_MONTH_RECOUNT_STATEMENT_TIMEOUT = '30s';
+
+/**
+ * The same limit once the recount gave an empty period its rows: until it commits, a send's claim or
+ * a meter read of that period waits on them. Under the 3 s a request waits for a lock
+ * (`DATABASE_LOCK_TIMEOUT_MS`); a claim gives up after its own 1 s and is tried again.
+ */
+export const MESSAGE_MONTH_OPENED_STATEMENT_TIMEOUT = '2s';
+
 /** Days an ended stop stays in the stop history before the hourly clean-up deletes it (WC-53, P33). */
 export const INSTAGRAM_SEND_STOP_KEEP_DAYS = 90;
 
@@ -799,4 +812,10 @@ export const INSTAGRAM_SENDING_REPAIR_SETTINGS = {
    * release's worker, which counts into the other row with billing periods on, has left the roll-out.
    */
   monthRecountMinimumUptimeMilliseconds: 10 * 60_000,
+  /** An organization whose month recount failed waits this long, twice as long after each next failure. */
+  monthRecountRetryDelayMilliseconds: 5 * 60_000,
+  /** The longest that wait gets. */
+  monthRecountRetryMaxDelayMilliseconds: 6 * 60 * 60_000,
+  /** Failed organizations a worker process remembers; past it the one that failed longest ago is forgotten. */
+  monthRecountFailuresMax: 1000,
 } as const;

@@ -3,11 +3,15 @@ import {
   type OrganizationPrincipalDatabaseScope,
   withAppDatabaseContext,
 } from '@/infrastructure/database/contexts/database-context.js';
+import { setLocalDatabaseConfig } from '@/infrastructure/database/contexts/database-context-runtime.js';
 import { runEnqueueAfterCommit } from '@/core/events/event-bus.js';
 import type { ChannelAccountPortScope } from '@/domains/app/sub-domains/channel-account/channel-account.types.js';
 import { env } from '@/shared/config/env.config.js';
 import type { SubscriptionService } from '@/domains/billing/sub-domains/subscription/subscription.service.js';
-import type { MessageMonthCountMode } from './instagram-sending.constants.js';
+import {
+  MESSAGE_MONTH_RECOUNT_STATEMENT_TIMEOUT,
+  type MessageMonthCountMode,
+} from './instagram-sending.constants.js';
 import type {
   MessageMonthCountRead,
   MessageMonthCountRepository,
@@ -188,7 +192,9 @@ export class MessageMonthCountService {
    *   (`chooseCarriedStretches`). The record names the way of counting: after
    *   `BILLING_PERIOD_COUNTERS_ENABLED` is flipped the month is recounted once more, into the row that
    *   is read from then on.
-   * - **Failure modes:** a billing or database error propagates; the organization stays due.
+   * - **Failure modes:** a billing or database error propagates; the organization stays due. So does a
+   *   statement cancelled at {@link MESSAGE_MONTH_RECOUNT_STATEMENT_TIMEOUT} — sooner where the unit
+   *   holds rows a send waits for (`MessageMonthCountRepository.openPeriod`).
    * - **Side effects:** the raised slots, the done record; the meter's Redis copy tombstoned after the
    *   commit, whatever the flag, when something was added.
    * - **Notes:** a count is never lowered: history can be gone — a message row 30 days after its week,
@@ -210,7 +216,12 @@ export class MessageMonthCountService {
     const recounted = runInDatabaseSlot(() =>
       withAppDatabaseContext({
         scope,
-        callback: async () => {
+        callback: async (databaseHandle) => {
+          await setLocalDatabaseConfig({
+            databaseHandle,
+            key: 'statement_timeout',
+            value: MESSAGE_MONTH_RECOUNT_STATEMENT_TIMEOUT,
+          });
           if (!(await this.repository.tryLockRecount(organizationId))) return null;
           if (await this.repository.isRecounted({ organizationId, mode })) return null;
           const added =

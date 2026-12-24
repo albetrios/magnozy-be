@@ -29,8 +29,10 @@ import { MESSAGE_MONTH_COUNT_MODES } from './instagram-sending.constants.js';
  *   `tenancy.organizations.timezone` in calendar mode, renamed from `month_start` by D41); `slot` is the channel
  *   account's internal id modulo 16. Raised in the send's claim commit (R42); the month's `used` is
  *   the sum of its slots. Kept 13 months (WC-54).
- * - Recounted from the DMs really sent once per organization (bug R4 #10): `recounted_as`, on at most
- *   one row of the organization, is the done record — the way of counting it was recounted for.
+ * - The current month is recounted once from the DMs really sent (bug R4 #10): `recounted_as`, on at
+ *   most one row of the organization, is the done record — the way of counting it was recounted for.
+ *   It goes with its row after the 13 months; the month current then may be recounted once more, which
+ *   adds only what is missing.
  * - Hot counter rows: the migration sets `fillfactor = 80`. No account column (P6), no `id`.
  * - RLS: the organization policy, plus the retention sweep arm in `USING` only (the 13-month delete
  *   and the month wake read across organizations).
