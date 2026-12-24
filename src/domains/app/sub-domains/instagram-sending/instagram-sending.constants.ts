@@ -268,6 +268,12 @@ export type MessageMonthCountMode = (typeof MESSAGE_MONTH_COUNT_MODES)[number];
  */
 export const MESSAGE_MONTH_RECOUNT_ADVISORY_LOCK_NAMESPACE = 0x4d_4d_43_52;
 
+/**
+ * How long the recount waits for a carry under way when it gives an empty period its rows — under
+ * the send claim's own 1 s and Postgres's 1 s deadlock check, so the recount gives way, never the send.
+ */
+export const MESSAGE_MONTH_OPEN_LOCK_TIMEOUT = '500ms';
+
 /** Days an ended stop stays in the stop history before the hourly clean-up deletes it (WC-53, P33). */
 export const INSTAGRAM_SEND_STOP_KEEP_DAYS = 90;
 

@@ -34,7 +34,7 @@ import {
   MessageMonthCountRepository,
   type MessageQuotaPeriodKey,
 } from '@/domains/app/sub-domains/instagram-sending/message-month-count.repository.js';
-import type { MessageMonthCountService } from '@/domains/app/sub-domains/instagram-sending/message-month-count.service.js';
+import { MessageMonthCountService } from '@/domains/app/sub-domains/instagram-sending/message-month-count.service.js';
 import { createTestSubscription } from '@/domains/billing/__tests__/factories/subscription.factory.js';
 import { addMonths } from '@/domains/billing/sub-domains/subscription/subscription-period.util.js';
 import { subscriptions } from '@/domains/billing/sub-domains/subscription/subscription.schema.js';
@@ -75,6 +75,11 @@ function dateOf(time: Date): string {
 /** The 1st of this month (the test organizations' time zone is UTC). */
 function thisMonth(): string {
   return `${new Date().toISOString().slice(0, 7)}-01`;
+}
+
+/** The 1st of the month a time is in: the calendar row a period started then would carry. */
+function calendarRowBefore(time: Date): string {
+  return `${dateOf(time).slice(0, 7)}-01`;
 }
 
 /** A time about ten days ago whose day is not a 1st. */
@@ -662,6 +667,345 @@ describe('the month recount from the DMs really sent (database)', () => {
     );
     expect(await shown()).toBe(20);
   });
+
+  describe('a period with no row yet, its carry still to come', () => {
+    /** A promise and what fulfils it. */
+    function signal() {
+      let fire: () => void = () => undefined;
+      const fired = new Promise<void>((resolve) => {
+        fire = resolve;
+      });
+      return { fire, fired };
+    }
+
+    /** 10 DMs on Free (stored, in the slot of `sentFrom`), then a plan bought today; no row for it. */
+    async function boughtToday(sentFrom = team.channelAccountId): Promise<void> {
+      const boughtAt = new Date(Date.now() - HOUR);
+      await subscribe({ createdAt: boughtAt });
+      await insertMessages({
+        count: 10,
+        channel_account_id: sentFrom,
+        sent_at: new Date(boughtAt.getTime() - HOUR),
+      });
+      await storeCount({
+        of: { ...team, channelAccountId: sentFrom },
+        periodStart: dateOf(team.periodStartsAt),
+        count: 10,
+        updatedAt: new Date(boughtAt.getTime() - HOUR),
+      });
+    }
+
+    /** One unit open until told to commit, after `write` (and `more`, when asked) ran in it. */
+    async function openUnit({
+      write,
+      more = () => Promise.resolve(),
+    }: {
+      write: (repository: MessageMonthCountRepository, unit: SqlRunner) => Promise<unknown>;
+      more?: (repository: MessageMonthCountRepository) => Promise<unknown>;
+    }) {
+      const written = signal();
+      const goOn = signal();
+      const commit = signal();
+      const wroteMore = signal();
+      const committed = getOperatorDatabase().transaction(async (transaction) => {
+        const repository = new MessageMonthCountRepository(
+          transaction as unknown as RequestScopedPostgresDatabase,
+        );
+        await write(repository, transaction);
+        written.fire();
+        await goOn.fired;
+        await more(repository);
+        wroteMore.fire();
+        await commit.fired;
+      });
+      await Promise.race([written.fired, committed]);
+      return {
+        committed,
+        commit: () => {
+          goOn.fire();
+          commit.fire();
+        },
+        goOn: goOn.fire,
+        wroteMore: wroteMore.fired,
+      };
+    }
+    type SqlRunner = { execute: (query: ReturnType<typeof sql>) => Promise<unknown> };
+
+    /** The claim's own write of its message. */
+    const claimMessage = (unit: SqlRunner, messageId: number) =>
+      unit.execute(sql`
+        UPDATE app.instagram_outgoing_messages
+        SET status = 'sending', sending_at = now(), updated_at = now()
+        WHERE organization_id = ${team.organizationId} AND id = ${messageId}`);
+
+    /** The recount again until it is done, as the duty's next minutes do. */
+    async function recountUntilDone(): Promise<number> {
+      for (let round = 0; round < 5; round += 1) {
+        const added = await recount();
+        if (added !== null) return added;
+      }
+      throw new Error('the recount never finished');
+    }
+
+    it('a claim that already carried and is still open: the carried DMs count once', async () => {
+      await boughtToday();
+      const [waiting] = await insertMessages({ count: 1, status: 'waiting', sent_at: null });
+      const period = await counts.readMonthPeriod({ scope: team.scope });
+      const claimUnit = await openUnit({
+        write: async (repository, unit) => {
+          await claimMessage(unit, waiting!.id);
+          await repository.addToMonth({
+            organizationId: team.organizationId,
+            channelAccountId: team.channelAccountId,
+            count: 1,
+            period,
+          });
+        },
+      });
+      const recounted = recount();
+      await waitForLockWait({
+        tableName: 'message_month_counts',
+        failureMessage: 'the recount never waited for the claim',
+      });
+      claimUnit.commit();
+      await claimUnit.committed;
+      if ((await recounted) === null) await recountUntilDone();
+      expect(await shown()).toBe(11);
+    });
+
+    it("gives way to a claim that wants a row of the recount's while it holds its carry", async () => {
+      // The carry's row is the last slot, the claim's own the first: the recount holds the first.
+      await boughtToday(15);
+      const [waiting] = await insertMessages({
+        count: 1,
+        status: 'waiting',
+        sent_at: null,
+        channel_account_id: 16,
+      });
+      const period = (await counts.readMonthPeriod({ scope: team.scope }))!;
+      const claimUnit = await openUnit({
+        write: async (repository, unit) => {
+          await unit.execute(sql`SELECT set_config('lock_timeout', '1s', true)`);
+          await claimMessage(unit, waiting!.id);
+          await repository.carryPreviousPeriodInto({
+            organizationId: team.organizationId,
+            period,
+          });
+        },
+        more: (repository) =>
+          repository.addToMonth({
+            organizationId: team.organizationId,
+            channelAccountId: 16,
+            count: 1,
+            period,
+          }),
+      });
+      const recounted = recount();
+      await waitForLockWait({
+        tableName: 'message_month_counts',
+        failureMessage: 'the recount never waited for the claim',
+      });
+      claimUnit.goOn();
+      await claimUnit.wroteMore;
+      claimUnit.commit();
+      await claimUnit.committed;
+      expect(await recounted).toBeNull();
+      await recountUntilDone();
+      expect(await shown()).toBe(11);
+    });
+
+    it('a meter read that carried and is still open: the carried DMs count once', async () => {
+      await boughtToday();
+      const period = await counts.readMonthPeriod({ scope: team.scope });
+      const reading = await openUnit({
+        write: (repository) => repository.readMonth(team.organizationId, period),
+      });
+      const recounted = recount();
+      await waitForLockWait({
+        tableName: 'message_month_counts',
+        failureMessage: 'the recount never waited for the read',
+      });
+      reading.commit();
+      await reading.committed;
+      if ((await recounted) === null) await recountUntilDone();
+      expect(await shown()).toBe(10);
+    });
+
+    /** A recount whose commit waits: every write made, nothing visible yet. */
+    async function openRecount() {
+      const written = signal();
+      const commit = signal();
+      class HeldRepository extends MessageMonthCountRepository {
+        override async markRecounted(
+          options: Parameters<MessageMonthCountRepository['markRecounted']>[0],
+        ): Promise<void> {
+          await super.markRecounted(options);
+          written.fire();
+          await commit.fired;
+        }
+      }
+      const service = new MessageMonthCountService(
+        new HeldRepository(),
+        createWorkerContainers().billingDomain.subscriptionService,
+      );
+      const recounted = service.recountMonth({
+        scope: team.scope,
+        organizationId: team.organizationId,
+        runInDatabaseSlot: (callback) => callback(),
+      });
+      await Promise.race([written.fired, recounted]);
+      return { recounted, commit: commit.fire };
+    }
+
+    it.each(['a meter read', 'a claim'] as const)(
+      '%s that comes while the recount is open, or after it, carries nothing again',
+      async (comer) => {
+        // Paid for months: nothing carries. The old worker's calendar row would be taken for a carry.
+        await createOrganizationAt(new Date(Date.now() - 200 * DAY));
+        const paidSince = new Date(team.periodStartsAt);
+        paidSince.setUTCDate(Math.min(paidSince.getUTCDate(), 28));
+        paidSince.setUTCMonth(paidSince.getUTCMonth() - 1);
+        await subscribe({ createdAt: paidSince, periodStart: team.periodStartsAt });
+        await storeCount({
+          periodStart: dateOf(paidSince),
+          count: 6,
+          updatedAt: new Date(team.periodStartsAt.getTime() - DAY),
+        });
+        await storeCount({ periodStart: calendarRowBefore(team.periodStartsAt), count: 8 });
+        await insertMessages({ count: 2 });
+        // In another slot than the calendar row's: nothing of the recount's own rows is in its way.
+        await operatorQuery`
+          UPDATE app.message_month_counts SET slot = (slot + 1) % 16
+          WHERE organization_id = ${team.organizationId}`;
+        const come = () => (comer === 'a claim' ? storeAdd(1) : shown());
+
+        const open = await openRecount();
+        const coming = come();
+        try {
+          await waitForLockWait({
+            tableName: 'message_month_counts',
+            failureMessage: `${comer} never waited for the recount`,
+          });
+        } finally {
+          open.commit();
+        }
+        expect(await open.recounted).toBe(2);
+        await coming;
+        await come();
+        expect(await shown()).toBe(comer === 'a claim' ? 4 : 2);
+      },
+    );
+
+    it('the switch-on cutover: the calendar month counts once beside an open claim', async () => {
+      const { cutoverMonth } = await cutOverToday();
+      const [waiting] = await insertMessages({ count: 1, status: 'waiting', sent_at: null });
+      const period = await counts.readMonthPeriod({ scope: team.scope });
+      expect(period?.carry).toBe('calendar_month');
+      const claimUnit = await openUnit({
+        write: async (repository, unit) => {
+          await claimMessage(unit, waiting!.id);
+          await repository.addToMonth({
+            organizationId: team.organizationId,
+            channelAccountId: team.channelAccountId,
+            count: 1,
+            period,
+          });
+        },
+      });
+      const recounted = recount();
+      await waitForLockWait({
+        tableName: 'message_month_counts',
+        failureMessage: 'the recount never waited for the claim',
+      });
+      claimUnit.commit();
+      await claimUnit.committed;
+      if ((await recounted) === null) await recountUntilDone();
+      expect(await shown()).toBe(11);
+      expect((await storedCounts())[`${cutoverMonth}:${team.channelAccountId % 16}`]).toBe(10);
+    });
+
+    /** The calendar month's row of the time before the switch, 10 DMs of this period in it. */
+    async function cutOverToday(): Promise<{ cutoverMonth: string }> {
+      const cutoverMonth = calendarRowBefore(team.periodStartsAt);
+      await insertMessages({ count: 10, sent_at: new Date(team.periodStartsAt.getTime() + HOUR) });
+      await storeCount({ periodStart: cutoverMonth, count: 10 });
+      return { cutoverMonth };
+    }
+
+    it('the calendar month, with no row yet, beside an open claim', async () => {
+      env.BILLING_PERIOD_COUNTERS_ENABLED = false;
+      await insertMessages({ count: 10 });
+      const [waiting] = await insertMessages({ count: 1, status: 'waiting', sent_at: null });
+      const claimUnit = await openUnit({
+        write: async (repository, unit) => {
+          await claimMessage(unit, waiting!.id);
+          await repository.addToMonth({
+            organizationId: team.organizationId,
+            channelAccountId: team.channelAccountId,
+            count: 1,
+          });
+        },
+      });
+      const recounted = recount();
+      await waitForLockWait({
+        tableName: 'message_month_counts',
+        failureMessage: 'the recount never waited for the claim',
+      });
+      claimUnit.commit();
+      await claimUnit.committed;
+      expect(await recounted).toBe(10);
+      expect(await shown()).toBe(11);
+    });
+  });
+
+  it("counts a DM in the month of its claim, whichever side of the month's edge it was sent on", async () => {
+    // A billing month that began two days ago: its first sends still have their attempts.
+    const startsAt = new Date(Date.now() - 2 * DAY);
+    if (startsAt.getUTCDate() === 1) startsAt.setTime(startsAt.getTime() - DAY);
+    await createOrganizationAt(addMonths({ base: startsAt, months: -1 }));
+    team.periodStartsAt = startsAt;
+    await storeCount({ periodStart: dateOf(startsAt), count: 0 });
+    const justAfter = new Date(startsAt.getTime() + 1_000);
+    const conversation = await insertInstagramConversation({
+      organizationId: team.organizationId,
+      channelAccountId: team.channelAccountId,
+      contactId: team.contactId,
+    });
+    const messages = await insertMessages({ count: 3, sent_at: justAfter });
+    const claimedAt = [
+      new Date(startsAt.getTime() - 1_000),
+      new Date(startsAt.getTime() + 500),
+      // Put back before the edge, claimed again and sent after it.
+      new Date(startsAt.getTime() - 2_000),
+    ];
+    for (const [index, message] of messages.entries()) {
+      await insertInstagramConversationMessage({
+        conversation,
+        sentAt: justAfter,
+        senderType: 'automation',
+        overrides: { instagram_outgoing_message_id: message.id },
+      });
+      await insertAttempt({ message, startedAt: claimedAt[index]! });
+    }
+    await insertAttempt({ message: messages[2]!, startedAt: new Date(startsAt.getTime() + 700) });
+
+    expect(await recount()).toBe(2);
+  });
+
+  /** One send attempt of a message, as its claim starts it. */
+  async function insertAttempt({
+    message,
+    startedAt,
+  }: {
+    message: InstagramOutgoingMessageFixtureRow;
+    startedAt: Date;
+  }): Promise<void> {
+    await operatorQuery`
+      INSERT INTO app.instagram_send_attempts
+        (organization_id, channel_account_id, instagram_message_id, contact_id, lane, count_group, started_at)
+      VALUES (${team.organizationId}, ${team.channelAccountId}, ${message.id}, ${message.contact_id},
+        'fast', 'fast', ${startedAt.toISOString()}::timestamptz)`;
+  }
 
   /** Runs `callback` as the team's job does. */
   function inScope<T>(callback: () => Promise<T>): Promise<T> {

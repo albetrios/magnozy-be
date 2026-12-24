@@ -1,8 +1,10 @@
-import { and, eq, sql } from 'drizzle-orm';
+import { type SQL, and, eq, sql } from 'drizzle-orm';
 import {
   type RequestScopedPostgresDatabase,
   assertWorkerDatabaseContext,
+  exchangeLocalDatabaseConfig,
   resolveRepositoryDatabaseHandle,
+  setLocalDatabaseConfig,
 } from '@/infrastructure/database/contexts/database-context-runtime.js';
 import type { WorkerDatabaseHandle } from '@/infrastructure/queue/worker-runtime/worker-processor.util.js';
 import {
@@ -14,6 +16,7 @@ import { organizations } from '@/domains/tenancy/sub-domains/organization/organi
 import { message_month_counts } from './message-month-count.schema.js';
 import {
   MESSAGE_MONTH_COUNT_SLOTS,
+  MESSAGE_MONTH_OPEN_LOCK_TIMEOUT,
   MESSAGE_MONTH_RECOUNT_ADVISORY_LOCK_NAMESPACE,
   type MessageMonthCountMode,
 } from './instagram-sending.constants.js';
@@ -93,6 +96,11 @@ function latestCountedPeriodBefore({
             AND earlier.period_start < ${startDate}::date
           ORDER BY earlier.updated_at DESC, earlier.period_start DESC
           LIMIT 1`;
+}
+
+/** When a DM's claim began — its newest attempt (`claims`) begun by `moment` — else `moment`. */
+function claimTimeOf(moment: SQL): SQL {
+  return sql`coalesce(max(claims.started_at) FILTER (WHERE claims.started_at <= ${moment}), ${moment})`;
 }
 
 /** The rows of a raw `execute` — postgres-js answers an array, node-postgres `{ rows }`. */
@@ -281,6 +289,9 @@ export class MessageMonthCountRepository {
    *   earlier sends of a question asked again (the message row keeps only the newest) and the DMs
    *   whose message row went with its week part (30 days after the week). An erased contact's DMs are
    *   in the message rows only.
+   * - **When it counts:** at its claim, as the live count does: a DM claimed just before a month's end
+   *   and sent just after it is the old month's. The claim is the message's newest send attempt begun
+   *   by the time it was sent; attempts are kept 8 days, an older DM is dated by when it was sent.
    * - **Failure modes:** none of its own. History already deleted is not found.
    * - **Side effects:** none.
    */
@@ -313,26 +324,45 @@ export class MessageMonthCountRepository {
             tenancy.organizations o
           WHERE o.id = ${organizationId}
         ),
+        claims AS MATERIALIZED (
+          SELECT a.instagram_message_id AS id, a.started_at
+          FROM app.instagram_send_attempts a
+          WHERE a.organization_id = ${organizationId}
+        ),
+        dated_messages AS (
+          SELECT m.id, m.channel_account_id, m.status, ${claimTimeOf(sql`m.moment`)} AS counted_at
+          FROM (
+            SELECT id, channel_account_id, status, coalesce(sent_at, sending_at, updated_at) AS moment
+            FROM app.instagram_outgoing_messages
+            WHERE organization_id = ${organizationId}
+              AND is_counted_as_direct_message
+              AND status IN ('sent', 'unknown', 'sending')
+              AND coalesce(sent_at, sending_at, updated_at) >= (SELECT min(from_at) FROM ranges)
+          ) m
+          LEFT JOIN claims ON claims.id = m.id
+          GROUP BY m.id, m.channel_account_id, m.status, m.moment
+        ),
         messages AS (
           SELECT r.range_index, m.id, m.channel_account_id, m.status
-          FROM app.instagram_outgoing_messages m
-          JOIN ranges r ON coalesce(m.sent_at, m.sending_at, m.updated_at) >= r.from_at
-            AND coalesce(m.sent_at, m.sending_at, m.updated_at) < r.to_at
-          WHERE m.organization_id = ${organizationId}
-            AND m.is_counted_as_direct_message
-            AND m.status IN ('sent', 'unknown', 'sending')
-            AND coalesce(m.sent_at, m.sending_at, m.updated_at) >= (SELECT min(from_at) FROM ranges)
+          FROM dated_messages m
+          JOIN ranges r ON m.counted_at >= r.from_at AND m.counted_at < r.to_at
         ),
-        copies AS (
-          SELECT r.range_index, c.instagram_outgoing_message_id AS id, c.channel_account_id,
-                 count(*)::int AS sends
+        dated_copies AS (
+          SELECT c.instagram_outgoing_message_id AS id, c.channel_account_id,
+                 ${claimTimeOf(sql`c.sent_at`)} AS counted_at
           FROM app.instagram_conversation_messages c
-          JOIN ranges r ON c.sent_at >= r.from_at AND c.sent_at < r.to_at
+          LEFT JOIN claims ON claims.id = c.instagram_outgoing_message_id
           WHERE c.organization_id = ${organizationId}
             AND c.sender_type IN ('automation', 'broadcast')
             AND c.instagram_outgoing_message_id IS NOT NULL
             AND c.sent_at >= (SELECT min(from_at) FROM ranges)
-          GROUP BY r.range_index, c.instagram_outgoing_message_id, c.channel_account_id
+          GROUP BY c.id, c.sent_at, c.instagram_outgoing_message_id, c.channel_account_id
+        ),
+        copies AS (
+          SELECT r.range_index, c.id, c.channel_account_id, count(*)::int AS sends
+          FROM dated_copies c
+          JOIN ranges r ON c.counted_at >= r.from_at AND c.counted_at < r.to_at
+          GROUP BY r.range_index, c.id, c.channel_account_id
         )
         -- A sent message has its own copy (unless erased); one unknown or on its way has none yet.
         SELECT coalesce(m.range_index, c.range_index) AS range_index, NULL::text AS period_start,
@@ -364,6 +394,62 @@ export class MessageMonthCountRepository {
       }
     }
     return read;
+  }
+
+  /**
+   * Gives a period that has no row yet its {@link MESSAGE_MONTH_COUNT_SLOTS} rows at 0, before the
+   * recount reads (bug R4 #10); answers whether it had none, so the recount brings in what it carries.
+   *
+   * @remarks
+   * - **Algorithm:** a carry ({@link carryPreviousPeriodInto}) writes only into a period without rows
+   *   and skips a slot that is there. So one under way commits first and is read, and one that comes
+   *   later — or waits on these rows — finds every slot and writes nothing: exactly one side carries.
+   * - **Failure modes:** a claim's carry under way can hold a later slot and then want an earlier one
+   *   of these. The wait here is short ({@link MESSAGE_MONTH_OPEN_LOCK_TIMEOUT}), under both the
+   *   claim's own and Postgres's deadlock check, so this side gives way (`55P03`) and the claim goes on.
+   * - **Side effects:** the rows; the unit's `lock_timeout` is put back.
+   */
+  async openPeriod({
+    organizationId,
+    periodStart,
+  }: {
+    organizationId: number;
+    periodStart: string;
+  }): Promise<boolean> {
+    const databaseHandle = this.db();
+    const [stored] = await databaseHandle
+      .select({ slot: message_month_counts.slot })
+      .from(message_month_counts)
+      .where(
+        and(
+          eq(message_month_counts.organization_id, organizationId),
+          eq(message_month_counts.period_start, periodStart),
+        ),
+      )
+      .limit(1);
+    if (stored !== undefined) return false;
+    const usualLockTimeout = await exchangeLocalDatabaseConfig({
+      databaseHandle,
+      key: 'lock_timeout',
+      value: MESSAGE_MONTH_OPEN_LOCK_TIMEOUT,
+    });
+    const opened = await databaseHandle
+      .insert(message_month_counts)
+      .values(
+        Array.from({ length: MESSAGE_MONTH_COUNT_SLOTS }, (_, slot) => ({
+          organization_id: organizationId,
+          period_start: periodStart,
+          slot,
+        })),
+      )
+      .onConflictDoNothing()
+      .returning({ slot: message_month_counts.slot });
+    await setLocalDatabaseConfig({
+      databaseHandle,
+      key: 'lock_timeout',
+      value: usualLockTimeout ?? '0',
+    });
+    return opened.length === MESSAGE_MONTH_COUNT_SLOTS;
   }
 
   /** The 1st of this month in the organization's time zone, `YYYY-MM-DD`. */

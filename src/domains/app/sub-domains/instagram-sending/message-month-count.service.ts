@@ -25,6 +25,7 @@ import {
   resolveMonthRecountReach,
   utcDate,
 } from './message-month-recount.util.js';
+import { isPostgresLockTimeout } from '@/shared/utils/infrastructure/postgres-error.util.js';
 import { serverNow } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /**
@@ -176,7 +177,7 @@ export class MessageMonthCountService {
   /**
    * Recounts one organization's current month from the DMs really sent, once (bug R4 #10): a team
    * whose number had stopped gets the DMs it misses. Answers how many were added, or `null` when it
-   * was recounted already or another worker is at it.
+   * was recounted already, another worker is at it, or a send held its period (it stays due then).
    *
    * @remarks
    * - **Algorithm:** billing's period history first, in its own unit (never nested in another). Then
@@ -206,7 +207,7 @@ export class MessageMonthCountService {
       mode === 'quota_period' && quotaPeriodReader !== undefined
         ? await runInDatabaseSlot(() => quotaPeriodReader.readQuotaPeriodHistory(scope))
         : null;
-    return runInDatabaseSlot(() =>
+    const recounted = runInDatabaseSlot(() =>
       withAppDatabaseContext({
         scope,
         callback: async () => {
@@ -226,6 +227,11 @@ export class MessageMonthCountService {
         },
       }),
     );
+    return recounted.catch((error: unknown) => {
+      // A claim's carry held the period: the claim goes first, the organization stays due.
+      if (isPostgresLockTimeout(error)) return null;
+      throw error;
+    });
   }
 
   /** {@link recountMonth} of the calendar month: every DM since the 1st in its time zone. */
@@ -244,8 +250,9 @@ export class MessageMonthCountService {
   }
 
   /**
-   * {@link recountMonth} of billing's quota period. A period with no row yet gets one, 0 or not:
-   * the count it carries is settled here, so no later read carries one from the wrong row.
+   * {@link recountMonth} of billing's quota period. A period with no row yet gets its rows first
+   * (`MessageMonthCountRepository.openPeriod`): the count it carries is settled here, once, and no
+   * claim or read carries one beside it or after it.
    */
   private async addMissingToQuotaPeriod({
     organizationId,
@@ -258,6 +265,10 @@ export class MessageMonthCountService {
     const { stretches, cutovers } = reach;
     const current = stretches.at(-1);
     if (current === undefined) return 0;
+    const wasEmpty = await this.repository.openPeriod({
+      organizationId,
+      periodStart: current.startDate,
+    });
     const { sends, stored } = await this.repository.readRecount({
       organizationId,
       ranges: [
@@ -279,34 +290,34 @@ export class MessageMonthCountService {
         ...(carried.cutoverIndex === null ? [] : [stretches.length + carried.cutoverIndex]),
       ].map((index) => sends[index] ?? new Map<number, number>()),
     );
-    const storedNow = stored.get(current.startDate);
     // Not read or counted into yet: it takes in the stored count of the period before, when larger.
     const taken =
-      storedNow === undefined && carried.carriedFrom !== null
-        ? stored.get(carried.carriedFrom)
-        : undefined;
+      wasEmpty && carried.carriedFrom !== null ? stored.get(carried.carriedFrom) : undefined;
     return this.raiseTo({
       organizationId,
       periodStart: current.startDate,
-      stored: storedNow ?? new Map([[0, 0]]),
+      stored: stored.get(current.startDate) ?? new Map(),
       counted: largerOfEachSlot({ first: reallySent, second: taken ?? new Map() }),
-      isRowKept: true,
+      isLastCounted: true,
     });
   }
 
-  /** Adds what each slot misses of `counted`; answers how many DMs. `isRowKept`: one row in any case. */
+  /**
+   * Adds what each slot misses of `counted`; answers how many DMs. `isLastCounted`: the period is
+   * marked as counted into last in any case, so the next one never takes a wrong row's count (BP3).
+   */
   private async raiseTo({
     organizationId,
     periodStart,
     stored,
     counted,
-    isRowKept = false,
+    isLastCounted = false,
   }: {
     organizationId: number;
     periodStart: string;
     stored: ReadonlyMap<number, number>;
     counted: ReadonlyMap<number, number>;
-    isRowKept?: boolean;
+    isLastCounted?: boolean;
   }): Promise<number> {
     const missing = new Map(
       [...counted]
@@ -314,8 +325,7 @@ export class MessageMonthCountService {
         .filter(([, count]) => count > 0),
     );
     const added = [...missing.values()].reduce((total, count) => total + count, 0);
-    // Counted into last from here on, so the next period never takes a wrong row's count (BP3).
-    if (isRowKept && missing.size === 0) missing.set([...stored.keys()][0] ?? 0, 0);
+    if (isLastCounted && missing.size === 0) missing.set([...stored.keys()][0] ?? 0, 0);
     await this.repository.raiseMonth({ organizationId, periodStart, missing });
     return added;
   }
