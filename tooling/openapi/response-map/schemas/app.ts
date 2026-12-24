@@ -1771,6 +1771,8 @@ export const automationListRowSchema = {
         first_message: { type: 'string', nullable: true },
         first_button_title: { type: 'string', nullable: true },
         message_count: { type: 'integer', minimum: 0 },
+        // fix-lane-thirteen-edge-cases #14: the follow step is on.
+        has_follow_step: { type: 'boolean' },
       },
     },
     // fix-design-ditto BR1: the post or reel it listens to, for the list's picture.
@@ -1806,6 +1808,7 @@ export const automationListRowExample = {
     first_message: 'Thanks for your comment! Want the guide?',
     first_button_title: 'Send it',
     message_count: 2,
+    has_follow_step: true,
   },
   target_instagram_media_id: null,
   target_scope: 'any',
@@ -1860,6 +1863,8 @@ export const automationTotalsMetaProperty = {
     type: 'object',
     properties: {
       live_count: { type: 'integer', minimum: 0 },
+      // fix-lane-thirteen-edge-cases #6: the live ones that answer now: not stopped, inside their dates.
+      answering_count: { type: 'integer', minimum: 0 },
       runs_started: { type: 'integer', minimum: 0 },
     },
   },

@@ -46,6 +46,7 @@ import {
 } from '@/domains/app/sub-domains/automation/automation.repository.js';
 import type {
   AutomationOpenRunCancelInput,
+  AutomationMessagePlace,
   AutomationRemovedStepsCancelInput,
   AutomationOpenRunCancelReason,
 } from '@/domains/app/sub-domains/automation/automation.types.js';
@@ -1030,7 +1031,8 @@ export class AutomationRunService {
    * inside route 30's unit, which holds the automation `FOR UPDATE`: their waiting messages are
    * cancelled and the runs held at one of them end `cancelled` · `cancelled_by_owner` through
    * {@link endRun}, as the pause with `cancel` ends them. Everyone else goes on: a run held at
-   * something kept, one whose message is being sent (its result moves it on), one waiting for her
+   * something kept (at its message's new place when one before it was removed,
+   * fix-lane-thirteen-edge-cases #2), one whose message is being sent (its result moves it on), one waiting for her
    * (her answer moves it past the removed step), one that lost only a nudge. Answers how many ended.
    *
    * @remarks
@@ -1042,14 +1044,59 @@ export class AutomationRunService {
    * rolls the edit back. Side effects: the messages, runs, keys, events, logs and the end hook's
    * broadcast recipients.
    */
-  async cancelRunsOfRemovedSteps({
+  async cancelRunsOfRemovedSteps(input: AutomationRemovedStepsCancelInput): Promise<number> {
+    const endedCount = await this.endRunsOfRemovedSteps(input);
+    // After the end, which reads the numbers from before the edit.
+    if (input.messagePlaces !== null) {
+      await this.moveRunsWithTheirMessages({ ...input, messagePlaces: input.messagePlaces });
+    }
+    return endedCount;
+  }
+
+  /**
+   * The runs still open after a live edit follow their messages to their new places
+   * (fix-lane-thirteen-edge-cases #2, D21, D22): the channel renumbers the messages and names the
+   * runs, then each run's place and the versions drawn for its messages move with them.
+   */
+  private async moveRunsWithTheirMessages({
+    databaseHandle,
+    organizationId,
+    automationId,
+    channel,
+    messagePlaces,
+  }: AutomationRemovedStepsCancelInput & {
+    messagePlaces: readonly AutomationMessagePlace[];
+  }): Promise<void> {
+    const port = this.dependencies.sendingPorts[channel];
+    if (port?.moveListMessages === undefined) return;
+    const moved = await port.moveListMessages({
+      databaseHandle,
+      organizationId,
+      automationId,
+      places: messagePlaces,
+    });
+    const { runs } = this.bindRepositories(databaseHandle);
+    for (const { messageNumber, automationRunIds } of moved) {
+      await runs.moveToListMessage({ organizationId, runIds: automationRunIds, messageNumber });
+    }
+    await runs.moveMessageVersions({
+      organizationId,
+      automationId,
+      numbers: messagePlaces.flatMap(({ number, isKept, next }) =>
+        isKept && next !== null ? [{ from: number, to: next.number }] : [],
+      ),
+    });
+  }
+
+  /** Ends what a live edit left with nothing to wait for ({@link cancelRunsOfRemovedSteps}). */
+  private async endRunsOfRemovedSteps({
     scope,
     databaseHandle,
     organizationId,
     automationId,
     channel,
     steps,
-    keptMessageCount,
+    messagePlaces,
   }: AutomationRemovedStepsCancelInput): Promise<number> {
     const port = this.dependencies.sendingPorts[channel];
     const cancelledMessages = await port?.cancelRemovedStepMessages?.({
@@ -1057,7 +1104,9 @@ export class AutomationRunService {
       organizationId,
       automationId,
       steps: steps.flatMap((step) => MESSAGE_STEPS_OF_PART[step]),
-      keptMessageCount,
+      messageNumbers: (messagePlaces ?? []).flatMap(({ number, next }) =>
+        next === null ? [number] : [],
+      ),
       reason: 'cancelled_by_owner',
     });
     const heldAt = (cancelledMessages ?? []).flatMap((message) => {
@@ -1947,6 +1996,7 @@ export class AutomationRunService {
       storyId: input.storyId ?? null,
       storyPublishedAt: input.storyPublishedAt ?? null,
       sharedMediaId: input.sharedMediaId ?? null,
+      isOwnSharedPost: input.isOwnSharedPost ?? false,
       isStoryShare: input.isStoryShare ?? false,
       isFirstMessage: input.isFirstMessage ?? false,
       isFirstInChat: input.isFirstInChat ?? true,
@@ -2025,8 +2075,9 @@ export class AutomationRunService {
 
   /**
    * A tap value no automation takes and no message rode on ({@link handleTap}): a starter question
-   * goes on as a message with its text (plan §4.3 rule 5 — a paused automation's question); any
-   * other kind matched nothing.
+   * goes on as a message with its text (plan §4.3 rule 5 — a paused automation's question), first
+   * message and owner-chatting flags with it, so a new person's tap gets the welcome
+   * (fix-lane-thirteen-edge-cases WL1, #9); any other kind matched nothing.
    */
   private async handleUnmatchedTapValue({
     unit,

@@ -126,6 +126,11 @@ export interface AutomationDirectMessageInput extends AutomationRunTriggerInput 
   storyPublishedAt?: Date | null;
   /** The shared post. */
   sharedMediaId?: string | null;
+  /**
+   * The shared post is one of the account's own, settled by the channel (fix-lane-thirteen-edge-cases
+   * SP2, #3): an "any post" automation answers no other. Absent — not known to be its own.
+   */
+  isOwnSharedPost?: boolean;
   /** A plain message sharing a story (`story` / `ig_story`) — story repost first (AT10, T-D21). */
   isStoryShare?: boolean;
   /**
@@ -184,6 +189,14 @@ export interface AutomationButtonClickInput extends AutomationRunTriggerInput {
   tappedStep?: ChannelMessageStep | null;
   /** The starter question's text (`starter_question`). */
   starterQuestion?: string | null;
+  /**
+   * The welcome may start on the tap, whether it is her very first message in the chat, and the owner
+   * typed to her by hand lately (`starter_question`): they travel with a question no automation takes,
+   * which goes on as her message (fix-lane-thirteen-edge-cases WL1, #9).
+   */
+  isFirstMessage?: boolean;
+  isFirstInChat?: boolean;
+  isOwnerChatting?: boolean;
   /** The link's `ref` (`ref_link`). */
   refCode?: string | null;
   /** The ad's id (`ad_message`). */

@@ -388,7 +388,11 @@ describe('AutomationRunService', () => {
         automationId: 3,
         channel: 'instagram' as const,
         steps: ['hello', 'follow'] as const,
-        keptMessageCount: 2,
+        messagePlaces: [
+          { number: 1, isKept: true, next: { number: 1, kind: 'text' as const } },
+          { number: 2, isKept: true, next: { number: 2, kind: 'text' as const } },
+          { number: 3, isKept: false, next: null },
+        ],
       };
 
       it('ends the runs held at the cancelled messages, never one that lost only a nudge', async () => {
@@ -411,7 +415,7 @@ describe('AutomationRunService', () => {
           organizationId: ORGANIZATION_ID,
           automationId: 3,
           steps: ['hello', 'nudge', 'follow', 'follow_check'],
-          keptMessageCount: 2,
+          messageNumbers: [3],
           reason: 'cancelled_by_owner',
         });
         expect(runs.cancelRunsHeldAt).toHaveBeenCalledWith({

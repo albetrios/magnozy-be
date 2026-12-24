@@ -111,6 +111,8 @@ const FIRST_MESSAGE_BODY = sql`coalesce(${FIRST_MESSAGE} -> 'versions' -> 0, ${F
  *   message's first link button, a cards message's first card button or a quick-replies message's
  *   first reply; `null` when none or empty.
  * - `summary_message_count` — the messages in `steps.messages`, plus one when `HELLO_ON`.
+ * - `summary_has_follow_step` — the follow ask is on with a version to send, as the engine reads it
+ *   (`followStepOf`; fix-lane-thirteen-edge-cases LT1, #14).
  */
 const AUTOMATION_LIST_SUMMARY_COLUMNS = {
   summary_first_message: sql<string | null>`nullif(CASE
@@ -128,6 +130,11 @@ const AUTOMATION_LIST_SUMMARY_COLUMNS = {
         THEN jsonb_array_length(${automations.steps} -> 'messages')
       ELSE 0
     END + CASE WHEN ${HELLO_ON} THEN 1 ELSE 0 END)::int`,
+  summary_has_follow_step: sql<boolean>`(coalesce((${automations.steps} -> 'follow' ->> 'on')::boolean, false)
+    AND CASE WHEN jsonb_typeof(${automations.steps} -> 'follow' -> 'versions') = 'array'
+      THEN jsonb_array_length(${automations.steps} -> 'follow' -> 'versions') > 0
+      ELSE false
+    END)`,
 };
 
 /** `updated_at` for every change of an automation — never before the row's `created_at`. */
@@ -159,6 +166,7 @@ export interface AutomationListSummaryColumns {
   summary_first_message: string | null;
   summary_first_button_title: string | null;
   summary_message_count: number;
+  summary_has_follow_step: boolean;
 }
 
 /**
@@ -317,6 +325,29 @@ function activeWindowHolds(at: Date): SQL | undefined {
 
 /** The live guard every route read and write carries: a deleted one is never seen (AU16). */
 const LIVE_AUTOMATION = isNull(automations.deleted_at);
+
+/**
+ * An automation of the account the run engine may start at `at`: live, not deleted, not stopped by
+ * the system, its active window holding `at`.
+ */
+function runCandidateOf({
+  organizationId,
+  channelAccountId,
+  at,
+}: {
+  organizationId: number;
+  channelAccountId: number;
+  at: Date;
+}): SQL | undefined {
+  return and(
+    eq(automations.organization_id, organizationId),
+    eq(automations.channel_account_id, channelAccountId),
+    eq(automations.status, 'live'),
+    LIVE_AUTOMATION,
+    isNull(automations.stopped_reason),
+    activeWindowHolds(at),
+  );
+}
 
 /** The join to the automation's own channel account, inside the same organization. */
 const OWN_CHANNEL_ACCOUNT = and(
@@ -491,15 +522,19 @@ export class AutomationRepository {
 
   /**
    * How many live automations one account has (route 27's `meta.totals.live_count`, AU10), less the
-   * stopped ones (AU-B): the number is shown as "live" beside a list that says Stopped.
+   * stopped ones (AU-B): the number is shown as "live" beside a list that says Stopped. And how many
+   * of them answer now, inside their dates (`answering_count`, fix-lane-thirteen-edge-cases LT2, #6).
    */
   async countLiveOfAccount({
     organizationId,
     channelAccountPublicId,
+    at,
   }: {
     organizationId: number;
     channelAccountPublicId: string;
-  }): Promise<{ channelAccountId: number | null; liveCount: number }> {
+    /** The time an automation's dates are read at for `answeringCount`. */
+    at: Date;
+  }): Promise<{ channelAccountId: number | null; liveCount: number; answeringCount: number }> {
     const accounts = await this.db()
       .select({ id: channel_accounts.id })
       .from(channel_accounts)
@@ -511,9 +546,14 @@ export class AutomationRepository {
       )
       .limit(1);
     const channelAccountId = accounts[0]?.id ?? null;
-    if (channelAccountId === null) return { channelAccountId, liveCount: 0 };
+    if (channelAccountId === null) return { channelAccountId, liveCount: 0, answeringCount: 0 };
+    // The stopped ones are out below; an open window (or none) is all that is left to ask.
+    const isInsideDates = activeWindowHolds(at) ?? sql`true`;
     const [row] = await this.db()
-      .select({ count: sql<number>`count(*)::int` })
+      .select({
+        count: sql<number>`count(*)::int`,
+        answeringCount: sql<number>`(count(*) FILTER (WHERE ${isInsideDates}))::int`,
+      })
       .from(automations)
       .where(
         and(
@@ -524,7 +564,11 @@ export class AutomationRepository {
           LIVE_AUTOMATION,
         ),
       );
-    return { channelAccountId, liveCount: row?.count ?? 0 };
+    return {
+      channelAccountId,
+      liveCount: row?.count ?? 0,
+      answeringCount: row?.answeringCount ?? 0,
+    };
   }
 
   /**
@@ -1253,17 +1297,37 @@ export class AutomationRepository {
     return this.db()
       .select()
       .from(automations)
+      .where(runCandidateOf({ organizationId, channelAccountId, at }))
+      .orderBy(...NEWEST_PUBLISHED_FIRST);
+  }
+
+  /**
+   * Whether the account has an automation the engine would start for any of its posts shared to it
+   * (fix-lane-thirteen-edge-cases SP2, D10): a `shared_post` one on "any post", under
+   * {@link AutomationRepository.listRunCandidates}'s conditions, without reading its steps.
+   */
+  async hasAnySharedPostCandidate({
+    organizationId,
+    channelAccountId,
+    at,
+  }: {
+    organizationId: number;
+    channelAccountId: number;
+    /** The event's time the active window is checked at. */
+    at: Date;
+  }): Promise<boolean> {
+    const rows = await this.db()
+      .select({ id: automations.id })
+      .from(automations)
       .where(
         and(
-          eq(automations.organization_id, organizationId),
-          eq(automations.channel_account_id, channelAccountId),
-          eq(automations.status, 'live'),
-          LIVE_AUTOMATION,
-          isNull(automations.stopped_reason),
-          activeWindowHolds(at),
+          runCandidateOf({ organizationId, channelAccountId, at }),
+          eq(automations.trigger_type, 'shared_post'),
+          eq(automations.target_scope, 'any'),
         ),
       )
-      .orderBy(...NEWEST_PUBLISHED_FIRST);
+      .limit(1);
+    return rows.length > 0;
   }
 
   /** The organization's automation with this internal id, deleted ones included; `null` when absent. */

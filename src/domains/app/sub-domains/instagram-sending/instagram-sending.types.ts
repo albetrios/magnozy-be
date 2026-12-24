@@ -386,6 +386,8 @@ export type InstagramSendResult =
       kind: 'refused';
       reason:
         | 'gone'
+        /** Changed again and again while it was prepared (D24): it keeps waiting. */
+        | 'changed'
         | 'hour_limit'
         | 'person_limit'
         | 'not_sendable'

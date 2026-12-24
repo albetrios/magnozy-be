@@ -103,6 +103,11 @@ export interface InstagramSendClaimInput {
   key: InstagramOutgoingMessageKey;
   lane: InstagramSendLane;
   channel: InstagramOutgoingMessageChannel | null;
+  /**
+   * The message's `updated_at` when it was read and composed (the fenced send): a message changed
+   * since — a live edit moved it — is refused `changed` (fix-lane-thirteen-edge-cases D24).
+   */
+  readAt?: Date | undefined;
   countGroup: InstagramSendAttemptCountGroup;
   /** Gate 2's hour limit of the group (the lane's, from the account's settings). */
   hourLimit: number;
@@ -137,6 +142,8 @@ export type InstagramSendClaim =
       kind: 'refused';
       reason:
         | 'gone'
+        /** Changed since it was read: the send starts again from a fresh read (D24). */
+        | 'changed'
         | 'hour_limit'
         | 'person_limit'
         | 'person_busy'
@@ -497,6 +504,9 @@ export class InstagramSendGateService {
     if (found === null || found.status !== 'waiting' || found.lane !== input.lane) {
       return { kind: 'refused', reason: 'gone' };
     }
+    if (input.readAt !== undefined && found.updated_at.getTime() !== input.readAt.getTime()) {
+      return { kind: 'refused', reason: 'changed' };
+    }
     // Its broadcast first, before her contact and the lane (a disconnect locks them in this order): one
     // cancelled, replaced or disconnected since the pick sends nothing more; the lane ends the message.
     if (
@@ -538,8 +548,10 @@ export class InstagramSendGateService {
       key: input.key,
       lane: input.lane,
       channel: input.channel,
+      readAt: found.updated_at,
     });
-    if (message === null) return { kind: 'refused', reason: 'gone' };
+    // Settled meanwhile, or changed by a live edit: a fresh read tells which (D24).
+    if (message === null) return { kind: 'refused', reason: 'changed' };
     if (input.countGroup !== 'none') {
       await minutes.addToMinute({ ...account, countGroup: input.countGroup, count: 1 });
     }

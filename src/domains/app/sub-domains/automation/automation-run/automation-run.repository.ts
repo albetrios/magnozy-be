@@ -545,6 +545,74 @@ export class AutomationRunRepository {
   }
 
   /**
+   * Puts the given runs just before the list message numbered `messageNumber`, the one they wait for
+   * after a live edit renumbered it (fix-lane-thirteen-edge-cases #2).
+   */
+  async moveToListMessage({
+    organizationId,
+    runIds,
+    messageNumber,
+  }: {
+    organizationId: number;
+    runIds: readonly number[];
+    messageNumber: number;
+  }): Promise<void> {
+    if (runIds.length === 0) return;
+    await this.db()
+      .update(automation_runs)
+      .set({
+        last_message_number: messageNumber === 1 ? null : messageNumber - 1,
+        updated_at: runUpdatedAtTimestamp,
+      })
+      .where(
+        and(
+          eq(automation_runs.organization_id, organizationId),
+          sql`${automation_runs.id} = ANY(${sqlArrayParameter({ type: 'bigint', values: runIds })})`,
+          OPEN_RUN,
+        ),
+      );
+  }
+
+  /**
+   * Renames the message numbers in the open runs' `version_numbers.messages` after a live edit
+   * (fix-lane-thirteen-edge-cases #2): each kept message keeps the version drawn for it, a removed
+   * message's is dropped.
+   */
+  async moveMessageVersions({
+    organizationId,
+    automationId,
+    numbers,
+  }: {
+    organizationId: number;
+    automationId: number;
+    /** Every kept message: its number before and after the edit. */
+    numbers: ReadonlyArray<{ from: number; to: number }>;
+  }): Promise<void> {
+    const versions = automation_runs.version_numbers;
+    const renamed = JSON.stringify(
+      Object.fromEntries(numbers.map(({ from, to }) => [String(from), String(to)])),
+    );
+    await this.db()
+      .update(automation_runs)
+      .set({
+        version_numbers: sql`jsonb_set(${versions}, '{messages}', coalesce((
+          SELECT jsonb_object_agg(renamed.value, drawn.value)
+          FROM jsonb_each(${versions} -> 'messages') AS drawn
+          JOIN jsonb_each_text(${renamed}::jsonb) AS renamed ON renamed.key = drawn.key
+        ), '{}'::jsonb))`,
+        updated_at: runUpdatedAtTimestamp,
+      })
+      .where(
+        and(
+          eq(automation_runs.organization_id, organizationId),
+          eq(automation_runs.automation_id, automationId),
+          OPEN_RUN,
+          sql`jsonb_typeof(${versions} -> 'messages') = 'object'`,
+        ),
+      );
+  }
+
+  /**
    * Cancels, `cancelled_by_owner`, the given runs still `running` at the place given — a live edit
    * removed the message each waited for (#21); a run that moved on or waits for her is left. Returns
    * the cancelled runs.

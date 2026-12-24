@@ -102,6 +102,7 @@ describe('AutomationRepository and AutomationCountRepository (database)', () => 
       summary_first_message: 'Hi',
       summary_first_button_title: 'Go',
       summary_message_count: 2,
+      summary_has_follow_step: false,
     });
   });
 

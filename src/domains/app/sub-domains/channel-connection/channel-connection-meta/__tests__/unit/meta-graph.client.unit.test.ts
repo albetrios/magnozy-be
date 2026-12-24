@@ -419,6 +419,21 @@ describe('Graph reads (token in the Authorization header, never the URL)', () =>
     ).resolves.toEqual({ id: '18000000000000001', caption: 'hello' });
   });
 
+  it("asks for the owner's username only when told to (fix-lane-thirteen-edge-cases SP2)", async () => {
+    graphWithAccountToken()
+      .get(`${VERSION_PATH}/18000000000000001`)
+      .query(withProof({ fields: `${MEDIA_FIELDS},username` }))
+      .reply(200, { id: '18000000000000001', username: 'bakery.across' });
+
+    await expect(
+      readInstagramMediaItem({
+        encryptedAccessToken: encryptedAccountToken,
+        instagramMediaId: '18000000000000001',
+        isOwnerIncluded: true,
+      }),
+    ).resolves.toEqual({ id: '18000000000000001', username: 'bakery.across' });
+  });
+
   // feat-instagram-collabs-and-media IM1, IM2, IM6, WK3.
   describe('collab partners and collab posts', () => {
     it('asks for the partners on a media list when allowed; on a refusal reads the page again without them and says so', async () => {

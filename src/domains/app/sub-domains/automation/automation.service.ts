@@ -17,7 +17,10 @@ import { ConflictError, NotFoundError, fieldValidationError } from '@/shared/err
 import { assertRecordNotChangedSince } from '@/shared/utils/validation/record-fields.util.js';
 import { dropLeadingAt } from '@/shared/utils/validation/validation.util.js';
 import { logger } from '@/shared/utils/infrastructure/logger.util.js';
-import { getPostgresConstraintName } from '@/shared/utils/infrastructure/postgres-error.util.js';
+import {
+  getPostgresConstraintName,
+  isPostgresLockConflict,
+} from '@/shared/utils/infrastructure/postgres-error.util.js';
 import {
   type ChannelFailedMessagesRetry,
   type ChannelSendingPort,
@@ -130,7 +133,11 @@ import {
   specificTargetPostMediaId,
   targetPostNotFoundProblem,
 } from './automation.validator.js';
+import { automationMessagePlaces } from './automation-message-places.util.js';
 import { serverDate } from '@/shared/utils/infrastructure/server-clock.util.js';
+
+/** How often a save that lost a lock conflict starts again (fix-lane-thirteen-edge-cases D24). */
+const AUTOMATION_SAVE_LOCK_RETRIES = 2;
 
 /**
  * The channel account reads and the one feature check the automations use (1B, CA11, AU34).
@@ -433,17 +440,19 @@ export class AutomationService {
           scope.organizationPublicId,
         );
         assertTeamOrganizationForRead({ organization });
-        const { channelAccountId, liveCount } = await this.automationRepository.countLiveOfAccount({
-          organizationId: organization.id,
-          channelAccountPublicId: query.channelAccountPublicId,
-        });
+        const { channelAccountId, liveCount, answeringCount } =
+          await this.automationRepository.countLiveOfAccount({
+            organizationId: organization.id,
+            channelAccountPublicId: query.channelAccountPublicId,
+            at: serverDate(),
+          });
         if (channelAccountId === null) {
           return {
             items: [],
             limit: query.limit,
             has_more: false,
             next_cursor: null,
-            totals: { live_count: 0, runs_started: 0 },
+            totals: { live_count: 0, answering_count: 0, runs_started: 0 },
           };
         }
         const sort = query.sort ?? AUTOMATION_DEFAULT_SORT;
@@ -473,7 +482,11 @@ export class AutomationService {
           limit: page.limit,
           has_more: page.has_more,
           next_cursor: page.next_cursor,
-          totals: { live_count: liveCount, runs_started: runsStarted },
+          totals: {
+            live_count: liveCount,
+            answering_count: answeringCount,
+            runs_started: runsStarted,
+          },
         };
       },
     });
@@ -646,7 +659,20 @@ export class AutomationService {
    * Failure modes: as above. Side effects: the row, the reply state; the starter-question sync after
    * commit for such a live save.
    */
-  async updateAutomation({
+  async updateAutomation(input: AutomationUpdateInput): Promise<AutomationWithWarningsOutput> {
+    for (let retry = 0; ; retry += 1) {
+      try {
+        return await this.saveAutomationContent(input);
+      } catch (error) {
+        // The save moves the messages of open runs; one whose send result is being saved at that very
+        // moment can cross it (a deadlock) — nothing was saved, so the save starts again.
+        if (retry >= AUTOMATION_SAVE_LOCK_RETRIES || !isPostgresLockConflict(error)) throw error;
+      }
+    }
+  }
+
+  /** One try of {@link updateAutomation}, one unit of work. */
+  private async saveAutomationContent({
     scope,
     automationPublicId,
     changes,
@@ -1483,6 +1509,32 @@ export class AutomationService {
   }
 
   /**
+   * Whether a post of the account shared to it could start an automation set to "any post"
+   * (fix-lane-thirteen-edge-cases SP2, D10) — intake asks before it spends an Instagram read on
+   * whose post was shared.
+   *
+   * @remarks
+   * Algorithm: one read in the caller's organization scope (a caller's open unit is joined). Failure
+   * modes: a database error propagates. Side effects: none.
+   */
+  async hasAnySharedPostCandidate({
+    scope,
+    channelAccount,
+    at,
+  }: {
+    scope: OrganizationPrincipalDatabaseScope;
+    channelAccount: { organizationId: number; channelAccountId: number };
+    /** The event's own time. */
+    at: Date;
+  }): Promise<boolean> {
+    return withAppDatabaseContext({
+      scope,
+      callback: () =>
+        this.automationRepository.hasAnySharedPostCandidate({ ...channelAccount, at }),
+    });
+  }
+
+  /**
    * Links a new post to the waiting "next post" automations of its account (AU20, P12) — every live
    * one that went live at or before the post's publish time; no end date. Returns their public ids.
    *
@@ -2143,7 +2195,8 @@ export class AutomationService {
   /**
    * A live or paused edit's removed steps and messages (plan §5.1 — `cancelled_by_owner`): their
    * waiting messages and the runs held at them end in the save's own commit
-   * (fix-automation-delivery-and-builder #21, D8, D9); whoever waits for something kept goes on. A
+   * (fix-automation-delivery-and-builder #21, D8, D9); whoever waits for something kept goes on, at
+   * the message's new place when one before it was removed (fix-lane-thirteen-edge-cases #2). A
    * hidden hello of an older save was no step of the owner's (bug 35): switching it off removes
    * nothing, so a run waiting on one already sent goes on at her tap.
    */
@@ -2164,12 +2217,14 @@ export class AutomationService {
     organizationId: number;
   }): Promise<void> {
     if (stored.status === 'draft') return;
-    const storedCount = storedSteps.messages?.length ?? 0;
-    const mergedCount = merged.steps.messages?.length ?? 0;
+    const messagePlaces = automationMessagePlaces({
+      stored: storedSteps.messages ?? [],
+      merged: merged.steps.messages ?? [],
+    });
     const steps = (['hello', 'follow', 'email', 'phone'] as const).filter(
       (part) => storedSteps[part]?.on === true && merged.steps[part]?.on !== true,
     );
-    if (mergedCount >= storedCount && steps.length === 0) return;
+    if (messagePlaces === null && steps.length === 0) return;
     await this.ports.cancelRemovedSteps?.({
       scope,
       databaseHandle,
@@ -2177,7 +2232,7 @@ export class AutomationService {
       automationId: stored.id,
       channel: stored.channel as ChannelAccountChannel,
       steps,
-      keptMessageCount: mergedCount < storedCount ? mergedCount : null,
+      messagePlaces,
     });
   }
 

@@ -46,7 +46,10 @@ import {
   readInstagramWebhookMention,
   readInstagramWebhookStoryInsight,
 } from '@/domains/app/sub-domains/instagram-webhook/instagram-webhook-event-classifier.util.js';
-import { MetaGraphApiError } from '@/domains/app/sub-domains/channel-connection/channel-connection-meta/meta-graph-error.util.js';
+import {
+  INSTAGRAM_ACCESS_TOKEN_ERROR_CODE,
+  MetaGraphApiError,
+} from '@/domains/app/sub-domains/channel-connection/channel-connection-meta/meta-graph-error.util.js';
 import { isMetaTokenRefused } from '@/domains/app/sub-domains/channel-connection/channel-connection-error.util.js';
 import type { InstagramSendAccessService } from '@/domains/app/sub-domains/instagram-sending/instagram-send-access.service.js';
 import type { ContactService } from '@/domains/app/sub-domains/contact/contact.service.js';
@@ -189,7 +192,10 @@ export interface InstagramWebhookIntakeServices {
     InstagramMediaService,
     'findStoredMedia' | 'upsertFromInstagram' | 'updateCommentWatch'
   >;
-  automationService: Pick<AutomationService, 'linkNextPostAutomations'>;
+  automationService: Pick<
+    AutomationService,
+    'linkNextPostAutomations' | 'hasAnySharedPostCandidate'
+  >;
   automationRunService: Pick<
     AutomationRunService,
     | 'startCommentRun'
@@ -478,6 +484,12 @@ function isStopWord({ text, extraStopWords }: { text: string | null; extraStopWo
   );
 }
 
+/** An event's post: its stored row, else what Instagram answered for it; both `null` when neither. */
+interface PostOfEvent {
+  stored: InstagramMediaRow | null;
+  read: InstagramMediaGraphItem | null;
+}
+
 /** The facts read before the event's transaction (WH12 step 2) — reads only, no lock held. */
 interface PreparedEvent {
   dispatch: InstagramWebhookEventDispatch;
@@ -487,7 +499,9 @@ interface PreparedEvent {
   isStopWord: boolean;
   isOwnerChatting: boolean;
   /** A comment's post as stored, or read from Meta when not stored yet (`null` when neither). */
-  commentedPost: { stored: InstagramMediaRow | null; read: InstagramMediaGraphItem | null } | null;
+  commentedPost: PostOfEvent | null;
+  /** The post she shared is the account's own (fix-lane-thirteen-edge-cases SP2, #3). */
+  isOwnSharedPost: boolean;
 }
 
 /** Whether the owner typed to her by hand in the last 6 hours (WH10): an echo not of ours. */
@@ -599,6 +613,7 @@ async function prepareEvent({
     dispatch.inboundKind === 'story_reply' ||
     dispatch.inboundKind === 'story_mention' ||
     dispatch.inboundKind === 'shared_post' ||
+    dispatch.inboundKind === 'starter_question' ||
     (dispatch.inboundKind === 'referral' && dispatch.carriedMessage !== null)
   ) {
     isOwnerChatting = await readIsOwnerChatting({
@@ -609,8 +624,19 @@ async function prepareEvent({
   }
   const commentedPost =
     dispatch.inboundKind === 'comment' || dispatch.inboundKind === 'live_comment'
-      ? await readCommentedPost({ context, account, instagramMediaId: dispatch.instagramMediaId })
+      ? await readPostOfEvent({ context, account, instagramMediaId: dispatch.instagramMediaId })
       : null;
+  const isOwnSharedPost =
+    dispatch.inboundKind === 'shared_post' &&
+    decision.status === 'processed' &&
+    account.isAutomationEnabled
+      ? await readIsOwnSharedPost({
+          context,
+          account,
+          instagramMediaId: dispatch.sharedMediaId,
+          occurredAt,
+        })
+      : false;
   return {
     dispatch,
     account,
@@ -619,6 +645,7 @@ async function prepareEvent({
     isStopWord: stopWord,
     isOwnerChatting,
     commentedPost,
+    isOwnSharedPost,
   };
 }
 
@@ -633,16 +660,20 @@ function describeMetaGraphApiError(error: MetaGraphApiError): string {
 /**
  * Meta refused the account's token on the post read (D44, the one exception to failing open): the
  * channel account's break (`markAccountBroken` — the guarded status change, the reconnect notice
- * and the lanes' login stop, SN5), then the event fails at once. Any other failure returns, for the caller to fail open.
+ * and the lanes' login stop, SN5), then the event fails at once — but a shared post's owner read
+ * (`isOwnerIncluded`) only decides who is thanked, so her message is taken in all the same
+ * (fix-lane-thirteen-edge-cases D25). Any other failure returns, for the caller to fail open.
  */
 async function failOnTokenRefusal({
   context,
   account,
   error,
+  isOwnerIncluded,
 }: {
   context: ClaimedEventContext;
   account: InstagramWebhookProcessingAccount;
   error: unknown;
+  isOwnerIncluded: boolean;
 }): Promise<void> {
   if (!(error instanceof MetaGraphApiError) || error.errorClass !== 'auth') return;
   // The channel account's break: the status change, the reconnect notice and the lanes' login stop.
@@ -652,26 +683,30 @@ async function failOnTokenRefusal({
     channelAccountId: account.channelAccountId,
     requestId: context.requestId,
   });
+  if (isOwnerIncluded) return;
   throw new InstagramWebhookEventPermanentError(describeMetaGraphApiError(error), { cause: error });
 }
 
 /**
- * A comment's post (D18, IA17): the stored row, else one fail-open Meta read of it (no lock held) —
+ * An event's post (D18, IA17) — a comment's, or one she shared: the stored row, else one fail-open Meta read of it (no lock held) —
  * its publish time for the `between` scope and "next post" linking, its row for the missed-comment
  * watch (P315). The read asks for the post's collab partners only when the account's connection holds
  * `pages_read_engagement`; the client reads again without them when Meta refuses the expansion, so the
  * comment is always matched (feat-instagram-collabs-and-media WK3). It reads only an unstored post, so
  * it never marks a post gone — the missed-comment check does (WK1).
  */
-async function readCommentedPost({
+async function readPostOfEvent({
   context,
   account,
   instagramMediaId,
+  isOwnerIncluded = false,
 }: {
   context: ClaimedEventContext;
   account: InstagramWebhookProcessingAccount;
   instagramMediaId: string;
-}): Promise<PreparedEvent['commentedPost']> {
+  /** Ask whose post it is — a shared post may be anyone's (fix-lane-thirteen-edge-cases SP2). */
+  isOwnerIncluded?: boolean;
+}): Promise<PostOfEvent> {
   const stored = await context.services.instagramMediaService.findStoredMedia({
     scope: context.scope,
     channelAccount: {
@@ -686,17 +721,85 @@ async function readCommentedPost({
       encryptedAccessToken: account.encryptedAccessToken,
       instagramMediaId,
       isCollaboratorsIncluded: account.isCollaboratorsAccessGranted,
+      isOwnerIncluded,
       requestId: context.requestId,
     });
     return { stored, read };
   } catch (error) {
-    await failOnTokenRefusal({ context, account, error });
+    // "No permission" on a post that may be another account's says nothing about this account's
+    // login: only a refused token breaks it there (SP2).
+    const isPostRefused =
+      isOwnerIncluded &&
+      error instanceof MetaGraphApiError &&
+      error.instagramErrorCode !== INSTAGRAM_ACCESS_TOKEN_ERROR_CODE;
+    if (!isPostRefused) await failOnTokenRefusal({ context, account, error, isOwnerIncluded });
     logger.warn(
       { ...eventLogFields(context), failure: describeInstagramWebhookIntakeError(error) },
       'app.instagram_webhook.post_read_failed',
     );
     return { stored, read: null };
   }
+}
+
+/**
+ * Whether the post she shared is the account's own (fix-lane-thirteen-edge-cases SP2, SP3, #3; D8–D11),
+ * settled before the event's transaction and only when a live "any post" automation could answer it:
+ * a stored post is; another one is when Instagram answers the account's own login for it and names no
+ * other owner — it is then stored, so its next share needs no read (a failed store is logged). A post
+ * Instagram does not answer for is not known to be the account's: the share starts no thank-you.
+ */
+async function readIsOwnSharedPost({
+  context,
+  account,
+  instagramMediaId,
+  occurredAt,
+}: {
+  context: ClaimedEventContext;
+  account: InstagramWebhookProcessingAccount;
+  instagramMediaId: string | null;
+  occurredAt: Date;
+}): Promise<boolean> {
+  if (instagramMediaId === null) return false;
+  const { scope, services } = context;
+  const channelAccount = {
+    organizationId: account.instagramAccount.organizationId,
+    channelAccountId: account.channelAccountId,
+  };
+  const canStart = await services.automationService.hasAnySharedPostCandidate({
+    scope,
+    channelAccount,
+    at: occurredAt,
+  });
+  if (!canStart) return false;
+  const { stored, read } = await readPostOfEvent({
+    context,
+    account,
+    instagramMediaId,
+    isOwnerIncluded: true,
+  });
+  if (stored !== null) return true;
+  if (read === null) return false;
+  if (
+    read.username !== undefined &&
+    read.username.toLowerCase() !== account.username?.toLowerCase()
+  ) {
+    return false;
+  }
+  try {
+    const post = await services.instagramMediaService.upsertFromInstagram({
+      scope,
+      channelAccount,
+      mediaItem: read,
+    });
+    // Stored under another account of the organization: it is that account's post.
+    if (post === null) return false;
+  } catch (error) {
+    logger.warn(
+      { ...eventLogFields(context), failure: describeInstagramWebhookIntakeError(error) },
+      'app.instagram_webhook.post_store_failed',
+    );
+  }
+  return true;
 }
 
 /**
@@ -943,6 +1046,7 @@ async function handleDirectMessageDispatch({
           })
         : null,
     sharedMediaId: dispatch.sharedMediaId,
+    isOwnSharedPost: prepared.isOwnSharedPost,
     isStoryShare: dispatch.isStoryShare,
     isFirstMessage,
     isFirstInChat,
@@ -1055,6 +1159,10 @@ async function callRunEngine({
         ...trigger,
         kind: 'starter_question',
         starterQuestion: dispatch.starterQuestion,
+        // A question no automation takes goes on as her message (WL1).
+        isFirstMessage,
+        isFirstInChat,
+        isOwnerChatting: prepared.isOwnerChatting,
       });
     case 'referral':
       // Her message the referral rode on goes on as a message when no automation takes the
@@ -2043,7 +2151,8 @@ async function readMentionText({
       })) ?? null
     );
   } catch (error) {
-    if (isMetaTokenRefused(error)) await failOnTokenRefusal({ context, account, error });
+    if (isMetaTokenRefused(error))
+      await failOnTokenRefusal({ context, account, error, isOwnerIncluded: false });
     if (isTransientMentionReadFailure(error) && !context.isLastAttempt) throw error;
     // The code only — never the text (K2).
     logger.warn(

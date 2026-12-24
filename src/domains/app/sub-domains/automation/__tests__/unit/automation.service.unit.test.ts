@@ -194,7 +194,11 @@ function setup({
   withStarterSync?: boolean;
 } = {}) {
   const automationRepository = {
-    countLiveOfAccount: vi.fn(async () => ({ channelAccountId: 5 as number | null, liveCount: 3 })),
+    countLiveOfAccount: vi.fn(async () => ({
+      channelAccountId: 5 as number | null,
+      liveCount: 3,
+      answeringCount: 2,
+    })),
     list: vi.fn(async (_input: { query: Record<string, unknown> }) => ({
       items: [automationRow()],
       limit: 20,
@@ -332,6 +336,7 @@ describe('AutomationService.listAutomations (route 27)', () => {
     automationRepository.countLiveOfAccount.mockResolvedValueOnce({
       channelAccountId: null,
       liveCount: 0,
+      answeringCount: 0,
     });
 
     await expect(service.listAutomations({ scope, query: listQuery() })).resolves.toEqual({
@@ -339,7 +344,7 @@ describe('AutomationService.listAutomations (route 27)', () => {
       limit: 20,
       has_more: false,
       next_cursor: null,
-      totals: { live_count: 0, runs_started: 0 },
+      totals: { live_count: 0, answering_count: 0, runs_started: 0 },
     });
     expect(automationRepository.list).not.toHaveBeenCalled();
   });
@@ -361,7 +366,7 @@ describe('AutomationService.listAutomations (route 27)', () => {
 
     const page = await service.listAutomations({ scope, query: listQuery() });
 
-    expect(page.totals).toEqual({ live_count: 3, runs_started: 42 });
+    expect(page.totals).toEqual({ live_count: 3, answering_count: 2, runs_started: 42 });
     expect(page.items).toEqual([{ id: AUTOMATION_PUBLIC_ID }]);
   });
 
@@ -806,7 +811,11 @@ describe('AutomationService.updateAutomation — what a save removes (#21)', () 
         automationId: 11,
         channel: 'instagram',
         steps: ['email'],
-        keptMessageCount: 1,
+        messagePlaces: [
+          { number: 1, isKept: true, next: { number: 1, kind: 'text' } },
+          { number: 2, isKept: false, next: null },
+          { number: 3, isKept: false, next: null },
+        ],
       });
       expect(cancelWaitingMessages).not.toHaveBeenCalled();
     },
@@ -821,7 +830,7 @@ describe('AutomationService.updateAutomation — what a save removes (#21)', () 
     await service.updateAutomation(saved({ ...steps, phone: { ...question, on: false } }));
 
     expect(cancelRemovedSteps).toHaveBeenCalledWith(
-      expect.objectContaining({ steps: ['phone'], keptMessageCount: null }),
+      expect.objectContaining({ steps: ['phone'], messagePlaces: null }),
     );
   });
 

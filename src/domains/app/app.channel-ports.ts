@@ -120,7 +120,7 @@ export interface ChannelWaitingMessageSelection {
 
 /**
  * What a live edit took out of an automation (fix-automation-delivery-and-builder #21, D9): the
- * steps turned off, and the list messages past the ones it keeps.
+ * steps turned off, and the list messages after which nothing is left.
  */
 export interface ChannelRemovedStepSelection {
   /** The edit's transaction — the cancel joins its commit. */
@@ -129,9 +129,32 @@ export interface ChannelRemovedStepSelection {
   automationId: number;
   /** Every message of these steps. */
   steps: readonly ChannelMessageStep[];
-  /** The list messages numbered above this; `null` — no list message was removed. */
-  keptMessageCount: number | null;
+  /** The list messages, by their number before the edit, that leave their people nothing to wait for. */
+  messageNumbers: readonly number[];
   reason: string;
+}
+
+/**
+ * The list messages a live edit gave another place (fix-lane-thirteen-edge-cases #2, D21, D22), by
+ * their numbers before and after it.
+ */
+export interface ChannelMovedMessageSelection {
+  /** The edit's transaction — the moves join its commit. */
+  databaseHandle: ChannelPortDatabaseHandle;
+  organizationId: number;
+  automationId: number;
+  /** Every stored list message and where the people waiting for it go on; `null` — nowhere. */
+  places: ReadonlyArray<{
+    number: number;
+    isKept: boolean;
+    next: { number: number; kind: string } | null;
+  }>;
+}
+
+/** The runs that now wait for the list message numbered `messageNumber`. */
+export interface ChannelMovedRuns {
+  messageNumber: number;
+  automationRunIds: number[];
 }
 
 /** The run a cancelled message belonged to, and the message's place in it. */
@@ -318,6 +341,12 @@ export interface ChannelSendingPort {
   cancelRemovedStepMessages?(
     input: ChannelRemovedStepSelection,
   ): Promise<ChannelCancelledRunMessage[]>;
+  /**
+   * Gives the list messages of the open runs their place in the edited list, so each run still finds
+   * the message it waits for (fix-lane-thirteen-edge-cases #2); the caller moves the runs with them.
+   * Absent → a message keeps its number and is read by position.
+   */
+  moveListMessages?(input: ChannelMovedMessageSelection): Promise<ChannelMovedRuns[]>;
   /**
    * Whether a message at that place of the run is still waiting, being sent or unclear — so its
    * result can still move the run (#21, D10). Absent → the caller takes every run as healthy.

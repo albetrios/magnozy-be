@@ -20,6 +20,7 @@ import type {
   AutomationTargetScope,
   AutomationTriggerType,
   AutomationWindowState,
+  AutomationMessageKind,
 } from './automation.constants.js';
 import type { AutomationSteps } from './automation-steps.dto.js';
 
@@ -212,6 +213,8 @@ export interface AutomationListSummaryOutput {
   first_button_title: string | null;
   /** The messages in its list, plus one when that hello is sent; `0` for a draft without any. */
   message_count: number;
+  /** It asks for a follow: the follow step is on with a text to send (fix-lane-thirteen-edge-cases #14). */
+  has_follow_step: boolean;
 }
 
 /** The Automation list row of route 27 (routes-final § 4.A.6). */
@@ -294,7 +297,12 @@ export interface AutomationPageOutput {
   limit: number;
   has_more: boolean;
   next_cursor: string | null;
-  totals: { live_count: number; runs_started: number };
+  totals: {
+    live_count: number;
+    /** The live ones that answer now: not stopped, inside their dates (fix-lane-thirteen-edge-cases #6). */
+    answering_count: number;
+    runs_started: number;
+  };
 }
 
 /** Route 31's optional reason and note (AU16, P11). */
@@ -334,6 +342,22 @@ export interface AutomationOpenRunCancelInput {
 export type AutomationOpenRunCancelStep = (input: AutomationOpenRunCancelInput) => Promise<number>;
 
 /**
+ * Where an edit leaves the people waiting for one stored list message
+ * (fix-lane-thirteen-edge-cases #2, D21, D22).
+ */
+export interface AutomationMessagePlace {
+  /** The message's number before the edit (1 is the first). */
+  number: number;
+  /** `false` — the edit removed it. */
+  isKept: boolean;
+  /**
+   * The message they go on with, by its number and kind after the edit: the message itself, or a
+   * removed one's next kept message. `null` — none is left for them.
+   */
+  next: { number: number; kind: AutomationMessageKind } | null;
+}
+
+/**
  * What a live edit removed from an automation (fix-automation-delivery-and-builder #21, D9), inside
  * the save's transaction, which holds the automation `FOR UPDATE`.
  */
@@ -346,8 +370,8 @@ export interface AutomationRemovedStepsCancelInput {
   channel: ChannelAccountChannel;
   /** The steps turned off. */
   steps: ReadonlyArray<'hello' | 'follow' | 'email' | 'phone'>;
-  /** How many list messages the edit keeps; `null` — it removed none. */
-  keptMessageCount: number | null;
+  /** Where each stored list message went; `null` — every one keeps its place. */
+  messagePlaces: readonly AutomationMessagePlace[] | null;
 }
 
 /**

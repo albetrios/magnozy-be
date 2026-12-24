@@ -17,7 +17,7 @@ automation — would it start for this text or stored comment, step by step (rou
 36–37 `…/{automation_id}/failed-messages/summary` · `/retry`, over the channel's sending port — R19). All-time counts live in 16 slot rows
 (`app.automation_counts` — runs, taps, typed answers, and since feat-launch-ui-api-gaps D11 the
 followers gained and the DMs sent, which the list rows show as `followers_count` /
-`messages_count`; each list row also names the post or reel it listens to, `target_instagram_media_id`, so the list can show that post's picture — fix-design-ditto BR1 — and which posts it answers, `target_scope` with `target_starts_at` / `target_ends_at`, so the list can say "your next post" or a date range — fix-partly-fixed-bugs AL1) and the reply pacing in `app.automation_reply_states`. The suggestions
+`messages_count`; its `summary` says whether it asks for a follow, `has_follow_step`, so 0 followers and no follow step are told apart, and the list's `meta.totals` count the live automations and, in `answering_count`, the ones that answer now (not stopped, by the system or by their health, and inside their dates) — fix-lane-thirteen-edge-cases LT1, LT2; each list row also names the post or reel it listens to, `target_instagram_media_id`, so the list can show that post's picture — fix-design-ditto BR1 — and which posts it answers, `target_scope` with `target_starts_at` / `target_ends_at`, so the list can say "your next post" or a date range — fix-partly-fixed-bugs AL1) and the reply pacing in `app.automation_reply_states`. The suggestions
 (`GET …/automations/suggestions?channel_account_id=`, feat-launch-ui-api-gaps D25, 12-D5) name the
 ways to start the account has no live automation of, `reason: "unused"`. Event processing
 (sub-domain 5) links waiting "next post" automations to a new post through this service, and every
@@ -186,6 +186,8 @@ the read job at R41); the automation object shows the open one as `open_backfill
   cancel the waiting messages of just those, and the runs held at them end `cancelled_by_owner` in the
   save's commit (`cancelRemovedSteps`, wired to the run engine — fix-automation-delivery-and-builder #21);
   everyone who waits for something kept goes on.
+  Which message went is read from the two lists (`automationMessagePlaces`), so removing one before
+  others keeps the later ones on their way (fix-lane-thirteen-edge-cases #2, D21–D23).
 - **The restore (change-automation-lifecycle AL3):** a deleted automation comes back until the purge — a
   draft stays a draft, anything else comes back `paused` (never `live`; go-live reruns every check); a
   link name taken meanwhile gets a free one and the warning `ref_code_changed`; the runs the delete
