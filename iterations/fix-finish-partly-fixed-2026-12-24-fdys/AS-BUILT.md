@@ -33,7 +33,7 @@ In the running app with a fake Instagram, 2026-12-24. One checker per bug; every
 | R4 #2 | Cases a, b and c, on the website and by API; an edit that takes over the removed message's link or words; pause with cancel | Fixed properly | Saving at the exact moment a message is sent; comment automations |
 | R4 #3 | The own post by id, link, reel link and link with `?igsh`, not stored before; a post 200 days old behind 401 newer ones; a stranger's post by id and by link | Fixed properly after a second round: the first missed old posts (D30). The old post took three reads of the newest posts and one by date. A stranger's post never got a thank-you, and its repeated link cost no new read | **Needs a real Instagram check:** what a link-only share really carries, and whether reading by date (`since` / `until`) works as documented |
 | R4 #7 | The live count on the website's Workspaces page, with a paused account | Fixed properly | — |
-| R4 #10 | The recount, with `BILLING_PERIOD_COUNTERS_ENABLED` on and off; a DM Instagram refuses for good | The first round found the refused DM still counted: fixed (D28, D29). The recount was then right with the flag on and off. Still open, see Reviews | A restart during the recount: RECOUNT_RESULT_PLACEHOLDER |
+| R4 #10 | The recount, with `BILLING_PERIOD_COUNTERS_ENABLED` on and off; a DM Instagram refuses for good | Fixed properly. The first round found the refused DM still counted: fixed (D28, D29). Upgrade test in both labs: teams whose refused DM the previous release (main) had counted, then the new release over it: every number became the DMs really sent (refused 3 → 2, retried by the owner 3 → 2, stopped 1 → 4), the untouched ones stayed. Then a restart: a later worker's first recount changed none of eight right numbers | Refusals other than an unknown user and a bad text; a real change of month |
 | R5 #9 | Two teams that held both spellings before the migration; saved segments, filters and broadcast audiences by either spelling; a pair saved the old way later | Fixed properly: one tag per person, one row, the same people by either spelling. The later pair was joined in under a minute. No message or event was sent | — |
 
 ## Reviews
@@ -45,7 +45,7 @@ SQL design, tenant isolation, idempotency, production hardening, and two verifie
 | R4 #2: an edit that borrows the removed message's words left the waiting person with nothing | Fixed (D22, `a65decf`) |
 | R4 #3: the Instagram reads held a database slot and ignored Instagram's usage limits | Fixed (D24, `c48b077`) |
 | R5 #9: the merge locked `app.contacts` first and held it to the end | Fixed: locked last, with time limits (D25, `2fac5c7`) |
-| R4 #10: after a worker restart, the recount could take a refused DM out twice | **Open.** The fix, a mark on each send attempt (migration `20261224130000`), and an upgrade test from main are in progress |
+| R4 #10: after a worker restart, the recount could take a refused DM out twice | Fixed (D31, `fbbc829`): a mark on each send attempt, migration `20261224130000`. The second review found nothing more |
 
 The other review findings and what was decided: D20, D21, D23, D26, D27.
 

@@ -2,7 +2,7 @@
 
 ## Still open in this iteration
 
-- **R4 #10, a worker restart during the recount.** A review found that the recount could take a refused DM out twice. The fix (a mark on each send attempt, migration `20261224130000`) and an upgrade test from main are in progress. Result: RECOUNT_RESULT_PLACEHOLDER
+Nothing. The recount after a worker restart, found in review, is fixed and tested ([D31](decisions.md)).
 
 ## Deploy steps
 
