@@ -284,6 +284,8 @@ describe('Security: Instagram account resolvers and token isolation (IA5, IA6) a
            -- either: a member-gated SECURITY DEFINER read in its own migration, exercised by the
            -- chooser's integration suite.
            AND p.proname <> 'list_organization_counts_for_user'
+           -- The tag-spelling merge (fix-finish-partly-fixed R4) runs as its caller: held by the next test.
+           AND p.proname NOT IN ('fn_contact_tag_key', 'fn_merge_contact_tag_spellings', 'fn_respell_tag_conditions')
          ORDER BY p.proname
       `),
     );
@@ -312,6 +314,39 @@ describe('Security: Instagram account resolvers and token isolation (IA5, IA6) a
       true,
       true,
       true,
+    ]);
+  });
+
+  it('the tag-spelling functions run as their caller and are not PUBLIC-executable', async () => {
+    const functions = rowsOf<{
+      name: string;
+      is_security_definer: boolean;
+      public_can_execute: boolean;
+      app_can_execute: boolean;
+    }>(
+      await database.execute(drizzleSql`
+        SELECT p.proname AS name,
+               p.prosecdef AS is_security_definer,
+               EXISTS (SELECT 1 FROM aclexplode(COALESCE(p.proacl, acldefault('f', p.proowner))) AS acl
+                        WHERE acl.grantee = 0 AND acl.privilege_type = 'EXECUTE') AS public_can_execute,
+               has_function_privilege('magnozy_be_app', p.oid, 'EXECUTE') AS app_can_execute
+          FROM pg_proc p
+          JOIN pg_namespace n ON n.oid = p.pronamespace
+         WHERE n.nspname = 'app'
+           AND p.proname IN ('fn_contact_tag_key', 'fn_merge_contact_tag_spellings', 'fn_respell_tag_conditions')
+         ORDER BY p.proname
+      `),
+    );
+    // As its caller, the merge sees only the organization row-level security shows it.
+    const asCaller = {
+      is_security_definer: false,
+      public_can_execute: false,
+      app_can_execute: true,
+    };
+    expect(functions).toEqual([
+      { name: 'fn_contact_tag_key', ...asCaller },
+      { name: 'fn_merge_contact_tag_spellings', ...asCaller },
+      { name: 'fn_respell_tag_conditions', ...asCaller },
     ]);
   });
 
