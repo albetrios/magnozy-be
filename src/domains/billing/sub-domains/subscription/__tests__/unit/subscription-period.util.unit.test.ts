@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   addMonths,
   monthlyQuotaWindow,
+  type QuotaPeriodHistorySubscription,
   resolveQuotaPeriod,
+  resolveQuotaPeriodHistory,
 } from '@/domains/billing/sub-domains/subscription/subscription-period.util.js';
 
 /** UTC Date (month is 0-indexed) — the util works in UTC, so the test must not depend on the host's time zone. */
@@ -153,5 +155,95 @@ describe('resolveQuotaPeriod (fix-dm-engine-hardening BP1, D24)', () => {
       expect(period.start.toISOString()).toBe('2026-11-09T08:00:00.000Z');
       expect(period.end.toISOString()).toBe('2026-12-09T08:00:00.000Z');
     }
+  });
+});
+
+describe('resolveQuotaPeriodHistory (bug R4 #10)', () => {
+  const day = (date: string) => new Date(`${date}T10:00:00Z`);
+  const row = (
+    from: string,
+    rest: Partial<QuotaPeriodHistorySubscription> = {},
+  ): QuotaPeriodHistorySubscription => ({
+    status: 'ACTIVE',
+    created_at: day(from),
+    updated_at: day(from),
+    current_period_start: day(from),
+    trial_end: null,
+    canceled_at: null,
+    last_stripe_event_created_at: null,
+    ...rest,
+  });
+  /** Each stretch as `<window start>:<source>@<from>`. */
+  const historyOf = (
+    subscriptions: QuotaPeriodHistorySubscription[],
+    { signedUp = '2026-11-20', now = '2026-12-24' } = {},
+  ) =>
+    resolveQuotaPeriodHistory({
+      subscriptions,
+      organizationCreatedAt: day(signedUp),
+      now: day(now),
+    }).map(
+      ({ start, source, from }) =>
+        `${start.toISOString().slice(5, 10)}:${source}@${from.toISOString().slice(5, 10)}`,
+    );
+
+  it('tells a trial and the paid months after it', () => {
+    const paid = row('2026-12-05', {
+      trial_end: day('2026-12-12'),
+      current_period_start: day('2026-12-12'),
+    });
+    expect(historyOf([paid])).toEqual([
+      '11-20:signup@11-20',
+      '12-05:subscription@12-05',
+      '12-12:subscription@12-12',
+    ]);
+    // Still trying, or Stripe's news of the paid period not here yet.
+    expect(
+      historyOf([row('2026-12-20', { status: 'TRIALING', trial_end: day('2026-12-27') })]),
+    ).toEqual(['11-20:signup@11-20', '12-20:subscription@12-20']);
+  });
+
+  it('ends a plan when it ended, not when the cancel was asked for, and falls back to Free', () => {
+    const cancelledAtPeriodEnd = row('2026-11-22', {
+      status: 'CANCELED',
+      canceled_at: day('2026-12-01'),
+      last_stripe_event_created_at: day('2026-12-22'),
+    });
+    expect(historyOf([cancelledAtPeriodEnd])).toEqual([
+      '11-20:signup@11-20',
+      '11-22:subscription@11-22',
+      '12-20:signup@12-22',
+    ]);
+  });
+
+  it('puts a plan right after the one it replaced, and leaves out a checkout never paid', () => {
+    expect(
+      historyOf([
+        row('2026-12-15'),
+        row('2026-12-02', { status: 'INCOMPLETE_EXPIRED' }),
+        row('2026-12-10', { status: 'CANCELED', canceled_at: day('2026-12-15') }),
+      ]),
+    ).toEqual(['11-20:signup@11-20', '12-10:subscription@12-10', '12-15:subscription@12-15']);
+  });
+
+  it("ends on the current period's window, at most 13 months back", () => {
+    const subscriptions = [row('2024-01-31', { current_period_start: day('2026-11-30') })];
+    const history = resolveQuotaPeriodHistory({
+      subscriptions,
+      organizationCreatedAt: day('2023-05-09'),
+      now: day('2026-12-24'),
+    });
+    expect(history.at(-1)).toMatchObject(
+      resolveQuotaPeriod({
+        subscription: subscriptions[0]!,
+        organizationCreatedAt: day('2023-05-09'),
+        now: day('2026-12-24'),
+        hadSubscription: true,
+      }),
+    );
+    expect(history.at(-1)?.to).toBeNull();
+    // Stripe moved the row's period on; it is one cycle from the start.
+    expect(history.at(-1)?.cycleStartedAt).toEqual(day('2024-01-31'));
+    expect(history[0]?.from).toEqual(day('2025-11-24'));
   });
 });

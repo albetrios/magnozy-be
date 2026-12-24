@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import type { RequestScopedPostgresDatabase } from '@/infrastructure/database/contexts/database-context-runtime.js';
 import type { RepairDutyContext } from '@/infrastructure/queue/worker-runtime/repair-duty.util.js';
 import {
@@ -35,8 +35,12 @@ import {
   type MessageQuotaPeriodKey,
 } from '@/domains/app/sub-domains/instagram-sending/message-month-count.repository.js';
 import type { MessageMonthCountService } from '@/domains/app/sub-domains/instagram-sending/message-month-count.service.js';
+import { createTestSubscription } from '@/domains/billing/__tests__/factories/subscription.factory.js';
+import { addMonths } from '@/domains/billing/sub-domains/subscription/subscription-period.util.js';
+import { subscriptions } from '@/domains/billing/sub-domains/subscription/subscription.schema.js';
 import { env } from '@/shared/config/env.config.js';
 import { createTestOrganization } from '@/tests/factories/organization.factory.js';
+import { createTestPlan } from '@/tests/factories/plan.factory.js';
 import { createTestUser } from '@/tests/factories/user.factory.js';
 import {
   getOperatorDatabase,
@@ -357,44 +361,20 @@ describe('the month recount from the DMs really sent (database)', () => {
     expect(await shown(other)).toBe(3);
   });
 
-  it('keeps what a period carried in: the DMs since the carried period began', async () => {
-    // Trial from about ten days ago, paid since yesterday: the paid period carried the trial's 5.
-    const paidStart = new Date(Date.now() - DAY);
-    const repository = new MessageMonthCountRepository();
-    await insertMessages({ count: 5, sent_at: new Date(Date.now() - 2 * DAY) });
-    await insertMessages({ count: 4 });
-    await storeCount({
-      periodStart: dateOf(team.periodStartsAt),
-      count: 5,
-      updatedAt: new Date(Date.now() - 2 * DAY),
-    });
-    const period = {
-      startDate: dateOf(paidStart),
-      endDate: dateOf(new Date(paidStart.getTime() + 30 * DAY)),
-      carry: 'previous_period' as const,
-      startsAt: paidStart,
-    };
-    expect(
-      await inScope(() =>
-        repository.addMissingToMonth({ organizationId: team.organizationId, period }),
-      ),
-    ).toBe(4);
-    expect((await inScope(() => repository.readMonth(team.organizationId, period)))?.used).toBe(9);
-  });
-
-  it('takes no DM of the last billing month from the calendar row the old worker counted into', async () => {
+  it('takes no DM of the last billing month, whatever the old worker left in the calendar row', async () => {
     // Paid for months: this period follows the last one, and the calendar row was counted into last.
     const lastStart = new Date(team.periodStartsAt);
     // A 29th to 31st may not exist in the month before.
     lastStart.setUTCDate(Math.min(lastStart.getUTCDate(), 28));
     lastStart.setUTCMonth(lastStart.getUTCMonth() - 1);
-    const firstOfStartMonth = `${dateOf(team.periodStartsAt).slice(0, 7)}-01`;
+    await createOrganizationAt(new Date(lastStart.getTime() - 100 * DAY));
+    await subscribe({ createdAt: lastStart, periodStart: team.periodStartsAt });
     await storeCount({
       periodStart: dateOf(lastStart),
       count: 6,
       updatedAt: new Date(team.periodStartsAt.getTime() - DAY),
     });
-    await storeCount({ periodStart: firstOfStartMonth, count: 8 });
+    await storeCount({ periodStart: `${dateOf(team.periodStartsAt).slice(0, 7)}-01`, count: 8 });
     await storeCount({
       periodStart: dateOf(team.periodStartsAt),
       count: 1,
@@ -402,19 +382,141 @@ describe('the month recount from the DMs really sent (database)', () => {
     });
     await insertMessages({ count: 6, sent_at: new Date(team.periodStartsAt.getTime() - HOUR) });
     await insertMessages({ count: 2 });
-    expect(
-      await inScope(() =>
-        new MessageMonthCountRepository().addMissingToMonth({
-          organizationId: team.organizationId,
-          period: {
-            startDate: dateOf(team.periodStartsAt),
-            endDate: '2099-01-01',
-            carry: 'previous_period',
-            startsAt: team.periodStartsAt,
-          },
-        }),
-      ),
-    ).toBe(1);
+    expect(await recount()).toBe(1);
+    expect(await shown()).toBe(2);
+  });
+
+  /** Moves the team's sign-up. */
+  async function createOrganizationAt(createdAt: Date): Promise<void> {
+    await operatorQuery`
+      UPDATE tenancy.organizations SET created_at = ${createdAt.toISOString()}::timestamptz
+      WHERE id = ${team.organizationId}`;
+  }
+
+  /** One subscription row of the team, as Stripe's webhooks leave it. */
+  async function subscribe({
+    createdAt,
+    periodStart = createdAt,
+    trialEnd = null,
+    endedAt = null,
+  }: {
+    createdAt: Date;
+    periodStart?: Date;
+    trialEnd?: Date | null;
+    endedAt?: Date | null;
+  }): Promise<void> {
+    const plan = await createTestPlan();
+    const subscription = await createTestSubscription({
+      organizationId: team.organizationId,
+      planId: plan.id,
+      status: endedAt === null ? 'ACTIVE' : 'CANCELED',
+    });
+    await getOperatorDatabase()
+      .update(subscriptions)
+      .set({
+        created_at: createdAt,
+        current_period_start: periodStart,
+        current_period_end: new Date(periodStart.getTime() + 30 * DAY),
+        trial_end: trialEnd,
+        canceled_at: endedAt,
+        last_stripe_event_created_at: endedAt,
+      })
+      .where(eq(subscriptions.id, subscription.id));
+  }
+
+  describe('a billing month that carried others in', () => {
+    /** Days back, all moved one day further when one of them would be a 1st. */
+    let shiftDays: number;
+    const daysAgo = (days: number) => new Date(Date.now() - (days + shiftDays) * DAY);
+    /** `count` DMs sent `days` ago, a bit after that day's change. */
+    const sendAt = (days: number, count: number) =>
+      insertMessages({ count, sent_at: new Date(daysAgo(days).getTime() + HOUR) });
+    const store = (days: number, count: number, updatedDaysAgo: number) =>
+      storeCount({
+        periodStart: dateOf(daysAgo(days)),
+        count,
+        updatedAt: new Date(daysAgo(updatedDaysAgo).getTime() + 2 * HOUR),
+      });
+
+    beforeEach(() => {
+      shiftDays = 0;
+      while ([12, 10, 8, 6, 4, 3].some((days) => daysAgo(days).getUTCDate() === 1)) shiftDays += 1;
+    });
+
+    /** Free from 12 days ago (5 DMs), a trial from 8 (7 DMs), paid from 4 (3 DMs): 15 in all. */
+    async function signUpTryAndPay(): Promise<void> {
+      // Signed up a month before: the first Free window's DMs belong to no later month.
+      const signUp = addMonths({ base: daysAgo(12), months: -1 });
+      await createOrganizationAt(signUp);
+      await insertMessages({ count: 9, sent_at: new Date(signUp.getTime() + DAY) });
+      await subscribe({ createdAt: daysAgo(8), trialEnd: daysAgo(4), periodStart: daysAgo(4) });
+      await sendAt(12, 5);
+      await sendAt(8, 7);
+      await sendAt(4, 3);
+    }
+
+    it.each([
+      { stoppedDuring: 'Free', free: 2, trial: 9, paid: 12 },
+      { stoppedDuring: 'the trial', free: 5, trial: 7, paid: 10 },
+      { stoppedDuring: 'paid', free: 5, trial: 12, paid: 13 },
+      { stoppedDuring: 'nothing', free: 5, trial: 12, paid: 15 },
+    ])(
+      'Free, then a trial, then paid, stopped during $stoppedDuring: shows all 15',
+      async ({ free, trial, paid }) => {
+        await signUpTryAndPay();
+        await store(12, free, 12);
+        await store(8, trial, 8);
+        await store(4, paid, 4);
+        expect(await recount()).toBe(15 - paid);
+        expect(await shown()).toBe(15);
+      },
+    );
+
+    it('the same path with only the calendar row the old worker counted into', async () => {
+      await signUpTryAndPay();
+      await storeCount({ periodStart: thisMonth(), count: 24 });
+      expect(await recount()).toBe(15);
+      expect(await shown()).toBe(15);
+    });
+
+    /** Free from 12 days ago (5 DMs), paid from 10 (4 DMs), cancelled at once 6 days ago. */
+    async function cancelAtOnce(): Promise<void> {
+      await createOrganizationAt(daysAgo(12));
+      await subscribe({ createdAt: daysAgo(10), endedAt: daysAgo(6) });
+      await sendAt(12, 5);
+      await sendAt(10, 4);
+      await store(12, 5, 12);
+      await store(10, 9, 10);
+    }
+
+    it('cancelled at once and back on Free: none of the paid DMs', async () => {
+      await cancelAtOnce();
+      await sendAt(6, 3);
+      expect(await recount()).toBe(3);
+      expect(await shown()).toBe(8);
+    });
+
+    it('cancelled, then subscribed again: the Free DMs in between carry, the cancelled ones do not', async () => {
+      await cancelAtOnce();
+      await sendAt(6, 3);
+      await operatorQuery`
+        UPDATE app.message_month_counts SET count = 8, updated_at = ${daysAgo(5).toISOString()}::timestamptz
+        WHERE organization_id = ${team.organizationId} AND period_start = ${dateOf(daysAgo(12))}`;
+      await subscribe({ createdAt: daysAgo(3) });
+      await sendAt(3, 6);
+      await store(3, 10, 3);
+      expect(await recount()).toBe(4);
+      expect(await shown()).toBe(14);
+    });
+
+    it('cancelled, then subscribed again with no DM in between: the cancelled month carries', async () => {
+      await cancelAtOnce();
+      await subscribe({ createdAt: daysAgo(3) });
+      await sendAt(3, 6);
+      await store(3, 11, 3);
+      expect(await recount()).toBe(4);
+      expect(await shown()).toBe(15);
+    });
   });
 
   it('starts the next billing month at 0', async () => {

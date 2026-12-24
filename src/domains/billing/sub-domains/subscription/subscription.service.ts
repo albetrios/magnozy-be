@@ -9,7 +9,13 @@ import {
   RedisLockUnavailableError,
   withRedisLock,
 } from '@/infrastructure/cache/redis-lock.util.js';
-import { addMonths, type QuotaPeriod, resolveQuotaPeriod } from './subscription-period.util.js';
+import {
+  addMonths,
+  type QuotaPeriod,
+  type QuotaPeriodStretch,
+  resolveQuotaPeriod,
+  resolveQuotaPeriodHistory,
+} from './subscription-period.util.js';
 import { INACTIVE_SUBSCRIPTION_STATUSES } from './subscription.repository.js';
 import {
   CARD_REQUIRED_SUBSCRIPTION_STATUSES,
@@ -565,6 +571,33 @@ export class SubscriptionService {
       organizationCreatedAt: subject.organization_created_at,
       now: subject.database_now,
       hadSubscription: subject.had_subscription,
+    });
+  }
+
+  /**
+   * Which DM count period was in force when, oldest first, the last one {@link readQuotaPeriod}'s
+   * (bug R4 #10) — the month count's once-only recount follows it.
+   *
+   * @remarks
+   * - **Algorithm:** one read in the caller's organization scope (its creation time, the database
+   *   clock, its subscription rows), then {@link resolveQuotaPeriodHistory}.
+   * - **Failure modes:** a database error propagates; an unknown organization throws `NotFoundError`.
+   * - **Side effects:** none.
+   */
+  async readQuotaPeriodHistory(
+    scope: OrganizationPrincipalDatabaseScope,
+  ): Promise<QuotaPeriodStretch[]> {
+    const subject = await withAppDatabaseContext({
+      scope,
+      callback: () => this.repository.findQuotaPeriodHistorySubject(scope.organizationPublicId),
+    });
+    if (subject === null) {
+      throw new NotFoundError('Organization');
+    }
+    return resolveQuotaPeriodHistory({
+      subscriptions: subject.subscriptions,
+      organizationCreatedAt: subject.organization_created_at,
+      now: subject.database_now,
     });
   }
 

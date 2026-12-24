@@ -126,10 +126,13 @@ instagram_not_connected` for another organization's, a revoked or a non-Instagra
   period read, the month add (tombstones the copy after commit; TTL-only with `BILLING_PERIOD_COUNTERS_ENABLED`, R6) and route 64's read through the 10-second
   Redis copy `app:message_month_count:<organization>`.
   **The once-only recount (bug R4 #10)**: `repair-counts` recounts each organization's current month once, from the DMs
-  really sent (`recountMonth` → `addMissingToMonth`), so a number that had stopped is right again. A DM really sent is a
+  really sent (`recountMonth` → `readRecount`, `raiseMonth`), so a number that had stopped is right again. A DM really sent is a
   counted message `sent`, `unknown` or `sending`, plus the earlier sends its conversation copies tell of (a question asked
-  again, a message row already deleted). The missing DMs are added in one statement, never written as a total, so a claim
-  beside it is neither lost nor doubled; a count is never lowered, since old history may be gone. The done record is
+  again, a message row already deleted). One statement reads the DMs and the stored counts together and the difference is
+  added, never written as a total, so a claim beside it is neither lost nor doubled; a count is never lowered, since old
+  history may be gone. A quota period's number holds the DMs of every period it carried in, back to the first
+  (`message-month-recount.util.ts` over billing's `readQuotaPeriodHistory`): Free → trial → paid counts all three, a
+  cancelled plan's DMs stay out of the Free window and of the plan after it. The done record is
   `recounted_as` on one of the organization's rows: the way of counting it was recounted for, so a switch of
   `BILLING_PERIOD_COUNTERS_ENABLED` recounts once more, into the row read from then on. It waits until the worker process
   is up 10 minutes: the previous release's worker counts into the wrong row until it is gone.

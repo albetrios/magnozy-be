@@ -120,3 +120,174 @@ export function resolveQuotaPeriod({
     hadSubscription: isBilling || hadSubscription,
   };
 }
+
+/** How far back {@link resolveQuotaPeriodHistory} goes, in months — as long as the month counts are kept. */
+const QUOTA_PERIOD_HISTORY_MONTHS = 13;
+
+/** What {@link resolveQuotaPeriodHistory} reads of one subscription row. */
+export interface QuotaPeriodHistorySubscription {
+  status: string;
+  created_at: Date;
+  updated_at: Date;
+  current_period_start: Date;
+  trial_end: Date | null;
+  canceled_at: Date | null;
+  last_stripe_event_created_at: Date | null;
+}
+
+/**
+ * One stretch of time in which one DM-count window was in force: `from` inclusive, `to` exclusive
+ * (`null` = still). A window left and come back to (a cancelled plan falls back to its Free window)
+ * has one stretch for each time.
+ */
+export interface QuotaPeriodStretch extends QuotaPeriod {
+  /** When the unbroken run of monthly windows this one is part of began. */
+  cycleStartedAt: Date;
+  from: Date;
+  to: Date | null;
+}
+
+/** From `at` on, the count follows monthly windows of `anchor`. */
+interface QuotaPeriodChange {
+  at: Date;
+  anchor: Date;
+  cycleStartedAt: Date;
+  source: QuotaPeriod['source'];
+}
+
+/** The later of the given times; `null` when none is. */
+function latestOf(times: readonly (Date | null)[]): Date | null {
+  return times.reduce<Date | null>(
+    (latest, time) => (time !== null && (latest === null || time > latest) ? time : latest),
+    null,
+  );
+}
+
+/** The changes one subscription made: its start, its paid start after a trial, its last anchor, its end. */
+function subscriptionChanges({
+  subscription,
+  startedAt,
+  nextStartedAt,
+  organizationCreatedAt,
+  now,
+}: {
+  subscription: QuotaPeriodHistorySubscription;
+  startedAt: Date;
+  nextStartedAt: Date | null;
+  organizationCreatedAt: Date;
+  now: Date;
+}): QuotaPeriodChange[] {
+  const { current_period_start: periodStart, trial_end: trialEnd } = subscription;
+  // Stripe's `canceled_at` is when the cancel was asked for; the event that ended the row is later.
+  const ownEnd = QUOTA_PERIOD_ANCHOR_STATUSES.has(subscription.status)
+    ? null
+    : (latestOf([subscription.last_stripe_event_created_at, subscription.canceled_at]) ??
+      subscription.updated_at);
+  const isReplaced = nextStartedAt !== null && (ownEnd === null || ownEnd >= nextStartedAt);
+  const endedAt = isReplaced ? nextStartedAt : ownEnd;
+  // A trial's end is an anchor once the row's own period moved to it or past it.
+  const laterAnchors = [trialEnd !== null && trialEnd <= periodStart ? trialEnd : null, periodStart]
+    .filter((anchor) => anchor !== null)
+    .filter((anchor) => anchor > startedAt && anchor <= now)
+    .filter((anchor) => endedAt === null || anchor < endedAt);
+  const changes: QuotaPeriodChange[] = [];
+  for (const anchor of [startedAt, ...laterAnchors]) {
+    const previous = changes.at(-1);
+    // Stripe moves the row's period on every month: on the same day, it is the same cycle.
+    const isSameCycle =
+      previous !== undefined &&
+      monthlyQuotaWindow({ anchor: previous.anchor, now: anchor })
+        .start.toISOString()
+        .slice(0, 10) === anchor.toISOString().slice(0, 10);
+    changes.push({
+      at: anchor,
+      anchor,
+      cycleStartedAt: isSameCycle ? previous.cycleStartedAt : anchor,
+      source: 'subscription',
+    });
+  }
+  if (endedAt !== null && !isReplaced) {
+    changes.push({
+      at: endedAt,
+      anchor: organizationCreatedAt,
+      cycleStartedAt: endedAt,
+      source: 'signup',
+    });
+  }
+  return changes;
+}
+
+/**
+ * Which DM-count window was in force when, oldest first, the last one now's
+ * ({@link resolveQuotaPeriod}) — read back from the subscription rows (bug R4 #10): what the month
+ * count's recount follows from one carried period to the one before it.
+ *
+ * @remarks
+ * Notes: pure, at most {@link QUOTA_PERIOD_HISTORY_MONTHS} months back. A row tells its start, its
+ * trial's end, its last anchor and its end. What Stripe overwrote is not told: of two interval
+ * changes in one month only the last, and a pause that ended since reads as never having been.
+ */
+export function resolveQuotaPeriodHistory({
+  subscriptions,
+  organizationCreatedAt,
+  now,
+}: {
+  subscriptions: readonly QuotaPeriodHistorySubscription[];
+  organizationCreatedAt: Date;
+  now: Date;
+}): QuotaPeriodStretch[] {
+  const neverBilled: readonly string[] = NEVER_BILLED_SUBSCRIPTION_STATUSES;
+  const billed = subscriptions
+    .filter((subscription) => !neverBilled.includes(subscription.status))
+    .map((subscription) => ({
+      subscription,
+      startedAt: new Date(
+        Math.min(subscription.current_period_start.getTime(), subscription.created_at.getTime()),
+      ),
+    }))
+    .sort((first, second) => first.startedAt.getTime() - second.startedAt.getTime());
+  const firstStartedAt = billed[0]?.startedAt ?? null;
+  const changes: QuotaPeriodChange[] = [
+    {
+      at:
+        firstStartedAt !== null && firstStartedAt < organizationCreatedAt
+          ? firstStartedAt
+          : organizationCreatedAt,
+      anchor: organizationCreatedAt,
+      cycleStartedAt: organizationCreatedAt,
+      source: 'signup',
+    },
+    ...billed.flatMap(({ subscription, startedAt }, index) =>
+      subscriptionChanges({
+        subscription,
+        startedAt,
+        nextStartedAt: billed[index + 1]?.startedAt ?? null,
+        organizationCreatedAt,
+        now,
+      }),
+    ),
+  ];
+  const oldest = addMonths({ base: now, months: -QUOTA_PERIOD_HISTORY_MONTHS });
+  const stretches: QuotaPeriodStretch[] = [];
+  for (const [index, change] of changes.entries()) {
+    const until = changes[index + 1]?.at ?? null;
+    let from = new Date(Math.max(change.at.getTime(), oldest.getTime()));
+    while (from < (until ?? now) || (until === null && from <= now)) {
+      const window = monthlyQuotaWindow({ anchor: change.anchor, now: from });
+      const isLast = until === null ? window.end > now : window.end >= until;
+      const to = isLast ? until : window.end;
+      stretches.push({
+        ...window,
+        source: change.source,
+        hadSubscription:
+          change.source === 'subscription' || (firstStartedAt !== null && firstStartedAt < from),
+        cycleStartedAt: change.cycleStartedAt,
+        from,
+        to,
+      });
+      if (isLast) break;
+      from = window.end;
+    }
+  }
+  return stretches;
+}
