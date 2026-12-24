@@ -158,13 +158,15 @@ export interface InstagramSendResultInput {
     | undefined;
   /**
    * The claim whose DM this save settles, as the month counted it (bug R4 #10): the save takes it out
-   * again unless the DM ends `sent` or `unknown` ({@link INSTAGRAM_MONTH_COUNTED_RESULTS}). Absent =
-   * the caller does not know the claim's month; its count stays.
+   * again unless the DM ends `sent` or `unknown` ({@link INSTAGRAM_MONTH_COUNTED_RESULTS}), and marks
+   * the claim's attempt so (`is_month_count_returned`). Absent = the caller does not know the claim's
+   * month; its count stays.
    */
   monthClaim?:
     | {
-        claimedAt: Date;
-        /** The quota period the claim counted in (fix-dm-engine-hardening D42); absent = the calendar month of `claimedAt`. */
+        /** The claim's attempt; it began when the claim counted. */
+        attempt: InstagramSendAttemptKey;
+        /** The quota period the claim counted in (fix-dm-engine-hardening D42); absent = the calendar month the attempt began in. */
         period?: MessageQuotaPeriodKey | undefined;
       }
     | null

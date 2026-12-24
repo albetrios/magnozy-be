@@ -437,10 +437,11 @@ export const INSTAGRAM_SEND_MAYBE_DELIVERED_GROUPS: ReadonlySet<string> =
   new Set<InstagramSendResultGroup>(['no_answer']);
 
 /**
- * The result groups of a DM Meta refused for good, whose claim stayed counted in the month until the
- * save began to give it back (bug R4 #10) — what the once-only recount takes out again. Not here: a
- * group that put the message back or ended it before the call (its count went back even then), and
- * `try_later`, final only as `tries_used_up`.
+ * The result groups of a claim Meta refused for good, whatever became of its message: the release
+ * before kept such a claim's DM in the month (bug R4 #10), and the once-only recount takes it out. Not
+ * here: a group that put the message back or ended it before the call (its count went back even then),
+ * and the two whose answer alone does not tell — `try_later`, final only as `tries_used_up`, and
+ * `already_sent_first`, which can end `sent`.
  */
 export const INSTAGRAM_REFUSED_RESULT_GROUPS: readonly InstagramSendResultGroup[] = [
   'comment_gone',
@@ -451,7 +452,6 @@ export const INSTAGRAM_REFUSED_RESULT_GROUPS: readonly InstagramSendResultGroup[
   'person',
   'wrong_permission',
   'bad_text',
-  'already_sent_first',
 ];
 
 /**

@@ -190,11 +190,10 @@ describe('the month recount from the DMs really sent (database)', () => {
   }
 
   /** One recount: what it added and took out, `null` when it did not run. */
-  const recountBoth = (of = team, workerStartedAt = new Date()) =>
+  const recountBoth = (of = team) =>
     counts.recountMonth({
       scope: of.scope,
       organizationId: of.organizationId,
-      workerStartedAt,
       runInDatabaseSlot: (callback) => callback(),
     });
   /** The DMs a recount added, having taken none out. */
@@ -363,11 +362,8 @@ describe('the month recount from the DMs really sent (database)', () => {
   });
 
   describe.each([true, false])(
-    'a DM Instagram refused before this worker started, never given back (billing periods %s)',
+    'a DM Instagram refused whose count was never given back (billing periods %s)',
     (isByBillingPeriod) => {
-      const workerStartedAt = () => new Date(Date.now() - 5_000);
-      const before = () => new Date(Date.now() - 10_000);
-
       beforeEach(() => {
         env.BILLING_PERIOD_COUNTERS_ENABLED = isByBillingPeriod;
       });
@@ -377,19 +373,35 @@ describe('the month recount from the DMs really sent (database)', () => {
         status = 'skipped',
         reason = 'person_error',
         groups = ['person'],
-        startedAt = before(),
+        startedAt = new Date(Date.now() - 10_000),
+        ownerRetryAfter = null,
+        isMonthCountReturned = false,
       }: {
         status?: string;
-        reason?: string;
+        reason?: string | null;
         groups?: string[];
         startedAt?: Date;
+        /** The owner pressed Retry after that many of its claims. */
+        ownerRetryAfter?: number | null;
+        /** Refused by this release: the save gave the count back and marked the attempt. */
+        isMonthCountReturned?: boolean;
       } = {}): Promise<void> {
-        const [message] = await insertMessages({ count: 1, status, reason, sent_at: null });
+        const [message] = await insertMessages({
+          count: 1,
+          status,
+          reason,
+          sent_at: status === 'sent' ? new Date() : null,
+          owner_retry_at:
+            ownerRetryAfter === null
+              ? null
+              : new Date(startedAt.getTime() + ownerRetryAfter * 10 - 5),
+        });
         for (const [index, resultGroup] of groups.entries()) {
           await insertAttempt({
             message: message!,
-            startedAt: new Date(startedAt.getTime() + index),
+            startedAt: new Date(startedAt.getTime() + index * 10),
             resultGroup,
+            isMonthCountReturned,
           });
         }
       }
@@ -397,9 +409,9 @@ describe('the month recount from the DMs really sent (database)', () => {
       /** Recounts `stored`, says what changed, and that a second run changes nothing. */
       async function recountStored(stored: number) {
         await storeCount({ periodStart: currentRow(), count: stored });
-        const changed = await recountBoth(team, workerStartedAt());
+        const changed = await recountBoth();
         const month = await shown();
-        expect(await recountBoth(team, workerStartedAt())).toBeNull();
+        expect(await recountBoth()).toBeNull();
         expect(await shown()).toBe(month);
         return { ...changed, month };
       }
@@ -435,7 +447,15 @@ describe('the month recount from the DMs really sent (database)', () => {
       });
 
       it.each([
-        ['refused since the worker started', { startedAt: new Date(Date.now() + 60_000) }],
+        ['refused by this release, which gave its count back', { isMonthCountReturned: true }],
+        [
+          'sent, by the answer that it already was',
+          { status: 'sent', reason: null, groups: ['try_later', 'already_sent_first'] },
+        ],
+        [
+          'sent by such an answer, asked again and skipped while it waited',
+          { reason: 'window_closed', groups: ['try_later', 'already_sent_first'] },
+        ],
         [
           'put back, then cancelled',
           { status: 'cancelled', reason: 'cancelled_by_owner', groups: ['too_fast'] },
@@ -464,13 +484,34 @@ describe('the month recount from the DMs really sent (database)', () => {
         expect(await recountStored(4)).toEqual({ addedCount: 0, removedCount: 2, month: 2 });
       });
 
+      it('is one for each claim refused, whatever the owner’s retry of it ended in', async () => {
+        await insertMessages({ count: 1 });
+        const sent = { status: 'sent', reason: null, ownerRetryAfter: 1 };
+        await endedMessage({ ...sent, groups: ['bad_text', 'sent'] });
+        // Its last try-later before the press failed it; the ones before had put it back.
+        await endedMessage({
+          ...sent,
+          ownerRetryAfter: 2,
+          groups: ['try_later', 'try_later', 'sent'],
+        });
+        await endedMessage({ groups: ['wrong_permission', 'person'], ownerRetryAfter: 1 });
+        // Stored: 3 sent, and the 1, 1 and 2 claims refused.
+        expect(await recountStored(7)).toEqual({ addedCount: 0, removedCount: 4, month: 3 });
+      });
+
+      it('is one as "already sent" to another answer than ours', async () => {
+        await insertMessages({ count: 2 });
+        await endedMessage({ reason: 'duplicate', groups: ['already_sent_first'] });
+        expect(await recountStored(3)).toEqual({ addedCount: 0, removedCount: 1, month: 2 });
+      });
+
       it('is looked for once: a recount for the other way of counting takes nothing out', async () => {
         await insertMessages({ count: 2 });
         await endedMessage();
         await recountStored(3);
         env.BILLING_PERIOD_COUNTERS_ENABLED = !isByBillingPeriod;
         await storeCount({ periodStart: currentRow(), count: 3 });
-        expect(await recountBoth(team, workerStartedAt())).toEqual({
+        expect(await recountBoth()).toEqual({
           addedCount: 0,
           removedCount: 0,
         });
@@ -797,7 +838,6 @@ describe('the month recount from the DMs really sent (database)', () => {
       await service.recountMonth({
         scope: team.scope,
         organizationId: team.organizationId,
-        workerStartedAt: new Date(),
         runInDatabaseSlot: (callback) => callback(),
       }),
     );
@@ -1057,7 +1097,6 @@ describe('the month recount from the DMs really sent (database)', () => {
         .recountMonth({
           scope: team.scope,
           organizationId: team.organizationId,
-          workerStartedAt: new Date(),
           runInDatabaseSlot: (callback) => callback(),
         })
         .then(addedBy);
@@ -1205,17 +1244,19 @@ describe('the month recount from the DMs really sent (database)', () => {
     message,
     startedAt,
     resultGroup = 'sent',
+    isMonthCountReturned = false,
   }: {
     message: InstagramOutgoingMessageFixtureRow;
     startedAt: Date;
     resultGroup?: string;
+    isMonthCountReturned?: boolean;
   }): Promise<void> {
     await operatorQuery`
       INSERT INTO app.instagram_send_attempts
         (organization_id, channel_account_id, instagram_message_id, contact_id, lane, count_group,
-         started_at, result_group)
+         started_at, result_group, is_month_count_returned)
       VALUES (${team.organizationId}, ${team.channelAccountId}, ${message.id}, ${message.contact_id},
-        'fast', 'fast', ${startedAt.toISOString()}::timestamptz, ${resultGroup})`;
+        'fast', 'fast', ${startedAt.toISOString()}::timestamptz, ${resultGroup}, ${isMonthCountReturned})`;
   }
 
   /** Runs `callback` as the team's job does. */
@@ -1279,11 +1320,14 @@ describe('the month recount from the DMs really sent (database)', () => {
       expect([await storedCounts(), await storedCounts(other)]).toEqual(stored);
     });
 
-    it('takes out what was refused before its process started, not since, and logs it', async () => {
-      const uptimeMilliseconds = upLongEnough;
-      const processStartedAt = Date.now() - uptimeMilliseconds;
+    it('takes out a refused DM still counted, whenever it was refused, and logs it', async () => {
       await insertMessages({ count: 2 });
-      for (const startedAt of [processStartedAt - 60_000, processStartedAt + 60_000]) {
+      const processStartedAt = Date.now() - upLongEnough;
+      for (const [startedAt, isMonthCountReturned] of [
+        [processStartedAt - 60_000, true],
+        // By the release before, whose worker was still up.
+        [processStartedAt + 60_000, false],
+      ] as const) {
         const [message] = await insertMessages({
           count: 1,
           status: 'skipped',
@@ -1294,12 +1338,13 @@ describe('the month recount from the DMs really sent (database)', () => {
           message: message!,
           startedAt: new Date(startedAt),
           resultGroup: 'person',
+          isMonthCountReturned,
         });
       }
       await storeCount({ periodStart: currentRow(), count: 9 });
       const info = vi.spyOn(logger, 'info');
 
-      expect((await runDuty(repairService({ uptimeMilliseconds }))).done).toBe(1);
+      expect((await runDuty(repairService())).done).toBe(1);
       expect(await shown()).toBe(8);
       expect(info).toHaveBeenCalledWith(
         { organizationPublicId: team.organizationPublicId, addedCount: 0, removedCount: 1 },

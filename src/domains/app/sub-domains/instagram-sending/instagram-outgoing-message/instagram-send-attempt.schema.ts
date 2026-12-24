@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm';
 import {
   bigint,
   bigserial,
+  boolean,
   check,
   index,
   integer,
@@ -70,6 +71,11 @@ export const instagram_send_attempts = appSchema
       }),
       /** SHA-256 hex of the recipient, text and attachment id — the duplicate nets 2 and 3 (R7, SNM4). */
       payload_fingerprint: varchar('payload_fingerprint', { length: 64 }),
+      /**
+       * This claim's month count was given back, written in the same commit (bug R4 #10): what the
+       * once-only recount tells a refused DM still counted from one already taken out by.
+       */
+      is_month_count_returned: boolean('is_month_count_returned').notNull().default(false),
     },
     (table) => [
       primaryKey({ name: 'instagram_send_attempts_pkey', columns: [table.id, table.started_at] }),

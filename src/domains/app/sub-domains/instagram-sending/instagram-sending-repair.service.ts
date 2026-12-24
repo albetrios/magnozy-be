@@ -593,12 +593,14 @@ export class InstagramSendingRepairService {
       resultGroup: 'never_connected',
       isTryUsed: false,
     } as const;
-    if (!isInPeriod || claimedAt === null) return settled;
+    if (!isInPeriod || claimedAt === null || message.attempt_id === null) return settled;
+    const organizationId = Number(message.organization_id);
+    const attempt = { organizationId, id: Number(message.attempt_id), startedAt: claimedAt };
     const countGroup = (message.count_group ?? 'none') as InstagramSendAttemptCountGroup;
     return {
       ...settled,
       giveBack: { countGroup, claimedAt },
-      monthClaim: { claimedAt, period: monthPeriod },
+      monthClaim: { attempt, period: monthPeriod },
     };
   }
 
@@ -945,9 +947,9 @@ export class InstagramSendingRepairService {
 
   /**
    * Bug R4 #10 — recounts each organization's current month once, from the DMs really sent: one whose
-   * number had stopped shows them all again, and one that still holds DMs refused before this process
-   * started loses those. Works the organizations still due, by id, until the
-   * budget is spent; the next minute goes on. A failed one stays due; this process passes it over for
+   * number had stopped shows them all again, and one that still holds DMs the release before refused and
+   * never gave back loses those. Works the organizations still due, by id, until the budget is spent;
+   * the next minute goes on. A failed one stays due; this process passes it over for
    * a growing time ({@link noteMonthRecountFailure}), so the others go on and its read does not run
    * again every minute.
    *
@@ -968,7 +970,6 @@ export class InstagramSendingRepairService {
     ) {
       return { done: 0, backlog: 0 };
     }
-    const workerStartedAt = new Date(context.now.getTime() - uptimeMilliseconds);
     return runRepairDutyPieces<number>({
       context,
       runPiece: async (cursor) => {
@@ -997,7 +998,6 @@ export class InstagramSendingRepairService {
             const recounted = await monthCountService.recountMonth({
               scope: jobScopeFor(organizationPublicId),
               organizationId,
-              workerStartedAt,
               runInDatabaseSlot: (callback) => runInDatabaseSlot(callback),
             });
             this.monthRecountFailures.delete(organizationId);

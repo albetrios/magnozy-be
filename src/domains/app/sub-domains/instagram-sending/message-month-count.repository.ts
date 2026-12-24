@@ -293,11 +293,13 @@ export class MessageMonthCountRepository {
    *   earlier sends of a question asked again (the message row keeps only the newest) and the DMs
    *   whose message row went with its week part (30 days after the week). An erased contact's DMs are
    *   in the message rows only.
-   * - **A DM refused though counted:** a message counted as a DM that ended `failed`, `skipped` or
-   *   `expired`, whose newest send attempt began in the range and before `refusedBefore` and was
-   *   refused for good ({@link INSTAGRAM_REFUSED_RESULT_GROUPS}, or `tries_used_up`): the release
-   *   before gave no such count back. A message put back and ended while it waited is none. Attempts
-   *   are kept 8 days, so an older refusal is not on record.
+   * - **A DM refused though counted:** a claim of a message counted as a DM, begun in the range, that
+   *   Meta refused for good and whose attempt is not marked `is_month_count_returned`: the release
+   *   before gave no such count back, and wrote no mark. One for each claim, whatever became of the
+   *   message since (the owner's retry sent it). Refused for good: {@link INSTAGRAM_REFUSED_RESULT_GROUPS};
+   *   a `try_later` that failed the message (`tries_used_up`: its newest claim, or its newest before the
+   *   owner's retry); an `already_sent_first` that ended `duplicate`. Any other claim's count went back
+   *   even then. Attempts are kept 8 days, so an older refusal is not on record.
    * - **When it counts:** at its claim, as the live count does: a DM claimed just before a month's end
    *   and sent just after it is the old month's. The claim is the message's newest send attempt begun
    *   by the time it was sent; attempts are kept 8 days, an older DM is dated by when it was sent.
@@ -308,12 +310,12 @@ export class MessageMonthCountRepository {
   async readRecount({
     organizationId,
     ranges,
-    refusedBefore,
+    isRefusedRead,
   }: {
     organizationId: number;
     ranges: readonly MessageMonthRecountRange[];
-    /** Refused claims begun before it are read; `null` = none. */
-    refusedBefore: Date | null;
+    /** Whether the DMs refused though counted are read; else none is answered. */
+    isRefusedRead: boolean;
   }): Promise<MessageMonthRecountRead> {
     const rows = rowsOf<{
       kind: 'sent' | 'refused' | 'stored';
@@ -339,7 +341,7 @@ export class MessageMonthCountRepository {
           WHERE o.id = ${organizationId}
         ),
         claims AS MATERIALIZED (
-          SELECT a.instagram_message_id AS id, a.started_at, a.result_group
+          SELECT a.instagram_message_id AS id, a.started_at, a.result_group, a.is_month_count_returned
           FROM app.instagram_send_attempts a
           WHERE a.organization_id = ${organizationId}
         ),
@@ -378,23 +380,32 @@ export class MessageMonthCountRepository {
           JOIN ranges r ON c.counted_at >= r.from_at AND c.counted_at < r.to_at
           GROUP BY r.range_index, c.id, c.channel_account_id
         ),
+        ordered_claims AS (
+          SELECT claims.*, lead(started_at) OVER (PARTITION BY id ORDER BY started_at) AS next_started_at
+          FROM claims
+          WHERE ${isRefusedRead}::boolean
+        ),
         refused AS (
           SELECT r.range_index, m.channel_account_id
-          FROM claims c
+          FROM ordered_claims c
           JOIN ranges r ON c.started_at >= r.from_at AND c.started_at < r.to_at
           JOIN app.instagram_outgoing_messages m ON m.id = c.id
-          WHERE c.started_at < ${refusedBefore?.toISOString() ?? '-infinity'}::timestamptz
-            AND NOT EXISTS (
-              SELECT 1 FROM claims later WHERE later.id = c.id AND later.started_at > c.started_at)
+          WHERE NOT c.is_month_count_returned
             AND m.organization_id = ${organizationId}
             AND m.is_counted_as_direct_message
-            AND m.status IN ('failed', 'skipped', 'expired')
             AND m.updated_at >= (SELECT min(from_at) FROM ranges)
-            AND (c.result_group = ANY(${sqlArrayParameter({
-              type: 'text',
-              values: INSTAGRAM_REFUSED_RESULT_GROUPS,
-            })})
-              OR (c.result_group = 'try_later' AND m.reason = 'tries_used_up'))
+            AND (
+              c.result_group = ANY(${sqlArrayParameter({
+                type: 'text',
+                values: INSTAGRAM_REFUSED_RESULT_GROUPS,
+              })})
+              OR (c.result_group = 'try_later' AND (
+                (c.next_started_at IS NULL AND m.status = 'failed' AND m.reason = 'tries_used_up')
+                -- Only a failed message is retried by the owner: the claim before the press failed it.
+                OR (c.started_at < m.owner_retry_at
+                  AND coalesce(c.next_started_at, 'infinity') >= m.owner_retry_at)))
+              OR (c.result_group = 'already_sent_first' AND c.next_started_at IS NULL
+                AND m.status = 'skipped' AND m.reason = 'duplicate'))
         )
         -- A sent message has its own copy (unless erased); one unknown or on its way has none yet.
         SELECT 'sent' AS kind, coalesce(m.range_index, c.range_index) AS range_index,

@@ -38,6 +38,7 @@ import type {
   InstagramSendComposition,
   InstagramSendLaneRules,
 } from '@/domains/app/sub-domains/instagram-sending/instagram-sending.types.js';
+import { INSTAGRAM_SENDING_REPAIR_SETTINGS } from '@/domains/app/sub-domains/instagram-sending/instagram-sending.constants.js';
 import { invalidateCachedMessageMonthCount } from '@/domains/app/sub-domains/instagram-sending/message-month-count.cache.js';
 import type { MessageMonthCountService } from '@/domains/app/sub-domains/instagram-sending/message-month-count.service.js';
 import { createTestOrganization } from '@/tests/factories/organization.factory.js';
@@ -75,7 +76,6 @@ describeWithHardeningFlags({
     let counts: MessageMonthCountService;
     let harness: LaneHarness;
     let scope: OrganizationPrincipalDatabaseScope;
-    let workerStartedAt: Date;
     /** What the lane composes instead of the plain DM. */
     let composedAs: Partial<InstagramSendComposition> | null;
 
@@ -124,12 +124,18 @@ describeWithHardeningFlags({
       };
     }
 
-    function buildHarness(coreDependencies: Partial<InstagramSendCoreDependencies> = {}) {
+    function buildHarness(
+      coreDependencies: Partial<InstagramSendCoreDependencies> = {},
+      recordRunMessageResult: () => Promise<void> = async () => undefined,
+    ) {
       return buildLaneHarness({
         organization,
         account,
         laneRules: () => ({ slow: rules }),
-        messageServiceOptions: { addMonthMessages: (input) => counts.addMessages(input) },
+        messageServiceOptions: {
+          addMonthMessages: (input) => counts.addMessages(input),
+          recordRunMessageResult,
+        },
         coreDependencies: {
           readMonthPeriod: (input) => counts.readMonthPeriod(input),
           ...coreDependencies,
@@ -248,23 +254,22 @@ describeWithHardeningFlags({
       await operatorQuery`
         UPDATE app.message_month_counts SET recounted_as = NULL
         WHERE organization_id = ${organization.id}`;
-      const recounted = await counts.recountMonth({
+      return counts.recountMonth({
         ...target(),
-        workerStartedAt,
         runInDatabaseSlot: (callback) => callback(),
       });
-      return recounted?.addedCount;
     };
+    const nothingChanged = { addedCount: 0, removedCount: 0 };
 
     /** The meter shows `count`; the recount misses nothing, and from nothing finds the same number. */
     async function expectMonth(count: number): Promise<void> {
       expect(await shown()).toBe(count);
-      expect(await recount()).toBe(0);
+      expect(await recount()).toEqual(nothingChanged);
       expect(await shown()).toBe(count);
       await operatorQuery`
         UPDATE app.message_month_counts SET count = 0 WHERE organization_id = ${organization.id}`;
-      expect(await recount()).toBe(count);
-      expect(await recount()).toBe(0);
+      expect(await recount()).toEqual({ addedCount: count, removedCount: 0 });
+      expect(await recount()).toEqual(nothingChanged);
       expect(await shown()).toBe(count);
     }
 
@@ -272,7 +277,6 @@ describeWithHardeningFlags({
       await cleanupDatabase();
       nock.cleanAll();
       composedAs = null;
-      workerStartedAt = new Date();
       organization = await createTestOrganization({ ownerUserId: (await createTestUser()).id });
       const signedUpAt = new Date(Date.now() - 10 * DAY);
       await operatorQuery`
@@ -476,6 +480,131 @@ describeWithHardeningFlags({
       await expectMonth(1);
     });
 
+    /** A worker process's repair, up long enough for the recount. */
+    const repairProcess = () =>
+      new InstagramSendingRepairService({
+        jobScopeFor: () => scope,
+        messageService: harness.messageService,
+        gateService: { readGateOneCount: async () => 0 },
+        addLaneTurns: async (tickets) => ({ added: tickets.length }),
+        addFastMessages: async (tickets) => ({ added: tickets.length }),
+        runInDatabaseSlot: (callback) => callback(),
+        readMonthPeriod: (input) => counts.readMonthPeriod(input),
+        monthCountService: counts,
+        processUptimeMilliseconds: () =>
+          INSTAGRAM_SENDING_REPAIR_SETTINGS.monthRecountMinimumUptimeMilliseconds,
+      });
+
+    /** Each claim's result group, and whether it is marked as given back. */
+    async function claimMarks(): Promise<[string | null, boolean][]> {
+      const rows = await operatorQuery<{ result_group: string | null; is_returned: boolean }[]>`
+        SELECT result_group, is_month_count_returned AS is_returned
+        FROM app.instagram_send_attempts
+        WHERE organization_id = ${organization.id} ORDER BY id`;
+      return rows.map((row) => [row.result_group, row.is_returned]);
+    }
+
+    describe('the first recount, by a process started after everything', () => {
+      /** An unclear DM, asked again: Meta may have delivered it, and only the count still tells. */
+      async function lostAndAskedAgain() {
+        const question = await waitingMessage();
+        await lostTurn();
+        await reopen(question);
+      }
+
+      it('leaves an unclear DM counted when it was asked again and refused', async () => {
+        await lostAndAskedAgain();
+        await refusedTurn(NO_SUCH_USER);
+        expect(await shown()).toBe(1);
+        expect(await recount()).toEqual(nothingChanged);
+        expect(await shown()).toBe(1);
+      });
+
+      it('leaves an unclear DM counted when it was asked again and sent, beside a refused one', async () => {
+        await lostAndAskedAgain();
+        await sentTurn('mid.again');
+        await waitingMessage();
+        await refusedTurn(NO_SUCH_USER);
+        expect(await shown()).toBe(2);
+        expect(await recount()).toEqual(nothingChanged);
+        expect(await shown()).toBe(2);
+      });
+
+      it('is right for a team new since the other process had recounted every team', async () => {
+        const duty = { now: new Date(), isBudgetSpent: () => false, isDailyCheck: false };
+        const first = repairProcess();
+        expect((await first.keepSendCounts(duty)).done).toBe(0);
+        await lostAndAskedAgain();
+        await refusedTurn(NO_SUCH_USER);
+        expect((await first.keepSendCounts(duty)).done).toBe(0);
+        // A worker started long after the refusal.
+        const later = { ...duty, now: new Date(Date.now() + 60 * MINUTE) };
+        expect((await repairProcess().keepSendCounts(later)).done).toBe(1);
+        expect(await shown()).toBe(1);
+      });
+
+      it('takes out, once, a DM the release before refused and kept', async () => {
+        await waitingMessage();
+        await sentTurn('mid.sent');
+        await waitingMessage();
+        await refusedTurn(NO_SUCH_USER);
+        await operatorQuery`
+          UPDATE app.message_month_counts SET count = count + 1
+          WHERE organization_id = ${organization.id} AND count > 0`;
+        await operatorQuery`
+          UPDATE app.instagram_send_attempts SET is_month_count_returned = FALSE
+          WHERE organization_id = ${organization.id}`;
+        expect(await shown()).toBe(2);
+        expect(await recount()).toEqual({ addedCount: 0, removedCount: 1 });
+        expect(await shown()).toBe(1);
+        expect(await recount()).toEqual(nothingChanged);
+      });
+    });
+
+    it('marks each claim whose count goes back, and none sent or unclear', async () => {
+      await waitingMessage();
+      await sentTurn('mid.sent');
+      await waitingMessage();
+      await lostTurn();
+      await waitingMessage();
+      await refusedTurn({ code: 613 });
+      await refusedTurn(TRY_LATER);
+      await refusedTurn(NO_SUCH_USER);
+      await waitingMessage();
+      composedAs = { uploadPublicId: UPLOAD };
+      await turn();
+      expect(await claimMarks()).toEqual([
+        ['sent', false],
+        ['no_answer', false],
+        ['too_fast', true],
+        ['try_later', true],
+        ['person', true],
+        ['attachment', true],
+      ]);
+    });
+
+    it('holds the month only at the end of a save and of a late proof, not while her run moves on', async () => {
+      const isMonthFree: boolean[] = [];
+      harness = buildHarness({}, async () => {
+        // Another session, as a claim of the account's next DM is.
+        const rows = await operatorQuery`
+          SELECT 1 FROM app.message_month_counts
+          WHERE organization_id = ${organization.id} FOR UPDATE SKIP LOCKED`;
+        const [all] = await operatorQuery<{ total: number }[]>`
+          SELECT count(*)::int AS total FROM app.message_month_counts
+          WHERE organization_id = ${organization.id}`;
+        isMonthFree.push(rows.length === all?.total);
+      });
+      await waitingMessage();
+      await refusedTurn(NO_SUCH_USER);
+      await waitingMessage();
+      await refusedTurn(TRY_LATER);
+      await echo('mid.early');
+      await turn();
+      expect(isMonthFree).toEqual([true, true]);
+      await expectMonth(1);
+    });
+
     describe('a claim its worker left', () => {
       /** The real claim of a waiting message, whose worker is gone. */
       async function claimLeft({ isCallStarting }: { isCallStarting: boolean }) {
@@ -498,15 +627,7 @@ describeWithHardeningFlags({
       }
 
       async function repairStuckSends(): Promise<void> {
-        await new InstagramSendingRepairService({
-          jobScopeFor: () => scope,
-          messageService: harness.messageService,
-          gateService: { readGateOneCount: async () => 0 },
-          addLaneTurns: async (tickets) => ({ added: tickets.length }),
-          addFastMessages: async (tickets) => ({ added: tickets.length }),
-          runInDatabaseSlot: (callback) => callback(),
-          readMonthPeriod: (input) => counts.readMonthPeriod(input),
-        }).settleStuckSends({
+        await repairProcess().settleStuckSends({
           now: new Date(Date.now() + 10 * MINUTE),
           isBudgetSpent: () => false,
         });
@@ -517,7 +638,6 @@ describeWithHardeningFlags({
         await repairStuckSends();
         expect(await statusOf(message)).toBe('unknown');
         await expectMonth(1);
-        const { startedAt } = claim.attempt;
         const late = await harness.messageService.saveSendResult({
           scope,
           key: keyOf(message),
@@ -530,7 +650,7 @@ describeWithHardeningFlags({
           resultGroup: 'person',
           httpStatus: 400,
           durationMilliseconds: 5,
-          monthClaim: { claimedAt: startedAt, period: monthPeriod },
+          monthClaim: { attempt: claim.attempt, period: monthPeriod },
         });
         expect(late).toBeNull();
         await expectMonth(1);
@@ -540,6 +660,7 @@ describeWithHardeningFlags({
         const { message } = await claimLeft({ isCallStarting: false });
         await repairStuckSends();
         expect(await statusOf(message)).toBe(isOn ? 'waiting' : 'unknown');
+        expect(await claimMarks()).toEqual([[null, isOn]]);
         await expectMonth(isOn ? 0 : 1);
       });
 
@@ -559,7 +680,7 @@ describeWithHardeningFlags({
           resultGroup: 'live_ended',
           httpStatus: 400,
           durationMilliseconds: 5,
-          monthClaim: { claimedAt: claim.attempt.startedAt, period: monthPeriod },
+          monthClaim: { attempt: claim.attempt, period: monthPeriod },
         });
         expect(saved?.status).toBe('expired');
         await expectMonth(0);

@@ -1846,15 +1846,15 @@ export class InstagramOutgoingMessageService implements ChannelSendingPort {
     databaseHandle: RequestScopedPostgresDatabase;
     message: InstagramOutgoingMessageRow;
   }): Promise<void> {
-    // The message, the month, then the day and the run: the order the result save locks in, and the
-    // claim its message and month. A fast or broadcast claim holds her contact before them, though
-    // (`busyRefusal`), so one rare meeting can cross: the check before a resend settles one message of
-    // hers here and holds the month, and her run's next step writes her contact (its tags), while a
-    // claim of another message to her holds her contact and waits for the month. One side then ends
-    // (a deadlock, or the claim's 1 s lock timeout) and rolls back whole, before any call to Meta: its
-    // message stays `waiting`, a lane turn picks it again, and a fast ticket, which fails, is added
-    // again by the repair a minute later (WC-13). An echo's webhook event locks her contact first, so
-    // such a claim steps aside; its unit is tried again on a lock error (WH12).
+    await this.recordSettledMessage({
+      input: { scope, reason: null },
+      status: 'sent',
+      message,
+      databaseHandle,
+    });
+    await this.recordConversationMessage({ message, sent: null, databaseHandle });
+    // The month last, as in the result save (`takeOutOfMonth`). An echo's webhook event goes on in this
+    // unit; it locked her contact first, so a claim that needs both steps aside instead of crossing.
     if (!isEarlierSendCounted(message) && message.is_counted_as_direct_message) {
       await this.options.addMonthMessages?.({
         scope,
@@ -1863,13 +1863,6 @@ export class InstagramOutgoingMessageService implements ChannelSendingPort {
         count: 1,
       });
     }
-    await this.recordSettledMessage({
-      input: { scope, reason: null },
-      status: 'sent',
-      message,
-      databaseHandle,
-    });
-    await this.recordConversationMessage({ message, sent: null, databaseHandle });
   }
 
   /**
@@ -2059,8 +2052,8 @@ export class InstagramOutgoingMessageService implements ChannelSendingPort {
    * changes nothing. Answers the saved row, or `null`.
    *
    * @remarks
-   * Algorithm: one unit — the guarded update, the attempt, the give-backs, the day counts, the
-   * contact, the engine or the recipient. Failure modes: a database error rolls the whole save back (the send core
+   * Algorithm: one unit — the guarded update, the attempt, the pace's give-back, the day counts, the
+   * contact, the engine or the recipient, and the month's give-back last. Failure modes: a database error rolls the whole save back (the send core
    * retries it inside the send, R42). Side effects: the message, the attempt, the counts (the
    * month's Redis copy tombstoned after commit), the run's next step or the recipient, the
    * broadcast's numbers and its next message; a `sent` DM's conversation copy and its `dms_sent`
@@ -2118,9 +2111,10 @@ export class InstagramOutgoingMessageService implements ChannelSendingPort {
             payloadFingerprint: input.payloadFingerprint,
           });
         }
-        await this.giveCountsBack({ input, message, databaseHandle });
-        if (input.status === 'waiting') return message;
-        await this.recordSettledMessage({ input, status: input.status, message, databaseHandle });
+        await this.givePaceBack({ input, message, databaseHandle });
+        if (input.status !== 'waiting') {
+          await this.recordSettledMessage({ input, status: input.status, message, databaseHandle });
+        }
         if (input.status === 'sent') {
           // A send saved without its text (the repair settling a stuck send by Meta's id, SN4)
           // still reaches the thread.
@@ -2130,6 +2124,7 @@ export class InstagramOutgoingMessageService implements ChannelSendingPort {
             databaseHandle,
           });
         }
+        await this.takeOutOfMonth({ input, message, databaseHandle });
         return message;
       },
     });
@@ -2225,11 +2220,8 @@ export class InstagramOutgoingMessageService implements ChannelSendingPort {
     });
   }
 
-  /**
-   * The claim's counts given back, in the save's unit: the pace's minute when the caller says so (SN4),
-   * the month's by the result — a DM stays in it only `sent` or `unknown` (bug R4 #10).
-   */
-  private async giveCountsBack({
+  /** The claim's minute count given back when the caller says so (SN4), in the save's unit. */
+  private async givePaceBack({
     input,
     message,
     databaseHandle,
@@ -2239,33 +2231,54 @@ export class InstagramOutgoingMessageService implements ChannelSendingPort {
     databaseHandle: RequestScopedPostgresDatabase;
   }): Promise<void> {
     const giveBack = input.giveBack ?? null;
-    const monthClaim = input.monthClaim ?? null;
-    const key = {
+    if (giveBack === null || giveBack.countGroup === 'none') return;
+    await new InstagramSendMinuteCountRepository(databaseHandle).subtractFromMinute({
       organizationId: message.organization_id,
       channelAccountId: message.channel_account_id,
-    };
-    if (giveBack !== null && giveBack.countGroup !== 'none') {
-      await new InstagramSendMinuteCountRepository(databaseHandle).subtractFromMinute({
-        ...key,
-        countGroup: giveBack.countGroup,
-        count: 1,
-        claimedAt: giveBack.claimedAt,
-      });
-    }
+      countGroup: giveBack.countGroup,
+      count: 1,
+      claimedAt: giveBack.claimedAt,
+    });
+  }
+
+  /**
+   * The claim's month count given back by the result, in the save's unit: a DM stays in the month only
+   * `sent` or `unknown` (bug R4 #10). The attempt is marked in the same commit.
+   *
+   * The last write of the unit: every claim of the account waits for the month's row (1 s at most), and
+   * holds it to the end of its own unit, waiting for nothing after it. So the row is never held here
+   * while her run moves on, and a claim that holds her contact cannot cross with it.
+   */
+  private async takeOutOfMonth({
+    input,
+    message,
+    databaseHandle,
+  }: {
+    input: InstagramSendResultInput;
+    message: InstagramOutgoingMessageRow;
+    databaseHandle: RequestScopedPostgresDatabase;
+  }): Promise<void> {
+    const monthClaim = input.monthClaim ?? null;
     if (
-      monthClaim !== null &&
-      message.is_counted_as_direct_message &&
-      !INSTAGRAM_MONTH_COUNTED_RESULTS.has(input.status)
+      monthClaim === null ||
+      !message.is_counted_as_direct_message ||
+      INSTAGRAM_MONTH_COUNTED_RESULTS.has(input.status)
     ) {
-      await new MessageMonthCountRepository(databaseHandle).subtractFromMonth({
-        ...key,
-        count: 1,
-        ...monthClaim,
-      });
-      await runEnqueueAfterCommit(() =>
-        settleCachedMessageMonthCountAfterWrite(input.scope.organizationPublicId),
-      );
+      return;
     }
+    await new InstagramSendAttemptRepository(databaseHandle).markMonthCountReturned(
+      monthClaim.attempt,
+    );
+    await new MessageMonthCountRepository(databaseHandle).subtractFromMonth({
+      organizationId: message.organization_id,
+      channelAccountId: message.channel_account_id,
+      count: 1,
+      claimedAt: monthClaim.attempt.startedAt,
+      period: monthClaim.period,
+    });
+    await runEnqueueAfterCommit(() =>
+      settleCachedMessageMonthCountAfterWrite(input.scope.organizationPublicId),
+    );
   }
 
   /**

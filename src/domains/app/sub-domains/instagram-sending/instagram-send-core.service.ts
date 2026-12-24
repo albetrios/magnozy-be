@@ -1720,7 +1720,7 @@ export class InstagramSendCoreService implements InstagramLaneTurnWork, Instagra
           reason: outcome.reason,
           resultGroup: reading.group,
           giveBack: outcome.isGivenBack ? counted : null,
-          monthClaim: { claimedAt: counted.claimedAt, period: counted.monthPeriod },
+          monthClaim: { attempt, period: counted.monthPeriod },
           isConnectionFailure: outcome.isConnectionFailure === true,
           sent,
           payloadFingerprint,

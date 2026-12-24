@@ -21,7 +21,7 @@ const { messages, lanes, attempts, dayCounts, minuteCounts, monthCounts, afterCo
     // The slow lane's hold check of a run's private reply (fix-instagram-flow-tests SE-7, SE-11): no
     // lane rows, no quiet hours — a free lane, so the public reply keeps the old order.
     lanes: { listByAccount: vi.fn(), readQuietHours: vi.fn() },
-    attempts: { start: vi.fn(), finish: vi.fn() },
+    attempts: { start: vi.fn(), finish: vi.fn(), markMonthCountReturned: vi.fn() },
     dayCounts: { addToToday: vi.fn() },
     minuteCounts: { subtractFromMinute: vi.fn() },
     monthCounts: { subtractFromMonth: vi.fn() },
@@ -247,7 +247,7 @@ describe('InstagramOutgoingMessageService', () => {
         instagramMessageId: null,
         isTryUsed: true,
         giveBack: { countGroup: 'fast', claimedAt },
-        monthClaim: { claimedAt },
+        monthClaim: { attempt: { organizationId: 7, id: 100, startedAt: claimedAt } },
       }),
     );
     expect(messages.putBackWaiting).toHaveBeenCalledWith(
@@ -283,10 +283,12 @@ describe('InstagramOutgoingMessageService', () => {
     async (status, taken) => {
       const claimedAt = new Date('2026-11-25T09:00:00.000Z');
       const period = { startDate: '2026-11-10', endDate: '2026-12-10', carry: 'none' as const };
-      const input = resultInput({ status, monthClaim: { claimedAt, period } });
+      const attempt = { organizationId: 7, id: 100, startedAt: claimedAt };
+      const input = resultInput({ status, monthClaim: { attempt, period } });
 
       await service.saveSendResult(input);
       expect(monthCounts.subtractFromMonth).toHaveBeenCalledTimes(taken);
+      expect(attempts.markMonthCountReturned.mock.calls).toEqual(taken > 0 ? [[attempt]] : []);
       if (taken > 0) {
         expect(monthCounts.subtractFromMonth).toHaveBeenCalledWith({
           organizationId: 7,
@@ -300,12 +302,14 @@ describe('InstagramOutgoingMessageService', () => {
 
       // No DM, or a claim whose month the caller does not know: never.
       monthCounts.subtractFromMonth.mockClear();
+      attempts.markMonthCountReturned.mockClear();
       messages.finishSending.mockResolvedValueOnce(
         messageRow({ is_counted_as_direct_message: false }),
       );
       await service.saveSendResult(input);
       await service.saveSendResult(resultInput({ status }));
       expect(monthCounts.subtractFromMonth).not.toHaveBeenCalled();
+      expect(attempts.markMonthCountReturned).not.toHaveBeenCalled();
     },
   );
 

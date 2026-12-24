@@ -127,6 +127,23 @@ export class InstagramSendAttemptRepository {
   }
 
   /**
+   * Marks that the claim's month count was given back (bug R4 #10), in the commit that gives it back:
+   * the once-only recount never takes that DM out again.
+   */
+  async markMonthCountReturned(key: InstagramSendAttemptKey): Promise<void> {
+    await this.db()
+      .update(instagram_send_attempts)
+      .set({ is_month_count_returned: true })
+      .where(
+        and(
+          eq(instagram_send_attempts.organization_id, key.organizationId),
+          eq(instagram_send_attempts.id, key.id),
+          eq(instagram_send_attempts.started_at, key.startedAt),
+        ),
+      );
+  }
+
+  /**
    * The account's last finished attempts, newest first ("in a row" — plan §33.2 rule 6, §33.5):
    * result group, contact and count group only.
    */

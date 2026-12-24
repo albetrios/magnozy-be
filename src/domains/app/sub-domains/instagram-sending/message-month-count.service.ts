@@ -111,7 +111,7 @@ function totalOf(counts: ReadonlyMap<number, number>): number {
 export interface MonthRecountResult {
   /** DMs really sent that were missing. */
   addedCount: number;
-  /** DMs on record as refused that were still counted. */
+  /** DMs on record as refused, their count never given back. */
   removedCount: number;
 }
 
@@ -210,37 +210,34 @@ export class MessageMonthCountService {
 
   /**
    * Recounts one organization's current month from the DMs really sent, once (bug R4 #10): a team
-   * whose number had stopped gets the DMs it misses, and the DMs Instagram refused before the counts
-   * of such were given back are taken out. Answers what changed, or `null` when it was recounted
+   * whose number had stopped gets the DMs it misses, and the DMs Instagram refused whose count the
+   * release before never gave back are taken out. Answers what changed, or `null` when it was recounted
    * already, another worker is at it, or a send held its period (it stays due then).
    *
    * @remarks
    * - **Algorithm:** billing's period history first, in its own unit (never nested in another). Then
    *   one unit in the scope: the organization's recount lock, the done record, one snapshot of the DMs
    *   really sent and the stored counts (`MessageMonthCountRepository.readRecount`), the missing DMs
-   *   added, else those on record as refused taken out, the done record written — all or nothing, so a crash leaves the organization due. A
-   *   quota period's number is its own DMs and those of every period it carried in, back to the first
+   *   added, else those on record as refused taken out, the done record written — all or nothing, so a
+   *   crash leaves the organization due. A quota period's number is its own DMs and those of every period it carried in, back to the first
    *   (`chooseCarriedStretches`). The record names the way of counting: after
    *   `BILLING_PERIOD_COUNTERS_ENABLED` is flipped the month is recounted once more, into the row that
    *   is read from then on.
    * - **Failure modes:** a billing or database error propagates; the organization stays due. So does a
    *   statement cancelled at {@link MESSAGE_MONTH_RECOUNT_STATEMENT_TIMEOUT} — sooner where the unit
    *   holds rows a send waits for (`MessageMonthCountRepository.openPeriod`).
-   * - **Side effects:** the raised and lowered slots, the done record; the meter's Redis copy tombstoned after the
-   *   commit, whatever the flag, when something changed.
+   * - **Side effects:** the raised and lowered slots, the done record; the meter's Redis copy tombstoned
+   *   after the commit, whatever the flag, when something changed.
    * - **Notes:** a count above the DMs found is lowered only by the DMs on record as refused, never
    *   below those found: history can be gone — a message row 30 days after its week, a conversation
-   *   copy with its erased contact. That happens at an organization's first recount only: a later one
-   *   (the flag flipped) would take out again what this release already gave back.
+   *   copy with its erased contact. That happens at an organization's first recount only: it leaves the
+   *   attempts as they are, so a later one (the flag flipped) would find the same DMs again.
    */
   async recountMonth({
     scope,
     organizationId,
-    workerStartedAt,
     runInDatabaseSlot,
   }: ChannelAccountPortScope & {
-    /** When this worker process started: it gave back what was refused since, the release before not. */
-    workerStartedAt: Date;
     /** The worker's slot of the database limiter, taken for each unit. */
     runInDatabaseSlot: <T>(callback: () => Promise<T>) => Promise<T>;
   }): Promise<MonthRecountResult | null> {
@@ -261,12 +258,12 @@ export class MessageMonthCountService {
           if (!(await this.repository.tryLockRecount(organizationId))) return null;
           const recountedAs = await this.repository.readRecountedAs(organizationId);
           if (recountedAs === mode) return null;
-          // Recounted once already: no refused DM of the release before is left in a month.
-          const refusedBefore = recountedAs === null ? workerStartedAt : null;
+          // Recounted once already: the refused DMs still counted were taken out then.
+          const isRefusedRead = recountedAs === null;
           const result =
             history === null
-              ? await this.correctCalendarMonth({ organizationId, refusedBefore })
-              : await this.correctQuotaPeriod({ organizationId, history, refusedBefore });
+              ? await this.correctCalendarMonth({ organizationId, isRefusedRead })
+              : await this.correctQuotaPeriod({ organizationId, history, isRefusedRead });
           await this.repository.markRecounted({ organizationId, mode });
           if (result.addedCount > 0 || result.removedCount > 0) {
             await runEnqueueAfterCommit(() =>
@@ -287,16 +284,16 @@ export class MessageMonthCountService {
   /** {@link recountMonth} of the calendar month: every DM since the 1st in its time zone. */
   private async correctCalendarMonth({
     organizationId,
-    refusedBefore,
+    isRefusedRead,
   }: {
     organizationId: number;
-    refusedBefore: Date | null;
+    isRefusedRead: boolean;
   }): Promise<MonthRecountResult> {
     const periodStart = await this.repository.readMonthStart(organizationId);
     const { sends, refused, stored } = await this.repository.readRecount({
       organizationId,
       ranges: [{ fromDate: periodStart, toAt: null }],
-      refusedBefore,
+      isRefusedRead,
     });
     return this.correctTo({
       organizationId,
@@ -315,11 +312,11 @@ export class MessageMonthCountService {
   private async correctQuotaPeriod({
     organizationId,
     history,
-    refusedBefore,
+    isRefusedRead,
   }: {
     organizationId: number;
     history: Awaited<ReturnType<MessageQuotaPeriodReader['readQuotaPeriodHistory']>>;
-    refusedBefore: Date | null;
+    isRefusedRead: boolean;
   }): Promise<MonthRecountResult> {
     const reach = resolveMonthRecountReach(history);
     const { stretches, cutovers } = reach;
@@ -331,7 +328,7 @@ export class MessageMonthCountService {
     });
     const { sends, refused, stored } = await this.repository.readRecount({
       organizationId,
-      refusedBefore,
+      isRefusedRead,
       ranges: [
         ...stretches.map(({ from, to }) => ({ fromAt: from, toAt: to })),
         ...cutovers.map(({ stretchIndex, monthDate }) => ({

@@ -1053,8 +1053,8 @@ async function searchListedPosts({
  * - **Failure modes:** a failed read is logged and the post stays unknown; only a refused token breaks
  *   the login (D20, D25). Without Redis the miss is not remembered. Database errors propagate.
  * - **Side effects:** Instagram reads, with no lock and no database slot held, and their usage — asked
- *   again before the dated read. A search made to its end without the post is remembered for
- *   {@link INSTAGRAM_SHARED_POST_MISS_TTL_SECONDS} seconds (one Redis key per account and short code).
+ *   again before the dated read. A search without the post is remembered, also one that
+ *   stopped at its page limit, for {@link INSTAGRAM_SHARED_POST_MISS_TTL_SECONDS} seconds (one Redis key per account and short code).
  * - **Notes:** the code's time only narrows the search; the post is the account's because Instagram
  *   lists it as such. Not found: a post scheduled more than two days ahead that is also behind the
  *   newest 150.

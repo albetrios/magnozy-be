@@ -22,7 +22,8 @@ No routes of its own: contacts (routes 24–26) and automations (routes 36–37)
   the DM count, `sending_at` / `sent_at`, the reason list), one row per run place
   (`idx_instagram_outgoing_messages_run_type`, `NULLS NOT DISTINCT`).
 - `instagram-send-attempt.schema.ts` — `app.instagram_send_attempts`, split by UTC day, 8 days; the
-  fenced send's facts (`call_started_at`, `provider_message_id`, `payload_fingerprint` — fix-dm-engine-hardening R7).
+  fenced send's facts (`call_started_at`, `provider_message_id`, `payload_fingerprint` — fix-dm-engine-hardening R7) and
+  `is_month_count_returned`, written with every give-back of the claim's month count (bug R4 #10).
 - `instagram-unmatched-echo.schema.ts` / `instagram-unmatched-echo.repository.ts` —
   `app.instagram_unmatched_echoes`: echoes of our sends that matched no message yet, held 15 minutes
   (`INSTAGRAM_ECHO_HOLD_MINUTES`) for the id write to claim (R7 table, R8 code); the hourly app
