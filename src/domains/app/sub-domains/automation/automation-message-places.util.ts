@@ -155,17 +155,13 @@ function pairsInOrder({
   let merged = 0;
   while (stored < likenesses.length && merged < mergedCount) {
     const total = bestAt({ stored, merged }) - WEIGHT_TOLERANCE;
-    if (weightOf({ stored, merged }) === UNCHANGED_WEIGHT) {
-      pairs.push({ stored, merged });
-      stored += 1;
-      merged += 1;
-    } else if (bestAt({ stored: stored + 1, merged }) >= total) {
-      stored += 1;
-    } else if (bestAfterPair({ stored, merged }) >= total) {
-      pairs.push({ stored, merged });
-      stored += 1;
-      merged += 1;
-    } else merged += 1;
+    const isStoredLeftOut = bestAt({ stored: stored + 1, merged }) >= total;
+    const isPair =
+      weightOf({ stored, merged }) === UNCHANGED_WEIGHT ||
+      (!isStoredLeftOut && bestAfterPair({ stored, merged }) >= total);
+    if (isPair) pairs.push({ stored, merged });
+    if (isPair || isStoredLeftOut) stored += 1;
+    if (isPair || !isStoredLeftOut) merged += 1;
   }
   return pairs;
 }
@@ -208,20 +204,18 @@ function withPlainEditsInOrder({
     previous = unchanged;
   }
   read.pop();
+  const pairedStored = new Set(read.map((pair) => pair.stored));
+  const pairedMerged = new Set(read.map((pair) => pair.merged));
   // Not a plain edit when one of the two reads like a message left without a pair (moved).
-  return read.filter(
-    (pair) =>
-      likeness(pair) >= SAME_MESSAGE_LIKENESS ||
-      !likenesses.some((row, stored) =>
-        row.some(
-          (alike, merged) =>
-            alike >= SAME_MESSAGE_LIKENESS &&
-            (stored === pair.stored
-              ? !read.some((other) => other.merged === merged)
-              : merged === pair.merged && !read.some((other) => other.stored === stored)),
-        ),
-      ),
-  );
+  const isMoved = (pair: MessagePair) =>
+    (likenesses[pair.stored] ?? []).some(
+      (alike, merged) => alike >= SAME_MESSAGE_LIKENESS && !pairedMerged.has(merged),
+    ) ||
+    likenesses.some(
+      (row, stored) =>
+        (row[pair.merged] ?? 0) >= SAME_MESSAGE_LIKENESS && !pairedStored.has(stored),
+    );
+  return read.filter((pair) => likeness(pair) >= SAME_MESSAGE_LIKENESS || !isMoved(pair));
 }
 
 /** Adds the messages the edit moved: the most alike pair of what is left, again and again. */

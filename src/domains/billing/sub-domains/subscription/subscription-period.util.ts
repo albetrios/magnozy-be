@@ -217,6 +217,40 @@ function subscriptionChanges({
   return changes;
 }
 
+/** The monthly windows one change began, from `from` to the next change (`until`), else to now's own. */
+function stretchesOfChange({
+  change,
+  from: firstFrom,
+  until,
+  firstStartedAt,
+  now,
+}: {
+  change: QuotaPeriodChange;
+  from: Date;
+  until: Date | null;
+  firstStartedAt: Date | null;
+  now: Date;
+}): QuotaPeriodStretch[] {
+  const stretches: QuotaPeriodStretch[] = [];
+  let from = firstFrom;
+  while (from < (until ?? now) || (until === null && from <= now)) {
+    const window = monthlyQuotaWindow({ anchor: change.anchor, now: from });
+    const isLast = until === null ? window.end > now : window.end >= until;
+    stretches.push({
+      ...window,
+      source: change.source,
+      hadSubscription:
+        change.source === 'subscription' || (firstStartedAt !== null && firstStartedAt < from),
+      cycleStartedAt: change.cycleStartedAt,
+      from,
+      to: isLast ? until : window.end,
+    });
+    if (isLast) break;
+    from = window.end;
+  }
+  return stretches;
+}
+
 /**
  * Which DM-count window was in force when, oldest first, the last one now's
  * ({@link resolveQuotaPeriod}) — read back from the subscription rows (bug R4 #10): what the month
@@ -268,26 +302,13 @@ export function resolveQuotaPeriodHistory({
     ),
   ];
   const oldest = addMonths({ base: now, months: -QUOTA_PERIOD_HISTORY_MONTHS });
-  const stretches: QuotaPeriodStretch[] = [];
-  for (const [index, change] of changes.entries()) {
-    const until = changes[index + 1]?.at ?? null;
-    let from = new Date(Math.max(change.at.getTime(), oldest.getTime()));
-    while (from < (until ?? now) || (until === null && from <= now)) {
-      const window = monthlyQuotaWindow({ anchor: change.anchor, now: from });
-      const isLast = until === null ? window.end > now : window.end >= until;
-      const to = isLast ? until : window.end;
-      stretches.push({
-        ...window,
-        source: change.source,
-        hadSubscription:
-          change.source === 'subscription' || (firstStartedAt !== null && firstStartedAt < from),
-        cycleStartedAt: change.cycleStartedAt,
-        from,
-        to,
-      });
-      if (isLast) break;
-      from = window.end;
-    }
-  }
-  return stretches;
+  return changes.flatMap((change, index) =>
+    stretchesOfChange({
+      change,
+      from: new Date(Math.max(change.at.getTime(), oldest.getTime())),
+      until: changes[index + 1]?.at ?? null,
+      firstStartedAt,
+      now,
+    }),
+  );
 }

@@ -222,6 +222,7 @@ export class InstagramMediaRepository {
     /** Letters, digits, `-` and `_` only (`readInstagramPostLink`), so the pattern holds no wildcard. */
     shortcode: string;
   }): Promise<InstagramMediaRow | null> {
+    const postPath = `/(p|reel|reels|tv)/${shortcode}([/?#]|$)`;
     const rows = await this.db()
       .select()
       .from(instagram_media)
@@ -232,7 +233,7 @@ export class InstagramMediaRepository {
           NOT_A_STORY,
           or(
             eq(instagram_media.shortcode, shortcode),
-            sql`${instagram_media.permalink} ~ ${`/(p|reel|reels|tv)/${shortcode}([/?#]|$)`}`,
+            sql`${instagram_media.permalink} ~ ${postPath}`,
           ),
         ),
       )
