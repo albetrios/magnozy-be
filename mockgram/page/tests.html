@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Mockgram · Tests</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23D9D2FA'/%3E%3Ccircle cx='16' cy='16' r='6.5' fill='none' stroke='%232B2A3A' stroke-width='2.4'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="/app.css">
+<link rel="stylesheet" href="/tests.css">
+</head>
+<body class="tests-page">
+<header class="top" id="top"></header>
+<main class="ts-main">
+
+  <!-- 1. Summary and coverage -->
+  <section class="card" aria-label="Summary">
+    <div class="card-h"><span class="dot lav"></span><h2>Test cases: every case of both lists</h2><span class="note" id="tsNote">Loading…</span></div>
+    <div class="card-b">
+      <div class="ts-stats" id="tsStats"></div>
+      <div class="row ts-topbtns">
+        <button class="btn lav" type="button" id="bRunAll" title="Runs every case that can run now. Cases that need your yes ask first.">Run all</button>
+        <button class="btn" type="button" id="bRunShown" title="Runs only the cases the filters show now">Run the shown cases</button>
+        <button class="btn ghost" type="button" id="bReload">Reload list</button>
+        <span class="grow"></span>
+        <span class="hint" id="tsLanes"></span>
+      </div>
+      <div class="ts-errs" id="tsErrs" hidden></div>
+      <details class="ts-cov" id="tsCov">
+        <summary><b>Coverage</b> <span id="tsCovSum"></span></summary>
+        <div class="ts-cov-b" id="tsCovBody"></div>
+      </details>
+    </div>
+  </section>
+
+  <!-- 5. Live progress -->
+  <section class="card ts-live" id="tsLive" aria-label="Live progress" hidden>
+    <div class="card-h"><span class="dot mint" id="liveDot"></span><h2 id="liveTitle">Running</h2><span class="note" id="liveNote"></span>
+      <button class="btn danger sm" type="button" id="bStop">Stop</button>
+      <button class="btn ghost sm" type="button" id="bHideLive" hidden>Hide</button></div>
+    <div class="card-b">
+      <div class="ts-overall"><div class="ts-bar big"><i id="liveBar"></i></div><div class="ts-counts" id="liveCounts"></div></div>
+      <p class="hint" id="liveLaneNote" hidden></p>
+      <div class="ts-lanes" id="liveLanes"></div>
+      <div class="ts-sub"><b>Live calls</b><span class="hint">A = fake → meepzo-be (webhook) · B / L = meepzo-be → fake (Meta API)</span>
+        <span class="grow"></span><button class="btn ghost sm" type="button" id="bLiveFollow" aria-pressed="true">Following newest</button></div>
+      <div class="ts-tl" id="liveTl"></div>
+      <div class="ts-sub" id="liveResH" hidden><b>Results of this run</b></div>
+      <div class="ts-results" id="liveRes"></div>
+    </div>
+  </section>
+
+  <!-- 2–4. Lists -->
+  <section class="card" aria-label="Cases">
+    <div class="card-h">
+      <div class="seg-b ts-tabs" role="tablist" aria-label="List">
+        <button type="button" role="tab" data-tab="bulk" id="tabBulk">Bulk <span></span></button>
+        <button type="button" role="tab" data-tab="single" id="tabSingle">Single <span></span></button>
+      </div>
+      <span class="note" id="tsShown"></span>
+    </div>
+    <div class="ts-filters">
+      <div class="ts-fgroup" role="group" aria-label="Status sign" id="fSign">
+        <span class="lab">Status</span>
+        <button type="button" class="chipbtn on" data-sign="all">All</button>
+        <button type="button" class="chipbtn" data-sign="tested" title="Tested already: RT or ON">✅</button>
+        <button type="button" class="chipbtn" data-sign="ready" title="The fake can do it today">🟢</button>
+        <button type="button" class="chipbtn" data-sign="build" title="The fake needs new code">🔴</button>
+        <button type="button" class="chipbtn" data-sign="rt" title="Checked by run-tests.js">RT</button>
+        <button type="button" class="chipbtn" data-sign="done" title="Done once (overnight run)">ON</button>
+      </div>
+      <div class="ts-fgroup" role="group" aria-label="Last result" id="fRes">
+        <span class="lab">Result</span>
+        <button type="button" class="chipbtn on" data-res="all">All</button>
+        <button type="button" class="chipbtn" data-res="pass">Passed</button>
+        <button type="button" class="chipbtn" data-res="fail">Failed</button>
+        <button type="button" class="chipbtn" data-res="not_run">Not run</button>
+        <button type="button" class="chipbtn" data-res="not_possible">Not possible</button>
+      </div>
+      <input type="text" id="fQ" placeholder="Search id or words, e.g. TS-23, SC or story" aria-label="Search cases" autocomplete="off">
+    </div>
+    <div id="paneSingle" class="ts-pane" hidden>
+      <div class="ts-grid-wrap" id="sfGrid"></div>
+      <div id="listSingle"></div>
+    </div>
+    <div id="paneBulk" class="ts-pane" hidden>
+      <div id="listBulk"></div>
+    </div>
+  </section>
+</main>
+
+<!-- 6–7. Drawer: a case report or "do it by hand" -->
+<div class="ts-drawer" id="drawer" hidden>
+  <div class="ts-scrim" data-close></div>
+  <aside class="ts-panel" role="dialog" aria-modal="true" aria-labelledby="drTitle">
+    <div class="ts-dh">
+      <div class="ts-dt"><small id="drKind"></small><h2 id="drTitle"></h2></div>
+      <div class="seg-b" id="drSeg">
+        <button type="button" data-mode="report">Report</button>
+        <button type="button" data-mode="manual">Do it by hand</button>
+      </div>
+      <button class="btn ghost ts-x" type="button" data-close aria-label="Close">×</button>
+    </div>
+    <div class="ts-db" id="drBody"></div>
+  </aside>
+</div>
+
+<!-- group K: TB-61–TB-64 (and other "your yes") confirm -->
+<div class="modal" id="confirmBox" hidden>
+  <section class="card ts-confirm" role="alertdialog" aria-modal="true" aria-labelledby="cfT">
+    <div class="card-h"><span class="dot peach"></span><h2 id="cfT">Your yes is needed</h2></div>
+    <div class="card-b" id="cfBody"></div>
+    <div class="row ts-cf-btns"><span class="grow"></span><button class="btn" type="button" id="cfNo">No, cancel</button><button class="btn lav" type="button" id="cfYes">Yes, run it</button></div>
+  </section>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="/common.js"></script>
+<script src="/tests.js"></script>
+</body>
+</html>

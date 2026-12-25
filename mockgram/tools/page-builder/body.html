@@ -1,0 +1,343 @@
+<style>
+.switch { display: inline-flex; gap: 4px; padding: 4px; background: var(--sunk); border-radius: 12px; width: fit-content; }
+.switch a, .switch span { font-size: 13px; font-weight: 600; padding: 6px 14px; border-radius: 9px; text-decoration: none; color: var(--muted); }
+.switch span { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+.switch a:hover { color: var(--ink); }
+.rule { background: var(--accent-soft); border-radius: 12px; padding: 12px 16px; font-size: 14px; max-width: 70ch; }
+.rule b { color: var(--accent); }
+.stats.five { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.see a { color: var(--accent); font-weight: 600; text-decoration: none; border-bottom: 1px solid currentColor; }
+details.case:target, details.case.flash { box-shadow: 0 0 0 3px var(--accent-soft), 0 0 0 4px var(--accent); }
+/* Matrix */
+.matrix-wrap { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; overflow-x: auto; }
+table.matrix { min-width: 720px; }
+table.matrix th, table.matrix td { padding: 9px 10px; text-align: center; }
+table.matrix th:first-child, table.matrix td:first-child { text-align: left; }
+table.matrix td.way { font-weight: 500; white-space: nowrap; }
+table.matrix td.way .mono { color: var(--muted); font-size: 12px; margin-left: 6px; }
+.cell { display: inline-grid; place-items: center; min-width: 38px; height: 26px; padding: 0 6px; border-radius: 7px; font-size: 11px; font-weight: 700; background: var(--cs); color: var(--c); font-family: var(--f-mono); }
+.cell.dim { opacity: .18; }
+.paths { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; margin-bottom: 12px; }
+.paths div { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font-size: 13px; display: grid; gap: 2px; }
+.paths .pn { font-family: var(--f-mono); font-weight: 600; color: var(--accent); }
+.paths .pe { color: var(--muted); }
+.mnotes { display: grid; gap: 6px; margin-top: 12px; font-size: 14px; }
+.mnotes div { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 10px; }
+.mnotes b { font-size: 12px; color: var(--muted); }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: var(--muted); margin-top: 10px; }
+.legend span { display: inline-flex; gap: 6px; align-items: center; }
+/* Latest results (reports/cases/<ID>/latest.json) */
+.cellink { text-decoration: none; }
+.row.review .v { display: grid; gap: 2px; } .row.review .rl { font-weight: 600; }
+.row.review.ok .rl { color: var(--done); } .row.review.w .rl { color: var(--build); }
+.flag.pro { color: var(--rt); background: var(--rt-soft); }
+details.proof { margin: 0 0 4px 86px; border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; background: var(--sunk); font-size: 13px; }
+details.proof > summary { cursor: pointer; font-weight: 600; color: var(--accent); }
+details.proof h4 { margin: 12px 0 6px; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.pmeta { display: block; margin-top: 6px; color: var(--muted); overflow-wrap: anywhere; }
+.pchecks { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.pchecks li { display: grid; grid-template-columns: 18px minmax(0,1fr); gap: 2px 6px; }
+.pchecks li small { grid-column: 2; color: var(--muted); overflow-wrap: anywhere; }
+.pchecks .ok { color: var(--done); font-weight: 700; } .pchecks .no { color: var(--warn); font-weight: 700; }
+.ptl { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; font-family: var(--f-mono); font-size: 12px; }
+.ptl li { display: grid; grid-template-columns: 52px 44px 36px minmax(0,1fr); gap: 6px; }
+.ptl li span:last-child { font-family: var(--f-body); overflow-wrap: anywhere; }
+.ptl li.bad { color: var(--warn); } .ptl li.gap { display: block; color: var(--muted); }
+.ptl .code { font-weight: 600; color: var(--accent); }
+.pchat { display: grid; gap: 4px; max-width: 420px; }
+.pchat .b { padding: 6px 10px; border-radius: 14px; width: fit-content; max-width: 90%; overflow-wrap: anywhere; }
+.pchat .u { background: var(--surface); border: 1px solid var(--line); }
+.pchat .a { background: var(--ready-soft); justify-self: end; }
+.pdb { margin-bottom: 8px; } .pdb .tw { overflow-x: auto; }
+.pdb table { font-size: 11px; font-family: var(--f-mono); margin-top: 4px; } .pdb th, .pdb td { padding: 3px 6px; }
+.psteps { margin: 0; padding-left: 18px; }
+details.proof pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 11px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 8px; margin: 0; }
+.sflist-h { margin: 18px 0 8px; font-size: 15px; }
+@media (max-width: 640px) { details.proof { margin-left: 0; } .ptl li { grid-template-columns: 44px 40px 32px minmax(0,1fr); } }
+.prooflink { display: inline-block; margin-top: 4px; font-weight: 600; color: var(--accent); text-decoration: none; border-bottom: 1px solid currentColor; width: fit-content; }
+.results { display: grid; gap: 10px; border-top: 1px solid var(--line); padding-top: 16px; }
+.results .rh { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; font-size: 14px; }
+.results .rh b { font-family: var(--f-display); font-size: 16px; }
+.results .rh span { color: var(--muted); font-size: 13px; }
+.rstats { display: flex; flex-wrap: wrap; gap: 8px; }
+.rstat { font: inherit; font-size: 13px; display: inline-flex; gap: 6px; align-items: center; padding: 6px 12px; border-radius: 999px; border: 0; background: var(--rs); color: var(--r); font-weight: 600; cursor: pointer; }
+.rstat .n { font-family: var(--f-display); font-size: 16px; font-variant-numeric: tabular-nums; }
+.rstat[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--r); }
+.rdot { width: 8px; height: 8px; border-radius: 50%; background: var(--r); display: inline-block; flex: none; }
+.rbadge { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--rs); color: var(--r); white-space: nowrap; display: inline-flex; gap: 5px; align-items: center; }
+details.case > summary { grid-template-columns: 44px minmax(0, 1fr) auto auto 16px; }
+.row.last .v { background: var(--rs); border-radius: 8px; padding: 8px 10px; display: grid; gap: 2px; }
+.row.last .v .rl { font-weight: 600; color: var(--r); }
+.row.last .v small { color: var(--muted); }
+.gridmode { display: inline-flex; gap: 4px; padding: 3px; background: var(--sunk); border-radius: 10px; margin: 0 0 10px; }
+.gridmode button { font: inherit; font-size: 12px; font-weight: 600; padding: 5px 11px; border-radius: 8px; border: 0; background: transparent; color: var(--muted); cursor: pointer; }
+.gridmode button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+.cell.res { background: var(--rs); color: var(--r); }
+.blocked div { border-left: 4px solid var(--np); }
+@media (max-width: 640px) {
+  .mnotes div { grid-template-columns: 1fr; gap: 0; }
+  details.case > summary { grid-template-columns: 38px minmax(0, 1fr) 16px; }
+  details.case > summary .rbadge { grid-column: 2; justify-self: start; }
+}
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <nav class="switch" aria-label="Test lists" id="switch"></nav>
+    <div class="eyebrow" id="eyebrow"></div>
+    <h1 id="h1"></h1>
+    <p id="lead"></p>
+    <div class="rule" id="rule"></div>
+    <div class="meta"><span>Made <b>2 Dec 2026</b></span><span>Test copy: <b class="mono">port 3100 · magnozy_ti</b></span><span>Never on <b class="mono">port 3000</b></span><span>File: <b class="mono" id="srcfile"></b></span></div>
+  </header>
+
+  <section class="summary" aria-label="Status summary">
+    <div class="bigbar" id="bigbar"></div>
+    <div class="stats" id="stats"></div>
+    <div class="results" id="results"></div>
+  </section>
+
+  <h2 class="sec" id="mapTitle"></h2>
+  <div class="map" id="map"></div>
+
+  <div class="filters" role="toolbar" aria-label="Filters">
+    <div id="chips" style="display:flex;flex-wrap:wrap;gap:8px"></div>
+    <input id="q" class="search" type="search" placeholder="Search tests, e.g. 429, story, echo" aria-label="Search tests">
+    <button class="tool" id="openAll" type="button">Open all</button>
+    <button class="tool" id="closeAll" type="button">Close all</button>
+  </div>
+  <div class="count-line" id="countLine"></div>
+  <div id="groups"></div>
+
+  <h2 class="sec">Before every test</h2>
+  <div class="howto">
+    <ol class="steps">
+      <li>Use only the test copy of meepzo-be: port <code>3100</code>, database <code>magnozy_ti</code>. Never the real one on <code>3000</code>.</li>
+      <li>Start the fake: <code>node mockgram/server.js</code></li>
+      <li>Start the test copy: <code>node mockgram/start-meepzo.js</code></li>
+      <li>If needed, run setup: <code>node mockgram/setup.js</code></li>
+      <li id="lastStep"></li>
+    </ol>
+  </div>
+
+  <h2 class="sec" id="bugsTitle"></h2>
+  <div class="bugs"><table><thead><tr><th>#</th><th>Bug</th><th>Found in</th></tr></thead><tbody id="bugs"></tbody></table></div>
+
+  <h2 class="sec">What the fake learned</h2>
+  <p style="margin:-6px 0 14px;color:var(--muted);font-size:14px" id="learnLead"></p>
+  <div class="learn" id="learn"></div>
+
+  <h2 class="sec" id="blockedTitle">Still blocked</h2>
+  <p style="margin:-6px 0 14px;color:var(--muted);font-size:14px">The fake can send all of these. They wait for meepzo-be, or for your yes.</p>
+  <div class="learn blocked" id="blocked"></div>
+
+  <footer>
+    <div>Meta docs: <a href="https://developers.facebook.com/docs/messenger-platform/overview/rate-limiting">rate limits</a> · <a href="https://developers.facebook.com/documentation/business-messaging/instagram-messaging/features/private-replies">private replies</a> · <a href="https://developers.facebook.com/docs/instagram-platform/webhooks">Instagram webhooks</a> · <a href="https://developers.facebook.com/docs/graph-api/webhooks/getting-started">webhooks getting started</a></div>
+  </footer>
+</div>
+
+<script>
+const DATA = __DATA__;
+const CFG = __CFG__;
+const ST = CFG.status;
+const ORDER = Object.keys(ST);
+const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+const md = s => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+const $ = id => document.getElementById(id);
+
+// Latest results from the reports (build time). r = null → never run.
+const RES = {
+  pass: { label: 'Passed', short: 'pass' }, fail: { label: 'Failed', short: 'fail' },
+  not_possible: { label: 'Not possible', short: 'not possible' }, not_run: { label: 'Not run', short: 'not run' },
+  never: { label: 'Never run', short: 'never run' },
+};
+const RORDER = Object.keys(RES);
+const rkey = r => (r ? r.result : 'never');
+const when = ms => { if (!ms) return ''; const d = new Date(ms); return d.toISOString().slice(0, 16).replace('T', ' ') + ' UTC'; };
+const rbadge = r => `<span class="rbadge r-${rkey(r)}" title="Last result${r && r.at ? ': ' + when(r.at) : ''}"><span class="rdot"></span>${RES[rkey(r)].short}</span>`;
+// "See the proof": the full report on the Tests page of the fake (works on the Mac that runs the fake).
+const proofLink = id => CFG.proofBase ? `<a class="prooflink" href="${CFG.proofBase}#report=${encodeURIComponent(id)}" target="_blank" rel="noopener">See the proof ↗</a>` : '';
+const runLink = id => CFG.proofBase ? `<a class="prooflink" href="${CFG.proofBase}#manual=${encodeURIComponent(id)}" target="_blank" rel="noopener">Run it on the Tests page ↗</a>` : '';
+function lastRunHTML(r, id) {
+  if (!r) return `<div class="row last r-never"><div class="k">Last run</div><div class="v"><span class="rl">Never run</span><small>No report yet. Run it on the Tests page (/tests); the report goes to reports/cases/&lt;ID&gt;/latest.json.</small>${runLink(id)}</div></div>`;
+  const how = [r.mode === 'manual' ? 'by hand' : r.mode === 'auto' ? 'automatic' : r.mode, r.account ? '@' + r.account : ''].filter(Boolean).join(' · ');
+  const proof = r.checks ? `Checks passed ${r.passed}/${r.checks}` : 'No checks';
+  return `<div class="row last r-${rkey(r)}"><div class="k">Last run</div><div class="v"><span class="rl">${r.stale ? 'Run again (old result)' : RES[rkey(r)].label}${r.at ? ' · ' + when(r.at) : ''}</span>` +
+    `<span>${esc(proof)}${r.webhooks || r.calls ? ` · ${r.webhooks || 0} webhooks · ${r.calls || 0} Meta calls` : ''}</span>` +
+    (r.reason ? `<span>${md(r.reason)}</span>` : '') + (r.result === 'fail' && r.firstFail ? `<small>First failed check: ${esc(r.firstFail)}</small>` : '') +
+    (how ? `<small>${esc(how)}${r.file ? ' · ' + esc(r.file) : ''}</small>` : '') + proofLink(id) + `</div></div>` + reviewHTML(r.review) + proofHTML(r.proof);
+}
+// "Is this test right?" — the review after the overnight run.
+const VERDICT = { valid: ['✓ Valid test', 'ok'], run_again: ['↻ Run again', 'w'], test_check_wrong: ['✎ Test check wrong', 'w'], out_of_date: ['⏳ Out of date', 'w'] };
+function reviewHTML(v) {
+  if (!v || !VERDICT[v.verdict]) return '';
+  const [label, cls] = VERDICT[v.verdict];
+  return `<div class="row review ${cls}"><div class="k">Is this test right?</div><div class="v"><span class="rl">${label}</span>${v.why ? `<span>${esc(v.why)}</span>` : ''}${v.source ? `<small>review: ${esc(v.source === 'night' ? 'night report' : 'report ' + v.source)}</small>` : ''}</div></div>`;
+}
+// The proof inside the page (v2): checks, timeline, chat, database rows, the SQL to check it yourself.
+function proofHTML(p) {
+  if (!p) return '';
+  const ok = b => (b ? '<span class="ok">✓</span>' : '<span class="no">✗</span>');
+  const checks = p.checks.length ? `<h4>Checks</h4><ul class="pchecks">${p.checks.map(c => `<li class="${c.p ? 'p' : 'f'}">${ok(c.p)} <span>${esc(c.e)}</span><small>got: ${esc(c.g)}</small></li>`).join('')}</ul>` : '';
+  const tl = p.timeline.length ? `<h4>What happened</h4><ol class="ptl">${p.timeline.map(x => x.gap ? `<li class="gap">… ${x.gap} more calls …</li>` : `<li class="${x.bad || (x.st && x.st >= 400) ? 'bad' : ''}"><span class="t">${esc(x.t)}</span><span class="code">${esc(x.code)}</span><span class="st">${esc(x.st ?? '')}</span><span>${esc(x.what)}</span></li>`).join('')}</ol>` : '';
+  const chat = p.chat.length ? `<h4>Chat</h4><div class="pchat">${p.chat.map(m => `<div class="b ${m.from === 'user' ? 'u' : 'a'}">${esc(m.text)}</div>`).join('')}</div>` : '';
+  const db = p.db.length ? `<h4>Database proof (read-only)</h4>${p.db.map(q => `<div class="pdb"><b>${esc(q.label)}</b> <small>${q.err ? 'error: ' + esc(q.err) : q.n + ' row' + (q.n === 1 ? '' : 's')}</small>${q.rows.length ? `<div class="tw"><table><tr>${q.cols.map(c => `<th>${esc(c)}</th>`).join('')}</tr>${q.rows.map(r => `<tr>${r.map(v => `<td>${esc(v)}</td>`).join('')}</tr>`).join('')}</table></div>` : ''}</div>`).join('')}` : '';
+  const steps = p.steps.length ? `<h4>Steps</h4><ol class="psteps">${p.steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol>` : '';
+  const sql = p.sql ? `<h4>Check it yourself (DBeaver, database magnozy_ti)</h4><pre>${esc(p.sql)}</pre>` : '';
+  const meta = `<small class="pmeta">${p.command ? esc(p.command) + ' · ' : ''}lane ${esc(p.lane ?? '?')}${p.parallel > 1 ? ' · ' + p.parallel + ' lanes at once' : ''}${p.note ? ' · ' + esc(p.note) : ''}</small>`;
+  return `<details class="proof"><summary>Proof</summary>${meta}${checks}${tl}${chat}${db}${steps}${sql}</details>`;
+}
+const proTag = on => (on ? '<span class="flag pro" title="PRO account test (email and phone steps). Your demo team has PRO on.">PRO</span>' : '');
+
+// every countable item: cases, plus matrix cells
+const items = [];
+DATA.groups.forEach(g => {
+  g.cases.forEach(c => items.push({ g: g.id, s: c.status, r: rkey(c.r) }));
+  if (g.matrix) g.matrix.rows.forEach(r => r.cells.forEach((s, i) => items.push({ g: g.id, s, r: rkey((r.results || [])[i]) })));
+});
+const count = list => { const o = {}; ORDER.forEach(k => o[k] = 0); list.forEach(x => o[x.s]++); return o; };
+const total = count(items);
+const bar = (o, n) => ORDER.filter(k => o[k]).map(k => `<span class="c-${k}" style="width:${(o[k] / n) * 100}%;background:var(--c)" title="${ST[k].label}: ${o[k]}"></span>`).join('');
+
+document.title = CFG.title;
+$('switch').innerHTML = CFG.switch.map(s => s.url ? `<a href="${s.url}">${s.label}</a>` : `<span aria-current="page">${s.label}</span>`).join('');
+$('eyebrow').textContent = CFG.eyebrow; $('h1').textContent = CFG.title; $('lead').textContent = CFG.lead;
+$('rule').innerHTML = CFG.rule; $('srcfile').textContent = CFG.file; $('lastStep').innerHTML = CFG.lastStep;
+$('mapTitle').textContent = `${DATA.groups.length} groups · ${items.length} tests`;
+$('bugsTitle').textContent = CFG.bugsTitle; $('learnLead').textContent = CFG.learnLead;
+
+$('bigbar').innerHTML = bar(total, items.length);
+$('stats').innerHTML = ORDER.map(k =>
+  `<button class="stat c-${k}" type="button" data-status="${k}"><span class="n">${total[k]}</span><span class="l"><span class="dot"></span>${ST[k].long}</span></button>`).join('');
+
+const rtotal = {}; RORDER.forEach(k => rtotal[k] = 0); items.forEach(x => rtotal[x.r]++);
+const ran = items.length - rtotal.never;
+const lastAt = DATA.results && DATA.results.lastAt;
+$('results').innerHTML = `<div class="rh"><b>Latest results</b><span>${ran ? `${ran} of ${items.length} tests have a report · last run ${when(lastAt)}` : `No test has run yet: every test shows "never run". Run them on the Tests page (/tests).`}</span></div>` +
+  `<div class="rstats" id="rstats">${RORDER.filter(k => rtotal[k] || k === 'never').map(k => `<button class="rstat r-${k}" type="button" data-r="${k}" aria-pressed="false"><span class="n">${rtotal[k]}</span>${RES[k].label}</button>`).join('')}</div>`;
+
+$('map').innerHTML = DATA.groups.map(g => {
+  const list = items.filter(x => x.g === g.id), o = count(list);
+  const parts = ORDER.filter(k => o[k]).map(k => `${o[k]} ${ST[k].short}`).join(' · ');
+  return `<a class="tile" href="#group-${g.id}"><div class="t"><span class="letter">${g.id}</span><span class="name">${esc(g.name)}</span></div><div class="minibar">${bar(o, list.length)}</div><div class="cnt">${list.length} tests · ${parts}</div></a>`;
+}).join('');
+
+let filter = 'all', query = '', rfilter = 'all', gridBy = ran ? 'result' : 'status';
+const okR = r => rfilter === 'all' || rkey(r) === rfilter;
+const chips = $('chips');
+chips.innerHTML = `<button class="chip" type="button" data-f="all" aria-pressed="true">All ${items.length}</button>` +
+  ORDER.map(k => `<button class="chip c-${k}" type="button" data-f="${k}" aria-pressed="false"><span class="dot"></span>${ST[k].label} ${total[k]}</button>`).join('');
+
+// "See" links to the other page
+const seeHTML = s => md(s).replace(new RegExp(CFG.otherIdRe, 'g'), id => {
+  const grp = id.match(/^[A-Z]+/)[0];
+  const hash = /\d/.test(id) ? `case-${id}` : `group-${grp}`;
+  return `<a href="${CFG.otherUrl}#${hash}">${id}</a>`;
+});
+const FIELDS = [['what', 'What'], ['how', 'How'], ['expect', 'Expect'], ['why', 'Why'], ['note', 'Note'], ['see', CFG.seeLabel]];
+const chev = '<svg class="chev" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M6 3l5 5-5 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+function caseHTML(c) {
+  const note = c.fields.note || '';
+  const alert = /Known bug|Weak spot/.test(note);
+  const rows = c.status === 'check'
+    ? `<div class="row"><div class="k">Check</div><div class="v">${md(c.text)}</div></div>`
+    : `<div class="row"><div class="k">Status</div><div class="v">${md(c.fields.status || '')}</div></div>` +
+      FIELDS.filter(([k]) => c.fields[k]).map(([k, l]) => `<div class="row${k === 'note' ? ' note' + (alert ? ' alert' : '') : ''}${k === 'see' ? ' see' : ''}"><div class="k">${l}</div><div class="v">${k === 'see' ? seeHTML(c.fields[k]) : md(c.fields[k])}</div></div>`).join('');
+  const flag = alert ? `<span class="flag">${/Known bug/.test(note) ? 'known bug' : 'weak spot'}</span>` : '';
+  return `<details class="case c-${c.status}" id="case-${c.id}"><summary><span class="cid">${c.id}</span><span class="ctitle">${esc(c.title)}${flag}${proTag(c.pro)}</span><span class="pill">${ST[c.status].label}</span>${rbadge(c.r)}${chev}</summary><div class="body">${rows}${lastRunHTML(c.r, c.id)}</div></details>`;
+}
+function matrixHTML(g, q) {
+  const M = g.matrix;
+  const rows = M.rows.filter(r => !q || (r.name + ' ' + r.code).toLowerCase().includes(q) || M.paths.some(p => (p.what + ' ' + p.expect).toLowerCase().includes(q)));
+  const hit = (r, i) => (filter === 'all' || r.cells[i] === filter) && okR((r.results || [])[i]);
+  const shown = rows.reduce((n, r) => n + r.cells.filter((s, i) => hit(r, i)).length, 0);
+  if (!shown) return { html: '', shown };
+  const head = `<tr><th>Way (trigger)</th>${M.paths.map(p => `<th class="mono" title="${esc(p.what)}">${p.n}</th>`).join('')}</tr>`;
+  const cellHTML = (r, s, i) => {
+    const res = (r.results || [])[i];
+    const id = (r.ids || [])[i] || '';
+    const tip = `${id || '?'} · ${r.name} · path ${M.paths[i].n}: ${ST[s].label} · last result: ${RES[rkey(res)].label}${res && res.at ? ' (' + when(res.at) + ')' : ''}${res && res.reason ? ' · ' + res.reason : ''}`;
+    const cls = gridBy === 'result' ? `cell res r-${rkey(res)}` : `cell c-${s}`;
+    const text = gridBy === 'result' ? (res ? { pass: 'PASS', fail: 'FAIL', not_possible: 'N/P', not_run: 'NOT RUN' }[res.result] : '—') : ST[s].tag;
+    const inner = `<span class="${cls}${hit(r, i) ? '' : ' dim'}" title="${esc(tip)}">${text}</span>`;
+    // A cell opens that case's proof (or its by-hand guide when it never ran) on the Tests page.
+    return CFG.proofBase && id ? `<td><a class="cellink" href="${CFG.proofBase}#${res ? 'report' : 'manual'}=${encodeURIComponent(id)}" target="_blank" rel="noopener">${inner}</a></td>` : `<td>${inner}</td>`;
+  };
+  const body = rows.map(r => `<tr><td class="way">${esc(r.name)}<span class="mono">${r.code}</span></td>${r.cells.map((s, i) => cellHTML(r, s, i)).join('')}</tr>`).join('');
+  const toggle = `<div class="gridmode" role="group" aria-label="Color the grid by"><button type="button" data-grid="status" aria-pressed="${gridBy === 'status'}">Color by status</button><button type="button" data-grid="result" aria-pressed="${gridBy === 'result'}">Color by last result</button></div>`;
+  const paths = `<div class="paths">${M.paths.map(p => `<div><span class="pn">Path ${p.n}</span><span>${esc(p.what)}</span><span class="pe">${md(p.expect)}</span></div>`).join('')}</div>`;
+  const legend = gridBy === 'result'
+    ? `<div class="legend">${RORDER.map(k => `<span class="r-${k}"><span class="cell res">${{ pass: 'PASS', fail: 'FAIL', not_possible: 'N/P', not_run: 'NOT RUN', never: '—' }[k]}</span>${RES[k].label}</span>`).join('')}</div>`
+    : `<div class="legend">${ORDER.map(k => `<span class="c-${k}"><span class="cell">${ST[k].tag}</span>${ST[k].label}</span>`).join('')}</div>`;
+  const notes = `<div class="mnotes">${M.notes.map(n => `<div><b>${esc(n.k)}</b><span class="${n.k === 'See' ? 'see' : ''}">${n.k === 'See' ? seeHTML(n.v) : md(n.v)}</span></div>`).join('')}</div>`;
+  const sfCases = DATA.results && M.rows.some(r => (r.results || []).some(Boolean))
+    ? `<h4 class="sflist-h">Every SF test with its last result and proof</h4><div class="cases sflist">${rows.map(r => r.cells.map((s, i) => {
+        const id = (r.ids || [])[i], res = (r.results || [])[i];
+        if (!hit(r, i) || !id) return '';
+        return `<details class="case c-${s}" id="case-${id}"><summary><span class="cid">${id}</span><span class="ctitle">${esc(r.name)} · path ${M.paths[i].n}: ${esc(M.paths[i].what)}${proTag((r.pro || [])[i])}</span><span class="pill">${ST[s].label}</span>${rbadge(res)}${chev}</summary><div class="body"><div class="row"><div class="k">Expect</div><div class="v">${md(M.paths[i].expect)}</div></div>${lastRunHTML(res, id)}</div></details>`;
+      }).join('')).join('')}</div>`
+    : '';
+  return { html: paths + toggle + `<div class="matrix-wrap"><table class="matrix"><thead>${head}</thead><tbody>${body}</tbody></table></div>` + legend + notes + sfCases, shown };
+}
+function render() {
+  const q = query.trim().toLowerCase();
+  let shown = 0;
+  const html = DATA.groups.map(g => {
+    let inner = '';
+    if (g.matrix) { const m = matrixHTML(g, q); shown += m.shown; inner = m.html; }
+    else {
+      const list = g.cases.filter(c => (filter === 'all' || c.status === filter) && okR(c.r) &&
+        (!q || (c.id + ' ' + c.title + ' ' + Object.values(c.fields).join(' ') + ' ' + c.text).toLowerCase().includes(q)));
+      shown += list.length;
+      if (list.length) inner = `<div class="cases">${list.map(caseHTML).join('')}</div>`;
+    }
+    if (!inner) return '';
+    return `<section class="group" id="group-${g.id}"><div class="group-head"><h3><span class="letter">${g.id}</span>${esc(g.name)}</h3>${g.intro ? `<p>${md(g.intro)}</p>` : ''}</div>${inner}</section>`;
+  }).join('');
+  $('groups').innerHTML = html || '<div class="empty">No tests match. Try another word or pick "All".</div>';
+  $('rstats').querySelectorAll('.rstat').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.r === rfilter)));
+  $('countLine').textContent = `Showing ${shown} of ${items.length} tests`;
+  if (q) document.querySelectorAll('details.case').forEach(d => d.open = true);
+}
+function setFilter(f) {
+  filter = f;
+  chips.querySelectorAll('.chip').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.f === f)));
+  render();
+}
+function goHash() {
+  const h = decodeURIComponent(location.hash.slice(1));
+  if (!h) return;
+  let el = document.getElementById(h);
+  if (!el && (filter !== 'all' || query || rfilter !== 'all')) { query = ''; rfilter = 'all'; $('q').value = ''; setFilter('all'); el = document.getElementById(h); }
+  if (!el) return;
+  if (el.tagName === 'DETAILS') { el.open = true; el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 2500); }
+  el.scrollIntoView({ block: 'start' });
+}
+chips.addEventListener('click', e => { const b = e.target.closest('.chip'); if (b) { rfilter = 'all'; setFilter(b.dataset.f); } });
+$('rstats').addEventListener('click', e => {
+  const b = e.target.closest('.rstat'); if (!b) return;
+  rfilter = rfilter === b.dataset.r ? 'all' : b.dataset.r;
+  render();
+  if (rfilter !== 'all') document.querySelector('.filters').scrollIntoView({ behavior: 'smooth', block: 'start' });
+});
+$('groups').addEventListener('click', e => { const b = e.target.closest('[data-grid]'); if (b) { gridBy = b.dataset.grid; render(); } });
+$('stats').addEventListener('click', e => {
+  const b = e.target.closest('.stat'); if (!b) return;
+  setFilter(b.dataset.status);
+  document.querySelector('.filters').scrollIntoView({ behavior: 'smooth', block: 'start' });
+});
+$('map').addEventListener('click', () => { if (filter !== 'all' || query || rfilter !== 'all') { query = ''; rfilter = 'all'; $('q').value = ''; setFilter('all'); } });
+$('q').addEventListener('input', e => { query = e.target.value; render(); });
+$('openAll').addEventListener('click', () => document.querySelectorAll('details.case').forEach(d => d.open = true));
+$('closeAll').addEventListener('click', () => document.querySelectorAll('details.case').forEach(d => d.open = false));
+window.addEventListener('hashchange', goHash);
+
+$('bugs').innerHTML = DATA.bugs.map(b => {
+  const fixed = /\*\*fixed\*\*/.test(b.bug);
+  return `<tr><td class="n">${b.n}</td><td>${md(b.bug.replace(/\s*\(F1, \*\*fixed\*\*\)/, ''))}${fixed ? '<span class="fixed">fixed (F1)</span>' : ''}</td><td class="where">${esc(b.where)}</td></tr>`;
+}).join('');
+$('learn').innerHTML = DATA.learn.map(l => `<div><b>${esc(l.name)}</b><span>${md(l.text)}</span></div>`).join('');
+$('blocked').innerHTML = (DATA.blocked || []).map(l => `<div><b>${esc(l.name)}</b><span>${md(l.text)}</span></div>`).join('') || '<div><span>Nothing.</span></div>';
+render();
+goHash();
+</script>

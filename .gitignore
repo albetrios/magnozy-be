@@ -1,0 +1,19 @@
+# Made at run time on each machine. Never saved in git.
+.run/
+setup/kit.env
+node_modules/
+.DS_Store
+*.log
+# The fake's own settings, databases and stored files (mockgram/.gitignore has more)
+mockgram/.env
+mockgram/*.db
+mockgram/*.db-*
+mockgram/accounts.json
+mockgram/.s3-local/
+mockgram/reports/
+# Made when tests run (Mockgram tools)
+test-run-*/
+mockgram/tracking/
+mockgram/manual-cards/
+# Claude's own local settings when Claude opens this folder
+.claude/settings.local.json

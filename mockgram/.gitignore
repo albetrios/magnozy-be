@@ -1,0 +1,10 @@
+# Local test values and the fake's own database
+.env
+mockgram.db
+mockgram.db-*
+
+# Other fake accounts: their list and their own databases
+accounts.json
+mockgram-*.db
+mockgram-*.db-*
+reports/

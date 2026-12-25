@@ -1,0 +1,15 @@
+{
+  "name": "mockgram",
+  "private": true,
+  "description": "Mockgram: a local fake Instagram for testing meepzo-be. No dependencies: only Node's built-in modules.",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "fake": "node server.js",
+    "meepzo": "node start-meepzo.js",
+    "setup": "node setup.js",
+    "test": "node run-tests.js"
+  }
+}
