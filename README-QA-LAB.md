@@ -27,6 +27,8 @@ Then it prints **READY**. The first start takes about 5–10 minutes. The next o
 
 - See how it goes: `bash setup/start.sh status`, or the log `.run/logs/start.log`.
 - When it already runs, opening Claude again starts nothing new.
+- **After a break in a cloud session, check it again.** The cloud machine can restart when the session is
+  idle, and then the kit is off. Run `bash setup/start.sh` again (under a minute). Your data is kept.
 - Turn the auto-start off: set `KIT_AUTOSTART=0` before you open Claude. Then start it yourself.
 
 A plain `git clone` never starts anything by itself (git does not allow that, for safety).

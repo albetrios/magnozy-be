@@ -408,9 +408,20 @@ export const planRefusal = (r) => {
   return null;
 };
 
+/**
+ * goLive, tried once more after magnozy-be's 10-second lock on status changes (409 automation_recently_changed).
+ * A disconnect pauses the automations, so a connect right after it always meets that lock.
+ */
+async function goLiveAfterLock(env, token, automationId) {
+  const live = await goLive(env, token, automationId);
+  if (live.status !== 409 || reasonOf(live) !== 'automation_recently_changed') return live;
+  await new Promise((r) => setTimeout(r, 11_000));
+  return goLive(env, token, automationId);
+}
+
 /** Puts an automation live. If meepzo-be's plan lacks the email or phone ask, turns those steps off first. */
 async function goLiveWithinPlan(env, token, auto) {
-  let live = await goLive(env, token, auto.id);
+  let live = await goLiveAfterLock(env, token, auto.id);
   const refused = planRefusal(live);
   if (!refused || auto.trigger_type !== 'comment') return { live, note: null };
   const note = `meepzo-be's plan for this team has no ${refused.feature}, so the email and phone steps are off. Change the plan in meepzo-be to test them.`;
@@ -418,7 +429,7 @@ async function goLiveWithinPlan(env, token, auto) {
   const steps = { ...st, email: { ...(st.email || { wordings: [STEP_TEXTS.email] }), on: false }, phone: { ...(st.phone || { wordings: [STEP_TEXTS.phone] }), on: false } };
   const patch = await call(env, 'PATCH', `${APP}/automations/${auto.id}`, { token, body: { steps }, idempotent: true });
   if (patch.status !== 200) return { live: patch, note };
-  live = await goLive(env, token, auto.id);
+  live = await goLiveAfterLock(env, token, auto.id);
   return { live, note };
 }
 

@@ -222,7 +222,7 @@ The fake never does these by itself. A case that needs one says "Needs your yes"
 | `page/index.html`, `trips.html`, `bulk.html`, `tests.html`, `guide.html` | The Play, Trips, Bulk, Tests and Guide pages |
 | `page/play-events.js`, `page/play-errors.js` | The new Play page cards (more events; error switches, usage headers, fake clock) |
 | `page/app.css`, `page/common.js` | Their shared style and header |
-| `lib/` | Database, webhooks (A1–A4), Meta API answers (B1–B26), user actions, bulk engine, magnozy-be client |
+| `lib/` | Database, webhooks (A1–A4), Meta API answers (B1–B27), user actions, bulk engine, magnozy-be client |
 | `lib/delivery.js`, `lib/clock.js` | Act like Meta (batches, repeats, retries, echo timing); the fake's clock |
 | `lib/routes/` | The new `/test/...` routes (meta, events, errors, bulkx, cases) |
 | `lib/cases/`, `lib/case-runner.js`, `lib/case-report.js` | The test cases, the runner and the reports (`CASE-API.md`) |

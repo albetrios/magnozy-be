@@ -46,6 +46,7 @@ export const SUMMARY = {
   B24: 'read one ad',
   B25: 'read a mention',
   B26: 'list replies of a comment',
+  B27: 'read the business name',
 };
 
 const gerr = (status, code, sub, type, message) => json(status, graphError(code, sub, type, message));
@@ -106,6 +107,8 @@ function routeOf(method, path, q, ctx) {
   if (fields.includes('mentioned_media') || fields.includes('mentioned_comment')) return r('B25');
   if (fields.includes('is_user_follow_business')) return r('B10');
   if (fields.includes('creative')) return r('B24');
+  // The business id is made by businessIdOf (10 + 14 digits); only this read asks for the name alone.
+  if (fields === 'name' && /^10\d{14}$/.test(id)) return r('B27');
   if (ctx.post(id)) return r('B9');
   if (ctx.comment(id)) return r('B19');
   if (ctx.user(id)) return r('B10');
@@ -855,6 +858,12 @@ const handlers = {
       const all = { id: r.id, text: r.text, timestamp: iso(r.created_at), username: who.username, from: who, parent_id: c.id, hidden: !!r.hidden };
       return pickFields(all, fields);
     }, `${c.id}/replies`);
+  },
+
+  /** GET /{client_business_id}?fields=name: the name of the business (magnozy-be reads it at each connect). */
+  B27(ctx, { check, route, owner }) {
+    if (!check(route.id === businessIdOf(owner.row), `Business ${route.id} is the one this token belongs to`)) return notFound(route.id);
+    return ok({ name: owner.row.name, id: route.id });
   },
 };
 

@@ -20,7 +20,7 @@
       <p>Every line on the Trips page has a code. <b>A</b> codes are messages the fake sends to meepzo-be. <b>B</b> codes are calls meepzo-be makes to Meta's Graph API, which reach the fake. <b>CDN</b> is meepzo-be downloading a file a user sent.</p>
       <div class="g-key">
         <div class="a"><b><span class="chip to">A1–A4</span> fake → meepzo-be</b><p>Instagram telling meepzo-be that something happened: a comment, a DM, a tap, or the owner removing the app.</p></div>
-        <div class="b"><b><span class="chip from">B1–B26</span> meepzo-be → fake</b><p>meepzo-be asking Meta (graph.facebook.com) for something or telling it to do something: log in, read a profile, send a DM, reply to a comment. L1 is Meta's login page. CDN is a file download from Meta's file hosts.</p></div>
+        <div class="b"><b><span class="chip from">B1–B27</span> meepzo-be → fake</b><p>meepzo-be asking Meta (graph.facebook.com) for something or telling it to do something: log in, read a profile, send a DM, reply to a comment. L1 is Meta's login page. CDN is a file download from Meta's file hosts.</p></div>
       </div>
     </div>
   </section>
@@ -119,6 +119,7 @@ var B=[
   {c:"B24",g:"Ads",t:"Read one ad",when:"A comment or DM from an ad.",checks:["The ad exists"],ok:"200 and the ad's post id."},
   {c:"B25",g:"Automation",t:"Read a mention",when:"After an @mention event: meepzo-be reads the caption or comment text (mentioned_media / mentioned_comment).",checks:["fields is mentioned_media.media_id(…) or mentioned_comment.comment_id(…)","The account was really @mentioned there"],ok:"200 with the text, the user and the time."},
   {c:"B26",g:"Automation",t:"List replies of a comment",when:"meepzo-be reads the replies under a comment.",checks:["The comment exists (not deleted)"],ok:"200 and the replies, oldest first."},
+  {c:"B27",g:"Connect",t:"Read the business name",when:"At each connect: meepzo-be reads the name of the business the account belongs to.",checks:["The business id is the one this token belongs to"],ok:"200 with the name."},
   {c:"CDN",g:"Files",t:"Download a file",when:"A user sent a photo, voice note, video or file, or mentioned the shop in a story. meepzo-be downloads it from Meta's file host (…fbcdn.net, …fbsbx.com, …cdninstagram.com); redirect.cjs sends it to the fake's /cdn/.",checks:["It came through redirect.cjs from a Meta file host"],ok:"200 and a small real file of the right type. ?gone=1 answers 404, like an old Meta link. The test copy must be restarted once to load these hosts."},
 ];
 var SHAPES=[
