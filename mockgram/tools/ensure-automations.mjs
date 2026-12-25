@@ -39,10 +39,6 @@ async function main() {
   if (/:3000\b/.test(env.MEEPZO_API_URL)) throw new Error(`MEEPZO_API_URL is ${env.MEEPZO_API_URL}: that is the REAL meepzo-be. This tool only works on the test copy (port 3100).`);
   say(`meepzo-be test copy: ${env.MEEPZO_API_URL} · fake: ${env.FAKE_URL}\n`);
 
-  // Not while tests run: a live edit of an automation cancels its waiting messages.
-  const cases = await fake('/test/cases/state').catch(() => null);
-  if (cases && cases.running) throw new Error('A case batch is running on the Tests page. Run this tool between rounds.');
-
   const { accounts = [] } = await fake('/test/accounts');
   const { token, organization } = await loginDemo(env, { log: () => {}, allowSeed: false }); // never runs meepzo-be's seed script
   say(`Logged in to the test copy, team "${organization?.name || env.DEMO_ORG_SLUG || '?'}".`);

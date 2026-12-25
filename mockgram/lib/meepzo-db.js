@@ -2,7 +2,7 @@
 // passed for her), move the account's times back (new-account limit, hour counts), give a person an
 // email or phone, and read a person's times. Never the real database "magnozy", never port 3000.
 //
-// How: psql inside meepzo-be's Postgres container (docker exec), like readOnlySql in lib/case-report.js,
+// How: psql inside meepzo-be's Postgres container (docker exec), like readOnlySql in lib/shared.js,
 // but in one BEGIN … COMMIT with a statement limit and a lock limit. writeSql takes only UPDATE, INSERT
 // or SELECT (WITH … UPDATE too) on a short list of tables. No route sends free SQL: lib/routes/people.js
 // calls only moveTimesBack, moveAccountTimesBack, setContactFields and readPerson.
@@ -25,7 +25,7 @@
 // Its "day" is the team's time zone: tenancy.organizations.timezone (default Asia/Kolkata).
 import { spawn } from 'node:child_process';
 import { ActionError } from './actions.js';
-import { bindSql, readOnlySql, sqlLiteral } from './case-report.js';
+import { bindSql, readOnlySql, sqlLiteral } from './shared.js';
 
 const MINUTE_S = 60;
 const HOUR_S = 3600;

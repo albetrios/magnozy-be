@@ -93,7 +93,6 @@ const PAGES = {
   '/trips': ['trips.html', HTML],
   '/guide': ['guide.html', HTML],
   '/bulk': ['bulk.html', HTML],
-  '/tests': ['tests.html', HTML],
   '/app.css': ['app.css', 'text/css; charset=utf-8'],
   '/common.js': ['common.js', 'text/javascript; charset=utf-8'],
 };

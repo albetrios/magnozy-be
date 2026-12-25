@@ -75,7 +75,7 @@ async function main() {
     if (a.note) say(`  ${noteMark} ${a.note}`);
   }
   const failed = autos.some((a) => a.status === 'failed');
-  say(failed ? '\nSetup finished with problems (see above).' : `\nAll set. Open ${env.FAKE_URL} to play, or run: node run-tests.js`);
+  say(failed ? '\nSetup finished with problems (see above).' : `\nAll set. Open ${env.FAKE_URL} to play. Test cases: test-cases/INSTAGRAM-TESTS.md`);
   process.exit(failed ? 1 : 0);
 }
 

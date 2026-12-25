@@ -9,7 +9,6 @@
   "scripts": {
     "fake": "node server.js",
     "meepzo": "node start-meepzo.js",
-    "setup": "node setup.js",
-    "test": "node run-tests.js"
+    "setup": "node setup.js"
   }
 }

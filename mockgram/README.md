@@ -52,51 +52,17 @@ Run these from the `Magnozy-Test-Lab` folder (the backend is in `../Magnozy/magn
    node mockgram/setup.js
    ```
 
-5. Play on the page at <http://localhost:4010>. It has 5 pages in the top bar: **Play** (users, the two phone screens, posts and tools), **Trips** (every message both ways), **Bulk** (many users at once), **Tests** (every test case, with Run and reports) and **Guide** (what A1–A4, L1, B1–B26 and CDN mean). Or run the old automatic tests (don't use the page while they run):
+5. Play on the page at <http://localhost:4010>. It has 4 pages in the top bar: **Play** (users, the two phone screens, posts and tools), **Trips** (every message both ways), **Bulk** (many users at once) and **Guide** (what A1–A4, L1, B1–B27 and CDN mean).
 
-   ```bash
-   node mockgram/run-tests.js
-   ```
+## Test cases
 
-   One group only: `node mockgram/run-tests.js comment`. The groups are `setup`, `comment`, `events`, `errors`, `connect` and `account`. The group `stops` runs only when you ask for it: its errors make magnozy-be pause the account's sending (a 429 for 15 minutes, Instagram down 3 times for 5 minutes).
+All Instagram test cases are in [`test-cases/INSTAGRAM-TESTS.md`](test-cases/INSTAGRAM-TESTS.md) (218 tests, 5 categories).
+The list by category, the "what changed → which tests to run" map, the quick set and the run order are in
+[`test-cases/INSTAGRAM-TESTS-INDEX.md`](test-cases/INSTAGRAM-TESTS-INDEX.md).
 
-## After this update: restart once
-
-The fake and the test copy load their code only when they start. So, **once**:
-
-1. **Restart the fake** (`node mockgram/server.js`), so it loads the new code (Tests page, new events, delivery, error switches, clock, bulk options).
-2. **Restart the test copy** (`node mockgram/start-meepzo.js`), so it loads the new Meta file hosts in `redirect.cjs` (DM photos, voice notes, videos and files). Ask first: it is your call. Until then, file downloads (TB-10, TS-41) end "not possible".
-
-## Tests page (all test cases)
-
-<http://localhost:4010/tests> shows every case of `BULK-TEST-CASES.md` (70) and `SINGLE-TEST-CASES.md` (156).
-
-- **Run** runs one case automatically. **Run all** or **Run the shown cases** runs many. **Stop** stops them.
-- **Do it by hand** shows the same test as steps with buttons (make a user, send the event, turn on a switch). At the end you save the result yourself.
-- **Lanes:** each connected fake account is one lane, so cases run side by side. With one account they run one by one. Some cases run **alone**, at the end.
-- **Reports:** every run saves proof: the webhooks, Meta calls, chat, read-only database rows (`magnozy_ti`) and the checks. In `reports/cases/<ID>/latest.json` (and one file per run). Open it with **Report** on the page.
-- **Results:** pass, fail, not possible (with the reason) or not run.
-- **Your yes:** cases that need a plan change, more accounts, a restart or the TB-61–TB-64 scripts do nothing and say "Needs your yes". TB-61–TB-64 ask you on every run.
-- **Big runs:** a bulk case runs a **small** size (20–60 users). The big size of the .md list (like 2000 users) only runs when you ask for it: `POST /test/cases/run { "ids": ["TB-1"], "big": true }`, or with `bulk-test.js`. Ask first: it takes a long time.
-- In the terminal: `curl -X POST localhost:4010/test/cases/run -H 'content-type: application/json' -d '{"ids":["TS-23"]}'` (or `{"group":"SD"}`, `{"all":true}`). See `CASE-API.md`.
-- `COVERAGE.md` lists every case with its runner, lane, needs and latest result (`node mockgram/tools/coverage.mjs`).
-
-## Results in the lists and the pages
-
-1. After test runs, put the latest results into both lists:
-
-   ```bash
-   node mockgram/tools/results-to-md.mjs
-   ```
-
-   Each case gets a `- **Result:**` line (pass / fail / not possible / never run, time, checks, proof link), and each list gets a "Latest results" summary near the top.
-2. Build the pages: `node mockgram/tools/page-builder/build.mjs` (old pages), or the v2 pages with a "See the proof" link on every case:
-
-   ```bash
-   TI_V2=1 node mockgram/tools/page-builder/build.mjs <single-v2-link> <bulk-v2-link>
-   ```
-
-3. See the proof: live run at <http://localhost:4010/tests>, one case at `http://localhost:4010/tests#report=<ID>` (only on the Mac that runs the fake).
+Each test has short steps: the `/test/...` call to make on Mockgram, and what to check. A person or an AI agent
+does the steps one by one and fills in the Result (⬜ not run · ✅ pass · ❌ fail · ⚠️ check).
+Tests marked "ask first" (time jump, row change, restart mode) need a yes before they run.
 
 ## Play page: new cards
 
@@ -136,7 +102,6 @@ The fake and the test copy load their code only when they start. So, **once**:
 | `GET/POST /test/usage` | Usage headers |
 | `GET/POST /test/clock`, `POST /test/age` | The fake's clock; make something old |
 | `GET /test/bulk/options-catalog` | Every bulk "more option" with its CLI flag |
-| `/test/cases…` | The Tests page API (`CASE-API.md`) |
 | `POST /test/switches` (14 Dec) | Also `custom`, `cut`, `hang`, `wait`, `ok_no_message_id`, many more Meta codes, `delay_ms`, `until_stopped` |
 | `POST /test/raw-webhook` | Your own webhook body: signature good / bad / none, any content type, padded size |
 | `POST /test/verify-check` | The webhook setup check with a wrong token, mode or no challenge |
@@ -178,36 +143,27 @@ Many new users (`bulk_0001`, `bulk_0002`, …) comment the keyword at the speed 
 
 All are off by default. `node mockgram/bulk-test.js --help` lists every one.
 
-| What | Flags | Case |
-| --- | --- | --- |
-| Repeat users | `--reuse-percent 30 --reuse-times-min 2 --reuse-times-max 3 --reuse-multi-post --reuse-same-moment on` | TB-4 |
-| Spam users | `--spam-users 20 --spam-per-minute 30 --spam-duration-sec 120` | TB-8 |
-| Real mixed users | `--mix "double_tap=5,never_tap=5,wrong_email=5,no_answer=5,stop=5,late_answer=5,comes_back=5"` | TB-39 |
-| Noise | `--noise "reactions=20,reads=50,edits=5,unsends=5,unreacts=5,plainComments=30"` | TB-22, TB-3 |
-| Speed shape | `--speed-mode ramp --speed-from 1 --speed-to 50 --speed-ramp-sec 300` or `--speed-mode burst --speed-burst-at-sec 300 --speed-burst-rate 50` | TB-25 |
-| Long run | `--duration-hours 8 --sample-every 60` | TB-26 |
-| Other triggers | `--triggers "comment=50,dm=20,story_reply=10,story_mention=5,share_post=5,starter_tap=5,ref_open=5"` | TB-12–TB-21 |
-| Files | `--files 30 --file-kinds image,audio` | TB-10 |
-| Any other event | `--extra "quick_reply=10,mention=5"` | |
-| All as JSON | `--more '{"reuse":{"percent":10}}'` | |
-
-## System problem scripts (TB-61–TB-64)
-
-In `tools/system/` (read its README first). They make "system problems" happen to the **test copy only**: TB-61 Redis down (through a relay), TB-62 worker restart, TB-63 API restart, TB-64 a short table lock in `magnozy_ti`.
-
-- Never run them without asking. Each one only prints its plan unless you add `--yes-i-asked-the-user`.
-- They check the process's own ports and Redis prefix and refuse the real magnozy-be (port 3000, database `magnozy`).
-- TB-61 needs the test copy restarted through the relay once. TB-62 and TB-63 need the API and worker started apart (`start-meepzo.js api`, `start-meepzo.js worker --no-prepare`). TB-64 is a database change (a lock): it also needs `--db-yes`.
-- The Tests page asks you on every TB-61–TB-64 run.
+| What | Flags |
+| --- | --- |
+| Repeat users | `--reuse-percent 30 --reuse-times-min 2 --reuse-times-max 3 --reuse-multi-post --reuse-same-moment on` |
+| Spam users | `--spam-users 20 --spam-per-minute 30 --spam-duration-sec 120` |
+| Real mixed users | `--mix "double_tap=5,never_tap=5,wrong_email=5,no_answer=5,stop=5,late_answer=5,comes_back=5"` |
+| Noise | `--noise "reactions=20,reads=50,edits=5,unsends=5,unreacts=5,plainComments=30"` |
+| Speed shape | `--speed-mode ramp --speed-from 1 --speed-to 50 --speed-ramp-sec 300` or `--speed-mode burst --speed-burst-at-sec 300 --speed-burst-rate 50` |
+| Long run | `--duration-hours 8 --sample-every 60` |
+| Other triggers | `--triggers "comment=50,dm=20,story_reply=10,story_mention=5,share_post=5,starter_tap=5,ref_open=5"` |
+| Files | `--files 30 --file-kinds image,audio` |
+| Any other event | `--extra "quick_reply=10,mention=5"` |
+| All as JSON | `--more '{"reuse":{"percent":10}}'` |
 
 ## Things that need your yes
 
-The fake never does these by itself. A case that needs one says "Needs your yes" and stops.
+The fake never does these by itself. A test that needs one says "ask first".
 
-1. **Database change:** a paid plan (PRO for email and phone steps and broadcasts; Creator or Studio), more connected accounts, or TB-64's lock.
-2. **Restart the test copy:** once for the new file hosts in `redirect.cjs`; for TB-61 (Redis relay); for TB-65 (magnozy-be's 4 test flags on).
-3. **TB-61–TB-64:** every run.
-4. **Big runs:** the .md sizes (hundreds or thousands of users, hours).
+1. **Database change:** a paid plan (PRO for email and phone steps and broadcasts; Creator or Studio), more connected accounts, or one row changed for a test.
+2. **Restart the test copy** in a special mode (tests marked "Restart mode").
+3. **Time jump:** stored times moved forward for a test.
+4. **Big runs:** hundreds or thousands of users, hours.
 
 ## Files
 
@@ -217,19 +173,16 @@ The fake never does these by itself. A case that needs one says "Needs your yes"
 | `redirect.cjs` | Sends the test copy's calls to `graph.facebook.com` (and the old Instagram hosts) to the fake |
 | `start-meepzo.js` | Prepares `magnozy_ti` and starts the test copy of magnozy-be (port 3100) with the redirect and the META_* test values |
 | `setup.js` | Demo login (email code), connect, post picker, test automations |
-| `run-tests.js` | Plays every trip and checks every call |
 | `bulk-test.js` | The bulk test from the terminal |
-| `page/index.html`, `trips.html`, `bulk.html`, `tests.html`, `guide.html` | The Play, Trips, Bulk, Tests and Guide pages |
+| `page/index.html`, `trips.html`, `bulk.html`, `guide.html` | The Play, Trips, Bulk and Guide pages |
 | `page/play-events.js`, `page/play-errors.js` | The new Play page cards (more events; error switches, usage headers, fake clock) |
 | `page/app.css`, `page/common.js` | Their shared style and header |
 | `lib/` | Database, webhooks (A1–A4), Meta API answers (B1–B27), user actions, bulk engine, magnozy-be client |
 | `lib/delivery.js`, `lib/clock.js` | Act like Meta (batches, repeats, retries, echo timing); the fake's clock |
-| `lib/routes/` | The new `/test/...` routes (meta, events, errors, bulkx, cases) |
-| `lib/cases/`, `lib/case-runner.js`, `lib/case-report.js` | The test cases, the runner and the reports (`CASE-API.md`) |
-| `BULK-TEST-CASES.md`, `SINGLE-TEST-CASES.md`, `COVERAGE.md` | The case lists and the coverage table |
-| `tools/system/` | TB-61–TB-64 system scripts (ask first) |
-| `tools/page-builder/` | Builds the two test map pages from the lists, with the latest results |
-| `reports/` | One JSON file per bulk run; `reports/cases/<ID>/` for the test cases |
+| `lib/routes/` | The new `/test/...` routes (meta, events, errors, bulkx, raw, people) |
+| `lib/shared.js` | Small shared helpers: safe file writes, event-loop lag, read-only SQL on `magnozy_ti` |
+| `test-cases/` | The Instagram test cases (`INSTAGRAM-TESTS.md`) and their index |
+| `reports/` | One JSON file per bulk run |
 | `.env` | Local test values (META_*, ports, test database name), made on the first start |
 | `mockgram.db` | The fake's own database (SQLite) |
 
@@ -245,4 +198,4 @@ Each account has its own world: its own ids, posts, stories, test users and chat
 - `setup.js` logs in as magnozy-be's local demo admin (`demo@example.com`) by email code: the test copy runs with `TEST_MODE`, so magnozy-be gives the code back. If the demo team is missing in `magnozy_ti`, it runs magnozy-be's own `pnpm db:seed:demo-admin` once (on `magnozy_ti`).
 - The demo team starts on magnozy-be's Free plan: no email or phone step. Setup then makes "TI comment guide" without them and says so. Change the team's plan in magnozy-be to test them.
 - Error switches on the page make the next matching call fail on purpose (token expired, outside 24 hours, Instagram down, too slow and more). Some make magnozy-be pause its sending for a few minutes.
-- magnozy-be refuses to put some triggers live ("untested"): mention, Live comment, ad comment, ad message and story repost. The fake can send those events, and the cases prove magnozy-be saves them, but the result is "not possible".
+- magnozy-be refuses to put some triggers live ("untested"): mention, Live comment, ad comment, ad message and story repost. The fake can send those events, and magnozy-be saves them, but those automations can't go live.

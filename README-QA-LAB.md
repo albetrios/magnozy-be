@@ -39,7 +39,8 @@ The start comes from Claude opening the folder (`.claude/settings.json` → `set
 | File or folder | What it is |
 | --- | --- |
 | `setup/` | `start.sh` (the one start script), `auto-start.mjs` (starts it when Claude opens the folder), safe settings for magnozy-be, Postgres + Redis for Docker. |
-| `mockgram/` | **Mockgram**, our fake Instagram. Also the fake file store, the test copy starter, the flow tests (S-tests) and a test page. |
+| `mockgram/` | **Mockgram**, our fake Instagram. Also the fake file store, the test copy starter and its pages. |
+| `mockgram/test-cases/` | The 218 Instagram test cases (`INSTAGRAM-TESTS.md`) and their index: categories, what to run after a change, quick set, run order. |
 | `.claude/settings.json` | Tells Claude to start the kit when it opens this folder. |
 | `Start Kit.command` / `Stop Kit.command` | Mac only: double-click to start or stop. |
 | `START-HERE.md` | Short map: what is where, ports, names. |
@@ -98,11 +99,8 @@ You need: git, Node 24.15 or newer, pnpm, and Docker Desktop or OrbStack.
    bash setup/start.sh status
    ```
 
-4. Run a test:
-
-   ```bash
-   source setup/kit.env && node mockgram/tools/run-cases.mjs S-HOOK-01
-   ```
+4. Run a test: open `mockgram/test-cases/INSTAGRAM-TESTS.md`, pick a test (for example S-HOOK-10) and do its steps one by one.
+   Load the ports first: `source setup/kit.env`. Which tests to run after an update: `mockgram/test-cases/INSTAGRAM-TESTS-INDEX.md`.
 
 5. Stop it when you are done (your data stays for next time): double-click `Stop Kit.command`, or:
 
@@ -117,7 +115,7 @@ You need: git, Node 24.15 or newer, pnpm, and Docker Desktop or OrbStack.
 1. Start a cloud session on the repo **albetrios/magnozy-be**, branch **mockgram-test-kit**.
    Open only this branch: the kit gets the app code by itself.
 2. The kit starts by itself. Ask Claude: "Tell me when the kit is READY."
-3. Then ask for the tests you want, for example: "Run S-HOOK-01."
+3. Then ask for the tests you want, for example: "test S-HOOK-10". Claude does the steps from `mockgram/test-cases/INSTAGRAM-TESTS.md`.
 
 Good to know for the cloud:
 

@@ -14,7 +14,8 @@ mockgram-test-kit/           this branch
 ├─ Start Kit.command         Mac: double-click to start
 ├─ Stop Kit.command          Mac: double-click to stop
 ├─ setup/                    start.sh (one setup for Mac + cloud), auto-start.mjs, be.env.example (safe settings), docker-compose.yml
-└─ mockgram/                 Mockgram (our fake Instagram), fake files, test copy starter, flow tests, test page
+└─ mockgram/                 Mockgram (our fake Instagram), fake files, test copy starter, pages
+   └─ test-cases/            the 218 Instagram test cases + their index
 qa-apps/                     made by setup/start.sh, next to the kit
 ├─ magnozy-be/               backend  (github.com/albetrios/magnozy-be, newest main)
 └─ magnozy-fe/               frontend (github.com/albetrios/magnozy-fe, newest main)
@@ -44,7 +45,7 @@ saves it in `setup/kit.env`.
 5. Test copy of magnozy-be (server + worker): `node mockgram/start-meepzo.js`.
 6. Website: `pnpm dev --port <WEB_PORT> --strictPort` in `qa-apps/magnozy-fe`, with `DEV_API_URL=http://localhost:<API_PORT>`.
 7. Mockgram setup: `node mockgram/setup.js` (connects the Mockgram account, makes the base automations).
-8. READY. Tests: `node mockgram/tools/run-cases.mjs <ids>`.
+8. READY. Tests: `mockgram/test-cases/INSTAGRAM-TESTS.md` (do a test's steps one by one).
 
 Before running kit tools by hand, load the kit settings: `source setup/kit.env`.
 Where it stands: `bash setup/start.sh status`. Log of the last start: `.run/logs/start.log`.

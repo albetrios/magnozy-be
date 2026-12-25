@@ -15,7 +15,7 @@
 // with no progress seen (waitStep); the summary counts the failed reads. A wait without its own count (one
 // user's DM) watches this account's DMs in the fake instead (laneDmCount), so the slow lane moving counts.
 import { PROGRESS_QUIET_MS, waitHardEndAt } from './bulk-time.js';
-import { readOnlySql } from './case-report.js';
+import { readOnlySql } from './shared.js';
 
 const MIN = 60_000;
 /** A snapshot is read again after this long (many waits of one case share it). */

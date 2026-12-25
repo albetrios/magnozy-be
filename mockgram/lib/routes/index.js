@@ -3,11 +3,10 @@ import meta from './meta.js';
 import events from './events.js';
 import errors from './errors.js';
 import bulkx from './bulkx.js';
-import cases from './cases.js';
 import raw from './raw.js';
 import people from './people.js';
 
-export const ROUTES = [meta, events, errors, bulkx, cases, raw, people];
+export const ROUTES = [meta, events, errors, bulkx, raw, people];
 
 /** Runs the plug-ins in order. Returns true when one of them answered. */
 export async function runRoutes(api) {

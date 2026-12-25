@@ -164,7 +164,6 @@ export MEEPZO_REDIS_CONTAINER="$KIT_NAME-redis"
 export QA_BASE="http://localhost:$API_PORT"
 export KIT_WEB_URL="http://localhost:$WEB_PORT"
 export FAKE_URL="http://localhost:$FAKE_PORT"
-export TI_PROOF_BASE="http://localhost:$FAKE_PORT/tests"
 EOF
 }
 
@@ -391,7 +390,7 @@ do_start() {
   say "READY — the Mockgram test kit runs on this $PLACE_NAME."
   echo "  Website:  http://localhost:$WEB_PORT  (sign in as demo@example.com, the code fills itself in)"
   echo "  Mockgram: http://localhost:$FAKE_PORT"
-  echo "  Run a test: source setup/kit.env && node mockgram/tools/run-cases.mjs S-HOOK-01"
+  echo "  Test cases: mockgram/test-cases/INSTAGRAM-TESTS.md (do a test's steps one by one)"
   echo "  Status: bash setup/start.sh status    Stop: bash setup/start.sh stop"
 }
 

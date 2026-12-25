@@ -33,7 +33,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
-import { readOnlySql } from './case-report.js';
+import { readOnlySql } from './shared.js';
 import { MEEPZO_DIR } from './env.js';
 import { amountSeconds, envRefusal, personTarget } from './meepzo-db.js';
 

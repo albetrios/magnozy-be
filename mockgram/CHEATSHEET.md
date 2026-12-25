@@ -34,40 +34,9 @@ The fake uses a **test copy** of magnozy-be on port **3100** (database `magnozy_
 
 ## Test
 
-- **Tests page:** <http://localhost:4010/tests>. Every case of both lists (70 bulk + 156 single). **Run** = automatic, **Do it by hand** = steps with buttons. Reports: `mockgram/reports/cases/<ID>/latest.json`.
+- **Test cases:** `mockgram/test-cases/INSTAGRAM-TESTS.md` (218 Instagram tests). Index, change map, quick set and run order: `mockgram/test-cases/INSTAGRAM-TESTS-INDEX.md`.
+- Each test: do its steps one by one (`/test/...` calls on Mockgram), check each row, fill in the Result.
 - By hand: open <http://localhost:4010>, pick a **new user** and comment "guide".
-- Old automatic tests: `node mockgram/run-tests.js`
-- One group: `node mockgram/run-tests.js comment`
-  (groups: `setup`, `comment`, `events`, `errors`, `connect`, `account`)
-- Errors that pause magnozy-be's sending (429, Instagram down): `node mockgram/run-tests.js stops`
-
-## Tests page in 6 lines
-
-1. Pick **Bulk** or **Single**. Filter by status or by last result. Search an id like `TS-23`.
-2. **Run** one case, **Run all**, or **Run the shown cases**. **Stop** stops them.
-3. **Lanes:** one lane per connected fake account. One account = one by one.
-4. Result: **pass**, **fail**, **not possible** (with the reason) or **not run**.
-5. "Needs your yes" = a plan change, more accounts or a restart. The case does nothing until you say yes.
-6. Terminal: `curl -X POST localhost:4010/test/cases/run -H 'content-type: application/json' -d '{"ids":["TS-23"]}'`
-
-**Big run** (the .md sizes, like 2000 users): `{"ids":["TB-1"],"big":true}`, or `bulk-test.js` by hand. **Ask first**: it takes long.
-
-## Results in the lists and the pages
-
-1. After test runs, put the latest results into both lists:
-
-   ```bash
-   node mockgram/tools/results-to-md.mjs
-   ```
-
-   Each case gets a `- **Result:**` line (pass / fail / not possible / never run, time, checks, proof link), and each list gets a "Latest results" summary near the top.
-2. Build the pages: `node mockgram/tools/page-builder/build.mjs` (old pages), or the v2 pages with a "See the proof" link on every case:
-
-   ```bash
-   TI_V2=1 node mockgram/tools/page-builder/build.mjs <single-v2-link> <bulk-v2-link>
-   ```
-
-3. See the proof: live run at <http://localhost:4010/tests>, one case at `http://localhost:4010/tests#report=<ID>` (only on the Mac that runs the fake).
 
 ## Play page: new cards
 
@@ -113,17 +82,17 @@ Many **new** users (`bulk_0001`, `bulk_0002`, …) comment the keyword, and the 
 
 **More options** (Bulk page → More options). All off by default. `--help` lists all.
 
-| Option | Example | Case |
-| --- | --- | --- |
-| Repeat users | `--reuse-percent 30 --reuse-times-max 3` | TB-4 |
-| Spam users | `--spam-users 20 --spam-per-minute 30` | TB-8 |
-| Mixed users | `--mix "double_tap=10,never_tap=10,stop=10"` | TB-39 |
-| Noise | `--noise "reactions=20,reads=50,unsends=5"` | TB-22 |
-| Speed shape | `--speed-mode burst --speed-from 1 --speed-burst-rate 50` | TB-25 |
-| Long run | `--duration-hours 8` | TB-26 |
-| Other starts | `--triggers "comment=50,dm=20,story_mention=10,ref_open=20"` | TB-12–TB-21 |
-| Files | `--files 30 --file-kinds image,audio` | TB-10 |
-| Other events | `--extra "quick_reply=10,mention=5"` | |
+| Option | Example |
+| --- | --- |
+| Repeat users | `--reuse-percent 30 --reuse-times-max 3` |
+| Spam users | `--spam-users 20 --spam-per-minute 30` |
+| Mixed users | `--mix "double_tap=10,never_tap=10,stop=10"` |
+| Noise | `--noise "reactions=20,reads=50,unsends=5"` |
+| Speed shape | `--speed-mode burst --speed-from 1 --speed-burst-rate 50` |
+| Long run | `--duration-hours 8` |
+| Other starts | `--triggers "comment=50,dm=20,story_mention=10,ref_open=20"` |
+| Files | `--files 30 --file-kinds image,audio` |
+| Other events | `--extra "quick_reply=10,mention=5"` |
 
 - Each mix of steps is a **group**: its own test post and its own magnozy-be automation (`TI bulk <keyword> · R1 O1 F1 E1 P1`).
 - **magnozy-be decides the pace and the limits**, not the fake: it spaces out opening DMs and public replies, pauses after Meta errors, and its plan sets the DMs per month and the PRO steps. If magnozy-be refuses a step because of its plan, the page shows magnozy-be's reason.
@@ -146,7 +115,6 @@ Many **new** users (`bulk_0001`, `bulk_0002`, …) comment the keyword, and the 
 | `POST /test/switches`, `GET /test/errors/catalog` | Error switches (`percent`, `mix`) |
 | `POST /test/usage`, `POST /test/clock`, `POST /test/age` | Usage headers, fake clock, make it old |
 | `/cdn/...` | Fake file host for photos, voice, video, files |
-| `/test/cases…` | Tests page API (`CASE-API.md`) |
 
 ## More test controls (added 14 Dec)
 
@@ -190,20 +158,12 @@ The send-DM call now also answers `sender_action`: `mark_seen`, `typing_on`, `ty
 
 Good to know: magnozy-be keeps some limits in Redis (the account hour limit list, queued waits). Those are not moved by SQL; the account hour limit may still hold for up to 1 hour.
 
-## TB-61–TB-64 system scripts
-
-`mockgram/tools/system/` (read its README). Test copy only.
-
-1. **Ask first.** Without `--yes-i-asked-the-user` they only print the plan.
-2. TB-61 Redis down (relay; restart the test copy through it once), TB-62 worker restart, TB-63 API restart, TB-64 short table lock (also `--db-yes`).
-3. The Tests page asks you on every TB-61–TB-64 run.
-
 ## Needs your yes
 
-- **Database change:** PRO / Creator / Studio plan, more connected accounts, TB-64's lock.
-- **Restart the test copy:** new `redirect.cjs` file hosts (once), TB-61 relay, TB-65 flags.
-- **TB-61–TB-64:** every run. **Big runs:** every time.
-- **Not possible (magnozy-be blocks):** mention, Live comment, ad comment, ad message and story repost triggers can't go live. The fake still sends them and proves they are saved.
+- **Database change:** PRO / Creator / Studio plan, more connected accounts, a row changed for a test.
+- **Restart the test copy** in a special mode, and **time jumps**: tests marked "ask first".
+- **Big runs:** every time.
+- **Not possible (magnozy-be blocks):** mention, Live comment, ad comment, ad message and story repost triggers can't go live. The fake still sends them, and magnozy-be saves them.
 
 ## Check
 

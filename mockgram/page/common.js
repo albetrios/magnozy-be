@@ -130,7 +130,6 @@
       ['/', 'Play', 'play'],
       ['/trips', 'Trips', 'trips'],
       ['/bulk', 'Bulk', 'bulk'],
-      ['/tests', 'Tests', 'tests'],
       ['/guide', 'Guide', 'guide'],
     ]
       .map(function (n) {

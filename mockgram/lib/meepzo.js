@@ -1,5 +1,5 @@
 // A small client for meepzo-be's own API (login, team switch, connect, accounts, automations).
-// Used by setup.js, run-tests.js and the server. It only calls meepzo-be's normal routes.
+// Used by setup.js, the tools and the server. It only calls meepzo-be's normal routes.
 import { randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { MEEPZO_DIR, meepzoTestEnv } from './env.js';

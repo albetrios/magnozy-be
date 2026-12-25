@@ -47,7 +47,7 @@ const asked = rest.find((a) => !a.startsWith('--'))?.toLowerCase() ?? null;
 const CLOSED_GRAPH_URL = 'http://127.0.0.1:4999';
 
 /**
- * The restart-block modes (lib/cases/s-*.js restartMode). meepzo-be line numbers: commit a82e9ec4.
+ * The restart modes (tests marked "Restart mode" in test-cases/INSTAGRAM-TESTS.md). meepzo-be line numbers: commit a82e9ec4.
  *   only:  the one process the mode starts (api or worker); else the usual [api|worker] choice (default both).
  *   set:   values for the children that win over the shell, the test values and meepzo-be's .env.local.
  *   unset: keys the children must not have (see unsetInChild).

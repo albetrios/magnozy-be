@@ -23,7 +23,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import * as A from './actions.js';
-import { loopLagBetween, startLoopLagMonitor, stringifyAsync, writeAtomicAsync } from './case-report.js';
+import { loopLagBetween, startLoopLagMonitor, stringifyAsync, writeAtomicAsync } from './shared.js';
 import { ROOT } from './env.js';
 import { notePause, PAUSE_SQL, pauseState, pauseText } from './bulk-wait.js';
 import { onRetryEnd, wasRetryDelivered } from './delivery.js';
@@ -1262,7 +1262,7 @@ export function createBulk(ctx) {
     const at = now;
     const params = [String(r.accountUserId), new Date(r.startedAt - 60_000).toISOString(), `${STEP_EXTEND.quietSec} seconds`, ['slow', 'fast', 'reply']];
     (async () => {
-      readOnlySqlFn ||= (await import('./case-report.js')).readOnlySql;
+      readOnlySqlFn ||= (await import('./shared.js')).readOnlySql;
       // F12: the pause read (sending_states + this account's lanes) beside the queue read; its failure only leaves it out.
       const [res, pz, ik] = await Promise.all([
         readOnlySqlFn(STEP_EXTEND_SQL, params),
@@ -1305,8 +1305,8 @@ FROM app.automation_comment_logs l
 WHERE l.instagram_comment_id = ANY($1) AND l.created_at >= $2::timestamptz`;
     const params = [users.map((u) => String(u.commentId)), new Date(r.startedAt - 60_000).toISOString()];
     (async () => {
-      // Loaded on first use only (case-report.js is the one read-only SQL helper).
-      readOnlySqlFn ||= (await import('./case-report.js')).readOnlySql;
+      // Loaded on first use only (shared.js has the one read-only SQL helper).
+      readOnlySqlFn ||= (await import('./shared.js')).readOnlySql;
       const res = await readOnlySqlFn(sql, params);
       if (res.error) {
         r.replyAskError = res.error;

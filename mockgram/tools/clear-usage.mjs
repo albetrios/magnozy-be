@@ -4,13 +4,13 @@
 //
 //   node tools/clear-usage.mjs <account username>        e.g. node tools/clear-usage.mjs fake.test.shop
 //
-// Steps: (1) refuse when a case batch runs (GET /test/cases/state); (2) print the stored rows (read-only SQL on
-// magnozy_ti); refuse while a wait_until is in the future (prints how long to wait); (3) POST /test/usage
-// {mode:'fixed', percent:1, regain_min:0} on that account's world; (4) a new fake user DMs "price" (the base
-// automation 'TI DM price' answers, so meepzo-be makes a Graph call and reads the headers); (5) read-only poll,
-// at most 3 min, until the connection's highest stored percent is below 80; (6) always POST /test/usage
-// {mode:'off', regain_min:0}; (7) print the rows after. Never writes the database. Exit 0 = cleared, 1 = not.
-import { readOnlySql } from '../lib/case-report.js';
+// Steps: (1) print the stored rows (read-only SQL on
+// magnozy_ti); refuse while a wait_until is in the future (prints how long to wait); (2) POST /test/usage
+// {mode:'fixed', percent:1, regain_min:0} on that account's world; (3) a new fake user DMs "price" (the base
+// automation 'TI DM price' answers, so meepzo-be makes a Graph call and reads the headers); (4) read-only poll,
+// at most 3 min, until the connection's highest stored percent is below 80; (5) always POST /test/usage
+// {mode:'off', regain_min:0}; (6) print the rows after. Never writes the database. Exit 0 = cleared, 1 = not.
+import { readOnlySql } from '../lib/shared.js';
 import { loadEnv } from '../lib/env.js';
 
 const env = loadEnv();
@@ -30,11 +30,6 @@ async function fake(method, path, body) {
   return j;
 }
 
-const state = await (await fetch(`${FAKE}/test/cases/state`)).json();
-if (state.running) {
-  console.log(`Refused: a case batch is running (${(state.current || []).join(', ') || state.batchId}). Run this when no batch runs.`);
-  process.exit(1);
-}
 const accounts = (await (await fetch(`${FAKE}/test/accounts`)).json()).accounts || [];
 const acct = accounts.find((a) => a.username === name);
 if (!acct) {
