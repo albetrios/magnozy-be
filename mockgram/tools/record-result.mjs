@@ -11,7 +11,7 @@
 //   node mockgram/tools/record-result.mjs step <TEST-ID> "<what the test did>"   (optional: a "test step" box in the flow)
 // Every command takes --run <run-id> (default: the run in runs/current).
 // Env: RUNS_DIR (another runs folder, for testing) · MOCKGRAM_URL (default: FAKE_URL / FAKE_PORT, mockgram/.env,
-//      setup/kit.env, else http://localhost:4010). Only GET requests are sent to Mockgram.
+//      mockgram/setup/kit.env, else http://localhost:4010). Only GET requests are sent to Mockgram.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';

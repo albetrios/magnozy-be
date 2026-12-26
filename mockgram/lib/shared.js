@@ -1,7 +1,7 @@
 // Small shared helpers for Mockgram: safe file writes, a JSON writer that does not block the event loop,
 // the event-loop lag monitor, and read-only SQL on magnozy-be's test database (magnozy_ti).
 //
-// Read-only SQL: psql inside the kit's Postgres container (docker exec), only for statements that start
+// Read-only SQL: psql inside Mockgram's own Postgres box (docker exec), only for statements that start
 // with SELECT or WITH, inside a BEGIN READ ONLY transaction that always ends with ROLLBACK.
 // The real database "magnozy" is refused.
 import { spawn } from 'node:child_process';

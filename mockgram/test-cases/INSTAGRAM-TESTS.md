@@ -26,14 +26,15 @@ Mockgram is our fake Instagram. Every test below checks how Magnozy works with I
 
 | What | Value |
 |---|---|
-| Start the kit | `bash setup/start.sh` → wait for **READY** |
-| Ports | In `setup/kit.env`: `FAKE_PORT` (Mockgram, normally 4010), `API_PORT` (app, normally 3100) |
+| Start Mockgram | `pnpm mockgram:start` (repo root) → wait for **READY**. Only when someone asks for a test run |
+| Ports | In `mockgram/setup/kit.env` (or `pnpm mockgram:status`): `FAKE_PORT` (Mockgram, normally 4010), `API_PORT` (app, normally 3100). A busy port moves up by 20 |
 | `{MOCKGRAM}` | `http://localhost:$FAKE_PORT` |
 | `{API}` | `http://localhost:$API_PORT` |
 | Sign in | `POST {API}/api/v1/auth/email/send-code {"email":"demo@example.com"}` → test mode returns `debug_verification_code` → `POST {API}/api/v1/auth/email/login` with email + code → send `Authorization: Bearer <token>` on every app call. The kit helper `loginDemo()` in `mockgram/lib/meepzo.js` does this and switches to the demo team. |
-| Database | `magnozy_ti` in the kit's Postgres box |
+| Database | the COPY database `magnozy_ti` in Mockgram's own Postgres box `mockgram-postgres` (never your own database) |
 | Account | `@fake.test.shop` is connected; base automations `TI comment guide`, `TI DM price`, `TI story sale` are made (setup does this at start) |
 | Mockgram call log | `GET {MOCKGRAM}/test/calls` (add `?user=<id>` for one person) |
+| Record results | `node mockgram/tools/record-result.mjs start "<title>"`, then per test `begin <ID>` … `done <ID> pass\|fail --checks '<JSON>'`, then `end`, `node mockgram/report/build.mjs` (report page) — see `mockgram/report/README.md` |
 | Graph short names | B1 token exchange · B2 `/me` · B3 shared accounts · B4/B5/B14 webhooks on/off/read · B6 permissions · B7 posts · B8 stories · B9 one post · B10 profile + follow · B11 send DM · B12 public reply · B13 account · B15 starter questions · B16 chats · B17 Live · B18 comments · B19 one comment · B20 hide · B21 upload · B22–B24 ads · B25 mentions · B26 comment replies · L1 Meta login page |
 
 ---
@@ -2720,7 +2721,7 @@ Messages, replies, files, starter questions in Instagram's format.
 | 1 | `POST {MOCKGRAM}/test/act {"type":"dm","user_id":"<her id>","text":"guide"}` | 200 |
 | 2 | `GET {MOCKGRAM}/test/calls?user=<her id>` | `B11` `attachment.type` `template`, `payload.template_type` `generic`, `elements` = `[{title:'Lamp', subtitle:'Brass', buttons:[{type:'web_url', title:'Visit Link', url}]}, {title:'Bowl', buttons:[{type:'web_url', title:'Buy', url}]}]` |
 | 3 | Base set (the S-STEP-05 run): look at the urls | Tracked links with `slot` `card_1` and `card_2` |
-| 4 | Add `image_upload_id` to card 1, then go-live | 409, reason `feature_not_offered` (`card_images`). (When it is offered later: `image_url` is the upload's signed link; a deleted or unconfirmed upload gives no `image_url`.) |
+| 4 | Add `image_upload_id` to card 1 (`upl_` + 21 letters or digits), then go-live | 409, reason `feature_not_offered` (`card_images`). On a live automation the save itself is refused the same way: 409 `automation_not_ready` with `errors[0]` = `features.card_images` / `feature_not_offered`. (When it is offered later: `image_url` is the upload's signed link; a deleted or unconfirmed upload gives no `image_url`.) |
 | 5 | Set card 1's `button_title` to `''`, go live, and a new person DMs `guide` | The `B11` button `title` of card 1 is `Visit Link` |
 
 **Pass when:** a generic template with the right cards and button titles, and card pictures refused. **Fail when:** any check is different. Write down the step number and what you saw.
@@ -6473,7 +6474,7 @@ Profiles, posts, stories, comments, mentions, insights.
 | # | Do | Check |
 |---|---|---|
 | 1 | DB: `app.automations` | `next_post_status` `waiting`; `target_starts_at` = go-live time |
-| 2 | `POST {MOCKGRAM}/test/posts {"count":1}` twice | 200 each; N1 (older), N2 |
+| 2 | Wait at least 2 s after go-live (Instagram post times have whole seconds: a post in the same second as go-live counts as older and is skipped). Then `POST {MOCKGRAM}/test/posts {"count":1}` twice, 2 s apart | 200 each; N1 (older), N2 |
 | 3 | Wait up to 15 min (`sweep-next-post-linking`, task `next-post-linking`, job id `next-post-linking-<cha_…>-<round>`) | — |
 | 4 | `GET {MOCKGRAM}/test/calls` | `B7` with `limit=25` |
 | 5 | DB + app log | `next_post_status` `linked`; `target_instagram_media_id` = N1; `next_post_linked_at` set; N1 and N2 in `app.instagram_media`; logs `app.automation.next_post_linked` and `app.automation.next_post_linking_completed` |
