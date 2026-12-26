@@ -1,7 +1,7 @@
 # Skill triggers (magnozy-be)
 
 When you edit a file matching a pattern below, invoke the listed skill(s).
-Single source of truth — consult instead of reading all 25 sync rules.
+Single source of truth — consult instead of reading all 26 sync rules.
 Skills live in [`agent-os/skills/`](../skills/).
 
 <!-- GENERATED:START -->
@@ -24,6 +24,7 @@ When you edit a file matching a pattern below, invoke the listed skill(s). Gener
 | `iterations/*/AS-BUILT.md` | be-kickoff-iteration | Iteration implementation — one ROUTE row at a time (parallel lanes only under a /goal or the user's go); every row's technical decisions go into AS-BUILT.md |
 | `iterations/*/plans/**` | be-iteration-planning | Iteration plans — requirements and decisions, plus the route review in routes-final.md (Step 5); KICKOFF.md is written at Step 6 |
 | `migrations/*.sql` | be-db-migration-maintainer | Migration files (schema changes go via the schema-change chain) |
+| `mockgram/**` | be-mockgram | Fake Instagram + Instagram test cases (on demand only) |
 | `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `patches/**`, `tooling/setup/agent/tool-versions.sh` | be-dependency-security | Zero-vuln dependency updates + agent tool pin bumps |
 | `src/**/*.overview.md` | be-overview-doc-maintainer | Per-folder overview docs |
 | `src/**/*.ts` | be-change-completeness-guard | Finishing any code change — own tests + cross-cutting suites + docs + rules + skills move with it |
@@ -45,7 +46,7 @@ When you edit a file matching a pattern below, invoke the listed skill(s). Gener
 | `src/tests/chaos/**` | be-chaos-test-maintainer | Toxiproxy fault-injection suite |
 | `src/tests/contract/**` | be-contract-test-maintainer | Outbound HTTP contracts (Stripe/Resend/S3) |
 <!-- GENERATED:END -->
-> The 25 `agent-os/rules/*-sync.mdc` files remain for Cursor's glob auto-attach.
+> The 26 `agent-os/rules/*-sync.mdc` files remain for Cursor's glob auto-attach.
 > This table is the human-readable cross-platform equivalent.
 >
 > Every entry in the "Invoke skill(s)" column is a skill in `agent-os/skills/`.

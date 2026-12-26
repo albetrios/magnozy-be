@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Mockgram · Trips</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23D9D2FA'/%3E%3Ccircle cx='16' cy='16' r='6.5' fill='none' stroke='%232B2A3A' stroke-width='2.4'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="/app.css">
+<style>
+.trips-main{max-width:1660px;margin:0 auto;width:100%;padding:16px 20px;height:100%;min-height:0;display:flex;flex-direction:column}
+.trips-card{flex:1;min-height:0;display:flex;flex-direction:column}
+.trips-card .tl{flex:1;min-height:0}
+.trips-card .trips,.trips-card .calls{height:auto;min-height:0}
+.tbar{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;padding:0 16px 14px}
+.tbar .grow{flex:1}
+.thead{padding:0 4px 8px;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.thead h3{margin:0;font-size:15px;font-weight:800}
+.thead small{color:var(--muted)}
+.count-bad{color:var(--blush);font-weight:700}
+@media (max-width:960px){.trips-main{height:auto;padding:12px}.trips-card .tl{flex:none}}
+</style>
+</head>
+<body class="app trips-page">
+<header class="top" id="top"></header>
+<main class="trips-main">
+  <section class="card trips-card" aria-label="Trips">
+    <div class="card-h"><span class="dot lav"></span><h2>Trips: every message, both ways</h2><span class="note" id="tcount"></span></div>
+    <div class="tbar">
+      <p class="hint" style="flex-basis:100%">A trip is one action on the Play page plus every call after it. Click a call to see what was sent, what came back and what was checked. What the codes mean is on the <a href="/guide">Guide</a> page.</p>
+      <div class="legend"><span><span class="chip to">A2</span>fake → meepzo-be (webhook)</span><span><span class="chip from">B11</span>meepzo-be → fake (API call)</span><span><b style="color:var(--good)">✓</b> passed</span><span><b style="color:var(--blush)">✗</b> failed</span><span><b style="color:var(--peach)">?</b> not sure about real Instagram</span></div>
+      <span class="grow"></span>
+      <div class="seg-b" role="group" aria-label="Show"><button type="button" data-flt="all" class="on">All trips</button><button type="button" data-flt="bad">Only problems</button></div>
+      <button class="btn sm" type="button" id="bFollow" aria-pressed="true">Following newest</button>
+    </div>
+    <div class="tl"><nav class="trips" id="trips" aria-label="Trips"></nav><div class="calls" id="calls"></div></div>
+  </section>
+</main>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="/common.js"></script>
+<script>
+(function(){
+"use strict";
+var TI=window.TI,$=TI.$,esc=TI.esc,api=TI.api,changed=TI.changed;
+TI.header("trips",false);
+var S={trip:null,follow:true,filter:"all",open:{},bad:{}};
+
+function fromHash(){var m=/^#t-(\d+)$/.exec(location.hash);if(m){S.trip=+m[1];S.follow=false;renderFollow()}}
+function renderFollow(){var b=$("bFollow");b.textContent=S.follow?"Following newest":"Follow newest";b.classList.toggle("lav",S.follow);b.setAttribute("aria-pressed",S.follow)}
+$("bFollow").onclick=function(){S.follow=!S.follow;if(S.follow)history.replaceState(null,"","/trips");renderFollow();refresh(true)};
+document.querySelector(".seg-b").onclick=function(e){var b=e.target.closest("[data-flt]");if(!b)return;S.filter=b.dataset.flt;this.querySelectorAll("button").forEach(function(x){x.classList.toggle("on",x===b)});TI.resetSigs();refresh(true)};
+window.addEventListener("hashchange",function(){fromHash();refresh(true)});
+fromHash();renderFollow();
+
+async function loadTrips(){
+  var r=await api("GET","/test/trips?limit=120");
+  var trips=r.trips;
+  /* problems: a trip with a failed check or a non-200 answer */
+  var recent=await api("GET","/test/calls?limit=1000");
+  var bad={};recent.calls.forEach(function(c){var failed=c.checks.some(function(x){return !x.ok});if(failed&&c.trip_id!=null)bad[c.trip_id]=(bad[c.trip_id]||0)+1});
+  S.bad=bad;
+  var list=S.filter==="bad"?trips.filter(function(t){return bad[t.id]}):trips;
+  if(S.follow&&list.length)S.trip=list[0].id;
+  $("tcount").innerHTML=trips.length+' trips'+(Object.keys(bad).length?' · <span class="count-bad">'+Object.keys(bad).length+' with a failed check</span>':'');
+  if(!changed("trips",[S.trip,S.filter,list.map(function(t){return t.id+"/"+(bad[t.id]||0)})]))return;
+  $("trips").innerHTML=list.length?list.map(function(t){return '<button type="button" class="trip'+(t.id===S.trip?" on":"")+'" data-t="'+t.id+'"><span>'+esc(t.label)+'</span><small>#'+t.id+' · '+new Date(t.created_at).toLocaleTimeString()+(bad[t.id]?' · <b class="count-bad">✗ '+bad[t.id]+'</b>':'')+'</small></button>'}).join(""):'<p class="empty"><b>'+(S.filter==="bad"?"No problems":"No trips yet")+'</b>'+(S.filter==="bad"?"Every check passed.":"Do something on the Play page.")+'</p>';
+}
+$("trips").onclick=function(e){var b=e.target.closest("[data-t]");if(!b)return;S.trip=+b.dataset.t;S.follow=false;renderFollow();history.replaceState(null,"","#t-"+S.trip);refresh(true)};
+
+async function loadCalls(){
+  if(!S.trip){if(changed("calls","none"))$("calls").innerHTML='<p class="empty"><b>Pick a trip</b>Its calls show here.</p>';return}
+  var r=await api("GET","/test/calls?trip="+S.trip);
+  if(!changed("calls",[S.trip,r.calls.map(function(c){return c.id+"/"+c.status})]))return;
+  $("calls").innerHTML=r.calls.length?r.calls.map(function(c){
+    var bad=c.checks.filter(function(x){return !x.ok}).length,warn=c.checks.filter(function(x){return x.warn}).length,okN=c.checks.length-bad;
+    var stCls=c.status==null?"mut":c.status===200?"ok":"bad";
+    var to=c.direction==="to_app";
+    return '<details class="call" data-c="'+c.id+'"'+(S.open[c.id]?" open":"")+'><summary><span class="chip '+(to?"to":"from")+'">'+esc(c.code)+'</span><span class="dir">'+(to?'fake <b>→</b> meepzo-be':'meepzo-be <b>→</b> fake')+'</span><span class="sum" title="'+esc(c.summary||c.path)+'">'+esc(c.summary||c.path)+'</span><span class="st '+stCls+'">'+(c.status==null?"not sent":c.status)+'</span><span class="ck '+(bad?"bad":warn?"w":"ok")+'">'+(bad?"✗ "+bad+" failed":"✓ "+okN+" checks")+'</span></summary><div class="cbody"><p class="lab">Checks</p><ul class="checks">'+c.checks.map(function(x){return '<li class="'+(!x.ok?"bad":x.warn?"w":"")+'"><span>'+esc(x.text)+'</span></li>'}).join("")+'</ul><div class="two"><div><p class="lab">Sent'+(c.ms!=null?" · "+c.ms+" ms":"")+'</p><pre>'+esc(c.request||"")+'</pre></div><div><p class="lab">Answer</p><pre>'+esc(c.response||"(none)")+'</pre></div></div></div></details>'}).join(""):'<p class="empty"><b>No calls yet</b>They show here as they happen.</p>';
+}
+$("calls").addEventListener("toggle",function(e){var d=e.target;if(d.dataset&&d.dataset.c)S.open[d.dataset.c]=d.open},true);
+
+var busy=false;
+async function refresh(force){
+  if(busy&&!force)return;busy=true;
+  try{
+    var st=await api("GET","/test/state");TI.renderAccount(st);
+    await loadTrips();await loadCalls();
+  }catch(e){TI.say("The fake is not answering: "+e.message,true)}
+  finally{busy=false}
+}
+TI.refresh=refresh;
+TI.onReset=function(){S.follow=true;S.trip=null;S.open={};renderFollow();history.replaceState(null,"","/trips")};
+refresh(true);setInterval(function(){refresh(false)},1500);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,25 @@
+# Mockgram's local files: made when it runs, never saved in git (no real data, but machine-only).
+# Its own settings: test values, the test copy's app.env (random local keys) and the ports of this machine
+.env
+.run/
+setup/kit.env
+# The website copy (start with --web)
+.apps/
+# The fake's own databases and other fake accounts
+mockgram.db
+mockgram.db-*
+accounts.json
+mockgram-*.db
+mockgram-*.db-*
+# Files saved by the fake file store
+.s3-local/
+# Test results and built report pages
+reports/
+report/runs/
+report/out/
+tracking/
+manual-cards/
+test-run-*/
+pictures/
+*.mp4
+*.webm

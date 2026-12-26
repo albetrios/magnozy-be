@@ -106,6 +106,8 @@ export const MENTION_ONLY_GLOBS = [
   'docs/**',
   'agent-os/**',
   'iterations/**',
+  // Mockgram (the fake Instagram) runs only on demand (pnpm mockgram:start), never in Vitest.
+  'mockgram/**',
   '.github/**',
   '.husky/**',
   '.claude/**',

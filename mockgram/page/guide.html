@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Mockgram · Guide</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23C6EBDF'/%3E%3Ccircle cx='16' cy='16' r='6.5' fill='none' stroke='%232B2A3A' stroke-width='2.4'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body class="guide-page">
+<header class="top" id="top"></header>
+<main class="wrap" style="max-width:1180px">
+
+  <section class="card">
+    <div class="g-hero">
+      <h2>What the codes mean</h2>
+      <p>Every line on the Trips page has a code. <b>A</b> codes are messages the fake sends to meepzo-be. <b>B</b> codes are calls meepzo-be makes to Meta's Graph API, which reach the fake. <b>CDN</b> is meepzo-be downloading a file a user sent.</p>
+      <div class="g-key">
+        <div class="a"><b><span class="chip to">A1–A4</span> fake → meepzo-be</b><p>Instagram telling meepzo-be that something happened: a comment, a DM, a tap, or the owner removing the app.</p></div>
+        <div class="b"><b><span class="chip from">B1–B27</span> meepzo-be → fake</b><p>meepzo-be asking Meta (graph.facebook.com) for something or telling it to do something: log in, read a profile, send a DM, reply to a comment. L1 is Meta's login page. CDN is a file download from Meta's file hosts.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card" aria-label="One comment, step by step">
+    <div class="card-h"><span class="dot lav"></span><h2>One comment, step by step</h2><span class="note">what you see in its trip</span></div>
+    <div class="g-flow" id="flow"></div>
+  </section>
+
+  <section class="g-sec" aria-label="A codes">
+    <h2><span class="chip to">A</span>The fake sends to meepzo-be</h2>
+    <div class="g-grid" id="gridA"></div>
+  </section>
+
+  <section class="card" aria-label="Kinds of A2 events">
+    <div class="card-h"><span class="dot mint"></span><h2>Kinds of A2 events</h2><span class="note">Play page → More events, or POST /test/act</span></div>
+    <div class="tblw"><table class="g-table">
+      <thead><tr><th>Event</th><th>What the webhook carries</th><th>meepzo-be sees</th></tr></thead>
+      <tbody id="shapes"></tbody>
+    </table></div>
+  </section>
+
+  <section class="g-sec" aria-label="B codes">
+    <h2><span class="chip from">B</span>meepzo-be calls the fake</h2>
+    <div class="g-grid" id="gridB"></div>
+  </section>
+
+  <section class="card" aria-label="Answer numbers and marks">
+    <div class="card-h"><span class="dot peach"></span><h2>Answer numbers and marks</h2></div>
+    <div class="tblw"><table class="g-table">
+      <thead><tr><th>You see</th><th>It means</th></tr></thead>
+      <tbody>
+        <tr><td><span class="st ok">200</span></td><td>OK. The call worked.</td></tr>
+        <tr><td><span class="st bad">400</span></td><td>Refused. The call was wrong, or an error switch made it fail on purpose.</td></tr>
+        <tr><td><span class="st bad">429</span></td><td>Too many requests. meepzo-be waits, then tries again.</td></tr>
+        <tr><td><span class="st bad">500</span> <span class="st bad">502</span></td><td>"Instagram is down". After a 500, meepzo-be tries again. After a 502, it never sends again.</td></tr>
+        <tr><td><span class="st mut">not sent</span></td><td>The fake did not send it, because webhooks are off or the app was removed. Run <code>node mockgram/setup.js</code>.</td></tr>
+        <tr><td><b style="color:var(--good)">✓</b> checks</td><td>Every check on that call passed.</td></tr>
+        <tr><td><b style="color:var(--blush)">✗</b> failed</td><td>A check failed. Open the call to see which one.</td></tr>
+        <tr><td><b style="color:var(--peach)">?</b></td><td>We can't be sure real Instagram does exactly this. The fake does what meepzo-be expects.</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+</main>
+
+<script src="/common.js"></script>
+<script>
+(function(){
+"use strict";
+var TI=window.TI,$=TI.$,esc=TI.esc;
+TI.header("guide",false);
+TI.refresh=function(){return TI.api("GET","/test/state").then(TI.renderAccount).catch(function(){})};TI.refresh();
+
+var FLOW=[
+  ["A2","to","comment “guide”","the fake sends the comment"],
+  ["B10","from","read profile","meepzo-be learns the new user"],
+  ["B9","from","read post","meepzo-be saves the post"],
+  ["B12","from","public reply","“Sent you a DM!” under the comment"],
+  ["A2","to","echo","the copy of meepzo-be's own reply"],
+  ["B11","from","send DM","the DM with a button"],
+  ["A2","to","echo","the copy of that DM"]
+];
+$("flow").innerHTML=FLOW.map(function(s,i){return (i?'<span class="arr" aria-hidden="true">→</span>':'')+'<div class="stp"><span class="chip '+s[1]+'">'+s[0]+'</span><b style="font-size:13px">'+esc(s[2])+'</b><span>'+esc(s[3])+'</span></div>'}).join("");
+
+var A=[
+  {c:"A1",t:"Webhook setup check",when:"You press “Check webhook”.",what:"The fake asks meepzo-be: is this your webhook link? It sends the secret verify word and a number.",checks:["The verify word matches","The number comes back unchanged"],ok:"200, with the same number back."},
+  {c:"A2",t:"An event (webhook)",when:"A user comments, sends a DM, replies to a story, taps a button, shares email or phone, reacts, reads, edits or deletes, and every new kind in the table below (story mention, share, Live comment, @mention, ad, file …). Also the “echo” after meepzo-be's own reply or DM, and the owner typing by hand.",what:"The fake sends exactly what Instagram sends, signed with the app secret. meepzo-be saves it, then its worker acts on it.",checks:["meepzo-be checks the signature","It is for the connected account","It is not a repeat"],ok:"200 OK. Echoes, reactions, reads, edits and deletes are saved and skipped, so no call comes back. The fake can also send many events in one webhook, repeat it, change the order, send it late, or send it again like Meta when meepzo-be does not answer 200 (POST /test/delivery)."},
+  {c:"A3",t:"Remove app",when:"You press “Remove app”.",what:"The owner removed meepzo from Instagram. meepzo-be marks the account removed.",checks:["A signed request with the account id"],ok:"200. Connect again to keep testing."},
+  {c:"A4",t:"Delete data",when:"You press “Delete data”.",what:"The owner asked meepzo to delete their Instagram data.",checks:["A signed request with the account id"],ok:"200, with a confirmation code. The same request always gets the same code."}
+];
+var B=[
+  {c:"L1",g:"Connect",t:"Meta login page",when:"Connect: meepzo-be gives a Meta login address, the browser (here: setup.js) opens it.",checks:["Host www.facebook.com, path /dialog/oauth","client_id, config_id and redirect_uri match the META_* values","response_type=code and a state"],ok:"A one-time login code, sent back with the same state."},
+  {c:"B1",g:"Connect",t:"Login code → token",when:"Connect, the callback step.",checks:["GET /v27.0/oauth/access_token","App id, secret and redirect_uri match","The one-time code is right and not used yet"],ok:"200 and a token that never ends (Meta's business login)."},
+  {c:"B2",g:"Connect",t:"Read the business",when:"Connect, and meepzo-be's token check.",checks:["Bearer token and appsecret_proof","fields=client_business_id"],ok:"200 with the business id."},
+  {c:"B3",g:"Connect",t:"List the Instagram accounts",when:"Connect (callback and pick), and the token check.",checks:["Bearer token and appsecret_proof","fields=id,username"],ok:"200 and the fake account."},
+  {c:"B6",g:"Connect",t:"Read the permissions",when:"Connect, and the token check.",checks:["Bearer token and appsecret_proof"],ok:"200: instagram_basic, instagram_manage_messages, instagram_manage_comments granted."},
+  {c:"B13",g:"Connect",t:"Read the account profile",when:"Picking the account, and the profile refresh.",checks:["The token is for this account"],ok:"200 and the account: name, followers, bio."},
+  {c:"B4",g:"Connect",t:"Turn webhooks on",when:"After the account is picked.",checks:["The right account (its Instagram id)","Fields: comments, live_comments, messages, messaging_postbacks, messaging_referral, message_reactions, messaging_seen, mentions (and story_insights)"],ok:"200. From now on the fake sends events."},
+  {c:"B14",g:"Check",t:"Read the webhook fields",when:"meepzo-be checks now and then that webhooks are still on.",checks:["The right account"],ok:"200 and the fields that are on."},
+  {c:"B16",g:"Check",t:"Read the conversations",when:"meepzo-be checks that it may read and send DMs.",checks:["platform=instagram"],ok:"200 and the chats, newest first."},
+  {c:"B5",g:"Disconnect",t:"Turn webhooks off",when:"meepzo-be disconnects the account.",checks:["The right account and token"],ok:"200. The fake stops sending events."},
+  {c:"B15",g:"Account",t:"Starter questions",when:"meepzo-be sets or removes the account's ice breakers.",checks:["platform=instagram","1–4 questions, each with a payload"],ok:"200 {result: success}."},
+  {c:"B7",g:"Picker",t:"List posts",when:"meepzo-be's post picker opens.",checks:["The right account and token","Page size 1–50"],ok:"200 and the posts, newest first."},
+  {c:"B8",g:"Picker",t:"List stories",when:"meepzo-be's story picker opens.",checks:["The right account and token"],ok:"200 and the live stories."},
+  {c:"B17",g:"Live",t:"List Lives",when:"meepzo-be looks for a Live on air, and checks if a Live has ended.",checks:["The right account"],ok:"200 and the Live on air (Play page → More events → Live on). Empty when no Live is on, which means “ended”."},
+  {c:"B9",g:"Automation",t:"Read one post",when:"A comment comes on a post meepzo-be has not saved yet.",checks:["The post exists in the fake"],ok:"200 and the post."},
+  {c:"B18",g:"Automation",t:"List comments",when:"meepzo-be looks for comments it missed on a post.",checks:["The post exists","Page size 1–50"],ok:"200 and the comments, newest first."},
+  {c:"B19",g:"Automation",t:"Read one comment",when:"Before a private reply, and to read a comment's time.",checks:["The comment exists"],ok:"200 with the fields asked (id, hidden, timestamp)."},
+  {c:"B20",g:"Automation",t:"Hide a comment",when:"An automation with “hide the comment after the DM” on.",checks:["The comment exists","hide=true or false"],ok:"200 {success: true}."},
+  {c:"B10",g:"Automation",t:"Read a profile",when:"The first event from a new user, and the follow check.",checks:["The user exists","It asks for “does this user follow?”"],ok:"200 and the profile, with follows yes or no."},
+  {c:"B21",g:"Automation",t:"Upload a DM file",when:"Before a DM with an image, audio or file.",checks:["platform=instagram","type and a web address"],ok:"200 and an attachment_id."},
+  {c:"B11",g:"Automation",t:"Send a DM",when:"An automation step: the opening message, the follow request, the email or phone question, the final message.",checks:["The user wrote in the last 24 hours, or it is a private reply to a new comment","Text, quick replies, buttons, cards, a file or a shared post, each within Meta's limits"],ok:"200 and a message id. Then the fake sends the echo with the same id."},
+  {c:"B12",g:"Automation",t:"Public reply",when:"A comment automation with public replies on.",checks:["The comment exists and is from a user","The reply text is not empty"],ok:"200 and a reply id. Then the fake sends the echo."},
+  {c:"B22",g:"Ads",t:"List ad accounts",when:"meepzo-be's ad picker (only with ads permission).",checks:["Bearer token and appsecret_proof","fields include account_id"],ok:"200 and the fake's ad account (act_…)."},
+  {c:"B23",g:"Ads",t:"List ads",when:"meepzo-be's ad picker.",checks:["The path is the fake's ad account","Bearer token and appsecret_proof"],ok:"200 and the ads you made (Play page → More events → Make ad), each with its post (effective_instagram_media_id). Empty if you made none."},
+  {c:"B24",g:"Ads",t:"Read one ad",when:"A comment or DM from an ad.",checks:["The ad exists"],ok:"200 and the ad's post id."},
+  {c:"B25",g:"Automation",t:"Read a mention",when:"After an @mention event: meepzo-be reads the caption or comment text (mentioned_media / mentioned_comment).",checks:["fields is mentioned_media.media_id(…) or mentioned_comment.comment_id(…)","The account was really @mentioned there"],ok:"200 with the text, the user and the time."},
+  {c:"B26",g:"Automation",t:"List replies of a comment",when:"meepzo-be reads the replies under a comment.",checks:["The comment exists (not deleted)"],ok:"200 and the replies, oldest first."},
+  {c:"B27",g:"Connect",t:"Read the business name",when:"At each connect: meepzo-be reads the name of the business the account belongs to.",checks:["The business id is the one this token belongs to"],ok:"200 with the name."},
+  {c:"CDN",g:"Files",t:"Download a file",when:"A user sent a photo, voice note, video or file, or mentioned the shop in a story. meepzo-be downloads it from Meta's file host (…fbcdn.net, …fbsbx.com, …cdninstagram.com); redirect.cjs sends it to the fake's /cdn/.",checks:["It came through redirect.cjs from a Meta file host"],ok:"200 and a small real file of the right type. ?gone=1 answers 404, like an old Meta link. The test copy must be restarted once to load these hosts."},
+];
+var SHAPES=[
+  ["Story mention","a DM with an attachment of type story_mention and a file link","story_mention"],
+  ["Share a post or reel","a DM with an attachment share (ig_post_media_id) or ig_reel (reel_video_id)","shared_post"],
+  ["Starter question","a postback with payload starter:&lt;question&gt;","ice_breaker"],
+  ["Open from an ig.me link","a referral (ref, source SHORTLINK) with no message","referral (ref link)"],
+  ["Quick reply","a text with quick_reply.payload","message (answer to a step)"],
+  ["Send a file","a DM with an image, audio, video or file attachment and a Meta file link (CDN)","message with a file"],
+  ["Live comment","a change of field live_comments; media = the Live","live_comment"],
+  ["@mention","a change of field mentions (media_id, and comment_id for a comment)","mention (then B25)"],
+  ["Ad comment","a comment with media.ad_id","ad_comment"],
+  ["DM from an ad","a DM with referral { ad_id, source ADS }","referral (ad message)"],
+  ["Unreact","a reaction with action unreact","reaction, skipped"],
+  ["Reply to a comment","a comment with parent_id","comment (thread reply)"],
+  ["Edit or delete a comment","best guess (Meta shows none): the same comment id again","a repeat, saved once"],
+  ["Owner types a DM","an echo (is_echo) with a message id meepzo-be never sent","echo: the owner wrote by hand"],
+  ["Story numbers","a change of field story_insights (reach, taps, exits …)","story_insight"],
+  ["Story repost","best guess (Meta shows none): a messaging item with story_repost","unknown, skipped"],
+  ["Broadcast tap","a postback or quick reply with payload brc_…::igm_…","postback (broadcast button)"],
+  ["Old or resent event","the same shapes with an old time, or the last one again with new times","dropped if older than 8 days"]
+];
+function card(x,dir){return '<article class="g-card"><div class="h"><span class="chip '+dir+'">'+x.c+'</span><b>'+esc(x.t)+'</b>'+(x.g?'<span class="pill mut" style="margin-left:auto">'+esc(x.g)+'</span>':'')+'</div><p class="when"><b>When:</b> '+esc(x.when)+'</p>'+(x.what?'<p>'+esc(x.what)+'</p>':'')+'<ul>'+x.checks.map(function(c){return '<li>'+esc(c)+'</li>'}).join("")+'</ul><p class="ok"><b>Good answer:</b> '+esc(x.ok)+'</p></article>'}
+$("gridA").innerHTML=A.map(function(x){return card(x,"to")}).join("");
+$("gridB").innerHTML=B.map(function(x){return card(x,"from")}).join("");
+$("shapes").innerHTML=SHAPES.map(function(r){return '<tr><td><b>'+esc(r[0])+'</b></td><td>'+r[1]+'</td><td>'+esc(r[2])+'</td></tr>'}).join("");
+})();
+</script>
+</body>
+</html>

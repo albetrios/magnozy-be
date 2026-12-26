@@ -145,6 +145,12 @@
       "skillPath": "agent-os/skills/be-lint-warnings-handler/SKILL.md",
       "computedHash": "58bc54129d72297b7812e0b6483a77f3517856da25613f17619ce9d03a959884"
     },
+    "be-mockgram": {
+      "source": "local",
+      "sourceType": "local",
+      "skillPath": "agent-os/skills/be-mockgram/SKILL.md",
+      "computedHash": "0643363537da9de0a3003dcb832c2c8beb1c84ab82fa1b6478818fbc12d48d42"
+    },
     "be-openapi-multilingual": {
       "source": "local",
       "sourceType": "local",
@@ -215,7 +221,7 @@
       "source": "local",
       "sourceType": "local",
       "skillPath": "agent-os/skills/be-skill-index/SKILL.md",
-      "computedHash": "1a111d4d45993c139a81618671ea96f5591ef17a78dd10655ea07bb0706582b3"
+      "computedHash": "1aef5beff396d4efa8fceb35f676a0ef771e3a987f1b17caa23c40a5db373b70"
     },
     "be-split-to-prs": {
       "source": "local",

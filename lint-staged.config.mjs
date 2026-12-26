@@ -15,6 +15,8 @@ const MARKDOWN_EXCLUDE_PATTERNS = [
   /^\.github\/PULL_REQUEST_TEMPLATE\.md$/,
   /^\.claude\//,
   /\/node_modules\//,
+  // Mockgram (the fake Instagram): on-demand QA kit, outside the app's checks.
+  /^mockgram\//,
 ];
 
 function filterMarkdown(paths) {

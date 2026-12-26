@@ -70,7 +70,7 @@ instead of reading files to answer "where / who / what". It complements `codegra
 
 ---
 
-## Project skills (46)
+## Project skills (47)
 
 All project skills live under [`agent-os/skills/`](../../agent-os/skills/). **Consult
 [`be-skill-index`](../../agent-os/skills/be-skill-index/SKILL.md) first** — it maps file patterns
@@ -82,7 +82,7 @@ to which skill(s) to run (no duplicate invocations).
 | **Routes & API** | `be-api-contract-guard`, `be-route-schema-doc-guard`, `be-route-catalog`, `be-openapi-multilingual` | `*.routes.ts`, controllers, serializers |
 | **Domains & schema** | `be-domain-generator`, `be-schema-generator`, `be-sql-design-guard`, `be-db-migration-maintainer` | New domains, `migrations/*.sql`, Drizzle schema |
 | **Workers & events** | `be-workers-events` | Queues, workers, event handlers |
-| **Seeds & tests** | `be-seed-maintainer`, `be-test-generator`, `be-contract-test-maintainer`, `be-chaos-test-maintainer` | `seed/`, `__tests__/` |
+| **Seeds & tests** | `be-seed-maintainer`, `be-test-generator`, `be-contract-test-maintainer`, `be-chaos-test-maintainer`, `be-mockgram` (on demand only) | `seed/`, `__tests__/`, `mockgram/` |
 | **Docs & narrative** | `be-docs-maintainer`, `be-overview-doc-maintainer`, `be-system-narrative-maintainer`, `be-tsdoc-export-guard` | `docs/**/*.md`, `src/**/*.overview.md`, public exports |
 | **Quality & CI** | `be-code-quality-guard`, `be-before-commit-guard`, `be-dependency-security`, `be-ci-investigation`, `be-pr-babysit` | Pre-commit, `package.json`, CI failures |
 | **Infra & setup** | `be-env-schema-add`, `be-production-hardening-guard`, `be-path-to-production` | `tooling/setup/**`, env schema, deploy readiness |

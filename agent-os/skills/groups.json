@@ -22,7 +22,8 @@
     "testing": [
       "be-test-generator",
       "be-chaos-test-maintainer",
-      "be-contract-test-maintainer"
+      "be-contract-test-maintainer",
+      "be-mockgram"
     ],
     "docs": [
       "be-tsdoc-export-guard",

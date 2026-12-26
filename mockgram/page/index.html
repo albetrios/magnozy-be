@@ -1,0 +1,432 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Mockgram · Play</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23BFE8DC'/%3E%3Cstop offset='1' stop-color='%23D9D2FA'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='9' fill='url(%23g)'/%3E%3Ccircle cx='16' cy='16' r='6.5' fill='none' stroke='%232B2A3A' stroke-width='2.4'/%3E%3Ccircle cx='23.5' cy='8.5' r='1.8' fill='%232B2A3A'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body class="app play-page p-feed">
+<header class="top" id="top"></header>
+
+<main class="play" id="play">
+  <!-- left: test users and the picked user's buttons -->
+  <aside class="col col-left pane pane-users" aria-label="Test users">
+    <section class="card acting" id="ucard" aria-label="Acting as"></section>
+    <section class="card users-card">
+      <div class="card-h"><span class="dot sky"></span><h2>Test users</h2><span class="note" id="userCount"></span></div>
+      <form class="uadd" id="addUser">
+        <div class="uadd-row"><input type="text" id="newName" placeholder="New user, e.g. priya.makes" aria-label="New username" autocomplete="off"><button class="btn lav" type="submit">Add</button></div>
+        <label class="check"><input type="checkbox" id="newFollows"> Follows the account</label>
+      </form>
+      <div class="usearch"><input type="text" id="q" placeholder="Search users" aria-label="Search users" autocomplete="off"></div>
+      <div class="ufilter" id="ufilter" role="group" aria-label="Which users"></div>
+      <div class="users" id="users" aria-label="Test users"></div>
+    </section>
+  </aside>
+
+  <!-- middle: the picked user's Instagram, two phone screens -->
+  <div class="col-mid">
+    <section class="phone-col feed-ph pane pane-feed" aria-label="Feed">
+      <div class="ph-title"><span class="dot mint" style="width:9px;height:9px;border-radius:50%"></span><h2>Feed</h2><span class="note">posts and stories of @<span class="accName"></span></span></div>
+      <div class="ph"><div class="ph-in">
+        <div class="ph-status" aria-hidden="true"><b>9:41</b><span class="ph-island"></span><span class="ph-sys"><svg viewBox="0 0 18 12" width="17" height="11"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5" width="3" height="7" rx="1"/><rect x="10" y="2.5" width="3" height="9.5" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg><svg viewBox="0 0 26 12" width="24" height="11"><rect x="0.5" y="0.5" width="21" height="11" rx="3" fill="none" stroke="currentColor"/><rect x="2.5" y="2.5" width="15" height="7" rx="1.5"/><rect x="23" y="4" width="2" height="4" rx="1"/></svg></span></div>
+        <div class="ph-screen" id="feed"></div>
+      </div></div>
+    </section>
+    <section class="phone-col dm-ph pane pane-dms" aria-label="Direct messages">
+      <div class="ph-title"><span class="dot lav" style="width:9px;height:9px;border-radius:50%"></span><h2>Direct messages</h2><span class="note">with @<span class="accName"></span></span></div>
+      <div class="ph"><div class="ph-in">
+        <div class="ph-status" aria-hidden="true"><b>9:41</b><span class="ph-island"></span><span class="ph-sys"><svg viewBox="0 0 18 12" width="17" height="11"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5" width="3" height="7" rx="1"/><rect x="10" y="2.5" width="3" height="9.5" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg><svg viewBox="0 0 26 12" width="24" height="11"><rect x="0.5" y="0.5" width="21" height="11" rx="3" fill="none" stroke="currentColor"/><rect x="2.5" y="2.5" width="15" height="7" rx="1.5"/><rect x="23" y="4" width="2" height="4" rx="1"/></svg></span></div>
+        <div class="ph-screen" id="dms"></div>
+      </div></div>
+    </section>
+  </div>
+
+  <!-- right: posts, stories, error switches -->
+  <aside class="col col-right pane pane-tools" aria-label="Posts and tools">
+    <section class="card mobile-only" aria-label="Account">
+      <div class="card-h"><span class="dot mint"></span><h2>Account</h2><span class="note" id="mAcct"></span></div>
+      <div class="card-b"><div class="actions">
+        <button class="btn mint sm" type="button" data-act="connect">Get connect code</button>
+        <button class="btn sm" type="button" data-act="verify">Check webhook</button>
+        <button class="btn danger sm" type="button" data-act="remove">Remove app</button>
+        <button class="btn danger sm" type="button" data-act="delete">Delete data</button>
+        <button class="btn ghost danger sm" type="button" data-act="reset">Reset fake</button>
+      </div></div>
+    </section>
+    <section class="card" aria-label="Posts">
+      <div class="card-h"><span class="dot mint"></span><h2>Posts</h2><span class="note">pick one to comment on</span></div>
+      <div class="pgrid" id="pgrid"></div>
+      <div class="pmore" id="pmore"></div>
+    </section>
+    <section class="card" aria-label="Make posts">
+      <div class="card-h"><span class="dot mint"></span><h2>Make posts</h2></div>
+      <form class="card-b" id="mkPosts">
+        <div class="two-f"><label class="field"><span>With keyword</span><input type="number" id="pCount" min="0" max="100" value="3"></label><label class="field"><span>No keyword</span><input type="number" id="pPlain" min="0" max="100" value="0"></label></div>
+        <div class="seg" role="radiogroup" aria-label="Keyword">
+          <label><input type="radio" name="pMode" value="random" checked>Random</label>
+          <label><input type="radio" name="pMode" value="same">Same</label>
+          <label><input type="radio" name="pMode" value="list">My list</label>
+        </div>
+        <input type="text" id="pKw" placeholder="keyword" aria-label="Keyword" hidden>
+        <button class="btn mint" type="submit">Create posts</button>
+        <p class="hint">Instagram sends no webhook for a new post. meepzo-be sees them when its post picker asks (B7).</p>
+      </form>
+    </section>
+    <section class="card" aria-label="Make a story">
+      <div class="card-h"><span class="dot peach"></span><h2>Make a story</h2><span class="note">lives 24 h</span></div>
+      <form class="card-b" id="mkStory"><div class="row"><input type="text" id="sKw" placeholder="keyword, e.g. sale" aria-label="Story keyword"><button class="btn" type="submit">Create</button></div><p class="hint">It shows in the stories row at the top of the Feed phone.</p></form>
+    </section>
+    <section class="card" aria-label="Other events">
+      <div class="card-h"><span class="dot sky"></span><h2>Other events</h2><span class="note" id="evtsWho"></span></div>
+      <div class="card-b"><div class="act-tools" id="evts"></div><p class="hint">meepzo-be saves these and skips them, so no call comes back.</p></div>
+    </section>
+    <div id="playEventsMore"></div>
+    <section class="card" aria-label="Error switches">
+      <div class="card-h"><span class="dot blush"></span><h2>Error switches</h2></div>
+      <form class="card-b" id="mkSwitch">
+        <label class="field"><span>Error</span><select id="swErr"></select></label>
+        <div class="two-f">
+          <label class="field"><span>Hits</span><select id="swTarget"><option value="any">any API call</option><option>B11</option><option>B12</option><option>B10</option><option>B9</option><option>B19</option><option>B7</option><option>B13</option><option>B1</option><option>B3</option><option>B4</option><option>B6</option></select></label>
+          <label class="field"><span>Times</span><input type="number" id="swTimes" min="1" max="20" value="1"></label>
+        </div>
+        <button class="btn danger" type="submit">Turn on</button>
+      </form>
+      <div class="card-b sws" id="switches"></div>
+      <div id="playErrorsMore"></div>
+    </section>
+  </aside>
+</main>
+
+<nav class="mtabs" id="mtabs" aria-label="Screens">
+  <button type="button" data-pane="users"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 19v-1a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v1M9.5 10a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M21 19v-1a4 4 0 0 0-3-3.9M16 3.1a3.5 3.5 0 0 1 0 6.8"/></svg>Users</button>
+  <button type="button" data-pane="feed"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM4 9h16M9 4v5"/></svg>Feed</button>
+  <button type="button" data-pane="dms"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 0-3 6.2L21 20l-1.6-4.2A8 8 0 0 0 20 12z"/></svg>Messages</button>
+  <button type="button" data-pane="tools"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0M14 4v4M8 10v4M16 16v4"/></svg>Tools</button>
+</nav>
+
+<div class="modal" id="connectBox" hidden>
+  <section class="card connect" aria-label="Connect the account">
+    <div class="card-h"><span class="dot mint"></span><h2>Connect the account</h2><span class="note">the code works once</span></div>
+    <div class="card-b">
+      <p class="hint">Easiest: run <code>node mockgram/setup.js</code>. By hand: 1. <code>POST /api/v1/app/social/channel-connections/meta/start</code> and copy <code>state</code> from its <code>login_url</code>. 2. Run this command with your meepzo login token and that state. 3. Pick the account: <code>POST /api/v1/app/social/channel-connections/{id}/accounts</code>.</p>
+      <pre id="connectCmd"></pre>
+      <div class="row"><button class="btn mint sm" id="bCopy" type="button">Copy command</button><button class="btn sm" id="bHideConnect" type="button">Close</button></div>
+    </div>
+  </section>
+</div>
+<div class="modal" id="postsBox" hidden>
+  <section class="card allposts" aria-label="All posts">
+    <div class="card-h"><span class="dot mint"></span><h2>All posts</h2><span class="note" id="apCount"></span><button class="btn sm" id="apClose" type="button">Close</button></div>
+    <div class="card-b"><input type="text" id="apQ" placeholder="Search by keyword, e.g. guide" aria-label="Search posts by keyword" autocomplete="off"></div>
+    <div class="pgrid ap-grid" id="apGrid"></div>
+  </section>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="/common.js"></script>
+<script src="/play-events.js" defer></script>
+<script src="/play-errors.js" defer></script>
+<script>
+(function(){
+"use strict";
+var TI=window.TI,$=TI.$,esc=TI.esc,api=TI.api,run=TI.run,avatar=TI.avatar,changed=TI.changed;
+TI.header("play",true);
+var S={state:null,user:null,post:null,chat:null,pane:"feed",chatSeen:{},appMsgs:null,storyOpen:null};
+var armedDel={};
+var narrow=function(){return window.matchMedia("(max-width:960px)").matches};
+
+/* ---------- small helpers ---------- */
+var IC={person:"M15 19v-1a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v1M9 10a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M16 9l2 2 4-4",clock:"M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18",checks:"M2 12l4 4 8-8M10 16l1 1 9-9",pen:"M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4",bin:"M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3",redo:"M20 5v5h-5M20 10a8 8 0 1 0 1 6",layers:"M12 3l9 5-9 5-9-5zM3 13l9 5 9-5",back:"M15 5l-7 7 7 7",call:"M6 3h3l2 5-2.5 1.5a12 12 0 0 0 6 6L16 13l5 2v3a3 3 0 0 1-3 3A15 15 0 0 1 3 6a3 3 0 0 1 3-3z",cam:"M3 7h12v10H3zM15 11l6-4v10l-6-4",heart:"M12 20S4 15 4 9.5A4.5 4.5 0 0 1 12 7a4.5 4.5 0 0 1 8 2.5C20 15 12 20 12 20z",com:"M20 12a8 8 0 1 0-3 6.2L21 20l-1.6-4.2A8 8 0 0 0 20 12z",send:"M3 4l18 8-18 8 4-8zM7 12h14",save:"M6 3h12v18l-6-5-6 5z",more:"M5 12h.01M12 12h.01M19 12h.01"};
+var TRASH='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>';
+function ic(k){return '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="'+IC[k]+'"/></svg>'}
+function ago(ms){var m=Math.max(1,Math.round((Date.now()-ms)/60000));return m<60?m+" min":Math.round(m/60)+" h"}
+function mediaLabel(p){return p.media_type==="VIDEO"?"Reel":p.media_type==="CAROUSEL_ALBUM"?"Carousel":"Photo"}
+function currentUser(){return S.state.users.filter(function(x){return x.id===S.user})[0]}
+function keepFocus(container,fn){
+  var a=document.activeElement,keep=null;
+  if(a&&container.contains(a)&&a.form&&a.form.dataset.f)keep={form:a.form.dataset.f,name:a.name,val:a.value,s:a.selectionStart};
+  fn();
+  if(keep){var f=container.querySelector('[data-f="'+keep.form+'"]');var el=f&&f.elements[keep.name];if(el){el.value=keep.val;el.focus();try{el.setSelectionRange(keep.s,keep.s)}catch(e){}}}
+}
+function act(a){
+  a.user_id=a.user_id||S.user;
+  return run(function(){return api("POST","/test/act",a)},function(r){return r.sent?("Sent. meepzo-be answered "+r.status+"."):("Not sent: "+(r.why||"see the trip"))},function(r){return r&&r.trip_id?{href:"/trips#t-"+r.trip_id,text:"See trip ↗",newTab:true}:null});
+}
+
+/* ---------- screens on a phone (bottom bar) ---------- */
+function setPane(p){
+  S.pane=p;
+  document.body.classList.remove("p-users","p-feed","p-dms","p-tools");
+  document.body.classList.add("p-"+p);
+  document.querySelectorAll("#mtabs [data-pane]").forEach(function(b){var on=b.dataset.pane===p;b.classList.toggle("on",on);if(on)b.classList.remove("dot");b.setAttribute("aria-pressed",on)});
+  if(p==="dms"){var cb=$("chatbox");if(cb)cb.scrollTop=cb.scrollHeight}
+}
+$("mtabs").addEventListener("click",function(e){var b=e.target.closest("[data-pane]");if(b)setPane(b.dataset.pane)});
+setPane("feed");
+
+/* ---------- connect pop-up ---------- */
+$("bHideConnect").onclick=function(){$("connectBox").hidden=true};
+$("connectBox").addEventListener("click",function(e){if(e.target===$("connectBox"))$("connectBox").hidden=true});
+$("bCopy").onclick=function(){var t=$("connectCmd").textContent;try{navigator.clipboard.writeText(t).then(function(){TI.say("Command copied.")},function(){TI.say("Select the text and copy it.",true)})}catch(e){TI.say("Select the text and copy it.",true)}};
+TI.onReset=function(){S.user=null;S.post=null;S.storyOpen=null;TI.resetSigs()};
+
+/* ---------- users: pick, add, delete ---------- */
+/* users the test script makes are named like t3k9z_12_guide; they get their own tab */
+var SCRIPT_RE=/^(t[a-z0-9]{4}_\d+_|bulk_\d+$)/,clearArmed=null;
+S.ufilter="people";
+function isScript(u){return SCRIPT_RE.test(u.username)}
+function renderUsers(){
+  var q=$("q").value.trim().toLowerCase(),all=S.state.users;
+  var people=all.filter(function(u){return !isScript(u)}),tests=all.filter(isScript);
+  if(S.ufilter==="tests"&&!tests.length)S.ufilter="people";
+  var base=S.ufilter==="tests"?tests:people;
+  var list=base.filter(function(u){return !q||u.username.toLowerCase().indexOf(q)>-1});
+  if(!changed("users",[q,S.user,S.ufilter,!!clearArmed,people.length,tests.length,list.map(function(u){return [u.id,u.follows,u.window_open]}),Object.keys(armedDel)]))return;
+  $("userCount").textContent=all.length+" in all";
+  $("ufilter").innerHTML='<button type="button" class="chipbtn'+(S.ufilter==="people"?" on":"")+'" data-uf="people" aria-pressed="'+(S.ufilter==="people")+'">People <span>'+people.length+'</span></button>'
+    +(tests.length?'<button type="button" class="chipbtn'+(S.ufilter==="tests"?" on":"")+'" data-uf="tests" aria-pressed="'+(S.ufilter==="tests")+'" title="Users that run-tests.js and the bulk test made">From tests <span>'+tests.length+'</span></button>':'')
+    +(S.ufilter==="tests"&&tests.length?'<button type="button" class="chipbtn danger'+(clearArmed?" armed":"")+'" data-uclear>'+(clearArmed?"Delete all "+tests.length+"?":"Clear all")+'</button>':'');
+  $("users").innerHTML=list.length?list.map(function(u){
+    var on=S.user===u.id,arm=!!armedDel[u.id],ch=(u.username.replace(/[^a-z0-9]/gi,"").charAt(0)||"?").toUpperCase();
+    return '<div class="user-row'+(on?" on":"")+'" data-u="'+u.id+'" role="button" tabindex="0" aria-pressed="'+on+'">'
+      +'<span class="av'+(u.follows?" f":"")+'" style="'+TI.avStyle(u.id)+'" aria-hidden="true">'+esc(ch)+'</span>'
+      +'<span class="nm"><b title="@'+esc(u.username)+'">@'+esc(u.username)+'</b><small>'+(u.follows?"follows":"not following")+(u.window_open?" · 24 h open":"")+'</small></span>'
+      +'<button type="button" class="udel'+(arm?" armed":"")+'" data-del="'+u.id+'" title="'+(arm?"Click again to delete":"Delete @"+esc(u.username))+'" aria-label="'+(arm?"Click again to delete @":"Delete @")+esc(u.username)+'">'+(arm?"Delete?":TRASH)+'</button></div>';
+  }).join(""):'<p class="empty">'+(q?"No user matches.":S.ufilter==="tests"?"No users from tests.":"No users yet.")+(q?"":"<br>Add one above.")+'</p>';
+}
+$("ufilter").addEventListener("click",function(e){
+  var f=e.target.closest("[data-uf]");
+  if(f){S.ufilter=f.dataset.uf;if(clearArmed){clearTimeout(clearArmed);clearArmed=null}renderUsers();$("users").scrollTop=0;return}
+  if(!e.target.closest("[data-uclear]"))return;
+  if(!clearArmed){clearArmed=setTimeout(function(){clearArmed=null;renderUsers()},3000);renderUsers();return}
+  clearTimeout(clearArmed);clearArmed=null;
+  var tests=S.state.users.filter(isScript);
+  run(async function(){
+    for(var i=0;i<tests.length;i++)await api("DELETE","/test/users?id="+encodeURIComponent(tests[i].id));
+    if(S.user&&tests.some(function(u){return u.id===S.user})){S.user=null;S.chat=null}
+    S.ufilter="people";TI.resetSigs();return {n:tests.length};
+  },function(r){return "Deleted "+r.n+" users made by the test script. meepzo-be keeps them as contacts."});
+});
+function pickUser(id){S.user=id;S.chat=null;S.storyOpen=null;TI.resetSigs();if(narrow())setPane("feed");TI.refresh(true)}
+function deleteUser(id){
+  var u=S.state.users.filter(function(x){return x.id===id})[0];if(!u)return;
+  run(async function(){var r=await api("DELETE","/test/users?id="+encodeURIComponent(id));if(S.user===id){S.user=null;S.chat=null}TI.resetSigs();return r},"Deleted @"+u.username+" from the fake. meepzo-be keeps it as a contact.");
+}
+$("users").addEventListener("click",function(e){
+  var d=e.target.closest("[data-del]");
+  if(d){
+    e.stopPropagation();var id=d.dataset.del;
+    if(armedDel[id]){clearTimeout(armedDel[id]);delete armedDel[id];deleteUser(id);return}
+    armedDel[id]=setTimeout(function(){delete armedDel[id];renderUsers()},3000);renderUsers();return;
+  }
+  var r=e.target.closest("[data-u]");if(r)pickUser(r.dataset.u);
+});
+$("users").addEventListener("keydown",function(e){if((e.key==="Enter"||e.key===" ")&&e.target.classList&&e.target.classList.contains("user-row")){e.preventDefault();pickUser(e.target.dataset.u)}});
+$("q").oninput=renderUsers;
+$("addUser").onsubmit=function(e){e.preventDefault();var name=$("newName").value;run(async function(){var r=await api("POST","/test/users",{username:name,follows:$("newFollows").checked});S.user=r.user.id;S.storyOpen=null;S.ufilter=isScript(r.user)?"tests":"people";$("newName").value="";$("q").value="";TI.resetSigs();if(narrow())setPane("feed");var list=$("users");if(list)list.scrollTop=0;return r},function(r){return "Added @"+r.user.username+"."})};
+
+/* ---------- the picked user's card ---------- */
+var TOOLS=[["react","React","heart","React ❤️ to the last DM from the account"],["read","Mark read","checks","Mark the last DM as read"],["edit","Edit DM","pen","Edit this user's last DM"],["delete","Delete DM","bin","Delete this user's last DM"],["resend_last","Resend","redo","Send the last webhook again, same bytes"],["dm_change","As change","layers","A DM sent as changes[] field messages (?)"]];
+function renderUcard(u){
+  if(!changed("ucard",u||null))return;
+  var el=$("ucard");
+  if(!u){el.innerHTML='<div class="empty"><b>No user picked</b>Add a user below, or pick one.</div>';renderEvents(null);return}
+  var h=TI.hue(u.id),acc=S.state.account.username;
+  var left=u.last_message_at?Math.max(1,Math.ceil((u.last_message_at+864e5-Date.now())/36e5)):0;
+  el.innerHTML='<div class="act-band" style="background:linear-gradient(120deg,hsl('+h+' 70% 88%),hsl('+((h+60)%360)+' 70% 91%))"></div>'
+    +'<div class="act-body"><div class="act-head">'+avatar(u.id,u.username)+'<div class="t"><span class="lbl">Acting as</span><h3 title="@'+esc(u.username)+'">@'+esc(u.username)+'</h3><small>'+esc(u.name)+' · id '+esc(u.id)+'</small></div></div>'
+    +'<div class="act-rows">'
+    +'<div class="act-row" title="Follow or unfollow sends nothing, like real Instagram. meepzo-be reads it with the follow check (B10).">'+ic("person")+'<div class="tx"><b>Follows the account</b></div><button type="button" class="switch end" role="switch" aria-checked="'+(!!u.follows)+'" aria-label="Follows @'+esc(acc)+'" data-a="follow"></button></div>'
+    +'<div class="act-row" title="'+(u.window_open?"This user wrote or tapped in the last 24 hours, so meepzo-be can DM them.":"No message in the last 24 hours. meepzo-be can only send a private reply to a comment.")+'">'+ic("clock")+'<div class="tx"><b>DM window <em>· '+(u.window_open?left+' h left':'closed')+'</em></b></div>'+(u.window_open?'<button type="button" class="linkbtn end" data-a="age" title="Makes the last message 25 hours old, so a DM to recipient.id is refused">Close it</button>':'')+'</div>'
+    +'</div></div>';
+  renderEvents(u);
+}
+/* other events (react, read, edit, delete, resend, as change) live in their own card on the right */
+function renderEvents(u){
+  var el=$("evts");if(!el)return;
+  $("evtsWho").textContent=u?"as @"+u.username:"";
+  if(el.dataset.ready)return;
+  el.dataset.ready="1";
+  el.innerHTML=TOOLS.map(function(t){return '<button type="button" class="tool" data-a="'+t[0]+'" title="'+esc(t[3])+'">'+ic(t[2])+'<span>'+t[1]+'</span></button>'}).join("");
+}
+
+/* ---------- posts card (right side) ---------- */
+function postsInOrder(){return S.state.posts.slice().reverse()}
+function renderPosts(){
+  var st=S.state;
+  if(S.post&&!st.posts.some(function(p){return p.id===S.post}))S.post=null;
+  if(!S.post&&st.posts.length)S.post=st.posts[st.posts.length-1].id;
+  if(!changed("posts",[S.post,st.posts.map(function(p){return p.id+"/"+p.comments_count})]))return;
+  var order=postsInOrder(),shown=order.slice(0,POSTS_SHOWN);
+  if(S.post&&!shown.some(function(p){return p.id===S.post})){var sp=order.filter(function(p){return p.id===S.post})[0];if(sp)shown=shown.slice(0,POSTS_SHOWN-1).concat([sp])}
+  $("pgrid").innerHTML=order.length?shown.map(tileHtml).join(""):'<p class="hint" style="grid-column:1/-1">No posts yet. Make some below.</p>';
+  $("pmore").innerHTML=order.length>POSTS_SHOWN?'<button type="button" class="btn sm" data-allposts>See all '+order.length+' posts</button>':'';
+  if(!$("postsBox").hidden)renderAllPosts();
+}
+var POSTS_SHOWN=6;
+function tileHtml(p){return '<button type="button" class="ptile'+(S.post===p.id?" on":"")+'" data-p="'+p.id+'" title="Post '+esc(p.id)+'"><span class="sq" style="'+TI.tile(TI.hue(p.id))+'"><i>'+mediaLabel(p)+'</i>'+esc(p.keyword?p.keyword.toUpperCase():"no keyword")+'</span><small><b>'+esc(p.id.slice(-6))+'</b><span>'+p.comments_count+' 💬</span></small></button>'}
+function renderAllPosts(){
+  var q=$("apQ").value.trim().toLowerCase(),order=postsInOrder();
+  var list=order.filter(function(p){return !q||(p.keyword||"no keyword").toLowerCase().indexOf(q)>-1||p.id.indexOf(q)>-1||(p.caption||"").toLowerCase().indexOf(q)>-1});
+  $("apCount").textContent=(q?list.length+" of ":"")+order.length+" posts";
+  $("apGrid").innerHTML=list.length?list.map(tileHtml).join(""):'<p class="hint" style="grid-column:1/-1">No post matches “'+esc(q)+'”.</p>';
+}
+function openAllPosts(){$("apQ").value="";renderAllPosts();$("postsBox").hidden=false;$("apQ").focus()}
+function closeAllPosts(){$("postsBox").hidden=true}
+function choosePost(id){S.post=id;S.storyOpen=null;renderPosts();renderPhones(currentUser());var fs=$("feedScroll");if(fs)fs.scrollTop=0}
+$("pgrid").addEventListener("click",function(e){var p=e.target.closest("[data-p]");if(!p)return;choosePost(p.dataset.p);if(narrow())setPane("feed")});
+$("pmore").addEventListener("click",function(e){if(e.target.closest("[data-allposts]"))openAllPosts()});
+$("apQ").oninput=renderAllPosts;
+$("apClose").onclick=closeAllPosts;
+$("postsBox").addEventListener("click",function(e){if(e.target===$("postsBox")){closeAllPosts();return}var p=e.target.closest("[data-p]");if(!p)return;choosePost(p.dataset.p);closeAllPosts();if(narrow())setPane("feed")});
+
+/* ---------- the two phones ---------- */
+function renderPhones(u){
+  var st=S.state,acc=st.account,chat=S.chat||{messages:[],comments:[],replies:[]};
+  var live=st.stories.filter(function(s){return s.live});
+  if(S.storyOpen&&!live.some(function(s){return s.id===S.storyOpen}))S.storyOpen=null;
+  if(!changed("phones",[u,S.post,S.storyOpen,chat,st.posts.map(function(p){return p.id+"/"+p.comments_count}),live.map(function(s){return s.id})]))return;
+  if(!u){
+    $("feed").innerHTML='<div class="ph-empty"><b>No user yet</b>Add a test user to see their Instagram.</div>';
+    $("dms").innerHTML='<div class="ph-empty"><b>No chat yet</b>The DMs with @'+esc(acc.username)+' show here.</div>';
+    return;
+  }
+  /* Feed: stories row, a post switcher, the picked post and this user's comments with the replies */
+  var order=postsInOrder(),idx=order.findIndex(function(p){return p.id===S.post}),post=order[idx];
+  var mine=chat.comments.filter(function(c){return c.post_id===S.post});
+  var shown=mine.length+chat.replies.filter(function(r){return mine.some(function(c){return c.id===r.parent_comment_id})}).length;
+  var oldFs=$("feedScroll"),keepTop=oldFs?oldFs.scrollTop:0,grew=S.feedKey===u.id+"/"+S.post&&shown>S.feedShown;
+  S.feedKey=u.id+"/"+S.post;S.feedShown=shown;
+  var f=[];
+  f.push('<div class="ph-head">'+avatar(acc.id,acc.username)+'<div class="t"><b>'+esc(acc.username)+'</b><small>'+st.posts.length+' posts · business account</small></div><span class="icons">'+ic("heart")+ic("send")+'</span></div>');
+  f.push('<div class="ph-scroll" id="feedScroll">');
+  f.push('<div class="stray" aria-label="Stories">'+(live.length?live.map(function(s){return '<button type="button" class="sbub" data-story="'+s.id+'" title="Open the story '+esc(s.name||s.id)+'"><span class="ring"><span style="'+TI.tile(TI.hue(s.id))+'">'+esc((s.keyword||"story").toUpperCase())+'</span></span><small>'+esc(s.name||("Story "+s.id.slice(-4)))+'</small></button>'}).join(""):'<span class="stray-none">No live story. Make one in “Make a story”.</span>')+'</div>');
+  if(post){
+    f.push('<div class="pnav"><button type="button" class="pv" data-pnav="-1" aria-label="Previous post"'+(idx<=0?" disabled":"")+'>‹</button><select data-psel aria-label="Pick a post">'+order.map(function(p){return '<option value="'+p.id+'"'+(p.id===S.post?" selected":"")+'>'+esc((p.keyword?p.keyword.toUpperCase():"no keyword")+" · "+mediaLabel(p)+" · "+p.id.slice(-6))+'</option>'}).join("")+'</select><small>'+(idx+1)+' / '+order.length+'</small><button type="button" class="pv" data-pnav="1" aria-label="Next post"'+(idx>=order.length-1?" disabled":"")+'>›</button></div>');
+    f.push('<div class="post-head">'+avatar(acc.id,acc.username)+'<div><b>'+esc(acc.username)+'</b><small>post '+esc(post.id.slice(-6))+'</small></div><button type="button" class="flw'+(u.follows?" on":"")+'" data-a="follow">'+(u.follows?"Following":"Follow")+'</button></div>');
+    f.push('<div class="pimg" style="'+TI.tile(TI.hue(post.id))+'"><span class="badge">'+mediaLabel(post)+'</span>'+esc(post.keyword?post.keyword.toUpperCase():"no keyword")+(post.media_type==="CAROUSEL_ALBUM"?'<span class="dots"><i></i><i></i></span>':'')+'</div>');
+    f.push('<div class="acts">'+ic("heart")+ic("com")+ic("send")+ic("save")+'</div>');
+    f.push('<div class="likes">'+post.like_count+' likes</div>');
+    f.push('<p class="pcap"><b>'+esc(acc.username)+'</b>'+esc(post.caption)+'</p>');
+    f.push('<div class="pmeta">'+post.comments_count+' comment'+(post.comments_count===1?"":"s")+' in all · showing @'+esc(u.username)+'</div>');
+    f.push('<div class="fcms">'+(mine.length?mine.map(function(c){var reps=chat.replies.filter(function(r){return r.parent_comment_id===c.id});return '<div class="fcm">'+avatar(u.id,u.username)+'<p><b>'+esc(u.username)+'</b>'+esc(c.text)+'<small>Reply</small></p></div>'+reps.map(function(r){return '<div class="fcm rep biz">'+avatar(acc.id,acc.username)+'<p><b>'+esc(acc.username)+'</b>'+esc(r.text)+'</p></div>'}).join("")}).join(""):'<div class="no-cm">No comments from @'+esc(u.username)+' on this post yet.</div>')+'</div>');
+  }else{
+    f.push('<div class="ph-hint">No posts yet. Make some in “Make posts”.</div>');
+  }
+  f.push('</div>');
+  f.push('<form class="ph-compose" data-f="comment">'+avatar(u.id,u.username)+'<input type="text" name="t" placeholder="Write a comment, e.g. guide" aria-label="Comment" autocomplete="off"><button class="send" type="submit">Comment</button></form>');
+  var so=live.filter(function(s){return s.id===S.storyOpen})[0];
+  if(so){
+    var si=live.indexOf(so),sh=TI.hue(so.id);
+    f.push('<div class="stv" style="background:linear-gradient(160deg,hsl('+sh+' 62% 70%),hsl('+((sh+50)%360)+' 58% 62%))" role="dialog" aria-label="Story '+esc(so.name||"")+'"><div class="stv-bars">'+live.map(function(s,k){return '<i'+(k<=si?' class="on"':'')+'></i>'}).join("")+'</div>'
+      +'<div class="stv-top">'+avatar(acc.id,acc.username)+'<div><b>'+esc(acc.username)+'</b><small>'+esc(so.name||"Story")+' · '+ago(so.created_at)+'</small></div><button type="button" class="stv-x" data-story-close aria-label="Close the story">×</button></div>'
+      +'<div class="stv-mid"><b>'+esc(so.name||"Story")+'</b>'+(so.keyword?'<span>Reply “'+esc(so.keyword.toUpperCase())+'” to get it</span>':'')+'</div>'
+      +'<form class="stv-send" data-f="story"><input type="hidden" name="s" value="'+so.id+'"><input type="text" name="t" placeholder="Send message" aria-label="Reply to this story" autocomplete="off"><button type="submit">Send</button></form></div>');
+  }
+  keepFocus($("feed"),function(){$("feed").innerHTML=f.join("")});
+  var fs=$("feedScroll");if(fs)fs.scrollTop=grew?fs.scrollHeight:keepTop;
+
+  /* DMs: the chat with the account */
+  var msgs=chat.messages.filter(function(m){return m.kind!=="read"});
+  var rows=msgs.map(function(m,k){
+    var app=m.sender==="app",prev=msgs[k-1],nx=msgs[k+1],gap=!!prev&&(prev.sender==="app")!==app,lastRun=!nx||(nx.sender==="app")!==app,o="";
+    if(m.kind==="story_reply"){var sto=st.stories.filter(function(z){return z.id===m.story_id})[0];o+='<div class="mrow me'+(gap?" gap":"")+'"><div class="sth"><span>'+esc(sto?(sto.name||"Story"):"Story")+'</span></div></div>';gap=false}
+    return o+'<div class="mrow '+(app?"them":"me")+(gap?" gap":"")+'">'+(app?(lastRun?avatar(acc.id,acc.username):'<span class="sp"></span>'):'')+bubble(m)+'</div>';
+  }).join("");
+  var oldCb=$("chatbox"),cbTop=oldCb?oldCb.scrollTop:0,cbAtEnd=oldCb?oldCb.scrollHeight-oldCb.scrollTop-oldCb.clientHeight<40:true;
+  var seen=S.chatSeen[u.id],newMsgs=seen===undefined||msgs.length>seen;
+  var appCount=msgs.filter(function(m){return m.sender==="app"}).length;
+  if(S.appMsgs!==null&&S.appMsgsUser===u.id&&appCount>S.appMsgs&&narrow()&&S.pane!=="dms"){var tab=document.querySelector('#mtabs [data-pane="dms"]');if(tab)tab.classList.add("dot")}
+  S.appMsgs=appCount;S.appMsgsUser=u.id;S.chatSeen[u.id]=msgs.length;
+  var d=[];
+  d.push('<div class="ph-head"><span class="back">'+ic("back")+'</span>'+avatar(acc.id,acc.username)+'<div class="t"><b>'+esc(acc.name||acc.username)+'</b><small>'+esc(acc.username)+'</small></div><span class="icons">'+ic("call")+ic("cam")+'</span></div>');
+  d.push('<div class="ph-scroll" id="chatbox"><div class="thr"><div class="hero">'+avatar(acc.id,acc.username)+'<b>'+esc(acc.name||acc.username)+'</b><small>'+esc(acc.username)+' · business account</small></div>'+(msgs.length?rows:'<div class="ph-hint">No messages yet.<br>Send a DM, comment a keyword on a post, or reply to a story.</div>')+'</div></div>');
+  d.push('<div class="ph-dock"><form class="ph-compose" data-f="dm">'+avatar(u.id,u.username)+'<input type="text" name="t" placeholder="Message, e.g. price?" aria-label="DM text" autocomplete="off"><button class="send" type="submit">Send</button></form></div>');
+  keepFocus($("dms"),function(){$("dms").innerHTML=d.join("")});
+  var cb=$("chatbox");if(cb)cb.scrollTop=(newMsgs||cbAtEnd)?cb.scrollHeight:cbTop;
+}
+function bubble(m){
+  var app=m.sender==="app";
+  var label={tap:"tapped a button",email:"shared email",phone:"shared phone",reaction:"reacted",story_reply:"replied to your story"}[m.kind];
+  var btns=m.buttons?m.buttons.map(function(b){return b.type==="postback"?'<button type="button" class="bt" data-tap="'+esc(m.id)+'" data-title="'+esc(b.title)+'">'+esc(b.title)+'</button>':'<a class="bt link" href="'+esc(b.url)+'" target="_blank" rel="noopener">'+esc(b.title)+' ↗</a>'}).join(""):"";
+  var qrs=m.quick_replies?'<div class="qrs">'+m.quick_replies.map(function(q){return q.content_type==="user_email"?'<button type="button" class="qr" data-qr="email">Share email</button>':q.content_type==="user_phone_number"?'<button type="button" class="qr" data-qr="phone">Share phone</button>':''}).join("")+'</div>':"";
+  var notes=(m.comment_id?'<small>private reply to a comment</small>':'')+(m.status==="failed"?'<small>failed</small>':'');
+  if(app&&(btns||qrs))return '<div class="tp"><div class="tt">'+esc(m.text||"")+'</div>'+btns+qrs+notes+'</div>';
+  return '<div class="bub '+(app?"from-app":"from-user")+(m.status==="deleted"?" deleted":"")+'">'+(label?'<span class="lbl">'+label+'</span>':'')+esc(m.text||"")+notes+'</div>';
+}
+
+/* ---------- clicks and sends ---------- */
+function openStory(id){S.storyOpen=id;renderPhones(currentUser());var inp=document.querySelector('.stv-send input[name="t"]');if(inp)inp.focus()}
+function closeStory(){S.storyOpen=null;renderPhones(currentUser())}
+$("play").addEventListener("click",function(e){
+  var sb=e.target.closest("[data-story]");if(sb){openStory(sb.dataset.story);return}
+  if(e.target.closest("[data-story-close]")){closeStory();return}
+  var pn=e.target.closest("[data-pnav]");if(pn){var order=postsInOrder(),i=order.findIndex(function(p){return p.id===S.post})+Number(pn.dataset.pnav);if(order[i])choosePost(order[i].id);return}
+  var t=e.target.closest("[data-tap]");if(t){act({type:"tap",message_id:t.dataset.tap,title:t.dataset.title});return}
+  var q=e.target.closest("[data-qr]");if(q){act({type:q.dataset.qr});return}
+  var a=e.target.closest("[data-a]");if(!a)return;var k=a.dataset.a,u=currentUser();if(!u)return;
+  if(k==="follow"){run(function(){return api("PATCH","/test/users",{id:u.id,follows:!u.follows})},(u.follows?"Unfollowed":"Followed")+". Nothing is sent to meepzo-be.");return}
+  if(k==="age"){run(function(){return api("PATCH","/test/users",{id:u.id,last_message_hours_ago:25})},"The last message is now 25 h old. A DM to recipient.id will be refused.");return}
+  if(k==="deluser"){if(!TI.armed(a))return;deleteUser(u.id);return}
+  if(k==="dm_change"){var dmBox=$("dms").querySelector('[data-f="dm"] input');act({type:"dm_change",text:(dmBox&&dmBox.value.trim())||"price?"});if(dmBox)dmBox.value="";return}
+  act({type:k});
+});
+$("play").addEventListener("change",function(e){if(e.target.matches("[data-psel]"))choosePost(e.target.value)});
+document.addEventListener("keydown",function(e){if(e.key!=="Escape")return;if(!$("postsBox").hidden){closeAllPosts();return}if(!$("connectBox").hidden){$("connectBox").hidden=true;return}if(S.storyOpen)closeStory()});
+$("play").addEventListener("submit",function(e){
+  var f=e.target;if(!f.dataset||!f.dataset.f)return;
+  e.preventDefault();
+  var k=f.dataset.f,input=f.elements.t,text=input?input.value:"";
+  if(!text.trim())return;
+  input.value="";
+  var p;
+  if(k==="comment")p=act({type:"comment",post_id:S.post,text:text});
+  else if(k==="dm")p=act({type:"dm",text:text});
+  else{var sid=f.elements.s.value;S.storyOpen=null;p=act({type:"story_reply",story_id:sid,text:text})}
+  p.then(function(r){if(r||k==="story")return;var again=document.querySelector('[data-f="'+k+'"] input[name="t"]');if(again&&!again.value)again.value=text});
+});
+
+/* ---------- posts, stories, switches ---------- */
+function postMode(){var c=document.querySelector('input[name="pMode"]:checked');return c?c.value:"random"}
+document.querySelectorAll('input[name="pMode"]').forEach(function(r){r.onchange=function(){var m=postMode();$("pKw").hidden=m==="random";$("pKw").placeholder=m==="list"?"keywords: guide, sale, mugs":"keyword for every post"}});
+$("mkPosts").onsubmit=function(e){e.preventDefault();var m=postMode(),kw=$("pKw").value;run(function(){return api("POST","/test/posts",{count:+$("pCount").value,no_keyword:+$("pPlain").value,mode:m,keyword:kw,keywords:kw})},function(r){return "Made "+r.posts.length+" post"+(r.posts.length===1?"":"s")+"."})};
+$("mkStory").onsubmit=function(e){e.preventDefault();run(function(){return api("POST","/test/stories",{keyword:$("sKw").value})},function(r){$("sKw").value="";return "Made story "+r.story.id+". It is in the stories row."})};
+$("mkSwitch").onsubmit=function(e){e.preventDefault();run(function(){return api("POST","/test/switches",{error:$("swErr").value,target:$("swTarget").value,times:+$("swTimes").value})},"Switch on. The next matching call gets this error.")};
+$("switches").onclick=function(e){var b=e.target.closest("[data-sw]");if(b)run(function(){return api("DELETE","/test/switches?id="+b.dataset.sw)},"Switch off.")};
+function renderSwitches(){
+  /* "custom" needs its own fields (status, code, …): use POST /test/switches or the Play page, not this short form. */
+  var sel=$("swErr");if(!sel.options.length)sel.innerHTML=S.state.errors.filter(function(x){return x.key!=="custom"}).map(function(x){return '<option value="'+x.key+'">'+esc(x.label)+'</option>'}).join("");
+  var list=S.state.switches;if(!changed("sw",list))return;
+  $("switches").innerHTML=list.length?list.map(function(s){return '<div class="swrow"><span><b>'+esc(s.label)+'</b> · '+esc(s.target)+' · '+(+s.until_stopped>0?'until stopped':+s.percent>0?s.percent+' %':s.times_left+'×')+(s.user_id?' · user '+esc(s.user_id):'')+'</span><button class="btn sm" type="button" data-sw="'+s.id+'">Turn off</button></div>'}).join(""):'<p class="hint">No switch is on. Every call gets a normal answer.</p>';
+}
+
+/* ---------- refresh every 1.5 s ---------- */
+var busy=false;
+TI.refresh=async function(force){
+  if(busy&&!force)return;busy=true;
+  try{
+    S.state=await api("GET","/test/state");
+    var st=S.state;
+    TI.renderAccount(st);
+    document.querySelectorAll(".accName").forEach(function(n){n.textContent=st.account.username});
+    $("mAcct").textContent=st.account.connected?"connected":"not connected";
+    if(S.user&&!st.users.some(function(u){return u.id===S.user}))S.user=null;
+    if(!S.user&&st.users.length){var ppl=st.users.filter(function(u){return !isScript(u)});S.user=(ppl[0]||st.users[0]).id}
+    renderUsers();renderSwitches();renderPosts();
+    if(S.user){S.chat=await api("GET","/test/chat?user="+S.user).catch(function(){S.user=null;return null})}
+    var u=currentUser();
+    renderUcard(u);renderPhones(u);
+  }catch(e){TI.say("The fake is not answering: "+e.message,true)}
+  finally{busy=false}
+};
+TI.refresh(true);setInterval(function(){TI.refresh(false)},1500);
+})();
+</script>
+</body>
+</html>

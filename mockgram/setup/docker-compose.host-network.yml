@@ -1,0 +1,13 @@
+# Only for cloud machines whose Docker can not make its normal network (no bridge / NAT).
+# mockgram/setup/start.sh adds this file by itself when magnozy-be's ensure-docker-daemon.sh says
+# "restricted" (same idea as magnozy-be's tooling/setup/agent/docker-compose.cloud-agent.yml).
+# The boxes then use the machine's own network, so the ports are always 5432 and 6379.
+services:
+  postgres:
+    network_mode: host
+    cgroup: host
+    ports: !reset []
+
+  redis:
+    network_mode: host
+    ports: !reset []

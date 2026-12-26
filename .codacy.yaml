@@ -27,6 +27,8 @@ exclude_paths:
   - '**/__tests__/**'
   - 'tooling/**'
   - 'src/scripts/**'
+  # Mockgram: the local fake Instagram for on-demand tests (never deployed).
+  - 'mockgram/**'
   # Local agent worktrees and cross-tool rule/skill docs — not product code.
   - '.claude/**'
   - '.cursor/**'

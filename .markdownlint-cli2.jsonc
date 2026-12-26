@@ -21,6 +21,8 @@
     "coverage/**",
     "coverage-*/**",
     "CHANGELOG.md",
+    // Mockgram (the fake Instagram) and its test-case lists: on-demand QA kit with its own style.
+    "mockgram/**",
     // Design iterations (PRD, schema-routes, plans) — imported or generated from the design
     // workflow and kept as authored; see iterations/README.md.
     "iterations/**",

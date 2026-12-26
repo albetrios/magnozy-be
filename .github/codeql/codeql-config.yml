@@ -40,6 +40,9 @@ paths-ignore:
   # Reference material for building src/ — never built or deployed, so outside
   # the deployed surface this config scopes to (parity with magnozy-fe).
   - iterations/**
+  # Mockgram: the local fake Instagram for on-demand tests (loopback only, never
+  # built or deployed).
+  - mockgram/**
 
 # Suppress queries that are verified architectural false positives for this
 # codebase (not blanket security-rule disabling):

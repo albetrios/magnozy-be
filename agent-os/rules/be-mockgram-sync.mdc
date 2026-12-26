@@ -1,0 +1,20 @@
+---
+description: When Instagram / Meta code changes, check whether Mockgram (the fake Instagram in mockgram/) or its Instagram test cases need the same change. Never start Mockgram or run its tests unless the user asks.
+globs: src/domains/app/sub-domains/instagram-account/**/*.ts, src/domains/app/sub-domains/instagram-analytics/**/*.ts, src/domains/app/sub-domains/instagram-conversation/**/*.ts, src/domains/app/sub-domains/instagram-sending/**/*.ts, src/domains/app/sub-domains/instagram-webhook/**/*.ts, src/domains/app/sub-domains/channel-connection/**/*.ts, mockgram/**
+alwaysApply: false
+---
+
+## Mockgram sync
+
+Mockgram (`mockgram/`) is the fake Instagram that the Instagram test cases run against. It is on-demand only.
+
+When you create or modify matching files:
+
+1. **Read** `agent-os/skills/be-mockgram/SKILL.md`.
+2. Change Mockgram **only if** what magnozy-be sends to Instagram, receives from Instagram, or reads from Instagram
+   changed (a Graph call, a field, a webhook shape, an error code, a permission, the login). Internal changes
+   (our own logic, database, UI rules) do **not** change Mockgram.
+3. If it did change: update the fake (`mockgram/lib/`) and the matching test cases in
+   `mockgram/test-cases/INSTAGRAM-TESTS.md` (use the "what changed → which tests" map in `INSTAGRAM-TESTS-INDEX.md`).
+4. **Never** start Mockgram (`pnpm mockgram:start`) or run its test cases unless the user asks ("test mockgram",
+   "run S-HOOK-10"). It is not part of `pnpm test`, the commit / push checks or CI.

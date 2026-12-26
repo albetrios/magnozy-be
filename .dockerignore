@@ -45,3 +45,5 @@ tooling/setup.secrets.json
 .mcp.json
 agent-os/mcp/mcp.json
 .understand-anything/
+# Mockgram: the local fake Instagram for on-demand tests (never in the image)
+mockgram/

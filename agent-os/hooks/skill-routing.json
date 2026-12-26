@@ -181,6 +181,15 @@
     },
     {
       "globs": [
+        "mockgram/**"
+      ],
+      "skills": [
+        "be-mockgram"
+      ],
+      "note": "Fake Instagram + Instagram test cases (on demand only)"
+    },
+    {
+      "globs": [
         "package.json",
         "pnpm-lock.yaml",
         "pnpm-workspace.yaml",
