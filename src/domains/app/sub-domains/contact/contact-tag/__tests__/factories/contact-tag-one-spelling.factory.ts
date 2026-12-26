@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { getOperatorPool } from '@/tests/helpers/operator-database.js';
+import pg from 'pg';
 
 /** The migration that joins the tags saved in two Unicode forms of one word (Round 5 bug 9). */
 const ONE_SPELLING_MIGRATION = '20261224120000_app_contact_tags_one_spelling.sql';
@@ -15,8 +15,19 @@ function readMigration(): string {
   return readFileSync(resolve(process.cwd(), 'migrations', ONE_SPELLING_MIGRATION), 'utf8');
 }
 
-async function runInOperatorTransaction(statements: readonly string[]): Promise<void> {
-  const client = await getOperatorPool().connect();
+/**
+ * Runs the statements in one transaction as the login that migrated the test database, which owns the
+ * migration's functions: only an owner may replace them or grant EXECUTE on them. With no
+ * `DATABASE_MIGRATION_URL` that is the operator's login, or the pool's when it has none of its own.
+ */
+async function runInMigratorTransaction(statements: readonly string[]): Promise<void> {
+  const client = new pg.Client({
+    connectionString:
+      process.env.DATABASE_MIGRATION_URL ??
+      process.env.DATABASE_OPERATOR_URL ??
+      process.env.DATABASE_URL,
+  });
+  await client.connect();
   try {
     await client.query('BEGIN');
     for (const statement of statements) await client.query(statement);
@@ -25,13 +36,13 @@ async function runInOperatorTransaction(statements: readonly string[]): Promise<
     await client.query('ROLLBACK');
     throw error;
   } finally {
-    client.release();
+    await client.end();
   }
 }
 
 /** Runs the whole migration file again, in one transaction as the runner does. */
 export async function applyOneSpellingMigration(): Promise<void> {
-  await runInOperatorTransaction([readMigration()]);
+  await runInMigratorTransaction([readMigration()]);
 }
 
 /**
@@ -41,7 +52,7 @@ export async function applyOneSpellingMigration(): Promise<void> {
  */
 export async function applyOneSpellingMigrationAsTableOwner(): Promise<void> {
   const file = readMigration();
-  await runInOperatorTransaction([
+  await runInMigratorTransaction([
     `GRANT EXECUTE ON FUNCTION ${MERGE_FUNCTIONS} TO magnozy_be_owner`,
     'SET LOCAL ROLE magnozy_be_owner',
     file.slice(file.indexOf(RUN_START)),
