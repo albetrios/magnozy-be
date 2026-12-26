@@ -4049,6 +4049,7 @@ src/
     │   │   ├── redis-saturation.service.unit.test.ts
     │   │   ├── repair-duty-seconds-behind-metrics.unit.test.ts
     │   │   ├── sentry-capture-policy.unit.test.ts
+    │   │   ├── sentry-check-in.unit.test.ts
     │   │   └── sentry-redaction.unit.test.ts
     │   ├── property-based/
     │   │   ├── billing-money.property.unit.test.ts

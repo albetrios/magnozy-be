@@ -30,6 +30,24 @@ Pool exhaustion alerts are emitted by the API process when organization-scoped R
 
 ---
 
+## Is it alive
+
+The rules above need a running process to raise them. These checks work when a process is dead:
+
+| Check | Set up | Fires when |
+| ----- | ------ | ---------- |
+| **API uptime** | By hand: Sentry → Uptime monitor on `https://<api-host>/readyz`, environment `production`, every minute, expecting `200` | The API is down, or cannot reach Postgres or Redis |
+| **Worker heartbeat** | None: the worker creates the Crons monitor `worker-heartbeat` at its first tick after a deploy with `SENTRY_DSN` set | A tick is more than 5 minutes late: the worker stopped, is stuck, or the tick keeps failing |
+
+Each [Sentry plan includes one uptime and one cron monitor](https://docs.sentry.io/pricing/quotas/manage-cron-monitors/)
+(checked 2026-12-26); more need a pay-as-you-go budget. Point an alert rule at both monitors, or their
+issues reach nobody.
+
+**Prove it on development:** stop the development worker in Railway. An issue for
+`worker-heartbeat` opens after the next missed tick plus 5 minutes; start the worker and the issue resolves.
+
+---
+
 ## What we do not alert on in Sentry
 
 - `/livez` and `/readyz` transactions (dropped in `beforeSendTransaction`).

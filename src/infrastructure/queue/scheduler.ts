@@ -40,7 +40,10 @@ import { UPLOAD_TOMBSTONE_RETENTION_QUEUE_NAME } from '@/domains/upload/workers/
 import { UPLOAD_PENDING_SWEEP_QUEUE_NAME } from '@/domains/upload/workers/upload-pending-sweep.constants.js';
 import { USER_DATA_EXPORT_RETENTION_QUEUE_NAME } from '@/domains/user/sub-domains/user-data-export/workers/user-data-export-retention.constants.js';
 import { IDEMPOTENCY_CARDINALITY_QUEUE_NAME } from '@/infrastructure/observability/idempotency-cardinality/idempotency-cardinality.constants.js';
-import { DLQ_DEPTH_QUEUE_NAME } from '@/infrastructure/observability/dlq-depth/dlq-depth.constants.js';
+import {
+  DEFAULT_DLQ_DEPTH_CRON,
+  DLQ_DEPTH_QUEUE_NAME,
+} from '@/infrastructure/observability/dlq-depth/dlq-depth.constants.js';
 import { MAIL_OUTBOX_SWEEPER_QUEUE_NAME } from '@/infrastructure/mail/workers/mail-outbox-sweeper.constants.js';
 import { COMMIT_DISPATCH_RECOVERY_QUEUE_NAME } from '@/infrastructure/queue/commit-dispatch/commit-dispatch-recovery.constants.js';
 import {
@@ -194,7 +197,6 @@ const DEFAULT_MEMBER_ROLE_TOMBSTONE_RETENTION_CRON = '51 5 * * *';
 const DEFAULT_ORGANIZATION_API_KEY_TOMBSTONE_RETENTION_CRON = '52 5 * * *';
 const DEFAULT_USER_TOMBSTONE_RETENTION_CRON = '53 5 * * *';
 const DEFAULT_IDEMPOTENCY_CARDINALITY_CRON = '*/15 * * * *';
-const DEFAULT_DLQ_DEPTH_CRON = '*/15 * * * *';
 // Every two minutes: with the 3-minute pending cutoff, an email whose enqueue was lost goes out
 // within about five minutes — well inside a sign-in code's 15-minute life.
 const DEFAULT_MAIL_OUTBOX_SWEEPER_CRON = '*/2 * * * *';

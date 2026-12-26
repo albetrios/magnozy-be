@@ -349,6 +349,42 @@ export function captureMessage({
 }
 
 /**
+ * Report one completed run of a scheduled job to Sentry Crons, creating or updating its monitor.
+ *
+ * @remarks
+ * - **Algorithm:** sends an `ok` check-in carrying the monitor's schedule, so the monitor lives in
+ *   code and follows the schedule. Sentry opens an issue when the next run is
+ *   {@link SCHEDULED_JOB_CHECK_IN_MARGIN_MINUTES} minutes late — the signal a dead process cannot send.
+ * - **Failure modes:** none here — a check-in that never reaches Sentry reads as a missed run.
+ * - **Side effects:** one Sentry check-in, under the environment `initSentry` was given.
+ * - **Notes:** no-op when Sentry is not initialized.
+ */
+export function captureScheduledJobCheckIn({
+  monitorSlug,
+  cronPattern,
+  timezone,
+}: {
+  monitorSlug: string;
+  cronPattern: string;
+  timezone: string;
+}): void {
+  if (!initialized) return;
+  Sentry.captureCheckIn(
+    { monitorSlug, status: 'ok' },
+    {
+      schedule: { type: 'crontab', value: cronPattern },
+      checkinMargin: SCHEDULED_JOB_CHECK_IN_MARGIN_MINUTES,
+      timezone,
+      failureIssueThreshold: 1,
+      recoveryThreshold: 1,
+    },
+  );
+}
+
+/** Minutes a scheduled run may be late before Sentry calls it missed — longer than a worker restart. */
+const SCHEDULED_JOB_CHECK_IN_MARGIN_MINUTES = 5;
+
+/**
  * Add a structured Sentry breadcrumb without sending a `captureMessage` event.
  *
  * @remarks
