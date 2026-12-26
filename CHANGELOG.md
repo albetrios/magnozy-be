@@ -2,6 +2,34 @@
 
 All notable changes to this project will be documented in this file.
 
+## [9.10.0](https://github.com/albetrios/magnozy-be/compare/v9.9.0...v9.10.0) (2026-12-26)
+
+
+### Added
+
+* **observability:** report a worker heartbeat to Sentry Crons ([#128](https://github.com/albetrios/magnozy-be/issues/128)) ([861b6d1](https://github.com/albetrios/magnozy-be/commit/861b6d1017a65c9ce5a49bb4c16608b432652506))
+
+
+### Fixed
+
+* **app:** a stopped automation says so and why, and one person never stops it (bugs 25, 28, 29) ([#117](https://github.com/albetrios/magnozy-be/issues/117)) ([41a9968](https://github.com/albetrios/magnozy-be/commit/41a9968fc03968cf23315469b7a5b53e34070c5d))
+* **app:** one tag per word, honest audience filters and whole tags in the export (bugs 9 to 12, 14, 15) ([#120](https://github.com/albetrios/magnozy-be/issues/120)) ([c793416](https://github.com/albetrios/magnozy-be/commit/c793416d02f3becaa6022ccf4ea0bf144a2d17a5))
+* **app:** real names in replies and buttons, a DM count that keeps counting, today by the team's day (bugs 8, 10, 12) ([#115](https://github.com/albetrios/magnozy-be/issues/115)) ([0cc7824](https://github.com/albetrios/magnozy-be/commit/0cc7824157d9d33aa8c8b7ccdbd01ae389a7ac10))
+* **app:** removed messages, shared links, DM count and twin tags (R4 bugs 2, 3, 10, R5 bug 9) ([#125](https://github.com/albetrios/magnozy-be/issues/125)) ([bf184d6](https://github.com/albetrios/magnozy-be/commit/bf184d6ce54e8fe720aa923bac5a7215491faafd))
+* **app:** the inbox shows what really happened, and no chat gets stuck (bugs 1 to 6) ([#119](https://github.com/albetrios/magnozy-be/issues/119)) ([000407d](https://github.com/albetrios/magnozy-be/commit/000407dd35407ef7847d675ebc40dcf7cc58957b))
+* **automation:** no hidden hello, welcome on first typed DM, email buttons, real export names ([#116](https://github.com/albetrios/magnozy-be/issues/116)) ([4e0619e](https://github.com/albetrios/magnozy-be/commit/4e0619e76f86ff0e9435fa2d86bfa5dff7c3c816))
+* **automations:** answer everyone after a hiccup, a paused lane or a live edit (bugs 15, 17, 21, 22, 23) ([#114](https://github.com/albetrios/magnozy-be/issues/114)) ([789b9e7](https://github.com/albetrios/magnozy-be/commit/789b9e71f2d97bce14c110e8038a101da4bfc0f8))
+* **automations:** only your own posts, no lost messages, the welcome after an old question, an honest list (bugs 2, 3, 6, 9, 14) ([#118](https://github.com/albetrios/magnozy-be/issues/118)) ([e3ad86f](https://github.com/albetrios/magnozy-be/commit/e3ad86f3c3493bf8946e9c3bf9fc664cb6ea8ce1))
+* **broadcasts:** edits, disconnects and numbers tell the truth (bugs 16, 17, 19, 22, 23, 26) ([#121](https://github.com/albetrios/magnozy-be/issues/121)) ([4019354](https://github.com/albetrios/magnozy-be/commit/4019354697d5efae963e201138c708dff94da718))
+* **deps:** move es-toolkit to its patched release ([#127](https://github.com/albetrios/magnozy-be/issues/127)) ([d135919](https://github.com/albetrios/magnozy-be/commit/d1359194db5f65ee13d1abda9b427e72c096300c))
+* **deps:** move parse5 to its patched release ([#132](https://github.com/albetrios/magnozy-be/issues/132)) ([1f7f4fb](https://github.com/albetrios/magnozy-be/commit/1f7f4fb96028b6b279608770ed4be7279587de19))
+* finish the partly fixed bugs 20, 35 and 65 ([#111](https://github.com/albetrios/magnozy-be/issues/111)) ([345fb44](https://github.com/albetrios/magnozy-be/commit/345fb443de25d5d3bb31bec86a6c77d58828f8f7))
+* **instagram-conversation:** lane 12 inbox edge cases ([#1](https://github.com/albetrios/magnozy-be/issues/1), [#4](https://github.com/albetrios/magnozy-be/issues/4), [#6](https://github.com/albetrios/magnozy-be/issues/6), [#9](https://github.com/albetrios/magnozy-be/issues/9)) ([#113](https://github.com/albetrios/magnozy-be/issues/113)) ([e4c1c1d](https://github.com/albetrios/magnozy-be/commit/e4c1c1dbfcdc14a361140a8796ae2339755069ed))
+* **instagram-sending:** let an already sent answer end the instagram down pause (bug 22) ([#122](https://github.com/albetrios/magnozy-be/issues/122)) ([f10a507](https://github.com/albetrios/magnozy-be/commit/f10a5073cb2c07b7cd339beb43aede42e27ddf03))
+* replies stay in order, turned-off keys stay off, true audit times, old invite links (bugs 12, 34, 36, 38) ([#112](https://github.com/albetrios/magnozy-be/issues/112)) ([9bd38f8](https://github.com/albetrios/magnozy-be/commit/9bd38f8ba1f9bb1c217a437c822daf27a75e32e6))
+* **seed:** give every seeded user notices in their own team ([#133](https://github.com/albetrios/magnozy-be/issues/133)) ([1c7bb55](https://github.com/albetrios/magnozy-be/commit/1c7bb55cd4da49e01a76d5a6f50b87f210a7483a))
+* **sentry:** run the transaction hook that Sentry 11 ignores ([#124](https://github.com/albetrios/magnozy-be/issues/124)) ([0558c11](https://github.com/albetrios/magnozy-be/commit/0558c115bb6e75681212d7c9fd85427fa4be0342))
+
 ## [9.9.0](https://github.com/albetrios/magnozy-be/compare/v9.8.0...v9.9.0) (2026-12-22)
 
 
