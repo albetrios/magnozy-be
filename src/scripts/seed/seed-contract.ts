@@ -21,7 +21,7 @@ export interface ResolvedCounts {
   apiKeysPerOrg: number;
   /** Webhook endpoints per organization. */
   webhooksPerOrg: number;
-  /** Notifications per user. */
+  /** Notifications per user, in each seeded organization they belong to. */
   notificationsPerUser: number;
   /** Uploads per organization (spread across states). */
   uploadsPerOrg: number;
