@@ -51,13 +51,17 @@ Each GitHub Environment has its own Neon project, and every name derives from it
 
 ## GitHub Environment secrets (required)
 
-Set in `.env.development` / `.env.production` under the **GitHub Secrets** half and push with `pnpm github:sync` (see [credentials-and-env.md](../integrations/credentials-and-env.md)).
+Set it in the **`restore-drill`** GitHub Environment, which only the two drill workflows select. It allows `main` only and has no reviewer, so scheduled runs never wait for an approval. `pnpm github:sync` creates the environment and applies its protection, but never pushes values to it; set the secret by hand (it prompts for the value):
+
+```bash
+gh secret set MONTHLY_DATABASE_RESTORE_DRILL_NEON_API_KEY --env restore-drill
+```
 
 | Secret | Purpose |
 | --- | --- |
 | `MONTHLY_DATABASE_RESTORE_DRILL_NEON_API_KEY` | Neon API key — written by the infrastructure repository's setup; an **organization** key is preferred (with a personal key the drill looks up the key's only organization) |
 
-Neon **project ID** is resolved automatically via the Neon API from the project name **`magnozy-be-<environment>`**. Single trunk: the workflow maps **`main` → `production`** (environment ≠ branch; there is no `dev` branch). Without the API key in the matching GitHub Environment, the monthly workflow **fails**.
+Neon **project ID** is resolved automatically via the Neon API from the project name **`magnozy-be-<environment>`**. Single trunk: the workflow maps **`main` → `production`** (environment ≠ branch; there is no `dev` branch). Without the API key in the `restore-drill` environment, both drill workflows **fail**.
 
 ---
 

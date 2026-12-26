@@ -50,18 +50,36 @@ function extractNodeEnvironmentValues(): string[] {
     .filter((value): value is string => value !== undefined);
 }
 
-function listGithubEnvironmentConfigs(): string[] {
+/** One committed `.github/environments/*.json`, reduced to what the consistency check reads. */
+interface GithubEnvironmentConfig {
+  readonly name: string;
+  /** `false` for an environment only scheduled jobs select: no `NODE_ENV`, no `.env.<name>`. */
+  readonly deployTarget: boolean;
+}
+
+function listGithubEnvironmentConfigs(): GithubEnvironmentConfig[] {
   const entries = readdirSync(githubEnvironmentsDirectory, { withFileTypes: true });
-  const names: string[] = [];
+  const configs: GithubEnvironmentConfig[] = [];
   for (const entry of entries) {
     if (!(entry.isFile() && entry.name.endsWith('.json'))) continue;
     const content = readFileSync(resolve(githubEnvironmentsDirectory, entry.name), 'utf-8');
     const parsed: unknown = JSON.parse(content);
     if (typeof parsed === 'object' && parsed !== null && 'name' in parsed) {
-      names.push(String((parsed as { name: unknown }).name));
+      const { name, deployTarget } = parsed as { name: unknown; deployTarget?: unknown };
+      configs.push({ name: String(name), deployTarget: deployTarget !== false });
     }
   }
-  return names.sort();
+  return configs.sort((left, right) => left.name.localeCompare(right.name));
+}
+
+/**
+ * The committed GitHub Environments nothing deploys to (`"deployTarget": false`). `github:sync`
+ * applies their protection like any other's; their secrets are set by hand.
+ */
+export function listJobOnlyGithubEnvironmentNames(): string[] {
+  return listGithubEnvironmentConfigs()
+    .filter((config) => !config.deployTarget)
+    .map((config) => config.name);
 }
 
 function parseWorkflowBranchEnvironmentMap(): Map<string, string> {
@@ -93,7 +111,11 @@ export function validateGithubSyncConsistency(config: SetupConfig): GitHubSyncCo
   const nodeEnvironmentValues = new Set(extractNodeEnvironmentValues());
   const configuredEnvironmentNames = new Set(syncEnvironments.map((e) => e.name));
   const configuredBranches = new Set(syncEnvironments.map((e) => e.branch));
-  const githubEnvs = new Set(listGithubEnvironmentConfigs());
+  const githubEnvs = new Set(
+    listGithubEnvironmentConfigs()
+      .filter((environment) => environment.deployTarget)
+      .map((environment) => environment.name),
+  );
   const workflowMap = parseWorkflowBranchEnvironmentMap();
   const workflowEnvs = new Set(workflowMap.values());
   const issues: GitHubSyncConsistencyIssue[] = [];
@@ -196,7 +218,7 @@ export function validateGithubSyncConsistency(config: SetupConfig): GitHubSyncCo
 export function printGithubSyncConsistencyReport(config: SetupConfig): void {
   const syncEnvironments = environmentsFromConfig(config);
   const nodeEnvironmentValues = extractNodeEnvironmentValues();
-  const githubEnvs = listGithubEnvironmentConfigs();
+  const githubEnvs = listGithubEnvironmentConfigs().map((environment) => environment.name);
   const workflowMap = parseWorkflowBranchEnvironmentMap();
 
   console.log('Environment consistency');
@@ -213,7 +235,10 @@ export function printGithubSyncConsistencyReport(config: SetupConfig): void {
 }
 
 export function getGithubSyncEnvironmentNames(config?: SetupConfig): string[] {
-  return getEnvironmentNames(config ?? loadConfig()).sort();
+  return [
+    ...getEnvironmentNames(config ?? loadConfig()),
+    ...listJobOnlyGithubEnvironmentNames(),
+  ].sort();
 }
 
 function buildEnvironmentFile(environment: string, exampleContent: string): string {
