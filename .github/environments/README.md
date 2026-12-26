@@ -17,6 +17,12 @@ branch. `NODE_ENV` is set by the deploy from that environment, not stored in the
 | ----------- | ------------------ | ---------- |
 | [production.json](production.json) | `production` | Required reviewers (enforced on a private repo only with GitHub Enterprise — otherwise `github:sync` skips them with a notice), deployment branches |
 | [development.json](development.json) | `development` | Deployment branches: the `main` branch only (`protectedBranches`, H-4) |
+| [restore-drill.json](restore-drill.json) | `restore-drill` | Deployment branches: the `main` branch only; no reviewers, so scheduled drills run unattended |
+
+**`restore-drill` is not a deploy target** (`"deployTarget": false`): only the two restore-drill
+workflows select it. `github:sync` creates it and applies its protection, but it is not in
+`setup.config.json`, has no `.env.<name>` file and gets no values pushed; its one secret is
+[set by hand](../../docs/process/backup-drills.md#github-environment-secrets-required).
 
 **`development` allows the `main` branch only** (`deploymentBranchPolicy.protectedBranches`,
 H-4): it holds the development deploy's secrets and the release PAT (`RELEASE_PLEASE_TOKEN`), so no
@@ -33,9 +39,8 @@ Pinned by `src/tests/unit/ci/dependabot-auto-merge.policy.unit.test.ts`.
   only reviewer cannot approve their own deploy (a deadlock `pnpm github:tool:governance-mode`
   refuses). Flip it with `pnpm github:tool:governance-mode team` once there are two owners.
 - **The release PAT in an environment of its own** (only the release-please job, the PAT canary
-  and the Dependabot merge selecting it): `sync-config.ts` requires every GitHub Environment to
-  be a `NODE_ENV` value (`development` / `production`), so a non-deploy environment fails its
-  consistency check. Until then, or until releases move to a GitHub App, the main-only branch
+  and the Dependabot merge selecting it): a `"deployTarget": false` environment can hold it,
+  but those jobs still select `development`. Until they move, or until releases move to a GitHub App, the main-only branch
   policy is what keeps the PAT from a PR.
 
 **API docs uploads** (Postman workspace, Scalar Registry) use the same GitHub Environment on push: `dev` → `development`, `main` → `production`. Set `POSTMAN_API_KEY`, `POSTMAN_WORKSPACE_ID`, `SCALAR_API_KEY`, `SCALAR_NAMESPACE`, and optional `SCALAR_SLUG` per environment (e.g. `magnozy-be-dev` vs `magnozy-be`) so hosted docs do not overwrite each other.

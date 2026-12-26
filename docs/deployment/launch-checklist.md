@@ -29,9 +29,9 @@ snapshots; the frontend's half of this list is
       ([restore-drill.md](restore-drill.md)) restore and migrate fine; their smoke ran a test suite
       that truncates every table, refused only by a missing privilege on the copy. It now runs the
       non-destructive `pnpm db:restore:smoke`, and the test harness refuses to wipe a database off
-      the runner. Tick this when a drill passes. They run in the `production` GitHub Environment, so each run waits for a
-      reviewer's approval — approve every run until a drill-only environment exists (decided
-      2026-10-17; planned with alerting).
+      the runner. Tick this when a drill passes. They run in their own `restore-drill` GitHub
+      Environment, so no run waits for an approval; it needs its Neon API key set once
+      ([backup-drills.md](../process/backup-drills.md#github-environment-secrets-required)).
 - [ ] **Alerting and on-call.** Sentry alert rules are documented but not applied as code, and
       nothing checks that the API, the worker and the scheduled jobs are alive; nobody is named to
       be paged.
@@ -54,7 +54,7 @@ snapshots; the frontend's half of this list is
 ## Owner actions that don't wait on code
 
 - Run both restore drills once on `main` (Actions → the weekly restore smoke and monthly restore
-  RTO workflows → Run workflow) and approve the `production` step.
+  RTO workflows → Run workflow), after setting the `restore-drill` environment's Neon API key.
 - Set up the custom domain.
 
 ## Go / no-go

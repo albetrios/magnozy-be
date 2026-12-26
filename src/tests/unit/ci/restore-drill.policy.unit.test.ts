@@ -3,6 +3,12 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { getEnvironmentNames, loadConfig } from '@tooling/setup/common/config.js';
+import {
+  getGithubSyncEnvironmentNames,
+  listJobOnlyGithubEnvironmentNames,
+  validateGithubSyncConsistency,
+} from '@tooling/setup/github/sync-config.js';
 
 const ROOT = process.cwd();
 
@@ -27,8 +33,6 @@ describe('restore drill automation policy', () => {
 
     expect(workflow).toContain('MONTHLY_DATABASE_RESTORE_DRILL_NEON_API_KEY');
     expect(workflow).not.toContain('MONTHLY_DATABASE_RESTORE_DRILL_NEON_PROJECT_ID');
-    // biome-ignore lint/suspicious/noTemplateCurlyInString: literal GitHub Actions expression in the workflow YAML — not a TS template.
-    expect(workflow).toContain('environment: ${{ needs.resolve-environment.outputs.environment }}');
     expect(workflow).toContain('tooling/ci/restore-drill-neon.sh create');
     expect(workflow).toContain('tooling/ci/restore-drill-neon.sh delete');
 
@@ -73,6 +77,40 @@ describe('restore drill automation policy', () => {
     expect(script).not.toMatch(/NEON_OWNER_ROLE_NAME|_owner"/);
     // The identity file is not shell-safe to `source` (an unquoted display name with a space).
     expect(script).not.toMatch(/^\s*(source|\.)\s+.*project-identity\.env/m);
+  });
+
+  it('runs both drills in the restore-drill environment: main only, no reviewer to wait for', () => {
+    for (const workflowFileName of [
+      'scheduled-monthly-restore-rto.yml',
+      'scheduled-weekly-restore-smoke.yml',
+    ]) {
+      const workflow = readFileSync(join(ROOT, '.github/workflows', workflowFileName), 'utf8');
+      const selected = [...workflow.matchAll(/^ {4}environment: (.+)$/gm)].map((match) => match[1]);
+      expect(selected, workflowFileName).toEqual(['restore-drill']);
+    }
+
+    const environment = JSON.parse(
+      readFileSync(join(ROOT, '.github/environments/restore-drill.json'), 'utf8'),
+    );
+    expect(environment).toEqual({
+      name: 'restore-drill',
+      deployTarget: false,
+      protection: {
+        deploymentBranchPolicy: { protectedBranches: true, customBranchPolicies: false },
+      },
+    });
+  });
+
+  it('syncs the restore-drill environment without making it a deploy target', () => {
+    const config = loadConfig();
+    expect(getEnvironmentNames(config)).not.toContain('restore-drill');
+    expect(listJobOnlyGithubEnvironmentNames()).toEqual(['restore-drill']);
+    expect(getGithubSyncEnvironmentNames(config)).toEqual([
+      'development',
+      'production',
+      'restore-drill',
+    ]);
+    expect(validateGithubSyncConsistency(config)).toEqual([]);
   });
 
   it('passes the GitHub Environment, never the git ref, in both drill workflows', () => {

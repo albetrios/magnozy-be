@@ -1,0 +1,10 @@
+{
+  "name": "restore-drill",
+  "deployTarget": false,
+  "protection": {
+    "deploymentBranchPolicy": {
+      "protectedBranches": true,
+      "customBranchPolicies": false
+    }
+  }
+}

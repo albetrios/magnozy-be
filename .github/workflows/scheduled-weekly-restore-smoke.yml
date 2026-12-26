@@ -45,7 +45,9 @@ jobs:
     name: Restore branch — migrate and restore smoke
     needs: [resolve-environment]
     runs-on: ubuntu-latest
-    environment: ${{ needs.resolve-environment.outputs.environment }}
+    # The drill's own GitHub Environment (main only, no reviewer), so a scheduled run never waits
+    # for an approval. The Neon project it restores is still production's (RESTORE_DRILL_ENVIRONMENT).
+    environment: restore-drill
     timeout-minutes: 20
     services:
       redis:
@@ -75,7 +77,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "${MONTHLY_DATABASE_RESTORE_DRILL_NEON_API_KEY}" ]; then
-            echo "::error::GitHub Environment secret MONTHLY_DATABASE_RESTORE_DRILL_NEON_API_KEY is required (sync via pnpm github:sync)."
+            echo "::error::GitHub Environment secret MONTHLY_DATABASE_RESTORE_DRILL_NEON_API_KEY is required in the restore-drill environment (gh secret set MONTHLY_DATABASE_RESTORE_DRILL_NEON_API_KEY --env restore-drill)."
             exit 1
           fi
 

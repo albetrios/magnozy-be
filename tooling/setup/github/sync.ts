@@ -45,6 +45,7 @@ import {
   scaffoldGithubSyncFiles,
   validateGithubSyncConsistency,
   type GitHubSyncScaffoldResult,
+  listJobOnlyGithubEnvironmentNames,
 } from './sync-config.js';
 import {
   formatSyncPreviewTable,
@@ -159,7 +160,10 @@ function parseArguments(): CliOptions {
  */
 async function pruneStaleEnvironments(config: SetupConfig): Promise<void> {
   const { execSync } = await import('node:child_process');
-  const configEnvNames = new Set(config.environments.map((e) => e.name));
+  const configEnvNames = new Set([
+    ...config.environments.map((e) => e.name),
+    ...listJobOnlyGithubEnvironmentNames(),
+  ]);
 
   // List remote environments
   let remoteEnvs: string[] = [];
