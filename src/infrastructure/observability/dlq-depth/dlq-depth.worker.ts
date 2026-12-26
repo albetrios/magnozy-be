@@ -15,7 +15,13 @@ import {
   sampleBullMqSourceQueueWaitingDepth,
   sampleRedisMemorySaturation,
 } from '@/infrastructure/observability/redis-saturation/redis-saturation.service.js';
-import { DLQ_DEPTH_QUEUE_NAME } from '@/infrastructure/observability/dlq-depth/dlq-depth.constants.js';
+import {
+  DEFAULT_DLQ_DEPTH_CRON,
+  DLQ_DEPTH_QUEUE_NAME,
+  WORKER_HEARTBEAT_MONITOR_SLUG,
+} from '@/infrastructure/observability/dlq-depth/dlq-depth.constants.js';
+import { captureScheduledJobCheckIn } from '@/infrastructure/observability/sentry/sentry.js';
+import { env } from '@/shared/config/env.config.js';
 import type { WorkerHandle } from '@/infrastructure/queue/bootstrap.js';
 import { logger } from '@/shared/utils/infrastructure/logger.util.js';
 
@@ -30,9 +36,10 @@ import { logger } from '@/shared/utils/infrastructure/logger.util.js';
  *   {@link sampleDeadLetterQueueDepths}, {@link trimDeadLetterQueueMirrors},
  *   {@link sampleBullMqSourceQueueWaitingDepth} and {@link sampleRedisMemorySaturation}. The
  *   recovery step and the last three are independently guarded so one probe failure cannot
- *   suppress the others.
+ *   suppress the others. Last, it checks in to the Sentry Crons monitor `worker-heartbeat`.
  * - **Failure modes:** a DLQ sampler error propagates to BullMQ retry; the waiting-depth and
  *   memory samplers swallow their own errors (logged at warn). Stalled jobs are logged at warn.
+ *   A tick that fails, or a worker that stopped, sends no check-in, so Sentry reports it missed.
  * - **Side effects:** Sentry warnings + logs when any DLQ exceeds `DLQ_DEPTH_WARN_THRESHOLD`,
  *   a source queue exceeds `QUEUE_WAITING_DEPTH_WARN_THRESHOLD`, or the Redis memory ratio
  *   crosses `REDIS_MEMORY_WARN_RATIO` / `REDIS_MEMORY_CRITICAL_RATIO`.
@@ -60,6 +67,11 @@ export function createDlqDepthWorker(): WorkerHandle {
         },
         'queue.dlq.depth.sample.completed',
       );
+      captureScheduledJobCheckIn({
+        monitorSlug: WORKER_HEARTBEAT_MONITOR_SLUG,
+        cronPattern: env.DLQ_DEPTH_CRON ?? DEFAULT_DLQ_DEPTH_CRON,
+        timezone: env.SCHEDULER_TIMEZONE,
+      });
     },
     {
       connection: getBullMQConnectionOptions(),

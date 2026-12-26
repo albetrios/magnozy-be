@@ -39,7 +39,7 @@ jobs:
     # 39008877908, 17 Oct: unit-db 4.9 min, e2e 4.8, integration 24.4, security cut off after
     # 10.6), so they run as parallel jobs: unit-db; security as the PR DB lanes slice it
     # (`VITEST_SECURITY_SLICE`: the permission route matrix, then the rest); and e2e +
-    # integration in the PR application-role lane's three domain groups (`VITEST_DOMAIN_FILTER`).
+    # integration in the PR application-role lane's domain groups (`VITEST_DOMAIN_FILTER`).
     # The groups cover every domain plus `rest` exactly once — pinned by
     # src/tests/unit/ci/db-shard-balance.policy.unit.test.ts. Each job migrates and provisions
     # its own database; the canary is red if any job is.
@@ -77,9 +77,12 @@ jobs:
           - group: app-sending-conversations-accounts
             suite: e2e-integration
             domains: app-sending,app-conversations,app-accounts
-          - group: app-audience-rest
+          - group: app-rest
             suite: e2e-integration
-            domains: app-audience,app-rest,app-connections
+            domains: app-rest
+          - group: app-audience-connections
+            suite: e2e-integration
+            domains: app-audience,app-connections
           - group: auth-billing
             suite: e2e-integration
             domains: auth,billing

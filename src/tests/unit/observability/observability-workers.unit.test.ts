@@ -11,6 +11,7 @@ const sampleBullMqSourceQueueWaitingDepthMock = vi.fn();
 const sampleRedisMemorySaturationMock = vi.fn();
 const trimDeadLetterQueueMirrorsMock = vi.fn();
 const removeRecoveredScheduledDeadLettersMock = vi.fn();
+const captureScheduledJobCheckInMock = vi.fn();
 
 vi.mock('bullmq', () => ({
   Worker: vi.fn().mockImplementation(function WorkerMock(queueName, processor, options) {
@@ -68,6 +69,11 @@ vi.mock('@/infrastructure/observability/redis-saturation/redis-saturation.servic
     sampleRedisMemorySaturationMock(...parameters),
 }));
 
+vi.mock('@/infrastructure/observability/sentry/sentry.js', () => ({
+  captureScheduledJobCheckIn: (...parameters: unknown[]) =>
+    captureScheduledJobCheckInMock(...parameters),
+}));
+
 vi.mock('@/shared/utils/infrastructure/logger.util.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
@@ -79,6 +85,7 @@ describe('observability workers', () => {
     sampleIdempotencyCardinalityMock.mockReset();
     sampleDeadLetterQueueDepthsMock.mockReset();
     sampleBullMqSourceQueueWaitingDepthMock.mockReset();
+    captureScheduledJobCheckInMock.mockReset();
     sampleRedisMemorySaturationMock.mockReset();
     sampleBullMqSourceQueueWaitingDepthMock.mockResolvedValue({ depths: [] });
     sampleRedisMemorySaturationMock.mockResolvedValue({
@@ -139,5 +146,23 @@ describe('observability workers', () => {
     expect(sampleBullMqSourceQueueWaitingDepthMock).toHaveBeenCalledOnce();
     expect(sampleRedisMemorySaturationMock).toHaveBeenCalledOnce();
     expect(result).toBeUndefined();
+    expect(captureScheduledJobCheckInMock).toHaveBeenCalledExactlyOnceWith({
+      monitorSlug: 'worker-heartbeat',
+      cronPattern: expect.stringMatching(/^\S+( \S+){4}$/),
+      timezone: expect.any(String),
+    });
+  });
+
+  it('dlq-depth worker sends no check-in for a tick that failed', async () => {
+    removeRecoveredScheduledDeadLettersMock.mockResolvedValue(0);
+    sampleDeadLetterQueueDepthsMock.mockRejectedValue(new Error('redis down'));
+
+    const { createDlqDepthWorker } = await import(
+      '@/infrastructure/observability/dlq-depth/dlq-depth.worker.js'
+    );
+    createDlqDepthWorker();
+
+    await expect(workerState.processors.get('dlq-depth')?.()).rejects.toThrow('redis down');
+    expect(captureScheduledJobCheckInMock).not.toHaveBeenCalled();
   });
 });
