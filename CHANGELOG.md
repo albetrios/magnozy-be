@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [9.10.1](https://github.com/albetrios/magnozy-be/compare/v9.10.0...v9.10.1) (2026-12-27)
+
+
+### Fixed
+
+* **ci:** run the parity canary's e2e and integration in one step ([#139](https://github.com/albetrios/magnozy-be/issues/139)) ([962d6ee](https://github.com/albetrios/magnozy-be/commit/962d6ee6f29e65fb4e94b77e968bcdfeba59dc21)), refs [#138](https://github.com/albetrios/magnozy-be/issues/138)
+* **notify:** refuse IPv4-compatible IPv6 webhook addresses ([#137](https://github.com/albetrios/magnozy-be/issues/137)) ([b9ebed7](https://github.com/albetrios/magnozy-be/commit/b9ebed7a47fb9929f9cb65dab6d9478af1c5674b))
+
 ## [9.10.0](https://github.com/albetrios/magnozy-be/compare/v9.9.0...v9.10.0) (2026-12-26)
 
 
