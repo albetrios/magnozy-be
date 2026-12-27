@@ -15,12 +15,18 @@ const WEBHOOK_URL_NOT_ALLOWED_KEY = 'errors:webhookUrlNotAllowed';
  * The only address range an outbound webhook may target (SSRF protection): ipaddr.js labels every
  * special-purpose block with its own name — loopback, private, link-local, unique-local, site-local
  * (`fec0::/10`), carrier-grade NAT, the IPv4-embedding prefixes (NAT64 `64:ff9b::/96`, SIIT
- * `::ffff:0:0:0/96`, 6to4 `2002::/16`, Teredo `2001::/32`, the deprecated `::a.b.c.d`), multicast,
+ * `::ffff:0:0:0/96`, 6to4 `2002::/16`, Teredo `2001::/32`), multicast,
  * reserved and the rest — and a globally routable address `unicast`. Allowing that one name, rather
  * than blocking a list of the others, refuses a block nobody listed (and any the library adds).
  * A `::ffff:<public-v4>` address is normalized to IPv4 first (`normalizeParsedAddress`).
  */
 const ROUTABLE_IP_RANGE = 'unicast';
+
+/**
+ * The deprecated IPv4-compatible block (`::a.b.c.d`, RFC 4291 § 2.5.5.1), which ipaddr.js labels
+ * `unicast` when written in hex. A URL always rewrites it to hex (`[::127.0.0.1]` → `[::7f00:1]`).
+ */
+const IPV4_COMPATIBLE_IPV6_RANGE = ipaddr.IPv6.parseCIDR('::/96');
 
 /**
  * Strips IPv6 bracket notation from URL hostnames (e.g. `[::1]` → `::1`).
@@ -32,8 +38,13 @@ function unbracketIpv6Hostname(hostname: string): string {
   return hostname;
 }
 
+/** Whether `address` lies in {@link IPV4_COMPATIBLE_IPV6_RANGE}, which is never a public host. */
+function isIpv4CompatibleAddress(address: ipaddr.IPv4 | ipaddr.IPv6): boolean {
+  return address.kind() === 'ipv6' && (address as ipaddr.IPv6).match(IPV4_COMPATIBLE_IPV6_RANGE);
+}
+
 /**
- * Normalizes IPv4-mapped and IPv4-compatible IPv6 addresses to IPv4 so private-range
+ * Normalizes IPv4-mapped IPv6 addresses to IPv4 so private-range
  * checks cannot be bypassed via forms like `::ffff:127.0.0.1` or `::ffff:7f00:1`.
  */
 function normalizeParsedAddress(address: ipaddr.IPv4 | ipaddr.IPv6): ipaddr.IPv4 | ipaddr.IPv6 {
@@ -53,7 +64,7 @@ function normalizeParsedAddress(address: ipaddr.IPv4 | ipaddr.IPv6): ipaddr.IPv4
 function isUnsafeIpLiteral(address: string): boolean {
   try {
     const parsed = normalizeParsedAddress(ipaddr.parse(address));
-    return parsed.range() !== ROUTABLE_IP_RANGE;
+    return parsed.range() !== ROUTABLE_IP_RANGE || isIpv4CompatibleAddress(parsed);
   } catch {
     return true;
   }
@@ -198,7 +209,7 @@ export async function assertWebhookUrlSafe({
  * - Blocked hostnames (localhost, 127.0.0.1, 0.0.0.0)
  * - Hostnames resolving to private/link-local IPs
  * - Cloud metadata endpoints (169.254.169.254)
- * - IPv4-mapped IPv6 literals (e.g. `[::ffff:127.0.0.1]`)
+ * - IPv4-mapped and IPv4-compatible IPv6 literals (e.g. `[::ffff:127.0.0.1]`, `[::127.0.0.1]`)
  *
  * @throws ValidationError if the URL is unsafe
  */
