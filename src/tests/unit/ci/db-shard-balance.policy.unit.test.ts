@@ -147,6 +147,10 @@ describe('DB test shards', () => {
     const unitDb = groups.filter((group) => field(group, 'suite') === 'unit-db');
     expect(unitDb.length).toBeGreaterThan(1);
     expectCoversEveryDomainOnce(unitDb.flatMap((group) => tokens(field(group, 'domains'))));
+    // One Vitest run for both projects: a group whose slices have no e2e file (app-audience,
+    // app-connections) fails a run of e2e alone with "No test files found" and skips integration.
+    expect(rlsParity).toContain('run: pnpm vitest run --project e2e --project integration');
+    expect(rlsParity).not.toMatch(/run: pnpm test:(?:e2e|integration)\b/);
     expect(rlsParity).toContain(`VITEST_DOMAIN_FILTER: \${{ matrix.domains }}`);
     expect(rlsParity).toContain(`VITEST_SECURITY_SLICE: \${{ matrix.security_slice }}`);
     expect(rlsParity).toMatch(/^ {6}fail-fast: false$/m);
