@@ -111,7 +111,7 @@ Treat these as **post-merge gates**: failing runs still indicate problems on the
 
 **Code scanning** (CodeQL, and the Trivy IaC and image SARIF for the Security tab) needs **GitHub Code Security** on a private repository — without it GitHub refuses every upload and those jobs fail. There, set the repository variable `CODE_SCANNING=disabled`: CodeQL still analyzes and any result fails its job (printed in the log, not the Security tab), Trivy's blocking table scans still run, and the uploads are skipped with a warning. By hand: `gh variable set CODE_SCANNING --body disabled --repo albetrios/magnozy-be`. Delete the variable after enabling Code Security.
 
-Manual emergency redeploy: [reusable-railway-deploy.yml](../../../.github/workflows/reusable-railway-deploy.yml) `workflow_dispatch` only (not a PR status check).
+Manual emergency redeploy: [release-deploy.yml](../../../.github/workflows/release-deploy.yml) with a release `tag`, or [rollback-deploy.yml](../../../.github/workflows/rollback-deploy.yml) (neither is a PR status check). [reusable-railway-deploy.yml](../../../.github/workflows/reusable-railway-deploy.yml) has no manual start: it takes any image ref and does not verify its signature.
 
 ---
 

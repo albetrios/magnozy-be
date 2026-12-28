@@ -71,7 +71,7 @@ describe('release-deploy production policy', () => {
 });
 
 // The reusable deploy serializes per ENVIRONMENT (single-trunk: env != branch). The
-// concurrency group is keyed on the environment ONLY (no sha), so two dispatches of different
+// concurrency group is keyed on the environment ONLY (no sha), so two deploys of different
 // shas to the same Railway environment queue instead of racing on the live service.
 describe('reusable railway deploy concurrency', () => {
   const reusable = readFileSync(
@@ -82,7 +82,7 @@ describe('reusable railway deploy concurrency', () => {
   it('keys the concurrency group on the environment only — never the sha', () => {
     expect(reusable).toContain(
       // biome-ignore lint/suspicious/noTemplateCurlyInString: literal GitHub Actions expression in the workflow YAML — not a TS template.
-      "group: railway-deploy-${{ inputs.github_environment || inputs.target || 'deploy' }}",
+      'group: railway-deploy-${{ inputs.github_environment }}',
     );
     // no sha suffix on the group (would let different-sha deploys to one environment race)
     expect(reusable).not.toMatch(/railway-deploy-\$\{\{[^\n]*\}\}-\$\{\{/);

@@ -12,7 +12,8 @@ Workflow **file names** describe *what* runs; the YAML `name:` field is what app
 | PR title, labels, `.env` guard | [pr-governance.yml](workflows/pr-governance.yml) | **PR Governance** | Every PR event | Yes (`Checks`) |
 | Post-merge pipeline (Docker, deploy, release) | [post-merge-ci.yml](workflows/post-merge-ci.yml) | **Post-merge CI** | PR merged into `main`; manual | No |
 | Docs lint + link check (markdown only) | [pr-docs-lane.yml](workflows/pr-docs-lane.yml) | **Docs lane** | PR that touches `*.md` | No |
-| Manual Railway deploy (emergency) | [reusable-railway-deploy.yml](workflows/reusable-railway-deploy.yml) | **Reusable — Railway deploy** | `workflow_dispatch` only | No |
+| Redeploy a release to production | [release-deploy.yml](workflows/release-deploy.yml) | **Release deploy (production)** | Release published; manual with `tag` | No |
+| Roll back to the previous image | [rollback-deploy.yml](workflows/rollback-deploy.yml) | **Rollback deploy (previous image)** | Manual with `target` | No |
 | Nightly k6 load + SLO gate | [scheduled-k6-load-slo.yml](workflows/scheduled-k6-load-slo.yml) | **Scheduled k6 API load & SLO** | Daily 02:00 UTC + manual | No |
 | Monthly backup restore + RTO | [scheduled-monthly-restore-rto.yml](workflows/scheduled-monthly-restore-rto.yml) | **Monthly backup restore & RTO drill** | 1st of month 06:00 UTC + manual (fully automated Neon PITR) | No |
 | Stryker mutation score | [scheduled-stryker-mutation.yml](workflows/scheduled-stryker-mutation.yml) | **Scheduled Stryker mutation testing** | Weekly Sunday + manual | No |
