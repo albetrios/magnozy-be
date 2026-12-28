@@ -6,8 +6,8 @@ import { propertyAssertOptions } from '@/tests/helpers/fast-check-property.util.
 const propertyOptions = propertyAssertOptions();
 
 describe('uuidSchema (property)', () => {
-  it('accepts canonical UUID strings from fast-check', () => {
-    fc.assert(
+  it('accepts canonical UUID strings from fast-check', async () => {
+    await fc.assert(
       fc.property(fc.uuid(), (value) => {
         expect(uuidSchema.safeParse(value).success).toBe(true);
       }),
@@ -15,8 +15,8 @@ describe('uuidSchema (property)', () => {
     );
   });
 
-  it('rejects strings that are not UUID-shaped', () => {
-    fc.assert(
+  it('rejects strings that are not UUID-shaped', async () => {
+    await fc.assert(
       fc.property(
         fc
           .string({ minLength: 1, maxLength: 40 })

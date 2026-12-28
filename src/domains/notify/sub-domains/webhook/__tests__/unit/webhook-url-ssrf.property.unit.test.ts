@@ -71,7 +71,7 @@ const publicIpv4 = fc
 describe('webhook SSRF guard over IP ranges (property)', () => {
   it('rejects EVERY address in the private, loopback, and link-local blocks', async () => {
     await fc.assert(
-      fc.asyncProperty(blockedIpv4, async (address) => {
+      fc.property(blockedIpv4, async (address) => {
         // Any single accepted address in these blocks is a full SSRF: the delivery worker
         // would POST signed payloads into the internal network.
         await expect(validateWebhookUrl(`https://${address}/hook`)).rejects.toBeInstanceOf(
@@ -84,7 +84,7 @@ describe('webhook SSRF guard over IP ranges (property)', () => {
 
   it('accepts every unambiguously public unicast address — the guard is a range check, not a deny-all', async () => {
     await fc.assert(
-      fc.asyncProperty(publicIpv4, async (address) => {
+      fc.property(publicIpv4, async (address) => {
         // The non-vacuity half: a guard that refused everything would also pass the
         // rejection property above.
         await expect(validateWebhookUrl(`https://${address}/hook`)).resolves.toBeUndefined();
@@ -95,7 +95,7 @@ describe('webhook SSRF guard over IP ranges (property)', () => {
 
   it('treats the IPv4-mapped IPv6 spelling of a blocked address exactly like its IPv4 form', async () => {
     await fc.assert(
-      fc.asyncProperty(blockedIpv4, async (address) => {
+      fc.property(blockedIpv4, async (address) => {
         // `[::ffff:10.0.0.1]` is the canonical range-check bypass; normalization must make
         // the two spellings indistinguishable to the guard.
         await expect(validateWebhookUrl(`https://[::ffff:${address}]/hook`)).rejects.toBeInstanceOf(
@@ -110,7 +110,7 @@ describe('webhook SSRF guard over IP ranges (property)', () => {
     const scheme = fc.constantFrom('ftp', 'file', 'gopher', 'ws', 'redis', 'ssh');
     const credentials = fc.stringMatching(/^[a-z0-9]{1,12}$/);
     await fc.assert(
-      fc.asyncProperty(scheme, publicIpv4, credentials, async (badScheme, address, user) => {
+      fc.property(scheme, publicIpv4, credentials, async (badScheme, address, user) => {
         await expect(validateWebhookUrl(`${badScheme}://${address}/hook`)).rejects.toBeInstanceOf(
           ValidationError,
         );
@@ -126,7 +126,7 @@ describe('webhook SSRF guard over IP ranges (property)', () => {
   it('rejects every explicit port except 443, for any public host', async () => {
     const nonHttpsPort = fc.integer({ min: 1, max: 65_535 }).filter((port) => port !== 443);
     await fc.assert(
-      fc.asyncProperty(publicIpv4, nonHttpsPort, async (address, port) => {
+      fc.property(publicIpv4, nonHttpsPort, async (address, port) => {
         // Port pinning stops the sender being aimed at internal services that happen to be
         // exposed on a public IP's alternate ports.
         await expect(validateWebhookUrl(`https://${address}:${port}/hook`)).rejects.toBeInstanceOf(

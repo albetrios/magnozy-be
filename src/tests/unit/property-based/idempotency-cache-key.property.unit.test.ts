@@ -10,8 +10,8 @@ const segmentArbitrary = fc
   .map((characters) => characters.join(''));
 
 describe('buildIdempotencyCacheKey (property)', () => {
-  it('always namespaces by organization and user segments', () => {
-    fc.assert(
+  it('always namespaces by organization and user segments', async () => {
+    await fc.assert(
       fc.property(
         segmentArbitrary,
         segmentArbitrary,
@@ -28,8 +28,8 @@ describe('buildIdempotencyCacheKey (property)', () => {
     );
   });
 
-  it('uses anonymous and none placeholders when scope is omitted', () => {
-    fc.assert(
+  it('uses anonymous and none placeholders when scope is omitted', async () => {
+    await fc.assert(
       fc.property(segmentArbitrary, (key) => {
         expect(buildIdempotencyCacheKey({ idempotencyKey: key, scope: {} })).toBe(
           `idempotency:none:anonymous:${key}`,

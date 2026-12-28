@@ -30,8 +30,8 @@ const sessionPublicId = fc.stringMatching(/^[a-z0-9]{21}$/).map((suffix) => `ses
 const refreshSecret = fc.string({ minLength: 1, maxLength: 128 }).filter((s) => s.length > 0);
 
 describe('session cookie value (property)', () => {
-  it('round-trips format → parse for any id/secret pair, even when the secret contains dots', () => {
-    fc.assert(
+  it('round-trips format → parse for any id/secret pair, even when the secret contains dots', async () => {
+    await fc.assert(
       fc.property(sessionPublicId, refreshSecret, (id, secret) => {
         const parsed = parseSessionCookieValue(
           formatSessionCookieValue({ sessionPublicId: id, refreshSecret: secret }),
@@ -42,8 +42,8 @@ describe('session cookie value (property)', () => {
     );
   });
 
-  it('never throws on arbitrary input, and never returns a value with an empty half', () => {
-    fc.assert(
+  it('never throws on arbitrary input, and never returns a value with an empty half', async () => {
+    await fc.assert(
       fc.property(fc.string({ maxLength: 256 }), (raw) => {
         const parsed = parseSessionCookieValue(raw);
         if (parsed !== null) {
@@ -63,8 +63,8 @@ describe('session cookie value (property)', () => {
     );
   });
 
-  it('rejects exactly the malformed shapes: no separator, leading separator, or empty secret', () => {
-    fc.assert(
+  it('rejects exactly the malformed shapes: no separator, leading separator, or empty secret', async () => {
+    await fc.assert(
       fc.property(fc.stringMatching(/^[a-z0-9_]{1,40}$/), (dotless) => {
         // No separator at all → legacy shape → null.
         expect(parseSessionCookieValue(dotless)).toBeNull();
@@ -102,8 +102,8 @@ describe('CSRF and refresh-secret generators (property)', () => {
 describe('MFA recovery codes (property)', () => {
   const AMBIGUOUS_CHARACTERS = /[0O1IL]/;
 
-  it('every generated code has the exact length and never contains a visually ambiguous character', () => {
-    fc.assert(
+  it('every generated code has the exact length and never contains a visually ambiguous character', async () => {
+    await fc.assert(
       fc.property(fc.constant(null), () => {
         const code = generateMfaRecoveryCode();
         expect(code).toHaveLength(MFA_RECOVERY_CODE_LENGTH);
@@ -116,8 +116,8 @@ describe('MFA recovery codes (property)', () => {
     );
   });
 
-  it('honours any requested count exactly, with all codes distinct — including zero', () => {
-    fc.assert(
+  it('honours any requested count exactly, with all codes distinct — including zero', async () => {
+    await fc.assert(
       fc.property(fc.integer({ min: 0, max: 16 }), (count) => {
         const codes = generateMfaRecoveryCodes(count);
         expect(codes).toHaveLength(count);
@@ -127,8 +127,8 @@ describe('MFA recovery codes (property)', () => {
     );
   });
 
-  it('two independently generated batches never intersect', () => {
-    fc.assert(
+  it('two independently generated batches never intersect', async () => {
+    await fc.assert(
       fc.property(fc.integer({ min: 1, max: 10 }), (count) => {
         const first = new Set(generateMfaRecoveryCodes(count));
         for (const code of generateMfaRecoveryCodes(count)) {

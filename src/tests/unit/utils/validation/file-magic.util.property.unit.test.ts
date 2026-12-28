@@ -25,7 +25,7 @@ function file(head: readonly number[], rest: Uint8Array): Buffer {
 const AUDIO_TYPES = ['audio/aac', 'audio/mp4', 'audio/x-m4a', 'audio/wav'];
 
 describe('audio magic bytes (property)', () => {
-  it('accepts every ADTS / ADIF start for audio/aac, whatever follows', () => {
+  it('accepts every ADTS / ADIF start for audio/aac, whatever follows', async () => {
     const start = fc.constantFrom(
       [0xff, 0xf1],
       [0xff, 0xf9],
@@ -33,7 +33,7 @@ describe('audio magic bytes (property)', () => {
       [0xff, 0xf8],
       [0x41, 0x44, 0x49, 0x46],
     );
-    fc.assert(
+    await fc.assert(
       fc.property(start, tail, (head, rest) => {
         expect(verifyFileMagicBytes({ buffer: file(head, rest), contentType: 'audio/aac' })).toBe(
           true,
@@ -43,8 +43,8 @@ describe('audio magic bytes (property)', () => {
     );
   });
 
-  it('accepts ftyp at offset 4 for audio/mp4 and audio/x-m4a, whatever the box size', () => {
-    fc.assert(
+  it('accepts ftyp at offset 4 for audio/mp4 and audio/x-m4a, whatever the box size', async () => {
+    await fc.assert(
       fc.property(
         fourBytes,
         tail,
@@ -58,8 +58,8 @@ describe('audio magic bytes (property)', () => {
     );
   });
 
-  it('accepts RIFF + WAVE for audio/wav, whatever the chunk size', () => {
-    fc.assert(
+  it('accepts RIFF + WAVE for audio/wav, whatever the chunk size', async () => {
+    await fc.assert(
       fc.property(fourBytes, tail, (chunkSize, rest) => {
         const head = [0x52, 0x49, 0x46, 0x46, ...chunkSize, 0x57, 0x41, 0x56, 0x45];
         expect(verifyFileMagicBytes({ buffer: file(head, rest), contentType: 'audio/wav' })).toBe(
@@ -70,13 +70,13 @@ describe('audio magic bytes (property)', () => {
     );
   });
 
-  it('refuses any audio type when the leading bytes start like none of its signatures', () => {
+  it('refuses any audio type when the leading bytes start like none of its signatures', async () => {
     // A first byte that no audio signature starts with: not 0xFF (ADTS), 'A' (ADIF), 'R' (RIFF);
     // and bytes 4-8 not 'ftyp'.
     const firstByte = fc
       .integer({ min: 0, max: 0xfe })
       .filter((byte) => byte !== 0x41 && byte !== 0x52);
-    fc.assert(
+    await fc.assert(
       fc.property(
         firstByte,
         fc.uint8Array({ minLength: 3, maxLength: 3 }),
