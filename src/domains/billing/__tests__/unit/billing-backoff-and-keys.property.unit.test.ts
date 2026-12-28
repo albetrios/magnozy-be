@@ -26,8 +26,8 @@ function expectJitteredDelay(delayMs: number, baseDelayMs: number): void {
  */
 
 describe('stripe webhook backoff curve (property)', () => {
-  it('is strictly increasing across consecutive real attempts and never non-positive', () => {
-    fc.assert(
+  it('is strictly increasing across consecutive real attempts and never non-positive', async () => {
+    await fc.assert(
       fc.property(fc.integer({ min: 1, max: 12 }), (attempt) => {
         const delay = stripeWebhookBackoffStrategy(attempt, undefined, undefined);
         const next = stripeWebhookBackoffStrategy(attempt + 1, undefined, undefined);
@@ -42,8 +42,8 @@ describe('stripe webhook backoff curve (property)', () => {
     );
   });
 
-  it('clamps attempt 0 and any negative attempt to the first-attempt delay, never a negative one', () => {
-    fc.assert(
+  it('clamps attempt 0 and any negative attempt to the first-attempt delay, never a negative one', async () => {
+    await fc.assert(
       fc.property(fc.integer({ min: -10, max: 0 }), (attempt) => {
         // BullMQ should never hand these in, but a negative delay would be scheduled as
         // "immediately, forever" — the clamp is the guard.
@@ -56,8 +56,8 @@ describe('stripe webhook backoff curve (property)', () => {
     );
   });
 
-  it('a CircuitBreakerOpenError overrides the curve with its own retryAfterMs, whatever the attempt', () => {
-    fc.assert(
+  it('a CircuitBreakerOpenError overrides the curve with its own retryAfterMs, whatever the attempt', async () => {
+    await fc.assert(
       fc.property(
         fc.integer({ min: 1, max: 12 }),
         fc.integer({ min: 1, max: 900_000 }),
@@ -91,8 +91,8 @@ describe('stripe webhook backoff curve (property)', () => {
 describe('stripe idempotency key builder (property)', () => {
   const segment = fc.stringMatching(/^[a-z0-9_-]{1,40}$/);
 
-  it('returns undefined exactly when the client sent no key, for any operation/organization pair', () => {
-    fc.assert(
+  it('returns undefined exactly when the client sent no key, for any operation/organization pair', async () => {
+    await fc.assert(
       fc.property(segment, segment, (operation, organization) => {
         // Absent client key → absent Stripe key. Stripe treats an undefined key as
         // "no idempotency"; inventing one here would silently dedupe unrelated calls.
@@ -108,8 +108,8 @@ describe('stripe idempotency key builder (property)', () => {
     );
   });
 
-  it('is injective over (operation, organization, clientKey) — no two triples share a key', () => {
-    fc.assert(
+  it('is injective over (operation, organization, clientKey) — no two triples share a key', async () => {
+    await fc.assert(
       fc.property(segment, segment, segment, (operation, organization, clientKey) => {
         const key = buildStripeIdempotencyKey({
           operation,

@@ -45,8 +45,8 @@ const secretStem = fc.constantFrom(
 const affix = fc.stringMatching(/^[a-z0-9_]{0,10}$/).filter((s) => !s.endsWith('public_id'));
 
 describe('audit metadata sanitizer (property)', () => {
-  it('redacts the VALUE of any key containing a secret stem, whatever surrounds the stem — but keeps the key visible', () => {
-    fc.assert(
+  it('redacts the VALUE of any key containing a secret stem, whatever surrounds the stem — but keeps the key visible', async () => {
+    await fc.assert(
       fc.property(
         secretStem,
         affix,
@@ -65,8 +65,8 @@ describe('audit metadata sanitizer (property)', () => {
     );
   });
 
-  it('the *_public_id exemption beats the secret pattern for every colliding key', () => {
-    fc.assert(
+  it('the *_public_id exemption beats the secret pattern for every colliding key', async () => {
+    await fc.assert(
       fc.property(secretStem, fc.stringMatching(/^[a-z0-9]{21}$/), (stem, id) => {
         const key = `${stem}_public_id`;
         const sanitized = serializedMetadata({ [key]: id });
@@ -78,7 +78,7 @@ describe('audit metadata sanitizer (property)', () => {
     );
   });
 
-  it('preserves any key without a secret stem verbatim — the sanitizer is a filter, not a rewrite', () => {
+  it('preserves any key without a secret stem verbatim — the sanitizer is a filter, not a rewrite', async () => {
     const safeKey = fc
       .stringMatching(/^[a-z][a-z0-9_]{0,20}$/)
       .filter(
@@ -90,7 +90,7 @@ describe('audit metadata sanitizer (property)', () => {
             )
           ),
       );
-    fc.assert(
+    await fc.assert(
       fc.property(safeKey, fc.string({ maxLength: 40 }), (key, value) => {
         const sanitized = serializedMetadata({ [key]: value });
         // Intentionally stripped internal keys are excluded from the generator. Every
@@ -102,8 +102,8 @@ describe('audit metadata sanitizer (property)', () => {
     );
   });
 
-  it('passes non-object metadata through unchanged for any primitive or array', () => {
-    fc.assert(
+  it('passes non-object metadata through unchanged for any primitive or array', async () => {
+    await fc.assert(
       fc.property(
         fc.oneof(
           fc.string({ maxLength: 20 }),

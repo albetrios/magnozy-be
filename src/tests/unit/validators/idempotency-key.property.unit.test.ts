@@ -20,8 +20,8 @@ const idempotencyKeyArbitrary = fc
 const propertyOptions = propertyAssertOptions();
 
 describe('idempotency key (property)', () => {
-  it('parseIdempotencyKeyHeader accepts allowed charset and length', () => {
-    fc.assert(
+  it('parseIdempotencyKeyHeader accepts allowed charset and length', async () => {
+    await fc.assert(
       fc.property(idempotencyKeyArbitrary, (key) => {
         expect(parseIdempotencyKeyHeader(key)).toEqual({ kind: 'valid', value: key });
       }),
@@ -29,8 +29,8 @@ describe('idempotency key (property)', () => {
     );
   });
 
-  it('trims surrounding ASCII whitespace before validation', () => {
-    fc.assert(
+  it('trims surrounding ASCII whitespace before validation', async () => {
+    await fc.assert(
       fc.property(idempotencyKeyArbitrary, (key) => {
         const padded = ` \t ${key}\t `;
         expect(parseIdempotencyKeyHeader(padded)).toEqual({ kind: 'valid', value: key });
@@ -39,7 +39,7 @@ describe('idempotency key (property)', () => {
     );
   });
 
-  it('rejects keys longer than max length after trim', () => {
+  it('rejects keys longer than max length after trim', async () => {
     const tooLongKeyArbitrary = fc
       .array(fc.constantFrom(...IDEMPOTENCY_KEY_ALLOWED_CHARACTERS), {
         minLength: IDEMPOTENCY_KEY_MAX_LENGTH + 1,
@@ -47,7 +47,7 @@ describe('idempotency key (property)', () => {
       })
       .map((characters) => characters.join(''));
 
-    fc.assert(
+    await fc.assert(
       fc.property(tooLongKeyArbitrary, (key) => {
         expect(parseIdempotencyKeyHeader(key)).toEqual({ kind: 'invalid' });
       }),
@@ -55,7 +55,7 @@ describe('idempotency key (property)', () => {
     );
   });
 
-  it('rejects keys shorter than the minimum length after trim', () => {
+  it('rejects keys shorter than the minimum length after trim', async () => {
     const tooShortKeyArbitrary = fc
       .array(fc.constantFrom(...IDEMPOTENCY_KEY_ALLOWED_CHARACTERS), {
         minLength: 1,
@@ -63,7 +63,7 @@ describe('idempotency key (property)', () => {
       })
       .map((characters) => characters.join(''));
 
-    fc.assert(
+    await fc.assert(
       fc.property(tooShortKeyArbitrary, (key) => {
         expect(parseIdempotencyKeyHeader(key)).toEqual({ kind: 'invalid' });
       }),
@@ -71,8 +71,8 @@ describe('idempotency key (property)', () => {
     );
   });
 
-  it('rejects values containing a character outside the allowed charset', () => {
-    fc.assert(
+  it('rejects values containing a character outside the allowed charset', async () => {
+    await fc.assert(
       fc.property(
         fc
           .array(fc.constantFrom(...IDEMPOTENCY_KEY_ALLOWED_CHARACTERS), {

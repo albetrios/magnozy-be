@@ -16,12 +16,12 @@ const propertyOptions = propertyAssertOptions();
 const nonEmptyName = fc.stringMatching(/^[A-Za-z][A-Za-z .'-]{0,60}$/);
 
 describe('AdminUpdateUserDto status vocabulary (property)', () => {
-  it('rejects every status outside ACTIVE/SUSPENDED — DELETED stays unreachable however it is spelled', () => {
+  it('rejects every status outside ACTIVE/SUSPENDED — DELETED stays unreachable however it is spelled', async () => {
     const forbiddenStatus = fc.oneof(
       fc.constantFrom('DELETED', 'deleted', 'Deleted', 'ACTIVE ', ' active', 'INVITED', 'BANNED'),
       fc.stringMatching(/^[A-Za-z_]{1,16}$/).filter((s) => s !== 'ACTIVE' && s !== 'SUSPENDED'),
     );
-    fc.assert(
+    await fc.assert(
       fc.property(forbiddenStatus, (status) => {
         const result = AdminUpdateUserDto.safeParse({ status });
         // A widened enum here would let an admin PATCH bypass the delete endpoint's
@@ -32,7 +32,7 @@ describe('AdminUpdateUserDto status vocabulary (property)', () => {
     );
   });
 
-  it('accepts every subset of the legal fields, and any unknown key poisons the whole body', () => {
+  it('accepts every subset of the legal fields, and any unknown key poisons the whole body', async () => {
     const legalBody = fc.record(
       {
         first_name: nonEmptyName,
@@ -44,7 +44,7 @@ describe('AdminUpdateUserDto status vocabulary (property)', () => {
     const unknownKey = fc
       .stringMatching(/^[a-z_]{1,20}$/)
       .filter((key) => !['first_name', 'last_name', 'status', '__proto__'].includes(key));
-    fc.assert(
+    await fc.assert(
       fc.property(legalBody, unknownKey, (body, extra) => {
         expect(AdminUpdateUserDto.safeParse(body).success).toBe(true);
         expect(AdminUpdateUserDto.safeParse({ ...body, [extra]: 'x' }).success).toBe(false);
@@ -55,8 +55,8 @@ describe('AdminUpdateUserDto status vocabulary (property)', () => {
 });
 
 describe('UpdateMeDto bounds (property)', () => {
-  it('rejects any over-cap name and accepts the same value at the cap, however composed', () => {
-    fc.assert(
+  it('rejects any over-cap name and accepts the same value at the cap, however composed', async () => {
+    await fc.assert(
       fc.property(
         fc.constantFrom('first_name', 'last_name'),
         fc.integer({ min: 101, max: 300 }),
@@ -70,9 +70,9 @@ describe('UpdateMeDto bounds (property)', () => {
     );
   });
 
-  it('accepts only avatars/-namespaced keys and refuses every traversal composition', () => {
+  it('accepts only avatars/-namespaced keys and refuses every traversal composition', async () => {
     const keyBody = fc.stringMatching(/^[a-z0-9/_-]{1,64}$/);
-    fc.assert(
+    await fc.assert(
       fc.property(keyBody, (body) => {
         // Outside the namespace → refused, whatever the rest of the key looks like.
         expect(UpdateMeDto.safeParse({ avatar_key: `uploads/${body}` }).success).toBe(false);
@@ -86,9 +86,9 @@ describe('UpdateMeDto bounds (property)', () => {
     );
   });
 
-  it('accepts any traversal-free key under avatars/', () => {
+  it('accepts any traversal-free key under avatars/', async () => {
     const safeSegment = fc.stringMatching(/^[a-z0-9_-]{1,24}$/);
-    fc.assert(
+    await fc.assert(
       fc.property(fc.array(safeSegment, { minLength: 1, maxLength: 4 }), (segments) => {
         const key = `avatars/${segments.join('/')}`;
         // Non-vacuity: the namespace + traversal rules must not collapse into deny-all.

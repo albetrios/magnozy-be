@@ -4,8 +4,8 @@ import { QUEUE_RETRY_JITTER_RATIO } from '@/infrastructure/queue/queue.constants
 import { addRetryJitter } from '@/infrastructure/queue/retry-jitter.util.js';
 
 describe('addRetryJitter', () => {
-  it('never shortens a delay and adds at most the jitter share of it', () => {
-    fc.assert(
+  it('never shortens a delay and adds at most the jitter share of it', async () => {
+    await fc.assert(
       fc.property(fc.integer({ min: 1, max: 36_000_000 }), (baseDelayMs) => {
         const delayMs = addRetryJitter(baseDelayMs);
         expect(delayMs).toBeGreaterThanOrEqual(baseDelayMs);

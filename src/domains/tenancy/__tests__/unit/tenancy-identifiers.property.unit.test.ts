@@ -46,8 +46,8 @@ const validSlug = fc
   .filter((slug) => slug.length >= 1 && slug.length <= 100);
 
 describe('organization slug (property)', () => {
-  it('accepts every lowercase alphanumeric/hyphen slug within the length bound', () => {
-    fc.assert(
+  it('accepts every lowercase alphanumeric/hyphen slug within the length bound', async () => {
+    await fc.assert(
       fc.property(validSlug, (slug) => {
         expect(SLUG_REGEX.test(slug)).toBe(true);
         expect(organizationSlugParamsDto.safeParse({ slug }).success).toBe(true);
@@ -57,8 +57,8 @@ describe('organization slug (property)', () => {
     );
   });
 
-  it('rejects any slug containing an uppercase letter', () => {
-    fc.assert(
+  it('rejects any slug containing an uppercase letter', async () => {
+    await fc.assert(
       fc.property(validSlug, fc.stringMatching(/^[A-Z]$/), (slug, upper) => {
         const mutated = `${slug}${upper}`;
         expect(SLUG_REGEX.test(mutated)).toBe(false);
@@ -70,8 +70,8 @@ describe('organization slug (property)', () => {
     );
   });
 
-  it('rejects leading, trailing and doubled hyphens', () => {
-    fc.assert(
+  it('rejects leading, trailing and doubled hyphens', async () => {
+    await fc.assert(
       fc.property(validSlug, (slug) => {
         expect(SLUG_REGEX.test(`-${slug}`)).toBe(false);
         expect(SLUG_REGEX.test(`${slug}-`)).toBe(false);
@@ -81,8 +81,8 @@ describe('organization slug (property)', () => {
     );
   });
 
-  it('rejects a slug longer than the 100-char bound however it is composed', () => {
-    fc.assert(
+  it('rejects a slug longer than the 100-char bound however it is composed', async () => {
+    await fc.assert(
       fc.property(fc.integer({ min: 101, max: 400 }), (length) => {
         const slug = 'a'.repeat(length);
         expect(SLUG_REGEX.test(slug)).toBe(true); // shape is fine …
@@ -96,8 +96,8 @@ describe('organization slug (property)', () => {
 describe('public id shape (property)', () => {
   const entities = Object.keys(PUBLIC_ID_PREFIXES) as (keyof typeof PUBLIC_ID_PREFIXES)[];
 
-  it('every generated public id matches the global regex and its own entity pattern', () => {
-    fc.assert(
+  it('every generated public id matches the global regex and its own entity pattern', async () => {
+    await fc.assert(
       fc.property(fc.constantFrom(...entities), (entity) => {
         const publicId = generatePublicId(entity);
         expect(PUBLIC_ID_REGEX.test(publicId)).toBe(true);
@@ -108,8 +108,8 @@ describe('public id shape (property)', () => {
     );
   });
 
-  it('an entity pattern never matches another entity id (prefixes are disjoint)', () => {
-    fc.assert(
+  it('an entity pattern never matches another entity id (prefixes are disjoint)', async () => {
+    await fc.assert(
       fc.property(fc.constantFrom(...entities), fc.constantFrom(...entities), (left, right) => {
         fc.pre(PUBLIC_ID_PREFIXES[left] !== PUBLIC_ID_PREFIXES[right]);
         expect(publicIdPatternFor(left).test(generatePublicId(right))).toBe(false);
@@ -118,11 +118,11 @@ describe('public id shape (property)', () => {
     );
   });
 
-  it('the by-id route params reject any suffix outside the 1..28 bound', () => {
+  it('the by-id route params reject any suffix outside the 1..28 bound', async () => {
     // The param DTOs bound length only; the prefixed-id shape is enforced downstream by the
     // repository lookup. What must never regress is the upper bound — an unbounded id param is a
     // free-form string reaching a WHERE clause.
-    fc.assert(
+    await fc.assert(
       fc.property(fc.integer({ min: 29, max: 200 }), (length) => {
         const oversized = `role_${'a'.repeat(length)}`;
         expect(roleIdParamsDto.safeParse({ role_id: oversized }).success).toBe(false);
@@ -135,8 +135,8 @@ describe('public id shape (property)', () => {
     );
   });
 
-  it('the by-id route params are strict — no extra key rides along', () => {
-    fc.assert(
+  it('the by-id route params are strict — no extra key rides along', async () => {
+    await fc.assert(
       fc.property(fc.stringMatching(/^[a-z_]{1,12}$/), (extraKey) => {
         fc.pre(extraKey !== 'role_id');
         // `__proto__` is excluded deliberately, not to make the test pass — see the dedicated case
@@ -169,8 +169,8 @@ describe('public id shape (property)', () => {
 describe('permission-code vocabulary (property)', () => {
   const tenancyCodes = Object.values(TENANCY_PERMISSIONS);
 
-  it('every tenancy permission code is `<resource>:<action>` in lowercase kebab', () => {
-    fc.assert(
+  it('every tenancy permission code is `<resource>:<action>` in lowercase kebab', async () => {
+    await fc.assert(
       fc.property(fc.constantFrom(...tenancyCodes), (code) => {
         expect(code).toMatch(/^[a-z][a-z-]*:[a-z][a-z-]*$/);
         expect(code.split(':')).toHaveLength(2);
@@ -179,8 +179,8 @@ describe('permission-code vocabulary (property)', () => {
     );
   });
 
-  it('the api-key scopes array accepts any subset of the real catalog', () => {
-    fc.assert(
+  it('the api-key scopes array accepts any subset of the real catalog', async () => {
+    await fc.assert(
       fc.property(
         fc.uniqueArray(fc.constantFrom(...tenancyCodes), { minLength: 1, maxLength: 12 }),
         (scopes) => {
@@ -192,9 +192,9 @@ describe('permission-code vocabulary (property)', () => {
     );
   });
 
-  it('the api-key scopes array rejects an empty set and anything past the 50-entry cap', () => {
+  it('the api-key scopes array rejects an empty set and anything past the 50-entry cap', async () => {
     expect(createOrganizationApiKeyDto.safeParse({ name: 'ci', scopes: [] }).success).toBe(false);
-    fc.assert(
+    await fc.assert(
       fc.property(fc.integer({ min: 51, max: 120 }), (count) => {
         const scopes = Array.from({ length: count }, (_, index) => `resource-${index}:read`);
         expect(createOrganizationApiKeyDto.safeParse({ name: 'ci', scopes }).success).toBe(false);
@@ -205,8 +205,8 @@ describe('permission-code vocabulary (property)', () => {
 });
 
 describe('opaque keyset cursor (property)', () => {
-  it('round-trips every payload it mints', () => {
-    fc.assert(
+  it('round-trips every payload it mints', async () => {
+    await fc.assert(
       fc.property(
         fc.date({
           min: new Date('2000-01-01T00:00:00.000Z'),
@@ -238,11 +238,11 @@ describe('opaque keyset cursor (property)', () => {
     );
   });
 
-  it('never decodes a bare integer — internal auto-increment ids stay un-guessable', () => {
+  it('never decodes a bare integer — internal auto-increment ids stay un-guessable', async () => {
     // Regression guard: legacy `after=<int>` support was removed because it let a caller walk the
     // table by internal id. A property test is the right shape here — the rule is "no integer",
     // not "not 1, not 2, not 3".
-    fc.assert(
+    await fc.assert(
       fc.property(fc.integer({ min: 0, max: 5_000_000 }), (id) => {
         expect(parseListCursor(String(id))).toBeNull();
       }),
@@ -250,8 +250,8 @@ describe('opaque keyset cursor (property)', () => {
     );
   });
 
-  it('returns null (first page) for arbitrary non-cursor strings rather than throwing', () => {
-    fc.assert(
+  it('returns null (first page) for arbitrary non-cursor strings rather than throwing', async () => {
+    await fc.assert(
       fc.property(fc.string({ minLength: 1, maxLength: 200 }), (candidate) => {
         fc.pre(decodeListCursor(candidate) === null);
         expect(() => parseListCursor(candidate)).not.toThrow();
@@ -261,8 +261,8 @@ describe('opaque keyset cursor (property)', () => {
     );
   });
 
-  it('rejects an encrypted cursor whose payload contains an invalid id', () => {
-    fc.assert(
+  it('rejects an encrypted cursor whose payload contains an invalid id', async () => {
+    await fc.assert(
       fc.property(
         fc.date({
           min: new Date('2000-01-01T00:00:00.000Z'),
@@ -286,8 +286,8 @@ describe('opaque keyset cursor (property)', () => {
     );
   });
 
-  it('rejects an authenticated cursor after a ciphertext byte is modified', () => {
-    fc.assert(
+  it('rejects an authenticated cursor after a ciphertext byte is modified', async () => {
+    await fc.assert(
       fc.property(fc.integer({ min: 1, max: 1_000_000 }), (id) => {
         const cursor = createOpaqueCursorFromRow({
           cursor_created_at: '2026-01-01T00:00:00.000000Z',

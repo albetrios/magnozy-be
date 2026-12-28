@@ -7,8 +7,8 @@ import { propertyAssertOptions } from '@/tests/helpers/fast-check-property.util.
 const propertyOptions = propertyAssertOptions();
 
 describe('cursorPaginationSchema (property)', () => {
-  it('accepts in-range limit integers with optional after cursor', () => {
-    fc.assert(
+  it('accepts in-range limit integers with optional after cursor', async () => {
+    await fc.assert(
       fc.property(
         fc.integer({ min: 1, max: PAGINATION.MAX_LIMIT }),
         fc.option(fc.string({ minLength: 1, maxLength: 64 }), { nil: undefined }),
@@ -25,8 +25,8 @@ describe('cursorPaginationSchema (property)', () => {
     );
   });
 
-  it('rejects limit above MAX_LIMIT', () => {
-    fc.assert(
+  it('rejects limit above MAX_LIMIT', async () => {
+    await fc.assert(
       fc.property(
         fc.integer({ min: PAGINATION.MAX_LIMIT + 1, max: PAGINATION.MAX_LIMIT + 500 }),
         (limit) => {

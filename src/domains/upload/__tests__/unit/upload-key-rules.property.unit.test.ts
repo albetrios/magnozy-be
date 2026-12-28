@@ -36,8 +36,8 @@ const publicIdSuffix = fc.stringMatching(/^[a-z0-9]{21}$/);
 const purposes = Object.values(UPLOAD_PURPOSES) as UploadPurpose[];
 
 describe('pending-key namespace (property)', () => {
-  it('strip(build(key)) round-trips every key, and build never returns the input unchanged', () => {
-    fc.assert(
+  it('strip(build(key)) round-trips every key, and build never returns the input unchanged', async () => {
+    await fc.assert(
       fc.property(objectKey, (key) => {
         const pending = buildPendingObjectKey(key);
         expect(stripPendingObjectKeyPrefix(pending)).toBe(key);
@@ -49,8 +49,8 @@ describe('pending-key namespace (property)', () => {
     );
   });
 
-  it('strip removes at most ONE prefix, so a doubled prefix stays visibly pending', () => {
-    fc.assert(
+  it('strip removes at most ONE prefix, so a doubled prefix stays visibly pending', async () => {
+    await fc.assert(
       fc.property(objectKey, fc.integer({ min: 2, max: 5 }), (key, stack) => {
         let stacked = key;
         for (let i = 0; i < stack; i += 1) stacked = buildPendingObjectKey(stacked);
@@ -63,8 +63,8 @@ describe('pending-key namespace (property)', () => {
     );
   });
 
-  it('strip is the identity for any key that does not carry the prefix', () => {
-    fc.assert(
+  it('strip is the identity for any key that does not carry the prefix', async () => {
+    await fc.assert(
       fc.property(
         objectKey.filter((key) => !key.startsWith(UPLOAD_PENDING_KEY_PREFIX)),
         (key) => {
@@ -75,8 +75,8 @@ describe('pending-key namespace (property)', () => {
     );
   });
 
-  it('user-avatar and organization-logo prefixes never collide for any id pair', () => {
-    fc.assert(
+  it('user-avatar and organization-logo prefixes never collide for any id pair', async () => {
+    await fc.assert(
       fc.property(publicIdSuffix, publicIdSuffix, (userSuffix, organizationSuffix) => {
         const avatarPrefix = buildUserAvatarKeyPrefix(`usr_${userSuffix}`);
         const logoPrefix = buildOrganizationLogoKeyPrefix(`org_${organizationSuffix}`);
@@ -91,8 +91,8 @@ describe('pending-key namespace (property)', () => {
 });
 
 describe('content-type map (property)', () => {
-  it('every content type reachable from ANY purpose has at least one extension, and its canonical extension is among them', () => {
-    fc.assert(
+  it('every content type reachable from ANY purpose has at least one extension, and its canonical extension is among them', async () => {
+    await fc.assert(
       fc.property(fc.constantFrom(...purposes), (purpose) => {
         for (const contentType of getAllowedContentTypesForPurpose(purpose)) {
           const extensions = getAllowedExtensionsForContentType(contentType);
@@ -106,9 +106,9 @@ describe('content-type map (property)', () => {
     );
   });
 
-  it('never yields extensions for inherited Object keys or arbitrary unknown types', () => {
+  it('never yields extensions for inherited Object keys or arbitrary unknown types', async () => {
     const inheritedKeys = ['__proto__', 'constructor', 'prototype', 'toString', 'valueOf'];
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.oneof(
           fc.constantFrom(...inheritedKeys),
@@ -126,7 +126,7 @@ describe('content-type map (property)', () => {
     );
   });
 
-  it('extension sets of distinct content types never share an extension across one purpose', () => {
+  it('extension sets of distinct content types never share an extension across one purpose', async () => {
     // The sanctioned aliases share one ISO base media container and its one `ftyp` signature, so a
     // shared extension is not ambiguous: `audio/x-m4a` is what Safari and macOS send for the same
     // `.m4a` file browsers elsewhere declare `audio/mp4` (routes-final § 12 UP2), and a DM's `.mp4`
@@ -135,7 +135,7 @@ describe('content-type map (property)', () => {
     const isoBaseMediaTypes = new Set(['audio/mp4', 'audio/x-m4a', 'video/mp4']);
     const canonicalType = (contentType: string) =>
       isoBaseMediaTypes.has(contentType) ? 'iso-base-media' : contentType;
-    fc.assert(
+    await fc.assert(
       fc.property(fc.constantFrom(...purposes), (purpose) => {
         const seen = new Map<string, string>();
         for (const contentType of getAllowedContentTypesForPurpose(purpose)) {

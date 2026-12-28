@@ -13,8 +13,8 @@ const payloadArbitrary = fc.string({ minLength: 0, maxLength: 2048 });
 const timestampArbitrary = fc.integer({ min: 1_600_000_000, max: 2_000_000_000 });
 
 describe('webhook signature (property)', () => {
-  it('verify accepts signatures produced by sign for the same inputs', () => {
-    fc.assert(
+  it('verify accepts signatures produced by sign for the same inputs', async () => {
+    await fc.assert(
       fc.property(
         secretArbitrary,
         payloadArbitrary,
@@ -30,8 +30,8 @@ describe('webhook signature (property)', () => {
     );
   });
 
-  it('changing the payload invalidates the signature', () => {
-    fc.assert(
+  it('changing the payload invalidates the signature', async () => {
+    await fc.assert(
       fc.property(
         secretArbitrary,
         payloadArbitrary,
@@ -54,8 +54,8 @@ describe('webhook signature (property)', () => {
     );
   });
 
-  it('changing the timestamp invalidates the signature', () => {
-    fc.assert(
+  it('changing the timestamp invalidates the signature', async () => {
+    await fc.assert(
       fc.property(
         secretArbitrary,
         payloadArbitrary,
