@@ -1,4 +1,10 @@
-# Reusable Railway deploy (called from post-merge-ci.yml) or manual workflow_dispatch.
+# Reusable Railway deploy — called by post-merge-ci.yml (development), release-deploy.yml
+# (production) and rollback-deploy.yml, never started by hand. It takes any image ref, so a manual
+# start would deploy an image nobody verified: release-deploy.yml checks the signatures before it
+# calls this workflow. To redeploy a release, run release-deploy.yml with its tag; to go back one
+# release, run rollback-deploy.yml. Pinned by
+# src/tests/unit/ci/railway-deploy-image.policy.unit.test.ts.
+#
 # Gate sequence: migrate → seed reference data → deploy API (terminal SUCCESS +
 # boot verified) → API /readyz + surface probe → deploy worker (terminal
 # SUCCESS + boot verified). When the worker's boot is verified the environment
@@ -51,28 +57,21 @@ on:
   workflow_call:
     inputs:
       merge_commit_sha:
-        description: Commit SHA on the target branch after merge (optional when invoked via workflow_dispatch)
+        description: Commit SHA on the target branch after merge (defaults to the caller's commit)
         required: false
         type: string
       github_environment:
         description: >-
-          Explicit GitHub Environment to deploy (development | production). Takes
-          precedence over any branch mapping. Single-trunk: environment is chosen
-          explicitly, never derived from the branch. post-merge-ci passes
-          `development`; release-deploy.yml passes `production`.
-        required: false
+          GitHub Environment to deploy (development | production). Single-trunk: the environment is
+          chosen explicitly, never derived from the branch. post-merge-ci passes `development`;
+          release-deploy.yml passes `production`; rollback-deploy.yml passes the one picked.
+        required: true
         type: string
-        default: ''
       image_override:
         description: Optional GHCR image ref to deploy instead of the commit SHA tag
         required: false
         type: string
         default: ''
-      debug:
-        description: Emit verbose Railway/GitHub Environment diagnostics
-        required: false
-        type: boolean
-        default: false
       api_docs_artifact:
         description: >-
           Artifact of generated API docs (.github/actions/generate-api-docs) to publish once the
@@ -94,38 +93,13 @@ on:
       deployment_environment:
         description: GitHub Environment name used for deploy
         value: ${{ jobs.deploy.outputs.deployment_environment }}
-  workflow_dispatch:
-    inputs:
-      target:
-        description: GitHub Environment to deploy
-        required: true
-        type: choice
-        options:
-          - production
-          - development
-      merge_commit_sha:
-        description: Commit SHA to deploy (defaults to branch tip)
-        required: false
-        type: string
-        default: ''
-      image_override:
-        description: Optional GHCR image ref to deploy instead of the commit SHA tag
-        required: false
-        type: string
-        default: ''
-      debug:
-        description: Emit verbose Railway/GitHub Environment diagnostics
-        required: false
-        type: boolean
-        default: false
 
 concurrency:
   # Keyed on the target ENVIRONMENT only (single-trunk: environment ≠ branch) — NOT the sha
-  # Dropping the sha serializes every deploy to a given Railway environment: two
-  # dispatches of different shas to `production` (or `development`) now queue instead of
-  # racing on the same live service. Post-merge runs are already serialized per-ref, so this
-  # closes the manual-dispatch race. cancel-in-progress: false → queue, never cancel a deploy.
-  group: railway-deploy-${{ inputs.github_environment || inputs.target || 'deploy' }}
+  # Dropping the sha serializes every deploy to a given Railway environment: a release, a
+  # rollback and a post-merge deploy to the same environment queue instead of racing on the
+  # live service. cancel-in-progress: false → queue, never cancel a deploy.
+  group: railway-deploy-${{ inputs.github_environment }}
   cancel-in-progress: false
 
 permissions:
@@ -145,11 +119,8 @@ jobs:
       - name: Resolve environment (explicit — never from the branch)
         # Single-trunk: `main` is the only branch and it deploys to EACH environment —
         # development on every merge, production on release. The environment is therefore
-        # ALWAYS chosen EXPLICITLY, never derived from the branch (no `github.ref_name ==
-        # 'main'` / `main)` case). Callers pass it directly:
-        #   github_environment input  → post-merge-ci (development), release-deploy (production)
-        #   workflow_dispatch target  → manual deploy / rollback
-        # If neither is supplied the deploy fails fast rather than guessing a branch default.
+        # ALWAYS the caller's explicit github_environment input, never derived from the branch
+        # (no `github.ref_name == 'main'` / `main)` case).
         #
         # `${{ ... }}` are forwarded via env: so they arrive as opaque variables (no
         # injection via crafted input names). See GitHub security hardening docs:
@@ -157,20 +128,9 @@ jobs:
         id: map
         env:
           GITHUB_ENVIRONMENT_INPUT: ${{ inputs.github_environment }}
-          EVENT_NAME: ${{ github.event_name }}
-          TARGET_INPUT: ${{ inputs.target }}
         run: |
           set -euo pipefail
-          if [ -n "$GITHUB_ENVIRONMENT_INPUT" ]; then
-            environment="$GITHUB_ENVIRONMENT_INPUT"
-          elif [ "$EVENT_NAME" = "workflow_dispatch" ] && [ -n "$TARGET_INPUT" ]; then
-            # `github.event_name` propagates into reusable workflows, so a dispatched
-            # CALLER reports workflow_dispatch here even without a `target` — hence the
-            # non-empty guard (its absence broke the 4.8.0 release-resume dispatch).
-            environment="$TARGET_INPUT"
-          else
-            echo "::error::No deploy environment specified. Pass the github_environment input (development|production) or the workflow_dispatch target — the environment is never derived from the branch." && exit 1
-          fi
+          environment="$GITHUB_ENVIRONMENT_INPUT"
           case "$environment" in
             development|production) echo "environment=$environment" >> "$GITHUB_OUTPUT" ;;
             *) echo "::error::Invalid environment: $environment (expected development|production)" && exit 1 ;;
@@ -326,110 +286,6 @@ jobs:
         run: pnpm validate:github-env-runtime
 
       - name: Validate Railway deploy secrets
-        if: inputs.debug == true
-        env:
-          GH_SECRETS_JSON: ${{ toJSON(secrets) }}
-        run: |
-          set -euo pipefail
-
-          print_key_diagnostic() {
-            local name="$1"
-            local value="${!name:-}"
-            local source="process.env"
-            local secret_present="false"
-            local variable_present="false"
-
-            secret_present="$(jq -r --arg key "$name" 'has($key)' <<< "$GH_SECRETS_JSON")"
-            variable_present="$(jq -r --arg key "$name" 'has($key)' <<< "$GH_VARS_JSON")"
-
-            if [ "$secret_present" = "true" ]; then
-              source="GitHub Environment secret"
-            elif [ "$variable_present" = "true" ]; then
-              source="GitHub Environment variable"
-            fi
-
-            if [ -z "$value" ]; then
-              echo "${name}: missing (source=${source}, secrets_json=${secret_present}, vars_json=${variable_present})"
-              return
-            fi
-
-            local length
-            local fingerprint
-            length="${#value}"
-            fingerprint="$(printf '%s' "$value" | sha256sum | cut -c1-12)"
-            echo "${name}: present (source=${source}, length=${length}, sha256_12=${fingerprint}, secrets_json=${secret_present}, vars_json=${variable_present})"
-          }
-
-          echo "::group::Railway CLI diagnostics"
-          echo "railway binary: $(command -v railway || true)"
-          echo "railway version: $(railway --version 2>&1 || true)"
-          echo "github event: ${GITHUB_EVENT_NAME:-unknown}"
-          echo "github ref: ${GITHUB_REF:-unknown}"
-          echo "github sha: ${GITHUB_SHA:-unknown}"
-          echo "resolved environment: ${ENVIRONMENT}"
-          echo "deploy commit sha: ${RAILWAY_GIT_COMMIT_SHA}"
-          echo "::endgroup::"
-
-          echo "::group::GitHub Environment payload diagnostics"
-          echo "GH_SECRETS_JSON keys:"
-          jq -r 'keys | sort | join(", ")' <<< "$GH_SECRETS_JSON"
-          echo "GH_VARS_JSON keys:"
-          jq -r 'keys | sort | join(", ")' <<< "$GH_VARS_JSON"
-          echo "::endgroup::"
-
-          echo "::group::Required Railway env diagnostics"
-          print_key_diagnostic "RAILWAY_TOKEN"
-          print_key_diagnostic "RAILWAY_SERVICE_ID"
-          print_key_diagnostic "RAILWAY_WORKER_SERVICE_ID"
-          echo "::endgroup::"
-
-          missing=()
-          if [ -z "${RAILWAY_TOKEN:-}" ]; then
-            missing+=("RAILWAY_TOKEN")
-          fi
-          if [ -z "${RAILWAY_SERVICE_ID:-}" ]; then
-            missing+=("RAILWAY_SERVICE_ID")
-          fi
-          if [ -z "${RAILWAY_WORKER_SERVICE_ID:-}" ]; then
-            missing+=("RAILWAY_WORKER_SERVICE_ID")
-          fi
-
-          if [ "${#missing[@]}" -gt 0 ]; then
-            echo "::error::Missing required Railway deploy secrets in GitHub Environment '${ENVIRONMENT}': ${missing[*]}"
-            echo "::error::Set these in GitHub → Settings → Environments → ${ENVIRONMENT}. See docs/deployment/runbooks/production-go-live.md and docs/deployment/setup/railway-github-cli-setup.md."
-            exit 1
-          fi
-          railway_token_length="${#RAILWAY_TOKEN}"
-          if [ "${railway_token_length}" -lt 16 ]; then
-            echo "::error::RAILWAY_TOKEN in GitHub Environment '${ENVIRONMENT}' is suspiciously short (${railway_token_length} chars). Rotate the Railway project token and update the GitHub Environment secret."
-            exit 1
-          fi
-
-          echo "::group::Railway authentication probe"
-          for service_name in api worker; do
-            if [ "$service_name" = "api" ]; then
-              service_id="$RAILWAY_SERVICE_ID"
-            else
-              service_id="$RAILWAY_WORKER_SERVICE_ID"
-            fi
-
-            echo "Validation command (${service_name}): railway variables --service <${service_name}-service-id> --json"
-            if ! railway_variables_output="$(railway variables --service "$service_id" --json 2>&1)"; then
-              echo "::error::Railway rejected RAILWAY_TOKEN or service id for ${service_name} service in GitHub Environment '${ENVIRONMENT}'."
-              echo "::error::Command used: railway variables --service <${service_name}-service-id> --json"
-              echo "::error::Output: ${railway_variables_output}"
-              echo "::error::Check that RAILWAY_TOKEN belongs to the same Railway project as ${service_name} service id and that the service id is current."
-              exit 1
-            fi
-            variable_count="$(jq 'length' <<< "$railway_variables_output" 2>/dev/null || echo "unknown")"
-            echo "Railway ${service_name} service authenticated; variables visible: ${variable_count}."
-          done
-          echo "::endgroup::"
-
-          echo "Railway deploy secrets present and service-scoped authentication succeeded for environment '${ENVIRONMENT}'."
-
-      - name: Validate Railway deploy secrets (minimal)
-        if: inputs.debug != true
         run: |
           set -euo pipefail
           missing=()
@@ -473,16 +329,12 @@ jobs:
           echo "Worker image: ${worker_image}"
 
       - name: Wait for GHCR images to be pullable
-        # A manually-dispatched deploy (workflow_dispatch) can start before the
-        # Post-merge CI Docker build has pushed the commit-SHA image to GHCR.
-        # Railway then accepts the deploy but the deployment fails within seconds
-        # with an opaque "image could not be found" pull error (INITIALIZING →
-        # FAILED). In the normal merge-triggered path the deploy job
-        # `needs: docker-build-push`, so the image already exists and this probe
-        # passes on the first attempt (no added latency). On a premature dispatch
-        # we poll until the manifest appears (bounded) — converting a confusing
-        # hard failure into a short wait, and a clear, actionable error if the
-        # image never shows up within the timeout.
+        # An image that is not in GHCR makes Railway accept the deploy, then fail it within
+        # seconds with an opaque "image could not be found" pull error (INITIALIZING → FAILED).
+        # post-merge-ci deploys after its Docker job and release-deploy after its image check, so
+        # the probe normally passes on the first attempt (no added latency). A rollback whose
+        # `:previous` tag is missing, or a registry that lags, gets a bounded wait and then a
+        # clear, actionable error.
         env:
           API_IMAGE_REF: ${{ steps.ghcr_images.outputs.api_image }}
           WORKER_IMAGE_REF: ${{ steps.ghcr_images.outputs.worker_image }}
@@ -498,7 +350,7 @@ jobs:
             local ref="$1" label="$2" waited=0
             while ! docker buildx imagetools inspect "$ref" >/dev/null 2>&1; do
               if [ "$waited" -ge "$timeout_seconds" ]; then
-                echo "::error title=GHCR image not found::${label} image ${ref} was not pullable after ${timeout_seconds}s. This image is built and pushed by Post-merge CI's Docker build job; a deploy dispatched before that job completes cannot find it. Re-run this deploy once the Docker build for this commit has finished."
+                echo "::error title=GHCR image not found::${label} image ${ref} was not pullable after ${timeout_seconds}s. Post-merge CI's Docker build job builds and pushes it. Re-run this deploy once that job has finished for this commit."
                 return 1
               fi
               echo "  ${label} image not present yet (${ref}); waited ${waited}s, retrying in ${interval_seconds}s…"

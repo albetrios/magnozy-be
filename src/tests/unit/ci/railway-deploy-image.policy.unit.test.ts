@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 const deployTool = readFileSync('tooling/setup/railway/deploy-image.ts', 'utf8');
@@ -144,11 +144,37 @@ describe('Railway deploy tooling (policy)', () => {
   });
 
   it('declares no dead target_branch input (single-trunk keeps one branch control)', () => {
-    // `target_branch` was declared in both trigger blocks and passed as `main` by every
-    // caller but never consumed — on manual dispatch it rendered a redundant single-option
-    // `[main]` dropdown beside GitHub's native branch selector, which is the one branch
-    // control on a single-trunk repo.
+    // `target_branch` was declared and passed as `main` by every caller but never consumed.
     expect(deployWorkflow).not.toContain('target_branch');
+  });
+
+  it('cannot be started by hand: it takes any image ref and verifies no signature', () => {
+    // A manual start let anyone with write access deploy a typed image ref past the
+    // `cosign verify` of release-deploy.yml. By hand there are two ways in, and neither accepts an
+    // image: release-deploy.yml (a release tag, verified) and rollback-deploy.yml (`:previous`).
+    const triggerBlock = deployWorkflow.slice(
+      deployWorkflow.indexOf('\non:\n'),
+      deployWorkflow.indexOf('\nconcurrency:\n'),
+    );
+    const triggers = [...triggerBlock.matchAll(/^ {2}(\w+):/gm)].map((match) => match[1]);
+    expect(triggers).toEqual(['workflow_call']);
+  });
+
+  it('is called only by the three deploy workflows, and none takes the image from an input', () => {
+    const workflowsDirectory = '.github/workflows';
+    const callers = readdirSync(workflowsDirectory)
+      .map((file) => ({ file, content: readFileSync(`${workflowsDirectory}/${file}`, 'utf8') }))
+      .filter(({ content }) =>
+        content.includes('uses: ./.github/workflows/reusable-railway-deploy.yml'),
+      );
+    expect(callers.map(({ file }) => file).sort()).toEqual([
+      'post-merge-ci.yml',
+      'release-deploy.yml',
+      'rollback-deploy.yml',
+    ]);
+    for (const { file, content } of callers) {
+      expect(content, file).not.toMatch(/image_override:.*\binputs\./);
+    }
   });
 
   it('selects the environment explicitly (single trunk: environment, never branch)', () => {

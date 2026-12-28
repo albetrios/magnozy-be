@@ -11,7 +11,7 @@ branch. `NODE_ENV` is set by the deploy from that environment, not stored in the
 | ----------------------------- | ------------------ | ------------------------------ |
 | Merge to `main`               | `development`      | `development`                  |
 | Published release             | `production`       | `production`                   |
-| Manual dispatch / rollback    | the chosen target  | the chosen target              |
+| Rollback (manual)             | the chosen target  | the chosen target              |
 
 | Config file | GitHub Environment | Protection |
 | ----------- | ------------------ | ---------- |

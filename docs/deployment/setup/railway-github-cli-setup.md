@@ -113,10 +113,10 @@ Merge to **main** to deploy the `development` environment; publish a release to 
 
 ## Rotating an invalid or expired Railway token
 
-The `Deploy` job in [reusable-railway-deploy.yml](../../../.github/workflows/reusable-railway-deploy.yml) runs `railway whoami` during preflight. If `RAILWAY_TOKEN` is missing, revoked, expired, or scoped to a different project, the step fails before any database migrations or `railway variable set` calls with:
+The `Deploy` job in [reusable-railway-deploy.yml](../../../.github/workflows/reusable-railway-deploy.yml) stops before any database migration when `RAILWAY_TOKEN` is missing. A token that is set but revoked, expired, or scoped to a different project is refused by Railway at the `Set Railway service variables` step, after the migrations and before anything is deployed:
 
 ```text
-Railway rejected RAILWAY_TOKEN for GitHub Environment '<env>': Invalid RAILWAY_TOKEN. ...
+Railway answered that RAILWAY_TOKEN is invalid for service <id>; retrying cannot change that answer. ...
 ```
 
 To recover:
@@ -132,7 +132,7 @@ To recover:
 
    Or push from the local env file via `pnpm github:sync <environment>`.
 
-3. **Re-run the failed `Deploy` job** from the Actions tab. The preflight will pass once `railway whoami` succeeds with the new token.
+3. **Re-run the failed `Deploy` job** from the Actions tab. The `Set Railway service variables` step passes once Railway accepts the new token.
 
 If the token authenticates but a later step still fails with permission errors, confirm `RAILWAY_SERVICE_ID` / `RAILWAY_WORKER_SERVICE_ID` belong to the same project the token is scoped to.
 

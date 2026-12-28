@@ -75,7 +75,6 @@ describe('Railway deploy: pinned CLI, secrets only where they are read (H-2)', (
     expect(holders).toEqual([
       'Derive NODE_ENV from the deploy environment',
       'Export GitHub Environment to runner',
-      'Validate Railway deploy secrets',
       'Set Railway service variables',
     ]);
     for (const step of steps.filter((candidate) => candidate.includes('"$GH_SECRETS_JSON"'))) {

@@ -9,9 +9,9 @@ How **production** deploys are gated in GitHub Actions when using [reusable-rail
 | GitHub Environment | Trigger                            | Railway target                   |
 | ------------------ | ---------------------------------- | -------------------------------- |
 | `development`      | push to `main` (every merge)       | Development stack                |
-| `production`       | manual dispatch from `main` (`release-deploy.yml`) | Production API + worker services |
+| `production`       | release published, or a manual start with its tag (`release-deploy.yml`) | Production API + worker services |
 
-Both environments deploy from `main`; the target GitHub Environment is chosen explicitly, not derived from the branch. Manual dispatch (`workflow_dispatch`) can target either environment via the `target` input.
+Both environments deploy from `main`; the target GitHub Environment is chosen explicitly, not derived from the branch. The deploy workflow itself has no manual start; by hand, `release-deploy.yml` redeploys a release `tag` to production and `rollback-deploy.yml` returns the chosen `target` to its previous image.
 
 ---
 
