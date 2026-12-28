@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import {
   PRINCIPAL_SCOPE,
   withAppDatabaseContext,
@@ -9,8 +9,10 @@ import type {
   ChannelSendingPort,
   SaveWaitingMessageInput,
 } from '@/domains/app/app.channel-ports.js';
+import { sqlArrayParameter } from '@/infrastructure/database/utils/sql-array.util.js';
 import { broadcasts } from '@/domains/app/sub-domains/broadcast/broadcast.schema.js';
 import { broadcast_recipients } from '@/domains/app/sub-domains/broadcast/broadcast-recipient/broadcast-recipient.schema.js';
+import { BroadcastRecipientRepository } from '@/domains/app/sub-domains/broadcast/broadcast-recipient/broadcast-recipient.repository.js';
 import { BroadcastRecipientService } from '@/domains/app/sub-domains/broadcast/broadcast-recipient/broadcast-recipient.service.js';
 import type { SegmentConditions } from '@/domains/app/sub-domains/broadcast/broadcast-segment/broadcast-segment-condition.dto.js';
 import { InstagramOutgoingMessageService } from '@/domains/app/sub-domains/instagram-sending/instagram-outgoing-message/instagram-outgoing-message.service.js';
@@ -632,6 +634,92 @@ describe('BroadcastRecipientService (database)', () => {
       expect(await candidates()).toEqual([]);
       await insertBroadcast({ status: 'waiting_for_chats', mode: 'when_chat_opens' });
       expect(await candidates()).toEqual([open.id]);
+    });
+
+    // The save of an automation that ended 14,000 runs hit the 5-second statement limit: on stale
+    // statistics the read scanned the open keys once per person.
+    it('after a bulk end reads the open keys a fixed number of times, not once per person, on stale statistics', async () => {
+      const count = 2_000;
+      const stillInRun = 3;
+      const automation = await insertAutomation({
+        organizationId: organization.id,
+        instagramAccountId: account.id,
+      });
+      await lead();
+      const operator = getOperatorDatabase();
+      await operator.execute(sql`ANALYZE app.contacts`);
+      await operator.execute(sql`
+        INSERT INTO app.contacts
+          (public_id, organization_id, channel_account_id, instagram_user_id, username, first_seen_at)
+        SELECT 'con_' || lpad(series::text, 21, '0'), ${organization.id}::bigint,
+               ${account.channel_account_id}::bigint, (9100000000000 + series)::text,
+               'ended.' || series, now()
+          FROM generate_series(1, ${count}::int) AS series`);
+      const { rows } = await operator.execute<{ id: string }>(
+        sql`SELECT id FROM app.contacts WHERE username LIKE 'ended.%' ORDER BY id`,
+      );
+      const contactIds = rows.map((row) => Number(row.id));
+      await operator.execute(sql`
+        INSERT INTO app.automation_runs
+          (public_id, organization_id, automation_id, contact_id, trigger_type, trigger_occurred_at,
+           once_key, status, current_step, last_instagram_event_key)
+        SELECT 'run_' || lpad(id::text, 21, '0'), organization_id, ${automation.id}::bigint, id,
+               'dm_keyword', now(), 'ended', 'running', 'messages', 'message:ended-' || id
+          FROM app.contacts WHERE username LIKE 'ended.%'`);
+      await operator.execute(sql`
+        INSERT INTO app.automation_run_open_keys
+          (organization_id, automation_id, contact_id, automation_run_id, automation_run_started_at)
+        SELECT organization_id, automation_id, contact_id, id, started_at
+          FROM app.automation_runs WHERE automation_id = ${automation.id}::bigint`);
+      await operator.execute(
+        sql`DELETE FROM app.automation_run_open_keys WHERE contact_id <> ALL(${sqlArrayParameter({
+          type: 'bigint',
+          values: contactIds.slice(0, stillInRun),
+        })})`,
+      );
+      await operator.execute(sql`ANALYZE app.automation_run_open_keys`);
+
+      const { free, scans } = await inUnit(async (databaseHandle) => {
+        const answer = await new BroadcastRecipientRepository(
+          databaseHandle,
+        ).listContactsFreeForBroadcast({ organizationId: organization.id, contactIds });
+        const read = await databaseHandle.execute<{ scans: string }>(
+          sql`SELECT pg_stat_get_xact_numscans('app.automation_run_open_keys'::regclass) AS scans`,
+        );
+        return { free: answer, scans: Number(read.rows[0]?.scans) };
+      });
+      expect(free).toEqual(contactIds.slice(stillInRun).map((id) => ({ id, is_chat_open: false })));
+      expect(scans).toBeLessThan(10);
+    });
+
+    it('after a bulk end leaves out who holds another open run or a waiting broadcast', async () => {
+      const [free, inRun, inBroadcast] = [await lead(), await lead(), await lead()];
+      const automation = await insertAutomation({
+        organizationId: organization.id,
+        instagramAccountId: account.id,
+      });
+      await insertAutomationRun({
+        organizationId: organization.id,
+        automationId: automation.id,
+        contactId: inRun.id,
+      });
+      const broadcast = await insertBroadcast();
+      await getOperatorDatabase().insert(broadcast_recipients).values({
+        organization_id: organization.id,
+        channel_account_id: account.channel_account_id,
+        broadcast_id: broadcast.id,
+        broadcast_started_at: new Date(),
+        contact_id: inBroadcast.id,
+        status: 'waiting',
+      });
+      expect(
+        await inUnit((databaseHandle) =>
+          new BroadcastRecipientRepository(databaseHandle).listContactsFreeForBroadcast({
+            organizationId: organization.id,
+            contactIds: [inBroadcast.id, inRun.id, free.id],
+          }),
+        ),
+      ).toEqual([{ id: free.id, is_chat_open: true }]);
     });
 
     it("skips her waiting recipients at her erasure and a cancel's piece, and counts her first reply once", async () => {

@@ -128,6 +128,8 @@ describe('webhook-url.util', () => {
     ['64:ff9b::7f00:1', 'NAT64-embedded loopback 127.0.0.1'],
     ['::127.0.0.1', 'IPv4-compatible loopback'],
     ['::10.0.0.1', 'IPv4-compatible private'],
+    ['::7f00:1', 'IPv4-compatible loopback in hex'],
+    ['::a9fe:a9fe', 'IPv4-compatible cloud metadata in hex'],
   ])('rejects a hostname resolving to %s (%s)', async (address) => {
     mockDnsLookupAll([{ address, family: 6 }]);
     await expect(validateWebhookUrl('https://partner.example.com/hook')).rejects.toMatchObject({

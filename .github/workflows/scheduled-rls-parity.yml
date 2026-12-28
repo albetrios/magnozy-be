@@ -184,17 +184,13 @@ jobs:
           VITEST_DOMAIN_FILTER: ${{ matrix.domains }}
         run: pnpm vitest run --project unit-db
 
-      - name: e2e
+      # Both projects in one run, as PR CI's shards do: a group whose slices have no e2e file still
+      # runs its integration tests, and a group with neither still fails.
+      - name: e2e + integration
         if: matrix.suite == 'e2e-integration'
         env:
           VITEST_DOMAIN_FILTER: ${{ matrix.domains }}
-        run: pnpm test:e2e
-
-      - name: integration
-        if: matrix.suite == 'e2e-integration'
-        env:
-          VITEST_DOMAIN_FILTER: ${{ matrix.domains }}
-        run: pnpm test:integration
+        run: pnpm vitest run --project e2e --project integration
 
       - name: security (SET LOCAL ROLE magnozy_be_app suites)
         if: matrix.suite == 'security'

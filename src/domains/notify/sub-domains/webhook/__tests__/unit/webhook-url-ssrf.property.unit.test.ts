@@ -138,8 +138,13 @@ describe('webhook SSRF guard over IP ranges (property)', () => {
   });
 
   // Special-purpose IPv6 blocks that reach an internal IPv4 (or are never public): site-local,
-  // SIIT, 6to4, Teredo, discard — each must be refused even though no list names it.
+  // SIIT, 6to4, Teredo, discard, IPv4-compatible (`::a.b.c.d`, which a URL rewrites to hex) — each
+  // must be refused even though no list names it.
   it.each([
+    '::127.0.0.1',
+    '::7f00:1',
+    '::a9fe:a9fe',
+    '::808:808',
     'fec0::1',
     '::ffff:0:7f00:1',
     '::ffff:0:a9fe:a9fe',
