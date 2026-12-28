@@ -44,8 +44,22 @@ describe('.gitleaks.toml (the secret scan has rules)', () => {
   });
 });
 
-/** Base64 that opens a private key (PKCS#1, PKCS#8 or SEC1), on any line of a file. */
-const PRIVATE_KEY_BODY = /(?:MII[CEJ]|MIGH|MHcC)[A-Za-z0-9+/]{40,}/;
+/**
+ * Base64 that opens an unencrypted private key (PKCS#1, PKCS#8 or SEC1) of any type and size, on any
+ * line of a file: a DER sequence whose first field is the version number. A public key and a
+ * certificate open with another sequence. The three forms are the three DER length encodings.
+ */
+const PRIVATE_KEY_BODY =
+  /(?:M[A-H][A-Za-z0-9+/]CAQ(?:Aw|EE)|MI[GH][A-Za-z0-9+/]AgE[AB]|MII[A-Za-z0-9+/]{3}IBA)[A-Za-z0-9+/]{24,}/;
+
+/** One generated key pair of each kind a test might commit. */
+const KEY_PAIRS = {
+  'RSA 2048': generateKeyPairSync('rsa', { modulusLength: 2048 }),
+  'RSA 3072': generateKeyPairSync('rsa', { modulusLength: 3072 }),
+  'EC P-256': generateKeyPairSync('ec', { namedCurve: 'P-256' }),
+  'EC P-384': generateKeyPairSync('ec', { namedCurve: 'P-384' }),
+  Ed25519: generateKeyPairSync('ed25519'),
+};
 
 /**
  * This repository is public, so a private key in a file is a key anyone can sign with, test fixture
@@ -53,15 +67,18 @@ const PRIVATE_KEY_BODY = /(?:MII[CEJ]|MIGH|MHcC)[A-Za-z0-9+/]{40,}/;
  * Generate a test key when the test runs instead.
  */
 describe('tracked files', () => {
-  it('are searched with a pattern that finds a private key and passes a public one', () => {
-    const { privateKey, publicKey } = generateKeyPairSync('rsa', {
-      modulusLength: 2048,
-      publicKeyEncoding: { type: 'spki', format: 'pem' },
-      privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
-    });
-    expect(privateKey).toMatch(PRIVATE_KEY_BODY);
-    expect(publicKey).not.toMatch(PRIVATE_KEY_BODY);
-  });
+  it.each(Object.entries(KEY_PAIRS))(
+    'are searched with a pattern that finds an %s private key and passes its public one',
+    (_name, { privateKey, publicKey }) => {
+      const pem = { format: 'pem' } as const;
+      expect(privateKey.export({ ...pem, type: 'pkcs8' })).toMatch(PRIVATE_KEY_BODY);
+      expect(publicKey.export({ ...pem, type: 'spki' })).not.toMatch(PRIVATE_KEY_BODY);
+      if (privateKey.asymmetricKeyType === 'rsa')
+        expect(privateKey.export({ ...pem, type: 'pkcs1' })).toMatch(PRIVATE_KEY_BODY);
+      if (privateKey.asymmetricKeyType === 'ec')
+        expect(privateKey.export({ ...pem, type: 'sec1' })).toMatch(PRIVATE_KEY_BODY);
+    },
+  );
 
   it('hold no private key', () => {
     const files = runTestGit({ repositoryRoot: process.cwd(), gitArguments: ['ls-files', '-z'] })
