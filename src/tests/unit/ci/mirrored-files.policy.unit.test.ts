@@ -25,7 +25,7 @@ const COPIES = [
   // This repository's CI actions, which magnozy-fe copies rather than using them as
   // `<owner>/<this repository>/...@<sha>`: the runner downloads that whole repository, and its
   // tracked `.mcp.json` and `.cursor/mcp.json` link to a gitignored file, so the download stops at
-  // "Could not find file" before any step. .gitleaksignore lists test-env's fake keypair.
+  // "Could not find file" before any step.
   '.github/actions/ci-failure-issue/action.yml',
   '.github/actions/ci-failure-issue/ci-failure-issue.sh',
   '.github/actions/ci-failure-issue/fix-plan.mjs',
