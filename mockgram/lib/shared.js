@@ -18,7 +18,7 @@ const parse = (s, fallback = null) => {
   }
 };
 
-/** The same, without blocking the event loop (the fake answers meepzo-be's calls on that loop). */
+/** The same, without blocking the event loop (the fake answers magnozy-be's calls on that loop). */
 export async function writeAtomicAsync(path, text) {
   const tmp = `${path}.${process.pid}.${randomBytes(3).toString('hex')}.tmp`;
   try {
@@ -32,7 +32,7 @@ export async function writeAtomicAsync(path, text) {
 
 /**
  * JSON.stringify(value, null, space) in small pieces: it gives the event loop back (setImmediate) every ~15 ms,
- * so a big report never stalls the fake's answers to meepzo-be (F6, 5 Dec: a ~16 s stall made meepzo-be's
+ * so a big report never stalls the fake's answers to magnozy-be (F6, 5 Dec: a ~16 s stall made magnozy-be's
  * sends time out). Same text as JSON.stringify for plain data (objects, arrays, strings, numbers, booleans, null, toJSON).
  */
 export async function stringifyAsync(value, space = 0) {
@@ -197,7 +197,7 @@ export function parsePsqlJson(out) {
 
 /**
  * Runs one read-only SELECT on the test database (magnozy_ti) and returns the rows as objects.
- * psql inside meepzo-be's Postgres container (docker exec).
+ * psql inside magnozy-be's Postgres container (docker exec).
  * Wrapped in BEGIN READ ONLY … ROLLBACK, with a statement limit (statementTimeoutMs, default 20 s; 1–120 s)
  * and a wait for psql of timeoutMs (default: the statement limit + 10 s). Never the real database "magnozy".
  * Returns { rows } or { error }.
@@ -208,8 +208,8 @@ export function parsePsqlJson(out) {
  * Returns { container } or { error }.
  */
 export function testDbContainer(env = loadEnv()) {
-  const container = String(env.MEEPZO_PG_CONTAINER || process.env.MEEPZO_PG_CONTAINER || 'mockgram-postgres').trim();
-  if (container === 'magnozy-be-postgres' || container === 'meepzo-postgres') {
+  const container = String(env.MAGNOZY_PG_CONTAINER || process.env.MAGNOZY_PG_CONTAINER || 'mockgram-postgres').trim();
+  if (container === 'magnozy-be-postgres') {
     return { error: `Refused: ${container} is magnozy-be's own database box, not Mockgram's copy. Start Mockgram with pnpm mockgram:start.` };
   }
   return { container };
@@ -226,7 +226,7 @@ export async function readOnlySql(sql, params = [], { env = loadEnv(), statement
   if (!/^[a-z0-9_]+$/.test(dbName) || dbName === 'magnozy') return { error: `Refused: database "${dbName}" is not the test database.`, sql: stmt };
   const stmtMs = Math.round(Number(statementTimeoutMs));
   if (!Number.isFinite(stmtMs) || stmtMs < 1000 || stmtMs > 120_000) return { error: `statementTimeoutMs must be 1000–120000 (got ${statementTimeoutMs}).`, sql: stmt };
-  // Same box as lib/meepzo-db.js writeSql: Mockgram's own Postgres box (never magnozy-be's own box).
+  // Same box as lib/magnozy-db.js writeSql: Mockgram's own Postgres box (never magnozy-be's own box).
   const box = testDbContainer(env);
   if (box.error) return { error: box.error, sql: stmt };
   const { container } = box;

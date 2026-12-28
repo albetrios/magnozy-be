@@ -1,6 +1,6 @@
-// Part B of the spec: meepzo-be calls Meta's Graph API (graph.facebook.com/v27.0, B1-B24), the fake
+// Part B of the spec: magnozy-be calls Meta's Graph API (graph.facebook.com/v27.0, B1-B24), the fake
 // checks each call and answers like Meta: exactly 200 + JSON for a success, Meta's error shape for an
-// error. meepzo-be uses Meta's business login ("Unified Login"): the token belongs to a business, and
+// error. magnozy-be uses Meta's business login ("Unified Login"): the token belongs to a business, and
 // the Instagram account id (the webhook entry id) is the id in every call path.
 import { createHmac } from 'node:crypto';
 import { existsSync } from 'node:fs';
@@ -13,11 +13,11 @@ import * as delivery from './delivery.js';
 
 export const VERSION = 'v27.0';
 const HOST = 'graph.facebook.com';
-/** The permissions the business login grants. meepzo-be needs the first three. */
+/** The permissions the business login grants. magnozy-be needs the first three. */
 const PERMISSIONS = ['instagram_basic', 'instagram_manage_messages', 'instagram_manage_comments', 'business_management', 'pages_show_list', 'ads_read'];
-/** The six webhook fields meepzo-be turns on for each account. */
+/** The six webhook fields magnozy-be turns on for each account. */
 const WEBHOOK_FIELDS = ['comments', 'live_comments', 'messages', 'messaging_postbacks', 'messaging_referral', 'message_reactions'];
-// Button payloads meepzo-be sends: an automation's aut_…::run_…[::igm_…] or a broadcast's brc_…::igm_….
+// Button payloads magnozy-be sends: an automation's aut_…::run_…[::igm_…] or a broadcast's brc_…::igm_….
 const PAYLOAD_RE = /^(aut_[a-z0-9]{21}::run_[a-z0-9]{21}(::igm_[a-z0-9]{21})?|brc_[a-z0-9]{21}::igm_[a-z0-9]{21})$/;
 export const SUMMARY = {
   B1: 'login code → token',
@@ -470,7 +470,7 @@ const handlers = {
     if (!check(!!row && row.user_id === owner.row.user_id, `Path id is the token's Instagram account id ${owner.row.user_id}`)) return notFound(route.id);
     const fields = JSON.parse(row.subscribed_fields || '[]');
     if (!row.webhooks_on || row.app_removed || !fields.length) return ok({ data: [] });
-    return ok({ data: [{ id: ctx.env.META_APP_ID, name: 'Meepzo (test app)', subscribed_fields: fields }] });
+    return ok({ data: [{ id: ctx.env.META_APP_ID, name: 'Magnozy (test app)', subscribed_fields: fields }] });
   },
 
   B13(ctx, { q, check, route, owner }) {
@@ -746,7 +746,7 @@ const handlers = {
     return {
       ...ok(noMid ? { recipient_id: user.id } : { recipient_id: user.id, message_id: mid }),
       summary: `DM to @${user.username}${comment ? ' (private reply)' : ''}: ${short(shape.text, 40)}`,
-      // Like Instagram: our own DM comes back as an echo, with the same message id meepzo-be got.
+      // Like Instagram: our own DM comes back as an echo, with the same message id magnozy-be got.
       after: () =>
         sendWebhook(ctx, {
           payload: messagingBody(ctx, { message: { mid, text: shape.text, is_echo: true } }, { from: acc.user_id, to: user.id }),
@@ -930,7 +930,7 @@ function switchWait(sw, def) {
   return def.delay || 0;
 }
 
-/** Handles one call from meepzo-be. Returns { status, headers, payload }. */
+/** Handles one call from magnozy-be. Returns { status, headers, payload }. */
 export async function handleGraph(ctx, req, url, rawBody) {
   const started = Date.now();
   const q = url.searchParams;
@@ -958,7 +958,7 @@ export async function handleGraph(ctx, req, url, rawBody) {
   if (route.code) check(host === HOST, `Host is ${HOST} (got ${host})`);
   if (['B11', 'B12', 'B15', 'B21'].includes(route.code) && rawBody) check(contentType.includes('application/json'), 'Content-Type is application/json');
 
-  const tripId = ctx.tripForIncoming(`meepzo-be called on its own (${route.code || 'unknown'})`);
+  const tripId = ctx.tripForIncoming(`magnozy-be called on its own (${route.code || 'unknown'})`);
   // The fake user this call is about (also shown in the call log): B10 the user, B12/B19/B20 the comment's
   // author, B11 the DM's recipient (recipient.id, or the author of recipient.comment_id). Null otherwise.
   // A switch made for one user (switches.user_id) only fires on calls whose info.userId is that user.
@@ -976,7 +976,7 @@ export async function handleGraph(ctx, req, url, rawBody) {
   const sw = route.code ? ctx.takeSwitch(route.code, info) : null;
   const def = sw ? ERRORS[sw.error] : null;
 
-  // What meepzo-be sent, as the call log shows it.
+  // What magnozy-be sent, as the call log shows it.
   const shownUrl = `${req.method} https://${host === '(called the fake directly)' ? HOST : host}${url.pathname}${url.search}`;
   const reqHeaders = headerText({
     Authorization: req.headers.authorization ? `Bearer ${short(req.headers.authorization.slice(7), 20)}` : undefined,
@@ -1064,7 +1064,7 @@ export async function handleGraph(ctx, req, url, rawBody) {
     ms: Date.now() - started,
   });
   if (out.after && out.status === 200) {
-    // Echo timing (lib/delivery.js): "early" starts our own echo BEFORE the answer goes back to meepzo-be
+    // Echo timing (lib/delivery.js): "early" starts our own echo BEFORE the answer goes back to magnozy-be
     // (not awaited, so a slow webhook never holds the answer). late / missing are handled inside sendWebhook.
     if (out.echo && echoTimingOf(ctx).before) out.after().catch(() => {});
     else setTimeout(() => out.after().catch(() => {}), 300);

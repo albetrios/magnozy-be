@@ -1,14 +1,14 @@
-// One-time setup, run after the fake and meepzo-be are running:
+// One-time setup, run after the fake and magnozy-be are running:
 //   node setup.js
-// 1. Checks meepzo-be has the same META_* test values (the webhook setup check, A1).
-// 2. Logs in to meepzo-be with its local demo admin, by email code (runs pnpm db:seed:demo-admin once if needed).
-// 3. Connects the fake account through meepzo-be's normal connect routes:
+// 1. Checks magnozy-be has the same META_* test values (the webhook setup check, A1).
+// 2. Logs in to magnozy-be with its local demo admin, by email code (runs pnpm db:seed:demo-admin once if needed).
+// 3. Connects the fake account through magnozy-be's normal connect routes:
 //    start → login code → callback (B1, B2, B3, B6) → pick the account (B3, B13, B4).
-// 4. Opens the post picker once (B7), so you can see the fake's posts in meepzo-be.
+// 4. Opens the post picker once (B7), so you can see the fake's posts in magnozy-be.
 // 5. Makes the test automations and puts them live: comment "guide", DM "price", story reply "sale".
 // Running it again is safe: it skips what is already there.
 import { loadEnv } from './lib/env.js';
-import { brief, call, connectAccount, dataOf, ensureAutomations, loginDemo, readAccount, waitForMeepzo } from './lib/meepzo.js';
+import { brief, call, connectAccount, dataOf, ensureAutomations, loginDemo, readAccount, waitForMagnozy } from './lib/magnozy.js';
 
 const env = loadEnv();
 const say = (s) => console.log(s);
@@ -25,20 +25,20 @@ async function main() {
   }
   say(`${okMark} Mockgram is running (${env.FAKE_URL})`);
 
-  if (!(await waitForMeepzo(env, 60))) {
-    say(`${badMark} meepzo-be is not answering on ${env.MEEPZO_API_URL}. Start it: node start-app.js`);
+  if (!(await waitForMagnozy(env, 60))) {
+    say(`${badMark} magnozy-be is not answering on ${env.MAGNOZY_API_URL}. Start it: node start-app.js`);
     process.exit(1);
   }
   const verify = await call(env, 'GET', `${env.WEBHOOK_PATH}?hub.mode=subscribe&hub.verify_token=${encodeURIComponent(env.META_WEBHOOK_VERIFY_TOKEN)}&hub.challenge=42`);
   if (verify.status === 503) {
-    say(`${badMark} meepzo-be has no META_* values. Start it with: node start-app.js (not plain pnpm dev)`);
+    say(`${badMark} magnozy-be has no META_* values. Start it with: node start-app.js (not plain pnpm dev)`);
     process.exit(1);
   }
   if (verify.status !== 200 || verify.text !== '42') {
-    say(`${badMark} meepzo-be's verify token is different from mockgram/.env (${brief(verify)}). Restart: node start-app.js`);
+    say(`${badMark} magnozy-be's verify token is different from mockgram/.env (${brief(verify)}). Restart: node start-app.js`);
     process.exit(1);
   }
-  say(`${okMark} meepzo-be is running with the same META_* test values`);
+  say(`${okMark} magnozy-be is running with the same META_* test values`);
 
   const { token, organization } = await loginDemo(env, { log: say });
   say(`${okMark} logged in as ${env.DEMO_EMAIL} (email code), team "${organization?.name || env.DEMO_ORG_SLUG}"`);
@@ -58,7 +58,7 @@ async function main() {
     acc = await readAccount(env, token, igId);
   }
   if (!acc) {
-    say(`${badMark} meepzo-be has no account for @${fake.account.username} after connect`);
+    say(`${badMark} magnozy-be has no account for @${fake.account.username} after connect`);
     process.exit(1);
   }
 

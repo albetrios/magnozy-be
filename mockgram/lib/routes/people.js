@@ -1,9 +1,9 @@
-// Route plug-in "people": one person's times and contact fields in meepzo-be's TEST database (magnozy_ti),
+// Route plug-in "people": one person's times and contact fields in magnozy-be's TEST database (magnozy_ti),
 // and a fake user's own profile. Return undefined when the request is not for this plug-in.
 // api = { req, res, url, m, p, body, raw, w, ctx, bulk, db, env, send, worlds }
 // Return a plain object to answer 200 JSON, or { __handled: true } after you answered with api.send / api.res.
 //
-//   POST /test/meepzo/move-time  {user, minutes | hours | days | to: 'before_midnight', what?, account?, dry_run?}
+//   POST /test/magnozy/move-time  {user, minutes | hours | days | to: 'before_midnight', what?, account?, dry_run?}
 //                                moves her stored times back in magnozy_ti, as if that time passed for her
 //                                what: list or "a,b" of window, opening, messages, runs, comments, limits,
 //                                broadcast, conversation, contact, all (default all)
@@ -12,18 +12,18 @@
 //                                jobs: each moved waiting FAST-lane message's delayed BullMQ ticket (instagram-send-fast,
 //                                prefix magnozy:mockgram:bull) is promoted (new not_before passed) or its delay changed
 //                                (still ahead): lib/move-time-jobs.js, loaded fresh at each call (no fake restart)
-//   POST /test/meepzo/contact    {user, email?, phone?, dry_run?}  she "already has" an email / phone (null clears)
-//   GET  /test/meepzo/person?user=<id or @username>              her stored times, email and phone (read-only)
+//   POST /test/magnozy/contact    {user, email?, phone?, dry_run?}  she "already has" an email / phone (null clears)
+//   GET  /test/magnozy/person?user=<id or @username>              her stored times, email and phone (read-only)
 //   POST /test/users/profile     {user, follower_count?, name?}   the FAKE's own users row (what B10 answers)
 //
-// user = a fake user id or @username of this world (?account=<username> picks the world). In meepzo-be she is
+// user = a fake user id or @username of this world (?account=<username> picks the world). In magnozy-be she is
 // found by her Instagram id (users.id) on this world's account (account.user_id). Free SQL is never taken:
-// these routes call only the functions of lib/meepzo-db.js. The real meepzo-be (port 3000, database meepzo)
+// these routes call only the functions of lib/magnozy-db.js. The real magnozy-be (port 3000, database magnozy)
 // is refused there.
 import { statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { ActionError } from '../actions.js';
-import { moveTimesBack, readPerson, setContactFields } from '../meepzo-db.js';
+import { moveTimesBack, readPerson, setContactFields } from '../magnozy-db.js';
 
 /** lib/move-time-jobs.js, imported again whenever the file changed (?v=<mtime>), so its edits need no fake restart. */
 const JOBS_URL = new URL('../move-time-jobs.js', import.meta.url);
@@ -34,11 +34,11 @@ async function loadMoveTimeJobs() {
 
 export default async function routes(api) {
   const { m, p, body, ctx, env, url } = api;
-  if (!p.startsWith('/test/meepzo/') && p !== '/test/users/profile') return undefined;
+  if (!p.startsWith('/test/magnozy/') && p !== '/test/users/profile') return undefined;
 
-  if (m === 'POST' && p === '/test/meepzo/move-time') return moveTime(ctx, env, body);
-  if (m === 'POST' && p === '/test/meepzo/contact') return contact(ctx, env, body);
-  if (m === 'GET' && p === '/test/meepzo/person') return person(ctx, env, url.searchParams.get('user'));
+  if (m === 'POST' && p === '/test/magnozy/move-time') return moveTime(ctx, env, body);
+  if (m === 'POST' && p === '/test/magnozy/contact') return contact(ctx, env, body);
+  if (m === 'GET' && p === '/test/magnozy/person') return person(ctx, env, url.searchParams.get('user'));
   if (m === 'POST' && p === '/test/users/profile') return profile(ctx, body);
   return undefined;
 }
@@ -64,7 +64,7 @@ function whoOf(ctx, value) {
 
 const truthy = (v) => v === true || v === 'true' || v === 1 || v === '1';
 
-/** POST /test/meepzo/move-time */
+/** POST /test/magnozy/move-time */
 async function moveTime(ctx, env, body) {
   const who = whoOf(ctx, body.user ?? body.user_id ?? body.username);
   const dryRun = truthy(body.dry_run);
@@ -91,12 +91,12 @@ async function moveTime(ctx, env, body) {
   const out = { ok: true, dry_run: dryRun || undefined, user: who.user, account: `@${who.account}`, account_user_id: who.accountUserId, person };
   if (accountPart) out.account_times = accountPart;
   Object.assign(out, jobs);
-  out.note = 'Only magnozy_ti changed (never the real meepzo). The fake\'s own times did not move: use POST /test/age or the clock for those.';
+  out.note = 'Only magnozy_ti changed (never the real magnozy). The fake\'s own times did not move: use POST /test/age or the clock for those.';
   if (jobs?.jobs_error) out.note += ` WARNING: the BullMQ ticket step had an error (${jobs.jobs_error}): a moved fast-lane DM may still wait for its old time (see jobs).`;
   return out;
 }
 
-/** POST /test/meepzo/contact */
+/** POST /test/magnozy/contact */
 async function contact(ctx, env, body) {
   const who = whoOf(ctx, body.user ?? body.user_id ?? body.username);
   const fields = {};
@@ -106,7 +106,7 @@ async function contact(ctx, env, body) {
   return { ok: true, user: who.user, account: `@${who.account}`, ...r };
 }
 
-/** GET /test/meepzo/person?user= */
+/** GET /test/magnozy/person?user= */
 async function person(ctx, env, user) {
   const who = whoOf(ctx, user);
   const r = await readPerson(env, { igUserId: who.igUserId, accountUserId: who.accountUserId });
@@ -135,6 +135,6 @@ function profile(ctx, body) {
     ok: true,
     user: { id: after.id, username: after.username, name: after.name, follower_count: after.follower_count, follows: !!after.follows },
     changed: keys,
-    note: 'Only the fake\'s db changed. meepzo-be sees it at its next profile read of this user (B10).',
+    note: 'Only the fake\'s db changed. magnozy-be sees it at its next profile read of this user (B10).',
   };
 }

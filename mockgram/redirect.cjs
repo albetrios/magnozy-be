@@ -1,14 +1,14 @@
 'use strict';
-// Preloaded into meepzo-be's API and worker:
+// Preloaded into magnozy-be's API and worker:
 //   NODE_OPTIONS='--require "<path>/mockgram/redirect.cjs"'
 // start-app.js does this for you.
 //
-// meepzo-be has Meta's hosts fixed in its code and calls them with Node's fetch.
-// This file wraps fetch: calls to graph.facebook.com (Meta's Graph API, used by meepzo-be now)
+// magnozy-be has Meta's hosts fixed in its code and calls them with Node's fetch.
+// This file wraps fetch: calls to graph.facebook.com (Meta's Graph API, used by magnozy-be now)
 // go to the fake (http://localhost:4010) with the same path, query, headers and body.
 // graph.instagram.com and api.instagram.com (the old Instagram Login hosts) are caught too, so a
 // call to them can never reach the real internet either. Every other host goes out unchanged.
-// meepzo-be's own code is not changed.
+// magnozy-be's own code is not changed.
 //
 // Meta's file hosts (names ending .fbcdn.net, .fbsbx.com, .cdninstagram.com: DM photos, voice notes,
 // videos, files) go to the fake's file CDN: https://<host>/<path>?<query> -> <fake>/cdn/<path>?<query>.

@@ -1,12 +1,12 @@
 // Connects extra fake accounts next to @fake.test.shop in the TEST COPY only (3100 / magnozy_ti), through
-// meepzo-be's normal connect routes, and makes their 3 test automations. Safe to run again (skips what is there).
+// magnozy-be's normal connect routes, and makes their 3 test automations. Safe to run again (skips what is there).
 //   node mockgram/tools/connect-extra-accounts.mjs lane2.shop lane3.shop …
 // 14 Dec 2026, flow test run (user's yes: more fake accounts for parallel lanes and the multi-account tests).
 import { loadEnv } from '../lib/env.js';
-import { brief, connectAccount, ensureAutomations, listChannelAccounts, loginDemo, readAccount } from '../lib/meepzo.js';
+import { brief, connectAccount, ensureAutomations, listChannelAccounts, loginDemo, readAccount } from '../lib/magnozy.js';
 
 const env = loadEnv();
-if (!String(env.MEEPZO_API_URL).includes(String(env.TEST_MEEPZO_PORT))) throw new Error(`not the test copy: ${env.MEEPZO_API_URL}`);
+if (!String(env.MAGNOZY_API_URL).includes(String(env.TEST_MAGNOZY_PORT))) throw new Error(`not the test copy: ${env.MAGNOZY_API_URL}`);
 const names = process.argv.slice(2);
 if (!names.length) throw new Error('Give account names: lane2.shop lane3.shop …');
 

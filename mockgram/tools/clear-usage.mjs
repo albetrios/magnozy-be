@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Clears a high Meta usage reading that meepzo-be stored for one fake account (app.channel_connection_usages),
+// Clears a high Meta usage reading that magnozy-be stored for one fake account (app.channel_connection_usages),
 // the way Meta would: one Graph answer with a low x-business-use-case-usage header.
 //
 //   node tools/clear-usage.mjs <account username>        e.g. node tools/clear-usage.mjs fake.test.shop
@@ -7,7 +7,7 @@
 // Steps: (1) print the stored rows (read-only SQL on
 // magnozy_ti); refuse while a wait_until is in the future (prints how long to wait); (2) POST /test/usage
 // {mode:'fixed', percent:1, regain_min:0} on that account's world; (3) a new fake user DMs "price" (the base
-// automation 'TI DM price' answers, so meepzo-be makes a Graph call and reads the headers); (4) read-only poll,
+// automation 'TI DM price' answers, so magnozy-be makes a Graph call and reads the headers); (4) read-only poll,
 // at most 3 min, until the connection's highest stored percent is below 80; (5) always POST /test/usage
 // {mode:'off', regain_min:0}; (6) print the rows after. Never writes the database. Exit 0 = cleared, 1 = not.
 import { readOnlySql } from '../lib/shared.js';
@@ -56,7 +56,7 @@ const before = await rows();
 show('Before', before);
 const waitMs = before.reduce((m, r) => Math.max(m, r.wait_until ? Date.parse(r.wait_until) - Date.now() : 0), 0);
 if (waitMs > 0) {
-  console.log(`Refused: meepzo-be's usage wait is still on for ${Math.ceil(waitMs / 1000)} s (until ${new Date(Date.now() + waitMs).toISOString()}). A send now would be held. Run again after that.`);
+  console.log(`Refused: magnozy-be's usage wait is still on for ${Math.ceil(waitMs / 1000)} s (until ${new Date(Date.now() + waitMs).toISOString()}). A send now would be held. Run again after that.`);
   process.exit(1);
 }
 if (!before.length || top(before) < 80) console.log(`Note: the highest stored percent is ${top(before)} % (below 80); clearing anyway.`);
@@ -83,7 +83,7 @@ try {
     if (Date.now() >= end) break;
     await sleep(2000);
   }
-  console.log(seen ? `Graph call answered with usage 1 %: ${seen.code} ${seen.method} ${seen.path} → ${seen.status}` : 'No Graph call from meepzo-be within 3 min.');
+  console.log(seen ? `Graph call answered with usage 1 %: ${seen.code} ${seen.method} ${seen.path} → ${seen.status}` : 'No Graph call from magnozy-be within 3 min.');
 } finally {
   await fake('POST', '/test/usage', { mode: 'off', regain_min: 0 }).catch((e) => console.log(`Could not set the fake usage back to off: ${e.message}`));
   console.log(`Fake usage of @${name}: off again.`);

@@ -4,18 +4,18 @@
 // def.options.small / def.options.big). A batch with `big: true` uses small merged with big (the UI-only
 // fields `note` and `bigNote` left out); otherwise small.
 //
-// meepzo-be's pace (meepzo-be instagram-sending.constants.ts:19-28, instagram-account-settings.serializer.ts
+// magnozy-be's pace (magnozy-be instagram-sending.constants.ts:19-28, instagram-account-settings.serializer.ts
 // resolveInstagramEffectiveLimits): opening DMs (private replies to comments) of ONE account go in boxes of
 // 3600 ÷ the account's opening hour limit seconds. The limit is the owner's `opening_hour_limit` (1–700) when
 // set, else 150 an hour for an account connected less than 7 days ago, else 600. The 1.5 s gap
 // (SLOW_LANE_SETTINGS.minimumGapMilliseconds) is only a floor. Other DMs (follow, email, phone, final) are
 // counted at 1.5 s each, to be safe.
-import * as meepzo from './meepzo.js';
+import * as magnozy from './magnozy.js';
 
 export const NEW_ACCOUNT_HOUR_LIMIT = 150;
 export const OPENING_HOUR_LIMIT_DEFAULT = 600;
 export const NEW_ACCOUNT_DAYS = 7;
-/** meepzo-be's floor between two DMs of one account (seconds). */
+/** magnozy-be's floor between two DMs of one account (seconds). */
 export const FLOOR_GAP_SEC = 1.5;
 /** The fake's highest bulk step time limit (server.js bulkSettings: 10–86400 s). */
 const STEP_TIMEOUT_MAX = 86_400;
@@ -140,14 +140,14 @@ export function needSec(o = {}, openingLimit = NEW_ACCOUNT_HOUR_LIMIT) {
  */
 export function caseLimitMs(o, openingLimit, base = 10 * MIN, lanes = 0) {
   const n = needSec(o, openingLimit);
-  // Same load margin as the step floor: with 8+ lanes at once one local meepzo-be worker sends slower than its box
+  // Same load margin as the step floor: with 8+ lanes at once one local magnozy-be worker sends slower than its box
   // (5 Dec: ~7.9 s instead of 5.14 s per opening DM), so TB-1 hit a 1.5× limit while still sending.
   return Math.max(base, Math.ceil((n.sec * loadMargin(lanes) + 600) * 1000));
 }
 
 /**
- * The longest wait (seconds) of one user for her opening DM: when the openings come faster than meepzo-be's
- * box (openings × box > arrivals), a queue builds and meepzo-be sends the newest comment first, so the oldest
+ * The longest wait (seconds) of one user for her opening DM: when the openings come faster than magnozy-be's
+ * box (openings × box > arrivals), a queue builds and magnozy-be sends the newest comment first, so the oldest
  * user may wait for the whole queue (openings × box). Else the queue stays short: about 3 boxes.
  */
 export function openingWaitSec(o = {}, openingLimit = NEW_ACCOUNT_HOUR_LIMIT) {
@@ -159,17 +159,17 @@ export function openingWaitSec(o = {}, openingLimit = NEW_ACCOUNT_HOUR_LIMIT) {
 /**
  * The wait for an opening DM the step floor covers: openingWaitSec, or with fullQueue (the big size, not a long
  * run) the whole slow-lane queue (every comment user's opening DM × the box) even when the users come slower
- * than the box: with many lanes at once meepzo-be sends slower than its limit, so a queue builds anyway.
+ * than the box: with many lanes at once magnozy-be sends slower than its limit, so a queue builds anyway.
  */
 export const floorWaitSec = (o = {}, openingLimit = NEW_ACCOUNT_HOUR_LIMIT, { fullQueue = false } = {}) =>
   fullQueue && !(o.long?.durationHours > 0) ? Math.max(openingWaitSec(o, openingLimit), slowOpenings(o) * openingGapSec(openingLimit)) : openingWaitSec(o, openingLimit);
 
-/** From this many lanes (accounts) at once, meepzo-be's one worker sends clearly slower than its box (TB-43, 4 Dec: ~7.9 s, not 5.14 s). */
+/** From this many lanes (accounts) at once, magnozy-be's one worker sends clearly slower than its box (TB-43, 4 Dec: ~7.9 s, not 5.14 s). */
 export const MANY_LANES = 8;
 /** The load margin of the step floor: 2× with MANY_LANES+ lanes at once, else 1.5×. */
 // F26 (5 Dec, R5): with 9 big lanes the local worker sent TB-42's comment-DMs at ~307/h (496 in 97 min) against a
-// 700/h box = 2.3× slower, so a 2× margin stopped users while meepzo-be was still sending. 3× from 8 lanes.
-// Patience only: no check reads the time limit; a user still fails if meepzo-be stops making progress.
+// 700/h box = 2.3× slower, so a 2× margin stopped users while magnozy-be was still sending. 3× from 8 lanes.
+// Patience only: no check reads the time limit; a user still fails if magnozy-be stops making progress.
 export const loadMargin = (lanes) => ((Number(lanes) || 0) >= MANY_LANES ? 3 : 1.5);
 
 /**
@@ -188,7 +188,7 @@ export function outageSecOf(c = {}) {
 }
 
 /**
- * The bulk's own step time limit (`timeout`, seconds) must cover meepzo-be's opening queue (floorWaitSec).
+ * The bulk's own step time limit (`timeout`, seconds) must cover magnozy-be's opening queue (floorWaitSec).
  * Floor = (that wait + 60 s + the case's known outage, opts.outageSec) × the load margin (opts.lanes: lanes
  * running at once; 2× from MANY_LANES, else 1.5×). Never lower than the setting; 'off' stays off.
  * Returns { timeout, raised, floor, margin, outageSec }.
@@ -213,7 +213,7 @@ export const slowQueueSec = (n, openingLimit = NEW_ACCOUNT_HOUR_LIMIT) => Math.c
 
 /* ---------------- progress-based waits (lib/bulk-wait.js) ---------------- */
 
-/** A wait of a big bulk case ends when meepzo-be made no progress for this long (then the check runs as before). */
+/** A wait of a big bulk case ends when magnozy-be made no progress for this long (then the check runs as before). */
 export const PROGRESS_QUIET_MS = 5 * MIN;
 /** Time kept free before the case time limit for what comes after a wait (the checks, group L, the proof). */
 export const waitMarginMs = (limitMs) => Math.min(15 * MIN, Math.max(3 * MIN, Math.round((Number(limitMs) || 0) * 0.05)));
@@ -235,25 +235,25 @@ export function withStepFloor(options = {}, openingLimit = NEW_ACCOUNT_HOUR_LIMI
   const f = stepTimeoutFloor(options, openingLimit, opts);
   if (!f.raised) return { options, note: null };
   const outage = f.outageSec ? ` + ${Math.round(f.outageSec)} s known outage of the case` : '';
-  const why = f.margin === 2 ? ` (${opts.lanes} lanes at once: meepzo-be sends slower than its box under that load)` : '';
+  const why = f.margin === 2 ? ` (${opts.lanes} lanes at once: magnozy-be sends slower than its box under that load)` : '';
   const note = `Bulk step time limit raised from ${options.timeout ?? 120} s to ${f.timeout} s: the longest wait for an opening DM is about ${Math.round(floorWaitSec(options, openingLimit, opts))} s${opts.fullQueue ? ' (big size: the whole slow-lane queue)' : ''} (${Math.round(slowOpenings(options))} opening DMs on the slow lane, one per ${Math.round(openingGapSec(openingLimit) * 100) / 100} s at the opening hour limit ${openingLimit}${source ? `, ${source}` : ''}; + 60 s${outage}) × ${f.margin}${why}.`;
   return { options: { ...options, timeout: f.timeout }, note };
 }
 
-/* ---------------- meepzo-be (normal API, read only) ---------------- */
+/* ---------------- magnozy-be (normal API, read only) ---------------- */
 
 /**
- * The opening hour limit meepzo-be uses now for one account (GET channel account → instagram.settings
+ * The opening hour limit magnozy-be uses now for one account (GET channel account → instagram.settings
  * .effective_limits.opening_hour_limit). Without it: the owner limit, else 150 (connected < 7 days, or unknown),
  * else 600. Never throws. Returns { limit, source }.
  */
 export async function readOpeningLimit(env, token, igUserId) {
   try {
-    const tok = token || (await meepzo.loginDemo(env, { allowSeed: false })).token;
-    const a = await meepzo.readAccount(env, tok, String(igUserId));
+    const tok = token || (await magnozy.loginDemo(env, { allowSeed: false })).token;
+    const a = await magnozy.readAccount(env, tok, String(igUserId));
     const s = a?.raw?.instagram?.settings || a?.raw?.settings || {};
     const eff = Number(s.effective_limits?.opening_hour_limit);
-    if (eff > 0) return { limit: eff, source: 'meepzo-be effective_limits' };
+    if (eff > 0) return { limit: eff, source: 'magnozy-be effective_limits' };
     if (Number(s.opening_hour_limit) > 0) return { limit: Number(s.opening_hour_limit), source: 'owner opening_hour_limit' };
     const at = Date.parse(a?.raw?.connected_at || a?.raw?.instagram?.connected_at || '');
     if (at && Date.now() - at >= NEW_ACCOUNT_DAYS * DAY) return { limit: OPENING_HOUR_LIMIT_DEFAULT, source: 'default (account connected 7+ days ago)' };

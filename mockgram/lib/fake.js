@@ -18,7 +18,7 @@ export function graphError(code, subcode, type, message) {
  * Error switches. "codes" says which calls a switch can hit (empty = any API call).
  * "answer" is what the fake sends instead of a success: answer(sw, info) gets the switch row and the call info.
  * "delay" waits first (a switch's own delay_ms replaces it). "net": 'cut' or 'hang' (no answer at all).
- * "group" is what meepzo-be calls the answer (instagram-sending.constants.ts INSTAGRAM_SEND_ERROR_CODE_GROUPS,
+ * "group" is what magnozy-be calls the answer (instagram-sending.constants.ts INSTAGRAM_SEND_ERROR_CODE_GROUPS,
  * and its fallbacks: other 10 / 200–299 wrong_permission, other 100 bad_text, any other code try_later,
  * 429 with no code too_fast, 5xx try_later, no answer or an unreadable one no_answer).
  * "noMix": never picked by the mixed switch.
@@ -38,7 +38,7 @@ export const ERRORS = {
   scopes_missing: { label: 'Missing permission at login (B6)', codes: ['B6'], modifies: true },
   wrong_signature: { label: 'Wrong webhook signature', codes: ['webhook'] },
 
-  // More of Meta's errors (cases TS-57–TS-63). "group" is what meepzo-be calls it (instagram-sending.constants.ts).
+  // More of Meta's errors (cases TS-57–TS-63). "group" is what magnozy-be calls it (instagram-sending.constants.ts).
   rate_4: { label: 'Rate limit (4)', group: 'app_limit', answer: () => json(400, graphError(4, null, 'OAuthException', '(#4) Application request limit reached')) },
   rate_17: { label: 'Rate limit (17)', group: 'too_fast', answer: () => json(400, graphError(17, null, 'OAuthException', '(#17) User request limit reached')) },
   rate_32: { label: 'Rate limit (32)', group: 'too_fast', answer: () => json(400, graphError(32, null, 'OAuthException', '(#32) Page request limit reached')) },
@@ -55,7 +55,7 @@ export const ERRORS = {
   comment_gone: { label: 'Comment gone (100 / 33)', group: 'comment_gone', answer: () => json(400, graphError(100, 33, 'GraphMethodException', 'Unsupported post request. Object with ID does not exist, cannot be loaded due to missing permissions, or does not support this operation.')) },
   window_closed_2018278: { label: 'Outside window, Messenger code (10 / 2018278)', group: 'window_closed', codes: ['B11'], answer: () => json(400, graphError(10, 2018278, 'OAuthException', 'Message sent outside of allowed window.')) },
 
-  // Every other code of meepzo-be's list (and one of each fallback). Meta answers 400, or 500 for code 1 / 2.
+  // Every other code of magnozy-be's list (and one of each fallback). Meta answers 400, or 500 for code 1 / 2.
   perm_200: { label: 'Permissions error (200)', group: 'wrong_permission', answer: () => json(400, graphError(200, null, 'OAuthException', '(#200) Permissions error')) },
   access_off_200: { label: 'Message access off (200 / 2534041)', group: 'access_off', answer: () => json(400, graphError(200, 2534041, 'OAuthException', '(#200) Access to messages is turned off for this Instagram account.')) },
   app_not_approved: { label: 'App not approved (200 / 2018028)', group: 'app_not_approved', answer: () => json(400, graphError(200, 2018028, 'OAuthException', '(#200) Cannot message users who are not admins, developers or testers of the app until the permission is reviewed and the app is live.')) },
@@ -67,10 +67,10 @@ export const ERRORS = {
   other_app: { label: 'Another app owns the chat (10 / 2018300)', group: 'other_app', codes: ['B11'], answer: () => json(400, graphError(10, 2018300, 'OAuthException', '(#10) Cannot send this message because another app is controlling this thread.')) },
   owned_elsewhere: { label: 'Chat handled elsewhere (100 / 2534037)', group: 'conversation_owned_elsewhere', codes: ['B11'], answer: () => json(400, graphError(100, 2534037, 'IGApiException', 'This conversation is handled by another app or by Meta Business Agent.')) },
   person_2018108: { label: 'Person not taking messages (10 / 2018108)', group: 'person', codes: ['B11'], answer: () => json(400, graphError(10, 2018108, 'OAuthException', '(#10) This person isn\'t receiving messages from you right now.')) },
-  person_1545041: { label: 'Person not available, code 1545041 (as meepzo-be lists it)', group: 'person', codes: ['B11'], answer: () => json(400, graphError(1545041, null, 'OAuthException', 'This person isn\'t available right now.')) },
+  person_1545041: { label: 'Person not available, code 1545041 (as magnozy-be lists it)', group: 'person', codes: ['B11'], answer: () => json(400, graphError(1545041, null, 'OAuthException', 'This person isn\'t available right now.')) },
   comment_gone_2534025: { label: 'Comment gone (100 / 2534025)', group: 'comment_gone', answer: () => json(400, graphError(100, 2534025, 'IGApiException', 'The comment you are replying to was deleted or cannot be found.')) },
   unknown_1: { label: 'Unknown error (1, HTTP 500)', group: 'try_later', answer: () => json(500, graphError(1, null, 'OAuthException', 'An unknown error occurred')) },
-  unknown_code: { label: 'Code meepzo-be does not know (999999)', group: 'try_later', answer: () => json(400, graphError(999999, null, 'OAuthException', '(#999999) An unexpected error happened.')) },
+  unknown_code: { label: 'Code magnozy-be does not know (999999)', group: 'try_later', answer: () => json(400, graphError(999999, null, 'OAuthException', '(#999999) An unexpected error happened.')) },
   bad_param: { label: 'Invalid parameter (100)', group: 'bad_text', answer: () => json(400, graphError(100, null, 'OAuthException', '(#100) Invalid parameter')) },
   reply_sent: { label: 'Private reply already sent (10 / 2534023, private replies only)', group: 'wrong_permission', codes: ['B11'], when: (info) => info.privateReply, answer: () => json(400, graphError(10, 2534023, 'OAuthException', 'A private reply has already been sent to this comment.')) },
   too_many_no_wait: { label: 'Too many requests (429, no Retry-After)', group: 'app_limit', answer: () => json(429, graphError(4, null, 'OAuthException', 'Application request limit reached')) },
@@ -107,7 +107,7 @@ export function cleanDelay(v) {
 /** The fields a custom switch takes (POST /test/switches {error: 'custom', custom: {...}}). */
 export const CUSTOM_FIELDS = {
   status: 'HTTP status, 200–599 (default 400)',
-  code: 'Meta error code (left out: the error has no code, so meepzo-be reads only the status)',
+  code: 'Meta error code (left out: the error has no code, so magnozy-be reads only the status)',
   subcode: 'error_subcode (left out: none)',
   type: 'error type (default OAuthException)',
   message: 'error message (default "An unknown error occurred")',
@@ -290,7 +290,7 @@ export function createContext(db, env, acct) {
   // ctx.db and ctx.acct change when you switch to another fake account (ctx.switchTo).
   const ctx = { db, env, acct, tripId: null, tripStartedAt: 0, lastWebhookRaw: null };
 
-  // The fake's own clock. Clock control moves only the FAKE's time (never meepzo-be's).
+  // The fake's own clock. Clock control moves only the FAKE's time (never magnozy-be's).
   // Use ctx.now() (ms) / ctx.nowSec() for every timestamp the fake makes.
   ctx.clockOffset = 0;
   ctx.now = () => Date.now() + ctx.clockOffset;

@@ -1,11 +1,11 @@
 // Progress-based waits for the bulk cases (groups A–L), BIG size only.
 //
-// With the big sizes on many lanes at once, meepzo-be (one api + one worker) is slower but correct: a fixed wait
+// With the big sizes on many lanes at once, magnozy-be (one api + one worker) is slower but correct: a fixed wait
 // made for the small size ends before it is done. So a wait here first does what it did before (the fixed
-// wait). When that is over and the thing is not done yet, a big run (t.big) waits on WHILE meepzo-be still makes
+// wait). When that is over and the thing is not done yet, a big run (t.big) waits on WHILE magnozy-be still makes
 // progress: in the last PROGRESS_QUIET_MS (5 min) this case's account got webhook events finished, runs started
 // or ended, contacts made or DMs sent (read-only SQL on magnozy_ti), or the wait's own count rose (e.g. users with
-// their DM in the fake), or this account still has events waiting while meepzo-be finishes other accounts' events
+// their DM in the fake), or this account still has events waiting while magnozy-be finishes other accounts' events
 // (its intake works through one backlog). It stops at the hard limit (lib/bulk-time.js waitHardEndAt: the case time
 // limit minus a margin). Then the check runs exactly as before: nothing is made weaker, only the wait is longer.
 // The report log (and the report note) says when a wait was extended, why, how long it waited, the backlog
@@ -31,7 +31,7 @@ export const hardEndOf = (t) => waitHardEndAt(Number(t?.caseEndsAt), Number(t?.t
 const mins = (ms) => (ms >= MIN ? `${Math.round(ms / 6000) / 10} min` : `${Math.round(ms / 1000)} s`);
 const clock = (ms) => new Date(ms).toISOString().slice(11, 16);
 
-/* ---------------- what meepzo-be did (read-only SQL) ---------------- */
+/* ---------------- what magnozy-be did (read-only SQL) ---------------- */
 
 // Two reads, so the one a wait mainly needs stays cheap under load (bug F2: one big 14-count SELECT took ~26 s
 // with a 5k–11k webhook backlog, over the 20 s statement limit):
@@ -100,7 +100,7 @@ export function progressSnapshot(t, { account = t.accountUserId, since = t.start
 }
 
 /**
- * What meepzo-be did for one account since a time: the fast read + the progress read (not kept in the report:
+ * What magnozy-be did for one account since a time: the fast read + the progress read (not kept in the report:
  * only the summary is). Never throws. { error } when the fast read failed; { …fast, progressError } when only
  * the progress read failed (its counts are then missing, not 0).
  */
@@ -125,10 +125,10 @@ export const rateText = (s) => {
   return `last ${per} min: this account ${s.acct_finished_recent} events finished (${r(s.acct_finished_recent)}/min), ${s.runs_recent} runs started or ended, ${s.contacts_recent} contacts made, ${s.sent_recent} DMs sent (${r(s.sent_recent)}/min) · all accounts ${s.all_finished_recent} events finished (${r(s.all_finished_recent)}/min)`;
 };
 
-/** Which signals (keys) count as progress. 'global' = this account still has events waiting while meepzo-be finishes other events. */
+/** Which signals (keys) count as progress. 'global' = this account still has events waiting while magnozy-be finishes other events. */
 export const ALL_SIGNALS = ['events', 'runs', 'contacts', 'sent', 'global'];
 
-/** Did meepzo-be make progress in the last PROGRESS_QUIET_MS (by the snapshot)? Returns the reasons (empty = none or not readable). */
+/** Did magnozy-be make progress in the last PROGRESS_QUIET_MS (by the snapshot)? Returns the reasons (empty = none or not readable). */
 export function progressReasons(s, signals = ALL_SIGNALS) {
   if (!s || s.error || s.progressError) return [];
   const on = new Set(signals);
@@ -137,13 +137,13 @@ export function progressReasons(s, signals = ALL_SIGNALS) {
   if (on.has('runs') && s.runs_recent > 0) out.push(`${s.runs_recent} runs started or ended`);
   if (on.has('contacts') && s.contacts_recent > 0) out.push(`${s.contacts_recent} contacts made`);
   if (on.has('sent') && s.sent_recent > 0) out.push(`${s.sent_recent} DMs sent`);
-  if (on.has('global') && s.acct_received + s.acct_queued > 0 && s.all_finished_recent > 0) out.push(`this account still has ${s.acct_received + s.acct_queued} events waiting while meepzo-be finished ${s.all_finished_recent} events of all accounts (one intake backlog)`);
+  if (on.has('global') && s.acct_received + s.acct_queued > 0 && s.all_finished_recent > 0) out.push(`this account still has ${s.acct_received + s.acct_queued} events waiting while magnozy-be finished ${s.all_finished_recent} events of all accounts (one intake backlog)`);
   return out;
 }
 
-/* ---------------- meepzo-be pausing on purpose (F12, TB-7) ---------------- */
+/* ---------------- magnozy-be pausing on purpose (F12, TB-7) ---------------- */
 
-// After a fake freeze meepzo-be's watch stops every account (app.sending_states.all_stop_until: 5 · 10 · 20 ·
+// After a fake freeze magnozy-be's watch stops every account (app.sending_states.all_stop_until: 5 · 10 · 20 ·
 // 40 min), then one test send, then a 5-min release spread (all_release_started_at), then half speed. A lane can
 // also be in its own error stop (or its organization's stop, written on each lane). Then nothing moves on
 // purpose: "no progress" is not a stall. While such a pause (or its test / release) holds, or ended less than
@@ -153,7 +153,7 @@ export const PAUSE_GRACE_MS = 2 * MIN;
 export const RELEASE_SPREAD_MS = 5 * MIN;
 /** The all-accounts test (stop over, no release yet) counts at most this long after the stop's end. */
 export const TEST_DUE_MAX_MS = 10 * MIN;
-/** meepzo-be's rules (file:line in meepzo-be/src/domains/app/sub-domains/instagram-sending/). */
+/** magnozy-be's rules (file:line in magnozy-be/src/domains/app/sub-domains/instagram-sending/). */
 export const PAUSE_RULES = {
   all_stop: 'sending-state.service.ts:187-188 all-accounts stop (started by instagram-sending-watch.service.ts:186-193, 5·10·20·40 min: instagram-sending.constants.ts:624)',
   all_test: 'sending-state.service.ts:190-195 the one all-accounts test after the stop',
@@ -175,7 +175,7 @@ const tsOf = (v) => {
 };
 
 /**
- * Is meepzo-be pausing on purpose now? Pure (unit-checkable). row: a PAUSE_SQL row (or null); now: ms; lanes:
+ * Is magnozy-be pausing on purpose now? Pure (unit-checkable). row: a PAUSE_SQL row (or null); now: ms; lanes:
  * only these lanes' own stops count (null: every lane of the account). The all-accounts pause always counts.
  * Returns { active, items: [{ kind, lane, until, text, rule }], until, text, rule }.
  */
@@ -187,14 +187,14 @@ export function pauseState(row, now, { lanes = null, graceMs = PAUSE_GRACE_MS, s
     const rel = tsOf(row.all_release_started_at);
     const testEnd = tsOf(row.all_testing_until);
     if (stopEnd > now - graceMs) {
-      items.push({ kind: 'all_stop', lane: null, until: stopEnd, text: `meepzo-be's all-accounts pause (${reason}) until ${clock(stopEnd)} UTC`, rule: PAUSE_RULES.all_stop });
+      items.push({ kind: 'all_stop', lane: null, until: stopEnd, text: `magnozy-be's all-accounts pause (${reason}) until ${clock(stopEnd)} UTC`, rule: PAUSE_RULES.all_stop });
     } else if (rel == null) {
       if ((testEnd != null && testEnd > now - graceMs) || now - stopEnd < testMaxMs) {
         const until = Math.max(testEnd ?? 0, now);
-        items.push({ kind: 'all_test', lane: null, until, text: `meepzo-be's all-accounts pause (${reason}) ended ${clock(stopEnd)} UTC; its one test send ${testEnd != null && testEnd > now ? `runs until ${clock(testEnd)} UTC` : 'is due'} before the release`, rule: PAUSE_RULES.all_test });
+        items.push({ kind: 'all_test', lane: null, until, text: `magnozy-be's all-accounts pause (${reason}) ended ${clock(stopEnd)} UTC; its one test send ${testEnd != null && testEnd > now ? `runs until ${clock(testEnd)} UTC` : 'is due'} before the release`, rule: PAUSE_RULES.all_test });
       }
     } else if (rel + spreadMs > now - graceMs) {
-      items.push({ kind: 'all_release', lane: null, until: rel + spreadMs, text: `meepzo-be's release after its all-accounts pause (${reason}), spread until ${clock(rel + spreadMs)} UTC`, rule: PAUSE_RULES.all_release });
+      items.push({ kind: 'all_release', lane: null, until: rel + spreadMs, text: `magnozy-be's release after its all-accounts pause (${reason}), spread until ${clock(rel + spreadMs)} UTC`, rule: PAUSE_RULES.all_release });
     }
   }
   const want = lanes ? new Set(lanes) : null;
@@ -221,7 +221,7 @@ export function pauseSnapshot(t, { account = t.accountUserId, fresh = false } = 
   );
 }
 /** pauseState of this account now ({ active: false, error } when not readable). */
-export async function meepzoPausing(t, { account = t.accountUserId } = {}) {
+export async function magnozyPausing(t, { account = t.accountUserId } = {}) {
   const s = await pauseSnapshot(t, { account });
   if (s.error) return { active: false, error: s.error, items: [] };
   return pauseState(s.row, Date.now());
@@ -234,11 +234,11 @@ export function notePause(rec, p, now = Date.now()) {
   for (const i of p.items) r.items[`${i.kind}|${i.lane || ''}`] = i;
   return r;
 }
-/** "waited through meepzo-be's all-accounts pause (instagram_down) until HH:MM UTC (rule file:line)" ('' when none). */
+/** "waited through magnozy-be's all-accounts pause (instagram_down) until HH:MM UTC (rule file:line)" ('' when none). */
 export function pauseText(rec) {
   if (!rec) return '';
   const l = Object.values(rec.items || {});
-  return `waited through ${l.map((i) => `${i.text} (rule ${i.rule})`).join('; ')} — meepzo-be pausing on purpose, counted as "keep waiting" (not "no progress") until ${clock(rec.until)} UTC + ${mins(PAUSE_GRACE_MS)}`;
+  return `waited through ${l.map((i) => `${i.text} (rule ${i.rule})`).join('; ')} — magnozy-be pausing on purpose, counted as "keep waiting" (not "no progress") until ${clock(rec.until)} UTC + ${mins(PAUSE_GRACE_MS)}`;
 }
 
 /* ---------------- report notes ---------------- */
@@ -260,12 +260,12 @@ export function addWaitNote(t, group, text, waitedMs) {
 export function waitNotesText(t) {
   const l = Array.isArray(t?.waitNotes) ? t.waitNotes : [];
   if (!l.length) return null;
-  return `Waits extended for the big size (meepzo-be was still making progress): ${l.map((g) => (g.n > 1 ? `${g.group} ×${g.n}, the longest: ${g.text}` : g.text)).join(' | ')}`;
+  return `Waits extended for the big size (magnozy-be was still making progress): ${l.map((g) => (g.n > 1 ? `${g.group} ×${g.n}, the longest: ${g.text}` : g.text)).join(' | ')}`;
 }
 
 /* ---------------- the wait ---------------- */
 
-/** This account's DMs in the fake (B11 from meepzo-be, 200), read again at most every SNAP_TTL_MS (shared by the waits of one case). */
+/** This account's DMs in the fake (B11 from magnozy-be, 200), read again at most every SNAP_TTL_MS (shared by the waits of one case). */
 export function laneDmCount(t) {
   return cached(t, 'lane-dms', SNAP_TTL_MS, false, async () => {
     try {
@@ -286,7 +286,7 @@ export const newWaitState = () => ({ reads: 0, failedReads: 0, failStreakAt: nul
  * Returns { action: 'wait' | 'stop', why, reasons, unknown } (unknown: this snapshot was not readable). A snapshot
  * seen again (same `at`: the reads are cached 15 s and the wait looks every `every` ms) is counted once. Rules:
  *  - progress (reasons, or the wait's own count rose in the last quietMs) → wait.
- *  - readable and no progress → stop (as before; the caller still keeps waiting while meepzo-be pauses on purpose).
+ *  - readable and no progress → stop (as before; the caller still keeps waiting while magnozy-be pauses on purpose).
  *  - NOT readable (F13: "canceling statement due to statement timeout" under load) = unknown, never "stalled":
  *    with the fast read readable, a change of the waiting counts counts as progress (this account's received +
  *    queued; all accounts' while this account has some: as settleStep). Stop only once the reads failed in a
@@ -320,7 +320,7 @@ export function waitStep(st, snap, now, { reasons = [], localMoveAt = null, sign
     st.lastProgressAt = now;
     return { action: 'wait', why: 'progress', reasons: out, unknown: !readable };
   }
-  if (readable) return { action: 'stop', why: `no progress of meepzo-be for ${mins(quietMs)}`, reasons: out, unknown: false };
+  if (readable) return { action: 'stop', why: `no progress of magnozy-be for ${mins(quietMs)}`, reasons: out, unknown: false };
   const seen = [st.lastProgressAt, localMoveAt].filter((x) => x != null);
   const lastSeen = seen.length ? Math.max(...seen) : null;
   const failedFor = now - st.failStreakAt;
@@ -337,7 +337,7 @@ export function waitStep(st, snap, now, { reasons = [], localMoveAt = null, sign
 
 /**
  * Waits until check() says done. First the fixed wait as before (baseMs, a check every `every` ms). Then, for a
- * big run only (progressOn), on while meepzo-be makes progress (see the top of this file), at most until the
+ * big run only (progressOn), on while magnozy-be makes progress (see the top of this file), at most until the
  * hard limit. check: async () → { done, have?, need?, text? } (have: a count that rises when things happen).
  * opts: label (for the log), group (report note group; default = label), account / since (whose progress, from
  * when; default this case's account since the case started), signals (ALL_SIGNALS), every (2000), quietLog (no
@@ -407,22 +407,22 @@ export async function waitProgress(t, opts) {
       t.log(`${label}: magnozy_ti snapshot not readable (failed read #${st.failedReads}: ${st.lastErr}) — counted as unknown, not as "no progress"; stop only after ${mins(PROGRESS_QUIET_MS)} without seen progress, at most until ${clock(hardEnd)} UTC`);
     }
   };
-  // F12: no progress, but meepzo-be pausing on purpose (its all-accounts pause / release, a lane stop) → keep waiting.
+  // F12: no progress, but magnozy-be pausing on purpose (its all-accounts pause / release, a lane stop) → keep waiting.
   let pauseRec = null;
   if (d.action === 'stop') {
-    const p = await meepzoPausing(t, { account });
+    const p = await magnozyPausing(t, { account });
     if (p.active) {
       pauseRec = notePause(pauseRec, p);
       pauseRec.lastText = p.text;
-      reasons = [`no progress, but meepzo-be is pausing on purpose: ${p.text} (rule ${p.rule}); kept as "keep waiting", not "no progress"`];
+      reasons = [`no progress, but magnozy-be is pausing on purpose: ${p.text} (rule ${p.rule}); kept as "keep waiting", not "no progress"`];
       d = { ...d, action: 'wait' };
     }
   }
   if (d.action === 'stop') {
-    if (!quietLog) t.log(`${label}: ${count()} after the fixed wait of ${mins(Date.now() - t0)}; not extended: no progress of meepzo-be in the last ${mins(PROGRESS_QUIET_MS)} (${rateText(snap)}; backlog ${backlogText(snap)}).`);
+    if (!quietLog) t.log(`${label}: ${count()} after the fixed wait of ${mins(Date.now() - t0)}; not extended: no progress of magnozy-be in the last ${mins(PROGRESS_QUIET_MS)} (${rateText(snap)}; backlog ${backlogText(snap)}).`);
     return out({ why: 'no progress', snap, failedReads: st.failedReads });
   }
-  const startWhy = reasons.length ? `meepzo-be is still making progress (${reasons.join('; ')})` : `magnozy_ti not readable now (${st.lastErr}): unknown, not "no progress"`;
+  const startWhy = reasons.length ? `magnozy-be is still making progress (${reasons.join('; ')})` : `magnozy_ti not readable now (${st.lastErr}): unknown, not "no progress"`;
   t.step(`${label}: ${count()} after the fixed wait of ${mins(Date.now() - t0)} — wait EXTENDED (big size): ${startWhy}; waiting on while it does, at most until ${clock(hardEnd)} UTC`);
   t.log(`${label}: backlog ${backlogText(snap)}`);
   logFail();
@@ -443,13 +443,13 @@ export async function waitProgress(t, opts) {
     snap = await snapshot(t, { account, since });
     d = waitStep(st, snap, Date.now(), { reasons: progressReasons(snap, signals), localMoveAt, signals });
     if (d.action === 'stop') {
-      // F12: meepzo-be pausing on purpose (or < PAUSE_GRACE_MS since): keep waiting, up to the same hard end.
-      const p = await meepzoPausing(t, { account });
+      // F12: magnozy-be pausing on purpose (or < PAUSE_GRACE_MS since): keep waiting, up to the same hard end.
+      const p = await magnozyPausing(t, { account });
       if (p.active) {
         const isNew = pauseRec?.lastText !== p.text;
         pauseRec = notePause(pauseRec, p);
         pauseRec.lastText = p.text;
-        if (isNew) t.step(`${label}: ${count()} — no progress, but meepzo-be is pausing on purpose (${p.text}; rule ${p.rule}): keep waiting, at most until ${clock(hardEnd)} UTC`);
+        if (isNew) t.step(`${label}: ${count()} — no progress, but magnozy-be is pausing on purpose (${p.text}; rule ${p.rule}): keep waiting, at most until ${clock(hardEnd)} UTC`);
         continue;
       }
       why = d.why;
@@ -466,7 +466,7 @@ export async function waitProgress(t, opts) {
   const localRate = last.have != null && haveAtExt != null && extMs > 0 ? ` · the count went ${haveAtExt} → ${last.have} in the extension (${Math.round(((last.have - haveAtExt) / (extMs / MIN)) * 10) / 10}/min)` : '';
   const endSnap = snap && !snap.error ? snap : firstSnap;
   const pauseNote = pauseRec ? ` · ${pauseText(pauseRec)}` : '';
-  const summary = `${label}: waited ${mins(total)} (fixed ${mins(extStart - t0)} + extended ${mins(extMs)}, big size: meepzo-be was still making progress); ended: ${why}; ${count()}${localRate} · ${rateText(endSnap)} · backlog at the end: ${backlogText(endSnap)}${failNote()}${pauseNote}`;
+  const summary = `${label}: waited ${mins(total)} (fixed ${mins(extStart - t0)} + extended ${mins(extMs)}, big size: magnozy-be was still making progress); ended: ${why}; ${count()}${localRate} · ${rateText(endSnap)} · backlog at the end: ${backlogText(endSnap)}${failNote()}${pauseNote}`;
   t.step(`${label}: ${why === 'done' ? 'done' : 'stopped waiting'} after ${mins(total)} (extended ${mins(extMs)}: ${why})`);
   t.log(summary);
   addWaitNote(t, group, summary, total);
@@ -491,7 +491,7 @@ export const newSettleState = (t0) => ({ t0, okReads: 0, errors: 0, firstOkAt: n
  *    (while it has events waiting) the all-accounts waiting count changed, in the last PROGRESS_QUIET_MS → wait.
  *  - no progress: with a readable progress read → stop (as before); with an unreadable one → stop only once the
  *    waiting counts were seen unchanged for PROGRESS_QUIET_MS.
- *  - F12: instead of such a stop, while meepzo-be pauses on purpose (pause: a pauseState that is active — its
+ *  - F12: instead of such a stop, while magnozy-be pauses on purpose (pause: a pauseState that is active — its
  *    all-accounts pause / test / release spread, a lane stop, or < PAUSE_GRACE_MS since) → wait (why 'pausing'),
  *    still at most until the hard limit.
  */
@@ -518,22 +518,22 @@ export function settleStep(st, read, prog, now, { hardEnd, quietMs = PROGRESS_QU
   if (reasons.length) return { action: 'wait', why: 'progress', reasons };
   const progReadable = prog && !prog.error;
   const stalled = progReadable || now - (st.moveAt ?? st.firstOkAt) >= quietMs;
-  if (stalled && pause?.active) return { action: 'wait', why: 'pausing', reasons: [`no progress, but meepzo-be is pausing on purpose: ${pause.text} (rule ${pause.rule}); kept as "keep waiting", not "no progress"`], pause };
-  if (progReadable) return { action: 'stop', why: `no progress of meepzo-be for ${mins(quietMs)}`, reasons };
+  if (stalled && pause?.active) return { action: 'wait', why: 'pausing', reasons: [`no progress, but magnozy-be is pausing on purpose: ${pause.text} (rule ${pause.rule}); kept as "keep waiting", not "no progress"`], pause };
+  if (progReadable) return { action: 'stop', why: `no progress of magnozy-be for ${mins(quietMs)}`, reasons };
   if (now - (st.moveAt ?? st.firstOkAt) >= quietMs) return { action: 'stop', why: `no change in the waiting counts for ${mins(quietMs)} (progress counts not readable: ${prog?.error || 'no answer'})`, reasons };
   return { action: 'wait', why: `progress counts not readable (${prog?.error || 'no answer'}); watching the waiting counts`, reasons };
 }
 
 /**
- * Waits until meepzo-be has finished this account's webhook events (none left received or queued since `since`)
+ * Waits until magnozy-be has finished this account's webhook events (none left received or queued since `since`)
  * and, when `users` is given, none of their runs is left 'running' (their DM still waiting). Before the group L
  * checks (TB-67, TB-69, TB-70) and in place of the fixed "settle" sleeps. baseMs: the fixed sleep as before
- * (always done). The rest only for a big run (progressOn): a read every 15 s while meepzo-be makes progress, at
+ * (always done). The rest only for a big run (progressOn): a read every 15 s while magnozy-be makes progress, at
  * most until the hard limit (settleStep). A read error never counts as done (bug F2): it is logged and retried.
  * Every outcome is logged (not needed / waited N / stopped and why / read errors).
  * Returns { done, text, waitedMs, extended, why, snap, errors } (extended: it waited past the first read), or null.
  */
-export async function settle(t, { label = 'meepzo-be finishing its work', baseMs = 0, account = t.accountUserId, since = t.startedAt, users = null } = {}) {
+export async function settle(t, { label = 'magnozy-be finishing its work', baseMs = 0, account = t.accountUserId, since = t.startedAt, users = null } = {}) {
   if (baseMs > 0) await t.sleep(baseMs);
   if (!progressOn(t)) return null;
   const ids = users ? [...new Set([...users].map((u) => String(u?.id ?? u)).filter((x) => /^\d+$/.test(x)))] : null;
@@ -576,13 +576,13 @@ WHERE ca.provider_account_id = $1 AND c.instagram_user_id = ANY($2) AND r.starte
     r = await read();
     prog = r.error || r.left === 0 ? prog : await progressSnapshot(t, { account, since });
     // F12: the pause read (cheap, kept 15 s) only when it can matter: this account still has work left.
-    const pause = r.error || r.left === 0 ? null : await meepzoPausing(t, { account });
+    const pause = r.error || r.left === 0 ? null : await magnozyPausing(t, { account });
     d = settleStep(st, r, r.error || r.left === 0 ? null : prog, Date.now(), { hardEnd, pause });
     if (d.pause) {
       const isNew = pauseRec?.lastText !== d.pause.text;
       pauseRec = notePause(pauseRec, d.pause);
       pauseRec.lastText = d.pause.text;
-      if (isNew && slept) t.step(`${label}: ${r.text} — no progress, but meepzo-be is pausing on purpose (${d.pause.text}; rule ${d.pause.rule}): keep waiting, at most until ${clock(hardEnd)} UTC`);
+      if (isNew && slept) t.step(`${label}: ${r.text} — no progress, but magnozy-be is pausing on purpose (${d.pause.text}; rule ${d.pause.rule}): keep waiting, at most until ${clock(hardEnd)} UTC`);
     }
     if (r.error) {
       lastErr = r.error;
@@ -597,7 +597,7 @@ WHERE ca.provider_account_id = $1 AND c.instagram_user_id = ANY($2) AND r.starte
     if (d.action !== 'wait') break;
     if (!slept) {
       slept = true;
-      t.step(`${label}: ${r.text || 'not readable yet'} — wait EXTENDED (big size): ${d.reasons.length ? `meepzo-be is still making progress (${d.reasons.join('; ')})` : d.why}; at most until ${clock(hardEnd)} UTC`);
+      t.step(`${label}: ${r.text || 'not readable yet'} — wait EXTENDED (big size): ${d.reasons.length ? `magnozy-be is still making progress (${d.reasons.join('; ')})` : d.why}; at most until ${clock(hardEnd)} UTC`);
       if (!r.error) t.log(`${label}: backlog ${backlogText({ ...prog, ...r.w })}`);
     } else if (Date.now() - lastLog >= 2 * MIN) {
       lastLog = Date.now();
@@ -624,7 +624,7 @@ WHERE ca.provider_account_id = $1 AND c.instagram_user_id = ANY($2) AND r.starte
 
 /**
  * For a case's own wait loop (e.g. TB-50's "until the cut shows, at most 20 min"): call it each time the loop's
- * fixed time is over. Big size only: true while meepzo-be made progress in the last PROGRESS_QUIET_MS and the
+ * fixed time is over. Big size only: true while magnozy-be made progress in the last PROGRESS_QUIET_MS and the
  * hard limit is not reached (the first true says on the lane that the wait was extended, and why). state: an
  * object the caller keeps ({}). Call endWait(t, state, why) after the loop: it writes the summary.
  */
@@ -641,26 +641,26 @@ export async function keepWaiting(t, state, { label, account = t.accountUserId, 
   state.snap = snap;
   const reasons = progressReasons(snap, signals);
   if (!reasons.length) {
-    // F12: no progress, but meepzo-be pausing on purpose (or < PAUSE_GRACE_MS since): keep waiting (hard limit above).
-    const p = await meepzoPausing(t, { account });
+    // F12: no progress, but magnozy-be pausing on purpose (or < PAUSE_GRACE_MS since): keep waiting (hard limit above).
+    const p = await magnozyPausing(t, { account });
     if (p.active) {
       const isNew = state.pause?.lastText !== p.text;
       state.pause = notePause(state.pause, p);
       state.pause.lastText = p.text;
       if (!state.extendedAt) {
         state.extendedAt = Date.now();
-        t.step(`${label}: fixed wait over — wait EXTENDED (big size): no progress, but meepzo-be is pausing on purpose (${p.text}; rule ${p.rule}); at most until ${clock(hardEnd)} UTC`);
+        t.step(`${label}: fixed wait over — wait EXTENDED (big size): no progress, but magnozy-be is pausing on purpose (${p.text}; rule ${p.rule}); at most until ${clock(hardEnd)} UTC`);
         t.log(`${label}: backlog ${backlogText(snap)}`);
-      } else if (isNew) t.step(`${label}: no progress, but meepzo-be is pausing on purpose (${p.text}; rule ${p.rule}): keep waiting, at most until ${clock(hardEnd)} UTC`);
+      } else if (isNew) t.step(`${label}: no progress, but magnozy-be is pausing on purpose (${p.text}; rule ${p.rule}): keep waiting, at most until ${clock(hardEnd)} UTC`);
       return true;
     }
-    state.why = snap.error || snap.progressError ? `magnozy_ti not readable (${snap.error || snap.progressError})` : `no progress of meepzo-be for ${mins(PROGRESS_QUIET_MS)}`;
+    state.why = snap.error || snap.progressError ? `magnozy_ti not readable (${snap.error || snap.progressError})` : `no progress of magnozy-be for ${mins(PROGRESS_QUIET_MS)}`;
     if (!state.extendedAt) t.log(`${label}: not extended: ${state.why} (backlog ${backlogText(snap)}).`);
     return false;
   }
   if (!state.extendedAt) {
     state.extendedAt = Date.now();
-    t.step(`${label}: fixed wait over — wait EXTENDED (big size): meepzo-be is still making progress (${reasons.join('; ')}); at most until ${clock(hardEnd)} UTC`);
+    t.step(`${label}: fixed wait over — wait EXTENDED (big size): magnozy-be is still making progress (${reasons.join('; ')}); at most until ${clock(hardEnd)} UTC`);
     t.log(`${label}: backlog ${backlogText(snap)}`);
   }
   return true;
@@ -669,7 +669,7 @@ export async function keepWaiting(t, state, { label, account = t.accountUserId, 
 export function endWait(t, state, why) {
   if (!state?.extendedAt) return;
   const extMs = Date.now() - state.extendedAt;
-  const summary = `${state.label}: extended ${mins(extMs)} (big size: meepzo-be was still making progress); ended: ${why || state.why || 'done'} · ${rateText(state.snap)} · backlog at the end: ${backlogText(state.snap)}${state.pause ? ` · ${pauseText(state.pause)}` : ''}`;
+  const summary = `${state.label}: extended ${mins(extMs)} (big size: magnozy-be was still making progress); ended: ${why || state.why || 'done'} · ${rateText(state.snap)} · backlog at the end: ${backlogText(state.snap)}${state.pause ? ` · ${pauseText(state.pause)}` : ''}`;
   t.log(summary);
   addWaitNote(t, state.label, summary, extMs);
 }

@@ -1,21 +1,21 @@
 // Clock control for the FAKE only (case TB-39 and the time cases).
 //
-// IMPORTANT: meepzo-be uses its own real clock. Nothing here can move it. So a test for "the story is
+// IMPORTANT: magnozy-be uses its own real clock. Nothing here can move it. So a test for "the story is
 // 25 hours old" or "the comment is 8 days old" does not move time forward; it makes the fake's things
 // OLD instead:
 //  - ageStory / agePost / ageComment move created_at back in the fake's own SQLite db, so every
-//    Graph answer (timestamp fields) shows the old time to meepzo-be;
+//    Graph answer (timestamp fields) shows the old time to magnozy-be;
 //  - ageUserWindow moves a person's last_message_at back (the fake's 24-hour window);
 //  - webhooks get an old event time with the action option at_ms (see BRIEF "at_ms").
-// Ages are counted back from the REAL time (Date.now()), because that is the time meepzo-be compares with.
+// Ages are counted back from the REAL time (Date.now()), because that is the time magnozy-be compares with.
 //
 // setOffset / advance move ctx.now() (the fake's clock) for NEW things the fake makes from then on
 // (for example webhook times "in the future"). reset puts it back to real time. The offset lives in
 // memory only: a restart of the fake resets it. Presets: 1h, 60m, 24h, 7d, 8d, 30d, and midnight (to one
 // minute after the next local midnight of this computer).
 //
-// To make meepzo-be's OWN stored times of a person old (her 24-hour window, the one-opening-DM-a-day rule,
-// run waits, the 7-day comment clock), use POST /test/meepzo/move-time (lib/meepzo-db.js, test database only).
+// To make magnozy-be's OWN stored times of a person old (her 24-hour window, the one-opening-DM-a-day rule,
+// run waits, the 7-day comment clock), use POST /test/magnozy/move-time (lib/magnozy-db.js, test database only).
 
 const HOUR = 3_600_000;
 const DAY = 86_400_000;
@@ -50,7 +50,7 @@ export function clockState(ctx) {
     fake_now: new Date(now).toISOString(),
     real_now: new Date().toISOString(),
     presets: Object.keys(CLOCK_PRESETS),
-    note: 'Only the fake moves. meepzo-be keeps its real clock: use old event times (at_ms) and old media times (POST /test/age).',
+    note: 'Only the fake moves. magnozy-be keeps its real clock: use old event times (at_ms) and old media times (POST /test/age).',
   };
 }
 

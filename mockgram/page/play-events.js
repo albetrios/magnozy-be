@@ -11,7 +11,7 @@
   var EVENTS = [
     ['story_mention', 'Story mention', 'Mentions the account in their story', []],
     ['share_post', 'Share post', 'Shares the newest post in a DM (kind: share or ig_reel)', ['share']],
-    ['starter_tap', 'Starter question', 'Taps a starter question (empty: the first one meepzo-be set)', ['question']],
+    ['starter_tap', 'Starter question', 'Taps a starter question (empty: the first one magnozy-be set)', ['question']],
     ['ref_open', 'Open from link', 'Opens the chat from an ig.me link with this ref', ['ref']],
     ['quick_reply', 'Quick reply', 'Taps a quick reply (empty payload: the last one the app sent)', ['payload', 'text']],
     ['attachment', 'Send a file', 'Sends a photo, voice note, video or file', ['kind']],
@@ -25,7 +25,7 @@
     ['comment_delete', 'Delete comment', 'Deletes their last comment (best guess shape)', []],
     ['owner_dm', 'Owner types DM', 'The owner writes to this user by hand (echo)', ['text']],
     ['story_insights', 'Story numbers', 'Story insights of the newest story', []],
-    ['story_repost', 'Story repost', 'Reposts the newest story (meepzo-be skips it)', []],
+    ['story_repost', 'Story repost', 'Reposts the newest story (magnozy-be skips it)', []],
     ['broadcast_tap', 'Broadcast tap', 'Taps the button of the last broadcast message', []],
     ['pass_thread', 'Pass thread', 'Handover: another app passes this chat to our app', []],
     ['take_thread', 'Take thread', 'Handover: another app takes this chat from our app', []],
@@ -110,14 +110,14 @@
       if (!body.username && body.type !== 'story_insights' && body.type !== 'unknown_field') return TI.say('Pick a user first.', true);
       TI.run(
         function () { return TI.api('POST', '/test/act', body); },
-        function (r) { return r.sent ? 'Sent. meepzo-be answered ' + r.status + '.' : 'Not sent: ' + (r.why || 'see the trip'); },
+        function (r) { return r.sent ? 'Sent. magnozy-be answered ' + r.status + '.' : 'Not sent: ' + (r.why || 'see the trip'); },
         function (r) { return r && r.trip_id ? { href: '/trips#t-' + r.trip_id, text: 'See trip ↗', newTab: true } : null; },
       );
       return;
     }
     if (b.dataset.live) {
       var on = b.dataset.live === '1';
-      TI.run(function () { return TI.api('POST', '/test/live', { on: on }); }, on ? 'Live is on air. meepzo-be sees it in /live_media.' : 'Live ended.').then(showInfo);
+      TI.run(function () { return TI.api('POST', '/test/live', { on: on }); }, on ? 'Live is on air. magnozy-be sees it in /live_media.' : 'Live ended.').then(showInfo);
       return;
     }
     if (b.dataset.mkad) {

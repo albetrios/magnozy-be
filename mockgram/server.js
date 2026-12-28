@@ -1,6 +1,6 @@
-// Mockgram: a local fake Instagram for meepzo-be.
+// Mockgram: a local fake Instagram for magnozy-be.
 //   node server.js        then open http://localhost:4010
-// It sends webhooks to meepzo-be (Part A of the spec), answers meepzo-be's Instagram API calls
+// It sends webhooks to magnozy-be (Part A of the spec), answers magnozy-be's Instagram API calls
 // (Part B, via redirect.cjs) and keeps its own database, mockgram.db.
 import http from 'node:http';
 import { existsSync, readFileSync } from 'node:fs';
@@ -14,13 +14,13 @@ import { loadEnv, ROOT } from './lib/env.js';
 import { createContext, DAY, ERRORS } from './lib/fake.js';
 import { businessIdOf, handleGraph } from './lib/graph.js';
 import { runRoutes } from './lib/routes/index.js';
-import { brief, call, connectAccount, dataOf, disconnectAccount, ensureAutomations, goLive, listAutomations, loginDemo, planRefusal, readAccount, readEntitlements, STEP_TEXTS, stepsFor } from './lib/meepzo.js';
+import { brief, call, connectAccount, dataOf, disconnectAccount, ensureAutomations, goLive, listAutomations, loginDemo, planRefusal, readAccount, readEntitlements, STEP_TEXTS, stepsFor } from './lib/magnozy.js';
 
 const env = loadEnv();
 
 /*
  * Worlds: every fake account has its own world (its own database, call log, error switches and bulk
- * engine), and all of them run at the same time. meepzo-be's calls go to the world of their token, login
+ * engine), and all of them run at the same time. magnozy-be's calls go to the world of their token, login
  * code or Instagram id, and each world sends its own webhooks. The page shows one world: the "shown" one.
  * The /test/* routes take ?account=<username> to act on another world; without it they use the shown one.
  */
@@ -53,7 +53,7 @@ function switchWorld(acct) {
   bulk = shownWorld.bulk;
 }
 
-/** The world a call from meepzo-be is for: by its token, else its login code (B1), else the Instagram id in its path. */
+/** The world a call from magnozy-be is for: by its token, else its login code (B1), else the Instagram id in its path. */
 const tokenIndex = new Map();
 function worldForGraph(req, url) {
   const auth = req.headers.authorization || '';
@@ -122,7 +122,7 @@ function send(res, status, body, headers = {}) {
  * users (keyset on the index idx_users_created) with a break (setImmediate) between pages.
  * F16 (5 Dec): one read of every user of a big account (48k users, 8.6 MB) took 1–3 s on the loop, and
  * overnight-run/scripts/watchdog.sh asks /test/state every ~30 s: every ~32 s no call to the fake was answered
- * (meepzo-be's Send API calls timed out at 10 s and were saved as "maybe sent").
+ * (magnozy-be's Send API calls timed out at 10 s and were saved as "maybe sent").
  */
 const STATE_PAGE = 1000;
 async function stateUsersJson(db) {
@@ -218,7 +218,7 @@ async function testApi(req, res, url, raw) {
       trip,
       last_call_id: lastCall,
       errors: Object.entries(ERRORS).map(([key, d]) => ({ key, label: d.label, codes: d.codes || [] })),
-      meepzo_api_url: env.MEEPZO_API_URL,
+      magnozy_api_url: env.MAGNOZY_API_URL,
       tests_running: testsRunning(),
       bulk_running: anyBulkRunning(),
       shown_account: shownWorld.acct.username,
@@ -244,7 +244,7 @@ async function testApi(req, res, url, raw) {
   if (m === 'POST' && p === '/test/act') return send(res, 200, await runAction(ctx, body));
   if (m === 'POST' && p === '/test/owner') return send(res, 200, await runOwnerAction(ctx, body.type, { repeat: !!body.repeat }));
   if (m === 'POST' && p === '/test/connect-code') {
-    // Plays Meta's login page: checks the login address meepzo-be made (when given) and gives a one-time code.
+    // Plays Meta's login page: checks the login address magnozy-be made (when given) and gives a one-time code.
     const checks = body.login_url ? checkLoginUrl(body.login_url) : [];
     const r = newConnectCode(ctx);
     if (body.login_url) {
@@ -264,7 +264,7 @@ async function testApi(req, res, url, raw) {
     const state = body.login_url ? new URL(body.login_url).searchParams.get('state') : '<STATE_FROM_START>';
     return send(res, 200, {
       ...r,
-      command: `curl -s -X POST ${env.MEEPZO_API_URL}/api/v1/app/social/channel-connections/meta/callback -H "Authorization: Bearer <YOUR_MEEPZO_LOGIN_TOKEN>" -H "X-Idempotency-Key: channel-connect:${state}" -H "Content-Type: application/json" -d '${JSON.stringify({ code: r.code, state })}'`,
+      command: `curl -s -X POST ${env.MAGNOZY_API_URL}/api/v1/app/social/channel-connections/meta/callback -H "Authorization: Bearer <YOUR_MAGNOZY_LOGIN_TOKEN>" -H "X-Idempotency-Key: channel-connect:${state}" -H "Content-Type: application/json" -d '${JSON.stringify({ code: r.code, state })}'`,
     });
   }
   if (m === 'POST' && p === '/test/users') return send(res, 200, { user: addUser(ctx, body) });
@@ -280,7 +280,7 @@ async function testApi(req, res, url, raw) {
   }
   if (m === 'DELETE' && p === '/test/users') {
     // Removes a test user from the fake: their comments (with our replies under them) and messages.
-    // Instagram sends no webhook for this, so meepzo-be keeps its contact.
+    // Instagram sends no webhook for this, so magnozy-be keeps its contact.
     const user = ctx.user(url.searchParams.get('id'));
     if (!user) throw new ActionError('Unknown user.', 404);
     const own = db.prepare('SELECT id FROM comments WHERE user_id = ?').all(user.id).map((r) => r.id);
@@ -332,7 +332,7 @@ async function testApi(req, res, url, raw) {
     return send(res, 200, { active: shownWorld.acct.username, accounts: reg.accounts.map((a) => ({ username: a.username, name: a.name, id: a.id, user_id: a.user_id, active: a.username === shownWorld.acct.username, connected: publicAccount(getWorld(a).ctx).connected })) });
   }
   if (m === 'POST' && p === '/test/accounts/show') {
-    // Shows another fake account's world only. meepzo-be is not called (nothing is disconnected or connected).
+    // Shows another fake account's world only. magnozy-be is not called (nothing is disconnected or connected).
     const username = cleanUsername(body.username);
     const reg = loadRegistry();
     let target = reg.accounts.find((a) => a.username === username);
@@ -357,7 +357,7 @@ async function testApi(req, res, url, raw) {
   }
   if (m === 'POST' && p === '/test/bulk/estimate') {
     const s = bulkSettings(body, { forEstimate: true });
-    // meepzo-be's opening hour limit of this account (the slow-lane floor of the estimate).
+    // magnozy-be's opening hour limit of this account (the slow-lane floor of the estimate).
     const ol = await openingLimitOf(w);
     s.openingHourLimit = ol.limit;
     s.openingHourLimitSource = ol.source;
@@ -377,8 +377,8 @@ async function testApi(req, res, url, raw) {
 }
 
 /**
- * Switches meepzo-be and the fake to another fake account, through meepzo-be's normal routes:
- * 1. disconnect the current account in meepzo-be (it turns the webhooks off: B5), 2. swap the fake's world,
+ * Switches magnozy-be and the fake to another fake account, through magnozy-be's normal routes:
+ * 1. disconnect the current account in magnozy-be (it turns the webhooks off: B5), 2. swap the fake's world,
  * 3. connect the new account (start → login code → callback → pick: B1-B6, B13), 4. make its test automations.
  * The fake shows one account at a time, so the old one is disconnected first.
  */
@@ -407,7 +407,7 @@ async function switchAccount(body) {
     if (cur && cur.connection_status === 'connected') {
       ctx.startTrip(`switch: disconnect @${ctx.acct.username}`);
       const d = await disconnectAccount(env, token, cur.id);
-      if (d.status !== 200 && d.status !== 204) throw new ActionError(`meepzo-be did not disconnect @${ctx.acct.username}: ${brief(d)}`, 502);
+      if (d.status !== 200 && d.status !== 204) throw new ActionError(`magnozy-be did not disconnect @${ctx.acct.username}: ${brief(d)}`, 502);
       steps.push(`Disconnected @${ctx.acct.username} (B5)`);
     }
     const from = ctx.acct.username;
@@ -417,7 +417,7 @@ async function switchAccount(body) {
     saveRegistry(fresh);
     steps.push(`The fake now shows @${target.username} instead of @${from}`);
     const c = await connectAccount(env, token, { igUserId: ctx.account().user_id, account: target.username });
-    if (!c.ok) throw new ActionError(`meepzo-be did not connect @${target.username} (at "${c.step}"): ${brief(c.res)}. Run node mockgram/setup.js, or switch back.`, 502);
+    if (!c.ok) throw new ActionError(`magnozy-be did not connect @${target.username} (at "${c.step}"): ${brief(c.res)}. Run node mockgram/setup.js, or switch back.`, 502);
     steps.push(`Connected @${target.username} (${c.steps.join(' → ')})`);
     const autos = await ensureAutomations(env, token, { guideMediaId: guidePostId(), channelAccountId: c.channelAccountId });
     const made = autos.filter((a) => a.status === 'created').length;
@@ -431,7 +431,7 @@ async function switchAccount(body) {
   }
 }
 
-/** Checks the Meta login address meepzo-be made, like Meta's login page would. */
+/** Checks the Meta login address magnozy-be made, like Meta's login page would. */
 function checkLoginUrl(raw) {
   const checks = [];
   const check = (cond, text) => checks.push({ ok: !!cond, text });
@@ -464,7 +464,7 @@ function checkLoginUrl(raw) {
 // side by side). '*' = a start without ?account= (the Bulk page), which may switch the shown account: it
 // waits for every other start, and every other start waits for it.
 const bulkStarting = new Set();
-/** meepzo-be's opening hour limit of one world's account (read-only GET; kept 60 s). */
+/** magnozy-be's opening hour limit of one world's account (read-only GET; kept 60 s). */
 const openingLimitCache = new Map();
 async function openingLimitOf(w) {
   const key = w.acct.username;
@@ -518,7 +518,7 @@ function bulkSettings(body, { forEstimate = false } = {}) {
   return { users, keyword, start, perSecond: r(perSecond, 6), perMinute: r(perSecond * 60, 2), perHour: r(perSecond * 3600, 1), unit, steps, follows, timeout, tapDelay };
 }
 
-/** The meepzo-be automation for one group: the "TI comment guide" texts, with this group's steps on or off. */
+/** The magnozy-be automation for one group: the "TI comment guide" texts, with this group's steps on or off. */
 function bulkAutomationBody(name, keyword, postId, cfg, channelAccountId) {
   return {
     name,
@@ -528,14 +528,14 @@ function bulkAutomationBody(name, keyword, postId, cfg, channelAccountId) {
     target_instagram_media_id: postId,
     keywords: [keyword],
     is_public_reply_enabled: cfg.reply,
-    // Always sent: on a plan with "Reply like a person", meepzo-be turns it on when it is not sent.
+    // Always sent: on a plan with "Reply like a person", magnozy-be turns it on when it is not sent.
     is_reply_like_person_enabled: false,
     public_reply_texts: cfg.reply ? [STEP_TEXTS.publicReply] : [],
     steps: stepsFor({ hello: cfg.opening, follow: cfg.follow, email: cfg.email, phone: cfg.phone }),
   };
 }
 
-/** The meepzo-be automation for one DM-start group: the user sends the keyword as a DM. */
+/** The magnozy-be automation for one DM-start group: the user sends the keyword as a DM. */
 function bulkDmAutomationBody(name, keyword, cfg, channelAccountId) {
   return {
     name,
@@ -548,7 +548,7 @@ function bulkDmAutomationBody(name, keyword, cfg, channelAccountId) {
   };
 }
 
-/** Does meepzo-be's automation already match this group? */
+/** Does magnozy-be's automation already match this group? */
 function groupMatches(auto, postId, kw, cfg) {
   const st = auto.steps || {};
   if (postId == null) {
@@ -566,16 +566,16 @@ function groupMatches(auto, postId, kw, cfg) {
   );
 }
 
-/** The error text when meepzo-be refuses a group's automation. */
+/** The error text when magnozy-be refuses a group's automation. */
 function groupError(what, name, r) {
   const refused = planRefusal(r);
-  if (refused) return `meepzo-be refused the test automation “${name}”: the team's meepzo-be plan has no ${refused.feature}. That is meepzo-be's plan setting: turn that step off here, or change the plan in meepzo-be.`;
-  return `meepzo-be did not ${what} the test automation “${name}”: ${brief(r)}`;
+  if (refused) return `magnozy-be refused the test automation “${name}”: the team's magnozy-be plan has no ${refused.feature}. That is magnozy-be's plan setting: turn that step off here, or change the plan in magnozy-be.`;
+  return `magnozy-be did not ${what} the test automation “${name}”: ${brief(r)}`;
 }
 
 /**
- * One fake post and one meepzo-be automation per group, made once and used again (bulk_groups remembers them).
- * Uses meepzo-be's normal automation routes: create (a draft), go live; a post the fake lost (Reset)
+ * One fake post and one magnozy-be automation per group, made once and used again (bulk_groups remembers them).
+ * Uses magnozy-be's normal automation routes: create (a draft), go live; a post the fake lost (Reset)
  * gets a new one and the automation is pointed at it.
  */
 async function ensureBulkGroups(ctx, token, channelAccountId, s) {
@@ -618,7 +618,7 @@ async function ensureBulkGroups(ctx, token, channelAccountId, s) {
   return out;
 }
 
-/** meepzo-be's plan numbers for the team (read-only), as one line, plus the DMs left this month when known. */
+/** magnozy-be's plan numbers for the team (read-only), as one line, plus the DMs left this month when known. */
 function planLine(ent) {
   if (!ent) return { text: null, left: null };
   const dm = ent.limits?.direct_messages || ent.limits?.messages || null;
@@ -626,7 +626,7 @@ function planLine(ent) {
   const limit = dm ? (dm.limit ?? dm.max ?? null) : null;
   const plan = ent.plan?.name || 'unknown plan';
   const left = used != null && limit != null ? Math.max(0, limit - used) : null;
-  return { text: `meepzo-be plan: ${plan}${limit != null ? ` · DMs this month ${used ?? '?'} of ${limit}` : ''}`, left };
+  return { text: `magnozy-be plan: ${plan}${limit != null ? ` · DMs this month ${used ?? '?'} of ${limit}` : ''}`, left };
 }
 
 /** Starts a bulk run on one world: the one given (?account=), else the shown one (body.account switches first). */
@@ -646,9 +646,9 @@ async function startBulk(world, body) {
   try {
     const steps = [];
     const ping = await call(env, 'GET', `${env.WEBHOOK_PATH}?hub.mode=subscribe&hub.verify_token=x&hub.challenge=1`);
-    if (!ping.status) throw new ActionError(`meepzo-be is not running at ${env.MEEPZO_API_URL}. Start it: node mockgram/start-app.js`, 503);
+    if (!ping.status) throw new ActionError(`magnozy-be is not running at ${env.MAGNOZY_API_URL}. Start it: node mockgram/start-app.js`, 503);
     const worker = await fetch(WORKER_HEALTH, { signal: AbortSignal.timeout(3000) }).then((r) => r.status, () => 0);
-    if (worker !== 200) throw new ActionError("meepzo-be's worker is not running (it sends the DMs). Start it: node mockgram/start-app.js", 503);
+    if (worker !== 200) throw new ActionError("magnozy-be's worker is not running (it sends the DMs). Start it: node mockgram/start-app.js", 503);
     const want = body.account ? cleanUsername(body.account) : null;
     if (body.account && !want) throw new ActionError('Account: 1–30 letters, digits, dots or underscores.');
     if (!world && want && want !== shownWorld.acct.username) {
@@ -657,16 +657,16 @@ async function startBulk(world, body) {
       w = shownWorld;
     }
     const acc = publicAccount(w.ctx);
-    if (!acc.connected || !acc.webhooks_on) throw new ActionError(`@${acc.username} is not connected to meepzo-be. Run: node mockgram/setup.js`, 409);
+    if (!acc.connected || !acc.webhooks_on) throw new ActionError(`@${acc.username} is not connected to magnozy-be. Run: node mockgram/setup.js`, 409);
     const { token } = await loginDemo(env, { allowSeed: false });
     const ma = await readAccount(env, token, w.ctx.account().user_id);
     if (!ma || ma.connection_status !== 'connected') {
       const has = ma ? `@${ma.username} (${ma.connection_status})` : 'no account';
-      throw new ActionError(`meepzo-be is not connected to @${acc.username}; it has ${has}. Run: node mockgram/setup.js`, 409);
+      throw new ActionError(`magnozy-be is not connected to @${acc.username}; it has ${has}. Run: node mockgram/setup.js`, 409);
     }
-    // meepzo-be's opening hour limit of this account: the estimate's slow-lane floor (lib/bulk.js estimate).
+    // magnozy-be's opening hour limit of this account: the estimate's slow-lane floor (lib/bulk.js estimate).
     const eff = Number(ma.raw?.instagram?.settings?.effective_limits?.opening_hour_limit);
-    const ol = eff > 0 ? { limit: eff, source: 'meepzo-be effective_limits' } : await readOpeningLimit(env, token, w.ctx.account().user_id);
+    const ol = eff > 0 ? { limit: eff, source: 'magnozy-be effective_limits' } : await readOpeningLimit(env, token, w.ctx.account().user_id);
     s.openingHourLimit = ol.limit;
     s.openingHourLimitSource = ol.source;
     openingLimitCache.set(w.acct.username, { at: Date.now(), v: ol });
@@ -674,22 +674,22 @@ async function startBulk(world, body) {
     if (plan.text) steps.push(plan.text);
     const groups = await ensureBulkGroups(w.ctx, token, ma.id, s);
     const made = groups.filter((g) => g.made).length;
-    steps.push(made ? `Made ${made} test automation${made > 1 ? 's' : ''} in meepzo-be (${groups.length} group${groups.length > 1 ? 's' : ''} in all)` : `Using ${groups.length} test group${groups.length > 1 ? 's' : ''} (post + automation each)`);
-    // Bulk triggers (case TB-21): one more automation per extra trigger, through meepzo-be's normal automation routes (never SQL).
+    steps.push(made ? `Made ${made} test automation${made > 1 ? 's' : ''} in magnozy-be (${groups.length} group${groups.length > 1 ? 's' : ''} in all)` : `Using ${groups.length} test group${groups.length > 1 ? 's' : ''} (post + automation each)`);
+    // Bulk triggers (case TB-21): one more automation per extra trigger, through magnozy-be's normal automation routes (never SQL).
     const triggerGroups = await more.ensureTriggerGroups({ env, ctx: w.ctx, token, channelAccountId: ma.id, s });
     for (const g of triggerGroups) {
       steps.push(g.blocked ? `Trigger ${g.trigger}: ${g.blocked}` : `Trigger ${g.trigger}: automation “${g.automationName}” ${g.made ? 'made' : 'ready'}`);
       // F31: rival test automations of the same trigger were paused so this group gets its own users.
-      if (g.rivalsPaused && g.rivalsPaused.length) steps.push(`Trigger ${g.trigger}: paused rival test automation${g.rivalsPaused.length > 1 ? 's' : ''} ${g.rivalsPaused.map((n) => `“${n}”`).join(', ')} (meepzo-be starts only the oldest live match)`);
+      if (g.rivalsPaused && g.rivalsPaused.length) steps.push(`Trigger ${g.trigger}: paused rival test automation${g.rivalsPaused.length > 1 ? 's' : ''} ${g.rivalsPaused.map((n) => `“${n}”`).join(', ')} (magnozy-be starts only the oldest live match)`);
       if (g.rivalsLeft && g.rivalsLeft.length) steps.push(`Trigger ${g.trigger}: warning: live rival automation${g.rivalsLeft.length > 1 ? 's' : ''} ${g.rivalsLeft.map((n) => `“${n}”`).join(', ')} left alone (not a test automation); its users will fail`);
     }
     for (const n of more.moreNotes(s.more)) steps.push(n);
     const dms = estimate(s).dms;
-    if (plan.left != null && dms > plan.left) steps.push(`Note: this run needs about ${dms} DMs, and meepzo-be's plan has ${plan.left} left this month. meepzo-be stops sending at its limit (its plan, not the fake).`);
+    if (plan.left != null && dms > plan.left) steps.push(`Note: this run needs about ${dms} DMs, and magnozy-be's plan has ${plan.left} left this month. magnozy-be stops sending at its limit (its plan, not the fake).`);
     const allGroups = [...groups, ...triggerGroups];
     const run = w.bulk.start(s, {
       groups: allGroups,
-      // At the end, meepzo-be's own count of runs started for each group's automation (read-only GET).
+      // At the end, magnozy-be's own count of runs started for each group's automation (read-only GET).
       onEnd: async () => {
         await new Promise((r) => setTimeout(r, 2000));
         const t = (await loginDemo(env, { allowSeed: false })).token;
@@ -733,7 +733,7 @@ async function handler(req, res) {
       return send(res, 200, readFileSync(join(ROOT, 'page', extra[1]), 'utf8'), { 'Content-Type': extra[2] === 'js' ? 'text/javascript; charset=utf-8' : 'text/css; charset=utf-8' });
     }
     if (url.pathname.startsWith('/test/')) return await testApi(req, res, url, raw);
-    // Fake CDN files (photos, voice, video, files that meepzo-be downloads). redirect.cjs sends the
+    // Fake CDN files (photos, voice, video, files that magnozy-be downloads). redirect.cjs sends the
     // Instagram file hosts here. The route plug-ins answer them.
     if (url.pathname.startsWith('/cdn/')) {
       const w = url.searchParams.get('account') ? worldByName(url.searchParams.get('account')) : shownWorld;

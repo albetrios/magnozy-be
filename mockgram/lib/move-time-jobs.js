@@ -1,23 +1,23 @@
-// move-time and meepzo-be's BullMQ fast tickets (test copy only).
+// move-time and magnozy-be's BullMQ fast tickets (test copy only).
 //
-// The gap (found by S-PSTORY-04, 14 Dec 2026): POST /test/meepzo/move-time moves a waiting outgoing message's
+// The gap (found by S-PSTORY-04, 14 Dec 2026): POST /test/magnozy/move-time moves a waiting outgoing message's
 // not_before back in magnozy_ti, but a FAST-lane message (lane 'fast', e.g. a run's 60-min nudge) also has a BullMQ
-// DELAYED job in queue instagram-send-fast for the OLD time. meepzo-be's repair (listLateFastMessages →
+// DELAYED job in queue instagram-send-fast for the OLD time. magnozy-be's repair (listLateFastMessages →
 // addMissingInstagramSendFastMessages) counts a delayed job as "present" and adds none, so the DM still went at the
 // real time. This module brings each such job to the moved row's new not_before, right after the move:
 //   - new not_before already passed  → Job.promote()          (action 'promoted': it runs now)
 //   - new not_before still ahead     → Job.changeDelay(left)  (action 'delay_changed': it runs at the new time)
 //   - job already due at/before that → nothing               (action 'none')
-// When the job runs, meepzo-be checks not_before again (instagram-send-core.service.ts sendFastMessage →
+// When the job runs, magnozy-be checks not_before again (instagram-send-core.service.ts sendFastMessage →
 // readFastReadiness: 'later' puts the ticket back), so a ticket can never send before the row allows it.
 //
-// What meepzo-be does (read from its source, 14 Dec 2026; paths under src/):
+// What magnozy-be does (read from its source, 14 Dec 2026; paths under src/):
 //  - queue name 'instagram-send-fast', job name 'instagram-send-fast-message', job id
 //    `fast-<igm_…>-<tries>`, or `fast-<igm_…>-r<asks>-<tries>` when asks > 0 (the repair passes m.tries and m.asks):
 //    domains/app/sub-domains/instagram-sending/queues/instagram-send-fast.queue.ts:19-22, :63-76;
 //    instagram-sending-repair.service.ts:346-356; instagram-sending-repair.repository.ts:125-128, :286-316.
 //  - BullMQ prefix = `${REDIS_KEY_PREFIX}bull` (infrastructure/queue/connection.ts:87-89; the test copy gets
-//    REDIS_KEY_PREFIX=magnozy:mockgram: from lib/env.js meepzoTestEnv), connection = REDIS_BULLMQ_URL or REDIS_URL
+//    REDIS_KEY_PREFIX=magnozy:mockgram: from lib/env.js magnozyTestEnv), connection = REDIS_BULLMQ_URL or REDIS_URL
 //    (infrastructure/cache/redis-url.util.ts:19-24), from Mockgram's own app.env (start-app.js passes them).
 //  - a delayed job's due time is its score in the '<prefix>:<queue>:delayed' sorted set / 4096 (BullMQ 6
 //    getDelayedScore.lua); changeDelay(ms) sets it to now + ms (changeDelay-4.lua).
@@ -26,7 +26,7 @@
 // job ids of rows the move really changed (same rows before and after, not_before moved by exactly the shift, still
 // waiting in the fast lane); a job is changed only when it is 'delayed', its name and data name that same message,
 // and it is due later than the new time. The Queue opens with skipMetasUpdate (no write to the queue's meta hash);
-// a dry run only reads. BullMQ is meepzo-be's own copy (node_modules/bullmq, read-only use; nothing installed here).
+// a dry run only reads. BullMQ is magnozy-be's own copy (node_modules/bullmq, read-only use; nothing installed here).
 //
 // lib/routes/people.js loads this file with import(`…?v=<mtime>`) at each call, so edits here apply without a fake
 // restart. Its only entry point is moveTimesWithFastJobs; the rest is exported for tests.
@@ -34,14 +34,14 @@ import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { readOnlySql } from './shared.js';
-import { MEEPZO_DIR, readAppEnv } from './env.js';
-import { amountSeconds, envRefusal, personTarget } from './meepzo-db.js';
+import { MAGNOZY_DIR, readAppEnv } from './env.js';
+import { amountSeconds, envRefusal, personTarget } from './magnozy-db.js';
 
 export const FAST_QUEUE_NAME = 'instagram-send-fast';
 export const FAST_JOB_NAME = 'instagram-send-fast-message';
 /** The only Redis key prefix this module works under (the test copy's). */
 export const TEST_REDIS_PREFIX = 'magnozy:mockgram:';
-/** The person groups that move instagram_outgoing_messages.not_before (lib/meepzo-db.js PERSON_TABLES). */
+/** The person groups that move instagram_outgoing_messages.not_before (lib/magnozy-db.js PERSON_TABLES). */
 const NOT_BEFORE_GROUPS = ['messages', 'opening', 'limits'];
 /** A job due at most this much after the new time is left alone. */
 const DUE_SLACK_MS = 1000;
@@ -55,7 +55,7 @@ const SCORE_FACTOR = 0x1000;
 /* Small pure helpers                                                  */
 /* ------------------------------------------------------------------ */
 
-/** meepzo-be's instagramSendFastMessageJobId (instagram-send-fast.queue.ts:63-76). */
+/** magnozy-be's instagramSendFastMessageJobId (instagram-send-fast.queue.ts:63-76). */
 export function fastJobId({ publicId, tries, asks }) {
   const t = Number(tries ?? 0);
   const a = Number(asks ?? 0);
@@ -74,7 +74,7 @@ export function bullPrefix(env) {
   return `${p}bull`;
 }
 
-/** Does this move (what = groups) move not_before? Same rule as meepzo-db.js groupsOf ('all' or nothing = every group). */
+/** Does this move (what = groups) move not_before? Same rule as magnozy-db.js groupsOf ('all' or nothing = every group). */
 export function movesNotBefore(what) {
   if (what === undefined || what === null || what === '') return true;
   const list = (Array.isArray(what) ? what : String(what).split(',')).map((x) => String(x).trim().toLowerCase()).filter(Boolean);
@@ -94,7 +94,7 @@ function withTimeout(promise, ms, what) {
 /* ------------------------------------------------------------------ */
 
 /** REDIS_* values of the test copy's own settings (mockgram/.run/app.env; read only). */
-function meepzoRedisEnv() {
+function magnozyRedisEnv() {
   const out = {};
   for (const [k, v] of Object.entries(readAppEnv({ required: false }))) if (k.startsWith('REDIS_')) out[k] = v;
   return out;
@@ -105,7 +105,7 @@ function meepzoRedisEnv() {
  * (env.TEST_REDIS_URL, when set in mockgram/.env, wins). Returns { url (no password), options }.
  */
 export function bullRedis(env) {
-  const local = meepzoRedisEnv();
+  const local = magnozyRedisEnv();
   const pick = (k) => String(process.env[k] || local[k] || '').trim();
   const raw = String(env?.TEST_REDIS_URL || '').trim() || pick('REDIS_BULLMQ_URL') || pick('REDIS_URL') || 'redis://localhost:6379';
   const u = new URL(raw);
@@ -118,7 +118,7 @@ export function bullRedis(env) {
     ...(u.username ? { username: decodeURIComponent(u.username) } : {}),
     ...(u.password ? { password: decodeURIComponent(u.password) } : {}),
     ...(u.protocol === 'rediss:' ? { tls: { rejectUnauthorized: true } } : {}),
-    // As meepzo-be's producers (connection.ts:120-127): fail fast, never buffer.
+    // As magnozy-be's producers (connection.ts:120-127): fail fast, never buffer.
     maxRetriesPerRequest: null,
     enableOfflineQueue: false,
     commandTimeout: 10_000,
@@ -127,9 +127,9 @@ export function bullRedis(env) {
   return { url: `${u.protocol}//${options.host}:${options.port}/${options.db}`, options };
 }
 
-/** meepzo-be's own BullMQ (CommonJS build), by absolute path. */
+/** magnozy-be's own BullMQ (CommonJS build), by absolute path. */
 export function loadBullmq() {
-  const dir = join(MEEPZO_DIR, 'node_modules', 'bullmq');
+  const dir = join(MAGNOZY_DIR, 'node_modules', 'bullmq');
   const require = createRequire(import.meta.url);
   const lib = require(dir);
   let version = null;
@@ -322,7 +322,7 @@ export async function fastJobsFor(env, rows, { dryRun = false } = {}) {
 }
 
 /**
- * moveTimesBack (lib/meepzo-db.js, passed in) plus the fast tickets of the rows it moved.
+ * moveTimesBack (lib/magnozy-db.js, passed in) plus the fast tickets of the rows it moved.
  * args: moveTimesBack's own options ({ igUserId, accountUserId, minutes|hours|days|to, what, accountTimes, dryRun }).
  * Returns { result (moveTimesBack's answer, unchanged), jobs: { jobs: [...], jobs_note?, jobs_error?, jobs_queue?, jobs_redis?, jobs_bullmq? } }.
  * Each jobs[] entry: { message, message_type, jobId, from ('delayed' | 'missing' | another BullMQ state), would, action

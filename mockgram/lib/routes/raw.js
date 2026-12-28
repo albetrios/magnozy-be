@@ -1,11 +1,11 @@
-// Route plug-in "raw": webhooks the fake would never send on its own, for edge tests of meepzo-be's webhook door.
+// Route plug-in "raw": webhooks the fake would never send on its own, for edge tests of magnozy-be's webhook door.
 // api = { req, res, url, m, p, body, raw, w, ctx, bulk, db, env, send, worlds }
 // Return a plain object to answer 200 JSON. Throw ActionError(msg, status) for a bad request.
 //
 //   POST /test/raw-webhook   { body: object | string, signature: 'good' | 'bad' | 'none' | '<header value>',
 //                              content_type (default application/json; null = no Content-Type), pad_to_bytes (max 20 MB),
 //                              headers: { ... }, expect_status, force, summary }
-//                            ONE POST to meepzo-be's webhook URL, logged as an A2 call. No retry, no error switch,
+//                            ONE POST to magnozy-be's webhook URL, logged as an A2 call. No retry, no error switch,
 //                            no delivery options; lastWebhookRaw is not changed.
 //   POST /test/verify-check  { verify_token: 'right' | 'wrong' | '<text>' | null, mode (default 'subscribe'; null = left out),
 //                              challenge (default random; null = left out), expect_status }
@@ -16,8 +16,8 @@ import { logNotSent, postWebhook, sendVerify, signBody, webhookUser } from '../w
 
 const MB = 1024 * 1024;
 const MAX_PAD = 20 * MB;
-// meepzo-be takes webhook bodies up to 5 MB (its WEBHOOK_INGRESS_BODY_LIMIT_BYTES = 5 * 1024 * 1024); more is a 413.
-const MEEPZO_BODY_LIMIT = 5 * MB;
+// magnozy-be takes webhook bodies up to 5 MB (its WEBHOOK_INGRESS_BODY_LIMIT_BYTES = 5 * 1024 * 1024); more is a 413.
+const MAGNOZY_BODY_LIMIT = 5 * MB;
 const LOG_MAX = 200_000; // the call log keeps the first 200 000 characters of a big body
 const NO_HEADERS = new Set(['content-length', 'transfer-encoding', 'connection', 'keep-alive', 'expect', 'upgrade', 'host']);
 
@@ -39,15 +39,15 @@ function pad(body, text, want) {
   return { text: text + ' '.repeat(want - have), note: `Padded to ${want} bytes with spaces at the end` };
 }
 
-/** The status meepzo-be should answer, in the order its door checks (signature header, type, size, signature). */
+/** The status magnozy-be should answer, in the order its door checks (signature header, type, size, signature). */
 function guessStatus({ text, bytes, signature, contentType, headers, secret }) {
   const lower = Object.fromEntries(Object.entries(headers || {}).map(([k, v]) => [k.toLowerCase(), v]));
   const type = Object.hasOwn(lower, 'content-type') ? lower['content-type'] : contentType;
   let sig = signature === 'none' ? null : signature === 'good' ? signBody(text, secret) : signature === 'bad' ? 'bad' : signature;
   if (Object.hasOwn(lower, 'x-hub-signature-256')) sig = lower['x-hub-signature-256'];
   if (sig == null || sig === '') return { status: 400, why: 'no signature header: 400 invalid_webhook_signature, before the body is read' };
-  if (!/^application\/json\b/i.test(String(type || ''))) return { status: 415, why: `Content-Type ${type || '(none)'} is not application/json: meepzo-be's docs say 415` };
-  if (bytes > MEEPZO_BODY_LIMIT) return { status: 413, why: `${bytes} bytes is over meepzo-be's 5 MB limit (${MEEPZO_BODY_LIMIT} bytes): 413` };
+  if (!/^application\/json\b/i.test(String(type || ''))) return { status: 415, why: `Content-Type ${type || '(none)'} is not application/json: magnozy-be's docs say 415` };
+  if (bytes > MAGNOZY_BODY_LIMIT) return { status: 413, why: `${bytes} bytes is over magnozy-be's 5 MB limit (${MAGNOZY_BODY_LIMIT} bytes): 413` };
   if (sig !== signBody(text, secret)) return { status: 400, why: 'the signature is not the body\'s HMAC: 400 invalid_webhook_signature' };
   return { status: 200, why: 'signed right, JSON type, size within 5 MB: 200 OK' };
 }
@@ -93,7 +93,7 @@ async function rawWebhook(ctx, b) {
   if (headers && Object.keys(headers).length) label.push(`+${Object.keys(headers).length} header(s)`);
   const summary = String(b.summary || `raw webhook (${label.join(', ')})`);
   const tripId = ctx.startTrip(summary);
-  const userId = bytes <= MEEPZO_BODY_LIMIT ? webhookUser(ctx, text) : null;
+  const userId = bytes <= MAGNOZY_BODY_LIMIT ? webhookUser(ctx, text) : null;
   const acc = ctx.account();
   const off = !acc.webhooks_on || acc.app_removed;
   const why = acc.app_removed ? 'the app was removed' : 'webhooks are off (connect first)';

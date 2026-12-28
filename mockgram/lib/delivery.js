@@ -9,7 +9,7 @@
 //   reorder:     true      hold the next event, send the one after it first, then the held one (TB-31). One time only.
 //   batch:       { size, waitMs, mode: 'one_entry' | 'many_entries' | 'separate', order: 'reverse' }
 //                while on, events wait and go out together as one POST (TB-28, TB-29)
-//   retry:       { on, speed }  resend like Meta when meepzo-be does not answer 200 (speed 60 = 1 min becomes 1 s)
+//   retry:       { on, speed }  resend like Meta when magnozy-be does not answer 200 (speed 60 = 1 min becomes 1 s)
 //   bad_time:    'none' | 'missing' | 'text' | 'zero' | 'negative' | 'future' | 'ms_as_seconds' | 'seconds_as_ms'
 //                breaks the times on purpose, LAST, right before the POST (after at_ms / withTime). future_ms: how far
 //                ahead for 'future' (default 1 day). Echoes keep their real time. See applyBadTime below.
@@ -48,7 +48,7 @@ const HOUR = 60 * MIN;
 export const RETRY_GAPS_MS = [0, 15_000, MIN, 5 * MIN, 15 * MIN, HOUR, 2 * HOUR, 4 * HOUR, 8 * HOUR, 8 * HOUR, 8 * HOUR];
 export const RETRY_TOTAL_MS = 36 * HOUR;
 
-/** Ready-made "old event" ages (TS-49: 9 days is past meepzo-be's 8-day limit). */
+/** Ready-made "old event" ages (TS-49: 9 days is past magnozy-be's 8-day limit). */
 export const OLD_PRESETS = { hours_3: 3 * HOUR, hours_25: 25 * HOUR, days_7: 7 * 24 * HOUR, days_9: 9 * 24 * HOUR };
 
 const nowOf = (ctx) => (typeof ctx.now === 'function' ? ctx.now() : Date.now());
@@ -117,7 +117,7 @@ export const BULK_META_RETRY = { on: true, speed: 1 };
 
 /**
  * F15: turns Meta-style retry on for this world before a bulk case starts its run (case-runner.js t.bulk,
- * cases/bulk-l.js startOnWorld), so a 503 / no answer from meepzo-be is sent again like real Meta does.
+ * cases/bulk-l.js startOnWorld), so a 503 / no answer from magnozy-be is sent again like real Meta does.
  * A retry that is on already stays as it is (the case's own speed wins: TB-27, TB-33, TB-61–TB-64).
  * The case runner puts the world's delivery back at case end. Returns { changed, retry }.
  */
@@ -176,7 +176,7 @@ export function shiftTimes(payload, deltaMs) {
 
 /**
  * The same payload as if it happened at "ms" (the newest item gets that time, the others keep their gaps).
- * Rules (MEEPZO-FACTS): entry.time and changes value.timestamp in seconds, messaging timestamp in ms;
+ * Rules (MAGNOZY-FACTS): entry.time and changes value.timestamp in seconds, messaging timestamp in ms;
  * a value that was already ms (>= 1e11, like a DM sent as a change) stays ms.
  */
 export function withTime(payload, ms) {
@@ -383,7 +383,7 @@ function retryState(ctx) {
 }
 
 /**
- * Sends one body: delay, the POST, the repeats (same bytes), then a retry when meepzo-be did not answer 200.
+ * Sends one body: delay, the POST, the repeats (same bytes), then a retry when magnozy-be did not answer 200.
  * job = { body, summary, tripId, userId, expect, echo, alsoLog, notes? }. Returns sendWebhook's shape.
  * d.bad_time breaks the times LAST, right before the POST; repeats, retries and lastWebhookRaw use the broken bytes.
  */

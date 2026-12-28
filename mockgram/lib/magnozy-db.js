@@ -1,13 +1,13 @@
-// Time tools on meepzo-be's TEST database (magnozy_ti): move one person's stored times back (as if time
+// Time tools on magnozy-be's TEST database (magnozy_ti): move one person's stored times back (as if time
 // passed for her), move the account's times back (new-account limit, hour counts), give a person an
 // email or phone, and read a person's times. Never the real database "magnozy", never port 3000.
 //
-// How: psql inside meepzo-be's Postgres container (docker exec), like readOnlySql in lib/shared.js,
+// How: psql inside magnozy-be's Postgres container (docker exec), like readOnlySql in lib/shared.js,
 // but in one BEGIN … COMMIT with a statement limit and a lock limit. writeSql takes only UPDATE, INSERT
 // or SELECT (WITH … UPDATE too) on a short list of tables. No route sends free SQL: lib/routes/people.js
 // calls only moveTimesBack, moveAccountTimesBack, setContactFields and readPerson.
 //
-// What moves (read from meepzo-be's source, 14 Dec 2026; paths under src/domains/app/sub-domains/):
+// What moves (read from magnozy-be's source, 14 Dec 2026; paths under src/domains/app/sub-domains/):
 // see PERSON_TABLES and ACCOUNT_GROUPS below — each column, its groups and the rule that reads it.
 // NOT moved (on purpose):
 //  - split keys (partition keys, part of primary/foreign keys): automation_runs.started_at,
@@ -20,8 +20,8 @@
 //    not_before wakes its lane through the repair duty within about 1–2 minutes
 //    (instagram-sending/instagram-sending-repair.repository.ts:237-279), but a FAST-lane message keeps its delayed
 //    job in instagram-send-fast and the repair counts that job as present (:286-316, queues/instagram-send-fast.queue.ts:141-148),
-//    so POST /test/meepzo/move-time brings those jobs to the new not_before itself (lib/move-time-jobs.js).
-// meepzo-be has no daily sending limit (DAY_LIMIT_ENABLED = false, instagram-sending/instagram-sending.constants.ts:31).
+//    so POST /test/magnozy/move-time brings those jobs to the new not_before itself (lib/move-time-jobs.js).
+// magnozy-be has no daily sending limit (DAY_LIMIT_ENABLED = false, instagram-sending/instagram-sending.constants.ts:31).
 // Its "day" is the team's time zone: tenancy.organizations.timezone (default Asia/Kolkata).
 import { spawn } from 'node:child_process';
 import { ActionError } from './actions.js';
@@ -33,7 +33,7 @@ const DAY_S = 86_400;
 const MAX_DAYS = 400;
 
 /** The shift in one transaction: set once with set_config, read by every UPDATE. */
-const SHIFT = "make_interval(secs => current_setting('meepzo_test.shift_s')::float8)";
+const SHIFT = "make_interval(secs => current_setting('magnozy_test.shift_s')::float8)";
 
 /* ------------------------------------------------------------------ */
 /* What moves for one person                                           */
@@ -167,14 +167,14 @@ const WRITABLE_TABLES = new Set([...PERSON_TABLES.map((x) => x.table), 'app.chan
 /* ------------------------------------------------------------------ */
 
 const BANNED_WORDS = /\b(delete|merge|drop|alter|create|truncate|grant|revoke|copy|call|vacuum|reindex|cluster|refresh|lock|listen|notify|reset|begin|commit|rollback|savepoint|prepare|execute|discard|import)\b/i;
-// Functions that act on the server (set_config is allowed only for meepzo_test.* names, checked apart).
+// Functions that act on the server (set_config is allowed only for magnozy_test.* names, checked apart).
 const SIDE_EFFECT_FNS = /\b(pg_terminate_backend|pg_cancel_backend|pg_reload_conf|pg_rotate_logfile|pg_sleep\w*|lo_\w+|pg_read_\w+|pg_ls_\w+|pg_stat_reset\w*|dblink\w*|pg_advisory\w*|nextval|setval|pg_notify|txid_\w+|pg_switch_wal|pg_create_\w+|pg_drop_\w+|pg_file_\w+|pg_logical_\w+|query_to_xml\w*)\s*\(/i;
 /** The SQL without its quoted texts and comments (to look for words safely). */
 const stripLiterals = (sql) => sql.replace(/'(?:[^']|'')*'/g, "''").replace(/"(?:[^"]|"")*"/g, '""').replace(/--[^\n]*/g, ' ').replace(/\/\*[\s\S]*?\*\//g, ' ');
 
 /**
  * Checks the env points at the test copy. Returns null when fine, else the reason.
- * Refused: no TEST_DB_NAME, a name that is not plain, "meepzo"; MEEPZO_API_URL missing or on port 3000.
+ * Refused: no TEST_DB_NAME, a name that is not plain, "magnozy"; MAGNOZY_API_URL missing or on port 3000.
  */
 export function envRefusal(env) {
   const dbName = String(env?.TEST_DB_NAME ?? '').trim();
@@ -183,16 +183,16 @@ export function envRefusal(env) {
   if (dbName === 'magnozy') return 'Refused: "magnozy" is the REAL database. Only the test database (magnozy_ti) may be changed.';
   // Only a test database name (magnozy_ti, or another name that ends in _ti) may be written.
   if (!/_ti$/.test(dbName)) return `Refused: database "${dbName}" is not a test database (its name must end in _ti, like magnozy_ti).`;
-  const api = String(env?.MEEPZO_API_URL ?? '').trim();
-  if (!api) return 'Refused: MEEPZO_API_URL is empty (it must point at the test copy on port 3100).';
+  const api = String(env?.MAGNOZY_API_URL ?? '').trim();
+  if (!api) return 'Refused: MAGNOZY_API_URL is empty (it must point at the test copy on port 3100).';
   let url;
   try {
     url = new URL(api);
   } catch {
-    return `Refused: MEEPZO_API_URL "${api}" is not a web address.`;
+    return `Refused: MAGNOZY_API_URL "${api}" is not a web address.`;
   }
-  if (url.port === '3000') return `Refused: MEEPZO_API_URL (${api}) uses port 3000, the REAL meepzo-be.`;
-  if (Number(env?.TEST_MEEPZO_PORT) === 3000) return 'Refused: TEST_MEEPZO_PORT is 3000, the REAL meepzo-be.';
+  if (url.port === '3000') return `Refused: MAGNOZY_API_URL (${api}) uses port 3000, the REAL magnozy-be.`;
+  if (Number(env?.TEST_MAGNOZY_PORT) === 3000) return 'Refused: TEST_MAGNOZY_PORT is 3000, the REAL magnozy-be.';
   return null;
 }
 
@@ -210,7 +210,7 @@ export function guardWrite(sql) {
   const f = SIDE_EFFECT_FNS.exec(bare);
   if (f) throw new Error(`The function "${f[1]}" is not allowed here.`);
   for (const m of s.matchAll(/set_config\s*\(\s*([^,)]*)/gi)) {
-    if (!/^'meepzo_test\.[a-z_]+'$/.test(m[1].trim())) throw new Error('set_config is allowed only for meepzo_test.* names.');
+    if (!/^'magnozy_test\.[a-z_]+'$/.test(m[1].trim())) throw new Error('set_config is allowed only for magnozy_test.* names.');
   }
   for (const m of bare.matchAll(/\bupdate\s+(?:only\s+)?([a-z_][a-z0-9_.]*)/gi)) {
     if (/^set$/i.test(m[1])) continue; // ON CONFLICT … DO UPDATE SET
@@ -302,7 +302,7 @@ export async function writeSql(sql, params = [], { env, statementTimeoutMs = 20_
     }
     timer = setTimeout(() => {
       child.kill('SIGKILL');
-      finish({ error: `no answer from Postgres in ${Math.round(waitMs / 1000)} s. Postgres ends a transaction after ${Math.round(txMs / 1000)} s without saving, but it may have finished just before: check GET /test/meepzo/person before you try again`, unknown: true });
+      finish({ error: `no answer from Postgres in ${Math.round(waitMs / 1000)} s. Postgres ends a transaction after ${Math.round(txMs / 1000)} s without saving, but it may have finished just before: check GET /test/magnozy/person before you try again`, unknown: true });
     }, waitMs);
     child.stdout.on('data', (d) => (out += d));
     child.stderr.on('data', (d) => (err += d));
@@ -331,7 +331,7 @@ function needTestEnv(env) {
 /** A failed psql run as a clear error (503 when Postgres could not be reached). */
 function dbError(r, what) {
   const reach = /docker|daemon|no answer|No such container|is not running|connect|ENOENT|socket/i.test(r.error || '');
-  const hint = reach ? ' Is Docker (OrbStack) running, with meepzo-be\'s Postgres container up?' : '';
+  const hint = reach ? ' Is Docker (OrbStack) running, with magnozy-be\'s Postgres container up?' : '';
   return new ActionError(`${what}: ${r.error}${hint}`, reach ? 503 : 500);
 }
 
@@ -366,7 +366,7 @@ export function personTarget(igUserId, accountUserId) {
   return `SELECT c.organization_id, c.id FROM app.contacts c JOIN app.channel_accounts ca ON ca.organization_id = c.organization_id AND ca.id = c.channel_account_id WHERE c.deleted_at IS NULL AND ca.channel = 'instagram' AND c.instagram_user_id = ${sqlLiteral(igUserId)}${accountUserId ? ` AND ca.provider_account_id = ${sqlLiteral(accountUserId)}` : ''}`;
 }
 
-/** SELECT organization_id, id of the account's channel accounts in meepzo-be. */
+/** SELECT organization_id, id of the account's channel accounts in magnozy-be. */
 function accountTarget(accountUserId) {
   return `SELECT ca.organization_id, ca.id FROM app.channel_accounts ca WHERE ca.channel = 'instagram' AND ca.provider_account_id = ${sqlLiteral(accountUserId)}`;
 }
@@ -392,7 +392,7 @@ SELECT '@@' || jsonb_build_object('table', '${table}', 'columns', to_jsonb(ARRAY
   'examples', coalesce((SELECT jsonb_agg(e) FROM (SELECT jsonb_strip_nulls(jsonb_build_object('id', m.id, ${example})) AS e FROM moved m LIMIT 3) x), '[]'::jsonb))::text`;
 }
 
-/** The person's live contacts in meepzo-be (read-only). Throws a clear 404 when there is none. */
+/** The person's live contacts in magnozy-be (read-only). Throws a clear 404 when there is none. */
 async function findPersonContacts(env, igUserId, accountUserId) {
   const r = await readOnlySql(
     `SELECT c.id AS contact_id, c.organization_id, c.username, ca.provider_account_id AS account_instagram_id, ca.connection_status
@@ -402,10 +402,10 @@ async function findPersonContacts(env, igUserId, accountUserId) {
     accountUserId ? [igUserId, accountUserId] : [igUserId],
     { env },
   );
-  if (r.error) throw dbError(r, 'Could not read meepzo-be\'s test database');
+  if (r.error) throw dbError(r, 'Could not read magnozy-be\'s test database');
   if (!r.rows.length) {
     const where = accountUserId ? ` on account ${accountUserId}` : '';
-    throw new ActionError(`meepzo-be has no contact for Instagram user ${igUserId}${where} yet: send a DM or comment from this user first.`, 404);
+    throw new ActionError(`magnozy-be has no contact for Instagram user ${igUserId}${where} yet: send a DM or comment from this user first.`, 404);
   }
   return r.rows;
 }
@@ -415,7 +415,7 @@ async function findPersonContacts(env, igUserId, accountUserId) {
 /* ------------------------------------------------------------------ */
 
 /**
- * Moves one person's stored times back in meepzo-be's test database, as if that much time passed for her.
+ * Moves one person's stored times back in magnozy-be's test database, as if that much time passed for her.
  * opts: { igUserId (her Instagram id = the fake user's id), accountUserId? (the account's Instagram id),
  *   minutes | hours | days | to: 'before_midnight', what?: groups (default all),
  *   accountTimes?: true (every account group) or a list of new_account, limits (needs accountUserId and an amount),
@@ -473,7 +473,7 @@ export async function moveTimesBack(env, { igUserId, accountUserId, minutes, hou
     contacts: contacts.map((c) => ({ contact_id: c.contact_id, organization_id: c.organization_id, username: c.username, account_instagram_id: c.account_instagram_id })),
     moved,
     rows_changed: moved.reduce((n, x) => n + Number(x.rows || 0), 0),
-    not_moved: 'Split keys (automation_runs.started_at, message/comment-log/webhook-event split keys) and Redis (gate 1 hour list, locks, caches) do not move. BullMQ: a waiting fast-lane message\'s delayed ticket (instagram-send-fast) is brought to its new not_before by POST /test/meepzo/move-time right after the move (see jobs in its answer); a waiting message of the other lanes is woken by the repair within about 1–2 minutes.',
+    not_moved: 'Split keys (automation_runs.started_at, message/comment-log/webhook-event split keys) and Redis (gate 1 hour list, locks, caches) do not move. BullMQ: a waiting fast-lane message\'s delayed ticket (instagram-send-fast) is brought to its new not_before by POST /test/magnozy/move-time right after the move (see jobs in its answer); a waiting message of the other lanes is woken by the repair within about 1–2 minutes.',
     ...(acct
       ? {
           account_times: {
@@ -510,7 +510,7 @@ function planPersonMove({ igUserId, accountUserId, minutes, hours, days, to, wha
 
   const statements = [];
   if (seconds !== null) {
-    statements.push(`SELECT '@@' || jsonb_build_object('step', 'shift', 'shift_seconds', set_config('meepzo_test.shift_s', '${seconds}', true)::float8)::text`);
+    statements.push(`SELECT '@@' || jsonb_build_object('step', 'shift', 'shift_seconds', set_config('magnozy_test.shift_s', '${seconds}', true)::float8)::text`);
   } else {
     // The newest past time of each contact (planned times left out) against one minute before its team's last midnight.
     const newestParts = plan
@@ -529,7 +529,7 @@ function planPersonMove({ igUserId, accountUserId, minutes, hours, days, to, wha
     WHERE (c.organization_id, c.id) IN (${target})`;
     statements.push(`SELECT '@@' || jsonb_build_object('step', 'midnight', 'contacts', coalesce(jsonb_agg(p), '[]'::jsonb))::text FROM (${perContact}) p`);
     statements.push(
-      `SELECT '@@' || jsonb_build_object('step', 'shift', 'shift_seconds', set_config('meepzo_test.shift_s', coalesce((SELECT greatest(max(extract(epoch FROM p.newest - p.target)), 0)::text FROM (${perContact}) p WHERE p.newest IS NOT NULL), '0'), true)::float8)::text`,
+      `SELECT '@@' || jsonb_build_object('step', 'shift', 'shift_seconds', set_config('magnozy_test.shift_s', coalesce((SELECT greatest(max(extract(epoch FROM p.newest - p.target)), 0)::text FROM (${perContact}) p WHERE p.newest IS NOT NULL), '0'), true)::float8)::text`,
     );
   }
   for (const { spec, cols } of plan) {
@@ -552,15 +552,15 @@ function wholeMinutes(raw) {
   return seconds;
 }
 
-/** The account's channel accounts in meepzo-be (read-only). Throws a clear 404 when there is none. */
+/** The account's channel accounts in magnozy-be (read-only). Throws a clear 404 when there is none. */
 async function findAccounts(env, accountUserId) {
   const found = await readOnlySql(
     "SELECT ca.id, ca.organization_id, ca.display_name, ca.connection_status, ca.connected_at FROM app.channel_accounts ca WHERE ca.channel = 'instagram' AND ca.provider_account_id = $1 ORDER BY ca.id",
     [String(accountUserId)],
     { env },
   );
-  if (found.error) throw dbError(found, 'Could not read meepzo-be\'s test database');
-  if (!found.rows.length) throw new ActionError(`meepzo-be has no channel account for Instagram account ${accountUserId}: connect it first.`, 404);
+  if (found.error) throw dbError(found, 'Could not read magnozy-be\'s test database');
+  if (!found.rows.length) throw new ActionError(`magnozy-be has no channel account for Instagram account ${accountUserId}: connect it first.`, 404);
   return found.rows;
 }
 
@@ -581,7 +581,7 @@ function planAccountMove({ accountUserId, minutes, hours, days, what, withShift 
   const groups = groupsOf(what, ACCOUNT_GROUPS);
   const seconds = wholeMinutes(amountSeconds({ minutes, hours, days }));
   const accounts = accountTarget(String(accountUserId));
-  const statements = withShift ? [`SELECT '@@' || jsonb_build_object('step', 'shift', 'shift_seconds', set_config('meepzo_test.shift_s', '${seconds}', true)::float8)::text`] : [];
+  const statements = withShift ? [`SELECT '@@' || jsonb_build_object('step', 'shift', 'shift_seconds', set_config('magnozy_test.shift_s', '${seconds}', true)::float8)::text`] : [];
   if (groups.includes('new_account')) {
     statements.push(moveStatement({ table: 'app.channel_accounts', where: `(t.organization_id, t.id) IN (${accounts}) AND t.connection_status <> 'revoked'`, cols: ['connected_at'] }));
   }
@@ -605,7 +605,7 @@ SELECT '@@' || jsonb_build_object('table', 'app.instagram_send_minute_counts', '
 }
 
 /**
- * Moves one account's times back in meepzo-be's test database (alone; to move a person's times too, in the same
+ * Moves one account's times back in magnozy-be's test database (alone; to move a person's times too, in the same
  * transaction, use moveTimesBack with accountTimes).
  * opts: { accountUserId (the account's Instagram id), minutes | hours | days (whole minutes), what?, dryRun? }
  * Returns { moved: [...], shift_seconds, groups } (or the SQL with dryRun).
@@ -641,8 +641,8 @@ const EMAIL_RE = /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/; // contact/contact.c
 const PHONE_RE = /^\+?[0-9]{10,15}$/; // shared/constants/record-fields.constants.ts:67 (chk_contacts_phone)
 
 /**
- * A person who "already has" an email and/or phone in meepzo-be (or not: null clears it).
- * meepzo-be has no route for this (PATCH /app/contacts/:id takes note, tags, pause, properties only:
+ * A person who "already has" an email and/or phone in magnozy-be (or not: null clears it).
+ * magnozy-be has no route for this (PATCH /app/contacts/:id takes note, tags, pause, properties only:
  * contact/contact.dto.ts:317-325), so it is SQL on the test database, in exactly the columns the run reads to
  * skip the question: contacts.email / contacts.phone (automation/automation-run/automation-run.service.ts:2808),
  * with email_collected_at / phone_collected_at (the CHECKs want both set or both empty).
@@ -661,7 +661,7 @@ export async function setContactFields(env, { igUserId, accountUserId, email, ph
       out.email = null;
     } else {
       const e = String(email).trim().toLowerCase();
-      if (e.length > 254 || !EMAIL_RE.test(e)) throw new ActionError(`"${email}" is not an email meepzo-be keeps (lower case, like name@example.com).`);
+      if (e.length > 254 || !EMAIL_RE.test(e)) throw new ActionError(`"${email}" is not an email magnozy-be keeps (lower case, like name@example.com).`);
       set.push(`email = ${sqlLiteral(e)}`, 'email_collected_at = now()');
       out.email = e;
     }
@@ -672,7 +672,7 @@ export async function setContactFields(env, { igUserId, accountUserId, email, ph
       out.phone = null;
     } else {
       const p = String(phone).replace(/[\s().-]/g, '');
-      if (!PHONE_RE.test(p)) throw new ActionError(`"${phone}" is not a phone meepzo-be keeps (an optional +, then 10–15 digits).`);
+      if (!PHONE_RE.test(p)) throw new ActionError(`"${phone}" is not a phone magnozy-be keeps (an optional +, then 10–15 digits).`);
       set.push(`phone = ${sqlLiteral(p)}`, 'phone_collected_at = now()');
       out.phone = p;
     }
@@ -694,7 +694,7 @@ SELECT '@@' || jsonb_build_object('table', 'app.contacts', 'rows', (SELECT count
   const r = await writeSql([statement], [], { env });
   if (r.error) throw r.refused ? new ActionError(r.error, 403) : dbError(r, 'Saving the email/phone failed');
   const res = r.results.find((x) => x.table) || { rows: 0, contacts: [] };
-  return { set: out, rows_changed: Number(res.rows || 0), contacts: res.contacts, how: 'SQL on magnozy_ti (meepzo-be has no route that sets a contact\'s email or phone).' };
+  return { set: out, rows_changed: Number(res.rows || 0), contacts: res.contacts, how: 'SQL on magnozy_ti (magnozy-be has no route that sets a contact\'s email or phone).' };
 }
 
 /* ------------------------------------------------------------------ */
@@ -702,9 +702,9 @@ SELECT '@@' || jsonb_build_object('table', 'app.contacts', 'rows', (SELECT count
 /* ------------------------------------------------------------------ */
 
 /**
- * Read-only: one person's stored times, email and phone in meepzo-be's test database, with the times the
+ * Read-only: one person's stored times, email and phone in magnozy-be's test database, with the times the
  * rules give from them (window end, next opening DM, run wait end, private-reply end).
- * opts: { igUserId, accountUserId? }. Returns { contacts: [...] } (empty when meepzo-be has none yet).
+ * opts: { igUserId, accountUserId? }. Returns { contacts: [...] } (empty when magnozy-be has none yet).
  */
 export async function readPerson(env, { igUserId, accountUserId } = {}) {
   needTestEnv(env);
@@ -745,10 +745,10 @@ ORDER BY c.id`,
     accountUserId ? [String(igUserId), String(accountUserId)] : [String(igUserId)],
     { env },
   );
-  if (r.error) throw dbError(r, 'Could not read meepzo-be\'s test database');
+  if (r.error) throw dbError(r, 'Could not read magnozy-be\'s test database');
   return {
     contacts: r.rows,
-    ...(r.rows.length ? {} : { note: `meepzo-be has no contact for Instagram user ${igUserId} yet: send a DM or comment from this user first.` }),
+    ...(r.rows.length ? {} : { note: `magnozy-be has no contact for Instagram user ${igUserId} yet: send a DM or comment from this user first.` }),
   };
 }
 

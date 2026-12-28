@@ -75,7 +75,7 @@
         </div>
         <input type="text" id="pKw" placeholder="keyword" aria-label="Keyword" hidden>
         <button class="btn mint" type="submit">Create posts</button>
-        <p class="hint">Instagram sends no webhook for a new post. meepzo-be sees them when its post picker asks (B7).</p>
+        <p class="hint">Instagram sends no webhook for a new post. magnozy-be sees them when its post picker asks (B7).</p>
       </form>
     </section>
     <section class="card" aria-label="Make a story">
@@ -84,7 +84,7 @@
     </section>
     <section class="card" aria-label="Other events">
       <div class="card-h"><span class="dot sky"></span><h2>Other events</h2><span class="note" id="evtsWho"></span></div>
-      <div class="card-b"><div class="act-tools" id="evts"></div><p class="hint">meepzo-be saves these and skips them, so no call comes back.</p></div>
+      <div class="card-b"><div class="act-tools" id="evts"></div><p class="hint">magnozy-be saves these and skips them, so no call comes back.</p></div>
     </section>
     <div id="playEventsMore"></div>
     <section class="card" aria-label="Error switches">
@@ -114,7 +114,7 @@
   <section class="card connect" aria-label="Connect the account">
     <div class="card-h"><span class="dot mint"></span><h2>Connect the account</h2><span class="note">the code works once</span></div>
     <div class="card-b">
-      <p class="hint">Easiest: run <code>node mockgram/setup.js</code>. By hand: 1. <code>POST /api/v1/app/social/channel-connections/meta/start</code> and copy <code>state</code> from its <code>login_url</code>. 2. Run this command with your meepzo login token and that state. 3. Pick the account: <code>POST /api/v1/app/social/channel-connections/{id}/accounts</code>.</p>
+      <p class="hint">Easiest: run <code>node mockgram/setup.js</code>. By hand: 1. <code>POST /api/v1/app/social/channel-connections/meta/start</code> and copy <code>state</code> from its <code>login_url</code>. 2. Run this command with your magnozy login token and that state. 3. Pick the account: <code>POST /api/v1/app/social/channel-connections/{id}/accounts</code>.</p>
       <pre id="connectCmd"></pre>
       <div class="row"><button class="btn mint sm" id="bCopy" type="button">Copy command</button><button class="btn sm" id="bHideConnect" type="button">Close</button></div>
     </div>
@@ -156,7 +156,7 @@ function keepFocus(container,fn){
 }
 function act(a){
   a.user_id=a.user_id||S.user;
-  return run(function(){return api("POST","/test/act",a)},function(r){return r.sent?("Sent. meepzo-be answered "+r.status+"."):("Not sent: "+(r.why||"see the trip"))},function(r){return r&&r.trip_id?{href:"/trips#t-"+r.trip_id,text:"See trip ↗",newTab:true}:null});
+  return run(function(){return api("POST","/test/act",a)},function(r){return r.sent?("Sent. magnozy-be answered "+r.status+"."):("Not sent: "+(r.why||"see the trip"))},function(r){return r&&r.trip_id?{href:"/trips#t-"+r.trip_id,text:"See trip ↗",newTab:true}:null});
 }
 
 /* ---------- screens on a phone (bottom bar) ---------- */
@@ -211,12 +211,12 @@ $("ufilter").addEventListener("click",function(e){
     for(var i=0;i<tests.length;i++)await api("DELETE","/test/users?id="+encodeURIComponent(tests[i].id));
     if(S.user&&tests.some(function(u){return u.id===S.user})){S.user=null;S.chat=null}
     S.ufilter="people";TI.resetSigs();return {n:tests.length};
-  },function(r){return "Deleted "+r.n+" users made by the test script. meepzo-be keeps them as contacts."});
+  },function(r){return "Deleted "+r.n+" users made by the test script. magnozy-be keeps them as contacts."});
 });
 function pickUser(id){S.user=id;S.chat=null;S.storyOpen=null;TI.resetSigs();if(narrow())setPane("feed");TI.refresh(true)}
 function deleteUser(id){
   var u=S.state.users.filter(function(x){return x.id===id})[0];if(!u)return;
-  run(async function(){var r=await api("DELETE","/test/users?id="+encodeURIComponent(id));if(S.user===id){S.user=null;S.chat=null}TI.resetSigs();return r},"Deleted @"+u.username+" from the fake. meepzo-be keeps it as a contact.");
+  run(async function(){var r=await api("DELETE","/test/users?id="+encodeURIComponent(id));if(S.user===id){S.user=null;S.chat=null}TI.resetSigs();return r},"Deleted @"+u.username+" from the fake. magnozy-be keeps it as a contact.");
 }
 $("users").addEventListener("click",function(e){
   var d=e.target.closest("[data-del]");
@@ -242,8 +242,8 @@ function renderUcard(u){
   el.innerHTML='<div class="act-band" style="background:linear-gradient(120deg,hsl('+h+' 70% 88%),hsl('+((h+60)%360)+' 70% 91%))"></div>'
     +'<div class="act-body"><div class="act-head">'+avatar(u.id,u.username)+'<div class="t"><span class="lbl">Acting as</span><h3 title="@'+esc(u.username)+'">@'+esc(u.username)+'</h3><small>'+esc(u.name)+' · id '+esc(u.id)+'</small></div></div>'
     +'<div class="act-rows">'
-    +'<div class="act-row" title="Follow or unfollow sends nothing, like real Instagram. meepzo-be reads it with the follow check (B10).">'+ic("person")+'<div class="tx"><b>Follows the account</b></div><button type="button" class="switch end" role="switch" aria-checked="'+(!!u.follows)+'" aria-label="Follows @'+esc(acc)+'" data-a="follow"></button></div>'
-    +'<div class="act-row" title="'+(u.window_open?"This user wrote or tapped in the last 24 hours, so meepzo-be can DM them.":"No message in the last 24 hours. meepzo-be can only send a private reply to a comment.")+'">'+ic("clock")+'<div class="tx"><b>DM window <em>· '+(u.window_open?left+' h left':'closed')+'</em></b></div>'+(u.window_open?'<button type="button" class="linkbtn end" data-a="age" title="Makes the last message 25 hours old, so a DM to recipient.id is refused">Close it</button>':'')+'</div>'
+    +'<div class="act-row" title="Follow or unfollow sends nothing, like real Instagram. magnozy-be reads it with the follow check (B10).">'+ic("person")+'<div class="tx"><b>Follows the account</b></div><button type="button" class="switch end" role="switch" aria-checked="'+(!!u.follows)+'" aria-label="Follows @'+esc(acc)+'" data-a="follow"></button></div>'
+    +'<div class="act-row" title="'+(u.window_open?"This user wrote or tapped in the last 24 hours, so magnozy-be can DM them.":"No message in the last 24 hours. magnozy-be can only send a private reply to a comment.")+'">'+ic("clock")+'<div class="tx"><b>DM window <em>· '+(u.window_open?left+' h left':'closed')+'</em></b></div>'+(u.window_open?'<button type="button" class="linkbtn end" data-a="age" title="Makes the last message 25 hours old, so a DM to recipient.id is refused">Close it</button>':'')+'</div>'
     +'</div></div>';
   renderEvents(u);
 }
@@ -371,7 +371,7 @@ $("play").addEventListener("click",function(e){
   var t=e.target.closest("[data-tap]");if(t){act({type:"tap",message_id:t.dataset.tap,title:t.dataset.title});return}
   var q=e.target.closest("[data-qr]");if(q){act({type:q.dataset.qr});return}
   var a=e.target.closest("[data-a]");if(!a)return;var k=a.dataset.a,u=currentUser();if(!u)return;
-  if(k==="follow"){run(function(){return api("PATCH","/test/users",{id:u.id,follows:!u.follows})},(u.follows?"Unfollowed":"Followed")+". Nothing is sent to meepzo-be.");return}
+  if(k==="follow"){run(function(){return api("PATCH","/test/users",{id:u.id,follows:!u.follows})},(u.follows?"Unfollowed":"Followed")+". Nothing is sent to magnozy-be.");return}
   if(k==="age"){run(function(){return api("PATCH","/test/users",{id:u.id,last_message_hours_ago:25})},"The last message is now 25 h old. A DM to recipient.id will be refused.");return}
   if(k==="deluser"){if(!TI.armed(a))return;deleteUser(u.id);return}
   if(k==="dm_change"){var dmBox=$("dms").querySelector('[data-f="dm"] input');act({type:"dm_change",text:(dmBox&&dmBox.value.trim())||"price?"});if(dmBox)dmBox.value="";return}

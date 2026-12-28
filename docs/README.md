@@ -188,6 +188,7 @@ Grouped index: **[deployment/README.md](deployment/README.md)** (`setup/`, `ci-c
 | [reference/testing/testing-conventions.md](reference/testing/testing-conventions.md) | Test layers, naming, and `fastify.inject` conventions. |
 | [reference/testing/test-selection-log.md](reference/testing/test-selection-log.md) | One row per frozen iteration: how its tests were chosen and how they went — the evidence for tuning the selection. |
 | [reference/testing/mutation-testing.md](reference/testing/mutation-testing.md) | Mutation testing setup and budgets. |
+| [reference/testing/mockgram.md](reference/testing/mockgram.md) | Mockgram, the local fake Instagram: on-demand Instagram tests (`pnpm mockgram:start`), never in `pnpm test` or CI. |
 | [reference/quality/sonarqube-local.md](reference/quality/sonarqube-local.md) | Local SonarQube quality gate (`pnpm sonar:*`) used at pre-push. |
 | [reference/quality/test-coverage.md](reference/quality/test-coverage.md) | V8 coverage gates and thresholds. |
 

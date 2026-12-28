@@ -1,9 +1,9 @@
-// F25 (5 Dec): a tiny local stand-in for S3, for the meepzo-be TEST COPY only (port 3100 / magnozy_ti).
-// Why: the test copy read S3 settings from meepzo-be's .env.local (placeholder bucket "your-bucket" with real keys),
-// so every inbound-file-copy task called real AWS and failed (circuit breaker open). meepzo-be's upkeep re-adds a lost
+// F25 (5 Dec): a tiny local stand-in for S3, for the magnozy-be TEST COPY only (port 3100 / magnozy_ti).
+// Why: the test copy read S3 settings from magnozy-be's .env.local (placeholder bucket "your-bucket" with real keys),
+// so every inbound-file-copy task called real AWS and failed (circuit breaker open). magnozy-be's upkeep re-adds a lost
 // copy, so thousands of failing tasks filled the worker (25,800 re-adds in 5 min) and starved webhook intake.
-// meepzo-be supports S3_ENDPOINT + S3_FORCE_PATH_STYLE (env-schema.ts:1140, :1146; s3-client-config.util.ts), so the
-// test copy points at this stub (lib/env.js meepzoTestEnv). Nothing leaves this machine; files stay under
+// magnozy-be supports S3_ENDPOINT + S3_FORCE_PATH_STYLE (env-schema.ts:1140, :1146; s3-client-config.util.ts), so the
+// test copy points at this stub (lib/env.js magnozyTestEnv). Nothing leaves this machine; files stay under
 // mockgram/.s3-local/. No signature check (local test only, listens on 127.0.0.1).
 //
 // Path style: /<bucket>/<key>. PUT (incl. aws-chunked bodies and x-amz-copy-source copies), HEAD, GET, DELETE,

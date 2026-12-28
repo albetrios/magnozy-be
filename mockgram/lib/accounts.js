@@ -1,5 +1,5 @@
 // The Mockgram accounts. Each one has its own world (posts, stories, test users, chats) in its
-// own database file. One is active: the one the page shows and meepzo-be is connected to.
+// own database file. One is active: the one the page shows and magnozy-be is connected to.
 // The list lives in accounts.json next to this folder's .env.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { randomInt } from 'node:crypto';

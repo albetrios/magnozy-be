@@ -54,12 +54,15 @@ export interface IdentityLiteralViolation {
  * the agent-tooling mirrors are out of scope — and so are design iterations:
  * `iterations/` holds the design tool's exports (a prototype HTML/JS bundle,
  * kept byte-identical by the intake gate), reference material that is never
- * built or deployed.
+ * built or deployed. `mockgram/` is out of scope for the same reason: the local
+ * fake Instagram for on-demand tests (`pnpm mockgram:start`), never built or
+ * deployed, whose notes and pages name the app it tests.
  */
 const EXCLUDED_PREFIXES: readonly string[] = [
   'docs/',
   'agent-os/',
   'iterations/',
+  'mockgram/',
   '.claude/',
   '.cursor/',
   '.codex/',

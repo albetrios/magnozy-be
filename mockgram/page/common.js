@@ -119,7 +119,7 @@
   /* header */
   var LOGO = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#27253A" stroke-width="2.2"><rect x="3" y="3" width="18" height="18" rx="5.5"/><circle cx="12" cy="12" r="4.2"/><circle cx="17.4" cy="6.6" r="1" fill="#27253A" stroke="none"/></svg>';
   TI.actionsHtml =
-    '<button class="btn mint" type="button" data-act="connect" title="A one-time login code for meepzo-be\'s connect">Get connect code</button>' +
+    '<button class="btn mint" type="button" data-act="connect" title="A one-time login code for magnozy-be\'s connect">Get connect code</button>' +
     '<button class="btn" type="button" data-act="verify" title="A1: the webhook setup check">Check webhook</button>' +
     '<span class="sep" aria-hidden="true"></span>' +
     '<button class="btn danger" type="button" data-act="remove" title="A3: the owner removes the app">Remove app</button>' +
@@ -178,7 +178,7 @@
           (a.active ? '<span class="am-now">active</span>' : '<span class="am-go">Switch</span>') + '</button>';
       }).join('') + '</div>' +
       '<form class="am-new" id="amNew"><input type="text" name="u" placeholder="new account, e.g. second.shop" aria-label="New account username" autocomplete="off"><button class="btn mint sm" type="submit">Create</button></form>' +
-      '<p class="am-hint">The fake shows one account at a time. Switching disconnects the current one in meepzo-be (B5), connects the other through Meta\'s login (B1–B6, B13) and makes its test automations. Each account keeps its own posts, users and chats.</p>';
+      '<p class="am-hint">The fake shows one account at a time. Switching disconnects the current one in magnozy-be (B5), connects the other through Meta\'s login (B1–B6, B13) and makes its test automations. Each account keeps its own posts, users and chats.</p>';
   }
   async function openMenu() {
     var m = $('acctMenu');

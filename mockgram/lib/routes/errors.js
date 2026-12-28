@@ -3,7 +3,7 @@
 // api = { req, res, url, m, p, body, raw, w, ctx, bulk, db, env, send, worlds }
 // Return a plain object to answer 200 JSON, or { __handled: true } after you answered with api.send / api.res.
 //
-//   GET  /test/errors/catalog          every error kind: key, label, kind, codes, meepzo-be group, status / code / subcode,
+//   GET  /test/errors/catalog          every error kind: key, label, kind, codes, magnozy-be group, status / code / subcode,
 //                                      mixable, fields it takes; plus the switch fields and the custom fields
 //   GET  /test/switches                the switches that are on (with mode, percent, mixed list, custom, delay_ms)
 //   POST /test/switches                every switch body is handled here (DELETE /test/switches stays in server.js):
@@ -228,5 +228,5 @@ function age(ctx, body) {
   else if (body.comment_id) out = ageComment(ctx, body.comment_id, hours);
   else if (body.user_id) out = ageUserWindow(ctx, body.user_id, hours);
   else throw new ActionError('Give story_id, post_id, comment_id or user_id.');
-  return { ok: true, aged: out, note: 'Only the fake\'s db changed. meepzo-be sees the old time when it reads this thing (or in the next webhook).' };
+  return { ok: true, aged: out, note: 'Only the fake\'s db changed. magnozy-be sees the old time when it reads this thing (or in the next webhook).' };
 }

@@ -1,17 +1,17 @@
-// Makes sure EVERY fake account that meepzo-be's TEST copy has connected has its 3 test automations
+// Makes sure EVERY fake account that magnozy-be's TEST copy has connected has its 3 test automations
 // ("TI comment guide", "TI DM price", "TI story sale"), live, and the guide's email and phone steps ON when
 // the team's plan allows them. Why: setup.js made @second.shop's guide while the team was still on Free, so
-// its email and phone steps were turned off (lib/meepzo.js goLiveWithinPlan) and never turned back on.
+// its email and phone steps were turned off (lib/magnozy.js goLiveWithinPlan) and never turned back on.
 //
 //   node mockgram/tools/ensure-automations.mjs
 //
 // Run it BETWEEN test rounds (it stops when a case batch or a bulk run is going: a live edit cancels the
 // automation's waiting messages). Safe to run again: it only changes what is missing or off.
-// Uses only: the fake's GET /test/accounts and GET /test/state?account=…, and meepzo-be's NORMAL API on the
-// test copy (lib/meepzo.js loginDemo, listChannelAccounts, readEntitlements, ensureAutomations). No SQL,
-// no file in meepzo-be/ is touched, nothing is started or stopped.
+// Uses only: the fake's GET /test/accounts and GET /test/state?account=…, and magnozy-be's NORMAL API on the
+// test copy (lib/magnozy.js loginDemo, listChannelAccounts, readEntitlements, ensureAutomations). No SQL,
+// no file in magnozy-be/ is touched, nothing is started or stopped.
 import { loadEnv } from '../lib/env.js';
-import { call, dataOf, ensureAutomations, listChannelAccounts, loginDemo, readEntitlements } from '../lib/meepzo.js';
+import { call, dataOf, ensureAutomations, listChannelAccounts, loginDemo, readEntitlements } from '../lib/magnozy.js';
 
 const APP_PATH = '/api/v1/app';
 
@@ -36,18 +36,18 @@ const pad = (v, n) => {
 };
 
 async function main() {
-  if (/:3000\b/.test(env.MEEPZO_API_URL)) throw new Error(`MEEPZO_API_URL is ${env.MEEPZO_API_URL}: that is the REAL meepzo-be. This tool only works on the test copy (port 3100).`);
-  say(`meepzo-be test copy: ${env.MEEPZO_API_URL} · fake: ${env.FAKE_URL}\n`);
+  if (/:3000\b/.test(env.MAGNOZY_API_URL)) throw new Error(`MAGNOZY_API_URL is ${env.MAGNOZY_API_URL}: that is the REAL magnozy-be. This tool only works on the test copy (port 3100).`);
+  say(`magnozy-be test copy: ${env.MAGNOZY_API_URL} · fake: ${env.FAKE_URL}\n`);
 
   const { accounts = [] } = await fake('/test/accounts');
-  const { token, organization } = await loginDemo(env, { log: () => {}, allowSeed: false }); // never runs meepzo-be's seed script
+  const { token, organization } = await loginDemo(env, { log: () => {}, allowSeed: false }); // never runs magnozy-be's seed script
   say(`Logged in to the test copy, team "${organization?.name || env.DEMO_ORG_SLUG || '?'}".`);
   const ent = await readEntitlements(env, token);
   const planEmail = featureOn(ent, 'email_ask');
   const planPhone = featureOn(ent, 'phone_ask');
   say(`Plan: ${ent?.plan?.name || ent?.plan?.code || '?'} · email ask ${planEmail ? 'allowed' : 'NOT allowed'} · phone ask ${planPhone ? 'allowed' : 'NOT allowed'}\n`);
 
-  // meepzo-be's channel accounts (the same pick as lib/meepzo.js readAccount: the connected one first).
+  // magnozy-be's channel accounts (the same pick as lib/magnozy.js readAccount: the connected one first).
   const chas = await listChannelAccounts(env, token);
   const rows = [];
   let failed = 0;
@@ -55,7 +55,7 @@ async function main() {
     const mine = chas.filter((c) => c.instagram_user_id === a.user_id);
     const cha = mine.find((c) => c.connection_status === 'connected') || null;
     if (!cha) {
-      rows.push({ account: a.username, cha: mine[0] ? `${mine[0].id} (${mine[0].connection_status})` : 'not in meepzo-be', name: '-', status: 'skipped', live: '-', email: '-', phone: '-', note: 'not connected in the test copy' });
+      rows.push({ account: a.username, cha: mine[0] ? `${mine[0].id} (${mine[0].connection_status})` : 'not in magnozy-be', name: '-', status: 'skipped', live: '-', email: '-', phone: '-', note: 'not connected in the test copy' });
       continue;
     }
     const state = await fake(`/test/state?account=${encodeURIComponent(a.username)}`);
@@ -81,7 +81,7 @@ async function main() {
     for (const x of autos) {
       let steps = x.steps;
       let live = x.live;
-      // Read it back (normal API) so the table shows what meepzo-be has now.
+      // Read it back (normal API) so the table shows what magnozy-be has now.
       if (x.id) {
         const one = await call(env, 'GET', `${APP_PATH}/automations/${x.id}`, { token });
         if (one.status === 200 && dataOf(one)) {

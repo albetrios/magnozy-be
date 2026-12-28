@@ -30,7 +30,7 @@ Mockgram is our fake Instagram. Every test below checks how Magnozy works with I
 | Ports | In `mockgram/setup/kit.env` (or `pnpm mockgram:status`): `FAKE_PORT` (Mockgram, normally 4010), `API_PORT` (app, normally 3100). A busy port moves up by 20 |
 | `{MOCKGRAM}` | `http://localhost:$FAKE_PORT` |
 | `{API}` | `http://localhost:$API_PORT` |
-| Sign in | `POST {API}/api/v1/auth/email/send-code {"email":"demo@example.com"}` → test mode returns `debug_verification_code` → `POST {API}/api/v1/auth/email/login` with email + code → send `Authorization: Bearer <token>` on every app call. The kit helper `loginDemo()` in `mockgram/lib/meepzo.js` does this and switches to the demo team. |
+| Sign in | `POST {API}/api/v1/auth/email/send-code {"email":"demo@example.com"}` → test mode returns `debug_verification_code` → `POST {API}/api/v1/auth/email/login` with email + code → send `Authorization: Bearer <token>` on every app call. The kit helper `loginDemo()` in `mockgram/lib/magnozy.js` does this and switches to the demo team. |
 | Database | the COPY database `magnozy_ti` in Mockgram's own Postgres box `mockgram-postgres` (never your own database) |
 | Account | `@fake.test.shop` is connected; base automations `TI comment guide`, `TI DM price`, `TI story sale` are made (setup does this at start) |
 | Mockgram call log | `GET {MOCKGRAM}/test/calls` (add `?user=<id>` for one person) |

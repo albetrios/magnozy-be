@@ -99,8 +99,8 @@ export function cdnUrl(ctx, kind, id, ext) {
  *   url:  any full link, used as-is (the other options are then ignored)
  *   force: true → allow a host outside Meta's file hosts (see below)
  * redirect.cjs sends only *.fbcdn.net, *.fbsbx.com and *.cdninstagram.com to the fake's /cdn. Any other host would make
- * meepzo-be call the real internet (or this machine), which is why 'outside' uses a .invalid name (it never resolves).
- * So a host or url outside those (and not *.invalid) needs force: true, and port 3000 (the REAL meepzo-be) is always refused.
+ * magnozy-be call the real internet (or this machine), which is why 'outside' uses a .invalid name (it never resolves).
+ * So a host or url outside those (and not *.invalid) needs force: true, and port 3000 (the REAL magnozy-be) is always refused.
  */
 const FILE_HOSTS = { fbcdn: 'scontent.xx.fbcdn.net', fbsbx: 'cdn.fbsbx.com', cdninstagram: 'scontent.cdninstagram.com', outside: 'files.example.invalid' };
 const yes = (v) => v === true || v === 1 || v === 'true' || v === '1';
@@ -124,7 +124,7 @@ function fileUrl(ctx, a, kind, id, ext) {
 /** Meta's file hosts (redirect.cjs sends these to the fake) and names that never resolve. */
 const SAFE_FILE_HOST = /(^|\.)(fbcdn\.net|fbsbx\.com|cdninstagram\.com)$|\.invalid$/;
 
-/** The link, if meepzo-be's test copy may fetch it: never port 3000; outside Meta's hosts only with force: true. */
+/** The link, if magnozy-be's test copy may fetch it: never port 3000; outside Meta's hosts only with force: true. */
 function safeLink(a, link) {
   let u;
   try {
@@ -133,9 +133,9 @@ function safeLink(a, link) {
     need(false, `url "${link}" is not a full link (https://…).`);
   }
   need(u.protocol === 'https:' || u.protocol === 'http:', 'url must start with https:// or http://.');
-  need(u.port !== '3000', 'A file link on port 3000 is refused: that is the REAL meepzo-be.');
+  need(u.port !== '3000', 'A file link on port 3000 is refused: that is the REAL magnozy-be.');
   if (!SAFE_FILE_HOST.test(u.hostname)) {
-    need(yes(a.force), `${u.hostname} is not one of Meta's file hosts (*.fbcdn.net, *.fbsbx.com, *.cdninstagram.com) or a *.invalid name: meepzo-be's test copy would fetch it from the real internet or this machine. Send force: true if you mean that.`);
+    need(yes(a.force), `${u.hostname} is not one of Meta's file hosts (*.fbcdn.net, *.fbsbx.com, *.cdninstagram.com) or a *.invalid name: magnozy-be's test copy would fetch it from the real internet or this machine. Send force: true if you mean that.`);
   }
   return link;
 }
@@ -327,7 +327,7 @@ export async function runAction(ctx, a) {
       return { trip_id: tripId, ...pick(r) };
     }
 
-    /* ---------- New events (EVENTS). Each payload follows what meepzo-be's classifier reads. ---------- */
+    /* ---------- New events (EVENTS). Each payload follows what magnozy-be's classifier reads. ---------- */
 
     // A user @mentions the account in their story → DM with an attachment of type story_mention.
     case 'story_mention': {
@@ -363,14 +363,14 @@ export async function runAction(ctx, a) {
       const want = String(a.question || '').trim();
       const cta = want ? ctas.find((c) => String(c.question).toLowerCase() === want.toLowerCase()) : ctas[0];
       const question = cta ? cta.question : want;
-      need(question, 'meepzo-be set no starter questions. Type a question.');
+      need(question, 'magnozy-be set no starter questions. Type a question.');
       const payloadText = cta ? cta.payload : `starter:${question}`;
       const mid = ids.mid(ctx.db);
       saveUserMessage(ctx, user, { id: mid, kind: 'starter', text: question, button_payload: payloadText }, true, t);
-      const tripId = ctx.startTrip(`${at} taps the starter question “${question}”${cta ? '' : ' (not set by meepzo-be)'}`, user.id);
+      const tripId = ctx.startTrip(`${at} taps the starter question “${question}”${cta ? '' : ' (not set by magnozy-be)'}`, user.id);
       const payload = messagingBody(ctx, { postback: { mid, title: question, payload: payloadText } }, { from: user.id });
       const r = await deliver(ctx, a, t, payload, `starter question “${question}”`);
-      return { trip_id: tripId, message_id: mid, payload, set_by_meepzo: !!cta, ...pick(r) };
+      return { trip_id: tripId, message_id: mid, payload, set_by_magnozy: !!cta, ...pick(r) };
     }
     // A user opens the chat from an ig.me link (or an ad) → top-level referral, no message.
     case 'ref_open': {
@@ -470,7 +470,7 @@ export async function runAction(ctx, a) {
       const r = await deliver(ctx, a, t, payload, `ad DM “${text}”`);
       return { trip_id: tripId, message_id: mid, ad_id: ad.id, payload, ...pick(r) };
     }
-    // A user takes back a reaction → reaction action unreact (meepzo-be skips it: unsupported).
+    // A user takes back a reaction → reaction action unreact (magnozy-be skips it: unsupported).
     case 'unreact': {
       const target = a.message_id ? ctx.message(a.message_id) : lastMessage(ctx, user.id, 'app');
       need(target, 'There is no message from the app in this chat yet.');
@@ -502,7 +502,7 @@ export async function runAction(ctx, a) {
       return { trip_id: tripId, comment_id: id, parent_id: topId, payload, ...pick(r) };
     }
     // Meta documents no Instagram webhook for an edited comment. Best guess: the same comment id again
-    // with the new text (meepzo-be keys comments by id, so it is a repeat: stored once).
+    // with the new text (magnozy-be keys comments by id, so it is a repeat: stored once).
     case 'comment_edit': {
       const c = userComment(ctx, user, a.comment_id);
       const text = String(a.text || `${c.text} (edited)`).trim();
@@ -527,7 +527,7 @@ export async function runAction(ctx, a) {
       const r = await deliver(ctx, a, t, payload, 'deleted comment (best guess: same id, verb remove)');
       return { trip_id: tripId, comment_id: c.id, payload, ...pick(r) };
     }
-    // The owner types a DM by hand in the Instagram app → an echo whose mid meepzo-be never sent.
+    // The owner types a DM by hand in the Instagram app → an echo whose mid magnozy-be never sent.
     case 'owner_dm': {
       const text = String(a.text || '').trim();
       need(text, 'Type the DM text.');
@@ -558,7 +558,7 @@ export async function runAction(ctx, a) {
       return { trip_id: tripId, story_id: story.id, payload, ...pick(r) };
     }
     // A user reposts the account's story. Meta documents no webhook for it; best guess: a messaging
-    // item with story_repost and no message (meepzo-be: kind unknown, skipped unsupported).
+    // item with story_repost and no message (magnozy-be: kind unknown, skipped unsupported).
     case 'story_repost': {
       const story = a.story_id ? ctx.story(a.story_id) : latestStory(ctx);
       need(story, 'Pick a story (story_id).');
@@ -732,7 +732,7 @@ export async function runOwnerAction(ctx, type, { repeat = false } = {}) {
   throw new ActionError(`Unknown owner action: ${type}`);
 }
 
-/** A one-time login code for connect. Instagram codes end with "#_"; meepzo-be removes it. */
+/** A one-time login code for connect. Instagram codes end with "#_"; magnozy-be removes it. */
 export function newConnectCode(ctx) {
   const code = `AQB${randomBytes(18).toString('base64url')}`;
   ctx.updateAccount({ login_code: code, login_code_used: 0 });

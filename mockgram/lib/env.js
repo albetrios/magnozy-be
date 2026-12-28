@@ -1,9 +1,9 @@
 // Reads mockgram/.env. On the first run it makes the file with new random local test values.
-// meepzo-be gets the same META_* values from start-app.js, so both sides match.
+// magnozy-be gets the same META_* values from start-app.js, so both sides match.
 // An older .env with the INSTAGRAM_* names is moved to the META_* names once (same values).
 //
-// The fake talks to a test-only copy of meepzo-be (start-app.js): its own port (3100), worker
-// health port (9190), database (magnozy_ti) and Redis key prefix. A real meepzo-be on port 3000
+// The fake talks to a test-only copy of magnozy-be (start-app.js): its own port (3100), worker
+// health port (9190), database (magnozy_ti) and Redis key prefix. A real magnozy-be on port 3000
 // with its own database and real Meta values can keep running next to it, untouched.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { randomBytes, randomInt } from 'node:crypto';
@@ -13,16 +13,16 @@ import { fileURLToPath } from 'node:url';
 export const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 export const ENV_PATH = join(ROOT, '.env');
 // Mockgram lives in magnozy-be's own repo (the mockgram/ folder), so the app it tests is the folder above it:
-// the code you have checked out. MEEPZO_DIR may name another checkout of magnozy-be instead.
-export const MEEPZO_DIR = process.env.MEEPZO_DIR ? process.env.MEEPZO_DIR : dirname(ROOT);
+// the code you have checked out. MAGNOZY_DIR may name another checkout of magnozy-be instead.
+export const MAGNOZY_DIR = process.env.MAGNOZY_DIR ? process.env.MAGNOZY_DIR : dirname(ROOT);
 // The test copy's own settings: made by setup/prepare-env.mjs from magnozy-be's .env.example + safe test
 // values (not saved in git). The repo's own .env.local is never written, and its values are never used.
 export const APP_ENV_PATH = process.env.MOCKGRAM_APP_ENV ? process.env.MOCKGRAM_APP_ENV : join(ROOT, '.run', 'app.env');
 
-/** meepzo-be's Meta routes (webhook, deauthorize, data deletion) live under this path. */
+/** magnozy-be's Meta routes (webhook, deauthorize, data deletion) live under this path. */
 export const META_PATH_BASE = '/api/v1/app/social/channel-connections/meta';
 
-/** The META_* values meepzo-be reads, in the order they are written to .env. */
+/** The META_* values magnozy-be reads, in the order they are written to .env. */
 export const META_KEYS = ['META_APP_ID', 'META_APP_SECRET', 'META_CONFIG_ID', 'META_REDIRECT_URI', 'META_WEBHOOK_VERIFY_TOKEN'];
 const OLD_NAMES = {
   INSTAGRAM_APP_ID: 'META_APP_ID',
@@ -49,24 +49,24 @@ function parse(text) {
 function writeEnvFile(v) {
   const lines = [
     '# Mockgram: local test values only. Made on first start. Never put real values here.',
-    '# start-app.js passes the META_* values to meepzo-be, so both sides match.',
+    '# start-app.js passes the META_* values to magnozy-be, so both sides match.',
     `META_APP_ID=${v.META_APP_ID}`,
     `META_APP_SECRET=${v.META_APP_SECRET}`,
     `META_CONFIG_ID=${v.META_CONFIG_ID}`,
     `META_REDIRECT_URI=${v.META_REDIRECT_URI}`,
     `META_WEBHOOK_VERIFY_TOKEN=${v.META_WEBHOOK_VERIFY_TOKEN}`,
     '',
-    '# Where things run. start-app.js starts a test-only meepzo-be on TEST_MEEPZO_PORT with its own',
-    '# database and Redis key prefix, so a real meepzo-be on port 3000 is never touched.',
+    '# Where things run. start-app.js starts a test-only magnozy-be on TEST_MAGNOZY_PORT with its own',
+    '# database and Redis key prefix, so a real magnozy-be on port 3000 is never touched.',
     `FAKE_PORT=${v.FAKE_PORT}`,
-    `TEST_MEEPZO_PORT=${v.TEST_MEEPZO_PORT}`,
+    `TEST_MAGNOZY_PORT=${v.TEST_MAGNOZY_PORT}`,
     `TEST_WORKER_HEALTH_PORT=${v.TEST_WORKER_HEALTH_PORT}`,
     `TEST_DB_NAME=${v.TEST_DB_NAME}`,
     `TEST_REDIS_KEY_PREFIX=${v.TEST_REDIS_KEY_PREFIX}`,
-    `MEEPZO_API_URL=${v.MEEPZO_API_URL}`,
+    `MAGNOZY_API_URL=${v.MAGNOZY_API_URL}`,
     '',
-    "# meepzo-be's own local demo login (from its pnpm db:seed:demo-admin defaults).",
-    '# meepzo-be signs in by email code; its TEST_MODE gives the code back, so no password is needed.',
+    "# magnozy-be's own local demo login (from its pnpm db:seed:demo-admin defaults).",
+    '# magnozy-be signs in by email code; its TEST_MODE gives the code back, so no password is needed.',
     `DEMO_EMAIL=${v.DEMO_EMAIL}`,
     `DEMO_ORG_SLUG=${v.DEMO_ORG_SLUG}`,
     '',
@@ -77,22 +77,22 @@ function writeEnvFile(v) {
 /** Makes .env on the first run, and moves an older .env to the META_* names (keeping its values). */
 function prepareEnvFile() {
   const old = existsSync(ENV_PATH) ? parse(readFileSync(ENV_PATH, 'utf8')) : null;
-  if (old && META_KEYS.every((k) => old[k]) && old.TEST_MEEPZO_PORT) return;
+  if (old && META_KEYS.every((k) => old[k]) && old.TEST_MAGNOZY_PORT) return;
   const v = { ...(old || {}) };
   for (const [from, to] of Object.entries(OLD_NAMES)) if (!v[to] && v[from]) v[to] = v[from];
-  // meepzo-be needs the app secret and the verify token to be at least 32 characters.
+  // magnozy-be needs the app secret and the verify token to be at least 32 characters.
   if (!v.META_APP_ID) v.META_APP_ID = digits(16);
   if (!v.META_APP_SECRET || v.META_APP_SECRET.length < 32) v.META_APP_SECRET = randomBytes(32).toString('hex');
   if (!v.META_CONFIG_ID) v.META_CONFIG_ID = digits(16);
   if (!v.META_REDIRECT_URI) v.META_REDIRECT_URI = 'http://localhost:5173/callback/meta';
   if (!v.META_WEBHOOK_VERIFY_TOKEN || v.META_WEBHOOK_VERIFY_TOKEN.length < 32) v.META_WEBHOOK_VERIFY_TOKEN = randomBytes(24).toString('hex');
   v.FAKE_PORT = v.FAKE_PORT || '4010';
-  v.TEST_MEEPZO_PORT = v.TEST_MEEPZO_PORT || '3100';
+  v.TEST_MAGNOZY_PORT = v.TEST_MAGNOZY_PORT || '3100';
   v.TEST_WORKER_HEALTH_PORT = v.TEST_WORKER_HEALTH_PORT || '9190';
   v.TEST_DB_NAME = v.TEST_DB_NAME || 'magnozy_ti';
   v.TEST_REDIS_KEY_PREFIX = v.TEST_REDIS_KEY_PREFIX || 'magnozy:mockgram:';
-  // The old default pointed at the real meepzo-be (3000); the fake now uses the test copy.
-  if (!v.MEEPZO_API_URL || /:3000\/?$/.test(v.MEEPZO_API_URL)) v.MEEPZO_API_URL = `http://localhost:${v.TEST_MEEPZO_PORT}`;
+  // The old default pointed at the real magnozy-be (3000); the fake now uses the test copy.
+  if (!v.MAGNOZY_API_URL || /:3000\/?$/.test(v.MAGNOZY_API_URL)) v.MAGNOZY_API_URL = `http://localhost:${v.TEST_MAGNOZY_PORT}`;
   v.DEMO_EMAIL = v.DEMO_EMAIL || 'demo@example.com';
   v.DEMO_ORG_SLUG = v.DEMO_ORG_SLUG || 'demo-org';
   writeEnvFile(v);
@@ -111,22 +111,22 @@ export function loadEnv() {
   }
   env.FAKE_PORT = Number(env.FAKE_PORT || 4010);
   env.FAKE_URL = `http://localhost:${env.FAKE_PORT}`;
-  env.TEST_MEEPZO_PORT = Number(env.TEST_MEEPZO_PORT || 3100);
+  env.TEST_MAGNOZY_PORT = Number(env.TEST_MAGNOZY_PORT || 3100);
   env.TEST_WORKER_HEALTH_PORT = Number(env.TEST_WORKER_HEALTH_PORT || 9190);
   env.TEST_DB_NAME = env.TEST_DB_NAME || 'magnozy_ti';
   env.TEST_REDIS_KEY_PREFIX = env.TEST_REDIS_KEY_PREFIX || 'magnozy:mockgram:';
-  env.MEEPZO_API_URL = (env.MEEPZO_API_URL || `http://localhost:${env.TEST_MEEPZO_PORT}`).replace(/\/$/, '');
+  env.MAGNOZY_API_URL = (env.MAGNOZY_API_URL || `http://localhost:${env.TEST_MAGNOZY_PORT}`).replace(/\/$/, '');
   env.WORKER_HEALTH_URL = `http://127.0.0.1:${env.TEST_WORKER_HEALTH_PORT}/livez`;
-  // A local-only admin of the test copy (meepzo-be's own admin routes need one), never the real admin.
+  // A local-only admin of the test copy (magnozy-be's own admin routes need one), never the real admin.
   env.TEST_ADMIN_EMAIL = env.TEST_ADMIN_EMAIL || 'ti-admin@example.com';
   env.WEBHOOK_PATH = `${META_PATH_BASE}/webhooks/instagram`;
-  env.WEBHOOK_URL = `${env.MEEPZO_API_URL}${env.WEBHOOK_PATH}`;
+  env.WEBHOOK_URL = `${env.MAGNOZY_API_URL}${env.WEBHOOK_PATH}`;
   cached = env;
   return env;
 }
 
-/** The META_* values meepzo-be needs, for start-app.js. */
-export function meepzoMetaEnv() {
+/** The META_* values magnozy-be needs, for start-app.js. */
+export function magnozyMetaEnv() {
   const env = loadEnv();
   return Object.fromEntries(META_KEYS.map((k) => [k, env[k]]));
 }
@@ -140,7 +140,7 @@ export function readAppEnv({ required = true } = {}) {
 
 /** The key NAMES in the repo's own .env.local (its values are never read here). */
 export function repoEnvLocalKeys() {
-  const path = join(MEEPZO_DIR, '.env.local');
+  const path = join(MAGNOZY_DIR, '.env.local');
   const keys = new Set();
   if (!existsSync(path)) return keys;
   for (const line of readFileSync(path, 'utf8').split(/\r?\n/)) {
@@ -169,7 +169,7 @@ export function withRequire(nodeOptions, file) {
  *   - NODE_ENV=local (another NODE_ENV would make magnozy-be load more env files).
  */
 export function withAppEnv(base = process.env) {
-  const want = meepzoTestEnv();
+  const want = magnozyTestEnv();
   const out = { ...base };
   for (const k of repoEnvLocalKeys()) delete out[k];
   for (const [k, v] of Object.entries(want)) {
@@ -182,9 +182,9 @@ export function withAppEnv(base = process.env) {
 }
 
 /**
- * F34: meepzo-be's cap on wrongly signed Instagram webhooks per IP and minute ON THE TEST COPY
+ * F34: magnozy-be's cap on wrongly signed Instagram webhooks per IP and minute ON THE TEST COPY
  * (rate-limit-presets.constants.ts:283): 5000 with RATE_LIMIT_RELAXED_CAPS (env-schema.ts:814, default false;
- * .env.local sets it true and meepzoTestEnv keeps it), else 1200 (production: env-schema.ts:2198 forbids relaxed).
+ * .env.local sets it true and magnozyTestEnv keeps it), else 1200 (production: env-schema.ts:2198 forbids relaxed).
  */
 export function testCopyUnsignedWebhookCap() {
   const v = String(process.env.RATE_LIMIT_RELAXED_CAPS ?? readAppEnv({ required: false }).RATE_LIMIT_RELAXED_CAPS ?? 'false').trim().toLowerCase();
@@ -217,13 +217,13 @@ function portOf(url, fallback) {
  * (TEST_PG_PORT), and Redis at Mockgram's own Redis box (TEST_REDIS_PORT). Anything else → it refuses, so a
  * test can never reach a real database.
  */
-export function meepzoTestEnv() {
+export function magnozyTestEnv() {
   const env = loadEnv();
   const app = readAppEnv();
   const out = {
     ...app,
-    ...meepzoMetaEnv(),
-    PORT: String(env.TEST_MEEPZO_PORT),
+    ...magnozyMetaEnv(),
+    PORT: String(env.TEST_MAGNOZY_PORT),
     WORKER_HEALTH_PORT: String(env.TEST_WORKER_HEALTH_PORT),
     REDIS_KEY_PREFIX: env.TEST_REDIS_KEY_PREFIX,
     // One demo login drives many lanes, so the general API limit is raised to magnozy-be's max (test copy only).

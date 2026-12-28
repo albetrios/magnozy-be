@@ -59,7 +59,7 @@ Safety checks (they refuse, they never "fix"):
 - The test copy will not start if any database or Redis address points anywhere but Mockgram's own boxes and the
   copy database (`lib/env.js` → `copyOnlyProblems`).
 - Mockgram's database tools refuse the database `magnozy`, any name not ending in `_ti`, and magnozy-be's own box
-  `magnozy-be-postgres` (`lib/shared.js` → `testDbContainer`, `lib/meepzo-db.js` → `envRefusal`).
+  `magnozy-be-postgres` (`lib/shared.js` → `testDbContainer`, `lib/magnozy-db.js` → `envRefusal`).
 - Database logins are turned on only inside `mockgram-postgres` (`setup/db-logins.mjs`), never on port 5432 of your machine.
 
 ## Open it
@@ -138,7 +138,7 @@ flow on the right). How: [`report/README.md`](report/README.md).
 | `POST /test/switches` (14 Dec) | Also `custom`, `cut`, `hang`, `wait`, `ok_no_message_id`, many more Meta codes, `delay_ms`, `until_stopped` |
 | `POST /test/raw-webhook` | Your own webhook body: signature good / bad / none, any content type, padded size |
 | `POST /test/verify-check` | The webhook setup check with a wrong token, mode or no challenge |
-| `POST /test/meepzo/move-time`, `/test/meepzo/contact`, `GET /test/meepzo/person` | Move a person's stored times back in magnozy_ti; give her an email / phone; read them |
+| `POST /test/magnozy/move-time`, `/test/magnozy/contact`, `GET /test/magnozy/person` | Move a person's stored times back in magnozy_ti; give her an email / phone; read them |
 | `POST /test/users/profile` | A fake user's follower count and name |
 
 Details and examples of the 14 Dec additions: `CHEATSHEET.md` → "More test controls".

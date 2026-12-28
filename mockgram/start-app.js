@@ -22,7 +22,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import net from 'node:net';
 import { join } from 'node:path';
-import { copyOnlyProblems, loadEnv, MEEPZO_DIR, ROOT, withAppEnv, withRequire } from './lib/env.js';
+import { copyOnlyProblems, loadEnv, MAGNOZY_DIR, ROOT, withAppEnv, withRequire } from './lib/env.js';
 
 const env = loadEnv();
 const args = process.argv.slice(2);
@@ -49,9 +49,9 @@ const asked = rest.find((a) => !a.startsWith('--'))?.toLowerCase() ?? null;
 const CLOSED_GRAPH_URL = 'http://127.0.0.1:4999';
 
 /**
- * The restart modes (tests marked "Restart mode" in test-cases/INSTAGRAM-TESTS.md). meepzo-be line numbers: commit a82e9ec4.
+ * The restart modes (tests marked "Restart mode" in test-cases/INSTAGRAM-TESTS.md). magnozy-be line numbers: commit a82e9ec4.
  *   only:  the one process the mode starts (api or worker); else the usual [api|worker] choice (default both).
- *   set:   values for the children that win over the shell, the test values and meepzo-be's .env.local.
+ *   set:   values for the children that win over the shell, the test values and magnozy-be's .env.local.
  *   unset: keys the children must not have (see unsetInChild).
  */
 const MODES = {
@@ -65,9 +65,9 @@ const MODES = {
   // app.instagram_send.ticket_refused (instagram-send-ticket.processor.ts:98-108). Only with the user's yes.
   'worker-gate-closed': { only: 'worker', set: { SENDING_ENVIRONMENT_ID: 'ti-gate-closed' } },
   // WORKER_CONCURRENCY_INSTAGRAM (env-schema.ts:1135): Instagram intake places of the worker
-  // (instagram-webhook.worker.ts:210). The normal test value is 12 (lib/env.js meepzoTestEnv).
+  // (instagram-webhook.worker.ts:210). The normal test value is 12 (lib/env.js magnozyTestEnv).
   'worker-concurrency-1': { only: 'worker', set: { WORKER_CONCURRENCY_INSTAGRAM: '1' } },
-  // SCALED_SWEEPS_ENABLED (env-schema.ts:359): DM engine hardening step 4. Not a time scale (meepzo-be has none).
+  // SCALED_SWEEPS_ENABLED (env-schema.ts:359): DM engine hardening step 4. Not a time scale (magnozy-be has none).
   'scaled-sweeps': { set: { SCALED_SWEEPS_ENABLED: 'true' } },
   // FAIR_SENDING_ENABLED (env-schema.ts:367): DM engine hardening step 5.
   'fair-sending': { set: { FAIR_SENDING_ENABLED: 'true' } },
@@ -79,7 +79,7 @@ const MODES = {
   'send-fence': { set: { SEND_FENCE_ENABLED: 'true' } },
   // LINK_REDIRECT_BASE_URL (env-schema.ts:864, read in app.container.ts:1172); S-STEP-05 expects <this>/l/<code>.
   // https (15 Dec): Instagram (and the fake) take only https button links; the test copy itself serves http.
-  'link-redirect-base': { set: { LINK_REDIRECT_BASE_URL: `https://localhost:${env.TEST_MEEPZO_PORT}` } },
+  'link-redirect-base': { set: { LINK_REDIRECT_BASE_URL: `https://localhost:${env.TEST_MAGNOZY_PORT}` } },
   // META_WEBHOOK_VERIFY_TOKEN (env-schema.ts:525, optional, ≥ 32 when set): unset, the setup check answers
   // 503 instagram_webhook_not_configured (meta-signature.ts:119-127). Only the API reads it.
   'no-verify-token': { only: 'api', unset: ['META_WEBHOOK_VERIFY_TOKEN'] },
@@ -144,8 +144,8 @@ if (!['both', 'api', 'worker'].includes(which)) {
   console.error('Use: node mockgram/start-app.js [api|worker] [--no-prepare] [--mode <name>[,<name>]]');
   process.exit(1);
 }
-if (!existsSync(join(MEEPZO_DIR, 'package.json'))) {
-  console.error(`magnozy-be not found at ${MEEPZO_DIR}`);
+if (!existsSync(join(MAGNOZY_DIR, 'package.json'))) {
+  console.error(`magnozy-be not found at ${MAGNOZY_DIR}`);
   process.exit(1);
 }
 
@@ -193,10 +193,10 @@ function applyMode(m) {
 /** Refusals that keep a mode start on the test copy (3100 / 9190 / test database), never on the real one. */
 function modeSafetyProblems() {
   const p = [];
-  // NODE_ENV other than local: meepzo-be would load .env.local WITH override (load-env-files.ts:81-84), and its real
-  // values (port 3000, database meepzo, real Meta values) would beat the test values.
+  // NODE_ENV other than local: magnozy-be would load .env.local WITH override (load-env-files.ts:81-84), and its real
+  // values (port 3000, database magnozy, real Meta values) would beat the test values.
   if (childEnv.NODE_ENV !== undefined && childEnv.NODE_ENV !== 'local') p.push(`NODE_ENV is "${childEnv.NODE_ENV}" (must be unset or local)`);
-  if (childEnv.PORT !== String(env.TEST_MEEPZO_PORT) || childEnv.PORT === '3000') p.push(`PORT is ${childEnv.PORT} (must be ${env.TEST_MEEPZO_PORT})`);
+  if (childEnv.PORT !== String(env.TEST_MAGNOZY_PORT) || childEnv.PORT === '3000') p.push(`PORT is ${childEnv.PORT} (must be ${env.TEST_MAGNOZY_PORT})`);
   if (childEnv.WORKER_HEALTH_PORT !== String(env.TEST_WORKER_HEALTH_PORT) || childEnv.WORKER_HEALTH_PORT === '9090') p.push(`WORKER_HEALTH_PORT is ${childEnv.WORKER_HEALTH_PORT} (must be ${env.TEST_WORKER_HEALTH_PORT})`);
   if (env.TEST_DB_NAME === 'magnozy') p.push('TEST_DB_NAME is magnozy (the real database)');
   for (const [k, v] of Object.entries(childEnv)) {
@@ -234,7 +234,7 @@ function portBusy(port) {
 }
 
 /**
- * Prepares the test database with meepzo-be's own prepareDatabase: create → migrate → reference rows.
+ * Prepares the test database with magnozy-be's own prepareDatabase: create → migrate → reference rows.
  * Its "logins" step is off (setup/db-logins.mjs does that, in Mockgram's own box only).
  */
 function prepareDatabase() {
@@ -245,14 +245,14 @@ function prepareDatabase() {
     process.exit(0);
   })().catch((e) => { process.stderr.write('  ✗ ' + (e && e.message ? e.message : String(e)) + '\\n'); process.exit(1); });`;
   // No redirect here: the database step calls nobody.
-  const r = spawnSync('pnpm', ['exec', 'tsx', '--eval', code], { cwd: MEEPZO_DIR, env: appEnv, stdio: 'inherit' });
+  const r = spawnSync('pnpm', ['exec', 'tsx', '--eval', code], { cwd: MAGNOZY_DIR, env: appEnv, stdio: 'inherit' });
   return r.status === 0;
 }
 
 const children = [];
 function start(name, script, color) {
   // detached: the child gets its own process group, so stopping it also stops tsx's inner process.
-  const child = spawn('pnpm', [script], { cwd: MEEPZO_DIR, env: childEnv, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+  const child = spawn('pnpm', [script], { cwd: MAGNOZY_DIR, env: childEnv, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
   const tag = `\x1b[${color}m[${name}]\x1b[0m `;
   const relay = (stream, out) => {
     let rest = '';
@@ -295,7 +295,7 @@ process.on('SIGTERM', () => stopAll(0));
 process.on('SIGHUP', () => stopAll(0));
 
 const busy = [];
-if ((which === 'both' || which === 'api') && (await portBusy(env.TEST_MEEPZO_PORT))) busy.push(`${env.TEST_MEEPZO_PORT} (test API)`);
+if ((which === 'both' || which === 'api') && (await portBusy(env.TEST_MAGNOZY_PORT))) busy.push(`${env.TEST_MAGNOZY_PORT} (test API)`);
 if ((which === 'both' || which === 'worker') && (await portBusy(env.TEST_WORKER_HEALTH_PORT))) busy.push(`${env.TEST_WORKER_HEALTH_PORT} (test worker health)`);
 if (busy.length) {
   console.error(`Port ${busy.join(' and ')} is already in use. Is the test copy already running? Stop it first.`);
@@ -314,7 +314,7 @@ if (mode) {
   console.log(`Mode: ${mode.asked.join(', ')}${parts.length ? ` (= ${mode.names.filter((n) => !MODES[n].includes).join(' + ')})` : ''} → starts: ${which === 'both' ? 'API and worker' : which === 'api' ? 'API only' : 'worker only'}. Env changed for the children only:`);
   console.log(modeLines.length ? modeLines.join('\n') : '  (none)');
   console.log('The database step does not get these values. Back to normal: stop this, start again without --mode.');
-  if (which === 'worker' && !(await portBusy(env.TEST_MEEPZO_PORT))) console.log(`Note: no test API on port ${env.TEST_MEEPZO_PORT}. Start it too (node mockgram/start-app.js api --no-prepare), or the fake's webhooks go nowhere.`);
+  if (which === 'worker' && !(await portBusy(env.TEST_MAGNOZY_PORT))) console.log(`Note: no test API on port ${env.TEST_MAGNOZY_PORT}. Start it too (node mockgram/start-app.js api --no-prepare), or the fake's webhooks go nowhere.`);
 }
 
 // Copy database only, always (not just with --mode): refuse when any address could reach a real database.
@@ -325,7 +325,7 @@ if (mode) {
     process.exit(1);
   }
 }
-console.log(`Test copy of magnozy-be: API port ${env.TEST_MEEPZO_PORT}, worker health ${env.TEST_WORKER_HEALTH_PORT}, COPY database ${env.TEST_DB_NAME} (Mockgram's own Postgres box, port ${env.TEST_PG_PORT}), Redis box port ${env.TEST_REDIS_PORT}, prefix ${env.TEST_REDIS_KEY_PREFIX}`);
+console.log(`Test copy of magnozy-be: API port ${env.TEST_MAGNOZY_PORT}, worker health ${env.TEST_WORKER_HEALTH_PORT}, COPY database ${env.TEST_DB_NAME} (Mockgram's own Postgres box, port ${env.TEST_PG_PORT}), Redis box port ${env.TEST_REDIS_PORT}, prefix ${env.TEST_REDIS_KEY_PREFIX}`);
 console.log("Your own magnozy-be (port 3000, its database, its .env.local values) is not touched.");
 if (prepare) {
   console.log(`Preparing database ${env.TEST_DB_NAME} (create, migrate, reference rows)…`);

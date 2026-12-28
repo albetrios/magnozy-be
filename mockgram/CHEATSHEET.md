@@ -141,9 +141,9 @@ The send-DM call now also answers `sender_action`: `mark_seen`, `typing_on`, `ty
 
 | Route / body | What it does |
 | --- | --- |
-| `POST /test/meepzo/move-time` `{"user":"@name","hours":25,"what":["window"]}` | Moves her stored times back in magnozy_ti. `what`: window, opening, messages, runs, comments, limits, broadcast, conversation, contact, all. `to:"before_midnight"`. `account:true` also moves the account's times (new_account, limits), in the same step: all saved or nothing. `account` needs `minutes`/`hours`/`days` (not `before_midnight`) and moves whole minutes |
-| `POST /test/meepzo/contact` `{"user":"@name","email":"a@example.com"}` | She "already has" an email / phone (`null` clears) |
-| `GET /test/meepzo/person?user=@name` | Her stored times, email, phone (read-only) |
+| `POST /test/magnozy/move-time` `{"user":"@name","hours":25,"what":["window"]}` | Moves her stored times back in magnozy_ti. `what`: window, opening, messages, runs, comments, limits, broadcast, conversation, contact, all. `to:"before_midnight"`. `account:true` also moves the account's times (new_account, limits), in the same step: all saved or nothing. `account` needs `minutes`/`hours`/`days` (not `before_midnight`) and moves whole minutes |
+| `POST /test/magnozy/contact` `{"user":"@name","email":"a@example.com"}` | She "already has" an email / phone (`null` clears) |
+| `GET /test/magnozy/person?user=@name` | Her stored times, email, phone (read-only) |
 | `POST /test/users/profile` `{"user":"@name","follower_count":250000}` | The fake's own profile answer (follower count, name) |
 | `POST /test/clock` `{"preset":"midnight"}` | Fake clock presets now: 1h, 60m, 24h, 7d, 8d, 30d, midnight |
 

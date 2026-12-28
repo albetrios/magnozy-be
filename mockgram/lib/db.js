@@ -1,5 +1,5 @@
 // The fake's own data: one SQLite file per fake account (mockgram.db for the first one),
-// separate from meepzo-be. Uses Node's built-in node:sqlite, so nothing needs to be installed.
+// separate from magnozy-be. Uses Node's built-in node:sqlite, so nothing needs to be installed.
 import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
 import { FIRST_ACCOUNT } from './accounts.js';
@@ -28,7 +28,7 @@ CREATE TABLE IF NOT EXISTS account (
   app_removed INTEGER NOT NULL DEFAULT 0,  -- A3 / A4
   token_expires_in INTEGER NOT NULL DEFAULT 0,  -- 0: the token never ends (Meta's business login)
   subscribed_fields TEXT NOT NULL DEFAULT '[]', -- the webhook fields B4 turned on
-  ice_breakers TEXT                    -- B15: the starter questions meepzo-be set (JSON)
+  ice_breakers TEXT                    -- B15: the starter questions magnozy-be set (JSON)
 );
 CREATE TABLE IF NOT EXISTS posts (
   id TEXT PRIMARY KEY,
@@ -109,16 +109,16 @@ CREATE TABLE IF NOT EXISTS switches (
   created_at INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS counters (name TEXT PRIMARY KEY, value INTEGER NOT NULL);
--- B21: files meepzo-be uploaded for a DM (image, audio, file), by attachment_id.
+-- B21: files magnozy-be uploaded for a DM (image, audio, file), by attachment_id.
 CREATE TABLE IF NOT EXISTS attachments (id TEXT PRIMARY KEY, type TEXT NOT NULL, url TEXT, created_at INTEGER NOT NULL);
--- Bulk test groups: one fake post and one meepzo-be automation per keyword and mix of steps.
+-- Bulk test groups: one fake post and one magnozy-be automation per keyword and mix of steps.
 -- Kept on Reset (like the counters), so the same automation is used again with a new post.
 CREATE TABLE IF NOT EXISTS bulk_groups (keyword TEXT NOT NULL, code TEXT NOT NULL, post_id TEXT, automation_id TEXT, created_at INTEGER NOT NULL, PRIMARY KEY (keyword, code));
 -- Lives on air (POST /test/live). Live comments use the live id as their post_id.
 CREATE TABLE IF NOT EXISTS lives (id TEXT PRIMARY KEY, title TEXT, status TEXT NOT NULL, started_at INTEGER NOT NULL, ended_at INTEGER);
 -- Fake ads on a post (POST /test/ads), for ad comments and ad DMs.
 CREATE TABLE IF NOT EXISTS ads (id TEXT PRIMARY KEY, post_id TEXT NOT NULL, name TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'ACTIVE', created_at INTEGER NOT NULL);
--- @mentions of the account in a user's caption or comment, read back by meepzo-be (mentioned_media / mentioned_comment).
+-- @mentions of the account in a user's caption or comment, read back by magnozy-be (mentioned_media / mentioned_comment).
 CREATE TABLE IF NOT EXISTS mentions (media_id TEXT NOT NULL, comment_id TEXT, user_id TEXT, kind TEXT NOT NULL, text TEXT, media_type TEXT NOT NULL DEFAULT 'IMAGE', created_at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS idx_calls_trip ON calls (trip_id, id);
 CREATE INDEX IF NOT EXISTS idx_comments_post ON comments (post_id, created_at);
@@ -187,7 +187,7 @@ export function openDb(acct = FIRST_ACCOUNT) {
   }
   db.exec('CREATE INDEX IF NOT EXISTS idx_calls_user ON calls (user_id, id)');
   // Overnight bulk run 5 Dec: TB-48's team check reads every account's B11 calls in a time window; without this index
-  // it scanned ~1.7 GB on the server's loop and froze the fake ~16 s (lost requests, meepzo-be send timeouts).
+  // it scanned ~1.7 GB on the server's loop and froze the fake ~16 s (lost requests, magnozy-be send timeouts).
   db.exec('CREATE INDEX IF NOT EXISTS idx_calls_code_time ON calls (code, created_at)');
   // F16 (5 Dec): t.calls({ code }) in a case (case-runner.js) reads only that code's calls since the case start, not
   // every call (SELECT * + JSON.parse of thousands of rows on the loop, every 1.5 s in waitDms).
@@ -255,13 +255,13 @@ export function seedIfEmpty(db, acct = FIRST_ACCOUNT) {
 
 /**
  * Empties every table and adds the seed again.
- * Keeps the webhook subscription, like real Instagram: meepzo-be does not turn webhooks on again (B4)
+ * Keeps the webhook subscription, like real Instagram: magnozy-be does not turn webhooks on again (B4)
  * when it thinks they are already on, so dropping it here would stop every event after a reset.
  */
 export function resetDb(db, acct = FIRST_ACCOUNT) {
   const before = db.prepare('SELECT webhooks_on, app_removed, subscribed_fields FROM account LIMIT 1').get();
   tx(db, () => {
-    // The id counters stay: real Instagram never gives an id twice, and meepzo-be skips an event
+    // The id counters stay: real Instagram never gives an id twice, and magnozy-be skips an event
     // whose id it has seen before (it would look like a repeat delivery).
     for (const t of ['account', 'posts', 'stories', 'users', 'comments', 'messages', 'trips', 'calls', 'switches', 'attachments', 'lives', 'ads', 'mentions']) {
       db.exec(`DELETE FROM ${t}`);

@@ -11,7 +11,7 @@
 // which may be your normal Postgres. Here the role list and the SQL come from magnozy-be's
 // own tooling/dev/local-database-logins.ts, only the place is Mockgram's box.
 // The repo's own .env.local is never written; its values are never used (lib/env.js withAppEnv).
-// Settings: MEEPZO_DIR (the repo), KIT_DIR (the mockgram folder), KIT_NAME, PG_PORT.
+// Settings: MAGNOZY_DIR (the repo), KIT_DIR (the mockgram folder), KIT_NAME, PG_PORT.
 import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -20,8 +20,8 @@ import { pathToFileURL } from 'node:url';
 
 const load = (path) => import(pathToFileURL(path).href);
 
-const { MEEPZO_DIR, KIT_DIR, KIT_NAME, PG_PORT } = process.env;
-if (!MEEPZO_DIR || !KIT_DIR || !KIT_NAME || !PG_PORT) throw new Error('db-logins: MEEPZO_DIR, KIT_DIR, KIT_NAME and PG_PORT are needed');
+const { MAGNOZY_DIR, KIT_DIR, KIT_NAME, PG_PORT } = process.env;
+if (!MAGNOZY_DIR || !KIT_DIR || !KIT_NAME || !PG_PORT) throw new Error('db-logins: MAGNOZY_DIR, KIT_DIR, KIT_NAME and PG_PORT are needed');
 const box = `${KIT_NAME}-postgres`;
 if (box === 'magnozy-be-postgres') throw new Error('db-logins: refusing magnozy-be\'s own box; use a Mockgram box name');
 
@@ -35,8 +35,8 @@ const useAppEnv = () => {
   Object.assign(process.env, next);
 };
 useAppEnv();
-await load(join(MEEPZO_DIR, 'src/shared/config/load-env-files.ts'));
-const { prepareDatabase } = await load(join(MEEPZO_DIR, 'src/scripts/ops/db-prepare.ts'));
+await load(join(MAGNOZY_DIR, 'src/shared/config/load-env-files.ts'));
+const { prepareDatabase } = await load(join(MAGNOZY_DIR, 'src/scripts/ops/db-prepare.ts'));
 const prepare = (seed) =>
   prepareDatabase({ seed, reset: false, enableLocalLogins: false, log: (line) => process.stdout.write(`  ${line}\n`) });
 // The sending state step logs in as the app: it waits for step 3 (left out here by hiding its setting).
@@ -46,7 +46,7 @@ await prepare('none');
 if (sendingId !== undefined) process.env.SENDING_ENVIRONMENT_ID = sendingId;
 
 // ---- 2. the logins, in the kit's box only ----
-const logins = await load(join(MEEPZO_DIR, 'tooling/dev/local-database-logins.ts'));
+const logins = await load(join(MAGNOZY_DIR, 'tooling/dev/local-database-logins.ts'));
 const roles = logins.localDatabase().logins; // the role list only; its fixed 5432 address is not used
 const superuserUrl = `postgresql://magnozy:magnozy@localhost:${PG_PORT}/magnozy`;
 const envLocal = readFileSync(APP_ENV_PATH, 'utf8');

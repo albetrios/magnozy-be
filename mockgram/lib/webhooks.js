@@ -1,11 +1,11 @@
-// Part A of the spec: what the fake sends to meepzo-be (A1 setup check, A2 events, A3 remove app, A4 delete data).
+// Part A of the spec: what the fake sends to magnozy-be (A1 setup check, A2 events, A3 remove app, A4 delete data).
 // Edge tests (lib/routes/raw.js): postWebhook takes a signature mode, content type, extra headers and an expected
 // status; sendVerify takes a token / mode / challenge variant. Called without them, both work exactly as before.
 import { createHmac, randomBytes, randomInt } from 'node:crypto';
 import { META_PATH_BASE } from './env.js';
 import { deliver, deliveryFor, withTime } from './delivery.js';
 
-// meepzo-be's Meta routes: the webhook, deauthorize and data deletion.
+// magnozy-be's Meta routes: the webhook, deauthorize and data deletion.
 const PATH_BASE = META_PATH_BASE;
 const WEBHOOK_PATH = `${PATH_BASE}/webhooks/instagram`;
 
@@ -62,7 +62,7 @@ async function send(url, init) {
     if (ct) headers['Content-Type'] = ct;
     return { status: res.status, text, headers, ms: Date.now() - started };
   } catch (error) {
-    return { status: 0, text: `meepzo-be did not answer: ${error.cause?.code || error.message}`, headers: {}, ms: Date.now() - started };
+    return { status: 0, text: `magnozy-be did not answer: ${error.cause?.code || error.message}`, headers: {}, ms: Date.now() - started };
   }
 }
 
@@ -128,7 +128,7 @@ export function logNotSent(ctx, { body, summary, tripId, userId, why, plain = fa
 }
 
 /**
- * One POST of a webhook body to meepzo-be, logged as an A2 call. headers: reuse the exact headers of an
+ * One POST of a webhook body to magnozy-be, logged as an A2 call. headers: reuse the exact headers of an
  * earlier POST (repeats and retries send the same bytes and signature). bad: wrong signature on purpose.
  * alsoLog: more worlds (ctx) that log the same call (one POST for many accounts).
  * Edge-test options (all optional; leave them out for today's behaviour):
@@ -159,13 +159,13 @@ export async function postWebhook(ctx, { body, summary, tripId, userId, headers,
   for (const n of notes || []) if (n) checks.push({ ok: true, text: String(n) });
   if (expectStatus != null) {
     if (sig !== 'good') checks.push({ ok: true, text: bad ? 'Error switch: signed with a wrong signature on purpose' : signatureText(sig) });
-    checks.push({ ok: r.status === expectStatus, text: `meepzo-be answered ${expectStatus}, as the test expects (got ${r.status || 'no answer'})` });
+    checks.push({ ok: r.status === expectStatus, text: `magnozy-be answered ${expectStatus}, as the test expects (got ${r.status || 'no answer'})` });
     if (expectStatus === 200 && r.status === 200) checks.push({ ok: r.text.trim() === 'OK', text: 'Answer body is OK (text/plain)' });
   } else if (sig !== 'good') {
     checks.push({ ok: true, text: bad ? 'Error switch: signed with a wrong signature on purpose' : signatureText(sig) });
-    checks.push({ ok: r.status === 400 && r.text.includes('invalid_webhook_signature'), text: `meepzo-be refused it: 400 invalid_webhook_signature (got ${r.status || 'no answer'})` });
+    checks.push({ ok: r.status === 400 && r.text.includes('invalid_webhook_signature'), text: `magnozy-be refused it: 400 invalid_webhook_signature (got ${r.status || 'no answer'})` });
   } else {
-    checks.push({ ok: r.status === 200, text: `meepzo-be answered 200 (got ${r.status || 'no answer'})` });
+    checks.push({ ok: r.status === 200, text: `magnozy-be answered 200 (got ${r.status || 'no answer'})` });
     if (r.status === 200) checks.push({ ok: r.text.trim() === 'OK', text: 'Answer body is OK (text/plain)' });
   }
   const call = {
@@ -187,7 +187,7 @@ export async function postWebhook(ctx, { body, summary, tripId, userId, headers,
 }
 
 /**
- * A2: sends one webhook delivery to meepzo-be, signed with the app secret, exactly like Instagram.
+ * A2: sends one webhook delivery to magnozy-be, signed with the app secret, exactly like Instagram.
  * Real Instagram sends nothing while webhooks are off or the app is removed, so the fake does the same.
  * opts: { payload | raw, summary, expect, tripId, echo, delivery, at_ms }.
  * delivery: per-call override of ctx.delivery (see lib/delivery.js). at_ms: event time override (old events).
@@ -224,7 +224,7 @@ export async function sendWebhook(ctx, { payload, raw, summary, expect = 'stored
  *   challenge:    default a random number; null leaves it out
  *   expect_status: the status the checks expect. Without it: the right token + subscribe + a challenge expects
  *                 200 and the same challenge back; anything else expects a refusal (403 like Meta's sample code,
- *                 or 400: meepzo-be's docs answer 400 invalid_webhook_verify_token).
+ *                 or 400: magnozy-be's docs answer 400 invalid_webhook_verify_token).
  */
 export async function sendVerify(ctx, opts = {}) {
   const plain = !opts || Object.keys(opts).length === 0;
@@ -240,7 +240,7 @@ export async function sendVerify(ctx, opts = {}) {
   if (challenge != null) q.set('hub.challenge', challenge);
   const url = `${ctx.env.WEBHOOK_URL}?${q}`;
   const r = await send(url, { method: 'GET' });
-  // meepzo-be's rule: hub.challenge is 1–256 characters with no spaces (instagram-webhook.dto.ts), else 400.
+  // magnozy-be's rule: hub.challenge is 1–256 characters with no spaces (instagram-webhook.dto.ts), else 400.
   const goodChallenge = challenge != null && /^\S{1,256}$/.test(challenge);
   const shouldPass = token === right && mode === 'subscribe' && goodChallenge;
   const expect = o.expect_status != null && o.expect_status !== '' ? Number(o.expect_status) : null;
@@ -253,16 +253,16 @@ export async function sendVerify(ctx, opts = {}) {
   const checks = [];
   if (variant.length) checks.push({ ok: true, text: `Setup check variant: ${variant.join(', ')}` });
   if (expect != null) {
-    checks.push({ ok: r.status === expect, text: `meepzo-be answered ${expect}, as the test expects (got ${r.status || 'no answer'})` });
+    checks.push({ ok: r.status === expect, text: `magnozy-be answered ${expect}, as the test expects (got ${r.status || 'no answer'})` });
     if (challenge != null) {
       if (expect === 200) checks.push({ ok: r.text === challenge, text: `Answer is the same challenge (${challenge})` });
       else checks.push({ ok: r.text !== challenge, text: 'Answer is not the challenge' });
     }
   } else if (shouldPass) {
-    checks.push({ ok: r.status === 200, text: `meepzo-be answered 200 (got ${r.status || 'no answer'})` });
+    checks.push({ ok: r.status === 200, text: `magnozy-be answered 200 (got ${r.status || 'no answer'})` });
     checks.push({ ok: r.text === challenge, text: `Answer is the same challenge (${challenge})` });
   } else {
-    checks.push({ ok: r.status === 403 || r.status === 400, text: `meepzo-be refused it: 403 (Meta's sample code) or 400 (meepzo-be's docs: invalid_webhook_verify_token) (got ${r.status || 'no answer'})` });
+    checks.push({ ok: r.status === 403 || r.status === 400, text: `magnozy-be refused it: 403 (Meta's sample code) or 400 (magnozy-be's docs: invalid_webhook_verify_token) (got ${r.status || 'no answer'})` });
     if (challenge != null) checks.push({ ok: r.text !== challenge, text: 'Answer is not the challenge' });
   }
   const callId = ctx.logCall({
@@ -284,7 +284,7 @@ export async function sendVerify(ctx, opts = {}) {
 
 /**
  * A3 / A4: a signed_request form post, signed like Meta does. user_id is the Instagram account id
- * (meepzo-be also takes the business id there).
+ * (magnozy-be also takes the business id there).
  */
 export async function sendOwnerCallback(ctx, kind, { repeat = false } = {}) {
   const acc = ctx.account();
@@ -296,10 +296,10 @@ export async function sendOwnerCallback(ctx, kind, { repeat = false } = {}) {
   const sig = createHmac('sha256', ctx.env.META_APP_SECRET).update(payload).digest('base64url');
   const form = new URLSearchParams({ signed_request: `${sig}.${payload}` }).toString();
   const path = `${PATH_BASE}/${kind === 'remove' ? 'deauthorize' : 'data-deletion'}`;
-  const url = `${ctx.env.MEEPZO_API_URL}${path}`;
+  const url = `${ctx.env.MAGNOZY_API_URL}${path}`;
   const headers = { 'Content-Type': 'application/x-www-form-urlencoded' };
   const r = await send(url, { method: 'POST', headers, body: form });
-  const checks = [{ ok: r.status === 200, text: `meepzo-be answered 200 (got ${r.status || 'no answer'})` }];
+  const checks = [{ ok: r.status === 200, text: `magnozy-be answered 200 (got ${r.status || 'no answer'})` }];
   let parsed = null;
   try {
     parsed = JSON.parse(r.text);

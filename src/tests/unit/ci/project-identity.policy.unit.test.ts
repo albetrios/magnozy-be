@@ -163,6 +163,29 @@ describe('project identity — brand name', () => {
       removeScratchFolders();
     }
   });
+
+  it('leaves the Mockgram test kit alone', () => {
+    const scratch = createTestGitRepository({
+      prefix: 'identity-mockgram-',
+      files: {
+        'mockgram/lib/env.js':
+          "// Starts a test copy of the Acme app.\nexport const app = 'Acme';\n",
+        'sender.ts': "export const sender = 'Acme';\n",
+      },
+    });
+    try {
+      const { violations } = scanProjectIdentityLiterals({
+        snapshot: buildProjectIdentitySnapshot(buildConfig({ brandName: 'Acme' })),
+        projectRoot: scratch,
+        generatedPaths: [],
+      });
+      const files = violations.map((violation) => violation.file);
+      expect(files).toContain('sender.ts');
+      expect(files.some((file) => file.startsWith('mockgram/'))).toBe(false);
+    } finally {
+      removeScratchFolders();
+    }
+  });
 });
 
 describe('project identity — previous identity gate', () => {

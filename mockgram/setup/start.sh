@@ -168,10 +168,10 @@ export WORKER_PORT=$WORKER_PORT
 export WEB_PORT=$WEB_PORT
 export PG_PORT=$PG_PORT
 export REDIS_PORT=$REDIS_PORT
-export MEEPZO_DIR="$REPO"
+export MAGNOZY_DIR="$REPO"
 export MAGNOZY_FE_DIR="$FE_DIR"
-export MEEPZO_PG_CONTAINER="$KIT_NAME-postgres"
-export MEEPZO_REDIS_CONTAINER="$KIT_NAME-redis"
+export MAGNOZY_PG_CONTAINER="$KIT_NAME-postgres"
+export MAGNOZY_REDIS_CONTAINER="$KIT_NAME-redis"
 export QA_BASE="http://localhost:$API_PORT"
 export KIT_WEB_URL="http://localhost:$WEB_PORT"
 export FAKE_URL="http://localhost:$FAKE_PORT"
@@ -381,12 +381,12 @@ do_start() {
     WEB_PORT="$WEB_PORT" FAKE_PORT="$FAKE_PORT" S3_PORT="$S3_PORT" KIT_NAME="$KIT_NAME" \
     node "$MG/setup/prepare-env.mjs" | sed 's/^/  /'
   # The copy database + the app's database logins, in Mockgram's own Postgres box only (setup/db-logins.mjs).
-  (cd "$REPO" && MEEPZO_DIR="$REPO" KIT_DIR="$MG" KIT_NAME="$KIT_NAME" PG_PORT="$PG_PORT" \
+  (cd "$REPO" && MAGNOZY_DIR="$REPO" KIT_DIR="$MG" KIT_NAME="$KIT_NAME" PG_PORT="$PG_PORT" \
     pnpm exec tsx "$MG/setup/db-logins.mjs" 2>&1 | { grep -v '^{' || true; } | sed 's/^/  /') || die "copy database step failed (see above)"
   ok "copy database magnozy_ti ready, app logins on ($KIT_NAME-postgres)"
 
   say "5. Start"
-  export MEEPZO_DIR="$REPO" MEEPZO_PG_CONTAINER="$KIT_NAME-postgres" MEEPZO_REDIS_CONTAINER="$KIT_NAME-redis"
+  export MAGNOZY_DIR="$REPO" MAGNOZY_PG_CONTAINER="$KIT_NAME-postgres" MAGNOZY_REDIS_CONTAINER="$KIT_NAME-redis"
   start_bg files "$S3_PORT" "$MG" node tools/s3-local.mjs --port "$S3_PORT"
   start_bg fake "$FAKE_PORT" "$MG" node server.js
   # The test copy prepares its database (create + migrate) first, then runs server + worker.

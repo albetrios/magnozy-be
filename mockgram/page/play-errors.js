@@ -44,7 +44,7 @@
     '<label class="field"><span>Calls/min for 50·80·95 %</span><input type="text" id="peUsePts" value="10, 20, 30"></label>' +
     '<label class="field"><span>Regain (min)</span><input type="number" id="peUseRegain" min="0" value="0"></label>' +
     '</div>' +
-    '<p class="hint">meepzo-be slows down at 80 % and waits at 95 % or when regain is more than 0.</p>' +
+    '<p class="hint">magnozy-be slows down at 80 % and waits at 95 % or when regain is more than 0.</p>' +
     '<div class="row"><button class="btn lav" type="submit">Save</button><button class="btn" type="button" id="peUseRise">Start rising</button><button class="btn ghost" type="button" id="peUseOff">Off</button></div>' +
     '</form>' +
     // 3. clock
@@ -58,7 +58,7 @@
     '<button class="btn sm" type="button" data-clk="8d">+8 d</button>' +
     '<button class="btn sm ghost" type="button" data-clk="reset">Reset</button>' +
     '</div>' +
-    '<p class="hint">Only the fake moves. meepzo-be keeps its real clock, so to test old things, make them old here:</p>' +
+    '<p class="hint">Only the fake moves. magnozy-be keeps its real clock, so to test old things, make them old here:</p>' +
     '<form class="pe-age" id="peAge">' +
     '<select id="peAgeKind" aria-label="What to make old"><option value="story_id">Story</option><option value="post_id">Post</option><option value="comment_id">Comment</option><option value="user_id">Person’s last message</option></select>' +
     '<input type="text" id="peAgeId" placeholder="id" aria-label="Id">' +
@@ -97,7 +97,7 @@
     var d = current();
     $('peMix').hidden = !(d && d.mix);
     $('peTarget').disabled = !!(d && d.codes.length);
-    $('peWhat').textContent = d ? (d.codes.length ? 'Hits only ' + d.codes.join(', ') + '. ' : '') + (d.group ? 'meepzo-be reads it as “' + d.group + '”.' : '') : '';
+    $('peWhat').textContent = d ? (d.codes.length ? 'Hits only ' + d.codes.join(', ') + '. ' : '') + (d.group ? 'magnozy-be reads it as “' + d.group + '”.' : '') : '';
   }
   function fillSelect() {
     // "custom" needs its own fields (status, code, …): send it with POST /test/switches, not this form.
