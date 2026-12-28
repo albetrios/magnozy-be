@@ -350,7 +350,7 @@ own runner steps — the hosted `development` environment as well as `production
 boot (and the deploy's `pnpm db:seed` step, before Railway is touched) refuses `TEST_MODE=true`,
 `CAPTCHA_BYPASS_ALLOWED=true`, `RATE_LIMIT_RELAXED_CAPS=true`, `RATE_LIMIT_IN_MEMORY_FALLBACK_ALLOWED=true`,
 `MEMBERSHIP_INVITATION_TOKEN_ECHO_ENABLED=true`, `AUTH_EMAIL_CODE_RESEND_COOLDOWN_ENABLED=false`,
-captcha off or on a Cloudflare test secret, and the committed CI JWT keypair. The image never sets
+captcha off or on a Cloudflare test secret, and the retired test JWT keypair. The image never sets
 the marker — CI runs it with `TEST_MODE` for magnozy-fe's e2e — and neither does any env file; local
 machines and CI runners (restore drills, k6) keep these switches. A hosted `.env.development`
 scaffolded from `.env.example` must drop the dev values it copied (`RATE_LIMIT_RELAXED_CAPS=true`,

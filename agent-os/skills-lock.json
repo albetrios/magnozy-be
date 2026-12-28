@@ -251,7 +251,7 @@
       "source": "local",
       "sourceType": "local",
       "skillPath": "agent-os/skills/be-test-generator/SKILL.md",
-      "computedHash": "c41b696265a1ffe3607d71172172840c2eec9d3d3f82175fcd9b8e55fae32555"
+      "computedHash": "f377338bedfbde2dc4ae55606deab6a0be1eea521c17295bae68e6b36350e8d4"
     },
     "be-tsdoc-export-guard": {
       "source": "local",

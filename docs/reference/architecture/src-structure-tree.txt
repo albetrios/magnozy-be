@@ -3252,6 +3252,7 @@ src/
     │   │   ├── image-location.util.ts
     │   │   ├── jwt.util.ts
     │   │   ├── response-encryption-keyring.util.ts
+    │   │   ├── retired-jwt-key.util.ts
     │   │   ├── safe-webhook-url-for-logs.util.ts
     │   │   ├── secrets-sub-key.util.ts
     │   │   ├── sensitive-redaction.util.ts
@@ -3554,6 +3555,7 @@ src/
     │   ├── test-auth.ts
     │   ├── test-database.ts
     │   ├── test-http-inject.helper.ts
+    │   ├── test-jwt-key-pair.ts
     │   ├── test-organization.ts
     │   ├── test-redis.ts
     │   ├── test-step-up.helper.ts
@@ -3997,7 +3999,8 @@ src/
     │   │   ├── harness-network-isolation.unit.test.ts
     │   │   ├── local-test-database.unit.test.ts
     │   │   ├── migration-error-hint.unit.test.ts
-    │   │   └── stripe-client-proxy.unit.test.ts
+    │   │   ├── stripe-client-proxy.unit.test.ts
+    │   │   └── test-jwt-key-pair.unit.test.ts
     │   ├── middleware/
     │   │   ├── api-key-auth.middleware.unit.test.ts
     │   │   ├── api-key-auth.prefix.unit.test.ts
@@ -4225,6 +4228,7 @@ src/
     │   │   │   ├── jwt-key-material.unit.test.ts
     │   │   │   ├── jwt.util.unit.test.ts
     │   │   │   ├── response-encryption-keyring.util.unit.test.ts
+    │   │   │   ├── retired-jwt-key.util.unit.test.ts
     │   │   │   ├── secrets-sub-key.util.unit.test.ts
     │   │   │   ├── sensitive-redaction.util.unit.test.ts
     │   │   │   ├── turnstile-verifier.unit.test.ts

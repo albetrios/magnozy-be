@@ -10,12 +10,13 @@
  * When you add a new env key that's conditionally required, mark it OPTIONAL in
  * `.env.example` and pair it with a corresponding `.optional()` / refinement here.
  */
-import { createHash, createPrivateKey, createPublicKey } from 'node:crypto';
+import { createPrivateKey, createPublicKey } from 'node:crypto';
 import { isIP } from 'node:net';
 import { validateProductionRedisTopology } from '@/infrastructure/cache/redis-url.parse.util.js';
 import { type EnvVarSpec, envVar, toSchemaShape } from '@/shared/config/env-var-registry.js';
 import { PERMISSION_CACHE_RECOMPUTE_LOCK_TTL_SECONDS } from '@/shared/constants/ttl.constants.js';
 import { TURNSTILE_TEST_SECRET_PATTERN } from '@/shared/constants/security.constants.js';
+import { containsRetiredJwtKey } from '@/shared/utils/security/retired-jwt-key.util.js';
 import { z } from 'zod';
 
 /** Minimum accepted RSA modulus (bits) for the RS256 signing keys (audit #8). */
@@ -37,35 +38,6 @@ const isStrongRsaPem = ({ pem, kind }: { pem: string; kind: 'private' | 'public'
   } catch {
     return false;
   }
-};
-
-/**
- * SHA-256 fingerprints of the committed test RSA keypair's base64 bodies (`src/tests/setup.ts`),
- * used by the production refine so the well-known test key can never sign or verify real tokens
- * (audit-#L1). Recompute with the snippet in that refine's message if the test key is ever rotated.
- */
-const FORBIDDEN_TEST_JWT_KEY_FINGERPRINTS = new Set<string>([
-  '68cfe10636b1315e7c1eb340d593f2b46408cf0a56263adc816c119e9c05a854', // test JWT_PRIVATE_KEY
-  'c3289b311fdd666237778b2d1d186832b7fb9acdb97aadd3d167600808ec8dd4', // test JWT_PUBLIC_KEY
-]);
-
-/** SHA-256 of a PEM block's base64 body (headers + all whitespace stripped) — stable across newline encodings. */
-const pemBodyFingerprint = (pemBlock: string): string =>
-  createHash('sha256')
-    .update(pemBlock.replace(/-----(?:BEGIN|END)[^-]*-----/g, '').replace(/[^A-Za-z0-9+/=]/g, ''))
-    .digest('hex');
-
-/**
- * True when `value` contains a PEM block whose body matches a forbidden test-key fingerprint.
- * Checks `JWT_PRIVATE_KEY` / `JWT_PUBLIC_KEY` so the committed test keypair can never sign or verify
- * production tokens.
- */
-const containsForbiddenTestJwtKey = (value: string | undefined): boolean => {
-  if (!value) return false;
-  const pemBlocks = value.match(/-----BEGIN[\s\S]*?-----END[^-]*-----/g) ?? [value];
-  return pemBlocks.some((block) =>
-    FORBIDDEN_TEST_JWT_KEY_FINGERPRINTS.has(pemBodyFingerprint(block)),
-  );
 };
 
 // Runtime environment name — `local | development | production`. `local` is the developer's
@@ -742,7 +714,7 @@ const envSchemaBase = z.object({
    * When `true`, refines refuse every test-only switch — TEST_MODE, CAPTCHA_BYPASS_ALLOWED, the
    * Turnstile requirement and its always-pass test secrets, RATE_LIMIT_RELAXED_CAPS,
    * RATE_LIMIT_IN_MEMORY_FALLBACK_ALLOWED, the invitation-token echo, the send-code cooldown switch
-   * and the committed CI JWT keypair (H-10) — on the hosted `development` deploy too, not only in
+   * and the retired test JWT keypair (H-10) — on the hosted `development` deploy too, not only in
    * production. It changes no runtime behaviour itself; runtime code never reads it.
    */
   HOSTED_DEPLOYMENT: booleanString('false'),
@@ -2242,25 +2214,21 @@ export const envSchema = envSchemaBase
   )
   .refine(
     (data) => {
-      // audit-#L1: the suite ships a static, PUBLICLY-COMMITTED RSA keypair (src/tests/setup.ts).
-      // It must never sign or verify real tokens — reject it by base64-body fingerprint so a stray
-      // copy-paste of the test key into a production secret fails closed at boot instead of silently
-      // issuing forgeable tokens. Non-production (incl. the test harness running as `development`)
-      // is unaffected. Rotate: recompute fingerprints via
-      //   node -e "require('crypto');..." over src/tests/setup.ts and update FORBIDDEN_TEST_JWT_KEY_FINGERPRINTS.
+      // audit-#L1: a test RSA keypair was committed to this public repository until 28 Dec 2026, and
+      // the Git history still holds it. It must never sign or verify real tokens, so either half
+      // fails closed at boot (`retired-jwt-key.util.ts`). Local runs and CI are unaffected.
       // H-10: refused on every hosted deploy (HOSTED_DEPLOYMENT), not only production — a hosted
       // development API signing with a public key mints tokens anyone can forge for it.
       if (!refusesTestSwitches(data)) {
         return true;
       }
       return !(
-        containsForbiddenTestJwtKey(data.JWT_PRIVATE_KEY) ||
-        containsForbiddenTestJwtKey(data.JWT_PUBLIC_KEY)
+        containsRetiredJwtKey(data.JWT_PRIVATE_KEY) || containsRetiredJwtKey(data.JWT_PUBLIC_KEY)
       );
     },
     {
       message:
-        'JWT_PRIVATE_KEY / JWT_PUBLIC_KEY must not be the committed test keypair (src/tests/setup.ts) in production or on any hosted deploy — generate a fresh RSA keypair for the environment.',
+        'JWT_PRIVATE_KEY / JWT_PUBLIC_KEY must not be the retired test keypair (its private half is public in the Git history) in production or on any hosted deploy — generate a fresh RSA keypair for the environment.',
       path: ['JWT_PRIVATE_KEY'],
     },
   )

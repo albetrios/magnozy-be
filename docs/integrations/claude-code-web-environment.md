@@ -188,7 +188,7 @@ bootstrap reports "⬆ k6 2.3.0 → 2.4.0 available" + the lines to paste
 - Never set the multi-line JWT PEMs as Variables — `setup:local` generates them. Environment
   Variables are not a secrets store: use test-mode, least-privilege credentials.
 
-**Tests need none.** [`src/tests/setup.ts`](../../src/tests/setup.ts) bakes in test RS256 JWT PEMs
+**Tests need none.** [`src/tests/setup.ts`](../../src/tests/setup.ts) generates a test RS256 keypair
 and sets every other value (`??=` or hard override), and
 [`src/tests/global-setup.ts`](../../src/tests/global-setup.ts) forces `DATABASE_URL` to the local
 Docker DB and prepares it the one way every database is set up (`src/scripts/ops/db-prepare.ts`:

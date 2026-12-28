@@ -188,9 +188,9 @@ export const accessTokenSchema = {
   },
 };
 
+/** The shape of a JWT without being one, so no secret scanner reads the published docs as a leak. */
 export const accessTokenExample = {
-  access_token:
-    'eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c3Jfazd4OW0ycHFyNHc4bjF2M2EiLCJpYXQiOjE3Mzk1MjAwMDAsImV4cCI6MTczOTUyMzYwMH0.abc123',
+  access_token: 'eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.<claims>.<signature>',
   session_id: 'ses_m7n2p5q8w1r4x9k3a1b2c',
 };
 
