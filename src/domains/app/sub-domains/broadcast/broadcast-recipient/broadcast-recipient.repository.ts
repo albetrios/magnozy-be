@@ -31,6 +31,7 @@ import { contactChatWindowOpenSql } from '@/domains/app/sub-domains/contact/cont
 import { contactHoldsOpenRunSql } from '@/domains/app/sub-domains/contact/contact-open-run.repository.js';
 import { broadcasts } from '@/domains/app/sub-domains/broadcast/broadcast.schema.js';
 import { automations } from '@/domains/app/sub-domains/automation/automation.schema.js';
+import { automation_run_open_keys } from '@/domains/app/sub-domains/automation/automation-run/automation-run-open-key.schema.js';
 import { cursorTimestampSelection } from '@/shared/utils/http/pagination.util.js';
 import { finishKeysetPage } from '@/shared/utils/http/list-query.util.js';
 import { generatePublicId } from '@/shared/utils/identity/public-id.util.js';
@@ -454,6 +455,11 @@ export class BroadcastRecipientRepository {
    * Of the given contacts, those a waiting broadcast may take ({@link hasOpenRun} and
    * {@link hasWaitingRecipient} both no), each with whether her chat is open now —
    * {@link listAudiencePiece}'s rule — in id order.
+   *
+   * @remarks
+   * Three reads of one table each, in one statement, put together here: joined on the contacts, the
+   * planner took the ids for a handful of people on stale statistics and read the open keys once per
+   * person — past the statement limit at 14,000. The ids are contacts of the caller's runs.
    */
   async listContactsFreeForBroadcast({
     organizationId,
@@ -462,36 +468,60 @@ export class BroadcastRecipientRepository {
     organizationId: number;
     contactIds: readonly number[];
   }): Promise<Array<{ id: number; is_chat_open: boolean }>> {
-    const chatOpen = contactChatWindowOpenSql({
-      lastDirectMessageReceivedAt: sql`${contact_activities.last_direct_message_received_at}`,
-      adConversationStartedAt: sql`${contact_activities.ad_conversation_started_at}`,
-    });
-    return this.db()
-      .select({ id: contacts.id, is_chat_open: sql<boolean>`COALESCE(${chatOpen}, false)` })
-      .from(contacts)
-      .leftJoin(
-        contact_activities,
-        and(
-          eq(contact_activities.organization_id, contacts.organization_id),
-          eq(contact_activities.contact_id, contacts.id),
-        ),
-      )
+    const ids = sqlArrayParameter({ type: 'bigint', values: contactIds });
+    const rows = await this.db()
+      .select({
+        contact_id: automation_run_open_keys.contact_id,
+        fact: sql<'taken' | 'chat_open'>`'taken'`.as('fact'),
+      })
+      .from(automation_run_open_keys)
       .where(
         and(
-          eq(contacts.organization_id, organizationId),
-          sql`${contacts.id} = ANY(${sqlArrayParameter({ type: 'bigint', values: contactIds })})`,
-          sql`NOT ${contactHoldsOpenRunSql({
-            organizationId: contacts.organization_id,
-            contactId: contacts.id,
-          })}`,
-          sql`NOT EXISTS (
-            SELECT 1 FROM ${broadcast_recipients}
-            WHERE ${broadcast_recipients.organization_id} = ${contacts.organization_id}
-              AND ${broadcast_recipients.contact_id} = ${contacts.id}
-              AND ${broadcast_recipients.status} = 'waiting')`,
+          eq(automation_run_open_keys.organization_id, organizationId),
+          sql`${automation_run_open_keys.contact_id} = ANY(${ids})`,
         ),
       )
-      .orderBy(asc(contacts.id));
+      .unionAll(
+        this.db()
+          .select({
+            contact_id: broadcast_recipients.contact_id,
+            fact: sql<'taken' | 'chat_open'>`'taken'`.as('fact'),
+          })
+          .from(broadcast_recipients)
+          .where(
+            and(
+              eq(broadcast_recipients.organization_id, organizationId),
+              eq(broadcast_recipients.status, 'waiting'),
+              sql`${broadcast_recipients.contact_id} = ANY(${ids})`,
+            ),
+          ),
+      )
+      .unionAll(
+        this.db()
+          .select({
+            contact_id: contact_activities.contact_id,
+            fact: sql<'taken' | 'chat_open'>`'chat_open'`.as('fact'),
+          })
+          .from(contact_activities)
+          .where(
+            and(
+              eq(contact_activities.organization_id, organizationId),
+              sql`${contact_activities.contact_id} = ANY(${ids})`,
+              contactChatWindowOpenSql({
+                lastDirectMessageReceivedAt: sql`${contact_activities.last_direct_message_received_at}`,
+                adConversationStartedAt: sql`${contact_activities.ad_conversation_started_at}`,
+              }),
+            ),
+          ),
+      );
+    const withFact = (fact: 'taken' | 'chat_open') =>
+      new Set(rows.filter((row) => row.fact === fact).map((row) => row.contact_id));
+    const taken = withFact('taken');
+    const chatOpen = withFact('chat_open');
+    return [...new Set(contactIds)]
+      .filter((id) => !taken.has(id))
+      .sort((first, second) => first - second)
+      .map((id) => ({ id, is_chat_open: chatOpen.has(id) }));
   }
 
   /**
