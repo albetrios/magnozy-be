@@ -11,7 +11,7 @@ import { isStripeResourceMissing } from '@/infrastructure/payment/stripe-error.u
  * with the SDK's `LatestApiVersion`: a monthly version inside the same named release (`.endive`)
  * ships in an SDK minor and is backward compatible; a new release name ships in an SDK major.
  */
-const STRIPE_API_VERSION = '2026-11-18.endive';
+const STRIPE_API_VERSION = '2026-12-16.endive';
 /** SDK-level network retries for Stripe calls (mutations additionally pass an idempotency key). */
 const STRIPE_MAX_NETWORK_RETRIES = 2;
 
