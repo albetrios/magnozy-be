@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [9.10.2](https://github.com/albetrios/magnozy-be/compare/v9.10.1...v9.10.2) (2026-12-28)
+
+
+### Fixed
+
+* **broadcasts:** keep a large automation save inside the time limit ([#148](https://github.com/albetrios/magnozy-be/issues/148)) ([317ce31](https://github.com/albetrios/magnozy-be/commit/317ce3131ddfa04d9bc0c4940001d015fb7e5210))
+* **security:** generate the test JWT keypair instead of committing it ([#152](https://github.com/albetrios/magnozy-be/issues/152)) ([4b74249](https://github.com/albetrios/magnozy-be/commit/4b74249ee234bc9b0e6738412a67c543b341fc56))
+
 ## [9.10.1](https://github.com/albetrios/magnozy-be/compare/v9.10.0...v9.10.1) (2026-12-27)
 
 
