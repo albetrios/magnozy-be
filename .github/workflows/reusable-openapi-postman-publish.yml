@@ -1,3 +1,8 @@
+# Called by post-merge-ci.yml, never started by hand: it runs the code of the commit it is given
+# with a GitHub Environment's docs keys, so a manual start could publish production docs from a
+# commit that was never merged. To publish the docs again, re-run Post-merge CI's API docs job;
+# production docs go out with the release (release-deploy.yml). Pinned by
+# src/tests/unit/ci/hosted-docs-publish.policy.unit.test.ts.
 name: Reusable — generate API docs
 
 on:
@@ -27,31 +32,6 @@ on:
         required: false
       SCALAR_API_KEY:
         required: false
-  workflow_dispatch:
-    inputs:
-      merge_commit_sha:
-        description: Commit SHA to generate docs from
-        required: false
-        type: string
-        default: ''
-      target_branch:
-        description: Branch context (main)
-        required: true
-        type: choice
-        options:
-          - main
-      github_environment:
-        description: GitHub Environment for Postman/Scalar secrets
-        required: true
-        type: choice
-        options:
-          - development
-          - production
-      publish_hosted_docs:
-        description: Upload Postman collection and Scalar Registry
-        required: false
-        type: boolean
-        default: true
 
 permissions:
   contents: read
@@ -69,7 +49,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.merge_commit_sha || github.sha }}
+          ref: ${{ inputs.merge_commit_sha }}
           fetch-depth: 1
 
       - name: Setup Node and pnpm

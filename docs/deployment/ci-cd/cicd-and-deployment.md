@@ -279,7 +279,7 @@ Use **workflow_dispatch** when you need to run part of the pipeline without a fu
 | [post-merge-ci.yml](../../../.github/workflows/post-merge-ci.yml) | Re-run publish/deploy/docs after a partial failure | `skip_tests`, `skip_security`, `skip_docker`, `skip_deploy`, `skip_docs` |
 | [release-deploy.yml](../../../.github/workflows/release-deploy.yml) | Redeploy a release to **production** without rebuilding; its image signatures are verified first | `tag` (`vX.Y.Z`) |
 | [rollback-deploy.yml](../../../.github/workflows/rollback-deploy.yml) | Go back to the `:previous` images | `target` |
-| Reusable test/docker workflows | Ad-hoc validation on a branch tip | `merge_commit_sha`, `target_branch` on `reusable-vitest-postgres-redis.yml`, `reusable-docker-build-trivy.yml`, `reusable-chaos-toxiproxy.yml`, `reusable-openapi-postman-publish.yml` |
+| Reusable test/docker workflows | Ad-hoc validation on a branch tip | `merge_commit_sha`, `target_branch` on `reusable-vitest-postgres-redis.yml`, `reusable-docker-build-trivy.yml`, `reusable-chaos-toxiproxy.yml` |
 
 **Rollback:** Dispatch **Rollback deploy (previous image)** and pick the `target` — see [rollback-deploy.md](../runbooks/rollback-deploy.md). `reusable-railway-deploy.yml` has no manual start: it deploys whatever image ref it is given without verifying the signature, so only the workflows above and post-merge CI call it.
 
