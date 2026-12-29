@@ -25,6 +25,15 @@ describe('hosted docs publish policy (Postman + Scalar Registry)', () => {
     expect(use).toContain('uses: ./.github/actions/upload-api-docs');
   });
 
+  it('cannot be started by hand: it runs a given commit with an environment’s docs keys', () => {
+    const triggerBlock = PUBLISH_WORKFLOW.slice(
+      PUBLISH_WORKFLOW.indexOf('\non:\n'),
+      PUBLISH_WORKFLOW.indexOf('\npermissions:\n'),
+    );
+    const triggers = [...triggerBlock.matchAll(/^ {2}(\w+):/gm)].map((match) => match[1]);
+    expect(triggers).toEqual(['workflow_call']);
+  });
+
   it('runs both the Postman and Scalar Registry upload scripts as best-effort steps', () => {
     expect(UPLOAD_ACTION).toContain('run: pnpm docs:upload\n');
     const scalarStep =

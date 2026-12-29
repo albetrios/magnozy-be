@@ -48,3 +48,6 @@ COPY . .
 # and prevents a runaway agent process from running as root.
 RUN chown -R node:node /app
 USER node
+
+# A development shell, not a server: there is nothing to probe.
+HEALTHCHECK NONE
