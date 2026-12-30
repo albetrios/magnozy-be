@@ -57,7 +57,8 @@ describe('supply chain SBOM policy (#94 p3-sbom-syft)', () => {
     expect(workspace).not.toMatch(/^auditConfig:/m);
     expect(workspace).toContain('None is accepted today');
     expect(workspace).toContain('one `- GHSA-…` line each, under a comment naming its path');
-    expect(workspace).toContain("'@stryker-mutator/core>minimatch': '^11.0.10'");
+    expect(workspace).toContain("'@stryker-mutator/core>minimatch': '^11.0.25'");
+    expect(workspace).toContain("'glob>minimatch': '^11.0.25'");
   });
 
   it('generates CycloneDX SBOM post-merge and attaches it when release-please publishes', () => {
