@@ -1170,6 +1170,7 @@ src/
     │   │   │   │   │       └── worker/
     │   │   │   │   │       │   └── instagram-webhook.worker.unit.test.ts
     │   │   │   │   │   ├── instagram-comment-intake-raise.db.unit.test.ts
+    │   │   │   │   │   ├── instagram-contact-profile-read.processor.unit.test.ts
     │   │   │   │   │   ├── instagram-missed-comment-check.processor.unit.test.ts
     │   │   │   │   │   ├── instagram-missed-comment-sweep-duty.db.unit.test.ts
     │   │   │   │   │   ├── instagram-next-post-linking.processor.unit.test.ts

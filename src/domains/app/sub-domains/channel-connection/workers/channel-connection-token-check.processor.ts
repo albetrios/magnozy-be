@@ -794,7 +794,7 @@ async function checkAccounts({
  * The account-list read's refusal (MC10, MC11, P354): our own failure (a token that does not
  * decrypt) is rethrown for the queue's attempts (fix-token-check-own-failure P-D2), a token refusal
  * breaks the connection, a permission refusal re-reads the permissions, a transient one defers, any
- * other is stamped as `refused` — each write only while the token is
+ * other is logged with Meta's codes and stamped as `refused` — each write only while the token is
  * still the one the check read.
  */
 async function handleAssignedListFailure({
@@ -821,6 +821,14 @@ async function handleAssignedListFailure({
     );
     return { outcome: 'deferred', step: 'assigned_accounts', reencrypted: target.reencrypted };
   }
+  logger.warn(
+    {
+      organizationPublicId: target.organizationPublicId,
+      channelConnectionPublicId: target.connection.publicId,
+      failure: describeMetaGraphError(error),
+    },
+    'app.channel_connection.token_check.assigned_list_refused',
+  );
   const isStamped = await recordCheck({ target, lastCheckError: describeMetaGraphError(error) });
   if (!isStamped) return supersededResult({ target, step: 'assigned_accounts' });
   return { outcome: 'refused', reencrypted: target.reencrypted };
@@ -855,7 +863,7 @@ async function handleAssignedListFailure({
  *   into `scopes` and the codes stamped (`permission_missing`), on a profile → that account `error`
  *   alone (`wrong_permission` stop, its reconnect notice); Meta down, busy or its circuit open →
  *   `deferred`, nothing changes and the next hourly sweep adds the connection again (F3: the worker
- *   is never paused); Meta refusing the account list (`refused`) → stamped with its codes;
+ *   is never paused); Meta refusing the account list (`refused`) → logged and stamped with its codes;
  *   a refused profile read is logged and skipped — but Meta refusing the account itself (code 100,
  *   subcode 33) for the third time in a row, counted with the subscription check and the insights
  *   snapshot, breaks that account alone, its notice naming the codes. Every write on Meta's answer —
