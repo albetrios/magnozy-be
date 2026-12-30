@@ -5,6 +5,7 @@ import {
   buildMetaGraphMalformedAnswerError,
   describeMetaGraphError,
   isMetaCollaboratorsExpansionRefused,
+  isMetaMediaNotFound,
   readMetaGraphErrorResponse,
   toMetaGraphApiError,
 } from '@/domains/app/sub-domains/channel-connection/channel-connection-meta/meta-graph-error.util.js';
@@ -1286,6 +1287,78 @@ export async function readInstagramMediaItem({
     throw buildMetaGraphMalformedAnswerError({ operation: 'the media read', missing: 'id' });
   }
   return answer;
+}
+
+/** What {@link readInstagramMediaItemsByIds} read. */
+export interface InstagramMediaItemsRead {
+  /** The posts Instagram answered, each with its owner's `username`. */
+  items: InstagramMediaGraphItem[];
+  /** The ids Instagram said do not exist ({@link isMetaMediaNotFound}): the post was deleted. */
+  goneIds: string[];
+  /** The ids Instagram refused on their own for another reason, or left out of its answer. */
+  unansweredIds: string[];
+}
+
+/**
+ * Reads several posts by their Instagram media ids in as few calls as possible
+ * (`GET /?ids={ids}&fields=…`) — the picture links of stored posts, read again once they ended.
+ *
+ * @remarks
+ * - **Algorithm:** the distinct ids in batches of {@link META_ADS_IDS_READ_MAX}, one Graph read each with
+ *   the media fields and the owner's `username`; Meta answers an object keyed by id. A batch Meta
+ *   refuses (it holds an id that is gone) is split in two and each half read again, down to one id,
+ *   which then counts as gone or unanswered. At most `maximumCalls` calls: ids still waiting after that
+ *   are in no list, so the caller asks again another time.
+ * - **Failure modes:** `MetaGraphApiError` for a dead token (code 190), throttling or an outage — what was read
+ *   so far is dropped, and the caller's next read asks for it again.
+ * - **Side effects:** Instagram calls; their usage goes to `recordUsage`. Meta counts each id as one call.
+ * - **Notes:** the collaborators are not asked for, so an item says nothing about them.
+ *   **Unverified:** Meta documents the multiple-ids read for every node
+ *   (graph-api/results#multiple-id-lookup), but it was not yet checked on Instagram media with a
+ *   real login; a refusal falls back to single ids by itself.
+ */
+export async function readInstagramMediaItemsByIds({
+  encryptedAccessToken,
+  instagramMediaIds,
+  maximumCalls,
+  requestId,
+  recordUsage,
+}: {
+  encryptedAccessToken: string;
+  instagramMediaIds: readonly string[];
+  maximumCalls: number;
+} & MetaGraphCallTracing): Promise<InstagramMediaItemsRead> {
+  const items: InstagramMediaGraphItem[] = [];
+  const goneIds: string[] = [];
+  const unansweredIds: string[] = [];
+  const pending = multipleIdsBatches(instagramMediaIds);
+  for (let call = 0; call < maximumCalls && pending.length > 0; call += 1) {
+    const batch = pending.shift() as string[];
+    let answer: Record<string, unknown>;
+    try {
+      answer = await callMetaGraphWithToken<Record<string, unknown>>({
+        encryptedAccessToken,
+        path: '',
+        query: {
+          ids: batch.join(','),
+          fields: `${INSTAGRAM_MEDIA_FIELDS},${INSTAGRAM_MEDIA_OWNER_FIELD}`,
+        },
+        requestId,
+        recordUsage,
+      });
+    } catch (error) {
+      if (!isMetaRefusalOtherThanDeadToken(error)) throw error;
+      if (batch.length === 1) (isMetaMediaNotFound(error) ? goneIds : unansweredIds).push(...batch);
+      pending.unshift(...splitRefusedIdsBatch(batch));
+      continue;
+    }
+    for (const instagramMediaId of batch) {
+      const item = readAnswerObject(answer[instagramMediaId]) as Partial<InstagramMediaGraphItem>;
+      if (readAnswerId(item.id) === null) unansweredIds.push(instagramMediaId);
+      else items.push(item as InstagramMediaGraphItem);
+    }
+  }
+  return { items, goneIds, unansweredIds };
 }
 
 /** The fields of one comment the missed-comment look reads (WC-26) — the webhook's comment shape. */
@@ -2876,9 +2949,9 @@ export interface MetaAdAccountsOfAds {
   isComplete: boolean;
 }
 
-/** The distinct ad ids in batches of at most {@link META_ADS_IDS_READ_MAX}. */
-function adIdBatches(adIds: readonly string[]): string[][] {
-  const distinct = [...new Set(adIds)];
+/** The distinct ids in batches of at most {@link META_ADS_IDS_READ_MAX} — one multiple-ids read each. */
+function multipleIdsBatches(ids: readonly string[]): string[][] {
+  const distinct = [...new Set(ids)];
   const batches: string[][] = [];
   for (let start = 0; start < distinct.length; start += META_ADS_IDS_READ_MAX) {
     batches.push(distinct.slice(start, start + META_ADS_IDS_READ_MAX));
@@ -2887,7 +2960,7 @@ function adIdBatches(adIds: readonly string[]): string[][] {
 }
 
 /** A refused batch in two halves to read again; nothing for a single id (it counts nowhere). */
-function splitRefusedAdBatch(batch: readonly string[]): string[][] {
+function splitRefusedIdsBatch(batch: readonly string[]): string[][] {
   if (batch.length <= 1) return [];
   const half = Math.ceil(batch.length / 2);
   return [batch.slice(0, half), batch.slice(half)];
@@ -2933,7 +3006,7 @@ export async function readMetaAdAccountIdsOfAds({
   recordUsage,
 }: MetaConnectionReadOptions & { adIds: readonly string[] }): Promise<MetaAdAccountsOfAds> {
   const adAccountIdByAdId = new Map<string, string>();
-  const pending = adIdBatches(adIds);
+  const pending = multipleIdsBatches(adIds);
   while (pending.length > 0) {
     const batch = pending.shift() as string[];
     let answer: Record<string, unknown>;
@@ -2947,7 +3020,7 @@ export async function readMetaAdAccountIdsOfAds({
       });
     } catch (error) {
       if (isMetaRefusalOtherThanDeadToken(error)) {
-        pending.unshift(...splitRefusedAdBatch(batch));
+        pending.unshift(...splitRefusedIdsBatch(batch));
         continue;
       }
       logger.warn(
