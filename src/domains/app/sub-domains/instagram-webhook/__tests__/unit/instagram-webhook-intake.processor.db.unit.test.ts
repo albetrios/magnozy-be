@@ -180,6 +180,7 @@ describe('processInstagramWebhookIntakeJob (database, the real run engine)', () 
         accountService as unknown as InstagramAccountService,
         { markConnectionBroken: async () => false },
         createIdleInstagramMediaUsagePort(),
+        organizationService,
       ),
       automationService: createTestAutomationService({ organizationService }),
       automationRunService: engine,

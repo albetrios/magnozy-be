@@ -1,4 +1,4 @@
-import { MILLISECONDS_PER_DAY } from '@/shared/constants/ttl.constants.js';
+import { MILLISECONDS_PER_DAY, MILLISECONDS_PER_MINUTE } from '@/shared/constants/ttl.constants.js';
 
 /**
  * Every `media_type` of a post, reel or story (routes-final § 1.C.3, 1.C.6) — Instagram's upper
@@ -34,12 +34,18 @@ export const INSTAGRAM_MEDIA_KINDS = ['post', 'reel', 'ad_post'] as const;
 export type InstagramMediaKind = (typeof INSTAGRAM_MEDIA_KINDS)[number];
 
 /**
- * The post and story pickers' page size (routes 13–14, § 2.C.8): Instagram's own `limit`, 1–50,
- * default 25 — tighter than the platform's list maximum, since each page is one Instagram call.
+ * The post and story pickers' page size (routes 13–14, § 2.C.8): 1–50, default 25 — tighter than the
+ * platform's list maximum, since a page the database does not hold yet is one Instagram call.
  */
 export const INSTAGRAM_MEDIA_PAGE_SIZE = { default: 25, maximum: 50 } as const;
 
-/** The longest Instagram `after` cursor the pickers pass back (§ 1.C.8). */
+/**
+ * The most posts one lookup by id names (`instagram_media_ids`, the list and the refresh) — a full
+ * page, so every post a page shows fits in one request. Also the most ids Meta answers in one read.
+ */
+export const INSTAGRAM_MEDIA_IDS_MAX_COUNT = INSTAGRAM_MEDIA_PAGE_SIZE.maximum;
+
+/** The longest `after` cursor the pickers take: this API's own, or Instagram's (§ 1.C.8). */
 export const INSTAGRAM_MEDIA_CURSOR_MAX_LENGTH = 1000;
 
 /**
@@ -77,10 +83,47 @@ export const INSTAGRAM_COLLABORATIVE_MEDIA_NOT_AUTOMATABLE_REASON = 'not_owner';
 
 /**
  * The most Meta pages one filtered post-picker page reads (feat-instagram-collabs-and-media IM4,
- * C-D10): Meta's media edge has no filter, so the picker keeps the matches of up to this many pages
- * before it answers a short page with `has_more`.
+ * C-D10) — only while older posts were never read into the database: Meta's media edge has no filter,
+ * so the picker reads up to this many pages for matches before it answers a short page with `has_more`.
  */
 export const INSTAGRAM_MEDIA_FILTER_MAX_META_PAGES = 3;
+
+/**
+ * The most Meta pages (50 posts each) one Refresh reads to reach the posts the last one already had.
+ *
+ * @remarks
+ * Rationale: one page covers every account that posts fewer than 50 times between two refreshes; the
+ * other pages close the gap of one that was away longer. Past the limit the older posts are read again
+ * page by page as someone scrolls to them, so nothing is lost.
+ */
+export const INSTAGRAM_MEDIA_REFRESH_MAX_META_PAGES = 4;
+
+/**
+ * How soon after the last read of the newest posts another Refresh reads Instagram again, in seconds;
+ * an earlier one (a double click, a second tab) answers the stored result.
+ */
+export const INSTAGRAM_MEDIA_REFRESH_MIN_SECONDS = 10;
+
+/**
+ * The most Meta calls one refresh by id makes. All ids fit in one call; each id that is gone makes Meta
+ * refuse its batch, which is then halved until the id stands alone (about 11 calls for one in 25).
+ */
+export const INSTAGRAM_MEDIA_IDS_REFRESH_MAX_META_CALLS = 20;
+
+/**
+ * How long before its end a picture or video link already counts as ended: a page opened now still
+ * shows its pictures for a while.
+ */
+export const INSTAGRAM_MEDIA_LINK_END_MARGIN_MS = 10 * MILLISECONDS_PER_MINUTE;
+
+/**
+ * How long a link that names no end of its own (`oe`) is trusted after it was read.
+ *
+ * @remarks
+ * Rationale: Meta documents no lifetime. Links seen in the wild end after about 1.5 days (a video) to
+ * 5 days (a picture), so a day is safe for both.
+ */
+export const INSTAGRAM_MEDIA_LINK_FALLBACK_LIFETIME_MS = MILLISECONDS_PER_DAY;
 
 /**
  * The most per-post `/{ig_media_id}/collaborators` reads one post-picker page makes when Meta

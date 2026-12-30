@@ -22,6 +22,7 @@ import {
   readInstagramCommentTime,
   readInstagramLatestConversationTime,
   readInstagramMediaItem,
+  readInstagramMediaItemsByIds,
   readInstagramMentionedComment,
   readInstagramMentionedMedia,
   readInstagramUserProfile,
@@ -224,6 +225,7 @@ registerThirdPartyContractTestIsolationHooks();
  * | `ad-accounts.success`, `ads.success` | `GET /me/adaccounts` and an ad account's `/ads` with `creative{effective_instagram_media_id,instagram_user_id,thumbnail_url}` — docs/marketing-api/reference/ad-account, …/ad-account/ads, …/ad-creative |
  * | `instagram-account.success` / `.wrapped.success` | the IG User node read by its id on `graph.facebook.com` (`id`, `username`, counts) — docs/instagram-platform/instagram-graph-api/reference/ig-user; flat, or inside `data` as Meta's guides print it (D33) |
  * | `media.first-page` / `.last-page`, `stories.success`, `media-item.success` | IG User `/media` and `/stories` edges and the IG Media node (ISO `+0000` timestamps, `children.data`) — docs/instagram-platform/instagram-graph-api/reference/ig-user/media, …/ig-user/stories; Graph's cursor paging (`paging.cursors`, `paging.next` carrying `access_token` as live answers do) — docs/graph-api/results |
+ * | (no own fixture: `media-item.success` under its id) | `GET /?ids={media ids}&fields=…,username` — Graph's multiple-id lookup (docs/graph-api/results, at most 50 ids) of IG Media nodes. **Unverified** on Instagram media with a real login; a refused batch is split |
  * | `conversations.success` | IG User `/conversations?platform=instagram&fields=updated_time` on `graph.facebook.com` with the system-user token — newest first, `updated_time` with `+0000`, cursor paging — docs/graph-api/reference/conversation, docs/instagram-platform/webhooks (Unified Login: look up direct messages missed while `messages` webhooks were missing, P358) |
  * | `subscribed-apps.success` | `POST` / `DELETE /{id}/subscribed_apps` → `{ success: true }` — docs/instagram-platform/webhooks |
  * | `subscribed-apps.read` | `GET /{id}/subscribed_apps` → `data[]`, one entry per app, keyed by `app_id` with its `subscribed_fields` (no `id`, no `name`) — Meta's verbatim answer on the real account in the 2026-11-27 test run (fix-instagram-automation-test-run T4, IA4). **Unverified:** observed on the real account 2026-11-27; not in Meta's docs — developers.facebook.com/documentation/instagram-platform/webhooks (read 2026-11-29) documents only the `POST` and its `{ "success": true }` |
@@ -824,6 +826,91 @@ describe('Meta outbound contract (`meta-graph.client`)', () => {
       // Meta's `paging.next` URL repeats the account's token; only the bare cursor leaves the client.
       expect(JSON.stringify([firstPage, lastPage])).not.toContain(ACCOUNT_ACCESS_TOKEN);
       for (const interceptedUrl of interceptedUrls) expectUrlWithoutToken(interceptedUrl);
+    });
+
+    test('the posts before a time are asked for with until, in Unix seconds', async () => {
+      graphWithAccountToken()
+        .get(`${GRAPH_VERSION_PATH}/${APP_USER_ID}/media`)
+        .query({
+          fields: MEDIA_FIELDS,
+          limit: '50',
+          until: '1795737600',
+          ...appSecretProofQuery(),
+        })
+        .reply(200, mediaLastPageFixture);
+
+      const page = await listInstagramMedia({
+        encryptedAccessToken: encryptedAccountAccessToken,
+        instagramUserId: APP_USER_ID,
+        limit: 50,
+        until: new Date(1_795_737_600_000),
+      });
+
+      expect(page.items).toEqual(mediaLastPageFixture.data);
+    });
+
+    test('several posts are read by id in one ?ids= read with their owner, the token in Authorization only', async () => {
+      MediaNodeContractSchema.parse(mediaItemSuccessFixture);
+      const post = { ...mediaItemSuccessFixture, username: 'studio.account' };
+      let interceptedUrl = '';
+      graphWithAccountToken()
+        .get(`${GRAPH_VERSION_PATH}/`)
+        .query({
+          fields: `${MEDIA_FIELDS},username`,
+          ids: `${post.id},7`,
+          ...appSecretProofQuery(),
+        })
+        .reply(200, (interceptedUri: string) => {
+          interceptedUrl = readInterceptedUrl({ interceptedUri, baseUrl: META_GRAPH_BASE_URL });
+          return { [post.id]: post };
+        });
+
+      const read = await readInstagramMediaItemsByIds({
+        encryptedAccessToken: encryptedAccountAccessToken,
+        instagramMediaIds: [post.id, '7', post.id],
+        maximumCalls: 1,
+      });
+
+      expect(read).toEqual({ items: [post], goneIds: [], unansweredIds: ['7'] });
+      expectUrlWithoutToken(interceptedUrl);
+    });
+
+    test('a refused ?ids= batch is split down to the post that is gone, within the call limit; an outage throws', async () => {
+      const gone = {
+        error: { message: 'Unsupported get request.', code: 100, error_subcode: 33 },
+      };
+      const readIds = (ids: string, status: number, answer: Record<string, unknown>) =>
+        graphWithAccountToken()
+          .get(`${GRAPH_VERSION_PATH}/`)
+          .query((query) => query.ids === ids)
+          .reply(status, answer);
+      readIds('1,2', 400, gone);
+      readIds('1', 200, { '1': { id: '1' } });
+      readIds('2', 400, gone);
+      recordLoggedText();
+      const read = (maximumCalls: number) =>
+        readInstagramMediaItemsByIds({
+          encryptedAccessToken: encryptedAccountAccessToken,
+          instagramMediaIds: ['1', '2'],
+          maximumCalls,
+        });
+
+      await expect(read(20)).resolves.toEqual({
+        items: [{ id: '1' }],
+        goneIds: ['2'],
+        unansweredIds: [],
+      });
+
+      readIds('1,2', 400, gone);
+      readIds('1', 200, { '1': { id: '1' } });
+      await expect(read(2)).resolves.toEqual({
+        items: [{ id: '1' }],
+        goneIds: [],
+        unansweredIds: [],
+      });
+
+      readIds('1,2', 503, { error: { message: 'Service unavailable', code: 2 } });
+      await expect(read(20)).rejects.toMatchObject({ errorClass: 'outage' });
     });
 
     test('stories list with the story fields; a page without paging.next has no next cursor', async () => {

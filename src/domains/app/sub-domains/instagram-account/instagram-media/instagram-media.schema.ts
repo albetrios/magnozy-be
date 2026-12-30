@@ -42,8 +42,9 @@ import {
  * watched — `last_comment_at`, D40), a Live's end (`live_ended_at`), the collab partners
  * (`collaborators`) and the "post gone" fact (`unavailable_at`, feat-instagram-collabs-and-media IM8,
  * IM9) and the story picker's stories (route 14, product type `story` — a story reply's `between`
- * reads their publish time, fix-instagram-flow-tests S-TRIG-42); route 13 reads Instagram live and
- * never writes here (2.C.10). RLS: the organization policy, plus the maintenance arm in
+ * reads their publish time, fix-instagram-flow-tests S-TRIG-42), and the account's post list: route 13
+ * is answered from the rows with a `listed_at`, which the refresh route and the list's first read
+ * write. RLS: the organization policy, plus the maintenance arm in
  * `USING` only — the watch reads due posts across organizations (2.3).
  */
 export const instagram_media = appSchema
@@ -98,6 +99,12 @@ export const instagram_media = appSchema
        * (feat-instagram-collabs-and-media IM8). The health evaluation's `post_unavailable` fact.
        */
       unavailable_at: timestamp('unavailable_at', { withTimezone: true }),
+      /**
+       * When Instagram's own post list last held the post — only these rows are listed by route 13.
+       * Empty for a post stored another way (an ad's post, a Live, a story) and for one a later read
+       * of the list no longer found.
+       */
+      listed_at: timestamp('listed_at', { withTimezone: true }),
       /** When the row was last written from Instagram. */
       synced_at: timestamp('synced_at', { withTimezone: true }).notNull().defaultNow(),
       created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),

@@ -253,6 +253,8 @@ const RUNTIME_COVERAGE: Readonly<Record<string, string>> = {
   // (instagram-media.integration.test.ts).
   'GET /api/v1/app/social/instagram/accounts/:channel_account_id/media':
     'cross-organization-resource: Instagram posts of a channel account',
+  'POST /api/v1/app/social/instagram/accounts/:channel_account_id/media/refresh':
+    'cross-organization-mutation: refresh of the stored Instagram posts of a channel account',
   'GET /api/v1/app/social/instagram/accounts/:channel_account_id/stories':
     'cross-organization-resource: Instagram stories of a channel account',
   'GET /api/v1/app/social/instagram/accounts/:channel_account_id/collaborative-media':

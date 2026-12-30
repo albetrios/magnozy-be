@@ -421,10 +421,15 @@ async function storeSnapshots({
   runInDatabaseSlot: <T>(callback: () => Promise<T>) => Promise<T>;
 }): Promise<void> {
   const { channelAccount } = prepared.access;
-  // Routes 186–187 show a stored post's link and thumbnail.
+  // Routes 186–187 show a stored post's link and thumbnail. The snapshot does not ask for collaborators.
   for (const mediaItem of read.recent) {
     await runInDatabaseSlot(() =>
-      services.instagramMediaService.upsertFromInstagram({ scope, channelAccount, mediaItem }),
+      services.instagramMediaService.upsertFromInstagram({
+        scope,
+        channelAccount,
+        mediaItem,
+        isCollaboratorsRead: false,
+      }),
     );
   }
   await runInDatabaseSlot(() =>

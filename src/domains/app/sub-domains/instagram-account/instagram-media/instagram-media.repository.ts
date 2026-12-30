@@ -1,4 +1,20 @@
-import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lte, or, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  getTableColumns,
+  gt,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  lte,
+  notInArray,
+  or,
+  sql,
+} from 'drizzle-orm';
 import type { WorkerDatabaseHandle } from '@/infrastructure/queue/worker-runtime/worker-processor.util.js';
 import {
   type RequestScopedPostgresDatabase,
@@ -13,7 +29,17 @@ import type { ChannelAccountKey } from '@/domains/app/sub-domains/channel-accoun
 import { channel_accounts } from '@/domains/app/sub-domains/channel-account/channel-account.schema.js';
 import { organizations } from '@/domains/tenancy/sub-domains/organization/organization.schema.js';
 import { instagram_accounts } from '@/domains/app/sub-domains/instagram-account/instagram-account.schema.js';
-import type { InstagramMediaProductType, InstagramMediaType } from './instagram-media.constants.js';
+import { finishKeysetPage, resolveKeysetSort } from '@/shared/utils/http/list-query.util.js';
+import {
+  type CursorTimestampRow,
+  createOpaqueCursorFromRow,
+  cursorTimestampSelection,
+} from '@/shared/utils/http/pagination.util.js';
+import type {
+  InstagramMediaKind,
+  InstagramMediaProductType,
+  InstagramMediaType,
+} from './instagram-media.constants.js';
 import { instagram_media } from './instagram-media.schema.js';
 import type { InstagramMediaCollaborator } from './instagram-media.types.js';
 
@@ -52,6 +78,17 @@ export interface InstagramMediaValues extends ChannelAccountKey {
    * when the read had none or did not ask for them; at most 5.
    */
   collaborators: InstagramMediaCollaborator[];
+}
+
+/** What the read behind a write of stored posts was. */
+export interface InstagramMediaWriteOptions {
+  /** The posts came from Instagram's own post list, so the post list (route 13) shows them. */
+  isListed: boolean;
+  /**
+   * The read asked for the posts' collaborators and got them; `false` keeps the stored ones, since an
+   * answer without collaborators then says nothing about them.
+   */
+  isCollaboratorsRead: boolean;
 }
 
 /**
@@ -129,6 +166,19 @@ const CONNECTED_INSTAGRAM_ACCOUNT = and(
  */
 const NOT_A_STORY = sql`${instagram_media.media_product_type} IS DISTINCT FROM 'story'`;
 
+/**
+ * The stored posts of one `kind` (IA15), as `readInstagramMediaKind` reads it from the product type:
+ * a reel, an ad's post, and everything else — a missing type too — a post.
+ */
+function isOfKind(kind: InstagramMediaKind) {
+  if (kind === 'reel') return eq(instagram_media.media_product_type, 'reels');
+  if (kind === 'ad_post') return eq(instagram_media.media_product_type, 'ad');
+  return or(
+    isNull(instagram_media.media_product_type),
+    notInArray(instagram_media.media_product_type, ['reels', 'ad']),
+  );
+}
+
 /** The one stored post of an account, by its Instagram media id — every statement names the organization. */
 function storedMediaWhere({
   organizationId,
@@ -144,8 +194,8 @@ function storedMediaWhere({
 
 /**
  * Drizzle access to `app.instagram_media` (routes-final § 2.C.3, IAC10): the insert-or-refresh of a
- * stored post (IA17), the read of one stored post (event processing, WH13), the missed-comment watch
- * and a Live's end (D40), the post's "gone" mark and its clear (feat-instagram-collabs-and-media
+ * stored post (IA17), the account's post list (route 13) and how far it was read, the read of one
+ * stored post (event processing, WH13), the missed-comment watch and a Live's end (D40), the post's "gone" mark and its clear (feat-instagram-collabs-and-media
  * IM8), and the erase of an account's posts (IA20).
  *
  * @remarks
@@ -155,7 +205,8 @@ function storedMediaWhere({
  *   of the organization's accounts is left as it is, so two accounts' posts never mix (IA17).
  * - **Failure modes:** a value the table's CHECKs refuse (a non-digit media id, an unknown type)
  *   throws Postgres 23514; an account of another organization fails the composite key (23503).
- * - **Side effects:** writes `app.instagram_media` only.
+ * - **Side effects:** writes `app.instagram_media`, and of `app.instagram_accounts` only the post
+ *   list's and the missed-comment check's times.
  * - **Notes:** written only through `InstagramMediaService` (1.C.10), never by another
  *   sub-domain's repository. HTTP paths run inside the caller's `withAppDatabaseContext`; workers
  *   bind a handle through {@link createWorkerInstagramMediaRepository}.
@@ -171,43 +222,284 @@ export class InstagramMediaRepository {
    * Inserts the post, or refreshes the stored row of the same Instagram media id when it belongs to
    * the same account (`synced_at` and `updated_at` move to now). Returns the written row, or `null`
    * when the media id is stored under another of the organization's accounts — that row is not
-   * touched.
+   * touched. The post list (route 13) is left as it is: this post came another way.
    */
-  async upsertForAccount(values: InstagramMediaValues): Promise<InstagramMediaRow | null> {
-    const columns = {
-      shortcode: values.shortcode,
-      media_type: values.mediaType,
-      media_product_type: values.mediaProductType,
-      caption: values.caption,
-      media_url: values.mediaUrl,
-      thumbnail_url: values.thumbnailUrl,
-      permalink: values.permalink,
-      published_at: values.publishedAt,
-      comments_count: values.commentsCount,
-      like_count: values.likeCount,
-      graph_data: values.graphData,
-      collaborators: values.collaborators,
-      // IM8: a good read means the post exists — any "gone" mark is cleared.
-      unavailable_at: null,
-      ...(values.isCommentEnabled === undefined
-        ? {}
-        : { is_comment_enabled: values.isCommentEnabled }),
-    };
-    const rows = await this.db()
+  async upsertForAccount({
+    isCollaboratorsRead = true,
+    ...values
+  }: InstagramMediaValues &
+    Partial<
+      Pick<InstagramMediaWriteOptions, 'isCollaboratorsRead'>
+    >): Promise<InstagramMediaRow | null> {
+    const rows = await this.upsertManyForAccount({
+      channelAccount: values,
+      posts: [values],
+      isListed: false,
+      isCollaboratorsRead,
+    });
+    return rows[0] ?? null;
+  }
+
+  /**
+   * {@link InstagramMediaRepository.upsertForAccount} for a whole page of one account's posts, in one
+   * statement. Returns the written rows.
+   *
+   * @remarks
+   * A post named twice is written once (its first reading): Postgres refuses to touch a row twice in
+   * one upsert. The rows are written in the order of their media ids, so two writers of the same
+   * posts wait for each other instead of deadlocking. A post whose reading did not say whether
+   * comments are on keeps its stored answer.
+   */
+  async upsertManyForAccount({
+    channelAccount,
+    posts,
+    isListed,
+    isCollaboratorsRead,
+  }: InstagramMediaWriteOptions & {
+    channelAccount: ChannelAccountKey;
+    posts: readonly InstagramMediaValues[];
+  }): Promise<InstagramMediaRow[]> {
+    const distinct = new Map<string, InstagramMediaValues>();
+    for (const post of posts) {
+      if (!distinct.has(post.instagramMediaId)) distinct.set(post.instagramMediaId, post);
+    }
+    if (distinct.size === 0) return [];
+    return this.db()
       .insert(instagram_media)
-      .values({
-        organization_id: values.organizationId,
-        channel_account_id: values.channelAccountId,
-        instagram_media_id: values.instagramMediaId,
-        ...columns,
-      })
+      .values(
+        [...distinct.values()]
+          .sort((first, second) => (first.instagramMediaId < second.instagramMediaId ? -1 : 1))
+          .map((post) => ({
+            organization_id: channelAccount.organizationId,
+            channel_account_id: channelAccount.channelAccountId,
+            instagram_media_id: post.instagramMediaId,
+            shortcode: post.shortcode,
+            media_type: post.mediaType,
+            media_product_type: post.mediaProductType,
+            caption: post.caption,
+            media_url: post.mediaUrl,
+            thumbnail_url: post.thumbnailUrl,
+            permalink: post.permalink,
+            published_at: post.publishedAt,
+            comments_count: post.commentsCount,
+            like_count: post.likeCount,
+            is_comment_enabled: post.isCommentEnabled ?? true,
+            graph_data: post.graphData,
+            collaborators: post.collaborators,
+            ...(isListed ? { listed_at: databaseNowTimestamp } : {}),
+          })),
+      )
       .onConflictDoUpdate({
         target: [instagram_media.organization_id, instagram_media.instagram_media_id],
-        set: { ...columns, synced_at: databaseNowTimestamp, updated_at: mediaUpdatedAtTimestamp },
-        setWhere: eq(instagram_media.channel_account_id, values.channelAccountId),
+        set: {
+          shortcode: sql`excluded.shortcode`,
+          media_type: sql`excluded.media_type`,
+          media_product_type: sql`excluded.media_product_type`,
+          caption: sql`excluded.caption`,
+          media_url: sql`excluded.media_url`,
+          thumbnail_url: sql`excluded.thumbnail_url`,
+          permalink: sql`excluded.permalink`,
+          published_at: sql`excluded.published_at`,
+          comments_count: sql`excluded.comments_count`,
+          like_count: sql`excluded.like_count`,
+          is_comment_enabled: sql`CASE WHEN jsonb_typeof(excluded.graph_data -> 'is_comment_enabled') = 'boolean' THEN excluded.is_comment_enabled ELSE ${instagram_media.is_comment_enabled} END`,
+          graph_data: sql`excluded.graph_data`,
+          // IM8: a good read means the post exists — any "gone" mark is cleared.
+          unavailable_at: null,
+          synced_at: databaseNowTimestamp,
+          updated_at: mediaUpdatedAtTimestamp,
+          ...(isCollaboratorsRead ? { collaborators: sql`excluded.collaborators` } : {}),
+          ...(isListed ? { listed_at: databaseNowTimestamp } : {}),
+        },
+        setWhere: eq(instagram_media.channel_account_id, channelAccount.channelAccountId),
       })
       .returning();
-    return rows[0] ?? null;
+  }
+
+  /**
+   * One page of the account's post list (route 13), newest first: the posts Instagram's own list held
+   * when it was last read, without one it reported gone, from the newest back to `listReadBackTo`.
+   *
+   * @remarks
+   * Served by `idx_instagram_media_organization_account_published`. `nextCursor` is this API's own
+   * opaque cursor, bound to the filters; while older posts were never read from Instagram
+   * (`listReadBackTo` set) there is always a next page, also after a short or an empty one.
+   */
+  async listPosts({
+    organizationId,
+    channelAccountId,
+    listReadBackTo,
+    kind,
+    mediaType,
+    limit,
+    after,
+  }: ChannelAccountKey & {
+    /** The account's `media_synced_back_to`: older rows may be out of date and are left out. */
+    listReadBackTo: Date | null;
+    kind: InstagramMediaKind | undefined;
+    mediaType: InstagramMediaType | undefined;
+    limit: number;
+    after: string | undefined;
+  }): Promise<{ posts: InstagramMediaRow[]; nextCursor: string | null }> {
+    const { orderBy, cursorCondition, filterFingerprint } = resolveKeysetSort<InstagramMediaRow>({
+      columns: { published_at: { column: instagram_media.published_at, kind: 'created_at' } },
+      idColumn: instagram_media.id,
+      defaultSort: 'published_at',
+      sort: undefined,
+      order: 'desc',
+      filters: { kind, media_type: mediaType },
+      after,
+    });
+    const rows: (InstagramMediaRow & CursorTimestampRow)[] = await this.db()
+      .select({
+        ...getTableColumns(instagram_media),
+        cursor_created_at: cursorTimestampSelection(instagram_media.published_at),
+      })
+      .from(instagram_media)
+      .where(
+        and(
+          eq(instagram_media.organization_id, organizationId),
+          eq(instagram_media.channel_account_id, channelAccountId),
+          isNotNull(instagram_media.listed_at),
+          isNull(instagram_media.unavailable_at),
+          listReadBackTo === null ? undefined : gte(instagram_media.published_at, listReadBackTo),
+          kind === undefined ? undefined : isOfKind(kind),
+          mediaType === undefined ? undefined : eq(instagram_media.media_type, mediaType),
+          cursorCondition,
+        ),
+      )
+      .orderBy(...orderBy)
+      .limit(limit + 1);
+    const page = finishKeysetPage({ rows, args: { limit, filterFingerprint } });
+    if (page.next_cursor !== null || listReadBackTo === null) {
+      return { posts: page.items, nextCursor: page.next_cursor };
+    }
+    const last = page.items.at(-1);
+    // An empty page goes on from where it was asked to start: from the read's end it would show the
+    // post published right there twice.
+    if (last === undefined && after !== undefined) return { posts: [], nextCursor: after };
+    return {
+      posts: page.items,
+      nextCursor: createOpaqueCursorFromRow({
+        cursor_created_at: last?.cursor_created_at ?? listReadBackTo.toISOString(),
+        id: last?.id ?? Number.MAX_SAFE_INTEGER,
+        filter_fingerprint: filterFingerprint,
+      }),
+    };
+  }
+
+  /** The account's stored posts with these Instagram media ids, newest first — a stored story is none. */
+  async listPostsByInstagramMediaIds({
+    organizationId,
+    channelAccountId,
+    instagramMediaIds,
+  }: ChannelAccountKey & {
+    instagramMediaIds: readonly string[];
+  }): Promise<InstagramMediaRow[]> {
+    if (instagramMediaIds.length === 0) return [];
+    return this.db()
+      .select()
+      .from(instagram_media)
+      .where(
+        and(
+          eq(instagram_media.organization_id, organizationId),
+          eq(instagram_media.channel_account_id, channelAccountId),
+          inArray(instagram_media.instagram_media_id, [...instagramMediaIds]),
+          NOT_A_STORY,
+        ),
+      )
+      .orderBy(desc(instagram_media.published_at), desc(instagram_media.id));
+  }
+
+  /**
+   * Takes the posts Instagram's list no longer holds out of the post list: the account's listed posts
+   * published in the stretch just read that the read did not name. The rows stay — automations and
+   * their history still name them. Returns how many left the list.
+   */
+  async unlistMissingPosts({
+    organizationId,
+    channelAccountId,
+    listedInstagramMediaIds,
+    publishedAfter,
+    publishedBefore,
+  }: ChannelAccountKey & {
+    /** The posts the read named. */
+    listedInstagramMediaIds: readonly string[];
+    /** The stretch's older end, itself left alone; `null` — the read reached the oldest post. */
+    publishedAfter: Date | null;
+    /** The stretch's newer end, itself left alone; `null` — the read began at the newest post. */
+    publishedBefore: Date | null;
+  }): Promise<number> {
+    const rows = await this.db()
+      .update(instagram_media)
+      .set({ listed_at: null, updated_at: mediaUpdatedAtTimestamp })
+      .where(
+        and(
+          eq(instagram_media.organization_id, organizationId),
+          eq(instagram_media.channel_account_id, channelAccountId),
+          isNotNull(instagram_media.listed_at),
+          publishedAfter === null ? undefined : gt(instagram_media.published_at, publishedAfter),
+          publishedBefore === null ? undefined : lt(instagram_media.published_at, publishedBefore),
+          listedInstagramMediaIds.length === 0
+            ? undefined
+            : notInArray(instagram_media.instagram_media_id, [...listedInstagramMediaIds]),
+        ),
+      )
+      .returning({ id: instagram_media.id });
+    return rows.length;
+  }
+
+  /** Takes these posts out of the account's post list: Instagram says they do not exist. */
+  async unlistPosts({
+    organizationId,
+    channelAccountId,
+    instagramMediaIds,
+  }: ChannelAccountKey & { instagramMediaIds: readonly string[] }): Promise<void> {
+    if (instagramMediaIds.length === 0) return;
+    await this.db()
+      .update(instagram_media)
+      .set({ listed_at: null, updated_at: mediaUpdatedAtTimestamp })
+      .where(
+        and(
+          eq(instagram_media.organization_id, organizationId),
+          eq(instagram_media.channel_account_id, channelAccountId),
+          inArray(instagram_media.instagram_media_id, [...instagramMediaIds]),
+          isNotNull(instagram_media.listed_at),
+        ),
+      );
+  }
+
+  /**
+   * Records how much of Instagram's post list the account's stored posts now hold
+   * (`app.instagram_accounts`): `media_synced_back_to`, and `media_synced_at` when the newest posts
+   * were read. Returns that time, or `null` when the account has no Instagram row.
+   */
+  async recordPostsRead({
+    organizationId,
+    channelAccountId,
+    listReadBackTo,
+    isNewestRead,
+  }: ChannelAccountKey & {
+    /** The oldest publish time read so far; `null` when the list was read to its end. */
+    listReadBackTo: Date | null;
+    /** `true` when the read began at the newest post. */
+    isNewestRead: boolean;
+  }): Promise<Date | null> {
+    const rows = await this.db()
+      .update(instagram_accounts)
+      .set({
+        media_synced_back_to: listReadBackTo,
+        ...(isNewestRead ? { media_synced_at: databaseNowTimestamp } : {}),
+        updated_at: accountUpdatedAtTimestamp,
+      })
+      .where(
+        and(
+          eq(instagram_accounts.organization_id, organizationId),
+          eq(instagram_accounts.channel_account_id, channelAccountId),
+        ),
+      )
+      .returning({ syncedAt: instagram_accounts.media_synced_at });
+    return rows[0]?.syncedAt ?? null;
   }
 
   /**
@@ -698,6 +990,20 @@ export class InstagramMediaRepository {
 
   /** Deletes every stored post of the account (Meta's data deletion, IA20); returns how many. */
   async deleteForAccount({ organizationId, channelAccountId }: ChannelAccountKey): Promise<number> {
+    // The post list goes with its posts: the next one is read from Instagram again.
+    await this.db()
+      .update(instagram_accounts)
+      .set({
+        media_synced_at: null,
+        media_synced_back_to: null,
+        updated_at: accountUpdatedAtTimestamp,
+      })
+      .where(
+        and(
+          eq(instagram_accounts.organization_id, organizationId),
+          eq(instagram_accounts.channel_account_id, channelAccountId),
+        ),
+      );
     const rows = await this.db()
       .delete(instagram_media)
       .where(

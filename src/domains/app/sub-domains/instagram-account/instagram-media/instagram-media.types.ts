@@ -38,8 +38,8 @@ export interface InstagramMediaChildOutput {
 }
 
 /**
- * The Instagram media item (routes-final § 2.C.6) — one post or reel of route 13, read live from
- * Meta.
+ * The Instagram media item (routes-final § 2.C.6) — one post or reel of route 13, as Instagram last
+ * sent it.
  *
  * @remarks
  * Snake_case wire keys; Meta's upper-case types lowered, `timestamp` → `published_at`,
@@ -69,6 +69,11 @@ export interface InstagramMediaItemOutput {
    * none, the connection lacks `pages_read_engagement`, or Meta refused the read (K3).
    */
   collaborators: InstagramMediaCollaborator[];
+  /**
+   * `true` when Instagram's `media_url` or `thumbnail_url` has ended (they are signed for a few days):
+   * the picture no longer loads until the post is read again (`POST …/media/refresh` with its id).
+   */
+  is_link_expired: boolean;
 }
 
 /**
@@ -113,8 +118,8 @@ export interface InstagramStoryOutput {
 }
 
 /**
- * One page of a picker (routes 13–14): the items and Instagram's own cursor, passed back as `after`
- * — `null` when Instagram has no next page (IA16). No total: Instagram gives none.
+ * One page of a picker (routes 13–14): the items and the cursor passed back as `after` — this API's own
+ * for the stored posts, Instagram's for a live list; `null` on the last page (IA16). No total.
  */
 export interface InstagramMediaPage<TItem> {
   items: TItem[];
@@ -131,7 +136,7 @@ export interface InstagramMediaListInput {
   channelAccountPublicId: string;
   /** Page size, 1–50. */
   limit: number;
-  /** Instagram's `after` cursor from the previous page. */
+  /** The previous page's `next` cursor. */
   after: string | undefined;
   /** The request id, sent to Instagram as `X-Request-Id`. */
   requestId: string;
@@ -148,6 +153,31 @@ export interface InstagramMediaPostListInput extends InstagramMediaListInput {
   mediaType: InstagramMediaType | undefined;
 }
 
+/** Input of `InstagramMediaService.listMediaByIds` — the posts a page already names. */
+export interface InstagramMediaByIdsInput
+  extends Pick<InstagramMediaListInput, 'scope' | 'channelAccountPublicId'> {
+  /** Instagram media ids — digits, 1–50 of them, each once. */
+  instagramMediaIds: readonly string[];
+}
+
+/** Input of `InstagramMediaService.refreshMedia` (`POST …/media/refresh`). */
+export interface InstagramMediaRefreshInput
+  extends Pick<InstagramMediaListInput, 'scope' | 'channelAccountPublicId' | 'requestId'> {
+  /** Only these posts, and only where the stored one is missing or its links ended; `undefined` — the newest posts. */
+  instagramMediaIds: readonly string[] | undefined;
+}
+
+/** The answer of `POST …/media/refresh`. */
+export interface InstagramMediaRefreshOutput {
+  channel_account_id: string;
+  /** When the newest posts were last read from Instagram, ISO 8601; `null` when they never were. */
+  refreshed_at: string | null;
+  /** `false` when nothing had to be read: refreshed a moment ago, or every named post is up to date. */
+  is_from_instagram: boolean;
+  /** How many posts this refresh added to the post list. */
+  added_count: number;
+}
+
 /** Input of `InstagramMediaService.upsertFromInstagram` (IA17). */
 export interface InstagramMediaUpsertInput {
   /** The organization scope of the account's organization; nested in the caller's unit of work when one is open. */
@@ -156,6 +186,8 @@ export interface InstagramMediaUpsertInput {
   channelAccount: ChannelAccountKey;
   /** The post as Instagram sent it (`readInstagramMediaItem`, or a list page's item). */
   mediaItem: InstagramMediaGraphItem;
+  /** `false` when the read did not ask for collaborators: a stored post then keeps its own. Default `true`. */
+  isCollaboratorsRead?: boolean;
 }
 
 /** A stored post of one channel account, by its Instagram media id — the key the watch and the Live end take. */

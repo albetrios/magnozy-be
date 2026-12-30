@@ -658,12 +658,15 @@ function createInstagramMediaAndErasureServices(options: {
   dmsStartedReader: InstagramInsightDmsStartedReader;
   /** The connection's Meta usage (change-instagram-ux-polish MD4): the live reads' pace and recorder. */
   usageService: ChannelConnectionUsageService;
+  /** The post list refresh's team check. */
+  organizationService: OrganizationService;
 }) {
   const instagramMediaService = new InstagramMediaService(
     new InstagramMediaRepository(),
     options.instagramAccountService,
     options.channelConnectionService,
     options.usageService,
+    options.organizationService,
   );
   // Routes 180–181 (feat-instagram-engage § 2): the stored mentions and the live tagged media.
   const instagramMentionService = new InstagramMentionService(
@@ -1937,7 +1940,7 @@ export function createAppContainer({
       entitlementService,
       organizationService,
     });
-  const { channelConnectionRepository, channelConnectionTokenService } = createConnectionToken();
+  const connectionToken = createConnectionToken();
   const sending = createInstagramSendingServices({ quotaPeriodReader, broadcastRecipientService });
   const {
     instagramAccountSettingsService,
@@ -1950,8 +1953,7 @@ export function createAppContainer({
     entitlementService,
     trialPort,
     sending,
-    channelConnectionRepository,
-    channelConnectionTokenService,
+    ...connectionToken,
   });
   const instagramSendingService = createInstagramSendingStatusService({
     organizationService,
@@ -1962,12 +1964,12 @@ export function createAppContainer({
   });
   const instagramAnalyticsService = createInstagramAnalyticsService(organizationService);
   const mediaAndErasure = createInstagramMediaAndErasureServices({
+    organizationService,
     conversationErasureService,
     dmsStartedReader: instagramAnalyticsService,
     instagramAccountService,
     channelConnectionService,
-    channelConnectionRepository,
-    channelConnectionTokenService,
+    ...connectionToken,
     channelAccountService,
     lanePort: sending.instagramSendLaneService,
     usageService: sending.channelConnectionUsageService,
@@ -2011,7 +2013,7 @@ export function createAppContainer({
       automationService: automation.automationService,
     }),
     channelConnectionService,
-    channelConnectionTokenService,
+    channelConnectionTokenService: connectionToken.channelConnectionTokenService,
     channelAccountService,
     instagramAccountService,
     instagramAccountSettingsService,
@@ -2033,7 +2035,7 @@ export function createAppContainer({
       organizationService,
       sending,
       instagramSendingService,
-      channelConnectionTokenService,
+      channelConnectionTokenService: connectionToken.channelConnectionTokenService,
       commentService: conversations.instagramCommentService,
     }),
     aiWriterService: new AiWriterService(organizationService, channelAccountService),

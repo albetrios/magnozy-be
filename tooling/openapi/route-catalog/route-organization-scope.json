@@ -43,6 +43,7 @@
   "GET /api/v1/app/social/channel-connections": "team",
   "GET /api/v1/app/social/channel-connections/:channel_connection_id": "team",
   "GET /api/v1/app/social/instagram/accounts/:channel_account_id/media": "team",
+  "POST /api/v1/app/social/instagram/accounts/:channel_account_id/media/refresh": "team",
   "GET /api/v1/app/social/instagram/accounts/:channel_account_id/mentions": "team",
   "GET /api/v1/app/analytics/channel-accounts/:channel_account_id": "team",
   "GET /api/v1/app/analytics/automations/:automation_id": "team",
