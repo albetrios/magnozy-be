@@ -751,19 +751,17 @@ export class OrganizationService {
       callback: async () => {
         const result = await this.repository.findAllForUser(user_public_id, pagination);
         const organizationIds = result.items.map((row) => row.id);
-        // Sequential, not Promise.all: the reads share this unit of work's one connection.
-        const outputs = await this.toOrganizationOutputs(result.items);
-        const mainRoles = await this.repository.resolveMainRolesForUser(
-          user_public_id,
-          organizationIds,
-        );
-        const counts =
+        // Sent together: on this unit of work's pipelined connection they share one round trip.
+        const [outputs, mainRoles, counts] = await Promise.all([
+          this.toOrganizationOutputs(result.items),
+          this.repository.resolveMainRolesForUser(user_public_id, organizationIds),
           organizationIds.length === 0
             ? []
-            : await organizationCounts.listOrganizationCountsForUser({
+            : organizationCounts.listOrganizationCountsForUser({
                 userPublicId: user_public_id,
                 organizationPublicIds: result.items.map((row) => row.public_id),
-              });
+              }),
+        ]);
         const roleByOrganizationId = new Map(mainRoles.map((row) => [row.organization_id, row]));
         const countsByPublicId = new Map(counts.map((row) => [row.organizationPublicId, row]));
         const items: OrganizationChooserOutput[] = result.items.map((row, index) => {
@@ -779,6 +777,7 @@ export class OrganizationService {
         });
         return { ...result, items };
       },
+      readOnly: true,
     });
   }
 

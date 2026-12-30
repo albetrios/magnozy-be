@@ -377,6 +377,7 @@ export class UserService {
     return withAppDatabaseContext({
       scope: PRINCIPAL_SCOPE.VERIFIED({ userPublicId: public_id }),
       callback: () => this.repository.findByPublicId(public_id),
+      readOnly: true,
     });
   }
 
@@ -410,6 +411,7 @@ export class UserService {
     const user = await withAppDatabaseContext({
       scope: PRINCIPAL_SCOPE.VERIFIED({ userPublicId: public_id }),
       callback: () => this.repository.findByPublicId(public_id),
+      readOnly: true,
     });
     if (!user || user.deleted_at) throw new NotFoundError('User');
     return user;
@@ -687,7 +689,21 @@ export class UserService {
 
   // ── Self-service ────────────────────────────────────────────
 
-  async getMe(scope: UserPrincipalDatabaseScope): Promise<UserOutput> {
+  /**
+   * The caller's own profile, with the personal organization provisioned when it is missing.
+   *
+   * @remarks
+   * - **Notes:** `provisionAfter` is for a caller whose other reads share this unit of work's
+   *   connection: provisioning writes under another organization identity and can fail a statement,
+   *   and both reach every statement sent after it, so it waits until those reads have answered.
+   */
+  async getMe({
+    scope,
+    provisionAfter,
+  }: {
+    scope: UserPrincipalDatabaseScope;
+    provisionAfter?: Promise<unknown>;
+  }): Promise<UserOutput> {
     const publicId = scope.userPublicId;
     // The profile row and the personal-organization lookup share ONE transaction: both are
     // user-scoped reads on the same GUC, and the nested context reuses the pinned checkout rather
@@ -714,6 +730,7 @@ export class UserService {
     // non-null (never dead-ends onboarding). Provisioning writes several rows and can fail; keeping
     // it out here means a failed self-heal degrades to `null` instead of aborting a profile read
     // that had already succeeded. On the normal path (the organization exists) it never runs.
+    if (existingPersonalOrganizationId === null) await provisionAfter;
     const personalOrganizationId =
       existingPersonalOrganizationId ??
       (env.PERSONAL_ORGANIZATION_ENABLED
@@ -802,7 +819,7 @@ export class UserService {
       scope,
       callback: () => this.repository.markOnboardingComplete(publicId),
     });
-    return this.getMe(scope);
+    return this.getMe({ scope });
   }
 
   async deleteMe(publicId: string): Promise<void> {

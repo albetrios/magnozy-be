@@ -334,6 +334,7 @@ export class MembershipInvitationService {
           actingUser.email.toLowerCase(),
           omitUndefined({ after: parsed.after, limit: parsed.limit }),
         ),
+      readOnly: true,
     });
     const objectStorage = this.objectStorage;
     const items = await Promise.all(

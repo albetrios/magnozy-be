@@ -13,6 +13,7 @@ import {
 import type { AuthSessionRepository } from './auth-session.repository.js';
 import type { AuthSessionCreateData, AuthSessionNetworkUpdate } from './auth-session.types.js';
 import { sessionLiveThresholds } from './session-lifetime.js';
+import { runEnqueueAfterCommit } from '@/core/events/event-bus.js';
 import { serverDate } from '@/shared/utils/infrastructure/server-clock.util.js';
 import {
   NO_SESSION_PLACE_LOOKUP,
@@ -408,29 +409,29 @@ export class AuthSessionService {
       return { sessionPublicId: cachedSessionPublicId };
     }
 
-    // These two reads run in the auth pre-handler, outside any service transaction (autocommit), so
-    // a transient managed-Postgres connection drop is safe to retry rather than spuriously 401 an
+    // sec-new-A2: the owning user must still be active too. Both reads run only on a cache miss
+    // (first request per 60 s window) and do not depend on each other, so they share the wait and
+    // one unit of work: a unit of its own for each would take two pooled connections at once. The
+    // user read layers its own identity on that unit; the session decides first.
+    // The unit runs in the auth pre-handler, outside any service transaction, so a transient
+    // managed-Postgres connection drop is safe to retry rather than spuriously 401 an
     // otherwise-authenticated request. Only connection-level errors are retried (see
     // runReadWithTransientRetry); an invalid/expired session still returns null on the first attempt.
-    const session = await runReadWithTransientRetry({
+    const [session, user] = await runReadWithTransientRetry({
       read: () =>
         withAppDatabaseContext({
           scope: SESSION_SCOPE.ARTIFACT({ sessionTokenHash: sessionTokenHash }),
           callback: (_databaseHandle) =>
-            this.sessionRepository.findActiveByTokenHash(sessionTokenHash),
+            Promise.all([
+              this.sessionRepository.findActiveByTokenHash(sessionTokenHash),
+              this.userService.findUserRecordByPublicId(userPublicId),
+            ]),
+          readOnly: true,
         }),
     });
-
     if (!session) {
       throw new UnauthorizedError('errors:invalidOrExpiredSession');
     }
-
-    // sec-new-A2: verify the owning user is still active. Runs only on cache miss
-    // (first request per 60 s window) to avoid a per-request DB round-trip.
-    // findUserRecordByPublicId wraps withAppDatabaseContext (user scope) internally.
-    const user = await runReadWithTransientRetry({
-      read: () => this.userService.findUserRecordByPublicId(userPublicId),
-    });
     if (user?.status !== 'ACTIVE' || user.deleted_at !== null) {
       throw new UnauthorizedError('errors:accountNotActive');
     }
@@ -438,8 +439,11 @@ export class AuthSessionService {
     // E-2: the idle timeout counts from the session's last REQUEST, not only its last refresh —
     // with reactive refresh a reader's token lapses mid-page, and without this the idle clock would
     // have started at the previous refresh. Runs on the cache-miss path only, so at most once per
-    // cache window per token. Best-effort: a failed touch never refuses an authenticated request.
-    await this.touchSessionActivity({ sessionTokenHash, sessionPublicId: session.public_id });
+    // cache window per token, and after the response: the request does not wait for it. Best-effort:
+    // a failed touch never refuses an authenticated request.
+    await runEnqueueAfterCommit(() =>
+      this.touchSessionActivity({ sessionTokenHash, sessionPublicId: session.public_id }),
+    );
 
     await setCachedSessionTokenValid({
       sessionTokenHash,
@@ -531,6 +535,7 @@ export class AuthSessionService {
       scope: SESSION_SCOPE.ARTIFACT({ sessionPublicId: sessionPublicId }),
       callback: (_databaseHandle) =>
         this.sessionRepository.findByPublicIdIncludingRevoked(sessionPublicId),
+      readOnly: true,
     });
   }
 

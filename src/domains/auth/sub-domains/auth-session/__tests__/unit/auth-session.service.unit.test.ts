@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { eventBus } from '@/core/events/event-bus.js';
+import { runWithOnCommitScope } from '@/core/events/on-commit-scope.js';
 import { generateRefreshSecret } from '@/domains/auth/auth.http.util.js';
 import { NotFoundError, UnauthorizedError } from '@/shared/errors/index.js';
 import { MAX_ACTIVE_SESSIONS_PER_USER } from '@/shared/constants/security.constants.js';
@@ -326,6 +328,43 @@ describe('AuthSessionService', () => {
       expect.objectContaining({ sessionExpiresAt, sessionPublicId: 'session_public' }),
     );
     expect(result).toEqual({ sessionPublicId: 'session_public' });
+  });
+
+  it('verifyActiveAccessToken reads the session and its user together, and touches the session after the response', async () => {
+    const order: string[] = [];
+    let answerSession: () => void = () => undefined;
+    vi.mocked(sessionRepository.findActiveByTokenHash).mockImplementationOnce(async () => {
+      order.push('session read sent');
+      await new Promise<void>((resolve) => {
+        answerSession = resolve;
+      });
+      return {
+        public_id: 'session_public',
+        expires_at: new Date('2026-12-31T00:00:00.000Z'),
+      } as never;
+    });
+    vi.mocked(userService.findUserRecordByPublicId).mockImplementationOnce(async () => {
+      order.push('user read sent');
+      return user as never;
+    });
+    sessionRepository.updateLastActiveAt = vi.fn(async () => {
+      order.push('session touched');
+    }) as never;
+
+    await runWithOnCommitScope(async () => {
+      const verified = service.verifyActiveAccessToken({
+        rawToken: 'fresh-token',
+        userPublicId: 'user_public',
+      });
+      await vi.waitFor(() => expect(order).toHaveLength(2));
+      answerSession();
+      await expect(verified).resolves.toEqual({ sessionPublicId: 'session_public' });
+      expect(order).not.toContain('session touched');
+      await eventBus.flushOnCommit();
+    });
+
+    expect([...order].sort()).toEqual(['session read sent', 'session touched', 'user read sent']);
+    expect(order.at(-1)).toBe('session touched');
   });
 
   it('verifyActiveAccessToken throws when session is missing', async () => {

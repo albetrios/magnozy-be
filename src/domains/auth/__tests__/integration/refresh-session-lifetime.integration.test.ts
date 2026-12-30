@@ -1,5 +1,5 @@
 import { signInWithEmailCode } from '@/tests/helpers/test-auth.js';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { eq, sql } from 'drizzle-orm';
 import { testApiPath } from '@/tests/helpers/test-api-prefix.helper.js';
@@ -146,8 +146,11 @@ describe('POST /auth/refresh — idle timeout and absolute lifetime (E-2)', () =
     });
 
     expect(response.statusCode).toBe(200);
-    const after = (await readSession(sessionPublicId))?.last_active_at;
-    expect(after!.getTime()).toBeGreaterThan(before!.getTime() + 19 * 60 * 1000);
+    // The time is written after the response.
+    await vi.waitFor(async () => {
+      const after = (await readSession(sessionPublicId))?.last_active_at;
+      expect(after!.getTime()).toBeGreaterThan(before!.getTime() + 19 * 60 * 1000);
+    });
   });
 
   it('sets the session cookie without Max-Age or Expires (a browser-session cookie)', async () => {
