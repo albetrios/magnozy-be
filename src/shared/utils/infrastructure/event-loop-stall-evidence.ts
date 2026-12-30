@@ -36,7 +36,7 @@ export interface ProcessReading {
 export interface GarbageCollectionPause {
   startedAtMs: number;
   durationMs: number;
-  /** A full (mark-compact) collection, as opposed to a young-generation one. */
+  /** Part of a full (mark-compact) collection, as opposed to a young-generation one. */
   isFull: boolean;
 }
 
@@ -124,6 +124,21 @@ export function resolveStallCause({
 }
 
 /**
+ * Whether a `gc` entry's kind belongs to a full collection.
+ *
+ * @remarks
+ * Algorithm: V8 marks the heap for a full collection step by step and Node reports the start of that
+ * marking under its own kind, so an idle server's longest pause can carry it. Failure modes: an
+ * unknown or absent kind is not full. Side effects: none.
+ */
+export function isFullCollectionKind(kind: number | undefined): boolean {
+  return (
+    kind === constants.NODE_PERFORMANCE_GC_MAJOR ||
+    kind === constants.NODE_PERFORMANCE_GC_INCREMENTAL
+  );
+}
+
+/**
  * Starts remembering this process's garbage-collection pauses for `keepMs`.
  *
  * @remarks
@@ -142,7 +157,7 @@ export function createGarbageCollectionLog({ keepMs }: { keepMs: number }): Garb
       pauses.push({
         startedAtMs: entry.startTime,
         durationMs: entry.duration,
-        isFull: detail?.kind === constants.NODE_PERFORMANCE_GC_MAJOR,
+        isFull: isFullCollectionKind(detail?.kind),
       });
     }
     const newest = pauses.at(-1);

@@ -1,9 +1,11 @@
+import { constants } from 'node:perf_hooks';
 import { setFlagsFromString } from 'node:v8';
 import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
 import {
   afterGarbageCollectionRecords,
   createGarbageCollectionLog,
+  isFullCollectionKind,
   readCpuLimitHeldBackMs,
   readMemoryUsage,
   readProcessUsage,
@@ -24,12 +26,11 @@ function pauseMainThread(durationMs: number) {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, durationMs);
 }
 
-/** Allocates for `durationMs`, so V8 has to collect while the loop is held. */
-function allocateOnMainThread(durationMs: number) {
-  const endsAtMs = performance.now() + durationMs;
+/** Allocates `objectCount` objects, far more than the young generation holds, so V8 has to collect. */
+function allocateOnMainThread(objectCount: number) {
   let kept: object[] = [];
-  while (performance.now() < endsAtMs) {
-    kept.push({ values: [kept.length, kept.length + 1] });
+  for (let index = 0; index < objectCount; index += 1) {
+    kept.push({ values: [index, index + 1] });
     if (kept.length > 200_000) kept = [];
   }
   return kept.length;
@@ -74,7 +75,7 @@ describe('event-loop-stall-evidence', () => {
   it('has the collections of a stall once their records are delivered', async () => {
     const garbageCollectionLog = createGarbageCollectionLog({ keepMs: 10_000 });
     const fromMs = performance.now();
-    allocateOnMainThread(300);
+    allocateOnMainThread(3_000_000);
     const toMs = performance.now();
     await new Promise<void>((resolve) => afterGarbageCollectionRecords(resolve));
     const summary = garbageCollectionLog.summarize({ fromMs, toMs });
@@ -97,6 +98,13 @@ describe('event-loop-stall-evidence', () => {
     const summary = garbageCollectionLog.summarize({ fromMs, toMs });
     garbageCollectionLog.close();
     expect(summary.fullCount).toBeGreaterThan(0);
+  });
+
+  it('counts the start of step-by-step marking as full, a young collection not', () => {
+    expect(isFullCollectionKind(constants.NODE_PERFORMANCE_GC_MAJOR)).toBe(true);
+    expect(isFullCollectionKind(constants.NODE_PERFORMANCE_GC_INCREMENTAL)).toBe(true);
+    expect(isFullCollectionKind(constants.NODE_PERFORMANCE_GC_MINOR)).toBe(false);
+    expect(isFullCollectionKind(undefined)).toBe(false);
   });
 
   it('tells a thread that worked from one that was not running', () => {

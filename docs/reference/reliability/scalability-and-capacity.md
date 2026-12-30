@@ -112,7 +112,7 @@ Read `cause` first. It is worked out from `stalledSample`, the one 500 ms sample
 | `cause` | What it means | Where to look |
 | ------- | ------------- | ------------- |
 | `garbage_collection` | V8's collection pauses (`garbageCollectionMs`) cover at least half of the delay | `heapUsedMegabytes` near `heapLimitMegabytes`; a CPU limit makes the same collection pause for longer, so read `cpuLimitHeldBackMs` too ([resource-limits.md](../../deployment/runbooks/resource-limits.md)) |
-| `synchronous_work` | The main thread burned CPU (`mainThreadCpuMs`) for at least half of the delay | synchronous code on the routes in `inFlightRoutes`, or a slow `request.complete.slow` line at the same second |
+| `synchronous_work` | The main thread burned CPU (`mainThreadCpuMs`) for at least half of the delay | synchronous code on the routes in `inFlightRoutes`, or a slow `request.complete.slow` line at the same second; with no request in flight, V8 marking the heap for a full collection, or a host so busy that waiting time counts as CPU time |
 | `process_not_running` | Neither: the main thread got no CPU | `cpuLimitHeldBackMs` grown since the previous line — the container's CPU limit; `majorPageFaults` above 0 — memory read back from disk, `residentMegabytes` near the container's limit; neither — the host paused the container, or a blocking read or write |
 
 `cause` is an estimate: `stalledSample` also holds the work done around the stall, so
