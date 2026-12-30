@@ -55,6 +55,10 @@ function collaborativeMediaPath(channelAccountPublicId: string): string {
     `/app/social/instagram/accounts/${channelAccountPublicId}/collaborative-media`,
   );
 }
+/** `POST /app/social/instagram/accounts/{channel_account_id}/media/refresh`. */
+function refreshPath(channelAccountPublicId: string): string {
+  return `${mediaPath(channelAccountPublicId)}/refresh`;
+}
 /** A well-formed `cha_` id no organization has. */
 const UNKNOWN_ACCOUNT_ID = `cha_${'0'.repeat(21)}`;
 
@@ -129,6 +133,58 @@ const STORIES_PAGE = {
   paging: { cursors: { before: 'QVFIUs1', after: 'QVFIUs2' } },
 };
 
+/** Another story page: the account's stories a while later. */
+const LATER_STORIES_PAGE = {
+  data: [{ ...STORIES_PAGE.data[0], id: '17900000000000002' }],
+  paging: STORIES_PAGE.paging,
+};
+
+/** A post as Instagram sends it, published `minutes` before 1 December 2026, 10:00 UTC. */
+function buildPost({
+  id,
+  minutes,
+  ...fields
+}: { id: string; minutes: number } & Record<string, unknown>): Record<string, unknown> {
+  return {
+    id,
+    caption: `Post ${id}`,
+    media_type: 'IMAGE',
+    media_product_type: 'FEED',
+    media_url: buildPictureLink({ name: id, endsInHours: 48 }),
+    permalink: `https://www.instagram.com/p/${id}/`,
+    timestamp: new Date(Date.UTC(2026, 11, 1, 10, 0) - minutes * 60_000)
+      .toISOString()
+      .replace('.000Z', '+0000'),
+    comments_count: 1,
+    like_count: 2,
+    ...fields,
+  };
+}
+
+/** A picture link as Instagram signs it: `oe` is the end, Unix seconds in hex. */
+function buildPictureLink({ name, endsInHours }: { name: string; endsInHours: number }): string {
+  const end = Math.floor(Date.now() / 1000) + endsInHours * 3600;
+  return `https://scontent.cdninstagram.com/v/${name}.jpg?oe=${end.toString(16).toUpperCase()}`;
+}
+
+/** `count` posts, one a minute, newest first: `18040000000000001` is the newest. */
+function buildPosts({ count, first = 1 }: { count: number; first?: number }) {
+  return Array.from({ length: count }, (_, index) =>
+    buildPost({ id: `1804${String(first + index).padStart(13, '0')}`, minutes: first + index }),
+  );
+}
+
+/** One page of Instagram's post list, with or without older posts behind it. */
+function buildPostPage(posts: Array<Record<string, unknown>>, hasOlder = false) {
+  return {
+    data: posts,
+    paging: {
+      cursors: { after: 'QVFIUolder' },
+      ...(hasOlder ? { next: 'https://graph.facebook.com/v27.0/next-page' } : {}),
+    },
+  };
+}
+
 /** A tagged-media page as Instagram sends it (route 181). */
 const TAGGED_PAGE = {
   data: [
@@ -183,11 +239,11 @@ function graphError(code: number, errorSubcode?: number) {
 
 /**
  * Routes 13–14 — the post and story pickers of one named account (routes-final § 2.C, ROUTE R8)
- * over HTTP: every success and every error of 2.C.9 and 2.5, Meta's paging passed through, `kind`
- * and the picture fallback, team-only, the Editor and Viewer roles, another organization's or a
- * revoked account refused, the break on Meta's 190 (MC11), and what browsing stores: the post
- * picker its shown posts not stored yet (fix-lane-two D35), the story picker its stories
- * (S-TRIG-42), the collab list nothing. Meta is mocked with nock; the database, auth and permissions are real.
+ * over HTTP: every success and every error of 2.C.9 and 2.5, `kind` and the picture fallback,
+ * team-only, the Editor and Viewer roles, another organization's or a revoked account refused, the
+ * break on Meta's 190 (MC11); that the post list comes from the stored posts and only its first read, a
+ * page of older posts and Refresh ask Instagram; the story picker storing its stories (S-TRIG-42), the
+ * collab list nothing. Meta is mocked with nock; the database, auth and permissions are real.
  */
 describe('Instagram media routes (post and story pickers)', () => {
   let app: FastifyInstance;
@@ -254,6 +310,66 @@ describe('Instagram media routes (post and story pickers)', () => {
     return injectAuthenticated(app, { url, token });
   }
 
+  function refresh({
+    accountId,
+    token = team.ownerToken,
+    payload,
+  }: {
+    accountId: string;
+    token?: string;
+    payload?: Record<string, unknown>;
+  }): Promise<InjectHttpResult> {
+    return injectAuthenticated(app, {
+      method: 'POST',
+      url: refreshPath(accountId),
+      token,
+      ...(payload === undefined ? {} : { payload }),
+    });
+  }
+
+  /** The next read of the account's posts: one Meta call answering `posts`. */
+  function mockPostsRead({
+    profile,
+    posts,
+    hasOlder = false,
+    query = true,
+  }: {
+    profile: TestInstagramProfile;
+    posts: Array<Record<string, unknown>>;
+    hasOlder?: boolean;
+    query?: true | ((query: Record<string, unknown>) => boolean);
+  }): nock.Scope {
+    return graph()
+      .get(edgePath({ profile, edge: 'media' }))
+      .query(query)
+      .reply(200, buildPostPage(posts, hasOlder));
+  }
+
+  /** Moves the account's last read of its posts back, past the double-click guard. */
+  async function agePostsRead(channelAccountPublicId: string): Promise<void> {
+    await operatorQuery`
+      UPDATE app.instagram_accounts instagram_account
+         SET media_synced_at = media_synced_at - interval '1 hour'
+        FROM app.channel_accounts account
+       WHERE account.id = instagram_account.channel_account_id
+         AND account.public_id = ${channelAccountPublicId}`;
+  }
+
+  function idsOf(response: InjectHttpResult): unknown[] {
+    return (response.json() as { data: Array<Record<string, unknown>> }).data.map(
+      (item) => item.instagram_media_id,
+    );
+  }
+
+  function dataOf<TData>(response: InjectHttpResult): TData {
+    return (response.json() as { data: TData }).data;
+  }
+
+  function nextOf(response: InjectHttpResult): string | null {
+    return (response.json() as { meta: { pagination: { next: string | null } } }).meta.pagination
+      .next;
+  }
+
   function errorOf(response: InjectHttpResult): { code?: string; reason?: string } {
     return (response.json() as { error: Record<string, never> }).error;
   }
@@ -302,11 +418,14 @@ describe('Instagram media routes (post and story pickers)', () => {
   }
 
   describe('GET /app/social/instagram/accounts/{channel_account_id}/media (route 13)', () => {
-    it('lists the posts live from Meta, with kind and the picture fallback, Meta’s cursor and no total — storing each post (fix-lane-two D35)', async () => {
+    it('reads an account’s posts from Meta once by itself, with kind and the picture fallback and no total — storing each post (fix-lane-two D35)', async () => {
       const { profile, accountId } = await connectAccount();
       const meta = graph()
         .get(edgePath({ profile, edge: 'media' }))
-        .query((query) => query.limit === '25' && query.after === undefined)
+        // The newest 50, whatever the page asks for: the next pages come from the database.
+        .query(
+          (query) => query.limit === '50' && query.after === undefined && query.until === undefined,
+        )
         .reply(200, MEDIA_FIRST_PAGE);
 
       const response = await get({ url: mediaPath(accountId) });
@@ -334,6 +453,7 @@ describe('Instagram media routes (post and story pickers)', () => {
           children: null,
           // No pages_read_engagement on the connection: no partners asked for (IM1).
           collaborators: [],
+          is_link_expired: false,
         },
         expect.objectContaining({
           instagram_media_id: '18030000000000002',
@@ -347,9 +467,11 @@ describe('Instagram media routes (post and story pickers)', () => {
       ]);
       expect(body.meta.pagination).toEqual({
         per_page: 25,
-        next: 'QVFIUnextpage',
+        // This API's own cursor: Meta said older posts are left to read.
+        next: expect.any(String),
         has_more: true,
       });
+      expect(body.meta.pagination.next).not.toBe('QVFIUnextpage');
       expect(body.meta.pagination).not.toHaveProperty('estimated_total');
       // D35: the shown posts are stored for this account, so a picked post passes go-live (#51).
       expect(await storedPosts()).toEqual([
@@ -370,7 +492,7 @@ describe('Instagram media routes (post and story pickers)', () => {
       ]);
     });
 
-    it('leaves a stored post as its own writers keep it, and clears a post’s gone mark (fix-lane-two D35)', async () => {
+    it('updates a stored post from the list it read, and clears a post’s gone mark', async () => {
       const { profile, accountId } = await connectAccount();
       // The first post stored with other counts; the second reported gone by Instagram (IM8).
       await operatorQuery`
@@ -389,10 +511,9 @@ describe('Instagram media routes (post and story pickers)', () => {
       const response = await get({ url: mediaPath(accountId) });
 
       expect(response.statusCode).toBe(200);
+      expect(idsOf(response)).toEqual(['18030000000000001', '18030000000000002']);
       expect(await storedPosts()).toEqual([
-        // Already stored and not gone: untouched — its counts are the stored ones, not the page's.
-        expect.objectContaining({ instagram_media_id: '18030000000000001', comments_count: 99 }),
-        // Reported gone, now listed: refreshed from the page, the mark cleared.
+        expect.objectContaining({ instagram_media_id: '18030000000000001', comments_count: 12 }),
         expect.objectContaining({
           instagram_media_id: '18030000000000002',
           media_product_type: 'reels',
@@ -402,7 +523,153 @@ describe('Instagram media routes (post and story pickers)', () => {
       ]);
     });
 
-    it('passes limit and after to Meta, ends on the page with no next page, and falls back to the permalink', async () => {
+    it('opens the list again from the database, with no Meta call', async () => {
+      const { profile, accountId } = await connectAccount();
+      mockPostsRead({ profile, posts: buildPosts({ count: 3 }) });
+      const first = await get({ url: mediaPath(accountId) });
+      const laterCall = mockPostsRead({ profile, posts: [] });
+
+      const second = await get({ url: mediaPath(accountId) });
+
+      expect(second.statusCode, second.body).toBe(200);
+      expect(dataOf(second)).toEqual(dataOf(first));
+      expect(idsOf(second)).toEqual([
+        '18040000000000001',
+        '18040000000000002',
+        '18040000000000003',
+      ]);
+      expect(nextOf(second)).toBeNull();
+      expect(laterCall.isDone()).toBe(false);
+    });
+
+    it('pages the stored posts without Meta, and reads the next 50 only past the oldest one read', async () => {
+      const { profile, accountId } = await connectAccount();
+      mockPostsRead({ profile, posts: buildPosts({ count: 50 }), hasOlder: true });
+      const first = await get({ url: `${mediaPath(accountId)}?limit=30` });
+      expect(idsOf(first)).toHaveLength(30);
+      const oldestRead = Date.UTC(2026, 11, 1, 10, 0) - 50 * 60_000;
+      const olderCall = mockPostsRead({
+        profile,
+        posts: buildPosts({ count: 20, first: 50 }),
+        // A second later than the oldest post read, so a post of the same second is never skipped.
+        query: (query) =>
+          query.until === String(oldestRead / 1000 + 1) && query.after === undefined,
+      });
+
+      const second = await get({
+        url: `${mediaPath(accountId)}?limit=20&after=${encodeURIComponent(nextOf(first) ?? '')}`,
+      });
+      expect(idsOf(second).at(-1)).toBe('18040000000000050');
+      expect(olderCall.isDone()).toBe(false);
+
+      const third = await get({
+        url: `${mediaPath(accountId)}?limit=30&after=${encodeURIComponent(nextOf(second) ?? '')}`,
+      });
+      expect(third.statusCode, third.body).toBe(200);
+      expect(olderCall.isDone()).toBe(true);
+      expect(idsOf(third)).toHaveLength(19);
+      expect(idsOf(third).at(-1)).toBe('18040000000000069');
+      expect(nextOf(third)).toBeNull();
+      expect(new Set([first, second, third].flatMap(idsOf)).size).toBe(69);
+    });
+
+    it('asks Meta once when two pages open an account whose posts were never read', async () => {
+      const { profile, accountId } = await connectAccount();
+      const secondCall = mockPostsRead({ profile, posts: buildPosts({ count: 2 }) })
+        .get(edgePath({ profile, edge: 'media' }))
+        .query(true)
+        .reply(500, graphError(2));
+
+      const responses = await Promise.all([
+        get({ url: mediaPath(accountId) }),
+        get({ url: mediaPath(accountId) }),
+      ]);
+
+      expect(responses.map((response) => response.statusCode)).toEqual([200, 200]);
+      expect(responses.map(idsOf)).toEqual([
+        ['18040000000000001', '18040000000000002'],
+        ['18040000000000001', '18040000000000002'],
+      ]);
+      expect(secondCall.isDone()).toBe(false);
+    });
+
+    it('still shows the stored posts, with a next page, while Instagram is down', async () => {
+      const { profile, accountId } = await connectAccount();
+      mockPostsRead({ profile, posts: buildPosts({ count: 2 }), hasOlder: true });
+      expect((await get({ url: mediaPath(accountId) })).statusCode).toBe(200);
+      graph()
+        .get(edgePath({ profile, edge: 'media' }))
+        .query(true)
+        .reply(500, graphError(2));
+
+      const response = await get({ url: mediaPath(accountId) });
+
+      expect(response.statusCode, response.body).toBe(200);
+      expect(idsOf(response)).toEqual(['18040000000000001', '18040000000000002']);
+      expect(nextOf(response)).toEqual(expect.any(String));
+    });
+
+    it('leaves out a post that came another way — an ad’s post, a Live, a story', async () => {
+      const { profile, accountId } = await connectAccount();
+      await operatorQuery`
+        INSERT INTO app.instagram_media
+          (organization_id, channel_account_id, instagram_media_id, media_product_type, published_at)
+        SELECT organization_id, id, '18050000000000001', 'ad', now()
+          FROM app.channel_accounts WHERE public_id = ${accountId}`;
+      mockPostsRead({ profile, posts: buildPosts({ count: 1 }) });
+
+      const response = await get({ url: mediaPath(accountId) });
+
+      expect(idsOf(response)).toEqual(['18040000000000001']);
+    });
+
+    describe('instagram_media_ids — the posts a page already names', () => {
+      it('answers them in one page without Meta, however far down the list, and leaves out the others', async () => {
+        const { profile, accountId } = await connectAccount();
+        mockPostsRead({ profile, posts: buildPosts({ count: 50 }) });
+        await get({ url: `${mediaPath(accountId)}?limit=1` });
+        await operatorQuery`
+          UPDATE app.instagram_media SET unavailable_at = now()
+           WHERE instagram_media_id = '18040000000000002'`;
+        const laterCall = mockPostsRead({ profile, posts: [] });
+
+        const response = await get({
+          url: `${mediaPath(accountId)}?instagram_media_ids=18040000000000048,18040000000000002,18040000000000007,18049999999999999`,
+        });
+
+        expect(response.statusCode, response.body).toBe(200);
+        expect(idsOf(response)).toEqual(['18040000000000007', '18040000000000048']);
+        expect((response.json() as { meta: { pagination: unknown } }).meta.pagination).toEqual({
+          per_page: 4,
+          next: null,
+          has_more: false,
+        });
+        expect(laterCall.isDone()).toBe(false);
+      });
+
+      it.each([
+        ['an id that is not digits', 'instagram_media_ids=18040000000000001,abc'],
+        ['a repeated id', 'instagram_media_ids=18040000000000001,18040000000000001'],
+        [
+          'more than 50 ids',
+          `instagram_media_ids=${Array.from({ length: 51 }, (_, index) => index + 1).join(',')}`,
+        ],
+        ['a filter beside them', 'instagram_media_ids=18040000000000001&kind=reel'],
+        ['a cursor beside them', 'instagram_media_ids=18040000000000001&after=QVFIUnextpage'],
+      ])('answers 400 on %s', async (_case, query) => {
+        const { accountId } = await connectAccount();
+
+        const response = await get({ url: `${mediaPath(accountId)}?${query}` });
+
+        expect(response.statusCode).toBe(400);
+        const error = (response.json() as { error: { errors?: Array<{ field: string }> } }).error;
+        expect(error.errors?.map((item) => item.field)).toContain(
+          'querystring.instagram_media_ids',
+        );
+      });
+    });
+
+    it('still reads live at Meta’s own cursor, for a page opened before the posts were stored', async () => {
       const { profile, accountId } = await connectAccount();
       graph()
         .get(edgePath({ profile, edge: 'media' }))
@@ -650,6 +917,312 @@ describe('Instagram media routes (post and story pickers)', () => {
     });
   });
 
+  describe('POST /app/social/instagram/accounts/{channel_account_id}/media/refresh', () => {
+    it('adds a new post, updates a changed one and takes a deleted one off the list', async () => {
+      const { profile, accountId } = await connectAccount();
+      const [first, second, third] = buildPosts({ count: 3 });
+      mockPostsRead({ profile, posts: [first!, second!, third!] });
+      await get({ url: mediaPath(accountId) });
+      await agePostsRead(accountId);
+      const newPost = buildPost({ id: '18040000000000099', minutes: 0 });
+      mockPostsRead({
+        profile,
+        posts: [newPost, { ...first!, caption: 'Edited', comments_count: 7 }, third!],
+      });
+
+      const response = await refresh({ accountId });
+
+      expect(response.statusCode, response.body).toBe(200);
+      expect(dataOf(response)).toEqual({
+        channel_account_id: accountId,
+        refreshed_at: expect.any(String),
+        is_from_instagram: true,
+        added_count: 1,
+      });
+      const list = await get({ url: mediaPath(accountId) });
+      expect(idsOf(list)).toEqual(['18040000000000099', '18040000000000001', '18040000000000003']);
+      expect(dataOf<Array<Record<string, unknown>>>(list)[1]).toMatchObject({
+        caption: 'Edited',
+        comments_count: 7,
+      });
+      // The deleted post stays stored: automations and their history still name it.
+      expect((await storedPosts()).map((post) => post.instagram_media_id)).toContain(
+        '18040000000000002',
+      );
+    });
+
+    it('answers a second press within seconds, or at the same time, without asking Meta again', async () => {
+      const { profile, accountId } = await connectAccount();
+      const secondCall = mockPostsRead({ profile, posts: buildPosts({ count: 1 }) })
+        .get(edgePath({ profile, edge: 'media' }))
+        .query(true)
+        .reply(500, graphError(2));
+
+      const together = await Promise.all([refresh({ accountId }), refresh({ accountId })]);
+      const again = await refresh({ accountId });
+
+      const answers = [...together, again].map((response) =>
+        dataOf<{ is_from_instagram: boolean; refreshed_at: string }>(response),
+      );
+      expect(answers.filter((answer) => answer.is_from_instagram)).toHaveLength(1);
+      expect(new Set(answers.map((answer) => answer.refreshed_at)).size).toBe(1);
+      expect(secondCall.isDone()).toBe(false);
+    });
+
+    it('reads on until it meets the posts it had, so nothing between is missing', async () => {
+      const { profile, accountId } = await connectAccount();
+      mockPostsRead({ profile, posts: buildPosts({ count: 10, first: 61 }), hasOlder: true });
+      await get({ url: `${mediaPath(accountId)}?limit=5` });
+      // The last read was before the 60 newer posts were published.
+      await operatorQuery`
+        UPDATE app.instagram_accounts SET media_synced_at = '2026-12-01T09:00:00Z'`;
+      mockPostsRead({ profile, posts: buildPosts({ count: 50 }), hasOlder: true });
+      const gapCall = mockPostsRead({
+        profile,
+        posts: buildPosts({ count: 21, first: 50 }),
+        hasOlder: true,
+        query: (query) => query.until !== undefined,
+      });
+
+      const response = await refresh({ accountId });
+
+      expect(dataOf<{ added_count: number }>(response).added_count).toBe(60);
+      expect(gapCall.isDone()).toBe(true);
+      const list = await get({ url: `${mediaPath(accountId)}?limit=50` });
+      expect(idsOf(list)).toHaveLength(50);
+    });
+
+    it('keeps the stored posts and answers 503 with Retry-After while Instagram is down', async () => {
+      const { profile, accountId } = await connectAccount();
+      mockPostsRead({ profile, posts: buildPosts({ count: 2 }) });
+      await get({ url: mediaPath(accountId) });
+      await agePostsRead(accountId);
+      graph()
+        .get(edgePath({ profile, edge: 'media' }))
+        .query(true)
+        .reply(429, graphError(4), { 'Retry-After': '120' });
+
+      const response = await refresh({ accountId });
+
+      expect(response.statusCode).toBe(503);
+      expect(errorOf(response).reason).toBe('instagram_unavailable');
+      expect(response.headers['retry-after']).toBe('120');
+      expect(idsOf(await get({ url: mediaPath(accountId) }))).toHaveLength(2);
+    });
+
+    it('answers 409 instagram_not_connected once Meta refused the token, and the list then asks for a reconnect', async () => {
+      const { profile, accountId } = await connectAccount();
+      graph()
+        .get(edgePath({ profile, edge: 'media' }))
+        .query(true)
+        .reply(400, graphError(190, 463));
+
+      const response = await refresh({ accountId });
+
+      expect(response.statusCode).toBe(409);
+      expect(errorOf(response).reason).toBe('instagram_not_connected');
+      expect(await accountStatus(accountId)).toBe('error');
+      const list = await get({ url: mediaPath(accountId) });
+      expect(list.statusCode).toBe(404);
+      expect(errorOf(list).reason).toBe('instagram_reconnect_required');
+    });
+
+    it('stops at Meta’s pace limit without a call, while the stored list still opens', async () => {
+      const { profile, accountId, connectionId } = await connectAccount();
+      graph()
+        .get(edgePath({ profile, edge: 'media' }))
+        .query(true)
+        .reply(
+          200,
+          buildPostPage(buildPosts({ count: 1 })),
+          usageHeader({ assetId: profile.id, percent: 96, regainMinutes: 5 }),
+        );
+      await get({ url: mediaPath(accountId) });
+      await vi.waitFor(
+        async () => {
+          const rows = await operatorQuery<Array<{ usage_percent: number }>>`
+            SELECT usage.usage_percent
+              FROM app.channel_connection_usages usage
+              JOIN app.channel_connections connection ON connection.id = usage.channel_connection_id
+             WHERE connection.public_id = ${connectionId}`;
+          expect(rows.map((row) => Number(row.usage_percent))).toEqual([96]);
+        },
+        { timeout: 5_000, interval: 50 },
+      );
+      await agePostsRead(accountId);
+      const pacedCall = mockPostsRead({ profile, posts: [] });
+
+      const response = await refresh({ accountId });
+
+      expect(response.statusCode).toBe(503);
+      expect(errorOf(response).reason).toBe('instagram_unavailable');
+      expect(Number(response.headers['retry-after'])).toBeGreaterThan(0);
+      expect(pacedCall.isDone()).toBe(false);
+      expect((await get({ url: mediaPath(accountId) })).statusCode).toBe(200);
+    });
+
+    describe('with instagram_media_ids', () => {
+      /** The multiple-ids read of `ids`, answering `answer`. */
+      function mockIdsRead({
+        ids,
+        status = 200,
+        answer,
+      }: {
+        ids: string[];
+        status?: number;
+        answer: Record<string, unknown>;
+      }): nock.Scope {
+        return graph()
+          .get(`/${META_GRAPH_VERSION}/`)
+          .query((query) => query.ids === ids.join(','))
+          .reply(status, answer);
+      }
+
+      it('reads again only the posts whose links ended, and the list shows the new links', async () => {
+        const { profile, accountId } = await connectAccount();
+        const [fresh, ended] = buildPosts({ count: 2 });
+        const endedPost = {
+          ...ended!,
+          media_url: buildPictureLink({ name: 'ended', endsInHours: -1 }),
+        };
+        mockPostsRead({ profile, posts: [fresh!, endedPost] });
+        const list = await get({ url: mediaPath(accountId) });
+        expect(
+          dataOf<Array<{ is_link_expired: boolean }>>(list).map((item) => item.is_link_expired),
+        ).toEqual([false, true]);
+        const newLink = buildPictureLink({ name: 'new', endsInHours: 72 });
+        mockIdsRead({
+          ids: ['18040000000000002'],
+          answer: {
+            '18040000000000002': { ...ended!, media_url: newLink, username: profile.username },
+          },
+        });
+
+        const response = await refresh({
+          accountId,
+          payload: { instagram_media_ids: ['18040000000000001', '18040000000000002'] },
+        });
+
+        expect(response.statusCode, response.body).toBe(200);
+        expect(dataOf(response)).toMatchObject({ is_from_instagram: true, added_count: 0 });
+        const after = await get({ url: mediaPath(accountId) });
+        expect(dataOf<Array<Record<string, unknown>>>(after)[1]).toMatchObject({
+          media_url: newLink,
+          is_link_expired: false,
+        });
+        // Everything is up to date now: no Meta call is left to make.
+        const repeat = await refresh({
+          accountId,
+          payload: { instagram_media_ids: ['18040000000000001', '18040000000000002'] },
+        });
+        expect(dataOf(repeat)).toMatchObject({ is_from_instagram: false });
+      });
+
+      it('stores a missing post of the account, never another account’s, and asks about one that is no post of its own once', async () => {
+        const { profile, accountId } = await connectAccount();
+        const own = buildPost({ id: '18060000000000001', minutes: 5 });
+        const foreign = buildPost({ id: '18060000000000002', minutes: 6 });
+        const story = buildPost({ id: '18060000000000003', minutes: 7 });
+        const ids = [own.id, foreign.id, story.id].map(String);
+        mockIdsRead({
+          ids,
+          answer: {
+            '18060000000000001': { ...own, username: profile.username },
+            '18060000000000002': { ...foreign, username: 'someone.else' },
+            '18060000000000003': {
+              ...story,
+              media_product_type: 'STORY',
+              username: profile.username,
+            },
+          },
+        });
+        const payload = { instagram_media_ids: ids };
+
+        const response = await refresh({ accountId, payload });
+
+        expect(response.statusCode, response.body).toBe(200);
+        expect((await storedPosts()).map((post) => post.instagram_media_id)).not.toContain(
+          '18060000000000002',
+        );
+        const lookup = await get({
+          url: `${mediaPath(accountId)}?instagram_media_ids=${ids.join(',')}`,
+        });
+        expect(idsOf(lookup)).toEqual(['18060000000000001']);
+        // None of them needs Meta again today.
+        const repeat = await refresh({ accountId, payload });
+        expect(repeat.statusCode, repeat.body).toBe(200);
+        expect(dataOf(repeat)).toMatchObject({ is_from_instagram: false });
+      });
+
+      it('takes a post Instagram says does not exist off the list, and still updates the others', async () => {
+        const { profile, accountId } = await connectAccount();
+        const posts = buildPosts({ count: 2 }).map((post) => ({
+          ...post,
+          media_url: buildPictureLink({ name: String(post.id), endsInHours: -1 }),
+        }));
+        mockPostsRead({ profile, posts });
+        await get({ url: mediaPath(accountId) });
+        const ids = ['18040000000000001', '18040000000000002'];
+        // A batch that holds a deleted post is refused as a whole, then read in halves.
+        mockIdsRead({ ids, status: 400, answer: graphError(100, 33) });
+        mockIdsRead({ ids: [ids[0]!], status: 400, answer: graphError(100, 33) });
+        mockIdsRead({
+          ids: [ids[1]!],
+          answer: { [ids[1]!]: { ...buildPosts({ count: 2 })[1], username: profile.username } },
+        });
+
+        const response = await refresh({ accountId, payload: { instagram_media_ids: ids } });
+
+        expect(response.statusCode, response.body).toBe(200);
+        const list = await get({ url: mediaPath(accountId) });
+        expect(idsOf(list)).toEqual(['18040000000000002']);
+        expect(dataOf<Array<Record<string, unknown>>>(list)[0]).toMatchObject({
+          is_link_expired: false,
+        });
+      });
+
+      it.each([
+        ['an empty list', { instagram_media_ids: [] }],
+        ['an id that is not digits', { instagram_media_ids: ['abc'] }],
+        ['a repeated id', { instagram_media_ids: ['1', '1'] }],
+        ['an unknown field', { limit: 10 }],
+      ])('answers 400 on %s', async (_case, payload) => {
+        const { accountId } = await connectAccount();
+
+        expect((await refresh({ accountId, payload })).statusCode).toBe(400);
+      });
+    });
+
+    it('lets a Viewer refresh, as a Viewer’s open of the picker read Instagram before', async () => {
+      const { profile, accountId } = await connectAccount();
+      mockPostsRead({ profile, posts: buildPosts({ count: 1 }) });
+
+      const response = await refresh({ accountId, token: team.viewerToken });
+
+      expect(response.statusCode, response.body).toBe(200);
+    });
+
+    it("answers 404 channel_account_not_found for another organization's account, never calling Meta", async () => {
+      const { profile, accountId } = await connectAccount();
+      const otherTeam = await createInstagramTeam();
+      const foreignCall = mockPostsRead({ profile, posts: [] });
+
+      const response = await refresh({ accountId, token: otherTeam.ownerToken });
+
+      expect(response.statusCode).toBe(404);
+      expect(errorOf(response).reason).toBe('channel_account_not_found');
+      expect(foreignCall.isDone()).toBe(false);
+    });
+
+    it('answers 422 on a personal organization', async () => {
+      const personal = await createPersonalOrganizationWithInstagramCodes();
+
+      const response = await refresh({ accountId: UNKNOWN_ACCOUNT_ID, token: personal.token });
+
+      expect(response.statusCode).toBe(422);
+    });
+  });
+
   describe('GET /app/social/instagram/accounts/{channel_account_id}/stories (route 14)', () => {
     it('lists the live stories, each ending 24 hours after it was published — and stores each one (S-TRIG-42)', async () => {
       const { profile, accountId } = await connectAccount();
@@ -774,9 +1347,8 @@ describe('Instagram media routes (post and story pickers)', () => {
       expect(errorOf(response).reason).toBe('team_organization_required');
     });
   });
-  describe('Meta usage and the pace on routes 13, 14 and 181 (change-instagram-ux-polish MD2, MD3, AC-7.1, AC-7.2)', () => {
+  describe('Meta usage and the pace on the live routes 14 and 181 (change-instagram-ux-polish MD2, MD3, AC-7.1, AC-7.2)', () => {
     const ROUTES = [
-      ['13 (posts and reels)', 'media', mediaPath, MEDIA_FIRST_PAGE],
       ['14 (live stories)', 'stories', storiesPath, STORIES_PAGE],
       ['181 (tagged media)', 'tags', taggedMediaPath, TAGGED_PAGE],
     ] as const;
@@ -818,7 +1390,7 @@ describe('Instagram media routes (post and story pickers)', () => {
         );
 
         const paced = graph().get(edgePath({ profile, edge })).query(true).reply(200, page);
-        // Another page than the first: routes 13–14 serve a repeated read from the picker cache
+        // Another page than the first: route 14 serves a repeated read from the picker cache
         // (IM7), which makes no Meta call at all.
         const second = await get({ url: `${pathOf(accountId)}?limit=10` });
 
@@ -840,13 +1412,13 @@ describe('Instagram media routes (post and story pickers)', () => {
         .query(true)
         .reply(200, MEDIA_FIRST_PAGE, usageHeader({ assetId: profile.id, percent: 85 }));
       expect((await get({ url: mediaPath(accountId) })).statusCode).toBe(200);
+      await agePostsRead(accountId);
 
       const next = graph()
         .get(edgePath({ profile, edge: 'media' }))
         .query(true)
         .reply(200, MEDIA_LAST_PAGE);
-      // Another page than the first, so the picker cache (IM7) cannot answer it.
-      const response = await get({ url: `${mediaPath(accountId)}?limit=10` });
+      const response = await refresh({ accountId });
 
       expect(response.statusCode).toBe(200);
       expect(next.isDone()).toBe(true);
@@ -931,6 +1503,33 @@ describe('Instagram media routes (post and story pickers)', () => {
       expect(body.data.map((item) => item.instagram_media_id)).toEqual(['18030000000000002']);
     });
 
+    it('fills a filtered page from the stored posts, reading at most 3 times 50 older ones (IM4)', async () => {
+      const { profile, accountId } = await connectAccount();
+      /** Fifty posts from `first` on, only the oldest of them a reel. */
+      const pageWithOneReel = (first: number) =>
+        buildPosts({ count: 50, first }).map((post, index) =>
+          index === 49 ? { ...post, media_product_type: 'REELS', media_type: 'VIDEO' } : post,
+        );
+      const reads = [1, 51, 101, 151].map((first) =>
+        mockPostsRead({ profile, posts: pageWithOneReel(first), hasOlder: true }),
+      );
+
+      const first = await get({ url: `${mediaPath(accountId)}?kind=reel&limit=10` });
+
+      expect(first.statusCode, first.body).toBe(200);
+      expect(idsOf(first)).toEqual(['18040000000000050', '18040000000000100', '18040000000000150']);
+      expect(reads.map((read) => read.isDone())).toEqual([true, true, true, false]);
+      const second = await get({
+        url: `${mediaPath(accountId)}?kind=reel&limit=1&after=${encodeURIComponent(nextOf(first) ?? '')}`,
+      });
+      expect(idsOf(second)).toEqual(['18040000000000200']);
+      const posts = await get({
+        url: `${mediaPath(accountId)}?kind=post&media_type=image&limit=50`,
+      });
+      expect(idsOf(posts)).toHaveLength(50);
+      expect(idsOf(posts)).not.toContain('18040000000000050');
+    });
+
     it.each([
       ['an unknown kind', '?kind=story', 'querystring.kind'],
       ['an unknown media type', '?media_type=gif', 'querystring.media_type'],
@@ -1012,17 +1611,17 @@ describe('Instagram media routes (post and story pickers)', () => {
       it('serves a repeated read from the cache, even after Meta changed (test 1)', async () => {
         const { profile, accountId } = await connectAccount();
         graph()
-          .get(edgePath({ profile, edge: 'media' }))
+          .get(edgePath({ profile, edge: 'stories' }))
           .query(true)
-          .reply(200, MEDIA_LAST_PAGE);
-        const first = await get({ url: mediaPath(accountId) });
+          .reply(200, STORIES_PAGE);
+        const first = await get({ url: storiesPath(accountId) });
         expect(first.statusCode, first.body).toBe(200);
 
         const changed = graph()
-          .get(edgePath({ profile, edge: 'media' }))
+          .get(edgePath({ profile, edge: 'stories' }))
           .query(true)
-          .reply(200, MEDIA_FIRST_PAGE);
-        const second = await get({ url: mediaPath(accountId) });
+          .reply(200, LATER_STORIES_PAGE);
+        const second = await get({ url: storiesPath(accountId) });
 
         expect(second.statusCode).toBe(200);
         // request_id differs per request; the cached payload must not.
@@ -1039,20 +1638,20 @@ describe('Instagram media routes (post and story pickers)', () => {
         // Every write path bumps — channel-connection.service.unit.test.ts (CC4).
         const { profile, accountId, connectionId } = await connectAccount();
         graph()
-          .get(edgePath({ profile, edge: 'media' }))
+          .get(edgePath({ profile, edge: 'stories' }))
           .query(true)
-          .reply(200, MEDIA_LAST_PAGE);
-        expect((await get({ url: mediaPath(accountId) })).statusCode).toBe(200);
+          .reply(200, STORIES_PAGE);
+        expect((await get({ url: storiesPath(accountId) })).statusCode).toBe(200);
 
         await bumpChannelConnectionListCacheGenerationAfterCommit({
           organizationPublicId: team.organization.public_id,
           channelConnectionPublicId: connectionId,
         });
         const fresh = graph()
-          .get(edgePath({ profile, edge: 'media' }))
+          .get(edgePath({ profile, edge: 'stories' }))
           .query(true)
-          .reply(200, MEDIA_FIRST_PAGE);
-        const response = await get({ url: mediaPath(accountId) });
+          .reply(200, LATER_STORIES_PAGE);
+        const response = await get({ url: storiesPath(accountId) });
 
         expect(response.statusCode).toBe(200);
         expect(fresh.isDone()).toBe(true);
@@ -1061,43 +1660,43 @@ describe('Instagram media routes (post and story pickers)', () => {
       it("never serves one organization's cached page to another (test 3)", async () => {
         const { profile, accountId } = await connectAccount();
         graph()
-          .get(edgePath({ profile, edge: 'media' }))
+          .get(edgePath({ profile, edge: 'stories' }))
           .query(true)
-          .reply(200, MEDIA_LAST_PAGE);
-        expect((await get({ url: mediaPath(accountId) })).statusCode).toBe(200);
+          .reply(200, STORIES_PAGE);
+        expect((await get({ url: storiesPath(accountId) })).statusCode).toBe(200);
 
         const otherTeam = await createInstagramTeam();
         const other = await connectAccount(otherTeam);
         const otherRead = graph()
-          .get(edgePath({ profile: other.profile, edge: 'media' }))
+          .get(edgePath({ profile: other.profile, edge: 'stories' }))
           .query(true)
-          .reply(200, MEDIA_FIRST_PAGE);
+          .reply(200, LATER_STORIES_PAGE);
         const response = await get({
-          url: mediaPath(other.accountId),
+          url: storiesPath(other.accountId),
           token: otherTeam.ownerToken,
         });
 
         expect(response.statusCode).toBe(200);
         expect(otherRead.isDone()).toBe(true);
         expect(
-          (response.json() as { data: Array<{ instagram_media_id: string }> }).data[0]
-            ?.instagram_media_id,
-        ).toBe('18030000000000001');
+          (response.json() as { data: Array<{ instagram_story_id: string }> }).data[0]
+            ?.instagram_story_id,
+        ).toBe('17900000000000002');
       });
 
       it('refuses an account revoked while its page is still cached (test 4)', async () => {
         const { profile, accountId } = await connectAccount();
         graph()
-          .get(edgePath({ profile, edge: 'media' }))
+          .get(edgePath({ profile, edge: 'stories' }))
           .query(true)
-          .reply(200, MEDIA_LAST_PAGE);
-        expect((await get({ url: mediaPath(accountId) })).statusCode).toBe(200);
+          .reply(200, STORIES_PAGE);
+        expect((await get({ url: storiesPath(accountId) })).statusCode).toBe(200);
 
         // Straight in Postgres: no bump, so the page is still warm.
         await operatorQuery`
           UPDATE app.channel_accounts SET connection_status = 'revoked', disconnected_at = now()
           WHERE public_id = ${accountId}`;
-        const response = await get({ url: mediaPath(accountId) });
+        const response = await get({ url: storiesPath(accountId) });
 
         expect(response.statusCode).toBe(404);
         expect(errorOf(response).reason).toBe('channel_account_not_found');
@@ -1124,45 +1723,45 @@ describe('Instagram media routes (post and story pickers)', () => {
 
         for (const attempt of [1, 2]) {
           const read = graph()
-            .get(edgePath({ profile, edge: 'media' }))
+            .get(edgePath({ profile, edge: 'stories' }))
             .query(true)
-            .reply(200, MEDIA_LAST_PAGE);
-          const response = await get({ url: mediaPath(accountId) });
+            .reply(200, STORIES_PAGE);
+          const response = await get({ url: storiesPath(accountId) });
           expect(response.statusCode, `${attempt}: ${response.body}`).toBe(200);
           expect(read.isDone()).toBe(true);
         }
       });
+    });
 
-      it('never caches a page whose collaborators fallback stopped on a failed read (IM2, C-D27)', async () => {
-        const { profile, accountId, connectionId } = await connectAccount();
-        await grantPagesEngagement(connectionId);
-        const postId = MEDIA_LAST_PAGE.data[0]!.id;
+    it('reads the partners again on the next refresh after a failed read of them (IM2, C-D27)', async () => {
+      const { profile, accountId, connectionId } = await connectAccount();
+      await grantPagesEngagement(connectionId);
+      const postId = MEDIA_LAST_PAGE.data[0]!.id;
+      const partner = { id: '17841400000000077', username: 'studio.partner' };
 
-        for (const attempt of [1, 2]) {
-          const refused = graph()
-            .get(edgePath({ profile, edge: 'media' }))
-            .query((query) => String(query.fields).includes('collaborators'))
-            .reply(403, graphError(10));
-          const plain = graph()
-            .get(edgePath({ profile, edge: 'media' }))
-            .query((query) => !String(query.fields).includes('collaborators'))
-            .reply(200, { data: [MEDIA_LAST_PAGE.data[0]], paging: MEDIA_LAST_PAGE.paging });
-          const fallback = graph()
-            .get(`/${META_GRAPH_VERSION}/${postId}/collaborators`)
-            .query(true)
-            .reply(403, graphError(10));
+      for (const attempt of ['fails', 'works'] as const) {
+        graph()
+          .get(edgePath({ profile, edge: 'media' }))
+          .query((query) => String(query.fields).includes('collaborators'))
+          .reply(403, graphError(10));
+        graph()
+          .get(edgePath({ profile, edge: 'media' }))
+          .query((query) => !String(query.fields).includes('collaborators'))
+          .reply(200, { data: [MEDIA_LAST_PAGE.data[0]], paging: MEDIA_LAST_PAGE.paging });
+        const fallback = graph().get(`/${META_GRAPH_VERSION}/${postId}/collaborators`).query(true);
+        const fallbackRead =
+          attempt === 'fails'
+            ? fallback.reply(403, graphError(10))
+            : fallback.reply(200, { data: [{ ...partner, invite_status: 'Accepted' }] });
 
-          const response = await get({ url: mediaPath(accountId) });
+        expect((await refresh({ accountId })).statusCode).toBe(200);
 
-          expect(response.statusCode, `${attempt}: ${response.body}`).toBe(200);
-          expect(
-            (response.json() as { data: Array<Record<string, unknown>> }).data[0],
-          ).toMatchObject({ collaborators: [] });
-          // The second read goes to Meta again: the stopped page was not cached.
-          expect(refused.isDone(), `${attempt}: expansion read`).toBe(true);
-          expect(plain.isDone(), `${attempt}: plain read`).toBe(true);
-          expect(fallback.isDone(), `${attempt}: fallback read`).toBe(true);
-        }
+        expect(fallbackRead.isDone(), attempt).toBe(true);
+        await agePostsRead(accountId);
+      }
+      const list = await get({ url: mediaPath(accountId) });
+      expect(dataOf<Array<Record<string, unknown>>>(list)[0]).toMatchObject({
+        collaborators: [expect.objectContaining({ username: 'studio.partner' })],
       });
     });
   });

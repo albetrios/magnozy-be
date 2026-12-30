@@ -193,18 +193,28 @@ export const MESSAGE_MONTH_COUNT_CACHE_TTL_SECONDS = 10;
 export const SEGMENT_COUNT_CACHE_TTL_SECONDS = 60;
 
 /**
- * How long one page of an Instagram picker (the post picker, the story picker and the
- * collaborative-media list) is served from Redis, in seconds (feat-instagram-collabs-and-media IM7,
- * C-D11 — supersedes IA16's "no read cache").
+ * How long one page of a live Instagram picker (the story picker and the collaborative-media list) is
+ * served from Redis, in seconds (feat-instagram-collabs-and-media IM7, C-D11 — supersedes IA16's "no
+ * read cache"). The post list needs none: it is answered from the database.
  *
  * @remarks
- * Each page is one to three live Meta calls; the builder's picker reopens on every step, so a
- * minute saves the repeat calls without letting a deleted or newly published post linger.
+ * Each page is one live Meta call; the builder's picker reopens on every step, so a minute saves the
+ * repeat calls without letting an ended or newly published story linger.
  * Invalidation is the connection's list-cache generation (CC4), bumped after every change that
  * alters an answer; the TTL bounds only what a failed bump leaves. Its own literal, at the 60 s
  * ceiling of be-read-cache-guard.
  */
 export const INSTAGRAM_PICKER_CACHE_TTL_SECONDS = 60;
+
+/**
+ * How long Instagram is not asked again about a post it answered nothing for, in seconds.
+ *
+ * @remarks
+ * Not a cache TTL: nothing is answered from the mark. Without it, a page that names a post which is
+ * gone from Instagram would ask Instagram on every open. A day keeps that to one call a day and still
+ * finds the picture of a post that comes back (an archived post shown again).
+ */
+export const INSTAGRAM_MEDIA_UNANSWERED_THROTTLE_TTL_SECONDS = SECONDS_PER_DAY;
 
 /**
  * How long one page of a connection's ad picker is served from Redis, in seconds

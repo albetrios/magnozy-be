@@ -163,6 +163,7 @@ describe('Instagram webhook hygiene (database, the real run engine — fix-dm-en
         accountService as unknown as InstagramAccountService,
         { markConnectionBroken: async () => false },
         createIdleInstagramMediaUsagePort(),
+        organizationService,
       ),
       automationService: createTestAutomationService({ organizationService }),
       automationRunService: engine,

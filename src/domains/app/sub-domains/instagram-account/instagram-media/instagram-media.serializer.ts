@@ -20,6 +20,8 @@ import {
   type InstagramMediaType,
   type InstagramSingleMediaType,
 } from './instagram-media.constants.js';
+import { isInstagramMediaLinkEnded } from './instagram-media-link.util.js';
+import type { InstagramMediaRow } from './instagram-media.repository.js';
 import type {
   InstagramCollaborativeMediaItemOutput,
   InstagramMediaChildOutput,
@@ -27,6 +29,7 @@ import type {
   InstagramMediaItemOutput,
   InstagramStoryOutput,
 } from './instagram-media.types.js';
+import { serverNow } from '@/shared/utils/infrastructure/server-clock.util.js';
 
 /** `value` lowered when it is one of `allowed`, else `null`. */
 function readLoweredValue<TValue extends string>({
@@ -154,7 +157,8 @@ export function readInstagramMediaCollaborators(
  * `thumbnail_url` takes its first child's picture (feat-instagram-collabs-and-media IM5). A missing
  * `media_url` falls back to `thumbnail_url`, then `permalink` (plan:L811); `collaborators` is Meta's
  * expansion read by {@link readInstagramMediaCollaborators} (IM1) — `[]` when the read did not ask
- * for it; any other field Meta leaves out is `null`.
+ * for it; any other field Meta leaves out is `null`. The links are new, so `is_link_expired` is
+ * `false`; a stored post goes through {@link serializeStoredInstagramMediaItem}.
  */
 export function serializeInstagramMediaItem(
   item: InstagramMediaGraphItem,
@@ -180,6 +184,41 @@ export function serializeInstagramMediaItem(
     like_count: readAnswerCount(item.like_count),
     children,
     collaborators: readInstagramMediaCollaborators(item.collaborators?.data),
+    is_link_expired: false,
+  };
+}
+
+/**
+ * Shapes a stored post as the Instagram media item — the same item a live read gives
+ * ({@link serializeInstagramMediaItem} over the object as Instagram sent it), with the stored
+ * collaborators and whether its links have ended since.
+ *
+ * @remarks
+ * A count Instagram left out (a hidden like count) stays `null`: the object as read says so, where the
+ * stored column holds 0. The collaborators come from their own column, since not every read of a post
+ * asks for them; without the permission to read them the answer is `[]`, as on a live read (IM3).
+ */
+export function serializeStoredInstagramMediaItem({
+  post,
+  isCollaboratorsAccessGranted,
+}: {
+  post: InstagramMediaRow;
+  isCollaboratorsAccessGranted: boolean;
+}): InstagramMediaItemOutput {
+  const item = serializeInstagramMediaItem({
+    ...(post.graph_data as Partial<InstagramMediaGraphItem>),
+    id: post.instagram_media_id,
+  });
+  return {
+    ...item,
+    published_at: post.published_at.toISOString(),
+    collaborators: isCollaboratorsAccessGranted ? post.collaborators : [],
+    is_link_expired: isInstagramMediaLinkEnded({
+      // A `media_url` that fell back to the permalink is a page, not a signed link.
+      links: [item.thumbnail_url, item.media_url === item.permalink ? null : item.media_url],
+      readAt: post.synced_at,
+      now: serverNow(),
+    }),
   };
 }
 

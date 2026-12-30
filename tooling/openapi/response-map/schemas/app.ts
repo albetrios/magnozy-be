@@ -678,6 +678,7 @@ export const instagramMediaItemSchema = {
     like_count: { type: 'integer', nullable: true },
     children: { type: 'array', items: instagramMediaChildSchema, nullable: true },
     collaborators: { type: 'array', items: instagramMediaCollaboratorSchema, maxItems: 5 },
+    is_link_expired: { type: 'boolean' },
   },
 };
 
@@ -714,6 +715,25 @@ export const instagramMediaItemExample = {
       invite_status: 'accepted',
     },
   ],
+  is_link_expired: false,
+};
+
+// ── Refresh of the stored posts — mirrors InstagramMediaRefreshOutput key for key ──
+export const instagramMediaRefreshSchema = {
+  type: 'object',
+  properties: {
+    channel_account_id: { type: 'string' },
+    refreshed_at: { type: 'string', format: 'date-time', nullable: true },
+    is_from_instagram: { type: 'boolean' },
+    added_count: { type: 'integer', minimum: 0 },
+  },
+};
+
+export const instagramMediaRefreshExample = {
+  channel_account_id: 'cha_V1StGXR8_Z5jdHi6B-myT',
+  refreshed_at: '2026-12-30T09:00:00.000Z',
+  is_from_instagram: true,
+  added_count: 2,
 };
 
 // ── Collaborative media item (feat-instagram-collabs-and-media route 3, IM6) ──

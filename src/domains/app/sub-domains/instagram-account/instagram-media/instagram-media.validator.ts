@@ -4,6 +4,8 @@ import {
   type ListInstagramMediaQueryInput,
   ListInstagramPostsQueryDto,
   type ListInstagramPostsQueryInput,
+  RefreshInstagramMediaDto,
+  type RefreshInstagramMediaInput,
 } from './instagram-media.dto.js';
 
 /**
@@ -20,9 +22,18 @@ export function validateListInstagramMediaQuery(query: unknown): ListInstagramMe
 /**
  * Parses the post picker's query (route 13; feat-instagram-collabs-and-media IM4) with the strict
  * {@link ListInstagramPostsQueryDto}; throws `ValidationError` (400, `errors[].field` = `limit`,
- * `after`, `kind`, `media_type` or the unknown field's name) on a value outside its list or range,
- * or an unknown field.
+ * `after`, `kind`, `media_type`, `instagram_media_ids` or the unknown field's name) on a value outside
+ * its list or range, ids sent with a page or a filter, or an unknown field.
  */
 export function validateListInstagramPostsQuery(query: unknown): ListInstagramPostsQueryInput {
   return parseWithSchema({ schema: ListInstagramPostsQueryDto, data: query });
+}
+
+/**
+ * Parses the body of the post list's refresh with the strict {@link RefreshInstagramMediaDto}; throws
+ * `ValidationError` (400, `errors[].field` = `instagram_media_ids` or the unknown field's name) on an
+ * empty or over-long list, a value that is not an Instagram media id, a repeat, or an unknown field.
+ */
+export function validateRefreshInstagramMedia(body: unknown): RefreshInstagramMediaInput {
+  return parseWithSchema({ schema: RefreshInstagramMediaDto, data: body });
 }

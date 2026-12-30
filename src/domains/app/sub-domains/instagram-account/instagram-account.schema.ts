@@ -110,6 +110,18 @@ export const instagram_accounts = appSchema
       profile_synced_at: timestamp('profile_synced_at', { withTimezone: true }),
       profile_erased_at: timestamp('profile_erased_at', { withTimezone: true }),
       /**
+       * When the newest posts of Instagram's own post list were last read into
+       * `app.instagram_media` (the first open, then Refresh); empty until the first read and after
+       * each pick, so a connected account reads its list once by itself.
+       */
+      media_synced_at: timestamp('media_synced_at', { withTimezone: true }),
+      /**
+       * How far back that list was read: the oldest publish time read so far, older posts still
+       * unread; empty once the list was read to its end. Means nothing while
+       * {@link media_synced_at} is empty.
+       */
+      media_synced_back_to: timestamp('media_synced_back_to', { withTimezone: true }),
+      /**
        * When the missed-comment sweep looks at the account next (fix-dm-engine-hardening R14, IA1):
        * the due-date queue's time — `now()` at connect, moved on by each look's claim, brought
        * forward by a webhook gap (IA2). Read only with `SCALED_SWEEPS_ENABLED`.

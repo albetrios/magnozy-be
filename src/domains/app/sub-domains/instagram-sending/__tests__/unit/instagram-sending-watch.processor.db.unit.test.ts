@@ -96,6 +96,7 @@ describe('instagram sending watches (database)', () => {
         {} as never,
         { markConnectionBroken: async () => false } as never,
         createIdleInstagramMediaUsagePort(),
+        {} as never,
       ),
       listLiveMedia: async () => {
         liveReads += 1;

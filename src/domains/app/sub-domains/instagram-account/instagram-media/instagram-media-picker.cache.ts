@@ -12,8 +12,8 @@ const INSTAGRAM_PICKER_CACHE_PREFIX = 'app:instagram_picker';
 /** Metric label and log-event namespace for this cache. */
 const INSTAGRAM_PICKER_CACHE_NAME = 'app_instagram_picker';
 
-/** The three cached pickers (feat-instagram-collabs-and-media IM7, routes 1–3). */
-export type InstagramPickerList = 'media' | 'stories' | 'collaborative_media';
+/** The two cached pickers (feat-instagram-collabs-and-media IM7, routes 2–3); the post list is stored. */
+export type InstagramPickerList = 'stories' | 'collaborative_media';
 
 /**
  * The key of one cached picker page — every part from verified data or the validated query
@@ -31,11 +31,6 @@ export interface InstagramPickerCacheKey {
   list: InstagramPickerList;
   limit: number;
   after: string | undefined;
-  /** The post picker's filters (IM4); `undefined` on the other lists. */
-  kind: string | undefined;
-  mediaType: string | undefined;
-  /** Whether the connection holds `pages_read_engagement` — a page with partners differs (IM1). */
-  isCollaboratorsAccessGranted: boolean;
 }
 
 /** One cached picker page: the serialized items and Meta's cursor. */
@@ -59,21 +54,12 @@ interface StoredInstagramPickerPage {
  * organization segment comes from the verified scope. The account and connection segments come
  * from the access check's rows read in that scope — so a key can only name an account the caller's
  * organization owns. The connection's generation (CC4) is baked in, so a bump makes every older
- * page unreachable. The query's parts (`limit`, `after`, the filters, the permission flag) are
- * hashed after validation into the tail — `after` is Meta's opaque cursor of up to 1000
+ * page unreachable. The query's parts (`limit`, `after`) are hashed after validation into the tail — `after` is Meta's opaque cursor of up to 1000
  * characters, so the key stays short.
  */
 function buildInstagramPickerCacheKey(key: InstagramPickerCacheKey): string {
   const queryHash = createHash('sha256')
-    .update(
-      JSON.stringify([
-        key.limit,
-        key.after ?? null,
-        key.kind ?? null,
-        key.mediaType ?? null,
-        key.isCollaboratorsAccessGranted,
-      ]),
-    )
+    .update(JSON.stringify([key.limit, key.after ?? null]))
     .digest('hex');
   return [
     INSTAGRAM_PICKER_CACHE_PREFIX,

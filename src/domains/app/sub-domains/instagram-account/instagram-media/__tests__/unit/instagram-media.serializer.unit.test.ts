@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import type { InstagramMediaRow } from '@/domains/app/sub-domains/instagram-account/instagram-media/instagram-media.repository.js';
+import { serverNow } from '@/shared/utils/infrastructure/server-clock.util.js';
 import {
   readInstagramMediaKind,
   readInstagramMediaProductType,
@@ -6,6 +8,7 @@ import {
   readInstagramTimestamp,
   serializeInstagramMediaItem,
   serializeInstagramStory,
+  serializeStoredInstagramMediaItem,
 } from '@/domains/app/sub-domains/instagram-account/instagram-media/instagram-media.serializer.js';
 
 /**
@@ -15,6 +18,65 @@ import {
  * story's `expires_at` 24 hours after it was published.
  */
 describe('Instagram media serializers', () => {
+  describe('a stored post', () => {
+    const graphData = {
+      id: '18030000000000002',
+      caption: 'Behind the scenes',
+      media_type: 'VIDEO',
+      media_product_type: 'REELS',
+      media_url: 'https://cdn.example.com/reel.mp4',
+      thumbnail_url: 'https://cdn.example.com/reel.jpg',
+      permalink: 'https://www.instagram.com/reel/AcmeReel/',
+      timestamp: '2026-11-19T08:30:00+0000',
+      comments_count: 4,
+    };
+    const collaborators = [
+      {
+        instagram_user_id: '17841400000000077',
+        username: 'other.studio',
+        invite_status: 'accepted' as const,
+      },
+    ];
+    const storedPost = (overrides: Partial<InstagramMediaRow> = {}) =>
+      ({
+        instagram_media_id: graphData.id,
+        graph_data: graphData,
+        published_at: new Date('2026-11-19T08:30:00.000Z'),
+        synced_at: new Date(serverNow()),
+        collaborators,
+        like_count: 0,
+        ...overrides,
+      }) as InstagramMediaRow;
+
+    it('is the item a live read gives, with the stored collaborators; a hidden like count stays null', () => {
+      expect(
+        serializeStoredInstagramMediaItem({
+          post: storedPost(),
+          isCollaboratorsAccessGranted: true,
+        }),
+      ).toEqual({ ...serializeInstagramMediaItem(graphData), like_count: null, collaborators });
+    });
+
+    it('has no collaborators without the permission to read them (IM3)', () => {
+      expect(
+        serializeStoredInstagramMediaItem({
+          post: storedPost(),
+          isCollaboratorsAccessGranted: false,
+        }).collaborators,
+      ).toEqual([]);
+    });
+
+    it('says when its picture link ended; a post with only its page as media link never does', () => {
+      const synced_at = new Date(serverNow() - 25 * 60 * 60_000);
+      const isExpired = (post: InstagramMediaRow) =>
+        serializeStoredInstagramMediaItem({ post, isCollaboratorsAccessGranted: true })
+          .is_link_expired;
+      expect(isExpired(storedPost({ synced_at }))).toBe(true);
+      const { media_url: _mediaUrl, thumbnail_url: _thumbnailUrl, ...withoutPicture } = graphData;
+      expect(isExpired(storedPost({ synced_at, graph_data: withoutPicture }))).toBe(false);
+    });
+  });
+
   it('shapes a carousel post: types lowered, timestamp as ISO, children flattened', () => {
     const item = serializeInstagramMediaItem({
       id: '18030000000000004',
@@ -66,6 +128,7 @@ describe('Instagram media serializers', () => {
         },
       ],
       collaborators: [],
+      is_link_expired: false,
     });
   });
 

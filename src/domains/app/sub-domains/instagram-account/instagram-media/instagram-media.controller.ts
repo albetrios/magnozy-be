@@ -1,5 +1,5 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
-import { paginatedResponse } from '@/shared/utils/http/response.util.js';
+import { paginatedResponse, successResponse } from '@/shared/utils/http/response.util.js';
 import {
   getRequestIdentifier,
   requireOrganizationScope,
@@ -10,11 +10,12 @@ import type { InstagramMediaPage } from './instagram-media.types.js';
 import {
   validateListInstagramMediaQuery,
   validateListInstagramPostsQuery,
+  validateRefreshInstagramMedia,
 } from './instagram-media.validator.js';
 
 /**
- * A picker page as the list envelope: `meta.pagination` = `{ per_page, next, has_more }` —
- * Meta's cursor, no `estimated_total` (IA16).
+ * A picker page as the list envelope: `meta.pagination` = `{ per_page, next, has_more }`, no
+ * `estimated_total` (IA16).
  */
 function toPickerResponse<TItem>({
   page,
@@ -39,9 +40,10 @@ type AccountMediaRequest = FastifyRequest<{ Params: { channel_account_id: string
 
 /**
  * Builds the handler map for the post and story pickers (routes-final § 2.C — routes 13–14) and the
- * collaborative-media list (feat-instagram-collabs-and-media route 3): reads the organization scope
- * and the account's id, validates the query, calls {@link InstagramMediaService} and shapes the
- * page. Reads only — no audit entry.
+ * collaborative-media list (feat-instagram-collabs-and-media route 3), and the post list's refresh:
+ * reads the organization scope and the account's id, validates the query or the body, calls
+ * {@link InstagramMediaService} and shapes the answer. No audit entry: the refresh stores what
+ * Instagram already shows, nobody's own change.
  */
 export function createInstagramMediaController(service: InstagramMediaService) {
   return {
@@ -49,9 +51,19 @@ export function createInstagramMediaController(service: InstagramMediaService) {
       const channelAccountPublicId = validateChannelAccountIdParam(
         request.params.channel_account_id,
       );
-      const { limit, after, kind, media_type } = validateListInstagramPostsQuery(request.query);
+      const { limit, after, kind, media_type, instagram_media_ids } =
+        validateListInstagramPostsQuery(request.query);
+      const scope = requireOrganizationScope(request);
+      if (instagram_media_ids !== undefined) {
+        const page = await service.listMediaByIds({
+          scope,
+          channelAccountPublicId,
+          instagramMediaIds: instagram_media_ids.split(','),
+        });
+        return toPickerResponse({ page, request });
+      }
       const page = await service.listMedia({
-        scope: requireOrganizationScope(request),
+        scope,
         channelAccountPublicId,
         limit,
         after,
@@ -60,6 +72,19 @@ export function createInstagramMediaController(service: InstagramMediaService) {
         requestId: getRequestIdentifier(request),
       });
       return toPickerResponse({ page, request });
+    },
+    refreshInstagramMedia: async (request: AccountMediaRequest, _reply: FastifyReply) => {
+      const channelAccountPublicId = validateChannelAccountIdParam(
+        request.params.channel_account_id,
+      );
+      const body = validateRefreshInstagramMedia(request.body);
+      const data = await service.refreshMedia({
+        scope: requireOrganizationScope(request),
+        channelAccountPublicId,
+        instagramMediaIds: body?.instagram_media_ids,
+        requestId: getRequestIdentifier(request),
+      });
+      return successResponse({ data, request_id: getRequestIdentifier(request) });
     },
     listInstagramStories: async (request: AccountMediaRequest, _reply: FastifyReply) => {
       const channelAccountPublicId = validateChannelAccountIdParam(

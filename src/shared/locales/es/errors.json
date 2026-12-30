@@ -167,6 +167,8 @@
     "insightRangeFuture": "Elige fechas hasta hoy",
     "contactTagName": "Escribe un nombre de etiqueta de 1 a 50 caracteres",
     "contactTagMergeSources": "Elige de 1 a 20 etiquetas distintas para combinar, sin la etiqueta de destino",
+    "instagramMediaIds": "Hasta 50 ids distintos de publicaciones de Instagram, separados por comas",
+    "instagramMediaIdsAlone": "Envía instagram_media_ids solo, sin after, kind ni media_type",
     "contactTagNameTaken": "Otra etiqueta de esta cuenta ya tiene este nombre, en mayúsculas o minúsculas"
   },
   "missingSessionCookie": "Falta la cookie de sesión",

@@ -261,6 +261,9 @@ export class InstagramAccountRepository {
       media_count: values.mediaCount,
       profile_synced_at: databaseNowTimestamp,
       profile_erased_at: null,
+      // The post list is read from Instagram once more after a pick: posts came and went meanwhile.
+      media_synced_at: null,
+      media_synced_back_to: null,
     };
     const rows = await this.db()
       .insert(instagram_accounts)

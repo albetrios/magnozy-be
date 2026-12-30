@@ -101,6 +101,7 @@ function post(index: number, values: Partial<InstagramMediaRow> = {}): Instagram
     live_ended_at: null,
     collaborators: [],
     unavailable_at: null,
+    listed_at: null,
     synced_at: NOW,
     created_at: NOW,
     updated_at: NOW,
