@@ -114,6 +114,55 @@ describe('translateInstagramReconnectNotice', () => {
   });
 });
 
+describe('the notice of an account Meta refused several times in a row', () => {
+  const metaRefusal = { httpStatus: 400, code: 100, subcode: 33 };
+
+  it("names how many times and Meta's status and codes, in every language", () => {
+    const english = translateInstagramReconnectNotice({
+      locale: 'en',
+      username: 'acme.shop',
+      metaRefusal,
+    });
+    expect(english).toEqual({
+      title: 'Instagram refused access to your account',
+      message:
+        'Instagram refused access to @acme.shop 3 times in a row, so its automations are stopped. Connect the account again and allow every permission. Error from Instagram: HTTP 400, code 100/33.',
+    });
+    const spanish = translateInstagramReconnectNotice({
+      locale: 'es',
+      username: 'acme.shop',
+      metaRefusal,
+    });
+    expect(spanish).toEqual({
+      title: 'Instagram rechazó el acceso a tu cuenta',
+      message:
+        'Instagram rechazó el acceso a @acme.shop 3 veces seguidas, así que sus automatizaciones están detenidas. Vuelve a conectar la cuenta y permite todos los permisos. Error de Instagram: HTTP 400, código 100/33.',
+    });
+  });
+
+  it('sends them from the job, in-app and by email', async () => {
+    await processInstagramReconnectNoticeJob({
+      jobData: {
+        organizationPublicId: ORGANIZATION_PUBLIC_ID,
+        instagramAccountPublicId: ACCOUNT_PUBLIC_ID,
+        connectionStatusChangedAt: BROKE_AT.toISOString(),
+        metaRefusal,
+      },
+      services: { membershipService, organizationSettingsService, notificationService },
+    });
+    expect(notificationService.createOrganizationNotifications).toHaveBeenCalledTimes(1);
+    expect(notificationService.createOrganizationNotifications).toHaveBeenCalledWith(
+      expect.objectContaining({
+        notification: expect.objectContaining({
+          type: 'instagram.reconnect_required',
+          message: expect.stringContaining('HTTP 400, código 100/33'),
+          channels: ['in_app', 'email'],
+        }),
+      }),
+    );
+  });
+});
+
 describe('processInstagramReconnectNoticeJob', () => {
   it('sends the channel-account:manage holders an in-app and email notice, keyed by the break', async () => {
     await expect(runNotice()).resolves.toEqual({ outcome: 'sent', recipientCount: 2 });

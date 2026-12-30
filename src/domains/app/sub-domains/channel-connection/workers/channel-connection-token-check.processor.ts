@@ -60,6 +60,10 @@ import {
   type ChannelConnectionTokenCheckJobData,
   enqueueChannelConnectionTokenChecks,
 } from '@/domains/app/sub-domains/channel-connection/queues/channel-connection-token-check.queue.js';
+import {
+  clearChannelAccountRefusals,
+  countChannelAccountRefusal,
+} from '@/domains/app/sub-domains/channel-account/channel-account-refusal-count.cache.js';
 import { MILLISECONDS_PER_DAY } from '@/shared/constants/ttl.constants.js';
 import {
   CHANNEL_CONNECTION_TOKEN_CHECK_INTERVAL_MS,
@@ -222,9 +226,10 @@ export interface ChannelConnectionTokenCheckServices {
  *   `permission_missing` — Meta refused the account-list read for a permission (P354): its codes
  *   kept, the granted permissions re-read into `scopes` (`scopesRefreshed`) and the accounts' own
  *   lists narrowed to them (U-D27);
- *   `checked` — the counts of accounts refreshed, found missing and refused for a permission
- *   (`permissionRefusedCount`), whether the list was read in full (`isListComplete`, P353) and
- *   whether the token ends soon (`isExpiringSoon`, P355);
+ *   `checked` — the counts of accounts refreshed, found missing and broken because Meta refused
+ *   them — a permission, or the account itself three times in a row — (`permissionRefusedCount`),
+ *   whether the list was read in full (`isListComplete`, P353) and whether the token ends soon
+ *   (`isExpiringSoon`, P355);
  *   `superseded` — a reconnect replaced the token the check read before its `step`'s write
  *   (`assigned_accounts`, `profile` or `stamp`), so nothing was written (fix-check-reconnect-race).
  *   `reencrypted` tells whether the token moved off an old key version (S26).
@@ -636,8 +641,10 @@ interface AssignedList {
 /**
  * The profile read's refusal for one account ({@link checkOneAccount}): a token refusal breaks the
  * connection, a transient one defers, a permission refusal breaks the account alone (P354), our own
- * failure (a token that does not decrypt) is rethrown for the queue's attempts, any other refusal is
- * logged and leaves the account as it is.
+ * failure (a token that does not decrypt) is rethrown for the queue's attempts. Meta refusing the
+ * account itself (code 100, subcode 33) is counted with the subscription check's and the insights'
+ * (`countChannelAccountRefusal`), and the third in a row breaks the account alone too; any other
+ * refusal is logged and leaves the account as it is.
  */
 async function handleProfileFailure({
   target,
@@ -684,21 +691,40 @@ async function handleProfileFailure({
     if (broken.isSuperseded) return supersededResult({ target, step: 'profile' });
     return broken.result ? 'permission_refused' : 'unchanged';
   }
+  const { refusalsInARow, stopRefusal } = await countChannelAccountRefusal({
+    channelAccountPublicId: account.publicId,
+    error: profile.error,
+  });
   logger.warn(
     {
       organizationPublicId: target.organizationPublicId,
       channelAccountPublicId: account.publicId,
       failure: describeMetaGraphError(profile.error),
+      refusalsInARow,
     },
     'app.channel_connection.token_check.profile_refused',
   );
-  return 'unchanged';
+  if (stopRefusal === null) return 'unchanged';
+  const stopped = await whileTargetTokenUnchanged({
+    target,
+    write: () =>
+      target.services.accountPort.markAccountBroken({
+        scope,
+        organizationId: target.connection.organizationId,
+        channelAccountId: account.internalId,
+        requestId: target.requestId,
+        metaRefusal: stopRefusal,
+      }),
+  });
+  if (stopped.isSuperseded) return supersededResult({ target, step: 'profile' });
+  return stopped.result ? 'permission_refused' : 'unchanged';
 }
 
 /**
  * MC10 for one connected Instagram account: missing from a list read in full → it breaks alone
- * (`account_not_shared`); present → its profile, a permission refusal of which breaks it alone
- * (`wrong_permission`, P354); missing from a capped list → left alone (P353).
+ * (`account_not_shared`); present → its profile (an answer sets the account's refusals in a row back
+ * to 0), a permission refusal of which breaks it alone (`wrong_permission`, P354); missing from a
+ * capped list → left alone (P353).
  */
 async function checkOneAccount({
   target,
@@ -729,6 +755,7 @@ async function checkOneAccount({
   }
   const profile = await readProfile({ target, account });
   if ('failure' in profile) return handleProfileFailure({ target, account, scope, profile });
+  await clearChannelAccountRefusals({ channelAccountPublicId: account.publicId });
   const isRefreshed = await target.services.accountPort.refreshAccountProfile({
     scope,
     organizationId: target.connection.organizationId,
@@ -767,7 +794,8 @@ async function checkAccounts({
  * The account-list read's refusal (MC10, MC11, P354): our own failure (a token that does not
  * decrypt) is rethrown for the queue's attempts (fix-token-check-own-failure P-D2), a token refusal
  * breaks the connection, a permission refusal re-reads the permissions, a transient one defers, any
- * other is stamped as `refused` — each write only while the token is still the one the check read.
+ * other is stamped as `refused` — each write only while the token is
+ * still the one the check read.
  */
 async function handleAssignedListFailure({
   target,
@@ -827,9 +855,11 @@ async function handleAssignedListFailure({
  *   into `scopes` and the codes stamped (`permission_missing`), on a profile → that account `error`
  *   alone (`wrong_permission` stop, its reconnect notice); Meta down, busy or its circuit open →
  *   `deferred`, nothing changes and the next hourly sweep adds the connection again (F3: the worker
- *   is never paused); Meta refusing the account list (`refused`) → stamped with its codes; a refused
- *   profile read is logged and skipped. Every write on Meta's answer — a break, an account's break,
- *   the stamp — runs only while the connection still holds the token the check read (the
+ *   is never paused); Meta refusing the account list (`refused`) → stamped with its codes;
+ *   a refused profile read is logged and skipped — but Meta refusing the account itself (code 100,
+ *   subcode 33) for the third time in a row, counted with the subscription check and the insights
+ *   snapshot, breaks that account alone, its notice naming the codes. Every write on Meta's answer —
+ *   a break, an account's break, the stamp — runs only while the connection still holds the token the check read (the
  *   connection row locked, the token re-read): a reconnect meanwhile → `superseded`, nothing
  *   written, the next check reads the new token (fix-check-reconnect-race). Our own failures (the
  *   database, a token that does not decrypt — `own_failure` at the list or a profile read) are

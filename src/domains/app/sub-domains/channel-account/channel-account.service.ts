@@ -18,6 +18,7 @@ import {
   assertTeamOrganizationForRead,
 } from '@/domains/tenancy/sub-domains/organization/organization-capability.js';
 import type { InstagramAccountProfile } from '@/domains/app/sub-domains/channel-connection/channel-connection-meta/meta-graph.client.js';
+import type { MetaAccountRefusal } from '@/domains/app/sub-domains/channel-connection/channel-connection-meta/meta-graph-error.util.js';
 import type { ChannelConnectionRepository } from '@/domains/app/sub-domains/channel-connection/channel-connection.repository.js';
 import type { ChannelConnectionTokenService } from '@/domains/app/sub-domains/channel-connection/channel-connection-token.service.js';
 import type {
@@ -64,6 +65,7 @@ import {
   type ChannelFeature,
 } from './channel-account-capabilities.constants.js';
 import { channelAccountNotFoundError } from './channel-account-error.util.js';
+import { clearChannelAccountRefusals } from './channel-account-refusal-count.cache.js';
 import type {
   ChannelAccountRepository,
   ChannelAccountRow,
@@ -686,7 +688,9 @@ export class ChannelAccountService
    * an account missing from the assigned list, and the send errors (5, 6). The winner enqueues the
    * reconnect notice (WC-46, through the Instagram account service) and stops the account's lanes
    * until a reconnect (`login_expired`, `account_not_shared`, or `wrong_permission` for Meta's
-   * permission refusal of that account alone — SN5, P354, through the lane port).
+   * permission refusal of that account alone — SN5, P354, through the lane port). With `metaRefusal`
+   * — Meta refused the account itself several times in a row (`countChannelAccountRefusal`) — the
+   * notice names Meta's codes.
    *
    * @remarks
    * Algorithm: one unit — the account, its Instagram row, the guarded change of the account's
@@ -700,10 +704,13 @@ export class ChannelAccountService
     organizationId,
     channelAccountId,
     requestId,
+    metaRefusal,
     stopReason = 'login_expired',
   }: ChannelConnectionAccountScope & {
     channelAccountId: number;
     requestId?: string | undefined;
+    /** Meta's answer when it refused the account itself several times in a row. */
+    metaRefusal?: MetaAccountRefusal | undefined;
     /** The lanes' stop the break starts (SN5): a refused token by default. */
     stopReason?: 'login_expired' | 'account_not_shared' | 'wrong_permission' | undefined;
   }): Promise<boolean> {
@@ -720,6 +727,7 @@ export class ChannelAccountService
           scope,
           instagramAccount: instagramKeyOf(instagram),
           connectionStatus: 'error',
+          metaRefusal,
           requestId,
         });
         if (broken === null) return false;
@@ -1629,7 +1637,8 @@ export class ChannelAccountService
   /**
    * After the pick's or the reconnect's commit: one account set-up task per Instagram account
    * (WC-30, AC-1.7) — the webhook fields, starter questions and message-access probe run in the task
-   * worker, retried on their ladder; never throws.
+   * worker, retried on their ladder; never throws. The account's refusals in a row start again at 0
+   * first, so one new refusal never stops an account its owner just connected.
    */
   async startAccountSetups({
     scope,
@@ -1640,6 +1649,7 @@ export class ChannelAccountService
   }): Promise<void> {
     for (const target of accounts) {
       if (target.channel !== 'instagram') continue;
+      await clearChannelAccountRefusals({ channelAccountPublicId: target.publicId });
       await startInstagramAccountChainBestEffort({
         jobName: INSTAGRAM_ACCOUNT_SETUP_JOB_NAME,
         organizationPublicId: scope.organizationPublicId,
