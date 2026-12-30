@@ -5,6 +5,7 @@ import { THIRTY_SECONDS_MS } from '@/shared/constants/ttl.constants.js';
 import { env } from '@/shared/config/env.config.js';
 import { getRemainingShutdownBudgetMs } from '@/infrastructure/queue/worker-runtime/shutdown-timing.util.js';
 import { logger } from '@/shared/utils/infrastructure/logger.util.js';
+import { createPipelinedDatabase } from '@/infrastructure/database/utils/pipelined-database.util.js';
 import {
   resolveDatabaseSsl,
   withoutSslQueryParameters,
@@ -106,9 +107,11 @@ export function createDatabasePool({
  * The process's primary node-postgres pool, on `DATABASE_URL` (the RLS-subject application role
  * in deployed environments). Managed Postgres (Neon, Railway) may close idle connections after
  * about five minutes; `idleTimeoutMillis` and `maxLifetimeSeconds` keep the pool ahead of that.
+ * `DATABASE_PIPELINE_ENABLED` lets its connections send a statement before the one ahead of it is
+ * answered (see {@link createPipelinedDatabase}).
  */
 export const pool = createDatabasePool({
-  config: buildPostgresOptions(env.DATABASE_URL),
+  config: { ...buildPostgresOptions(env.DATABASE_URL), pipeline: env.DATABASE_PIPELINE_ENABLED },
   poolName: 'primary',
 });
 
@@ -117,7 +120,7 @@ export const pool = createDatabasePool({
  * repositories and ad-hoc queries when no request/worker context has pinned a transaction-scoped
  * handle in ALS.
  */
-export const database = drizzle({ client: pool });
+export const database = createPipelinedDatabase(pool);
 
 /**
  * Opens every connection of the {@link pool} before the server accepts traffic.
@@ -166,6 +169,9 @@ let maintenanceDatabaseHandle: ReturnType<typeof drizzle> | undefined;
  *   on this pool. Provisioning steps: `docs/deployment/runbooks/maintenance-database-role.md`.
  *   The lazy pool uses the same tuned {@link buildPostgresOptions} as the primary pool, sized by
  *   `DATABASE_MAINTENANCE_POOL_MAX`.
+ * - **SECURITY:** this pool never pipelines: its contexts bypass row-level security, so a write sent
+ *   behind a refused `BEGIN` would commit on its own with no policy to stop it. Every transaction
+ *   waits for `BEGIN`, and for each of its settings, before the callback runs.
  */
 export function getMaintenanceDatabase(): ReturnType<typeof drizzle> {
   if (maintenanceDatabaseHandle === undefined) {

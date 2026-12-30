@@ -253,8 +253,8 @@ request → controller mints scope ─┐
                                   ├─ withAppDatabaseContext({ scope, callback })
 job → worker-runtime mints scope ─┘        │
                                            ▼
-                     one SELECT set_config(...), set_config(...)   ← ONE round trip,
-                     exactly the GUCs the scope carries:              never more
+                     one SELECT set_config(...), set_config(...)   ← sent with the first statement
+                     exactly the GUCs the scope carries:              (readOnly: with BEGIN too)
                        organization-only scope  → app.current_organization_public_id
                        user-only scope → app.current_user_public_id
                        both            → both
@@ -447,8 +447,10 @@ route preHandler: [app.authenticate, requireOrganizationPermission(…)]
  │
  ├─ withAppDatabaseContext            contexts/database-context.ts
  │    'source' in scope → principal branch: same-organization ALS reuse, else
- │    checkout (magnozy_be_app) → BEGIN → ONE set_config round trip (organization and/or user GUC)
- │    → pin handle in ALS → callback → COMMIT|ROLLBACK → release + checkout metrics
+ │    checkout (magnozy_be_app) → BEGIN → ONE set_config (organization and/or user GUC), sent
+ │    with the callback's first statement → pin handle in ALS → callback → COMMIT|ROLLBACK
+ │    → release + checkout metrics (a `readOnly` unit does not wait for BEGIN and answers
+ │    before its COMMIT)
  │
  └─ Postgres: FORCE-RLS policies read the GUCs (USING + WITH CHECK) — no GUC/arm = zero rows
 ```

@@ -119,6 +119,16 @@ checks that no prepared statement is left behind and that every statement in a t
 own transaction-local organization setting. Do not force PostgreSQL's `plan_cache_mode` globally:
 parameter-sensitive queries may need custom plans.
 
+The row-security settings and the first statement of a unit of work are sent together (node-postgres
+`pipeline`, `pipelined-database.util.ts`; a `readOnly` unit sends them with its `BEGIN`), and
+independent reads inside one unit are sent together with `Promise.all`. A database in another region
+costs one network round trip per wait, not per statement, so count waits when a route is slow. Put
+such reads in **one** unit: a unit each takes a pooled connection each, and a request that holds two
+at once empties the pool with half as many requests (`countHeldConnections` counts them in a test).
+`DATABASE_PIPELINE_ENABLED=false` switches this off. Pipelining is supported by PgBouncer, not
+measured on Neon's pooler: after a deploy that turns it on, watch
+`database_rls_checkout_hold_seconds` and the 5xx rate.
+
 ## Concurrency correctness under stress
 
 The ladder doubles as a concurrency soak. At 400 VU > pool size, delete-then-insert
