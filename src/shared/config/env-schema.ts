@@ -223,14 +223,15 @@ const SERVER_VARS = {
         'Emit a Server-Timing response header carrying total server-side processing time.',
     },
   }),
-  // Dormant until the loop truly stalls (a long sync op / GC pause), since 250 ms is well above the
-  // tens-of-ms of normal load. Lower to shed sooner; raise to tolerate longer stalls.
+  // Dormant until the loop stays blocked: 250 ms is well above the tens-of-ms of normal load, and one
+  // pause (a long sync op / GC pause) fills one sample, not two. Lower to shed sooner; raise to
+  // tolerate longer stalls.
   OVERLOAD_MAX_EVENT_LOOP_DELAY_MS: envVar({
     schema: z.coerce.number().int().min(1).max(60_000).default(250),
     meta: {
       allowed: 'integer 1–60000',
       description:
-        'Overload-guard shed threshold: p99 event-loop delay (ms) above which requests get a 503.',
+        'Overload-guard shed threshold: p99 event-loop delay (ms) that two samples in a row (500 ms apart) must reach before requests get a 503.',
     },
   }),
   // DB-pool exhaustion shows as awaiting-promise time (the loop stays idle), so the event-loop valve

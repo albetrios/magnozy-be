@@ -251,6 +251,72 @@ describe('overload-guard.middleware', () => {
       }
     });
 
+    it('serves every request after one long pause', async () => {
+      resetOrganizationRlsCheckoutCountForTests();
+      resetSharedEventLoopHistogram();
+      const app = Fastify();
+      await app.register(overloadGuardMiddleware);
+      app.get('/x', async () => ({ ok: true }));
+      await app.ready();
+      // One sample holds the pause; the samples before and after it are calm.
+      const percentile = vi
+        .spyOn(getSharedEventLoopHistogram(), 'percentile')
+        .mockReturnValueOnce(12_000_000_000)
+        .mockReturnValue(10_000_000);
+      try {
+        const statuses: number[] = [];
+        const probeUntil = Date.now() + SAMPLE_INTERVAL_MS * 3;
+        while (Date.now() < probeUntil) {
+          statuses.push((await app.inject({ method: 'GET', url: '/x' })).statusCode);
+          await new Promise((resolve) => setTimeout(resolve, 20));
+        }
+        expect(percentile.mock.calls.length).toBeGreaterThanOrEqual(2);
+        expect(statuses.filter((status) => status === 503)).toHaveLength(0);
+      } finally {
+        vi.restoreAllMocks();
+        await app.close();
+        resetSharedEventLoopHistogram();
+      }
+    });
+
+    it('sheds a loop that stays blocked from its second sample, never the health paths', async () => {
+      resetOrganizationRlsCheckoutCountForTests();
+      resetSharedEventLoopHistogram();
+      const app = Fastify();
+      app.decorateRequest(
+        't',
+        ((key: string) => key) as unknown as NonNullable<Parameters<typeof app.decorateRequest>[1]>,
+      );
+      await app.register(errorHandlerMiddleware);
+      await app.register(overloadGuardMiddleware);
+      for (const path of ['/x', '/livez', '/readyz', '/metrics']) {
+        app.get(path, async () => ({ ok: true }));
+      }
+      await app.ready();
+      // The limit itself (250 ms), sample after sample.
+      const percentile = vi
+        .spyOn(getSharedEventLoopHistogram(), 'percentile')
+        .mockReturnValue(250_000_000);
+      const statusOf = async (url: string) => (await app.inject({ method: 'GET', url })).statusCode;
+      try {
+        await vi.waitFor(() => expect(percentile).toHaveBeenCalledTimes(1), { timeout: 2_000 });
+        expect(await statusOf('/x')).toBe(200);
+        await vi.waitFor(() => expect(percentile).toHaveBeenCalledTimes(2), { timeout: 2_000 });
+        expect(await statusOf('/x')).toBe(503);
+        for (const path of ['/livez', '/readyz', '/metrics']) {
+          expect(await statusOf(path)).toBe(200);
+        }
+        // One calm sample ends it.
+        percentile.mockReturnValue(10_000_000);
+        await vi.waitFor(() => expect(percentile).toHaveBeenCalledTimes(3), { timeout: 2_000 });
+        expect(await statusOf('/x')).toBe(200);
+      } finally {
+        vi.restoreAllMocks();
+        await app.close();
+        resetSharedEventLoopHistogram();
+      }
+    });
+
     it('logs event-loop overload without exposing the internal reason to clients', async () => {
       resetOrganizationRlsCheckoutCountForTests();
       resetSharedEventLoopHistogram();
@@ -266,7 +332,8 @@ describe('overload-guard.middleware', () => {
       vi.spyOn(getSharedEventLoopHistogram(), 'percentile').mockReturnValue(300_000_000);
       const warning = vi.spyOn(logger, 'warn');
       try {
-        await new Promise((resolve) => setTimeout(resolve, SAMPLE_INTERVAL_MS + 50));
+        // Two samples: one alone never sheds.
+        await new Promise((resolve) => setTimeout(resolve, SAMPLE_INTERVAL_MS * 2 + 100));
         const response = await app.inject({ method: 'GET', url: '/x' });
         expect(response.statusCode).toBe(503);
         expect(response.headers['retry-after']).toBe('1');

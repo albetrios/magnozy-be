@@ -57,7 +57,9 @@ single box, more API processes make it slower.
 ## The load-shed valve
 
 `overload-guard.middleware.ts` returns `503` with `Retry-After: 1` when
-event-loop lag crosses its threshold, when in-flight database units of work reach
+the event loop stays blocked — its p99 lag reaches the threshold in two samples in a
+row, 500 ms apart, so one pause that is already over refuses nothing — when in-flight
+database units of work reach
 `ceil(DATABASE_POOL_MAX × OVERLOAD_DB_POOL_SHED_RATIO)`, or when the oldest unit
 of work still waiting for a connection has waited `OVERLOAD_DB_ACQUIRE_WAIT_SHED_MS`
 (default 2 s). The default ratio is ten; the count includes every pooled unit of
