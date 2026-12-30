@@ -65,7 +65,10 @@ overrides:
   # it; it imports only `minimatch` and `Minimatch`, both kept in 11. (@stoplight/spectral-core's
   # minimatch 3 is outside the vulnerable range.) Raised to 11.0.10 for GHSA-cf2h-pxjq-68xw (high),
   # GHSA-c859-jr93-m5j4 / GHSA-hqmv-qgp3-jx75 (moderate) and GHSA-3924-r96c-gp9w (low) on the 11.0 line.
-  '@stryker-mutator/core>minimatch': '^11.0.10'
+  # Raised to 11.0.25 for GHSA-p9q2-3w37-w9wr (moderate, superlinear pattern compile), with glob's copy
+  # (@fastify/static, @sentry/bundler-plugins), which had locked 11.0.11.
+  '@stryker-mutator/core>minimatch': '^11.0.25'
+  'glob>minimatch': '^11.0.25'
   # tar <8.1.6 — 23 advisories on the 7 line (symlink and PAX-header extraction escapes, DoS;
   # among them GHSA-mhqm-9wj8-w7r4, GHSA-7c32-79xj-j3jp, GHSA-ph3c-p786-j4rp), fixed only in 8.0.2.
   # Raised to 8.1.6 for GHSA-2h56-6pjq-xv8m (low, an 8-digit header checksum misreads the archive).
