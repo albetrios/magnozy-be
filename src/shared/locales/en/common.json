@@ -6,6 +6,8 @@
     "invitationDeclinedMessage": "{{inviteeName}} declined your invitation to join {{organizationName}}.",
     "instagramReconnectRequiredTitle": "Reconnect Instagram",
     "instagramReconnectRequiredMessage": "Instagram stopped accepting the connection to @{{username}}. Connect the account again so your automations keep running.",
+    "instagramAccountRefusedTitle": "Instagram refused access to your account",
+    "instagramAccountRefusedMessage": "Instagram refused access to @{{username}} {{refusalCount}} times in a row, so its automations are stopped. Connect the account again and allow every permission. Error from Instagram: HTTP {{httpStatus}}, code {{code}}/{{subcode}}.",
     "instagramAccountSetupFailedTitle": "Finish setting up Instagram",
     "instagramAccountSetupFailedMessage": "Instagram did not accept the set-up of @{{username}}, so its messages and comments may not reach your automations. Open the account and connect it again if this keeps happening.",
     "instagramMessagesWebhookMissingTitle": "Reconnect Instagram with its Facebook Page",

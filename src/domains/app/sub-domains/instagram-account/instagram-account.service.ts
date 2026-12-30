@@ -8,7 +8,10 @@ import {
   deleteInstagramIceBreakers,
   unsubscribeInstagramWebhookFields,
 } from '@/domains/app/sub-domains/channel-connection/channel-connection-meta/meta-graph.client.js';
-import { MetaGraphApiError } from '@/domains/app/sub-domains/channel-connection/channel-connection-meta/meta-graph-error.util.js';
+import {
+  type MetaAccountRefusal,
+  MetaGraphApiError,
+} from '@/domains/app/sub-domains/channel-connection/channel-connection-meta/meta-graph-error.util.js';
 import type { ChannelConnectionTokenService } from '@/domains/app/sub-domains/channel-connection/channel-connection-token.service.js';
 import { META_PAGES_ENGAGEMENT_PERMISSION } from '@/domains/app/sub-domains/channel-connection/channel-connection.constants.js';
 import type { OrganizationService } from '@/domains/tenancy/sub-domains/organization/organization.service.js';
@@ -563,11 +566,14 @@ export class InstagramAccountService {
     scope,
     instagramAccount,
     connectionStatus,
+    metaRefusal,
     requestId,
   }: {
     scope: OrganizationPrincipalDatabaseScope;
     instagramAccount: InstagramAccountKey;
     connectionStatus: InstagramAccountBrokenConnectionStatus;
+    /** Meta's answer when it refused the account itself several times in a row — for the notice. */
+    metaRefusal?: MetaAccountRefusal | undefined;
     /** The caller's request or job id, carried into the notice job for log correlation. */
     requestId?: string | undefined;
   }): Promise<InstagramAccountRow | null> {
@@ -586,6 +592,7 @@ export class InstagramAccountService {
           instagramAccountPublicId: broken.public_id,
           connectionStatus,
           connectionStatusChangedAt: broken.updated_at,
+          metaRefusal,
         };
         await runEnqueueAfterCommit(() =>
           enqueueInstagramReconnectNoticeBestEffort({ connectionBreak, requestId }),

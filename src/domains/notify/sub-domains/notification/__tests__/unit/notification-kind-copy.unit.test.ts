@@ -28,6 +28,7 @@ const COPY_KEYS_BY_TYPE: Readonly<Partial<Record<NotificationType, readonly stri
   ],
   'instagram.reconnect_required': [
     'instagramReconnectRequired',
+    'instagramAccountRefused',
     'instagramAccountSetupFailed',
     'instagramMessagesWebhookMissing',
     'metaAppRemovedConnectionRevoked',

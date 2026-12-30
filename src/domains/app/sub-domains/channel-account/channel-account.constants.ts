@@ -1,3 +1,5 @@
+import { SEVEN_DAYS_SECONDS } from '@/shared/constants/ttl.constants.js';
+
 /**
  * Constants of the channel account (feat-instagram-dm-sending routes-final § 1B): its channels,
  * statuses, plan-stop reasons, the audit resource type and the new-account window.
@@ -45,6 +47,37 @@ export const CHANNEL_ACCOUNT_AUDIT_RESOURCE_TYPE = 'channel_account';
 
 /** How long a newly connected account keeps the new-account hour limit (D5): 7 days. */
 export const CHANNEL_ACCOUNT_NEW_ACCOUNT_LIMIT_DAYS = 7;
+
+/**
+ * How many times in a row Meta may refuse an account itself (code 100, subcode 33) before the
+ * account is stopped: the third refusal moves it to `error` and tells its managers.
+ *
+ * @remarks
+ * Rationale: one refusal can be a slip on Meta's side; three in a row with no good answer between
+ * them mean the account is gone or no longer shared, and only its owner can cure that. The webhook
+ * subscription check runs every 10 minutes, so three take 20 to 30 minutes.
+ *
+ * Consequences of change:
+ * - Decreasing → a short slip at Meta stops a healthy account until its owner reconnects it.
+ * - Increasing → more useless calls to Meta, and the owner is told later.
+ *
+ * Last reviewed: 2026-12-30.
+ */
+export const CHANNEL_ACCOUNT_REFUSALS_IN_A_ROW_MAX = 3;
+
+/** The Redis key of an account's refusals in a row: `…:<channel_account_public_id>`. */
+export const CHANNEL_ACCOUNT_REFUSAL_COUNT_KEY_PREFIX = 'app:channel_account:refusals_in_a_row';
+
+/**
+ * How long an account's refusals in a row are kept from the first one: seven days.
+ *
+ * @remarks
+ * Rationale: the count must outlive the longest gap between two calls — the profile is read once a
+ * day, so three refusals of that check alone take two days. Consequences of change: shorter than
+ * two days → that check alone never reaches the limit; longer → an old refusal still counts long
+ * after. Last reviewed: 2026-12-30.
+ */
+export const CHANNEL_ACCOUNT_REFUSAL_COUNT_TTL_SECONDS = SEVEN_DAYS_SECONDS;
 
 /** Unique indexes a write maps to a route answer (CAQ1). */
 export const CHANNEL_ACCOUNT_UNIQUE_INDEXES = {

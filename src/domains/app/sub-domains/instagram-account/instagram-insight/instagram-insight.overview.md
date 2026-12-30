@@ -54,7 +54,11 @@ numbers are the nested [`instagram-story-insight/`](instagram-story-insight/inst
   `instagram_manage_insights` from the account's own list (`app.channel_accounts.scopes`, through
   `ChannelAccountService.recordFeaturePermissionRefused`), so route 153 says reconnect and the hourly sweep lists the
   account no more (IS4) until a reconnect clears the list (IS3).
-- **Only Meta's code 190 breaks the account**; a post Meta refuses is left out; the audience fails open. The audience
+- **Meta's code 190 breaks the account, and so does its third refusal in a row of the account itself** (code 100,
+  subcode 33 on the account's own read — one count with the webhook subscription check and the daily profile read,
+  `../../channel-account/channel-account-refusal-count.cache.ts`; an answered account read sets it back to 0). Another
+  refusal of the account's read ends the task `refused`. A post Meta refuses is left out and never counts; the
+  audience fails open. The audience
   is Meta's over the last 30 days (`follower_demographics`' required `timeframe`, `last_30_days` — the snapshot's own
   post window; fix-instagram-automation-test-run R21, D26), read one breakdown per call — age, gender, country, city —
   because Meta answered the four in one call with a 500 (real-Instagram re-test, 2026-12-15).

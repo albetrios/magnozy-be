@@ -33,6 +33,10 @@ import { isMetaTokenRefused } from '@/domains/app/sub-domains/channel-connection
 import { createRetentionInstagramAccountRepository } from '@/domains/app/sub-domains/instagram-account/instagram-account.repository.js';
 import type { InstagramMediaService } from '@/domains/app/sub-domains/instagram-account/instagram-media/instagram-media.service.js';
 import type { ChannelAccountService } from '@/domains/app/sub-domains/channel-account/channel-account.service.js';
+import {
+  clearChannelAccountRefusals,
+  countChannelAccountRefusal,
+} from '@/domains/app/sub-domains/channel-account/channel-account-refusal-count.cache.js';
 import type { AutomationService } from '@/domains/app/sub-domains/automation/automation.service.js';
 import { enqueueInstagramTask } from '@/domains/app/sub-domains/instagram-sending/queues/instagram-tasks.queue.js';
 import type { InstagramSendAccessService } from '@/domains/app/sub-domains/instagram-sending/instagram-send-access.service.js';
@@ -87,7 +91,8 @@ type SnapshotSkipReason =
  * stored or refused by Meta, the refusal then recorded on the account — the day already taken, Meta's
  * usage says wait), nothing stored; `unavailable` — Meta down or busy, nothing stored, the next hour
  * tries again; `refused` — Meta refused the account's own read (a metric it does not offer, owner test
- * NO1), nothing stored; `broken` — Meta refused the token (code 190). Failure modes: none — a value.
+ * NO1; or the account itself, once or twice in a row), nothing stored; `broken` — Meta refused the
+ * token (code 190), or the account itself for the third time in a row. Failure modes: none — a value.
  * Side effects: none.
  */
 export type InstagramInsightSnapshotResult =
@@ -360,24 +365,26 @@ async function readMediaSnapshots({
  * until every read is done, so a failure stores nothing and the next hour starts over.
  */
 async function readSnapshots({
-  call,
-  prepared,
+  run,
   readers,
   now,
   isPaceWait,
 }: {
-  call: SnapshotCall;
-  prepared: ReadySnapshot;
+  run: SnapshotRun;
   readers: InstagramInsightSnapshotReaders;
   now: Date;
   isPaceWait: () => Promise<boolean>;
 }): Promise<{ recent: InstagramMediaGraphItem[]; writes: SnapshotWriteValues[] }> {
+  const { call, prepared } = run;
   // The account's own read first: Meta refusing it stops the run before any post read.
   const accountMetrics = await readers.readAccountInsights({
     ...call,
     metrics: INSTAGRAM_ACCOUNT_INSIGHT_METRICS,
     since: prepared.since,
     until: prepared.until,
+  });
+  await clearChannelAccountRefusals({
+    channelAccountPublicId: run.logFields.channelAccountPublicId,
   });
   const page = await readers.listMedia({ ...call, limit: INSTAGRAM_INSIGHT_SNAPSHOT_MEDIA_MAX });
   const { recent, mediaIds } = chooseInstagramInsightSnapshotMedia({
@@ -491,6 +498,32 @@ async function breakAccount({ run, error }: { run: SnapshotRun; error: unknown }
   );
 }
 
+/**
+ * Counts Meta's refusal of the account itself (code 100, subcode 33 — `countChannelAccountRefusal`);
+ * the third in a row stops the account, its notice naming the codes. Any other failure counts nothing.
+ */
+async function countRefusalOrStop({ run, error }: { run: SnapshotRun; error: unknown }): Promise<{
+  refusalsInARow: number | null;
+  isStopped: boolean;
+}> {
+  const { refusalsInARow, stopRefusal } = await countChannelAccountRefusal({
+    channelAccountPublicId: run.logFields.channelAccountPublicId,
+    error,
+  });
+  if (stopRefusal === null) return { refusalsInARow, isStopped: false };
+  const { channelAccount } = run.prepared.access;
+  await run.runInDatabaseSlot(() =>
+    run.services.channelAccountService.markAccountBroken({
+      scope: run.scope,
+      organizationId: channelAccount.organizationId,
+      channelAccountId: channelAccount.channelAccountId,
+      requestId: run.call.requestId,
+      metaRefusal: stopRefusal,
+    }),
+  );
+  return { refusalsInARow, isStopped: true };
+}
+
 /** Why the catch-up stopped before its last missed day (logged). */
 type CatchUpStopReason =
   'usage_wait' | 'permission_not_granted' | 'broken' | 'unavailable' | 'refused';
@@ -533,7 +566,8 @@ async function catchUpOneDay({
     }
     if (isMetaUnavailable(error)) return { stop: 'unavailable', isStored: false };
     if (error instanceof MetaGraphApiError && error.errorClass === 'refused') {
-      return { stop: 'refused', isStored: false };
+      const { isStopped } = await countRefusalOrStop({ run, error });
+      return { stop: isStopped ? 'broken' : 'refused', isStored: false };
     }
     throw error;
   }
@@ -616,7 +650,8 @@ async function catchUpMissedDays({
  * What a snapshot whose Meta reads failed answers (as {@link takeInstagramInsightSnapshot}'s
  * failure modes): a permission refusal recorded → `skipped · permission_not_granted`; a stop →
  * `skipped` with its reason; 190 → the account broken; Meta down → `unavailable`; the account's own
- * read refused → `refused`; anything else logged at error and rethrown.
+ * read refused → `refused`, or `broken` when it is Meta's third refusal of the account in a row;
+ * anything else logged at error and rethrown.
  */
 async function answerReadFailure({
   run,
@@ -648,11 +683,12 @@ async function answerReadFailure({
   // Meta refused the account's own read (a metric it does not offer — owner test NO1): logged, no
   // dead letter every hour.
   if (error instanceof MetaGraphApiError && error.errorClass === 'refused') {
+    const { refusalsInARow, isStopped } = await countRefusalOrStop({ run, error });
     logger.warn(
-      { ...run.logFields, failure: describeMetaGraphError(error) },
+      { ...run.logFields, failure: describeMetaGraphError(error), refusalsInARow },
       'app.instagram_insight.account_read_refused',
     );
-    return { outcome: 'refused' };
+    return { outcome: isStopped ? 'broken' : 'refused' };
   }
   logger.error(
     { ...run.logFields, errorName: error instanceof Error ? error.name : typeof error },
@@ -709,7 +745,7 @@ export async function takeInstagramInsightSnapshot({
   };
   let read: Awaited<ReturnType<typeof readSnapshots>>;
   try {
-    read = await readSnapshots({ call, prepared, readers, now, isPaceWait });
+    read = await readSnapshots({ run, readers, now, isPaceWait });
   } catch (error) {
     return answerReadFailure({ run, error });
   }
@@ -743,7 +779,9 @@ export async function takeInstagramInsightSnapshot({
  * - **Failure modes:** Meta down, busy or the circuit open → `unavailable`, nothing stored — the next
  *   hourly task tries again within the day (IN2); a day still missing then is filled by a later
  *   day's catch-up, or stays "no data" when Meta answers no numbers (nothing is stored for it).
- *   Only Meta's code 190 breaks the account (`login_expired`); a permission refusal stops the reads
+ *   Meta's code 190 breaks the account (`login_expired`), and so does Meta refusing the account
+ *   itself (code 100, subcode 33) for the third time in a row — one count with the subscription check
+ *   and the daily profile check, a post's refusal never in it; a permission refusal stops the reads
  *   at once (`skipped · permission_not_granted`) and is recorded on the account through
  *   channel-account's service (IS1: route 153 says reconnect, the sweep skips it until a reconnect);
  *   Meta's usage turning `wait` mid-way stops them

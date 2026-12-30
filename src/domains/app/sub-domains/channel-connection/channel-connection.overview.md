@@ -18,7 +18,9 @@ and `workers/channel-connection-token-check.*` — an hourly sweep hands one che
 last check to the `channel-connection-token-check` queue; the check reads `/me/assigned_instagram_accounts` (every
 page, at most 10 — P353), breaks the connection on Meta's code 190 only (MC11), breaks an account missing from a list
 read in full alone (`account_not_shared`), breaks an account whose profile Meta refuses with a permission code alone
-(`wrong_permission` — code 10: not Business or Creator any more, P354), re-reads the granted permissions into `scopes`
+(`wrong_permission` — code 10: not Business or Creator any more, P354), breaks an account alone when Meta refuses the
+account itself (code 100, subcode 33) for the third time in a row — one count with the webhook subscription check and
+the insights snapshot (`../channel-account/channel-account-refusal-count.cache.ts`) —, re-reads the granted permissions into `scopes`
 when the list itself is refused for a permission (the feature check then answers `permission_not_granted`) and, in the
 same unit, narrows every account's own non-null list of the connection to them (change-instagram-ux-polish U-D27),
 refreshes

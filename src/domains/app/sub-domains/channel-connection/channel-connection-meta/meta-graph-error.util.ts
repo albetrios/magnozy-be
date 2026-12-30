@@ -489,6 +489,50 @@ export function isMetaMediaNotFound(error: unknown): boolean {
 }
 
 /**
+ * Meta's refusal of an account itself, as the count of refusals in a row and the owners' notice
+ * keep it: numbers only, never Meta's text.
+ */
+export interface MetaAccountRefusal {
+  /** The HTTP status Meta answered with. */
+  httpStatus: number;
+  /** Graph `error.code`. */
+  code: number;
+  /** Graph `error.error_subcode`. */
+  subcode: number;
+}
+
+/**
+ * Meta's refusal of the account a call was about — "the object does not exist, or the token has no
+ * permission for it" (code 100, subcode 33) — or `null` for every other failure.
+ *
+ * @remarks
+ * - **Algorithm:** a `MetaGraphApiError` with exactly {@link META_OBJECT_NOT_FOUND_ERROR_CODE} /
+ *   {@link META_OBJECT_NOT_FOUND_SUBCODE} and an HTTP status → its three numbers; anything else — an
+ *   outage, a throttle, a timeout, a refused token (190), another code — is `null`.
+ * - **Failure modes:** none — pure.
+ * - **Side effects:** none.
+ * - **Notes:** the answer does not say what the id was, so ask only about a call on the account's own
+ *   id (`/{ig-user-id}/…`): the same pair for a post, a story, a comment or a person means only that
+ *   this one thing is gone. Another `refused` answer (code 100 with no subcode, say a metric Meta
+ *   does not offer) is a fault of our request and would hit every account, so it is not one.
+ */
+export function readMetaAccountRefusal(error: unknown): MetaAccountRefusal | null {
+  if (
+    !(error instanceof MetaGraphApiError) ||
+    error.status === undefined ||
+    error.instagramErrorCode !== META_OBJECT_NOT_FOUND_ERROR_CODE ||
+    error.instagramErrorSubcode !== META_OBJECT_NOT_FOUND_SUBCODE
+  ) {
+    return null;
+  }
+  return {
+    httpStatus: error.status,
+    code: error.instagramErrorCode,
+    subcode: error.instagramErrorSubcode,
+  };
+}
+
+/**
  * Whether Meta refused a read that asked for the `collaborators{…}` expansion in a way a read
  * without it may not be refused (feat-instagram-collabs-and-media IM2, WK3): a permission or a
  * refused-request answer that is neither the token's refusal (code 190) nor "the object does not

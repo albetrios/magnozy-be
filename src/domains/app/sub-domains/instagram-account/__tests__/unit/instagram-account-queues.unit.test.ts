@@ -86,6 +86,19 @@ describe('reconnect notice queue', () => {
     );
   });
 
+  it("carries Meta's status and codes when it refused the account several times in a row", async () => {
+    const metaRefusal = { httpStatus: 400, code: 100, subcode: 33 };
+    await enqueueInstagramReconnectNotice({
+      connectionBreak: { ...connectionBreak, metaRefusal },
+    });
+
+    expect(addMock).toHaveBeenCalledWith(
+      INSTAGRAM_RECONNECT_NOTICE_JOB_NAME,
+      expect.objectContaining({ metaRefusal }),
+      { jobId: buildInstagramReconnectNoticeJobId(connectionBreak) },
+    );
+  });
+
   it('never lets a failed enqueue escape the best-effort path', async () => {
     addMock.mockRejectedValue(new Error('Redis refused the write'));
 

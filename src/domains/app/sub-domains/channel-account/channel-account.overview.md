@@ -48,6 +48,11 @@ organization's or a revoked account is `404 channel_account_not_found`. Routes 7
   pick of who stays, so an account still held by `plan_downgrade` or `plan_limit` from before the deploy is released
   (change-flowdm-no-limits CA3, D14). The repository's `listOrganizationsHoldingPlanStop` (retention handle,
   `createRetentionChannelAccountRepository`) is the repair duties' cross-organization read.
+- `channel-account-refusal-count.cache.ts` — how many times in a row Meta refused the account itself (code 100,
+  subcode 33), one Redis count per account (`app:channel_account:refusals_in_a_row:<cha_…>`, seven days) for every
+  job that calls Meta on the account's own id; the third stops the account through `markAccountBroken`, a good answer,
+  a pick or a reconnect clears it. A hint only: the stop itself is `connection_status` in Postgres, and Redis down
+  counts nothing and stops nothing.
 - `channel-account-entitlement.util.ts` — the app's one plan dependency (`ChannelAccountEntitlementService`, the
   entitlement module's `resolve`) and `readEntitlementSnapshot` (change-plan-gates AP1).
 - `channel-account-capabilities.constants.ts` — `CHANNEL_CAPABILITIES` (per channel: ways to start, steps, message

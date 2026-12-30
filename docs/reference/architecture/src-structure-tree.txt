@@ -345,6 +345,7 @@ src/
     │   │   │   │   └── unit/
     │   │   │   │   │   ├── channel-account-capabilities.constants.unit.test.ts
     │   │   │   │   │   ├── channel-account-feature-check.service.unit.test.ts
+    │   │   │   │   │   ├── channel-account-refusal-count.cache.unit.test.ts
     │   │   │   │   │   ├── channel-account.serializer.unit.test.ts
     │   │   │   │   │   ├── channel-account.service.unit.test.ts
     │   │   │   │   │   ├── channel-account.validator.unit.test.ts
@@ -356,6 +357,7 @@ src/
     │   │   │   ├── channel-account-entitlement.util.ts
     │   │   │   ├── channel-account-error.util.ts
     │   │   │   ├── channel-account-plan-stop.service.ts
+    │   │   │   ├── channel-account-refusal-count.cache.ts
     │   │   │   ├── channel-account.constants.ts
     │   │   │   ├── channel-account.controller.ts
     │   │   │   ├── channel-account.dto.ts
@@ -635,6 +637,7 @@ src/
     │   │   │   ├── __tests__/
     │   │   │   │   ├── e2e/
     │   │   │   │   │   ├── instagram-account-connection.e2e.test.ts
+    │   │   │   │   │   ├── instagram-account-refused-stop.e2e.test.ts
     │   │   │   │   │   └── instagram-messages-webhook-watch.e2e.test.ts
     │   │   │   │   ├── factories/
     │   │   │   │   │   └── instagram-account.factory.ts
@@ -1169,6 +1172,7 @@ src/
     │   │   │   │   │       └── worker/
     │   │   │   │   │       │   └── instagram-webhook.worker.unit.test.ts
     │   │   │   │   │   ├── instagram-comment-intake-raise.db.unit.test.ts
+    │   │   │   │   │   ├── instagram-contact-profile-read.processor.unit.test.ts
     │   │   │   │   │   ├── instagram-missed-comment-check.processor.unit.test.ts
     │   │   │   │   │   ├── instagram-missed-comment-sweep-duty.db.unit.test.ts
     │   │   │   │   │   ├── instagram-next-post-linking.processor.unit.test.ts

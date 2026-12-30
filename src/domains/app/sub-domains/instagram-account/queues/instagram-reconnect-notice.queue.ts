@@ -12,6 +12,7 @@ import { logger } from '@/shared/utils/infrastructure/logger.util.js';
 import { parseBullMQJobData } from '@/shared/utils/validation/bullmq-job-validation.util.js';
 import { omitUndefined } from '@/shared/utils/validation/omit-undefined.util.js';
 import { FIVE_SECONDS_MS, SEVEN_DAYS_SECONDS } from '@/shared/constants/ttl.constants.js';
+import type { MetaAccountRefusal } from '@/domains/app/sub-domains/channel-connection/channel-connection-meta/meta-graph-error.util.js';
 import type { InstagramAccountBrokenConnectionStatus } from '@/domains/app/sub-domains/instagram-account/instagram-account.constants.js';
 import {
   instagramReconnectNoticeJobDataSchema,
@@ -34,6 +35,8 @@ export interface InstagramConnectionBreak {
   connectionStatus: InstagramAccountBrokenConnectionStatus;
   /** The channel account's `updated_at` the guarded break wrote (R6) — it names this break. */
   connectionStatusChangedAt: Date;
+  /** Meta's answer when it refused the account several times in a row — the notice names its codes. */
+  metaRefusal?: MetaAccountRefusal | undefined;
 }
 
 let instagramReconnectNoticeQueue: Queue<InstagramReconnectNoticeJobData> | null = null;
@@ -100,6 +103,7 @@ export async function enqueueInstagramReconnectNotice({
       instagramAccountPublicId: connectionBreak.instagramAccountPublicId,
       connectionStatus: connectionBreak.connectionStatus,
       connectionStatusChangedAt: connectionBreak.connectionStatusChangedAt.toISOString(),
+      metaRefusal: connectionBreak.metaRefusal,
       requestId,
       ...captureTraceContextForPropagation(),
     }),
