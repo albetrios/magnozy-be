@@ -156,6 +156,7 @@ const overloadGuardMiddleware: FastifyPluginAsync = async (application) => {
   });
   application.addHook('onClose', async () => {
     clearInterval(sampleTimer);
+    stallMonitor?.close();
   });
 
   if (stallMonitor !== null) {

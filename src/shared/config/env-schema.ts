@@ -266,7 +266,7 @@ const SERVER_VARS = {
     meta: {
       allowed: 'integer 0–60000 (ms; 0 disables)',
       description:
-        'Event-loop delay (ms, the max over a 10-second window) at which the API logs one event_loop.stall warning naming the routes in flight, with CPU and heap use.',
+        'Event-loop delay (ms, the max over a 10-second window) at which the API logs one event_loop.stall warning naming its cause and the routes in flight, with garbage collection, CPU and memory use.',
     },
   }),
   DATABASE_POOL_ACQUIRE_TIMEOUT_MS: envVar({
