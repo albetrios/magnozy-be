@@ -162,4 +162,7 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||'3000')+'/livez').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 
 EXPOSE 3000
-CMD ["node", "dist/src/server.js"]
+# V8 picks the room for new objects from the container's memory. In a small one that was about 1 MB, a
+# collection every few requests; 16 MB is its own choice on a large machine
+# (docs/deployment/runbooks/resource-limits.md, "Young generation").
+CMD ["node", "--max-semi-space-size=16", "dist/src/server.js"]
