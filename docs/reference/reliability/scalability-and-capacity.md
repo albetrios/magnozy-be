@@ -57,7 +57,9 @@ single box, more API processes make it slower.
 ## The load-shed valve
 
 `overload-guard.middleware.ts` returns `503` with `Retry-After: 1` when
-event-loop lag crosses its threshold, when in-flight database units of work reach
+the event loop stays blocked — its p99 lag reaches the threshold in two samples in a
+row, 500 ms apart, so one pause that is already over refuses nothing — when in-flight
+database units of work reach
 `ceil(DATABASE_POOL_MAX × OVERLOAD_DB_POOL_SHED_RATIO)`, or when the oldest unit
 of work still waiting for a connection has waited `OVERLOAD_DB_ACQUIRE_WAIT_SHED_MS`
 (default 2 s). The default ratio is ten; the count includes every pooled unit of
@@ -100,10 +102,23 @@ held it. When a 10-second window's event-loop delay reaches
 `EVENT_LOOP_STALL_LOG_MS` (default 200 ms; 0 disables), the guard logs one
 `event_loop.stall` warning: the window's max and p99 delay, its length, the
 process CPU spent in it (user and system ms — process-wide, never per request),
-the heap in use, and the requests in flight by method and route pattern (count
-and oldest age, the 20 oldest routes). CPU close to the window's length points at
-synchronous code on the named routes; a long delay with little CPU points at a
-garbage-collection pause or blocking I/O.
+the memory in use (`residentMegabytes`, `heapUsedMegabytes`, `heapLimitMegabytes`),
+and the requests in flight by method and route pattern (count and oldest age, the
+20 oldest routes).
+
+Read `cause` first. It is worked out from `stalledSample`, the one 500 ms sample
+(longer when the loop stood still for longer) that held the stall:
+
+| `cause` | What it means | Where to look |
+| ------- | ------------- | ------------- |
+| `garbage_collection` | V8's collection pauses (`garbageCollectionMs`) cover at least half of the delay | `heapUsedMegabytes` near `heapLimitMegabytes`; a CPU limit makes the same collection pause for longer, so read `cpuLimitHeldBackMs` too ([resource-limits.md](../../deployment/runbooks/resource-limits.md)) |
+| `synchronous_work` | The main thread burned CPU (`mainThreadCpuMs`) for at least half of the delay | synchronous code on the routes in `inFlightRoutes`, or a slow `request.complete.slow` line at the same second; with no request in flight, V8 marking the heap for a full collection, or a host so busy that waiting time counts as CPU time |
+| `process_not_running` | Neither: the main thread got no CPU | `cpuLimitHeldBackMs` grown since the previous line — the container's CPU limit; `majorPageFaults` above 0 — memory read back from disk, `residentMegabytes` near the container's limit; neither — the host paused the container, or a blocking read or write |
+
+`cause` is an estimate: `stalledSample` also holds the work done around the stall, so
+for a short stall in a long, busy sample read the numbers beside it (`lengthMs` against
+`maxDelayMs`). `cpuLimitHeldBackMs` is a total since the container started (`null`
+outside a Linux container), so compare two lines.
 
 In the historical single-instance ladder the event-loop valve **never fired**;
 in the oversubscribed cluster it fired ~4,900 times. See

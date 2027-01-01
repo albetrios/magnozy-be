@@ -1,5 +1,14 @@
-import { BYTES_PER_MEGABYTE } from '@/shared/constants/limits.constants.js';
 import { TEN_SECONDS_MS } from '@/shared/constants/ttl.constants.js';
+import {
+  afterGarbageCollectionRecords,
+  createGarbageCollectionLog,
+  readCpuLimitHeldBackMs,
+  readMemoryUsage,
+  readProcessUsage,
+  resolveStallCause,
+  type GarbageCollectionLog,
+  type ProcessReading,
+} from '@/shared/utils/infrastructure/event-loop-stall-evidence.js';
 import { logger } from '@/shared/utils/infrastructure/logger.util.js';
 
 /** Length of one stall-log window (ms): at most one `event_loop.stall` line is logged per window. */
@@ -10,8 +19,6 @@ export const EVENT_LOOP_STALL_ROUTE_LIMIT = 20;
 
 /** The route a request matched no route under, so the log never carries a raw URL. */
 const UNMATCHED_ROUTE = '(unmatched)';
-
-const MICROSECONDS_PER_MILLISECOND = 1_000;
 
 /** One request in flight: what the stall log names of it — never its URL, query, body or headers. */
 interface InFlightRequest {
@@ -30,13 +37,22 @@ export interface InFlightRouteSummary {
   oldestAgeMs: number;
 }
 
-/** The open stall-log window: its start, its CPU reading then and the worst delays seen in it. */
+/** The open stall-log window: the reading it starts from and the worst delays seen in it. */
 interface StallWindow {
-  startedAtMs: number;
-  cpuAtStart: NodeJS.CpuUsage;
+  start: ProcessReading;
   maxDelayMs: number;
   percentileDelayMs: number;
   hasLogged: boolean;
+}
+
+/** A stall as it was found: its window, and the readings around the one sample that held it. */
+interface FoundStall {
+  window: Readonly<StallWindow>;
+  sampleStart: ProcessReading;
+  sampleEnd: ProcessReading;
+  memory: ReturnType<typeof readMemoryUsage>;
+  inFlightRequestCount: number;
+  inFlightRoutes: InFlightRouteSummary[];
 }
 
 /** In-flight request tracking and the stall log fed by the overload guard's event-loop samples. */
@@ -54,6 +70,8 @@ export interface EventLoopStallMonitor {
   recordSample(options: { maxDelayMs: number; percentileDelayMs: number; nowMs: number }): void;
   /** How many requests are in flight now (tests and diagnostics). */
   inFlightRequestCount(): number;
+  /** Stops watching garbage collections (the guard's `onClose`). */
+  close(): void;
 }
 
 /**
@@ -94,62 +112,99 @@ export function summarizeInFlightRequests({
 
 /**
  * Creates the event-loop stall monitor: tracks the requests in flight and, when the event-loop
- * delay of a window reaches `stallLogThresholdMs`, logs one `event_loop.stall` warning naming them.
+ * delay of a window reaches `stallLogThresholdMs`, logs one `event_loop.stall` warning that names
+ * them and what the stall was made of.
  *
  * @remarks
  * - **Algorithm:** the overload guard feeds every sample of the shared event-loop histogram (max and
  *   p99, before it resets it) to {@link EventLoopStallMonitor.recordSample}. A window opens at the
  *   sample before the first one past `windowMs`, so the window that holds a stall also holds the CPU
- *   the stall burned. The first sample whose window max reaches the threshold logs one warning, with
- *   the window's max and p99 delay, its length, the process CPU (user and system ms,
- *   `process.cpuUsage()` delta — process-wide, so no per-request CPU is claimed), the heap in use and
- *   the in-flight requests by method and route pattern ({@link summarizeInFlightRequests}). The line
- *   is logged the tick after the stall ends, so a request still running then is named; one that
- *   held the loop and finished inside it shows as the slow `request.complete.slow` line beside it.
+ *   the stall burned. The first sample whose window max reaches the threshold logs one warning: the
+ *   window's max and p99 delay, its length and process CPU (process-wide, so no per-request CPU is
+ *   claimed), the memory in use, the in-flight requests by method and route pattern
+ *   ({@link summarizeInFlightRequests}) — and, for the one sample that held the stall
+ *   (`stalledSample`), its length, the CPU of the process and of the main thread, the
+ *   garbage-collection pauses and the pages read back from disk, from which `cause` is named
+ *   ({@link resolveStallCause}). `cpuLimitHeldBackMs` is the container's total since its start.
+ *   The requests are read the tick after the stall ends, so one still running then is named; one
+ *   that held the loop and finished inside it shows as the slow `request.complete.slow` line.
  * - **Failure modes:** never throws — a failure building or writing the line is swallowed, as a
  *   diagnosis must never cost a request.
- * - **Side effects:** one `process.cpuUsage()` per sample; one map entry per request in flight,
- *   removed on response or abort; at most one warning per window.
+ * - **Side effects:** two `getrusage` calls per sample; one garbage-collection observer until
+ *   `close()`; one map entry per request in flight, removed on response or abort; at most one
+ *   warning per window, written a few event-loop turns after the stall, once Node has delivered its
+ *   garbage collections ({@link afterGarbageCollectionRecords}).
  * - **Notes:** logs no URL, query, body, header or id of a person — the route pattern only.
  */
 export function createEventLoopStallMonitor({
   stallLogThresholdMs,
   windowMs = EVENT_LOOP_STALL_WINDOW_MS,
+  garbageCollectionLog = createGarbageCollectionLog({ keepMs: windowMs }),
 }: {
   stallLogThresholdMs: number;
   windowMs?: number;
+  garbageCollectionLog?: GarbageCollectionLog;
 }): EventLoopStallMonitor {
   const inFlightRequests = new Map<string, InFlightRequest>();
   let window: StallWindow | null = null;
-  let previousSample: { atMs: number; cpu: NodeJS.CpuUsage } | null = null;
+  let previousSample: ProcessReading | null = null;
 
-  const logStall = ({
-    stallWindow,
-    nowMs,
-    cpu,
-  }: {
-    stallWindow: StallWindow;
-    nowMs: number;
-    cpu: NodeJS.CpuUsage;
-  }) => {
-    logger.warn(
-      {
-        thresholdMs: stallLogThresholdMs,
-        maxDelayMs: Math.round(stallWindow.maxDelayMs),
-        ninetyNinthPercentileDelayMs: Math.round(stallWindow.percentileDelayMs),
-        windowMs: Math.round(nowMs - stallWindow.startedAtMs),
-        cpuUserMs: Math.round(
-          (cpu.user - stallWindow.cpuAtStart.user) / MICROSECONDS_PER_MILLISECOND,
-        ),
-        cpuSystemMs: Math.round(
-          (cpu.system - stallWindow.cpuAtStart.system) / MICROSECONDS_PER_MILLISECOND,
-        ),
-        heapUsedMegabytes: Math.round(process.memoryUsage().heapUsed / BYTES_PER_MEGABYTE),
-        inFlightRequestCount: inFlightRequests.size,
-        inFlightRoutes: summarizeInFlightRequests({ requests: inFlightRequests.values(), nowMs }),
-      },
-      'event_loop.stall',
-    );
+  const logStall = async ({
+    window: stallWindow,
+    sampleStart,
+    sampleEnd,
+    ...found
+  }: FoundStall) => {
+    try {
+      const garbageCollection = garbageCollectionLog.summarize({
+        fromMs: sampleStart.atMs,
+        toMs: sampleEnd.atMs,
+      });
+      const mainThreadCpuMs = sampleEnd.mainThreadCpuMs - sampleStart.mainThreadCpuMs;
+      const { residentMegabytes, heapUsedMegabytes, heapLimitMegabytes } = found.memory;
+      const cpuLimitHeldBackMs = await readCpuLimitHeldBackMs();
+      logger.warn(
+        {
+          thresholdMs: stallLogThresholdMs,
+          maxDelayMs: Math.round(stallWindow.maxDelayMs),
+          ninetyNinthPercentileDelayMs: Math.round(stallWindow.percentileDelayMs),
+          cause: resolveStallCause({
+            delayMs: stallWindow.maxDelayMs,
+            garbageCollectionMs: garbageCollection.totalMs,
+            mainThreadCpuMs,
+          }),
+          stalledSample: {
+            lengthMs: Math.round(sampleEnd.atMs - sampleStart.atMs),
+            mainThreadCpuMs: Math.round(mainThreadCpuMs),
+            processCpuMs: Math.round(
+              sampleEnd.processCpuUserMs +
+                sampleEnd.processCpuSystemMs -
+                sampleStart.processCpuUserMs -
+                sampleStart.processCpuSystemMs,
+            ),
+            garbageCollectionMs: Math.round(garbageCollection.totalMs),
+            longestGarbageCollectionMs: Math.round(garbageCollection.longestMs),
+            garbageCollectionCount: garbageCollection.count,
+            fullGarbageCollectionCount: garbageCollection.fullCount,
+            majorPageFaults: sampleEnd.majorPageFaults - sampleStart.majorPageFaults,
+          },
+          windowMs: Math.round(sampleEnd.atMs - stallWindow.start.atMs),
+          cpuUserMs: Math.round(sampleEnd.processCpuUserMs - stallWindow.start.processCpuUserMs),
+          cpuSystemMs: Math.round(
+            sampleEnd.processCpuSystemMs - stallWindow.start.processCpuSystemMs,
+          ),
+          cpuLimitHeldBackMs,
+          residentMegabytes,
+          heapUsedMegabytes,
+          heapLimitMegabytes,
+          inFlightRequestCount: found.inFlightRequestCount,
+          inFlightRoutes: found.inFlightRoutes,
+        },
+        'event_loop.stall',
+      );
+    } catch {
+      // A diagnosis must never cost the process: the next window tries again.
+    }
   };
 
   return {
@@ -165,22 +220,28 @@ export function createEventLoopStallMonitor({
     },
     recordSample({ maxDelayMs, percentileDelayMs, nowMs }) {
       try {
-        const cpu = process.cpuUsage();
-        if (window === null || nowMs - window.startedAtMs >= windowMs) {
-          window = {
-            startedAtMs: previousSample?.atMs ?? nowMs,
-            cpuAtStart: previousSample?.cpu ?? cpu,
-            maxDelayMs: 0,
-            percentileDelayMs: 0,
-            hasLogged: false,
-          };
+        const sampleEnd = readProcessUsage(nowMs);
+        const sampleStart = previousSample ?? sampleEnd;
+        previousSample = sampleEnd;
+        if (window === null || nowMs - window.start.atMs >= windowMs) {
+          window = { start: sampleStart, maxDelayMs: 0, percentileDelayMs: 0, hasLogged: false };
         }
-        previousSample = { atMs: nowMs, cpu };
         window.maxDelayMs = Math.max(window.maxDelayMs, maxDelayMs);
         window.percentileDelayMs = Math.max(window.percentileDelayMs, percentileDelayMs);
         if (!window.hasLogged && window.maxDelayMs >= stallLogThresholdMs) {
           window.hasLogged = true;
-          logStall({ stallWindow: window, nowMs, cpu });
+          const found: FoundStall = {
+            window: { ...window },
+            sampleStart,
+            sampleEnd,
+            memory: readMemoryUsage(),
+            inFlightRequestCount: inFlightRequests.size,
+            inFlightRoutes: summarizeInFlightRequests({
+              requests: inFlightRequests.values(),
+              nowMs,
+            }),
+          };
+          afterGarbageCollectionRecords(() => void logStall(found));
         }
       } catch {
         // A diagnosis must never cost the process: the next window tries again.
@@ -188,6 +249,9 @@ export function createEventLoopStallMonitor({
     },
     inFlightRequestCount() {
       return inFlightRequests.size;
+    },
+    close() {
+      garbageCollectionLog.close();
     },
   };
 }

@@ -30,7 +30,7 @@ const OVERLOAD_ALLOWLISTED_PATHS = new Set(['/livez', '/readyz', '/metrics']);
  *
  * @remarks
  * Allowlisted paths ({@link OVERLOAD_ALLOWLISTED_PATHS}) are never shed; any other path sheds when
- * EITHER the recent p99 event-loop delay has reached `thresholdMs` (CPU/sync-stall saturation) OR
+ * EITHER the event-loop delay both recent samples held has reached `thresholdMs` (CPU saturation) OR
  * the in-flight organization-RLS pool checkouts have reached `dbCheckoutShedThreshold` (DB-pool saturation —
  * a distinct mode the event-loop signal cannot see, since waiting on a pooled connection leaves the
  * loop idle) OR the oldest unit of work still waiting for a connection has waited
@@ -44,6 +44,7 @@ export function shouldShedRequest(options: {
   path: string;
   /** The route is marked `config.overloadNeverShed` — served whatever the signals read. */
   isNeverShed?: boolean;
+  /** The event-loop delay (ms) each of the last two samples reached. */
   recentEventLoopDelayMs: number;
   thresholdMs: number;
   activeDbCheckouts: number;
@@ -79,13 +80,18 @@ function resolveShedReason(options: Parameters<typeof shouldShedRequest>[0]) {
 
 /**
  * Load-shedding valve: returns `503 Service Unavailable` (with `Retry-After`) on `onRequest` when
- * recent p99 event-loop delay exceeds the configured `OVERLOAD_MAX_EVENT_LOOP_DELAY_MS` (env).
+ * the p99 event-loop delay stays at or above the configured `OVERLOAD_MAX_EVENT_LOOP_DELAY_MS` (env)
+ * for two samples in a row.
  *
  * @remarks
- * - **Algorithm:** sheds on either of two independent saturation signals. (1) CPU/sync stall: a
- *   shared `monitorEventLoopDelay` histogram is sampled every {@link OVERLOAD_SAMPLE_INTERVAL_MS}
- *   and reset each tick; the `onRequest` hook reads the cached p99 (no per-request syscall) and
- *   sheds above `env.OVERLOAD_MAX_EVENT_LOOP_DELAY_MS`. (2) DB-pool saturation: the hook reads the
+ * - **Algorithm:** sheds on any of three independent saturation signals. (1) An event loop that
+ *   stays blocked: a shared `monitorEventLoopDelay` histogram is sampled every
+ *   {@link OVERLOAD_SAMPLE_INTERVAL_MS} and reset each tick; the `onRequest` hook reads the lower
+ *   p99 of the last two samples (cached, no per-request syscall) and sheds from
+ *   `env.OVERLOAD_MAX_EVENT_LOOP_DELAY_MS`. Two, because a sample holds at most about fifty
+ *   readings, so its p99 is its longest pause: one pause (a garbage collection, a host hiccup) is
+ *   over by the time it is read, and shedding on it refused every request of the next half second.
+ *   (2) DB-pool saturation: the hook reads the
  *   live in-process checkout gauge — units of work running or still waiting for a connection — and
  *   sheds at `ceil(DATABASE_POOL_MAX × shedRatio)`. The default ratio (10) lets a queue nine times
  *   the pool's size form first, so a burst the pool drains in milliseconds is served, not shed.
@@ -127,7 +133,9 @@ const overloadGuardMiddleware: FastifyPluginAsync = async (application) => {
     env.OVERLOAD_DB_POOL_SHED_RATIO > 0
       ? Math.ceil(env.DATABASE_POOL_MAX * env.OVERLOAD_DB_POOL_SHED_RATIO)
       : 0;
+  // The delay both of the last two samples reached: one pause fills one sample and sheds nothing.
   let recentEventLoopDelayMs = 0;
+  let previousSampleDelayMs = 0;
   const histogram = getSharedEventLoopHistogram();
 
   // The stall log (`EVENT_LOOP_STALL_LOG_MS`, 0 disables) reads the same samples before each reset.
@@ -137,10 +145,12 @@ const overloadGuardMiddleware: FastifyPluginAsync = async (application) => {
       : null;
 
   const sampleTimer = setInterval(() => {
-    recentEventLoopDelayMs = histogram.percentile(99) / NANOSECONDS_PER_MILLISECOND;
+    const sampleDelayMs = histogram.percentile(99) / NANOSECONDS_PER_MILLISECOND;
+    recentEventLoopDelayMs = Math.min(previousSampleDelayMs, sampleDelayMs);
+    previousSampleDelayMs = sampleDelayMs;
     stallMonitor?.recordSample({
       maxDelayMs: histogram.max / NANOSECONDS_PER_MILLISECOND,
-      percentileDelayMs: recentEventLoopDelayMs,
+      percentileDelayMs: sampleDelayMs,
       nowMs: performance.now(),
     });
     histogram.reset();
@@ -153,9 +163,11 @@ const overloadGuardMiddleware: FastifyPluginAsync = async (application) => {
   application.addHook('onReady', async () => {
     histogram.reset();
     recentEventLoopDelayMs = 0;
+    previousSampleDelayMs = 0;
   });
   application.addHook('onClose', async () => {
     clearInterval(sampleTimer);
+    stallMonitor?.close();
   });
 
   if (stallMonitor !== null) {
