@@ -11,6 +11,7 @@ import type {
   InstagramMediaType,
   InstagramSingleMediaType,
 } from './instagram-media.constants.js';
+import type { InstagramMediaRow } from './instagram-media.repository.js';
 
 /**
  * One collaborator of a post (feat-instagram-collabs-and-media IM1, IM9) — the wire item of the
@@ -35,6 +36,13 @@ export interface InstagramMediaChildOutput {
   media_url: string | null;
   /** A video child's cover picture (IM5); `null` for an image child or when Meta sends none. */
   thumbnail_url: string | null;
+}
+
+/** What the stored post serializer reads to build the {@link InstagramMediaItemOutput}; never answered itself. */
+export interface StoredInstagramMediaItemInput {
+  post: InstagramMediaRow;
+  /** Whether the organization gave the permission to read collaborators; without it the item holds `[]`. */
+  isCollaboratorsAccessGranted: boolean;
 }
 
 /**

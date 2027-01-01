@@ -21,13 +21,13 @@ import {
   type InstagramSingleMediaType,
 } from './instagram-media.constants.js';
 import { isInstagramMediaLinkEnded } from './instagram-media-link.util.js';
-import type { InstagramMediaRow } from './instagram-media.repository.js';
 import type {
   InstagramCollaborativeMediaItemOutput,
   InstagramMediaChildOutput,
   InstagramMediaCollaborator,
   InstagramMediaItemOutput,
   InstagramStoryOutput,
+  StoredInstagramMediaItemInput,
 } from './instagram-media.types.js';
 import { serverNow } from '@/shared/utils/infrastructure/server-clock.util.js';
 
@@ -201,14 +201,12 @@ export function serializeInstagramMediaItem(
 export function serializeStoredInstagramMediaItem({
   post,
   isCollaboratorsAccessGranted,
-}: {
-  post: InstagramMediaRow;
-  isCollaboratorsAccessGranted: boolean;
-}): InstagramMediaItemOutput {
+}: StoredInstagramMediaItemInput): InstagramMediaItemOutput {
   const item = serializeInstagramMediaItem({
     ...(post.graph_data as Partial<InstagramMediaGraphItem>),
     id: post.instagram_media_id,
   });
+  const readAt = post.synced_at;
   return {
     ...item,
     published_at: post.published_at.toISOString(),
@@ -216,7 +214,7 @@ export function serializeStoredInstagramMediaItem({
     is_link_expired: isInstagramMediaLinkEnded({
       // A `media_url` that fell back to the permalink is a page, not a signed link.
       links: [item.thumbnail_url, item.media_url === item.permalink ? null : item.media_url],
-      readAt: post.synced_at,
+      readAt,
       now: serverNow(),
     }),
   };
