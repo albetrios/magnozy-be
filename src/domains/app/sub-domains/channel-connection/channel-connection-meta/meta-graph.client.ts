@@ -1300,6 +1300,48 @@ export interface InstagramMediaItemsRead {
 }
 
 /**
+ * One multiple-ids read of {@link readInstagramMediaItemsByIds}. `null` when Meta refused the whole
+ * batch and it holds more than one id, so nobody knows yet which id it was.
+ */
+async function readInstagramMediaBatch({
+  encryptedAccessToken,
+  batch,
+  requestId,
+  recordUsage,
+}: {
+  encryptedAccessToken: string;
+  batch: readonly string[];
+} & MetaGraphCallTracing): Promise<InstagramMediaItemsRead | null> {
+  let answer: Record<string, unknown>;
+  try {
+    answer = await callMetaGraphWithToken<Record<string, unknown>>({
+      encryptedAccessToken,
+      path: '',
+      query: {
+        ids: batch.join(','),
+        fields: `${INSTAGRAM_MEDIA_FIELDS},${INSTAGRAM_MEDIA_OWNER_FIELD}`,
+      },
+      requestId,
+      recordUsage,
+    });
+  } catch (error) {
+    if (!isMetaRefusalOtherThanDeadToken(error)) throw error;
+    if (batch.length > 1) return null;
+    return isMetaMediaNotFound(error)
+      ? { items: [], goneIds: [...batch], unansweredIds: [] }
+      : { items: [], goneIds: [], unansweredIds: [...batch] };
+  }
+  const items: InstagramMediaGraphItem[] = [];
+  const unansweredIds: string[] = [];
+  for (const instagramMediaId of batch) {
+    const item = readAnswerObject(answer[instagramMediaId]) as Partial<InstagramMediaGraphItem>;
+    if (readAnswerId(item.id) === null) unansweredIds.push(instagramMediaId);
+    else items.push(item as InstagramMediaGraphItem);
+  }
+  return { items, goneIds: [], unansweredIds };
+}
+
+/**
  * Reads several posts by their Instagram media ids in as few calls as possible
  * (`GET /?ids={ids}&fields=…`) — the picture links of stored posts, read again once they ended.
  *
@@ -1328,37 +1370,25 @@ export async function readInstagramMediaItemsByIds({
   instagramMediaIds: readonly string[];
   maximumCalls: number;
 } & MetaGraphCallTracing): Promise<InstagramMediaItemsRead> {
-  const items: InstagramMediaGraphItem[] = [];
-  const goneIds: string[] = [];
-  const unansweredIds: string[] = [];
+  const read: InstagramMediaItemsRead = { items: [], goneIds: [], unansweredIds: [] };
   const pending = multipleIdsBatches(instagramMediaIds);
   for (let call = 0; call < maximumCalls && pending.length > 0; call += 1) {
     const batch = pending.shift() as string[];
-    let answer: Record<string, unknown>;
-    try {
-      answer = await callMetaGraphWithToken<Record<string, unknown>>({
-        encryptedAccessToken,
-        path: '',
-        query: {
-          ids: batch.join(','),
-          fields: `${INSTAGRAM_MEDIA_FIELDS},${INSTAGRAM_MEDIA_OWNER_FIELD}`,
-        },
-        requestId,
-        recordUsage,
-      });
-    } catch (error) {
-      if (!isMetaRefusalOtherThanDeadToken(error)) throw error;
-      if (batch.length === 1) (isMetaMediaNotFound(error) ? goneIds : unansweredIds).push(...batch);
+    const part = await readInstagramMediaBatch({
+      encryptedAccessToken,
+      batch,
+      requestId,
+      recordUsage,
+    });
+    if (part === null) {
       pending.unshift(...splitRefusedIdsBatch(batch));
       continue;
     }
-    for (const instagramMediaId of batch) {
-      const item = readAnswerObject(answer[instagramMediaId]) as Partial<InstagramMediaGraphItem>;
-      if (readAnswerId(item.id) === null) unansweredIds.push(instagramMediaId);
-      else items.push(item as InstagramMediaGraphItem);
-    }
+    read.items.push(...part.items);
+    read.goneIds.push(...part.goneIds);
+    read.unansweredIds.push(...part.unansweredIds);
   }
-  return { items, goneIds, unansweredIds };
+  return read;
 }
 
 /** The fields of one comment the missed-comment look reads (WC-26) — the webhook's comment shape. */

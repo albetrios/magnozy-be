@@ -675,6 +675,11 @@ async function runSessionDatabaseContext<T>({
     scope.sessionPublicId !== undefined
       ? { guc: SESSION_CONTEXTS.sessionPublicId.guc, value: scope.sessionPublicId }
       : { guc: SESSION_CONTEXTS.sessionTokenHash.guc, value: scope.sessionTokenHash as string };
+  const runPinned = (databaseHandle: RequestScopedPostgresDatabase) =>
+    runWithPinnedDatabaseHandle({
+      databaseHandle,
+      callback: () => callback(brandWorkerContextDatabaseHandle(databaseHandle)),
+    });
   return runPooledUnitOfWork<T>({
     path: 'session_context',
     readOnly,
@@ -685,11 +690,7 @@ async function runSessionDatabaseContext<T>({
           return enterTransaction({
             databaseHandle,
             settings: [buildLocalConfigStatement({ key: armed.guc, value: armed.value })],
-            work: () =>
-              runWithPinnedDatabaseHandle({
-                databaseHandle,
-                callback: () => callback(brandWorkerContextDatabaseHandle(databaseHandle)),
-              }),
+            work: () => runPinned(databaseHandle),
           });
         },
         readOnly ? READ_ONLY_TRANSACTION : undefined,
