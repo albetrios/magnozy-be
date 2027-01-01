@@ -260,6 +260,7 @@ export class NotificationService {
           await this.resolveUserIdInContext(scope.userPublicId),
           organizationPublicId,
         ),
+      readOnly: true,
     });
     await setCachedUnreadNotificationCount({
       userPublicId: scope.userPublicId,

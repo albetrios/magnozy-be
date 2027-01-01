@@ -1832,6 +1832,7 @@ export class ChannelConnectionService {
         if (token === null) throw instagramReconnectRequiredError();
         return { organizationId, connection, encryptedAccessToken: token.encryptedAccessToken };
       },
+      readOnly: true,
     });
   }
 

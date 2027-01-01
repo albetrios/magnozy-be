@@ -401,26 +401,30 @@ export class HealthProblemService {
                   channelAccountPublicId: query.channelAccountPublicId,
                 })
               )?.id ?? 0);
-        const page = await repository.list({
-          organizationId: organization.id,
-          filter: {
-            state: query.state,
-            subjects: query.subjects,
-            kinds: query.kinds,
-            automationId,
-            channelAccountId,
-          },
-          limit: query.limit,
-          after: query.after,
-        });
+        const [page, totals] = await Promise.all([
+          repository.list({
+            organizationId: organization.id,
+            filter: {
+              state: query.state,
+              subjects: query.subjects,
+              kinds: query.kinds,
+              automationId,
+              channelAccountId,
+            },
+            limit: query.limit,
+            after: query.after,
+          }),
+          repository.countLiveByHealth(organization.id),
+        ]);
         return {
           items: page.items.map(serializeHealthProblem),
           limit: page.limit,
           has_more: page.has_more,
           next_cursor: page.next_cursor,
-          totals: await repository.countLiveByHealth(organization.id),
+          totals,
         };
       },
+      readOnly: true,
     });
   }
 

@@ -209,6 +209,7 @@ export class InstagramSendingService {
         });
         return { organizationId: organization.id, channelAccountsUsed: used };
       },
+      readOnly: true,
     });
     const month = await this.monthCountService.readMonth({ scope, organizationId });
     return {

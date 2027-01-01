@@ -44,6 +44,7 @@ export class OnboardingChecklistService {
         assertTeamOrganizationForRead({ organization });
         return serializeOnboardingChecklist(await this.repository.readChecklist(organization.id));
       },
+      readOnly: true,
     });
   }
 }
