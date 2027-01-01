@@ -34,8 +34,8 @@ Container memory (Railway slider / Kubernetes `limits.memory`) is often expresse
 
 ### Young generation: room for new objects
 
-The API image starts Node with `--max-semi-space-size=16`. V8 puts new objects in a small space and
-collects it each time it is full. It picks the size of that space from the container's memory: 16 MiB
+The API image starts Node with `--min-semi-space-size=16 --max-semi-space-size=16`. V8 puts new
+objects in a small space and collects it each time it is full. It picks the size of that space from the container's memory: 16 MiB
 on a large machine, about 1 MiB in a 512 MiB container on a developer's Docker (Node 24, December
 2026) — `--max-old-space-size=384` did not change it there. At that size the API collected garbage
 every three or four requests, on several threads at once; under a CPU limit those threads use up the
@@ -50,12 +50,24 @@ The same scan of 20,000 requests, one run each on that Docker (200 a second, 1 C
 | V8's own choice | 5,469 | 685 / 5,440 ms | 876 | 61 s | 362 MiB |
 | 16 MiB | 392 | 7 / 466 ms | 106, all in the first two seconds of a fresh process | 46 s | 390 MiB |
 
+The maximum alone does not help a quiet API: the space still starts at about 1 MiB and grows only under
+load. Short-lived objects then move to the old space, and each time that has grown enough V8 runs a
+full collection, which can stop the process for a few hundred milliseconds. Two idle containers side
+by side on that Docker (one request every five minutes, 512 MiB, three hours):
+
+| Flags | Full collections | Container memory at the end, without file cache |
+| ----- | ---------------- | ----------------------------------------------- |
+| none | 6 | 187 MiB |
+| minimum and maximum 16 MiB | 0 | 209 MiB |
+
+That shows the collections went away, not that the freezes did: the machine was overloaded for most of
+those hours and both containers stalled for other reasons.
+
 These are not measurements of the hosted service: its CPU share and Node options may differ.
 
-The flag is on the image's command line, not in `NODE_OPTIONS`, because the platform's own
-`NODE_OPTIONS` replaces the image's value whole. It can cost up to 48 MiB of memory (three such
-spaces) at full traffic. A start command set on the platform replaces the image's: repeat the flag
-there.
+The flags are on the image's command line, not in `NODE_OPTIONS`, because the platform's own
+`NODE_OPTIONS` replaces the image's value whole. They can cost up to 48 MiB of memory (three such
+spaces). A start command set on the platform replaces the image's: repeat the flags there.
 
 ### Worker RSS warning
 

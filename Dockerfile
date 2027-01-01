@@ -163,6 +163,7 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
 
 EXPOSE 3000
 # V8 picks the room for new objects from the container's memory. In a small one that was about 1 MB, a
-# collection every few requests; 16 MB is its own choice on a large machine
-# (docs/deployment/runbooks/resource-limits.md, "Young generation").
-CMD ["node", "--max-semi-space-size=16", "dist/src/server.js"]
+# collection every few requests; 16 MB is its own choice on a large machine. The minimum counts too:
+# a quiet process never grows past it (docs/deployment/runbooks/resource-limits.md, "Young
+# generation").
+CMD ["node", "--min-semi-space-size=16", "--max-semi-space-size=16", "dist/src/server.js"]
