@@ -2,6 +2,7 @@ import { ForbiddenError, NotFoundError, UnauthorizedError } from '@/shared/error
 import { resolveAccessTokenRoleForUser } from '@/shared/utils/auth/global-admin-role.util.js';
 import { MFA_AUTHENTICATION_METHOD, signAccessToken } from '@/shared/utils/security/jwt.util.js';
 import { logger } from '@/shared/utils/infrastructure/logger.util.js';
+import { runEnqueueAfterCommit } from '@/core/events/event-bus.js';
 import type { UserService } from '@/domains/user/user.service.js';
 import type { AuthSessionService } from './sub-domains/auth-session/auth-session.service.js';
 import {
@@ -156,16 +157,19 @@ export class AuthService {
       ipAddress,
     });
 
-    // The rotation succeeded, so the user is active: write their "last seen" (D12). The write skips
-    // itself inside the 5-minute window and is best-effort — a failure is logged, never answered.
-    await this.userService
-      .recordLastActive({ userPublicId: user.public_id })
-      .catch((error: unknown) => {
+    // The rotation succeeded, so the user is active: write their "last seen" (D12), after the
+    // response. The write skips itself inside the 5-minute window and is best-effort — a failure is
+    // logged, never answered.
+    await runEnqueueAfterCommit(async () => {
+      try {
+        await this.userService.recordLastActive({ userPublicId: user.public_id });
+      } catch (error) {
         logger.warn(
           { err: error, userPublicId: user.public_id },
           'auth.refresh.last_active_write_failed',
         );
-      });
+      }
+    });
 
     // One live access token per session: a switch that committed between the read above and the
     // rotation moved the session to another organization, and the token just made live names the

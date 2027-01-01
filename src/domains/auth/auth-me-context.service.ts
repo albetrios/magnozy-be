@@ -92,9 +92,9 @@ export class AuthMeContextService {
     // `SELECT set_config(...)` round trips and two pooled checkouts held at once.
     // Opening the user context ONCE lets both take the reuse branch in
     // `withAppDatabaseContext` and share a single checkout — the amplification that
-    // made a 50-connection pool starve at 50 users. They serialize on that one
-    // connection, trading a little latency at low load for connections, the resource
-    // that runs out first.
+    // made a 50-connection pool starve at 50 users. They are sent together, so on that one
+    // pipelined connection they also share their round trips. The unit is not `readOnly`: `getMe`
+    // provisions a missing personal organization inside it.
     //
     // `resolveUserOrganizationPermissions` stays outside: it drives a DIFFERENT guc
     // (`app.current_organization_public_id`), so it must keep its own transaction and
@@ -102,22 +102,25 @@ export class AuthMeContextService {
     const [userScoped, myPermissions, membership] = await Promise.all([
       withAppDatabaseContext({
         scope,
-        callback: async () => ({
-          user: await this.userService.getMe(scope),
-          activeOrganization: activeOrganizationPublicId
-            ? await this.organizationService.getByPublicId({
-                public_id: activeOrganizationPublicId,
-                user_public_id: userPublicId,
-              })
-            : null,
-          // Same organization as this context: reuses its connection, no transaction of its own.
-          planAccess: activeOrganizationPublicId
-            ? await this.resolvePlanAccess(activeOrganizationPublicId)
-            : null,
-          channelAccountsCount: activeOrganizationPublicId
-            ? await this.countChannelAccounts(activeOrganizationPublicId)
-            : null,
-        }),
+        callback: async () => {
+          const organizationReads = activeOrganizationPublicId
+            ? Promise.all([
+                this.organizationService.getByPublicId({
+                  public_id: activeOrganizationPublicId,
+                  user_public_id: userPublicId,
+                }),
+                // Same organization as this context: reuses its connection, no transaction of its
+                // own.
+                this.resolvePlanAccess(activeOrganizationPublicId),
+                this.countChannelAccounts(activeOrganizationPublicId),
+              ])
+            : Promise.resolve([null, null, null] as const);
+          const [user, [activeOrganization, planAccess, channelAccountsCount]] = await Promise.all([
+            this.userService.getMe({ scope, provisionAfter: organizationReads }),
+            organizationReads,
+          ]);
+          return { user, activeOrganization, planAccess, channelAccountsCount };
+        },
       }),
       activeOrganizationPublicId
         ? this.authorizationService.resolveUserOrganizationPermissions({

@@ -262,7 +262,7 @@ export function createUserController({
 
     getMe: async (request: FastifyRequest, _reply: FastifyReply) => {
       const _auth = requireAuth(request);
-      const data = await userService.getMe(requireUserScope(request));
+      const data = await userService.getMe({ scope: requireUserScope(request) });
       return successResponse({ data, request_id: getRequestIdentifier(request) });
     },
 

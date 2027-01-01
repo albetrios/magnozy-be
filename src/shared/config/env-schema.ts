@@ -277,6 +277,17 @@ const SERVER_VARS = {
         'Deadline for a unit of work to get a pooled connection. Past it the caller gets 503 + Retry-After, and a connection that arrives later rolls the transaction back unrun.',
     },
   }),
+  // Off switch for a young node-postgres feature: false awaits every statement on its own, with the
+  // same results and more waiting, if the driver or a pooler ever misbehaves. The maintenance pool
+  // (RLS bypass) never pipelines, whatever this says.
+  DATABASE_PIPELINE_ENABLED: envVar({
+    schema: booleanString('true'),
+    meta: {
+      allowed: 'true | false (or 1 | 0)',
+      description:
+        'Let the application pool send a statement before the one ahead of it is answered, so a unit of work waits for fewer network round trips.',
+    },
+  }),
 } satisfies Record<string, EnvVarSpec>;
 
 /**

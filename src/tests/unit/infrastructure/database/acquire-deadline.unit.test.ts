@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   MAINTENANCE_SCOPE,
+  PRINCIPAL_SCOPE,
+  withAppDatabaseContext,
   withMaintenanceDatabaseContext,
 } from '@/infrastructure/database/contexts/database-context.js';
 import {
@@ -212,5 +214,65 @@ describe('pooled unit of work: connection-acquire deadline', () => {
     const outcome = expect(unitOfWork).rejects.toBe(dropped);
     void pool.connect().catch(() => undefined);
     await outcome;
+  });
+
+  it('never commits a unit of work whose opening was answered after the deadline', async () => {
+    let answerSettings: () => void = () => undefined;
+    databaseHandle.execute.mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        answerSettings = resolve;
+      }),
+    );
+    const committed = vi.fn();
+    const ended = vi.fn();
+    const work = vi.fn().mockResolvedValue('written');
+    transactionMock.mockImplementation((callback: TransactionCallback) => {
+      const transaction = callback(databaseHandle);
+      transaction.then(committed, ended);
+      return transaction;
+    });
+    const unitOfWork = withMaintenanceDatabaseContext({
+      scope: MAINTENANCE_SCOPE.GLOBAL_RETENTION_CLEANUP,
+      callback: work,
+    });
+    const outcome = expect(unitOfWork).rejects.toMatchObject({ statusCode: 503 });
+    await vi.advanceTimersByTimeAsync(1_000);
+    await outcome;
+
+    // A maintenance unit waits for its settings; the client was already told it failed.
+    expect(work).not.toHaveBeenCalled();
+    answerSettings();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(committed).not.toHaveBeenCalled();
+    expect(ended).toHaveBeenCalledOnce();
+  });
+
+  it('answers a read-only unit before its COMMIT and counts it until the connection is back', async () => {
+    let answerCommit: () => void = () => undefined;
+    transactionMock.mockImplementation(async (callback: TransactionCallback) => {
+      const result = await callback(databaseHandle);
+      await new Promise<void>((resolve) => {
+        answerCommit = resolve;
+      });
+      return result;
+    });
+    const scope = PRINCIPAL_SCOPE.VERIFIED({ organizationPublicId: 'org_readonlyanswer0000001' });
+
+    await expect(
+      withAppDatabaseContext({ scope, callback: async () => 'read', readOnly: true }),
+    ).resolves.toBe('read');
+    expect(transactionMock.mock.calls[0]?.[1]).toEqual({ accessMode: 'read only' });
+    expect(getActiveOrganizationRlsCheckoutCount()).toBe(1);
+    answerCommit();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(getActiveOrganizationRlsCheckoutCount()).toBe(0);
+
+    const write = withAppDatabaseContext({ scope, callback: async () => 'written' });
+    const answered = vi.fn();
+    void write.then(answered);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(answered).not.toHaveBeenCalled();
+    answerCommit();
+    await expect(write).resolves.toBe('written');
   });
 });

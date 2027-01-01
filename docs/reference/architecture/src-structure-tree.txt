@@ -1571,6 +1571,7 @@ src/
     │   │   │   │   ├── integration/
     │   │   │   │   │   └── auth-session.integration.test.ts
     │   │   │   │   └── unit/
+    │   │   │   │   │   ├── auth-session.one-connection.db.unit.test.ts
     │   │   │   │   │   ├── auth-session.place.db.unit.test.ts
     │   │   │   │   │   ├── auth-session.refresh-concurrency.db.unit.test.ts
     │   │   │   │   │   ├── auth-session.repository.db.unit.test.ts
@@ -2719,6 +2720,7 @@ src/
     │   │   │   ├── assert-database-tls-safety.unit.test.ts
     │   │   │   ├── database-context-runtime.unit.test.ts
     │   │   │   ├── maintenance-pool-selection.unit.test.ts
+    │   │   │   ├── pipelined-database.util.unit.test.ts
     │   │   │   ├── principal-checkout-accounting.unit.test.ts
     │   │   │   ├── principal-database-context.unit.test.ts
     │   │   │   └── worker-context-database-handle.unit.test.ts
@@ -2745,6 +2747,7 @@ src/
     │   │   ├── connection-url.util.ts
     │   │   ├── database-handle.types.ts
     │   │   ├── force-rls-tables.constants.ts
+    │   │   ├── pipelined-database.util.ts
     │   │   ├── sql-array.util.ts
     │   │   └── sql-literal.util.ts
     │   ├── connection.ts
@@ -3530,6 +3533,7 @@ src/
     │   ├── git-repository.helper.ts
     │   ├── hardening-flags.helper.ts
     │   ├── harness-provider-env.ts
+    │   ├── held-connection-counter.helper.ts
     │   ├── idempotency-entry.helper.ts
     │   ├── iteration-repository.helper.ts
     │   ├── json-query.helper.ts
@@ -3738,6 +3742,7 @@ src/
     │   │   ├── session-invalidation.security.test.ts
     │   │   └── strong-step-up-gate-matrix.security.test.ts
     │   ├── authz/
+    │   │   ├── access-change-next-request.security.test.ts
     │   │   ├── admin-only.security.test.ts
     │   │   ├── auth-token-flow.security.test.ts
     │   │   ├── billing-privilege.security.test.ts
@@ -3970,7 +3975,10 @@ src/
     │   │   │   ├── migration-execution-mode.unit.test.ts
     │   │   │   ├── migration-lock-timeout.db.unit.test.ts
     │   │   │   ├── migration-lock-timeout.unit.test.ts
+    │   │   │   ├── pipelining-switched-off.db.unit.test.ts
     │   │   │   ├── principal-scope-minting.policy.unit.test.ts
+    │   │   │   ├── read-only-unit-of-work.db.unit.test.ts
+    │   │   │   ├── refused-begin.db.unit.test.ts
     │   │   │   ├── rls-offboarding-regressions.db.unit.test.ts
     │   │   │   ├── rls-table-scope-map.db.unit.test.ts
     │   │   │   ├── role-taxonomy.db.unit.test.ts

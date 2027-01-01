@@ -58,9 +58,11 @@ describe('AuthMeContextService.getContext', () => {
       globalRole: undefined,
     });
 
-    expect(userService.getMe).toHaveBeenCalledWith(
-      expect.objectContaining({ userPublicId: 'usr_1' }),
-    );
+    // The user read may provision the personal workspace, so it is told to wait for its siblings.
+    expect(userService.getMe).toHaveBeenCalledWith({
+      scope: expect.objectContaining({ userPublicId: 'usr_1' }),
+      provisionAfter: expect.any(Promise),
+    });
     expect(organizationService.getByPublicId).toHaveBeenCalledWith({
       public_id: 'org_active',
       user_public_id: 'usr_1',

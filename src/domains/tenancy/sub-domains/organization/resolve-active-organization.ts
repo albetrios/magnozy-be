@@ -54,6 +54,7 @@ async function withUserContextForInternalId<T>({
   return withAppDatabaseContext({
     scope: PRINCIPAL_SCOPE.VERIFIED({ userPublicId: userPublicId }),
     callback,
+    readOnly: true,
   });
 }
 
