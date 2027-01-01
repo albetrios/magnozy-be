@@ -286,7 +286,8 @@ The Instagram app's settings and scopes:
 - **Meta refuses the account itself** (HTTP 400, code 100, subcode 33 — gone, or no longer shared) → the
   first two refusals in a row are logged with their count and tried again on schedule; the third →
   `error`, the lanes stopped, one notice with Meta's codes, and no call for the account until its owner
-  connects it again. A refused starter-question write never counts.
+  connects it again. Only while the connection still holds the token Meta refused: after a reconnect in
+  between, nothing is stopped. A refused starter-question write never counts.
 - **A reconnect notice whose enqueue fails** (Redis refusing writes) → logged
   (`app.instagram_account.reconnect_notice_enqueue_failed`); no row holds it, so no sweep re-sends
   it — the Instagram page still shows the reconnect card.

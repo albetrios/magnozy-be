@@ -30,7 +30,7 @@ const {
     accountRepository: { findByPublicIdInOrganization: vi.fn() },
     tokenRepository: { findByConnection: vi.fn() },
     channelAccountRepository: { findById: vi.fn() },
-    connectionRepository: { findByIds: vi.fn() },
+    connectionRepository: { findByIds: vi.fn(), lockById: vi.fn() },
     instagramClient: {
       subscribeInstagramWebhookFields: vi.fn(),
       subscribeInstagramOptionalWebhookFields: vi.fn(),
@@ -265,6 +265,7 @@ beforeEach(() => {
   tokenRepository.findByConnection.mockResolvedValue({ encryptedAccessToken: 'v1:ciphertext' });
   // The account's own scopes unset: the connection's stand for it, `instagram_manage_insights` granted.
   channelAccountRepository.findById.mockResolvedValue({ scopes: null });
+  connectionRepository.lockById.mockResolvedValue({ id: 5, organization_id: 7 });
   connectionRepository.findByIds.mockResolvedValue([
     {
       scopes: [
@@ -462,6 +463,24 @@ describe('the account set-up (WC-30, AC-1.7)', () => {
       expect.objectContaining({ metaRefusal: { httpStatus: 400, code: 100, subcode: 33 } }),
     );
     expect(taskQueue.enqueueInstagramTask).not.toHaveBeenCalled();
+  });
+
+  it('a reconnect before the third refusal’s stop keeps the account: the set-up books its next try', async () => {
+    instagramClient.subscribeInstagramWebhookFields.mockRejectedValue(accountRefusedError());
+    await setup(0);
+    await setup(1);
+    // The refused call used the old token; the connection holds a new one when the stop looks.
+    tokenRepository.findByConnection
+      .mockResolvedValueOnce({ encryptedAccessToken: 'v1:ciphertext' })
+      .mockResolvedValue({ encryptedAccessToken: 'v1:reconnected-token-ciphertext' });
+
+    await expect(setup(2)).resolves.toMatchObject({ outcome: 'retrying', nextTryNumber: 3 });
+
+    expect(markAccountBroken).not.toHaveBeenCalled();
+    expect(connectionRepository.lockById).toHaveBeenCalledWith({
+      organizationId: 7,
+      channelConnectionId: 5,
+    });
   });
 
   it('counts the set-up and the subscription check together, and a good answer starts again at 0', async () => {

@@ -78,7 +78,10 @@ import {
   isInstagramMessagesWebhookMissing,
 } from '@/domains/app/sub-domains/instagram-account/instagram-messages-webhook-watch.util.js';
 import type { InstagramReconnectNoticeServices } from './instagram-reconnect-notice.processor.js';
-import { classifyChannelConnectionTokenCheckFailure } from '@/domains/app/sub-domains/channel-connection/workers/channel-connection-token-check.processor.js';
+import {
+  classifyChannelConnectionTokenCheckFailure,
+  whileTokenUnchanged,
+} from '@/domains/app/sub-domains/channel-connection/workers/channel-connection-token-check.processor.js';
 import type { ChannelAccountService } from '@/domains/app/sub-domains/channel-account/channel-account.service.js';
 import { messageAccessOffStopUntil } from '@/domains/app/sub-domains/instagram-account/instagram-account-message-access.service.js';
 import type { InstagramSendLaneService } from '@/domains/app/sub-domains/instagram-sending/instagram-send-lane.service.js';
@@ -379,7 +382,9 @@ async function breakAccount({
 
 /**
  * Stops an account Meta refused itself for the last time in a row (`countChannelAccountRefusal`):
- * the same guarded break as {@link breakAccount}, its notice naming Meta's codes.
+ * the same guarded break as {@link breakAccount}, its notice naming Meta's codes — only while the
+ * connection still holds the token Meta refused ({@link whileTokenUnchanged}). `null` when a reconnect
+ * replaced it: the account goes on with its new login.
  */
 async function stopRefusedAccount({
   target,
@@ -391,17 +396,24 @@ async function stopRefusedAccount({
   metaRefusal: MetaAccountRefusal;
   services: InstagramAccountTaskServices;
   context: InstagramSendTicketContext;
-}): Promise<{ outcome: 'broken' }> {
-  await context.runInDatabaseSlot(() =>
-    services.channelAccountService.markAccountBroken({
-      scope: target.scope,
-      organizationId: target.account.organization_id,
-      channelAccountId: target.account.channel_account_id,
-      requestId: target.requestId,
-      metaRefusal,
+}): Promise<{ outcome: 'broken' } | null> {
+  const { organization_id: organizationId } = target.account;
+  const { isSuperseded } = await context.runInDatabaseSlot(() =>
+    whileTokenUnchanged({
+      organizationPublicId: target.organizationPublicId,
+      connection: { organizationId, channelConnectionId: target.account.channel_connection_id },
+      encryptedAccessToken: target.encryptedAccessToken,
+      write: () =>
+        services.channelAccountService.markAccountBroken({
+          scope: target.scope,
+          organizationId,
+          channelAccountId: target.account.channel_account_id,
+          requestId: target.requestId,
+          metaRefusal,
+        }),
     }),
   );
-  return { outcome: 'broken' };
+  return isSuperseded ? null : { outcome: 'broken' };
 }
 
 /**
@@ -671,9 +683,11 @@ async function handleChainFailure({
       channelAccountPublicId: target.account.public_id,
       error,
     });
-    if (stopRefusal !== null) {
-      return stopRefusedAccount({ target, metaRefusal: stopRefusal, services, context });
-    }
+    const stopped =
+      stopRefusal === null
+        ? null
+        : await stopRefusedAccount({ target, metaRefusal: stopRefusal, services, context });
+    if (stopped !== null) return stopped;
   }
   const delayMilliseconds = instagramAccountTaskRetryDelayMilliseconds(input.tryNumber);
   const nextTryNumber = input.tryNumber + 1;
@@ -1125,9 +1139,11 @@ export async function processInstagramWebhookSubscriptionCheckTask({
       },
       'app.instagram_account.webhook_subscription_check.unavailable',
     );
-    return stopRefusal === null
-      ? { outcome: 'unavailable' }
-      : stopRefusedAccount({ target, metaRefusal: stopRefusal, services, context });
+    const stopped =
+      stopRefusal === null
+        ? null
+        : await stopRefusedAccount({ target, metaRefusal: stopRefusal, services, context });
+    return stopped ?? { outcome: 'unavailable' };
   }
   await clearChannelAccountRefusals({ channelAccountPublicId });
   // Only the eight core fields count as lost. The best-effort fields — `message_edit` (MF2, owner test
