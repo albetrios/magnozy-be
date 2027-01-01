@@ -13,6 +13,7 @@ import {
   META_GRAPH_VERSION,
   META_GRAPH_BASE_URL,
 } from '@/domains/app/sub-domains/channel-connection/channel-connection-meta/meta-graph.client.js';
+import { INSTAGRAM_MEDIA_REFRESH_MAX_META_PAGES } from '@/domains/app/sub-domains/instagram-account/instagram-media/instagram-media.constants.js';
 import { provisionOrganizationWithOwner } from '@/domains/tenancy/sub-domains/organization/organization-provisioning.js';
 import { seedAllPermissions } from '@/domains/tenancy/__tests__/factories/permission.factory.js';
 import { resetEnvCacheForTests } from '@/shared/config/env.config.js';
@@ -355,6 +356,16 @@ describe('Instagram media routes (post and story pickers)', () => {
          AND account.public_id = ${channelAccountPublicId}`;
   }
 
+  /** The account's two post list times: when its newest posts were read, and how far back. */
+  async function postsReadTimes(channelAccountPublicId: string): Promise<unknown> {
+    const rows = await operatorQuery<Array<Record<string, unknown>>>`
+      SELECT instagram_account.media_synced_at, instagram_account.media_synced_back_to
+        FROM app.instagram_accounts instagram_account
+        JOIN app.channel_accounts account ON account.id = instagram_account.channel_account_id
+       WHERE account.public_id = ${channelAccountPublicId}`;
+    return rows[0];
+  }
+
   function idsOf(response: InjectHttpResult): unknown[] {
     return (response.json() as { data: Array<Record<string, unknown>> }).data.map(
       (item) => item.instagram_media_id,
@@ -571,6 +582,81 @@ describe('Instagram media routes (post and story pickers)', () => {
       expect(idsOf(third).at(-1)).toBe('18040000000000069');
       expect(nextOf(third)).toBeNull();
       expect(new Set([first, second, third].flatMap(idsOf)).size).toBe(69);
+    });
+
+    it('reads on behind an empty older page that names a next page, to the posts after it', async () => {
+      const { profile, accountId } = await connectAccount();
+      mockPostsRead({ profile, posts: buildPosts({ count: 2 }), hasOlder: true });
+      await get({ url: `${mediaPath(accountId)}?limit=2` });
+      mockPostsRead({
+        profile,
+        posts: [],
+        hasOlder: true,
+        query: (query) => query.until !== undefined && query.after === undefined,
+      });
+      mockPostsRead({
+        profile,
+        posts: buildPosts({ count: 3, first: 3 }),
+        query: (query) => query.until !== undefined && query.after === 'QVFIUolder',
+      });
+
+      const response = await get({ url: `${mediaPath(accountId)}?limit=10` });
+
+      expect(response.statusCode, response.body).toBe(200);
+      expect(idsOf(response)).toEqual(buildPosts({ count: 5 }).map((post) => post.id));
+      expect(nextOf(response)).toBeNull();
+    });
+
+    it('never takes older pages without a post for the end of the list while Instagram names a next page', async () => {
+      const { profile, accountId } = await connectAccount();
+      mockPostsRead({ profile, posts: buildPosts({ count: 2 }), hasOlder: true });
+      await get({ url: `${mediaPath(accountId)}?limit=2` });
+      const before = await postsReadTimes(accountId);
+      graph()
+        .get(edgePath({ profile, edge: 'media' }))
+        .query(true)
+        .times(INSTAGRAM_MEDIA_REFRESH_MAX_META_PAGES)
+        .reply(200, buildPostPage([], true));
+
+      const short = await get({ url: `${mediaPath(accountId)}?limit=10` });
+
+      expect(short.statusCode, short.body).toBe(200);
+      expect(idsOf(short)).toHaveLength(2);
+      expect(nextOf(short)).toEqual(expect.any(String));
+      expect(nock.isDone()).toBe(true);
+      expect(await postsReadTimes(accountId)).toEqual(before);
+      // Instagram answers again: the older posts come back.
+      mockPostsRead({ profile, posts: buildPosts({ count: 3, first: 3 }) });
+      const older = await get({
+        url: `${mediaPath(accountId)}?limit=10&after=${encodeURIComponent(nextOf(short) ?? '')}`,
+      });
+      expect(idsOf(older)).toHaveLength(3);
+      expect(nextOf(older)).toBeNull();
+    });
+
+    it('answers an empty list, 200, for an account without a post — and reads its older posts once it has some', async () => {
+      const { profile, accountId } = await connectAccount();
+      mockPostsRead({ profile, posts: [] });
+      const empty = await get({ url: mediaPath(accountId) });
+      expect(empty.statusCode, empty.body).toBe(200);
+      expect(idsOf(empty)).toEqual([]);
+      expect(nextOf(empty)).toBeNull();
+      await agePostsRead(accountId);
+      mockPostsRead({ profile, posts: [] });
+      const still = await refresh({ accountId });
+      expect(still.statusCode, still.body).toBe(200);
+      expect(dataOf<{ is_from_instagram: boolean }>(still).is_from_instagram).toBe(true);
+
+      // An empty answer says nothing about how far back the posts go: the next read starts over.
+      await agePostsRead(accountId);
+      mockPostsRead({ profile, posts: buildPosts({ count: 50 }), hasOlder: true });
+      await refresh({ accountId });
+      mockPostsRead({ profile, posts: buildPosts({ count: 4, first: 50 }) });
+      const first = await get({ url: `${mediaPath(accountId)}?limit=50` });
+      const older = await get({
+        url: `${mediaPath(accountId)}?limit=50&after=${encodeURIComponent(nextOf(first) ?? '')}`,
+      });
+      expect(new Set([first, older].flatMap(idsOf)).size).toBe(53);
     });
 
     it('asks Meta once when two pages open an account whose posts were never read', async () => {
@@ -1008,6 +1094,101 @@ describe('Instagram media routes (post and story pickers)', () => {
       expect(errorOf(response).reason).toBe('instagram_unavailable');
       expect(response.headers['retry-after']).toBe('120');
       expect(idsOf(await get({ url: mediaPath(accountId) }))).toHaveLength(2);
+    });
+
+    it.each([
+      { name: 'an empty last page', posts: [], hasOlder: false, calls: 1 },
+      {
+        name: 'empty pages that each name a next one',
+        posts: [],
+        hasOlder: true,
+        calls: INSTAGRAM_MEDIA_REFRESH_MAX_META_PAGES,
+      },
+      {
+        name: 'a page whose posts cannot be stored',
+        posts: [buildPost({ id: '18040000000000001', minutes: 1, timestamp: 'soon' })],
+        hasOlder: false,
+        calls: 1,
+      },
+    ])(
+      'keeps the saved posts and answers 503 when Instagram answers $name',
+      async ({ posts, hasOlder, calls }) => {
+        const { profile, accountId } = await connectAccount();
+        mockPostsRead({ profile, posts: buildPosts({ count: 50 }), hasOlder: true });
+        const saved = await get({ url: `${mediaPath(accountId)}?limit=50` });
+        await agePostsRead(accountId);
+        const before = await postsReadTimes(accountId);
+        graph()
+          .get(edgePath({ profile, edge: 'media' }))
+          .query(true)
+          .times(calls)
+          .reply(200, buildPostPage(posts, hasOlder));
+
+        const response = await refresh({ accountId });
+
+        expect(response.statusCode, response.body).toBe(503);
+        expect(errorOf(response).reason).toBe('instagram_unavailable');
+        expect(Number(response.headers['retry-after'])).toBeGreaterThan(0);
+        expect(nock.isDone()).toBe(true);
+        expect(await postsReadTimes(accountId)).toEqual(before);
+        const list = await get({ url: `${mediaPath(accountId)}?limit=50` });
+        expect(idsOf(list)).toEqual(idsOf(saved));
+
+        // The next good Refresh, then a scroll: the posts older than the newest 50 still come.
+        mockPostsRead({ profile, posts: buildPosts({ count: 50 }), hasOlder: true });
+        expect((await refresh({ accountId })).statusCode).toBe(200);
+        mockPostsRead({ profile, posts: buildPosts({ count: 4, first: 50 }) });
+        const older = await get({
+          url: `${mediaPath(accountId)}?limit=50&after=${encodeURIComponent(nextOf(list) ?? '')}`,
+        });
+        expect(idsOf(older)).toHaveLength(3);
+      },
+    );
+
+    it('reads on behind an empty newest page that names a next page', async () => {
+      const { profile, accountId } = await connectAccount();
+      mockPostsRead({ profile, posts: buildPosts({ count: 2, first: 2 }) });
+      await get({ url: mediaPath(accountId) });
+      await agePostsRead(accountId);
+      mockPostsRead({
+        profile,
+        posts: [],
+        hasOlder: true,
+        query: (query) => query.after === undefined,
+      });
+      mockPostsRead({
+        profile,
+        posts: buildPosts({ count: 3 }),
+        query: (query) => query.after === 'QVFIUolder',
+      });
+
+      const response = await refresh({ accountId });
+
+      expect(response.statusCode, response.body).toBe(200);
+      expect(dataOf<{ added_count: number }>(response).added_count).toBe(1);
+      expect(idsOf(await get({ url: mediaPath(accountId) }))).toHaveLength(3);
+    });
+
+    it('keeps the older posts when a later page of the same Refresh comes back empty', async () => {
+      const { profile, accountId } = await connectAccount();
+      mockPostsRead({ profile, posts: buildPosts({ count: 10, first: 61 }), hasOlder: true });
+      await get({ url: `${mediaPath(accountId)}?limit=5` });
+      // The last read was before the 60 newer posts were published.
+      await operatorQuery`
+        UPDATE app.instagram_accounts SET media_synced_at = '2026-12-01T09:00:00Z'`;
+      mockPostsRead({ profile, posts: buildPosts({ count: 50 }), hasOlder: true });
+      mockPostsRead({ profile, posts: [], query: (query) => query.until !== undefined });
+
+      const response = await refresh({ accountId });
+
+      expect(response.statusCode, response.body).toBe(200);
+      const list = await get({ url: `${mediaPath(accountId)}?limit=50` });
+      expect(idsOf(list)).toHaveLength(50);
+      mockPostsRead({ profile, posts: buildPosts({ count: 21, first: 50 }) });
+      const older = await get({
+        url: `${mediaPath(accountId)}?limit=50&after=${encodeURIComponent(nextOf(list) ?? '')}`,
+      });
+      expect(idsOf(older)).toHaveLength(20);
     });
 
     it('answers 409 instagram_not_connected once Meta refused the token, and the list then asks for a reconnect', async () => {

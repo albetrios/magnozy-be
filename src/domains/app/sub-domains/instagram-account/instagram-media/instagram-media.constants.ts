@@ -89,7 +89,8 @@ export const INSTAGRAM_COLLABORATIVE_MEDIA_NOT_AUTOMATABLE_REASON = 'not_owner';
 export const INSTAGRAM_MEDIA_FILTER_MAX_META_PAGES = 3;
 
 /**
- * The most Meta pages (50 posts each) one Refresh reads to reach the posts the last one already had.
+ * The most Meta pages (50 posts each) one Refresh reads to reach the posts the last one already had,
+ * and one read of older posts follows behind a page without a post.
  *
  * @remarks
  * Rationale: one page covers every account that posts fewer than 50 times between two refreshes; the

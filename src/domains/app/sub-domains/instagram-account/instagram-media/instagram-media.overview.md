@@ -116,6 +116,12 @@ named account and given the watch and Live columns by ROUTE row R8 of
   erasing its posts empty both, so the next open reads again. Between the two times the stored list has no
   hole: Refresh reads on until it meets the last read (at most 4 pages of 50), or starts over from its own
   oldest post.
+- **A page without a post is not the end of the list.** While Instagram names a next page, the read goes
+  on at its cursor (at most 4 pages). A read that still found no post stores nothing, leaves the list and
+  both times as they are and answers `503 instagram_unavailable`; so does a read of the newest posts that
+  found none while the account has listed posts, whatever Instagram says about a next page. Only an
+  account without a listed post gets an empty list. The price: when someone deletes every post on
+  Instagram, the list stays as it was until single posts are asked for by id and reported gone.
 - **One read of an account's posts at a time** (a Redis lock, fail-open). A second page waits and finds
   the posts stored; a Refresh within 10 seconds of the last read answers it without a call.
 - **`listed_at` says "in Instagram's list", `unavailable_at` says "gone".** A post Refresh no longer sees
@@ -170,7 +176,7 @@ stateDiagram-v2
   `404 instagram_reconnect_required` when the account or its connection is `error` (no Meta call),
   or Meta refuses the token (code 190 — the connection and its accounts break, MC11) or a permission
   (no break); `503 instagram_unavailable` with `Retry-After` when Meta is down, failing, throttling or
-  its circuit is open, or the account's Meta pace says wait (no call); `503 instagram_not_configured` when the Meta app settings are unset.
+  its circuit is open, its post list comes back without a post where there must be some, or the account's Meta pace says wait (no call); `503 instagram_not_configured` when the Meta app settings are unset.
 - **A Meta object without an id or a readable `timestamp`** → `upsertFromInstagram` throws an
   `outage` `MetaGraphApiError` before any write (Meta misbehaving; the caller retries).
 - **A post that names another organization's account** → the composite key refuses it (23503); a write
@@ -187,6 +193,6 @@ stateDiagram-v2
   the Live end), and the seed.
 - `__tests__/integration/instagram-media.integration.test.ts` — routes 13–14 and the refresh: the list
   from the database without a Meta call, the first read, older pages, lookup by id, Refresh (new, changed,
-  deleted, double press, a gap, ended links, an outage), an old Instagram cursor, paging, each error, a personal organization, the Editor and Viewer, another organization's or a revoked account
+  deleted, double press, a gap, empty pages, ended links, an outage), an old Instagram cursor, paging, each error, a personal organization, the Editor and Viewer, another organization's or a revoked account
   refused without a Meta call, the break on 190; routes 14 and 181 and the refresh recording Meta's usage, a
   `wait` pace answering `503` with `Retry-After` and no call, a `slow` pace still reading.
