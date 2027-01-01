@@ -36,7 +36,12 @@ overrides:
   'hono@<4.13.26': '^4.13.26'
   # js-yaml <4.3.2 — CVE-2026-59870 (high, !!omap quadratic CPU, fixed 4.3.1) and the
   # maxTotalMergeKeys CPU advisory (high, fixed 4.3.2). openapi-to-postmanv2 pins 4.3.0.
-  'js-yaml@<4.3.2': '^4.3.2'
+  # Raised to 4.3.3 for GHSA-2xrw-5p2q-h55j (high, uncontrolled resource consumption).
+  'js-yaml@<4.3.3': '^4.3.3'
+  # ws <8.23.4 — GHSA-rx28-c24h-x234, GHSA-w7p6-25gg-jppr, GHSA-8862-65x6-997w and
+  # GHSA-25qv-j4h4-x525 (high, denial of service). Dev tree
+  # only: @scalar/cli and @scalar/void-server resolve 8.23.1.
+  'ws@>=8.0.0 <8.23.4': '^8.23.4'
   # katex <0.18.2 — GHSA-238p-pmpm-9mq7 (low). Dev tree only: micromark-extension-math caps
   # ^0.16 and no 0.16 fix exists, so the jump is confined to it.
   'micromark-extension-math>katex': '>=0.18.2 <1'
@@ -82,6 +87,13 @@ overrides:
   # line). plugin-commonjs 28+ walks with fdir instead of glob and still accepts rollup ^2.68, so
   # the major jump is confined to the bundler.
   '@stoplight/spectral-ruleset-bundler>@rollup/plugin-commonjs': '^29.1.0'
+  # glob <15.0.14 — GHSA-ph72-6qx5-m2gq (moderate) and GHSA-w4g8-mp59-hhc3 (low), both an ignore pattern
+  # that is bypassed, fixed only on the 15 line; 14.0.9 clears only GHSA-c2rc-mfgr-7g6v and
+  # GHSA-hp5p-9wvv-f553. Production tree: @fastify/static and @sentry/bundler-plugins declare ^14 up to
+  # their newest. Capped below 15.0.16: from there `Ignore.ignored()` calls `isDirectory()` on the path,
+  # which @sentry/bundler-plugins' upload filter does not pass, so it throws once `sourcemaps.assets` or
+  # `sourcemaps.ignore` is set. Drop once both declare 15.
+  'glob@>=14 <15.0.14': '>=15.0.14 <15.0.16'
 
 # Vitest 5 joins suite + test names with " > "; @stryker-mutator/vitest-runner 10.0.0 joins its test ids
 # with spaces, so no test matched and every mutant ran zero tests. Drop once the runner ships the fix
