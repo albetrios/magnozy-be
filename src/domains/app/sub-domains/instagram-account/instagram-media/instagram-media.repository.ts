@@ -990,7 +990,8 @@ export class InstagramMediaRepository {
 
   /** Deletes every stored post of the account (Meta's data deletion, IA20); returns how many. */
   async deleteForAccount({ organizationId, channelAccountId }: ChannelAccountKey): Promise<number> {
-    // The post list goes with its posts: the next one is read from Instagram again.
+    // The post list goes with its posts: the next one is read from Instagram again. An account whose
+    // list was never read, or is reset already, is not written: Meta may send a deletion twice.
     await this.db()
       .update(instagram_accounts)
       .set({
@@ -1002,6 +1003,10 @@ export class InstagramMediaRepository {
         and(
           eq(instagram_accounts.organization_id, organizationId),
           eq(instagram_accounts.channel_account_id, channelAccountId),
+          or(
+            isNotNull(instagram_accounts.media_synced_at),
+            isNotNull(instagram_accounts.media_synced_back_to),
+          ),
         ),
       );
     const rows = await this.db()
