@@ -361,16 +361,23 @@ async function readTarget({
 }
 
 /**
- * fix-check-reconnect-race: runs a check's write on Meta's answer only while the connection still
- * holds the token the check read — in one organization unit that first locks the connection row
- * (the row a login's upsert locks first, so a reconnect in flight commits before; lock order
- * connection → token → accounts, as the login and route 5's disconnect — a login that moves the last
- * account off another connection locks that account first, a rare cycle Postgres resolves by
- * aborting one side, P-D11), then re-reads the token in a new statement. A service the
- * write calls joins this unit (same-organization reuse). A changed or missing token → `superseded`,
- * nothing written.
+ * fix-check-reconnect-race: runs a job's write on Meta's answer only while the connection still
+ * holds the token the job's call used.
+ *
+ * @remarks
+ * - **Algorithm:** one organization unit that first locks the connection row (the row a login's
+ *   upsert locks first, so a reconnect in flight commits before; lock order connection → token →
+ *   accounts, as the login and route 5's disconnect — a login that moves the last account off another
+ *   connection locks that account first, a rare cycle Postgres resolves by aborting one side, P-D11),
+ *   then re-reads the token in a new statement. A service the write calls joins this unit
+ *   (same-organization reuse).
+ * - **Failure modes:** a changed or missing token → `isSuperseded`, nothing written; a database error
+ *   propagates.
+ * - **Side effects:** those of `write`.
+ * - **Notes:** also guards the stop after Meta's third refusal in a row in the Instagram account jobs
+ *   and the insights snapshot.
  */
-async function whileTokenUnchanged<TResult>({
+export async function whileTokenUnchanged<TResult>({
   organizationPublicId,
   connection,
   encryptedAccessToken,
@@ -378,7 +385,7 @@ async function whileTokenUnchanged<TResult>({
 }: {
   organizationPublicId: string;
   connection: ChannelConnectionKey;
-  /** The ciphertext the check sent to Meta. */
+  /** The ciphertext the job sent to Meta. */
   encryptedAccessToken: string;
   write: (databaseHandle: WorkerDatabaseHandle) => Promise<TResult>;
 }): Promise<{ isSuperseded: true } | { isSuperseded: false; result: TResult }> {

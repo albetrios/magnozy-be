@@ -84,9 +84,15 @@ const ACCOUNT_REFUSED = {
 /** What Meta answers on one path in these tests, or the network failing on the way. */
 type MetaAnswer = { status: number; body: unknown } | 'timeout';
 
+/** Runs right before each database step of a job; `null` — nothing does. */
+let beforeDatabaseSlot: (() => Promise<void>) | null = null;
+
 const CONTEXT = {
   jobId: 'job-account-refused-stop',
-  runInDatabaseSlot: <T>(callback: () => Promise<T>) => callback(),
+  runInDatabaseSlot: async <T>(callback: () => Promise<T>): Promise<T> => {
+    await beforeDatabaseSlot?.();
+    return callback();
+  },
   returnTicket: async (delayMilliseconds: number): Promise<never> => {
     throw new Error(`unexpected ticket return after ${delayMilliseconds} ms`);
   },
@@ -140,6 +146,7 @@ describe('Meta refusing one account three times in a row stops it', () => {
   });
 
   beforeEach(async () => {
+    beforeDatabaseSlot = null;
     await noticeQueue.obliterate({ force: true });
     await cleanupDatabase();
     await seedAllPermissions();
@@ -550,6 +557,37 @@ describe('Meta refusing one account three times in a row stops it', () => {
     expect(await refusalsInARow()).toBe(1);
     expect(await accountStatus()).toBe('connected');
   });
+
+  it.each([
+    {
+      job: 'subscription check',
+      run: () => subscriptionCheck(ACCOUNT_REFUSED),
+      outcome: 'unavailable',
+    },
+    { job: 'insights snapshot', run: () => insightSnapshot(ACCOUNT_REFUSED), outcome: 'refused' },
+  ])(
+    'a reconnect between the third refusal of the $job and its stop wins: nothing is stopped, no one is told',
+    async ({ run, outcome }) => {
+      await subscriptionCheck(ACCOUNT_REFUSED);
+      await subscriptionCheck(ACCOUNT_REFUSED);
+      let isReconnected = false;
+      beforeDatabaseSlot = async () => {
+        if (isReconnected || (await refusalsInARow()) < 3) return;
+        isReconnected = true;
+        await reconnect();
+      };
+
+      await expect(run()).resolves.toEqual({ outcome });
+
+      expect(isReconnected).toBe(true);
+      expect(await accountStatus()).toBe('connected');
+      expect(await refusalsInARow()).toBe(0);
+      for (const lane of await readLaneRows(channelAccountId)) {
+        expect(lane.stop_reason).toBeNull();
+      }
+      expect(await noticeJobs()).toHaveLength(0);
+    },
+  );
 
   it('two jobs refused at the same moment stop the account once, with one notice', async () => {
     await subscriptionCheck(ACCOUNT_REFUSED);

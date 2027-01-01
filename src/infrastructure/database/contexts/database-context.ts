@@ -233,7 +233,8 @@ const principalIdentityReuseStorage = new AsyncLocalStorage<{
  * - **Failure modes:** a refused switch aborts the transaction, so every statement behind it is
  *   refused too (25P02); the switch's own error surfaces. The restore runs whether the callback
  *   succeeds or fails; a refused restore aborts the transaction the same way, and the unit of work
- *   refuses to commit it (`assertTransactionNotFailed`).
+ *   refuses to commit it (`assertTransactionNotFailed`). A callback that failed surfaces its own
+ *   error, never the restore's: an aborted transaction refuses the restore too.
  */
 async function runWithLayeredUserIdentity<T>(options: {
   databaseHandle: RequestScopedPostgresDatabase;
@@ -258,9 +259,12 @@ async function runWithLayeredUserIdentity<T>(options: {
       }),
     ),
   );
+  let isCallbackDone = false;
   try {
     if (!isPipelined(options.databaseHandle)) await switched;
-    return await options.callback();
+    const result = await options.callback();
+    isCallbackDone = true;
+    return result;
   } finally {
     // Rejects with the switch's own error, the cause of the callback's when it was refused.
     const previousUserPublicId = readExchangedConfig(await switched);
@@ -273,7 +277,10 @@ async function runWithLayeredUserIdentity<T>(options: {
           }),
         ),
       );
-      if (!isPipelined(options.databaseHandle)) await restored;
+      if (!isPipelined(options.databaseHandle)) {
+        // safe-catch: only behind a failed callback, whose own error is the one to surface.
+        await (isCallbackDone ? restored : restored.catch(() => undefined));
+      }
     }
   }
 }

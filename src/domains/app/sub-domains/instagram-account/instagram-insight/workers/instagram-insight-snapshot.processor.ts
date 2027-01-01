@@ -30,6 +30,7 @@ import {
   MetaGraphApiError,
 } from '@/domains/app/sub-domains/channel-connection/channel-connection-meta/meta-graph-error.util.js';
 import { isMetaTokenRefused } from '@/domains/app/sub-domains/channel-connection/channel-connection-error.util.js';
+import { whileTokenUnchanged } from '@/domains/app/sub-domains/channel-connection/workers/channel-connection-token-check.processor.js';
 import { createRetentionInstagramAccountRepository } from '@/domains/app/sub-domains/instagram-account/instagram-account.repository.js';
 import type { InstagramMediaService } from '@/domains/app/sub-domains/instagram-account/instagram-media/instagram-media.service.js';
 import type { ChannelAccountService } from '@/domains/app/sub-domains/channel-account/channel-account.service.js';
@@ -500,7 +501,9 @@ async function breakAccount({ run, error }: { run: SnapshotRun; error: unknown }
 
 /**
  * Counts Meta's refusal of the account itself (code 100, subcode 33 — `countChannelAccountRefusal`);
- * the third in a row stops the account, its notice naming the codes. Any other failure counts nothing.
+ * the third in a row stops the account, its notice naming the codes — only while the connection still
+ * holds the token Meta refused (`whileTokenUnchanged`): after a reconnect the account goes on. Any
+ * other failure counts nothing.
  */
 async function countRefusalOrStop({ run, error }: { run: SnapshotRun; error: unknown }): Promise<{
   refusalsInARow: number | null;
@@ -511,17 +514,23 @@ async function countRefusalOrStop({ run, error }: { run: SnapshotRun; error: unk
     error,
   });
   if (stopRefusal === null) return { refusalsInARow, isStopped: false };
-  const { channelAccount } = run.prepared.access;
-  await run.runInDatabaseSlot(() =>
-    run.services.channelAccountService.markAccountBroken({
-      scope: run.scope,
-      organizationId: channelAccount.organizationId,
-      channelAccountId: channelAccount.channelAccountId,
-      requestId: run.call.requestId,
-      metaRefusal: stopRefusal,
+  const { channelAccount, channelConnection } = run.prepared.access;
+  const { isSuperseded } = await run.runInDatabaseSlot(() =>
+    whileTokenUnchanged({
+      organizationPublicId: run.logFields.organizationPublicId,
+      connection: channelConnection,
+      encryptedAccessToken: run.prepared.encryptedAccessToken,
+      write: () =>
+        run.services.channelAccountService.markAccountBroken({
+          scope: run.scope,
+          organizationId: channelAccount.organizationId,
+          channelAccountId: channelAccount.channelAccountId,
+          requestId: run.call.requestId,
+          metaRefusal: stopRefusal,
+        }),
     }),
   );
-  return { refusalsInARow, isStopped: true };
+  return { refusalsInARow, isStopped: !isSuperseded };
 }
 
 /** Why the catch-up stopped before its last missed day (logged). */

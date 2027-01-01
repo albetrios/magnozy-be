@@ -7,6 +7,7 @@ import {
   withAppDatabaseContext,
 } from '@/infrastructure/database/contexts/database-context.js';
 import { getRequestDatabase } from '@/infrastructure/database/contexts/database-context-runtime.js';
+import { withSavepoint } from '@/infrastructure/database/transaction.js';
 
 vi.mock('@/shared/config/env.config.js', async (importOriginal) => {
   const original = await importOriginal<typeof import('@/shared/config/env.config.js')>();
@@ -105,6 +106,64 @@ describe('units of work with DATABASE_PIPELINE_ENABLED=false', () => {
       },
     });
     expect(seen).toEqual([INNER_USER_PUBLIC_ID, OUTER_USER_PUBLIC_ID]);
+    expectOneAtATime();
+  });
+
+  /** A unit of the outer user that runs `callback` in a nested scope of the inner user. */
+  const runNested = <T>(callback: () => Promise<T>): Promise<T> =>
+    withAppDatabaseContext({
+      scope: PRINCIPAL_SCOPE.VERIFIED({ userPublicId: INNER_USER_PUBLIC_ID }),
+      callback,
+    });
+  const failStatement = () => getRequestDatabase().execute(drizzleSql`SELECT 1 / 0`);
+  const DIVISION_BY_ZERO = { cause: { code: '22012' } };
+  const ABORTED_TRANSACTION = { cause: { code: '25P02' } };
+
+  it('a failed statement of a nested user scope surfaces as itself, and nothing runs behind it', async () => {
+    await expect(
+      withAppDatabaseContext({
+        scope: SCOPE,
+        callback: async () => {
+          await expect(runNested(failStatement)).rejects.toMatchObject(DIVISION_BY_ZERO);
+          // The transaction is aborted: no later statement can run as the inner user.
+          await expect(readIdentity()).rejects.toMatchObject(ABORTED_TRANSACTION);
+          return runNested(failStatement);
+        },
+      }),
+    ).rejects.toMatchObject(ABORTED_TRANSACTION);
+    await expect(
+      withAppDatabaseContext({ scope: SCOPE, callback: () => runNested(failStatement) }),
+    ).rejects.toMatchObject(DIVISION_BY_ZERO);
+    expectOneAtATime();
+  });
+
+  it('gives the outer user back after a nested scope that failed in a savepoint, or without a statement', async () => {
+    const seen = await withAppDatabaseContext({
+      scope: SCOPE,
+      callback: async () => {
+        await expect(withSavepoint(() => runNested(failStatement))).rejects.toMatchObject(
+          DIVISION_BY_ZERO,
+        );
+        const afterSavepoint = (await readIdentity()).user;
+        await expect(
+          runNested(async () => {
+            throw new Error('nested failure');
+          }),
+        ).rejects.toThrow('nested failure');
+        return [afterSavepoint, (await readIdentity()).user];
+      },
+    });
+    expect(seen).toEqual([OUTER_USER_PUBLIC_ID, OUTER_USER_PUBLIC_ID]);
+    expectOneAtATime();
+  });
+
+  it('a refused restore still fails the unit when the nested scope itself succeeded', async () => {
+    await expect(
+      withAppDatabaseContext({
+        scope: SCOPE,
+        callback: () => runNested(() => failStatement().then(undefined, () => undefined)),
+      }),
+    ).rejects.toMatchObject(ABORTED_TRANSACTION);
     expectOneAtATime();
   });
 });

@@ -140,9 +140,12 @@ interface InstagramPostStretch {
   posts: InstagramMediaValues[];
   /** The publish time the stretch reaches back to; `null` when it holds no post. */
   oldestAt: Date | null;
+  /** Older posts are left to read — also when no page held a post and Instagram still names a next one. */
   hasOlder: boolean;
   isCollaboratorsExpansionRefused: boolean;
   isCollaboratorsRead: boolean;
+  /** The pages of Instagram's list it took: more than one only behind a page without a post. */
+  pagesRead: number;
 }
 
 /** The account as a post list read found it, and the stored page — `null` when its posts were never read. */
@@ -304,7 +307,8 @@ function toRefreshOutput({
  *   (another organization's, a revoked or a non-Instagram account), `404 instagram_reconnect_required`
  *   (the account or its connection is `error` — no call — or Meta refused the token or a
  *   permission), `503 instagram_unavailable` with `Retry-After` (Meta down, failing, throttling, its
- *   circuit open, or the account's Meta pace saying wait — MD3), `503 instagram_not_configured` (the
+ *   circuit open, its post list without a post where there must be some, or the account's Meta pace
+ *   saying wait — MD3), `503 instagram_not_configured` (the
  *   app settings unset) — 2.C.9. A usage read that fails is logged and the read goes on (fail open).
  *   While Meta fails, the stored posts are still listed; only a page that has none answers the `503`.
  *
@@ -949,6 +953,10 @@ export class InstagramMediaService {
    * time leaves no hole: what was read before still counts (`media_synced_back_to` moves back, never
    * forward). A stretch that does not reach it starts over from its own oldest post, and the older posts
    * are read again as someone scrolls to them.
+   *
+   * No post at all is not believed while the account has listed posts, or while Instagram names a next
+   * page: nothing is stored and the answer is `503 instagram_unavailable`. A later page without a post
+   * does not end the list either, because Instagram just said that it goes on.
    */
   private async readNewestPosts({
     input,
@@ -964,37 +972,78 @@ export class InstagramMediaService {
     let before: Date | null = null;
     let isCollaboratorsRead = true;
     let isLastReadMet = false;
+    let hasOlder = false;
     let pagesRead = 0;
     do {
-      stretch = await this.readPostStretch({ input, session, before });
-      pagesRead += 1;
+      stretch = await this.readPostStretch({
+        input,
+        session,
+        before,
+        maximumPages: INSTAGRAM_MEDIA_REFRESH_MAX_META_PAGES - pagesRead,
+      });
+      pagesRead += stretch.pagesRead;
       posts.push(...stretch.posts);
       isCollaboratorsRead = isCollaboratorsRead && stretch.isCollaboratorsRead;
+      hasOlder = stretch.hasOlder || (stretch.posts.length === 0 && before !== null);
       before = stretch.oldestAt ?? before;
       isLastReadMet = lastReadAt !== null && before !== null && before < lastReadAt;
     } while (
-      stretch.hasOlder &&
+      hasOlder &&
+      stretch.posts.length > 0 &&
       !isLastReadMet &&
       lastReadAt !== null &&
       !stretch.isCollaboratorsExpansionRefused &&
       pagesRead < INSTAGRAM_MEDIA_REFRESH_MAX_META_PAGES
     );
+    if (posts.length === 0 && (hasOlder || (await this.hasListedPosts({ input, session })))) {
+      throw instagramUnavailableError(undefined);
+    }
     let listReadBackTo = before;
-    if (!stretch.hasOlder) listReadBackTo = null;
+    if (!hasOlder) listReadBackTo = null;
     else if (isLastReadMet) {
       const isPastLastRead = lastReadBackTo !== null && before !== null && before < lastReadBackTo;
-      listReadBackTo = isPastLastRead ? before : lastReadBackTo;
+      // A last read that found no post did not read the list to its end.
+      const isLastReadKept =
+        !isPastLastRead &&
+        (lastReadBackTo !== null || (await this.hasListedPosts({ input, session })));
+      listReadBackTo = isLastReadKept ? lastReadBackTo : before;
     }
     return this.storeStretch({
       input,
       session,
-      stretch: { ...stretch, posts, oldestAt: before, isCollaboratorsRead },
+      stretch: { ...stretch, posts, oldestAt: before, hasOlder, isCollaboratorsRead },
       before: null,
       listReadBackTo,
     });
   }
 
-  /** Reads and stores the 50 posts before `before`, where the last reads stopped. */
+  /** Whether the account's stored post list holds a post, however far down. */
+  private async hasListedPosts({
+    input,
+    session,
+  }: {
+    input: InstagramLiveReadInput;
+    session: InstagramLiveReadSession;
+  }): Promise<boolean> {
+    const { posts } = await withAppDatabaseContext({
+      scope: input.scope,
+      callback: () =>
+        this.mediaRepository.listPosts({
+          ...session.access.channelAccount,
+          listReadBackTo: null,
+          kind: undefined,
+          mediaType: undefined,
+          limit: 1,
+          after: undefined,
+        }),
+    });
+    return posts.length > 0;
+  }
+
+  /**
+   * Reads and stores the 50 posts before `before`, where the last reads stopped. When no page held a
+   * post and Instagram still names a next one, nothing is stored: `503 instagram_unavailable`.
+   */
   private async readOlderPosts({
     input,
     session,
@@ -1005,7 +1054,13 @@ export class InstagramMediaService {
     before: Date | null;
   }): Promise<void> {
     if (before === null) return;
-    const stretch = await this.readPostStretch({ input, session, before });
+    const stretch = await this.readPostStretch({
+      input,
+      session,
+      before,
+      maximumPages: INSTAGRAM_MEDIA_REFRESH_MAX_META_PAGES,
+    });
+    if (stretch.posts.length === 0 && stretch.hasOlder) throw instagramUnavailableError(undefined);
     await this.storeStretch({
       input,
       session,
@@ -1022,35 +1077,49 @@ export class InstagramMediaService {
    * @remarks
    * `until` is a second later than `before`, so a post of the same second is never skipped, whether or
    * not Instagram counts the bound itself; a post read twice is stored once. A page that does not go
-   * back past `before` is the end of the list — a list that never moves would be read for ever.
+   * back past `before` is the end of the list — a list that never moves would be read for ever. A page
+   * without a post that can be stored is not: while Instagram names a next page, that one is read at
+   * Instagram's cursor, at most `maximumPages` in all.
    */
   private async readPostStretch({
     input,
     session,
     before,
+    maximumPages,
   }: {
     input: InstagramLiveReadInput;
     session: InstagramLiveReadSession;
     before: Date | null;
+    maximumPages: number;
   }): Promise<InstagramPostStretch> {
-    const page = await this.readPostPage({
-      input,
-      session,
-      limit: INSTAGRAM_MEDIA_PAGE_SIZE.maximum,
-      ...(before === null ? {} : { until: new Date(before.getTime() + MILLISECONDS_PER_SECOND) }),
-    });
-    const posts = toStorableMediaValues({
-      channelAccount: session.access.channelAccount,
-      mediaItems: page.mediaItems,
-    });
+    let page: InstagramLivePostPage;
+    let posts: InstagramMediaValues[];
+    let nextCursor: string | null = null;
+    let pagesRead = 0;
+    do {
+      page = await this.readPostPage({
+        input,
+        session,
+        limit: INSTAGRAM_MEDIA_PAGE_SIZE.maximum,
+        ...(nextCursor === null ? {} : { after: nextCursor }),
+        ...(before === null ? {} : { until: new Date(before.getTime() + MILLISECONDS_PER_SECOND) }),
+      });
+      pagesRead += 1;
+      posts = toStorableMediaValues({
+        channelAccount: session.access.channelAccount,
+        mediaItems: page.mediaItems,
+      });
+      nextCursor = page.nextCursor;
+    } while (posts.length === 0 && nextCursor !== null && pagesRead < maximumPages);
     const oldestAt = posts.at(-1)?.publishedAt ?? null;
-    const isMovingBack = oldestAt !== null && (before === null || oldestAt < before);
+    const isMovingBack = oldestAt === null || before === null || oldestAt < before;
     return {
       posts,
       oldestAt,
       hasOlder: page.hasOlder && isMovingBack,
       isCollaboratorsExpansionRefused: page.isCollaboratorsExpansionRefused,
       isCollaboratorsRead: page.isCollaboratorsRead,
+      pagesRead,
     };
   }
 
