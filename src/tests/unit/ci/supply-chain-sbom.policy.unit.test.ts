@@ -59,6 +59,8 @@ describe('supply chain SBOM policy (#94 p3-sbom-syft)', () => {
     expect(workspace).toContain('one `- GHSA-…` line each, under a comment naming its path');
     expect(workspace).toContain("'@stryker-mutator/core>minimatch': '^11.0.25'");
     expect(workspace).toContain("'glob>minimatch': '^11.0.25'");
+    // Capped: glob 15.0.16+ breaks the Sentry plugin's upload filter (the reason is beside the override).
+    expect(workspace).toContain("'glob@>=14 <15.0.14': '>=15.0.14 <15.0.16'");
   });
 
   it('generates CycloneDX SBOM post-merge and attaches it when release-please publishes', () => {
