@@ -18,7 +18,11 @@ import {
   assertTeamOrganizationForRead,
 } from '@/domains/tenancy/sub-domains/organization/organization-capability.js';
 import type { InstagramAccountProfile } from '@/domains/app/sub-domains/channel-connection/channel-connection-meta/meta-graph.client.js';
-import type { ChannelConnectionRepository } from '@/domains/app/sub-domains/channel-connection/channel-connection.repository.js';
+import type { MetaAccountRefusal } from '@/domains/app/sub-domains/channel-connection/channel-connection-meta/meta-graph-error.util.js';
+import type {
+  ChannelConnectionRepository,
+  ChannelConnectionRow,
+} from '@/domains/app/sub-domains/channel-connection/channel-connection.repository.js';
 import type { ChannelConnectionTokenService } from '@/domains/app/sub-domains/channel-connection/channel-connection-token.service.js';
 import type {
   ChannelConnectionAccount,
@@ -64,6 +68,7 @@ import {
   type ChannelFeature,
 } from './channel-account-capabilities.constants.js';
 import { channelAccountNotFoundError } from './channel-account-error.util.js';
+import { clearChannelAccountRefusals } from './channel-account-refusal-count.cache.js';
 import type {
   ChannelAccountRepository,
   ChannelAccountRow,
@@ -139,6 +144,32 @@ interface ChannelFeatureInputs {
   scopesSource: 'account' | 'connection';
   /** The organization's entitlement — the plan step reads `can()` from it (change-plan-gates AP2). */
   entitlement: EntitlementSnapshot;
+}
+
+/** The rows route 153 reads about one account. */
+interface AccountCapabilityRows {
+  account: ChannelAccountRow;
+  connection: ChannelConnectionRow | undefined;
+  instagram: InstagramAccountRow | null;
+  activeStop: Awaited<ReturnType<ChannelAccountLanePort['readActiveStop']>>;
+}
+
+/** The feature check's inputs from the rows that hold them. */
+function toFeatureInputs({
+  account,
+  connection,
+  entitlement,
+}: {
+  account: ChannelAccountRow;
+  connection: ChannelConnectionRow | undefined;
+  entitlement: EntitlementSnapshot;
+}): ChannelFeatureInputs {
+  return {
+    channel: account.channel as ChannelAccountChannel,
+    grantedScopes: account.scopes ?? connection?.scopes ?? [],
+    scopesSource: (account.scopes ?? null) === null ? 'connection' : 'account',
+    entitlement,
+  };
 }
 
 /** The account as the channel connection's port names it, from its row and Instagram extension. */
@@ -240,6 +271,38 @@ function toBlocker({
   ];
 }
 
+/** Route 153's blockers of one account, from what is stored (AC2). */
+function toBlockers({
+  account,
+  connection,
+  instagram,
+  activeStop,
+}: AccountCapabilityRows): ChannelAccountBlockerOutput[] {
+  const isInError =
+    account.connection_status === CHANNEL_ACCOUNT_STATUS.ERROR ||
+    connection?.status === CHANNEL_ACCOUNT_STATUS.ERROR;
+  // A stored value (a lane stop's reason, the plan stop) is checked against the blocker list.
+  const found: { blocker: string; since: Date | null }[] = [
+    ...(isInError
+      ? [{ blocker: 'connection_error', since: connection?.status_changed_at ?? null }]
+      : []),
+    ...(activeStop === null ? [] : [{ blocker: activeStop.reason, since: null }]),
+    ...(account.plan_stop_reason === null
+      ? []
+      : [{ blocker: account.plan_stop_reason, since: account.plan_stopped_at }]),
+    ...(instagram?.messages_webhook_missing_at == null
+      ? []
+      : [{ blocker: 'messages_webhook_missing', since: instagram.messages_webhook_missing_at }]),
+    ...(account.paused_at === null ? [] : [{ blocker: 'paused', since: account.paused_at }]),
+  ];
+  const seen = new Set<string>();
+  return found.flatMap(toBlocker).filter((item) => {
+    if (seen.has(item.blocker)) return false;
+    seen.add(item.blocker);
+    return true;
+  });
+}
+
 /**
  * The channel account service (feat-instagram-dm-sending routes-final § 1B — routes 6–10): lists and
  * reads the organization's accounts, disconnects one, pauses and resumes its sending; the plan
@@ -309,13 +372,25 @@ export class ChannelAccountService
       callback: async () => {
         const organizationId = await this.requireReadableOrganization(scope);
         const accounts = await this.accountRepository.listLive({ organizationId, channels });
-        const instagramById = await this.readInstagramRows({ scope, organizationId, accounts });
-        const connections = await this.connectionRepository.findByIds({
-          organizationId,
-          channelConnectionIds: [
-            ...new Set(accounts.map((account) => account.channel_connection_id)),
-          ],
-        });
+        // Independent reads sent together: one round trip, however many accounts there are.
+        const [instagramById, connections, activeStops] = await Promise.all([
+          this.readInstagramRows({ scope, organizationId, accounts }),
+          this.connectionRepository.findByIds({
+            organizationId,
+            channelConnectionIds: [
+              ...new Set(accounts.map((account) => account.channel_connection_id)),
+            ],
+          }),
+          Promise.all(
+            accounts.map((account) =>
+              this.lanePort?.readActiveStop({
+                scope,
+                organizationId,
+                channelAccountId: account.id,
+              }),
+            ),
+          ),
+        ]);
         const connectionPublicIds = new Map(
           connections.map((connection) => [connection.id, connection.public_id]),
         );
@@ -323,27 +398,19 @@ export class ChannelAccountService
           const row = instagramById.get(channelAccountId);
           return row === undefined ? null : serializeInstagramMessageAccess(row);
         };
-        const summaries: ChannelAccountSummaryOutput[] = [];
-        for (const account of accounts) {
-          const activeStop = await this.lanePort?.readActiveStop({
-            scope,
-            organizationId,
-            channelAccountId: account.id,
-          });
-          summaries.push(
-            serializeChannelAccountSummary({
-              account,
-              channel_connection_public_id:
-                connectionPublicIds.get(account.channel_connection_id) ?? '',
-              profile_picture_url: instagramById.get(account.id)?.profile_picture_url ?? null,
-              has_lane_stop: activeStop != null,
-              instagram_message_access: instagramRow(account.id),
-              instagram_followers_count: instagramById.get(account.id)?.followers_count ?? null,
-            }),
-          );
-        }
-        return summaries;
+        return accounts.map((account, index) =>
+          serializeChannelAccountSummary({
+            account,
+            channel_connection_public_id:
+              connectionPublicIds.get(account.channel_connection_id) ?? '',
+            profile_picture_url: instagramById.get(account.id)?.profile_picture_url ?? null,
+            has_lane_stop: activeStops.at(index) != null,
+            instagram_message_access: instagramRow(account.id),
+            instagram_followers_count: instagramById.get(account.id)?.followers_count ?? null,
+          }),
+        );
       },
+      readOnly: true,
     });
   }
 
@@ -369,6 +436,7 @@ export class ChannelAccountService
         const account = await this.requireLiveAccount({ organizationId, channelAccountPublicId });
         return this.toAccountOutput({ scope, organizationId, account });
       },
+      readOnly: true,
     });
   }
 
@@ -378,8 +446,9 @@ export class ChannelAccountService
    *
    * @remarks
    * Algorithm: one unit — the team check, the account (not revoked), its connection, Instagram row
-   * and active lane stop; then the feature inputs (the same read every feature use makes) and
-   * {@link checkFeature} once per feature of `CHANNEL_FEATURE_KEYS`. Blockers come from what is
+   * and active lane stop, and the organization's entitlement (one resolve, P24) — then
+   * {@link checkFeature} once per feature of `CHANNEL_FEATURE_KEYS` over the same inputs every
+   * feature use reads. Blockers come from what is
    * stored only: the account or connection in `error`, the lane stop, the plan stop, the missing
    * messaging webhooks, the owner's pause — in that order.
    * Failure modes: `404 channel_account_not_found`, `404 team_organization_required`.
@@ -392,31 +461,20 @@ export class ChannelAccountService
     scope: OrganizationPrincipalDatabaseScope;
     channelAccountPublicId: string;
   }): Promise<ChannelAccountCapabilitiesOutput> {
-    const { organizationId, account, blockers } = await withAppDatabaseContext({
+    const { account, inputs, blockers } = await withAppDatabaseContext({
       scope,
       callback: async () => {
-        const readableOrganizationId = await this.requireReadableOrganization(scope);
-        const row = await this.requireLiveAccount({
-          organizationId: readableOrganizationId,
-          channelAccountPublicId,
-        });
+        const [entitlement, read] = await Promise.all([
+          this.readEntitlementSnapshot({ scope }),
+          this.readAccountForCapabilities({ scope, channelAccountPublicId }),
+        ]);
         return {
-          organizationId: readableOrganizationId,
-          account: row,
-          blockers: await this.readBlockers({
-            scope,
-            organizationId: readableOrganizationId,
-            account: row,
-          }),
+          account: read.account,
+          inputs: toFeatureInputs({ ...read, entitlement }),
+          blockers: toBlockers(read),
         };
       },
-    });
-    // A read: no request snapshot, so the inputs resolve the entitlement once (P24).
-    const inputs = await this.readFeatureInputs({
-      scope,
-      organizationId,
-      channelAccountId: account.id,
-      entitlement: undefined,
+      readOnly: true,
     });
     return {
       channel_account_id: account.public_id,
@@ -686,7 +744,9 @@ export class ChannelAccountService
    * an account missing from the assigned list, and the send errors (5, 6). The winner enqueues the
    * reconnect notice (WC-46, through the Instagram account service) and stops the account's lanes
    * until a reconnect (`login_expired`, `account_not_shared`, or `wrong_permission` for Meta's
-   * permission refusal of that account alone — SN5, P354, through the lane port).
+   * permission refusal of that account alone — SN5, P354, through the lane port). With `metaRefusal`
+   * — Meta refused the account itself several times in a row (`countChannelAccountRefusal`) — the
+   * notice names Meta's codes.
    *
    * @remarks
    * Algorithm: one unit — the account, its Instagram row, the guarded change of the account's
@@ -700,10 +760,13 @@ export class ChannelAccountService
     organizationId,
     channelAccountId,
     requestId,
+    metaRefusal,
     stopReason = 'login_expired',
   }: ChannelConnectionAccountScope & {
     channelAccountId: number;
     requestId?: string | undefined;
+    /** Meta's answer when it refused the account itself several times in a row. */
+    metaRefusal?: MetaAccountRefusal | undefined;
     /** The lanes' stop the break starts (SN5): a refused token by default. */
     stopReason?: 'login_expired' | 'account_not_shared' | 'wrong_permission' | undefined;
   }): Promise<boolean> {
@@ -720,6 +783,7 @@ export class ChannelAccountService
           scope,
           instagramAccount: instagramKeyOf(instagram),
           connectionStatus: 'error',
+          metaRefusal,
           requestId,
         });
         if (broken === null) return false;
@@ -992,15 +1056,17 @@ export class ChannelAccountService
               });
         }
         if (row === null) return null;
-        const [connection] = await this.connectionRepository.findByIds({
-          organizationId,
-          channelConnectionIds: [row.channel_connection_id],
-        });
-        const extensions = await this.instagramExtensionService.findByChannelAccountIds({
-          scope,
-          organizationId,
-          channelAccountIds: [row.id],
-        });
+        const [[connection], extensions] = await Promise.all([
+          this.connectionRepository.findByIds({
+            organizationId,
+            channelConnectionIds: [row.channel_connection_id],
+          }),
+          this.instagramExtensionService.findByChannelAccountIds({
+            scope,
+            organizationId,
+            channelAccountIds: [row.id],
+          }),
+        ]);
         const extension = extensions.get(row.id);
         return {
           id: row.id,
@@ -1629,7 +1695,8 @@ export class ChannelAccountService
   /**
    * After the pick's or the reconnect's commit: one account set-up task per Instagram account
    * (WC-30, AC-1.7) — the webhook fields, starter questions and message-access probe run in the task
-   * worker, retried on their ladder; never throws.
+   * worker, retried on their ladder; never throws. The account's refusals in a row start again at 0
+   * first, so one new refusal never stops an account its owner just connected.
    */
   async startAccountSetups({
     scope,
@@ -1640,6 +1707,7 @@ export class ChannelAccountService
   }): Promise<void> {
     for (const target of accounts) {
       if (target.channel !== 'instagram') continue;
+      await clearChannelAccountRefusals({ channelAccountPublicId: target.publicId });
       await startInstagramAccountChainBestEffort({
         jobName: INSTAGRAM_ACCOUNT_SETUP_JOB_NAME,
         organizationPublicId: scope.organizationPublicId,
@@ -1741,59 +1809,31 @@ export class ChannelAccountService
           organizationId,
           channelConnectionIds: [account.channel_connection_id],
         });
-        return {
-          channel: account.channel as ChannelAccountChannel,
-          grantedScopes: account.scopes ?? connection?.scopes ?? [],
-          scopesSource: (account.scopes ?? null) === null ? 'connection' : 'account',
-          entitlement: snapshot,
-        };
+        return toFeatureInputs({ account, connection, entitlement: snapshot });
       },
+      readOnly: true,
     });
   }
 
-  /** Route 153's blockers of one account, from what is stored, inside the caller's unit (AC2). */
-  private async readBlockers({
+  /** Route 153's stored rows of one live account, inside the caller's unit (AC2). */
+  private async readAccountForCapabilities({
     scope,
-    organizationId,
-    account,
+    channelAccountPublicId,
   }: {
     scope: OrganizationPrincipalDatabaseScope;
-    organizationId: number;
-    account: ChannelAccountRow;
-  }): Promise<ChannelAccountBlockerOutput[]> {
-    const [connection] = await this.connectionRepository.findByIds({
-      organizationId,
-      channelConnectionIds: [account.channel_connection_id],
-    });
-    const instagram = await this.findInstagramRow({ scope, organizationId, account });
-    const activeStop = await this.lanePort?.readActiveStop({
-      scope,
-      organizationId,
-      channelAccountId: account.id,
-    });
-    const isInError =
-      account.connection_status === CHANNEL_ACCOUNT_STATUS.ERROR ||
-      connection?.status === CHANNEL_ACCOUNT_STATUS.ERROR;
-    // A stored value (a lane stop's reason, the plan stop) is checked against the blocker list.
-    const found: { blocker: string; since: Date | null }[] = [
-      ...(isInError
-        ? [{ blocker: 'connection_error', since: connection?.status_changed_at ?? null }]
-        : []),
-      ...(activeStop == null ? [] : [{ blocker: activeStop.reason, since: null }]),
-      ...(account.plan_stop_reason === null
-        ? []
-        : [{ blocker: account.plan_stop_reason, since: account.plan_stopped_at }]),
-      ...(instagram?.messages_webhook_missing_at == null
-        ? []
-        : [{ blocker: 'messages_webhook_missing', since: instagram.messages_webhook_missing_at }]),
-      ...(account.paused_at === null ? [] : [{ blocker: 'paused', since: account.paused_at }]),
-    ];
-    const seen = new Set<string>();
-    return found.flatMap(toBlocker).filter((item) => {
-      if (seen.has(item.blocker)) return false;
-      seen.add(item.blocker);
-      return true;
-    });
+    channelAccountPublicId: string;
+  }): Promise<AccountCapabilityRows> {
+    const organizationId = await this.requireReadableOrganization(scope);
+    const account = await this.requireLiveAccount({ organizationId, channelAccountPublicId });
+    const [[connection], instagram, activeStop] = await Promise.all([
+      this.connectionRepository.findByIds({
+        organizationId,
+        channelConnectionIds: [account.channel_connection_id],
+      }),
+      this.findInstagramRow({ scope, organizationId, account }),
+      this.lanePort?.readActiveStop({ scope, organizationId, channelAccountId: account.id }),
+    ]);
+    return { account, connection, instagram, activeStop: activeStop ?? null };
   }
 
   /** The Channel account object of one row, inside the caller's unit. */
@@ -1806,18 +1846,19 @@ export class ChannelAccountService
     organizationId: number;
     account: ChannelAccountRow;
   }): Promise<ChannelAccountOutput> {
-    const [connection] = await this.connectionRepository.findByIds({
-      organizationId,
-      channelConnectionIds: [account.channel_connection_id],
-    });
-    const instagram = await this.findInstagramRow({ scope, organizationId, account });
-    const settings =
-      instagram === null
-        ? null
-        : await this.instagramSettingsService.findSettings({
-            scope,
-            channelAccount: { organizationId, channelAccountId: account.id },
-          });
+    const [[connection], instagram, storedSettings, activeStop] = await Promise.all([
+      this.connectionRepository.findByIds({
+        organizationId,
+        channelConnectionIds: [account.channel_connection_id],
+      }),
+      this.findInstagramRow({ scope, organizationId, account }),
+      this.instagramSettingsService.findSettings({
+        scope,
+        channelAccount: { organizationId, channelAccountId: account.id },
+      }),
+      this.lanePort?.readActiveStop({ scope, organizationId, channelAccountId: account.id }),
+    ]);
+    const settings = instagram === null ? null : storedSettings;
     const userPublicIds = await this.organizationService.resolveUserPublicIdsByInternalIds(
       [account.connected_by_user_id, settings?.updated_by_user_id ?? null].filter(
         (identifier): identifier is number => identifier !== null,
@@ -1825,12 +1866,6 @@ export class ChannelAccountService
     );
     const publicIdOf = (identifier: number | null): string | null =>
       identifier === null ? null : (userPublicIds.get(identifier) ?? null);
-    const activeStop =
-      (await this.lanePort?.readActiveStop({
-        scope,
-        organizationId,
-        channelAccountId: account.id,
-      })) ?? null;
     return serializeChannelAccount({
       account,
       channel_connection: {
@@ -1839,7 +1874,7 @@ export class ChannelAccountService
         status: connection?.status ?? '',
       },
       connected_by_user_public_id: publicIdOf(account.connected_by_user_id),
-      active_stop: activeStop,
+      active_stop: activeStop ?? null,
       instagram:
         instagram === null || settings === null
           ? null

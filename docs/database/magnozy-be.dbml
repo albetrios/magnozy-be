@@ -843,6 +843,8 @@ Table app.instagram_accounts {
   last_event_received_at timestamptz
   last_handoff_reason varchar(20)
   media_count int [not null]
+  media_synced_at timestamptz
+  media_synced_back_to timestamptz
   message_access varchar(10) [not null]
   message_access_checked_at timestamptz
   messages_webhook_missing_at timestamptz
@@ -1065,6 +1067,7 @@ Table app.instagram_media {
   is_comment_enabled boolean [not null]
   last_comment_at timestamptz
   like_count int [not null]
+  listed_at timestamptz
   live_ended_at timestamptz
   media_product_type varchar(20)
   media_type varchar(20)

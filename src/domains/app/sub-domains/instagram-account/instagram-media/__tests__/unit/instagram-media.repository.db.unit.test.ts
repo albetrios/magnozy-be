@@ -548,4 +548,164 @@ describe('InstagramMediaRepository (database)', () => {
       ),
     ).resolves.toEqual([]);
   });
+
+  describe('the post list (route 13)', () => {
+    /** Post number `position`, 1 the newest, a minute apart. */
+    const post = (position: number, overrides: Partial<InstagramMediaValues> = {}) =>
+      mediaValues(channelAccount, {
+        instagramMediaId: String(18_030_000_000_000_000n + BigInt(position)),
+        publishedAt: new Date(Date.UTC(2026, 10, 20, 10) - position * 60_000),
+        ...overrides,
+      });
+    const publishedAt = (position: number) => post(position).publishedAt;
+    const write = (posts: InstagramMediaValues[], isListed = true, isCollaboratorsRead = true) =>
+      inOrganization(organization, () =>
+        repository.upsertManyForAccount({ channelAccount, posts, isListed, isCollaboratorsRead }),
+      );
+    const list = (options: Partial<Parameters<InstagramMediaRepository['listPosts']>[0]> = {}) =>
+      inOrganization(organization, () =>
+        repository.listPosts({
+          ...channelAccount,
+          listReadBackTo: null,
+          kind: undefined,
+          mediaType: undefined,
+          limit: 10,
+          after: undefined,
+          ...options,
+        }),
+      );
+    const positionsOf = (rows: { instagram_media_id: string }[]) =>
+      rows.map((row) => Number(BigInt(row.instagram_media_id) - 18_030_000_000_000_000n));
+
+    it('writes a page in one statement: new posts, changed ones, and one named twice', async () => {
+      await write([post(2, { caption: 'Before' })]);
+      const rows = await write([post(1), post(2, { caption: 'After' }), post(1), post(3)]);
+
+      expect(positionsOf(rows).sort()).toEqual([1, 2, 3]);
+      const { posts } = await list();
+      expect(posts.map((row) => row.caption)).toEqual([post(1).caption, 'After', post(3).caption]);
+      await expect(write([])).resolves.toEqual([]);
+    });
+
+    it('keeps what a read did not say: the collaborators not asked for, whether comments are on', async () => {
+      const collaborators = [
+        {
+          instagram_user_id: '17841400000000077',
+          username: 'other.studio',
+          invite_status: 'accepted' as const,
+        },
+      ];
+      await write([
+        post(1, {
+          collaborators,
+          isCommentEnabled: false,
+          graphData: { id: '1', is_comment_enabled: false },
+        }),
+      ]);
+      const [kept] = await write([post(1)], true, false);
+      expect(kept).toMatchObject({ collaborators, is_comment_enabled: false });
+      const [read] = await write([post(1)]);
+      expect(read).toMatchObject({ collaborators: [], is_comment_enabled: false });
+    });
+
+    it('pages newest first over the listed posts only, each once', async () => {
+      await write([1, 2, 3, 4, 5].map((position) => post(position)));
+      await write([post(6)], false); // stored by a webhook: Instagram's list was not read since
+      await inOrganization(organization, () =>
+        repository.markUnavailable({
+          ...channelAccount,
+          instagramMediaId: post(2).instagramMediaId,
+          now: new Date('2026-11-21T10:00:00.000Z'),
+        }),
+      );
+
+      const first = await list({ limit: 2 });
+      expect(positionsOf(first.posts)).toEqual([1, 3]);
+      const second = await list({ limit: 2, after: first.nextCursor ?? '' });
+      expect(positionsOf(second.posts)).toEqual([4, 5]);
+      expect(second.nextCursor).toBeNull();
+    });
+
+    it('stops where the reads from Instagram stopped, with a cursor to go on from', async () => {
+      await write([1, 2, 3, 9].map((position) => post(position)));
+      const page = await list({ listReadBackTo: publishedAt(3) });
+      expect(positionsOf(page.posts)).toEqual([1, 2, 3]);
+      expect(page.nextCursor).not.toBeNull();
+
+      const empty = await list({ listReadBackTo: publishedAt(3), after: page.nextCursor ?? '' });
+      expect(empty.posts).toEqual([]);
+      expect(empty.nextCursor).not.toBeNull();
+      const older = await list({ after: empty.nextCursor ?? '' });
+      expect(positionsOf(older.posts)).toEqual([9]);
+    });
+
+    it('filters by kind and type as Instagram media are told apart', async () => {
+      await write([
+        post(1),
+        post(2, { mediaProductType: 'reels', mediaType: 'video' }),
+        post(3, { mediaProductType: 'ad' }),
+        post(4, { mediaProductType: null, mediaType: 'video' }),
+      ]);
+      const positions = async (options: Parameters<typeof list>[0]) =>
+        positionsOf((await list(options)).posts);
+      await expect(positions({ kind: 'post' })).resolves.toEqual([1, 4]);
+      await expect(positions({ kind: 'reel' })).resolves.toEqual([2]);
+      await expect(positions({ kind: 'ad_post' })).resolves.toEqual([3]);
+      await expect(positions({ mediaType: 'video' })).resolves.toEqual([2, 4]);
+      await expect(positions({ kind: 'post', mediaType: 'video' })).resolves.toEqual([4]);
+    });
+
+    it('takes out of the list only what the stretch just read no longer names, and keeps the rows', async () => {
+      await write([1, 2, 3, 4].map((position) => post(position)));
+      const gone = await inOrganization(organization, () =>
+        repository.unlistMissingPosts({
+          ...channelAccount,
+          listedInstagramMediaIds: [post(1).instagramMediaId],
+          publishedAfter: publishedAt(3),
+          publishedBefore: null,
+        }),
+      );
+      expect(gone).toBe(1);
+      expect(positionsOf((await list()).posts)).toEqual([1, 3, 4]);
+
+      await inOrganization(organization, () =>
+        repository.unlistPosts({
+          ...channelAccount,
+          instagramMediaIds: [post(4).instagramMediaId],
+        }),
+      );
+      expect(positionsOf((await list()).posts)).toEqual([1, 3]);
+      const stored = await inOrganization(organization, () =>
+        repository.listPostsByInstagramMediaIds({
+          ...channelAccount,
+          instagramMediaIds: [4, 2, 99].map((position) => post(position).instagramMediaId),
+        }),
+      );
+      expect(positionsOf(stored)).toEqual([2, 4]);
+    });
+
+    it("never lists or changes another account's posts", async () => {
+      const otherAccount = await connectAccount({
+        organization: otherOrganization,
+        instagramUserId: '17841400000000002',
+      });
+      await write([post(1)]);
+      await inOrganization(otherOrganization, () =>
+        repository.unlistMissingPosts({
+          ...otherAccount,
+          listedInstagramMediaIds: [],
+          publishedAfter: null,
+          publishedBefore: null,
+        }),
+      );
+      expect(positionsOf((await list()).posts)).toEqual([1]);
+      const foreign = await inOrganization(otherOrganization, () =>
+        repository.listPostsByInstagramMediaIds({
+          ...otherAccount,
+          instagramMediaIds: [post(1).instagramMediaId],
+        }),
+      );
+      expect(foreign).toEqual([]);
+    });
+  });
 });

@@ -207,9 +207,14 @@ the sending gate first:
   starter questions → `starter_questions_set_at`; one read-only message-access probe (`off` logged; its answer is stored in `message_access` + `message_access_checked_at` from connect-flow R5 — the columns land in R1).
   A failed try books the next after 1, 5, 15, 60 minutes, then hourly; after the 60-minute try the
   `instagram-account:manage` holders get one notification and email (type
-  `instagram.reconnect_required`, its own text). Meta refusing the token breaks the account.
+  `instagram.reconnect_required`, its own text). Meta refusing the token breaks the account, and so does
+  its third refusal in a row of the account itself (code 100, subcode 33 — below).
 - **Webhook subscription check** (`instagram-webhook-subscription-check`, WC-25) — the 10-minute sweep
-  adds one per connected account, spread by account id. A field off on a stamped account: the stamp
+  adds one per connected account, spread by account id. Meta refusing the account itself (code 100,
+  subcode 33) is counted — one count per channel account, shared with the set-up's subscribe call, the
+  insights snapshot and the daily profile read
+  (`../channel-account/channel-account-refusal-count.cache.ts`) — and the third in a row breaks the
+  account; a good answer sets the count back to 0. A field off on a stamped account: the stamp
   emptied, a new set-up, the team alert (`app.instagram_account.webhook_subscription_lost`) and the
   missed-comment look (WC-26, a port ROUTE row R39 fills). All six on for a stamped account: the
   **messaging-webhook watch** (P358, Meta's Unified Login limit for an account shared without its linked
@@ -232,7 +237,9 @@ and sends each an in-app notification with the email channel — type `instagram
 in the organization's language, linking to the team's connected accounts (its page
 `INSTAGRAM_ACCOUNT_FRONTEND_PATH`, which notify's `buildNotificationActionUrl` links — contract C1,
 fix-lane-eight-edge-cases) — through notify's `NotificationService.createOrganizationNotifications`,
-keyed once-only by the break.
+keyed once-only by the break. A break after three refusals in a row carries Meta's answer in the job
+(`metaRefusal`: HTTP status, code, subcode — numbers only), and the notice then has its own title and
+message that name them (`instagramAccountRefusedTitle` / `…Message`).
 
 ## Events
 
@@ -276,6 +283,11 @@ The Instagram app's settings and scopes:
 - **The subscription check meets Meta down or busy** → `unavailable`, logged; the next 10-minute
   window checks again. **Meta refuses the token** (any account job) → `error` (`expired` for subcode 463) at once; a code-10
   "outside the messaging window" answer is a refusal, never a break (D32).
+- **Meta refuses the account itself** (HTTP 400, code 100, subcode 33 — gone, or no longer shared) → the
+  first two refusals in a row are logged with their count and tried again on schedule; the third →
+  `error`, the lanes stopped, one notice with Meta's codes, and no call for the account until its owner
+  connects it again. Only while the connection still holds the token Meta refused: after a reconnect in
+  between, nothing is stopped. A refused starter-question write never counts.
 - **A reconnect notice whose enqueue fails** (Redis refusing writes) → logged
   (`app.instagram_account.reconnect_notice_enqueue_failed`); no row holds it, so no sweep re-sends
   it — the Instagram page still shows the reconnect card.

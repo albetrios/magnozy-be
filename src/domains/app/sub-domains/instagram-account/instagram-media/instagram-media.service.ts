@@ -2,9 +2,19 @@ import {
   type OrganizationPrincipalDatabaseScope,
   withAppDatabaseContext,
 } from '@/infrastructure/database/contexts/database-context.js';
-import { CircuitBreakerOpenError } from '@/infrastructure/resilience/circuit-breaker.js';
-import { logger } from '@/shared/utils/infrastructure/logger.util.js';
 import {
+  RedisLockUnavailableError,
+  withRedisLock,
+} from '@/infrastructure/cache/redis-lock.util.js';
+import { CircuitBreakerOpenError } from '@/infrastructure/resilience/circuit-breaker.js';
+import { NotFoundError, ServiceUnavailableError } from '@/shared/errors/index.js';
+import { MILLISECONDS_PER_SECOND } from '@/shared/constants/ttl.constants.js';
+import { parseListCursor } from '@/shared/utils/http/pagination.util.js';
+import { logger } from '@/shared/utils/infrastructure/logger.util.js';
+import { assertTeamOrganization } from '@/domains/tenancy/sub-domains/organization/organization-capability.js';
+import type { OrganizationService } from '@/domains/tenancy/sub-domains/organization/organization.service.js';
+import {
+  type InstagramMediaCollaboratorGraphItem,
   type InstagramMediaGraphItem,
   type MetaGraphUsageRecorder,
   assertInstagramConfigured,
@@ -17,6 +27,7 @@ import {
   readAnswerCount,
   readAnswerId,
   readAnswerText,
+  readInstagramMediaItemsByIds,
 } from '@/domains/app/sub-domains/channel-connection/channel-connection-meta/meta-graph.client.js';
 import {
   MetaGraphApiError,
@@ -29,6 +40,7 @@ import type { ChannelAccountKey } from '@/domains/app/sub-domains/channel-accoun
 import type { InstagramAccountService } from '@/domains/app/sub-domains/instagram-account/instagram-account.service.js';
 import type { InstagramAccountReadAccess } from '@/domains/app/sub-domains/instagram-account/instagram-account.types.js';
 import {
+  instagramNotConnectedConflictError,
   metaGraphCircuitOpenError,
   instagramReconnectRequiredError,
   instagramUnavailableError,
@@ -37,6 +49,10 @@ import {
   INSTAGRAM_COLLABORATOR_MEDIA_PRODUCT_TYPES,
   INSTAGRAM_MEDIA_COLLABORATORS_FALLBACK_MAX_CALLS,
   INSTAGRAM_MEDIA_FILTER_MAX_META_PAGES,
+  INSTAGRAM_MEDIA_IDS_REFRESH_MAX_META_CALLS,
+  INSTAGRAM_MEDIA_PAGE_SIZE,
+  INSTAGRAM_MEDIA_REFRESH_MAX_META_PAGES,
+  INSTAGRAM_MEDIA_REFRESH_MIN_SECONDS,
   INSTAGRAM_MEDIA_SHORTCODE_MAX_LENGTH,
 } from './instagram-media.constants.js';
 import {
@@ -44,6 +60,10 @@ import {
   getCachedInstagramPickerPage,
   setCachedInstagramPickerPage,
 } from './instagram-media-picker.cache.js';
+import {
+  rememberUnansweredMedia,
+  withoutUnansweredMedia,
+} from './instagram-media-unanswered.throttle.js';
 import type {
   InstagramMediaCommentWatchValues,
   InstagramMediaRepository,
@@ -58,15 +78,18 @@ import {
   serializeInstagramCollaborativeMediaItem,
   serializeInstagramMediaItem,
   serializeInstagramStory,
+  serializeStoredInstagramMediaItem,
 } from './instagram-media.serializer.js';
 import type {
   InstagramCollaborativeMediaItemOutput,
-  InstagramMediaCollaborator,
+  InstagramMediaByIdsInput,
   InstagramMediaConnectionBreakPort,
   InstagramMediaItemOutput,
   InstagramMediaListInput,
   InstagramMediaPage,
   InstagramMediaPostListInput,
+  InstagramMediaRefreshInput,
+  InstagramMediaRefreshOutput,
   InstagramMediaUpsertInput,
   InstagramMediaUsagePort,
   InstagramStoredMediaTarget,
@@ -93,15 +116,50 @@ interface InstagramLiveReadSession {
   encryptedAccessToken: string;
 }
 
-/**
- * One post the post picker kept, as Instagram sent it (to store, fix-lane-two D35) and shaped, and
- * whether its page's collaborators expansion was refused (IM2).
- */
-interface InstagramPickedPost {
-  mediaItem: InstagramMediaGraphItem;
-  item: InstagramMediaItemOutput;
-  isCollaboratorsFallbackNeeded: boolean;
+/** What every live read needs of its caller: whose account, in whose scope, under which request id. */
+type InstagramLiveReadInput = Pick<
+  InstagramMediaListInput,
+  'scope' | 'channelAccountPublicId' | 'requestId'
+>;
+
+/** One page of Instagram's own post list, as it sent it. */
+interface InstagramLivePostPage {
+  mediaItems: InstagramMediaGraphItem[];
+  /** Instagram's cursor of the next page; `null` on the last. */
+  nextCursor: string | null;
+  /** Older posts are left to read. */
+  hasOlder: boolean;
+  /** Meta refused to list the posts with their collaborators: they were read one by one (IM2). */
+  isCollaboratorsExpansionRefused: boolean;
+  /** The items say who collaborated; `false` when a stored post must keep its own collaborators. */
+  isCollaboratorsRead: boolean;
 }
+
+/** A stretch of Instagram's post list, newest first without a hole, ready to store. */
+interface InstagramPostStretch {
+  posts: InstagramMediaValues[];
+  /** The publish time the stretch reaches back to; `null` when it holds no post. */
+  oldestAt: Date | null;
+  /** Older posts are left to read — also when no page held a post and Instagram still names a next one. */
+  hasOlder: boolean;
+  isCollaboratorsExpansionRefused: boolean;
+  isCollaboratorsRead: boolean;
+  /** The pages of Instagram's list it took: more than one only behind a page without a post. */
+  pagesRead: number;
+}
+
+/** The account as a post list read found it, and the stored page — `null` when its posts were never read. */
+interface InstagramStoredPostPage {
+  session: InstagramLiveReadSession;
+  page: { posts: InstagramMediaRow[]; nextCursor: string | null } | null;
+}
+
+/**
+ * How long one read of an account's posts may hold the account's lock: past its Meta calls. How long
+ * another read of the same account waits for it.
+ */
+const POSTS_READ_LOCK_TTL_SECONDS = 60;
+const POSTS_READ_LOCK_WAIT_MS = 15_000;
 
 /** Whether a post picker item matches the optional filters (IM4). */
 function matchesPostFilters({
@@ -159,15 +217,71 @@ function toInstagramMediaValues({
   };
 }
 
+/** {@link toInstagramMediaValues} for a page, without an item that has no id or no readable time. */
+function toStorableMediaValues({
+  channelAccount,
+  mediaItems,
+}: {
+  channelAccount: ChannelAccountKey;
+  mediaItems: readonly InstagramMediaGraphItem[];
+}): InstagramMediaValues[] {
+  return mediaItems.flatMap((mediaItem) => {
+    try {
+      return [toInstagramMediaValues({ channelAccount, mediaItem })];
+    } catch {
+      return [];
+    }
+  });
+}
+
+/** Whether the stored posts cannot answer the page yet: never read, or short while older ones are unread. */
+function isLiveReadNeeded({
+  stored,
+  limit,
+}: {
+  stored: InstagramStoredPostPage;
+  limit: number;
+}): boolean {
+  if (stored.page === null) return true;
+  return (
+    stored.session.access.account.media_synced_back_to !== null && stored.page.posts.length < limit
+  );
+}
+
+/** The refresh's answer (`POST …/media/refresh`). */
+function toRefreshOutput({
+  access,
+  refreshedAt,
+  addedCount,
+}: {
+  access: InstagramAccountReadAccess;
+  /** When this refresh read the newest posts; `undefined` when it read nothing. */
+  refreshedAt?: Date | null;
+  addedCount?: number;
+}): InstagramMediaRefreshOutput {
+  return {
+    channel_account_id: access.account.public_id,
+    refreshed_at: (refreshedAt ?? access.account.media_synced_at)?.toISOString() ?? null,
+    is_from_instagram: refreshedAt !== undefined,
+    added_count: addedCount ?? 0,
+  };
+}
+
 /**
- * The Instagram media service (routes-final § 2.C): the post and story pickers of one named
- * account, read live from Meta through sub-domain 1's client with the connection's token (routes
- * 13–14, IA15), and the stored posts (`app.instagram_media`, IA17) with their missed-comment watch
+ * The Instagram media service (routes-final § 2.C): the post picker of one named account, answered
+ * from the stored posts and read from Meta only by Refresh, or where the stored list does not reach
+ * yet; the story picker, read live from Meta through sub-domain 1's client with the connection's token
+ * (routes 13–14, IA15); and the stored posts (`app.instagram_media`, IA17) with their missed-comment watch
  * and a Live's end (D40), which sub-domains 4–6 write through it.
  *
  * @remarks
  * Algorithm:
- * - The pickers work in three steps (2.10): the named account, its connection's status and token in
+ * - The post list (route 13) is one read of `app.instagram_media`: the posts Instagram's own list held
+ *   when it was last read (`listed_at`). Two times on the account say how much of it was read:
+ *   `media_synced_at` (the newest posts) and `media_synced_back_to` (how far back). An account whose
+ *   posts were never read reads its newest 50 once, by itself; a page past `media_synced_back_to` reads
+ *   the 50 before it. {@link InstagramMediaService.refreshMedia} reads the newest again.
+ * - A live read works in three steps (2.10): the named account, its connection's status and token in
  *   one unit of work ({@link InstagramAccountService.findAccountReadAccess} — the team check, the
  *   account), then — that unit closed — one Meta call, then on Meta's code 190 the connection's break
  *   (MC11, through {@link InstagramMediaConnectionBreakPort}) in a new unit of work. Never a Meta
@@ -177,26 +291,31 @@ function toInstagramMediaValues({
  *   `wait` (≥ 95 %) answers without a call; `slow` still reads, so DMs keep their pace rules. Each
  *   call passes the connection's usage recorder (MD2) — routes 13, 14 and 181 (through the mention
  *   service) all read here.
- * - Paging is Meta's own cursor: `limit` passed on, `after` passed back, `next` only when Meta has a
- *   next page; no total.
- * - The post picker (feat-instagram-collabs-and-media IM1–IM5) asks for each post's collaborators
- *   when the connection holds `pages_read_engagement`, falls back to one paced, fail-open read per
- *   post when Meta refuses that expansion, and fills a filtered page from up to 3 Meta pages.
- * - Routes 13, 14 and the collaborative-media list (IM6) are cached 60 s (IM7): the access check
- *   first, then the cache keyed with the connection's list-cache generation (CC4), then the pace
- *   and Meta, then the cache write. A generation Redis cannot read means no cache (fail-open).
+ * - The live lists page with Meta's own cursor: `limit` passed on, `after` passed back, `next` only
+ *   when Meta has a next page; no total. The post list pages with this API's own cursor.
+ * - A read of the posts (feat-instagram-collabs-and-media IM1–IM5) asks for each post's collaborators
+ *   when the connection holds `pages_read_engagement`, and falls back to one paced, fail-open read per
+ *   post when Meta refuses that expansion.
+ * - Route 14 and the collaborative-media list (IM6) are cached 60 s (IM7): the access check first, then
+ *   the cache keyed with the connection's list-cache generation (CC4), then the pace and Meta, then the
+ *   cache write. A generation Redis cannot read means no cache (fail-open).
+ * - One read of an account's posts at a time (a Redis lock): a second one waits, then finds the posts
+ *   stored.
  *
  * Failure modes:
  * - `404 team_organization_required` (a personal organization), `404 channel_account_not_found`
  *   (another organization's, a revoked or a non-Instagram account), `404 instagram_reconnect_required`
  *   (the account or its connection is `error` — no call — or Meta refused the token or a
  *   permission), `503 instagram_unavailable` with `Retry-After` (Meta down, failing, throttling, its
- *   circuit open, or the account's Meta pace saying wait — MD3), `503 instagram_not_configured` (the
+ *   circuit open, its post list without a post where there must be some, or the account's Meta pace
+ *   saying wait — MD3), `503 instagram_not_configured` (the
  *   app settings unset) — 2.C.9. A usage read that fails is logged and the read goes on (fail open).
+ *   While Meta fails, the stored posts are still listed; only a page that has none answers the `503`.
  *
  * Side effects:
- * - The post picker stores each shown post not stored yet, or reported gone (fix-lane-two D35,
- *   which changes 2.C.10 and AC-4.3 for posts); the story picker stores the stories it read
+ * - A read of the posts stores every post it read (fix-lane-two D35, which changes 2.C.10 and AC-4.3
+ *   for posts: a `specific` post the team picks passes go-live's stored-post check) and takes the ones
+ *   Instagram no longer lists out of the list; the story picker stores the stories it read
  *   (fix-instagram-flow-tests S-TRIG-42) — the connection's usage from Meta's
  *   answer is recorded (MD2); a refused token breaks the connection and its accounts. {@link InstagramMediaService.upsertFromInstagram},
  *   {@link InstagramMediaService.updateCommentWatch}, {@link InstagramMediaService.recordLiveEnded}
@@ -213,37 +332,146 @@ export class InstagramMediaService {
     private readonly accountService: Pick<InstagramAccountService, 'findAccountReadAccess'>,
     private readonly connectionBreakPort: InstagramMediaConnectionBreakPort,
     private readonly usagePort: InstagramMediaUsagePort,
+    private readonly organizationService: Pick<
+      OrganizationService,
+      'requireOrganizationByPublicId'
+    >,
   ) {}
 
   /**
-   * One page of the named account's posts and reels, live from Meta (route 13, IA15) — with each
-   * post's collaborators and the optional `kind` / `media_type` filters
-   * (feat-instagram-collabs-and-media IM1–IM5), behind the 60 s picker cache (IM7).
+   * One page of the named account's posts and reels, newest first, from the stored posts (route 13) —
+   * with each post's collaborators and the optional `kind` / `media_type` filters
+   * (feat-instagram-collabs-and-media IM1–IM5).
    *
    * @remarks
-   * Algorithm: the access check, then the cache; on a miss
-   * {@link InstagramMediaService.readPostPage} (one Meta call without a filter; up to 3 with one),
-   * each item shaped as the Instagram media item (`kind`, the picture fallback, `collaborators`),
-   * then — the Meta calls done — the shown posts not stored yet stored
-   * ({@link InstagramMediaService.storeListedMedia}, fix-lane-two D35: a `specific` post the team
-   * picks passes go-live's stored-post check), then the cache write. A cache hit stores nothing
-   * (its miss did). Failure modes: as the class lists; a refused collaborators read is `[]` (K3); a
-   * failed store is logged and the page still answers. Side effects: one to three Meta calls on a
-   * miss, plus one per post when Meta refused the collaborators expansion; one
-   * `app.instagram_media` row per shown post not stored yet; a refused token breaks the connection.
+   * Algorithm: one unit of work — the access check and the page. Instagram is read only when the stored
+   * posts cannot answer: the account's posts were never read (its newest 50, once), or the page is short
+   * and `media_synced_back_to` says older posts are unread (the 50 before it; up to
+   * {@link INSTAGRAM_MEDIA_FILTER_MAX_META_PAGES} reads for a filtered page). Each such read stores what
+   * it read ({@link InstagramMediaService.readMorePosts}); then the page is read again. An `after` that
+   * is not this API's own cursor is Instagram's, held by a page opened before posts came from the
+   * database: {@link InstagramMediaService.listMediaAtInstagramCursor} answers it. Failure modes: as the
+   * class lists; a `503` of a read for older posts answers the stored part of the page, with a next page.
+   * Side effects: none when the stored posts answer; else those of the read.
    */
   async listMedia(
     input: InstagramMediaPostListInput,
   ): Promise<InstagramMediaPage<InstagramMediaItemOutput>> {
-    const session = await this.openLiveRead(input);
-    return this.readThroughPickerCache({
-      input,
-      session,
-      list: 'media',
-      kind: input.kind,
-      mediaType: input.mediaType,
-      read: () => this.readPostPage({ input, session }),
+    if (input.after !== undefined && parseListCursor(input.after) === null) {
+      return this.listMediaAtInstagramCursor({ ...input, after: input.after });
+    }
+    const isFiltered = input.kind !== undefined || input.mediaType !== undefined;
+    const maximumReads = isFiltered ? INSTAGRAM_MEDIA_FILTER_MAX_META_PAGES : 1;
+    let stored = await this.readStoredPostPage(input);
+    for (let read = 0; read < maximumReads; read += 1) {
+      if (!isLiveReadNeeded({ stored, limit: input.limit })) break;
+      try {
+        await this.readMorePosts({ input, seen: stored.session.access });
+      } catch (error) {
+        const isStoredPartShown =
+          error instanceof ServiceUnavailableError && (stored.page?.posts.length ?? 0) > 0;
+        if (isStoredPartShown) break;
+        throw error;
+      }
+      stored = await this.readStoredPostPage(input);
+    }
+    const { access } = stored.session;
+    return {
+      items: (stored.page?.posts ?? []).map((post) =>
+        serializeStoredInstagramMediaItem({
+          post,
+          isCollaboratorsAccessGranted: access.isCollaboratorsAccessGranted,
+        }),
+      ),
+      limit: input.limit,
+      nextCursor: stored.page?.nextCursor ?? null,
+    };
+  }
+
+  /**
+   * The named account's stored posts with these Instagram media ids, newest first — the pictures of the
+   * posts a page already names, in one read however far down the list they are.
+   *
+   * @remarks
+   * Algorithm: one unit of work — the access check and one read by the ids. A post that is not stored,
+   * that Instagram reported gone, or that is a story is left out. Failure modes: the `404`s the class
+   * lists. Side effects: none — never Instagram; a page asks for a missing or ended picture with
+   * {@link InstagramMediaService.refreshMedia}.
+   */
+  async listMediaByIds({
+    scope,
+    channelAccountPublicId,
+    instagramMediaIds,
+  }: InstagramMediaByIdsInput): Promise<InstagramMediaPage<InstagramMediaItemOutput>> {
+    return withAppDatabaseContext({
+      scope,
+      callback: async () => {
+        const { access } = await this.openLiveRead({ scope, channelAccountPublicId });
+        const posts = await this.mediaRepository.listPostsByInstagramMediaIds({
+          ...access.channelAccount,
+          instagramMediaIds,
+        });
+        return {
+          items: posts
+            .filter((post) => post.unavailable_at === null)
+            .map((post) =>
+              serializeStoredInstagramMediaItem({
+                post,
+                isCollaboratorsAccessGranted: access.isCollaboratorsAccessGranted,
+              }),
+            ),
+          limit: instagramMediaIds.length,
+          nextCursor: null,
+        };
+      },
     });
+  }
+
+  /**
+   * Reads the named account's posts from Instagram now and stores them (`POST …/media/refresh`): the
+   * newest ones, or only the named ones whose stored copy is missing or whose links ended.
+   *
+   * @remarks
+   * Algorithm: the team check, then one read of the account's posts at a time (a Redis lock).
+   * - Without ids ({@link InstagramMediaService.readNewestPosts}): the newest posts, page after page
+   *   until they meet what the last read had. Within {@link INSTAGRAM_MEDIA_REFRESH_MIN_SECONDS} of that
+   *   read — a double click, a second tab that waited for the lock — the stored answer, no call.
+   * - With ids ({@link InstagramMediaService.readPostsByIds}): the ones that need it, in as few calls as
+   *   possible; none needs it — no call.
+   * Failure modes: `422` for a personal organization; `404 channel_account_not_found`;
+   * `409 instagram_not_connected` when the account or its connection needs a reconnect (a refused token
+   * breaks the connection first); `503 instagram_unavailable` with `Retry-After`, nothing stored. A lock
+   * still held after {@link POSTS_READ_LOCK_WAIT_MS} answers the stored state.
+   * Side effects: Instagram calls; `app.instagram_media` rows and the account's two post list times.
+   */
+  async refreshMedia(input: InstagramMediaRefreshInput): Promise<InstagramMediaRefreshOutput> {
+    const { scope, instagramMediaIds } = input;
+    await withAppDatabaseContext({
+      scope,
+      callback: async () => {
+        const organization = await this.organizationService.requireOrganizationByPublicId(
+          scope.organizationPublicId,
+        );
+        assertTeamOrganization({ organization, capability: 'INSTAGRAM' });
+      },
+    });
+    try {
+      return await this.runOnePostsRead({
+        input,
+        fn: () =>
+          instagramMediaIds === undefined
+            ? this.refreshNewestPosts(input)
+            : this.readPostsByIds({ input, instagramMediaIds }),
+      });
+    } catch (error) {
+      // A write says "not connected" with a 409, where the lists answer their 404 (IA10).
+      if (error instanceof NotFoundError && error.reason === 'instagram_reconnect_required') {
+        throw instagramNotConnectedConflictError();
+      }
+      if (!(error instanceof RedisLockUnavailableError)) throw error;
+      const { access } = await this.openLiveRead(input);
+      return toRefreshOutput({ access });
+    }
   }
 
   /**
@@ -254,7 +482,7 @@ export class InstagramMediaService {
    * @remarks
    * Algorithm: the access check, then the 60 s picker cache (IM7); on a miss one Meta call
    * (`listInstagramStories`), then — that call done, no database context held across it — the
-   * page's stories stored ({@link InstagramMediaService.storeListedMedia}), each item shaped as
+   * page's stories stored ({@link InstagramMediaService.storeShownMedia}), each item shaped as
    * the Instagram story, then the cache write. A cache hit stores nothing (its miss did).
    * Failure modes: as the class lists; a failed store is logged and the page still answers.
    * Side effects: one Meta call on a miss; one `app.instagram_media` row per listed story; a
@@ -268,8 +496,6 @@ export class InstagramMediaService {
       input,
       session,
       list: 'stories',
-      kind: undefined,
-      mediaType: undefined,
       read: async () => {
         const page = await this.callLive({
           input,
@@ -282,12 +508,13 @@ export class InstagramMediaService {
               requestId: input.requestId,
             }),
         });
-        await this.storeListedMedia({
+        await this.storeShownMedia({
           input,
           list: 'stories',
           channelAccount: session.access.channelAccount,
           // Meta's story list sends no product type: every item of this edge is a story.
           mediaItems: page.items.map((story) => ({ ...story, media_product_type: 'STORY' })),
+          isCollaboratorsRead: false,
         });
         return { items: page.items.map(serializeInstagramStory), nextCursor: page.nextCursor };
       },
@@ -314,8 +541,6 @@ export class InstagramMediaService {
       input,
       session,
       list: 'collaborative_media',
-      kind: undefined,
-      mediaType: undefined,
       read: async () => {
         const page = await this.callLive({
           input,
@@ -425,8 +650,8 @@ export class InstagramMediaService {
    *
    * @remarks
    * Algorithm: map the Instagram object (types lowered, `timestamp` → `published_at`, missing
-   * counts → 0, the object kept as `graph_data`, its collaborators — `[]` when the read had none,
-   * feat-instagram-collabs-and-media IM9), then one insert-or-refresh by
+   * counts → 0, the object kept as `graph_data`, its collaborators — `[]` when the read had none, the
+   * stored ones kept with `isCollaboratorsRead: false`, feat-instagram-collabs-and-media IM9), then one insert-or-refresh by
    * `(organization_id, instagram_media_id)` in the account's organization scope — joining the
    * caller's unit of work when one is open. A media id already stored under another of the
    * organization's accounts is left untouched and answers `null`, so two accounts' posts never mix
@@ -441,11 +666,12 @@ export class InstagramMediaService {
     scope,
     channelAccount,
     mediaItem,
+    isCollaboratorsRead = true,
   }: InstagramMediaUpsertInput): Promise<InstagramMediaRow | null> {
     const values = toInstagramMediaValues({ channelAccount, mediaItem });
     return withAppDatabaseContext({
       scope,
-      callback: () => this.mediaRepository.upsertForAccount(values),
+      callback: () => this.mediaRepository.upsertForAccount({ ...values, isCollaboratorsRead }),
     });
   }
 
@@ -602,15 +828,18 @@ export class InstagramMediaService {
   }
 
   /**
-   * IA15's first step for one picker read, before the cache (IM7): the named account, its
+   * IA15's first step for every picker read, before the cache (IM7): the named account, its
    * connection and token (database, one unit) — an `error` account or connection, or no token,
    * answers `404 instagram_reconnect_required` without a call — then the app settings and the
    * connection's usage recorder (MD2).
    */
-  private async openLiveRead(input: InstagramMediaListInput): Promise<InstagramLiveReadSession> {
+  private async openLiveRead({
+    scope,
+    channelAccountPublicId,
+  }: Omit<InstagramLiveReadInput, 'requestId'>): Promise<InstagramLiveReadSession> {
     const access = await this.accountService.findAccountReadAccess({
-      scope: input.scope,
-      channelAccountPublicId: input.channelAccountPublicId,
+      scope,
+      channelAccountPublicId,
     });
     if (
       access.account.connection_status !== 'connected' ||
@@ -623,82 +852,508 @@ export class InstagramMediaService {
     return { access, encryptedAccessToken: access.encryptedAccessToken };
   }
 
+  /** The access check and the stored page, in one unit of work; no page when the posts were never read. */
+  private readStoredPostPage(input: InstagramMediaPostListInput): Promise<InstagramStoredPostPage> {
+    return withAppDatabaseContext({
+      scope: input.scope,
+      callback: async () => {
+        const session = await this.openLiveRead(input);
+        const { account, channelAccount } = session.access;
+        if (account.media_synced_at === null) return { session, page: null };
+        const page = await this.mediaRepository.listPosts({
+          ...channelAccount,
+          listReadBackTo: account.media_synced_back_to,
+          kind: input.kind,
+          mediaType: input.mediaType,
+          limit: input.limit,
+          after: input.after,
+        });
+        return { session, page };
+      },
+    });
+  }
+
+  /** Runs `fn` as the account's only read of its posts; Redis down → without the lock (fail open). */
+  private runOnePostsRead<TResult>({
+    input,
+    fn,
+  }: {
+    input: InstagramLiveReadInput;
+    fn: () => Promise<TResult>;
+  }): Promise<TResult> {
+    return withRedisLock({
+      options: {
+        key: `app:instagram_media:read:${input.scope.organizationPublicId}:${input.channelAccountPublicId}`,
+        ttlSeconds: POSTS_READ_LOCK_TTL_SECONDS,
+        waitTimeoutMs: POSTS_READ_LOCK_WAIT_MS,
+        failOpen: true,
+      },
+      fn,
+    });
+  }
+
   /**
-   * What one picker page read from Meta, stored as `app.instagram_media` rows: the story picker's
-   * stories, of product type `story` (fix-instagram-flow-tests S-TRIG-42) — their publish time is
-   * what a story reply's `between` scope reads (`readStoredMediaPublishedAt` in intake — never Meta
-   * on the hot path, T-D33) — and the post picker's shown posts (fix-lane-two D35), so a `specific`
-   * post the team picks is one of the account's stored posts go-live checks (#51, D16).
+   * The one read a post list page is missing: the newest posts of an account whose posts were never
+   * read, else the 50 before `media_synced_back_to`. Under the lock the account is read again; when
+   * another page's read moved on from what this page saw (`seen`), Instagram is not asked twice.
+   */
+  private async readMorePosts({
+    input,
+    seen,
+  }: {
+    input: InstagramLiveReadInput;
+    seen: InstagramAccountReadAccess;
+  }): Promise<void> {
+    try {
+      await this.runOnePostsRead({
+        input,
+        fn: async () => {
+          const session = await this.openLiveRead(input);
+          const { account } = session.access;
+          if (
+            account.media_synced_at?.getTime() !== seen.account.media_synced_at?.getTime() ||
+            account.media_synced_back_to?.getTime() !== seen.account.media_synced_back_to?.getTime()
+          ) {
+            return;
+          }
+          if (account.media_synced_at === null) await this.readNewestPosts({ input, session });
+          else await this.readOlderPosts({ input, session, before: account.media_synced_back_to });
+        },
+      });
+    } catch (error) {
+      if (error instanceof RedisLockUnavailableError) throw instagramUnavailableError(undefined);
+      throw error;
+    }
+  }
+
+  /** Refresh without ids: the newest posts, unless they were read a moment ago. */
+  private async refreshNewestPosts(
+    input: InstagramLiveReadInput,
+  ): Promise<InstagramMediaRefreshOutput> {
+    const session = await this.openLiveRead(input);
+    const { access } = session;
+    const syncedAt = access.account.media_synced_at;
+    if (
+      syncedAt !== null &&
+      serverNow() - syncedAt.getTime() <
+        INSTAGRAM_MEDIA_REFRESH_MIN_SECONDS * MILLISECONDS_PER_SECOND
+    ) {
+      return toRefreshOutput({ access });
+    }
+    return toRefreshOutput({ access, ...(await this.readNewestPosts({ input, session })) });
+  }
+
+  /**
+   * Reads Instagram's post list from the newest post on and stores it: until it meets the posts the last
+   * read had, at most {@link INSTAGRAM_MEDIA_REFRESH_MAX_META_PAGES} pages — one page when there was no
+   * last read, or when the collaborators have to be read post by post.
+   *
+   * @remarks
+   * Every post published before the last read was in its reach, so a stretch that goes back past that
+   * time leaves no hole: what was read before still counts (`media_synced_back_to` moves back, never
+   * forward). A stretch that does not reach it starts over from its own oldest post, and the older posts
+   * are read again as someone scrolls to them.
+   *
+   * No post at all is not believed while the account has listed posts, or while Instagram names a next
+   * page: nothing is stored and the answer is `503 instagram_unavailable`. A later page without a post
+   * does not end the list either, because Instagram just said that it goes on.
+   */
+  private async readNewestPosts({
+    input,
+    session,
+  }: {
+    input: InstagramLiveReadInput;
+    session: InstagramLiveReadSession;
+  }): Promise<{ refreshedAt: Date | null; addedCount: number }> {
+    const { media_synced_at: lastReadAt, media_synced_back_to: lastReadBackTo } =
+      session.access.account;
+    const posts: InstagramMediaValues[] = [];
+    let stretch: InstagramPostStretch;
+    let before: Date | null = null;
+    let isCollaboratorsRead = true;
+    let isLastReadMet = false;
+    let hasOlder = false;
+    let pagesRead = 0;
+    do {
+      stretch = await this.readPostStretch({
+        input,
+        session,
+        before,
+        maximumPages: INSTAGRAM_MEDIA_REFRESH_MAX_META_PAGES - pagesRead,
+      });
+      pagesRead += stretch.pagesRead;
+      posts.push(...stretch.posts);
+      isCollaboratorsRead = isCollaboratorsRead && stretch.isCollaboratorsRead;
+      hasOlder = stretch.hasOlder || (stretch.posts.length === 0 && before !== null);
+      before = stretch.oldestAt ?? before;
+      isLastReadMet = lastReadAt !== null && before !== null && before < lastReadAt;
+    } while (
+      hasOlder &&
+      stretch.posts.length > 0 &&
+      !isLastReadMet &&
+      lastReadAt !== null &&
+      !stretch.isCollaboratorsExpansionRefused &&
+      pagesRead < INSTAGRAM_MEDIA_REFRESH_MAX_META_PAGES
+    );
+    if (posts.length === 0 && (hasOlder || (await this.hasListedPosts({ input, session })))) {
+      throw instagramUnavailableError(undefined);
+    }
+    let listReadBackTo = before;
+    if (!hasOlder) listReadBackTo = null;
+    else if (isLastReadMet) {
+      const isPastLastRead = lastReadBackTo !== null && before !== null && before < lastReadBackTo;
+      // A last read that found no post did not read the list to its end.
+      const isLastReadKept =
+        !isPastLastRead &&
+        (lastReadBackTo !== null || (await this.hasListedPosts({ input, session })));
+      listReadBackTo = isLastReadKept ? lastReadBackTo : before;
+    }
+    return this.storeStretch({
+      input,
+      session,
+      stretch: { ...stretch, posts, oldestAt: before, hasOlder, isCollaboratorsRead },
+      before: null,
+      listReadBackTo,
+    });
+  }
+
+  /** Whether the account's stored post list holds a post, however far down. */
+  private async hasListedPosts({
+    input,
+    session,
+  }: {
+    input: InstagramLiveReadInput;
+    session: InstagramLiveReadSession;
+  }): Promise<boolean> {
+    const { posts } = await withAppDatabaseContext({
+      scope: input.scope,
+      callback: () =>
+        this.mediaRepository.listPosts({
+          ...session.access.channelAccount,
+          listReadBackTo: null,
+          kind: undefined,
+          mediaType: undefined,
+          limit: 1,
+          after: undefined,
+        }),
+    });
+    return posts.length > 0;
+  }
+
+  /**
+   * Reads and stores the 50 posts before `before`, where the last reads stopped. When no page held a
+   * post and Instagram still names a next one, nothing is stored: `503 instagram_unavailable`.
+   */
+  private async readOlderPosts({
+    input,
+    session,
+    before,
+  }: {
+    input: InstagramLiveReadInput;
+    session: InstagramLiveReadSession;
+    before: Date | null;
+  }): Promise<void> {
+    if (before === null) return;
+    const stretch = await this.readPostStretch({
+      input,
+      session,
+      before,
+      maximumPages: INSTAGRAM_MEDIA_REFRESH_MAX_META_PAGES,
+    });
+    if (stretch.posts.length === 0 && stretch.hasOlder) throw instagramUnavailableError(undefined);
+    await this.storeStretch({
+      input,
+      session,
+      stretch,
+      before,
+      listReadBackTo: stretch.hasOlder ? stretch.oldestAt : null,
+    });
+  }
+
+  /**
+   * One live read of up to 50 posts, newest first, from the newest (`before: null`) or from a publish
+   * time back — by time, not by Instagram's cursor, which does not outlive the page it came with.
+   *
+   * @remarks
+   * `until` is a second later than `before`, so a post of the same second is never skipped, whether or
+   * not Instagram counts the bound itself; a post read twice is stored once. A page that does not go
+   * back past `before` is the end of the list — a list that never moves would be read for ever. A page
+   * without a post that can be stored is not: while Instagram names a next page, that one is read at
+   * Instagram's cursor, at most `maximumPages` in all.
+   */
+  private async readPostStretch({
+    input,
+    session,
+    before,
+    maximumPages,
+  }: {
+    input: InstagramLiveReadInput;
+    session: InstagramLiveReadSession;
+    before: Date | null;
+    maximumPages: number;
+  }): Promise<InstagramPostStretch> {
+    let page: InstagramLivePostPage;
+    let posts: InstagramMediaValues[];
+    let nextCursor: string | null = null;
+    let pagesRead = 0;
+    do {
+      page = await this.readPostPage({
+        input,
+        session,
+        limit: INSTAGRAM_MEDIA_PAGE_SIZE.maximum,
+        ...(nextCursor === null ? {} : { after: nextCursor }),
+        ...(before === null ? {} : { until: new Date(before.getTime() + MILLISECONDS_PER_SECOND) }),
+      });
+      pagesRead += 1;
+      posts = toStorableMediaValues({
+        channelAccount: session.access.channelAccount,
+        mediaItems: page.mediaItems,
+      });
+      nextCursor = page.nextCursor;
+    } while (posts.length === 0 && nextCursor !== null && pagesRead < maximumPages);
+    const oldestAt = posts.at(-1)?.publishedAt ?? null;
+    const isMovingBack = oldestAt === null || before === null || oldestAt < before;
+    return {
+      posts,
+      oldestAt,
+      hasOlder: page.hasOlder && isMovingBack,
+      isCollaboratorsExpansionRefused: page.isCollaboratorsExpansionRefused,
+      isCollaboratorsRead: page.isCollaboratorsRead,
+      pagesRead,
+    };
+  }
+
+  /**
+   * Stores a stretch of the post list in one unit of work, whatever its length in four statements: which
+   * of its posts were listed already, the posts, the listed posts it no longer holds, and how far the
+   * account's list is read now.
+   */
+  private storeStretch({
+    input,
+    session,
+    stretch,
+    before,
+    listReadBackTo,
+  }: {
+    input: InstagramLiveReadInput;
+    session: InstagramLiveReadSession;
+    stretch: InstagramPostStretch;
+    /** Where the stretch begins; `null` — at the newest post. */
+    before: Date | null;
+    listReadBackTo: Date | null;
+  }): Promise<{ refreshedAt: Date | null; addedCount: number }> {
+    const { channelAccount } = session.access;
+    const { posts, isCollaboratorsRead } = stretch;
+    const instagramMediaIds = [...new Set(posts.map((post) => post.instagramMediaId))];
+    return withAppDatabaseContext({
+      scope: input.scope,
+      callback: async () => {
+        const stored = await this.mediaRepository.listPostsByInstagramMediaIds({
+          ...channelAccount,
+          instagramMediaIds,
+        });
+        const listedIds = new Set(
+          stored.filter((post) => post.listed_at !== null).map((post) => post.instagram_media_id),
+        );
+        const written = await this.mediaRepository.upsertManyForAccount({
+          channelAccount,
+          posts,
+          isListed: true,
+          isCollaboratorsRead,
+        });
+        await this.mediaRepository.unlistMissingPosts({
+          ...channelAccount,
+          listedInstagramMediaIds: instagramMediaIds,
+          publishedAfter: stretch.hasOlder ? stretch.oldestAt : null,
+          publishedBefore: before,
+        });
+        const refreshedAt = await this.mediaRepository.recordPostsRead({
+          ...channelAccount,
+          listReadBackTo,
+          isNewestRead: before === null,
+        });
+        return {
+          refreshedAt,
+          addedCount: written.filter((post) => !listedIds.has(post.instagram_media_id)).length,
+        };
+      },
+    });
+  }
+
+  /**
+   * Refresh with ids: the named posts that are not stored, or whose links ended, read from Instagram
+   * and stored. The post list is left as it is.
+   *
+   * @remarks
+   * A post reported gone, and an id Instagram answered nothing for in the last day
+   * ({@link withoutUnansweredMedia}), is not asked about. An answered post that is not stored yet is
+   * stored only when its owner's username is the account's: the ids are the caller's. The read does not
+   * ask for collaborators, so stored ones stay. A post Instagram says does not exist leaves the post
+   * list; its `unavailable_at` stays the missed-comment check's to set (IM8).
+   */
+  private async readPostsByIds({
+    input,
+    instagramMediaIds,
+  }: {
+    input: InstagramLiveReadInput;
+    instagramMediaIds: readonly string[];
+  }): Promise<InstagramMediaRefreshOutput> {
+    const session = await this.openLiveRead(input);
+    const { access } = session;
+    const { account, channelAccount } = access;
+    const stored = await withAppDatabaseContext({
+      scope: input.scope,
+      callback: () =>
+        this.mediaRepository.listPostsByInstagramMediaIds({ ...channelAccount, instagramMediaIds }),
+    });
+    const storedIds = new Set(stored.map((post) => post.instagram_media_id));
+    const upToDateIds = new Set(
+      stored
+        .filter(
+          (post) =>
+            post.unavailable_at !== null ||
+            !serializeStoredInstagramMediaItem({ post, isCollaboratorsAccessGranted: false })
+              .is_link_expired,
+        )
+        .map((post) => post.instagram_media_id),
+    );
+    const wantedIds = await withoutUnansweredMedia({
+      channelAccountPublicId: account.public_id,
+      instagramMediaIds: instagramMediaIds.filter((id) => !upToDateIds.has(id)),
+    });
+    if (wantedIds.length === 0) return toRefreshOutput({ access });
+    const { items, goneIds, unansweredIds } = await this.callLive({
+      input,
+      session,
+      read: ({ encryptedAccessToken, recordUsage }) =>
+        readInstagramMediaItemsByIds({
+          encryptedAccessToken,
+          instagramMediaIds: wantedIds,
+          maximumCalls: INSTAGRAM_MEDIA_IDS_REFRESH_MAX_META_CALLS,
+          requestId: input.requestId,
+          recordUsage,
+        }),
+    });
+    const ownItems = items.filter(
+      (item) =>
+        storedIds.has(item.id) ||
+        (item.username !== undefined &&
+          item.username.toLowerCase() === account.username?.toLowerCase()),
+    );
+    const written = await withAppDatabaseContext({
+      scope: input.scope,
+      callback: async () => {
+        await this.mediaRepository.unlistPosts({ ...channelAccount, instagramMediaIds: goneIds });
+        return this.mediaRepository.upsertManyForAccount({
+          channelAccount,
+          posts: toStorableMediaValues({ channelAccount, mediaItems: ownItems }),
+          isListed: false,
+          isCollaboratorsRead: false,
+        });
+      },
+    });
+    // A story is never one of the posts, so its id counts as unanswered.
+    const writtenIds = new Set(
+      written
+        .filter((post) => post.media_product_type !== 'story')
+        .map((post) => post.instagram_media_id),
+    );
+    await rememberUnansweredMedia({
+      channelAccountPublicId: account.public_id,
+      instagramMediaIds: [...goneIds, ...unansweredIds, ...items.map((item) => item.id)].filter(
+        (id) => !writtenIds.has(id),
+      ),
+    });
+    return {
+      ...toRefreshOutput({ access }),
+      is_from_instagram: true,
+    };
+  }
+
+  /**
+   * One page of the post list at Instagram's own cursor — the `after` of a page that was opened before
+   * the posts came from the database: read live, filtered, stored, with Instagram's next cursor, so that
+   * page scrolls on to its end. A failed store is logged and the page still answers.
+   */
+  private async listMediaAtInstagramCursor(
+    input: InstagramMediaPostListInput & { after: string },
+  ): Promise<InstagramMediaPage<InstagramMediaItemOutput>> {
+    const session = await this.openLiveRead(input);
+    const { mediaItems, nextCursor, isCollaboratorsRead } = await this.readPostPage({
+      input,
+      session,
+      limit: input.limit,
+      after: input.after,
+    });
+    await this.storeShownMedia({
+      input,
+      list: 'posts',
+      channelAccount: session.access.channelAccount,
+      mediaItems,
+      isCollaboratorsRead,
+    });
+    return {
+      items: mediaItems
+        .map(serializeInstagramMediaItem)
+        .filter((item) => matchesPostFilters({ item, input })),
+      limit: input.limit,
+      nextCursor,
+    };
+  }
+
+  /**
+   * What one live picker page shows, stored as `app.instagram_media` rows: the story picker's stories,
+   * of product type `story` (fix-instagram-flow-tests S-TRIG-42) — their publish time is what a story
+   * reply's `between` scope reads (`readStoredMediaPublishedAt` in intake — never Meta on the hot path,
+   * T-D33) — and the posts of a page at Instagram's own cursor.
    *
    * @remarks
    * Algorithm: each item mapped as {@link InstagramMediaService.upsertFromInstagram} maps it (one
-   * without an id or a readable time is skipped), then one unit of work after the Meta calls: a
-   * story is stored or refreshed; a post only when it is not stored for this account yet, or
-   * Instagram had reported it gone (a good read clears the mark, IM8) — as the webhook and
-   * next-post workers store a post "when it is not yet", so a stored post keeps its own writers'
-   * counts, collaborators and comment watch. A media id stored under another of the organization's
-   * accounts is left untouched (the upsert's guard, AC-3.8). Answers whether the store held —
-   * `true` also when there was nothing to store — so the post picker caches no page whose posts
-   * were not stored. Failure modes: a failed unit is logged
-   * (`app.instagram_media.stories_store_failed` / `app.instagram_media.posts_store_failed`), answers
-   * `false`, and the picker still answers (fail open). Side effects: up to one
-   * `app.instagram_media` write per item.
+   * without an id or a readable time is skipped), then one statement after the Meta calls. A media id
+   * stored under another of the organization's accounts is left untouched (the upsert's guard, AC-3.8).
+   * Failure modes: a failed store is logged (`app.instagram_media.stories_store_failed` /
+   * `app.instagram_media.posts_store_failed`) and the picker still answers (fail open). Side effects: up
+   * to one `app.instagram_media` write per item.
    */
-  private async storeListedMedia({
+  private async storeShownMedia({
     input,
     list,
     channelAccount,
     mediaItems,
+    isCollaboratorsRead,
   }: {
-    input: InstagramMediaListInput;
-    /** Which picker read the items: its stories are refreshed, its posts stored only when missing. */
+    input: InstagramLiveReadInput;
     list: 'stories' | 'posts';
     channelAccount: ChannelAccountKey;
     mediaItems: readonly InstagramMediaGraphItem[];
-  }): Promise<boolean> {
-    const rows = mediaItems.flatMap((mediaItem) => {
-      try {
-        return [toInstagramMediaValues({ channelAccount, mediaItem })];
-      } catch {
-        return [];
-      }
-    });
-    if (rows.length === 0) return true;
+    isCollaboratorsRead: boolean;
+  }): Promise<void> {
+    const posts = toStorableMediaValues({ channelAccount, mediaItems });
+    if (posts.length === 0) return;
     try {
       await withAppDatabaseContext({
         scope: input.scope,
-        callback: async () => {
-          for (const values of rows) {
-            if (list === 'posts' && !(await this.isListedPostToStore(values))) continue;
-            await this.mediaRepository.upsertForAccount(values);
-          }
-        },
+        callback: () =>
+          this.mediaRepository.upsertManyForAccount({
+            channelAccount,
+            posts,
+            isListed: list === 'posts',
+            isCollaboratorsRead,
+          }),
       });
-      return true;
     } catch (error) {
       logger.warn(
         {
           organizationPublicId: input.scope.organizationPublicId,
           channelAccountPublicId: input.channelAccountPublicId,
-          ...(list === 'stories' ? { storyCount: rows.length } : { postCount: rows.length }),
+          ...(list === 'stories' ? { storyCount: posts.length } : { postCount: posts.length }),
           errorName: error instanceof Error ? error.name : typeof error,
         },
         list === 'stories'
           ? 'app.instagram_media.stories_store_failed'
           : 'app.instagram_media.posts_store_failed',
       );
-      return false;
     }
-  }
-
-  /** A listed post to store: not stored for this account yet, or stored with Instagram's "gone" mark (D35). */
-  private async isListedPostToStore(values: InstagramMediaValues): Promise<boolean> {
-    const stored = await this.mediaRepository.findByInstagramMediaId({
-      organizationId: values.organizationId,
-      channelAccountId: values.channelAccountId,
-      instagramMediaId: values.instagramMediaId,
-    });
-    return stored === null || stored.unavailable_at !== null;
   }
 
   /**
@@ -709,7 +1364,7 @@ export class InstagramMediaService {
     input,
     session,
   }: {
-    input: InstagramMediaListInput;
+    input: InstagramLiveReadInput;
     session: InstagramLiveReadSession;
   }): InstagramLiveReadTarget {
     const { access } = session;
@@ -735,7 +1390,7 @@ export class InstagramMediaService {
     session,
     read,
   }: {
-    input: InstagramMediaListInput;
+    input: InstagramLiveReadInput;
     session: InstagramLiveReadSession;
     read: (target: InstagramLiveReadTarget) => Promise<TResult>;
   }): Promise<TResult> {
@@ -764,16 +1419,12 @@ export class InstagramMediaService {
     input,
     session,
     list,
-    kind,
-    mediaType,
     read,
   }: {
     input: InstagramMediaListInput;
     session: InstagramLiveReadSession;
     list: InstagramPickerList;
-    kind: string | undefined;
-    mediaType: string | undefined;
-    read: () => Promise<{ items: TItem[]; nextCursor: string | null; isCacheable?: boolean }>;
+    read: () => Promise<{ items: TItem[]; nextCursor: string | null }>;
   }): Promise<InstagramMediaPage<TItem>> {
     const { access } = session;
     const generation =
@@ -794,16 +1445,13 @@ export class InstagramMediaService {
             list,
             limit: input.limit,
             after: input.after,
-            kind,
-            mediaType,
-            isCollaboratorsAccessGranted: access.isCollaboratorsAccessGranted,
           };
     const cached = cacheKey === null ? null : await getCachedInstagramPickerPage<TItem>(cacheKey);
     if (cached !== null) {
       return { items: cached.items, limit: input.limit, nextCursor: cached.nextCursor };
     }
     const page = await read();
-    if (cacheKey !== null && page.isCacheable !== false) {
+    if (cacheKey !== null) {
       await setCachedInstagramPickerPage({
         key: cacheKey,
         page: { items: page.items, nextCursor: page.nextCursor },
@@ -813,123 +1461,134 @@ export class InstagramMediaService {
   }
 
   /**
-   * The post picker's Meta reads for one page (IM1, IM2, IM4): without a filter, exactly one Meta
-   * page of `limit`; with one, the matches of up to {@link INSTAGRAM_MEDIA_FILTER_MAX_META_PAGES}
-   * pages, each next page asking Meta only for the number still missing — so no match is dropped
-   * between pages and the answer is at most `limit`. `nextCursor` is Meta's cursor after the last
-   * page read. Then, for each kept feed / reel post whose page's collaborators expansion Meta
-   * refused, the per-post fallback — at most
-   * {@link INSTAGRAM_MEDIA_COLLABORATORS_FALLBACK_MAX_CALLS} reads (C-D20); after the first failed
-   * read the remaining posts answer `[]` without a call, and the page is marked not cacheable (an
-   * error is never cached, IM7).
+   * One page of Instagram's post list, read live — at its cursor (`after`) or from a time back
+   * (`until`) — with each post's collaborators when the connection may read them (IM1, IM3).
+   *
+   * @remarks
+   * When Meta refuses the collaborators on the list (IM2), each feed or reel post's are read on their
+   * own, at most {@link INSTAGRAM_MEDIA_COLLABORATORS_FALLBACK_MAX_CALLS} (C-D20). A page read by time is
+   * then cut to that many posts, and the rest is left to the next read; a page at Instagram's cursor
+   * cannot be cut, so its later posts go without.
    */
   private async readPostPage({
     input,
     session,
+    limit,
+    after,
+    until,
   }: {
-    input: InstagramMediaPostListInput;
+    input: InstagramLiveReadInput;
     session: InstagramLiveReadSession;
-  }): Promise<{
-    items: InstagramMediaItemOutput[];
-    nextCursor: string | null;
-    isCacheable: boolean;
-  }> {
-    const isFiltered = input.kind !== undefined || input.mediaType !== undefined;
-    const picked: InstagramPickedPost[] = [];
-    let after = input.after;
-    let nextCursor: string | null = null;
-    let metaPagesRead = 0;
-    do {
-      const missingCount = input.limit - picked.length;
-      const page = await this.callLive({
-        input,
-        session,
-        read: (target) =>
-          listInstagramMedia({
-            ...target,
-            limit: missingCount,
-            after,
-            isCollaboratorsIncluded: session.access.isCollaboratorsAccessGranted,
-            requestId: input.requestId,
-          }),
-      });
-      metaPagesRead += 1;
-      for (const graphItem of page.items) {
-        const item = serializeInstagramMediaItem(graphItem);
-        if (!matchesPostFilters({ item, input })) continue;
-        picked.push({
-          mediaItem: graphItem,
-          item,
-          isCollaboratorsFallbackNeeded: page.isCollaboratorsExpansionRefused,
-        });
-      }
-      nextCursor = page.nextCursor;
-      after = nextCursor ?? undefined;
-    } while (
-      isFiltered &&
-      picked.length < input.limit &&
-      nextCursor !== null &&
-      metaPagesRead < INSTAGRAM_MEDIA_FILTER_MAX_META_PAGES
-    );
-    const shown = picked.slice(0, input.limit);
-    const items: InstagramMediaItemOutput[] = [];
-    let fallbackReadCount = 0;
-    let isFallbackStopped = false;
-    for (const { item, isCollaboratorsFallbackNeeded } of shown) {
-      const isFallbackRead =
-        isCollaboratorsFallbackNeeded &&
-        !isFallbackStopped &&
-        fallbackReadCount < INSTAGRAM_MEDIA_COLLABORATORS_FALLBACK_MAX_CALLS &&
-        item.media_product_type !== null &&
-        INSTAGRAM_COLLABORATOR_MEDIA_PRODUCT_TYPES.includes(item.media_product_type);
-      if (!isFallbackRead) {
-        items.push(item);
+    limit: number;
+    after?: string;
+    until?: Date;
+  }): Promise<InstagramLivePostPage> {
+    const { isCollaboratorsAccessGranted } = session.access;
+    const { items, nextCursor, isCollaboratorsExpansionRefused } = await this.callLive({
+      input,
+      session,
+      read: (target) =>
+        listInstagramMedia({
+          ...target,
+          limit,
+          after,
+          until,
+          isCollaboratorsIncluded: isCollaboratorsAccessGranted,
+          requestId: input.requestId,
+        }),
+    });
+    const page = { nextCursor, isCollaboratorsExpansionRefused };
+    if (!isCollaboratorsExpansionRefused) {
+      return {
+        ...page,
+        mediaItems: items,
+        hasOlder: nextCursor !== null,
+        isCollaboratorsRead: isCollaboratorsAccessGranted,
+      };
+    }
+    const kept =
+      after === undefined
+        ? items.slice(0, INSTAGRAM_MEDIA_COLLABORATORS_FALLBACK_MAX_CALLS)
+        : items;
+    return {
+      ...page,
+      ...(await this.readCollaboratorsOneByOne({ input, session, mediaItems: kept })),
+      hasOlder: nextCursor !== null || kept.length < items.length,
+    };
+  }
+
+  /**
+   * The posts with their collaborators read one by one (IM2). After the first failed read, or past the
+   * maximum, the remaining posts go without, and `isCollaboratorsRead` is `false`: stored posts then keep
+   * the collaborators they have.
+   */
+  private async readCollaboratorsOneByOne({
+    input,
+    session,
+    mediaItems,
+  }: {
+    input: InstagramLiveReadInput;
+    session: InstagramLiveReadSession;
+    mediaItems: readonly InstagramMediaGraphItem[];
+  }): Promise<Pick<InstagramLivePostPage, 'mediaItems' | 'isCollaboratorsRead'>> {
+    const read: InstagramMediaGraphItem[] = [];
+    let callCount = 0;
+    let isCollaboratorsRead = true;
+    for (const mediaItem of mediaItems) {
+      const productType = readInstagramMediaProductType(mediaItem.media_product_type);
+      if (
+        productType === null ||
+        !INSTAGRAM_COLLABORATOR_MEDIA_PRODUCT_TYPES.includes(productType)
+      ) {
+        read.push(mediaItem);
         continue;
       }
-      fallbackReadCount += 1;
+      isCollaboratorsRead =
+        isCollaboratorsRead && callCount < INSTAGRAM_MEDIA_COLLABORATORS_FALLBACK_MAX_CALLS;
+      if (!isCollaboratorsRead) {
+        read.push(mediaItem);
+        continue;
+      }
+      callCount += 1;
       const collaborators = await this.readCollaboratorsFallback({
         input,
         session,
-        instagramMediaId: item.instagram_media_id,
+        instagramMediaId: mediaItem.id,
       });
-      if (collaborators === null) isFallbackStopped = true;
-      items.push({ ...item, collaborators: collaborators ?? [] });
+      isCollaboratorsRead = collaborators !== null;
+      read.push(
+        collaborators === null
+          ? mediaItem
+          : { ...mediaItem, collaborators: { data: collaborators } },
+      );
     }
-    const isStored = await this.storeListedMedia({
-      input,
-      list: 'posts',
-      channelAccount: session.access.channelAccount,
-      mediaItems: shown.map(({ mediaItem }) => mediaItem),
-    });
-    // A page whose store failed is not cached: the next read stores its posts (D35).
-    return { items, nextCursor, isCacheable: !isFallbackStopped && isStored };
+    return { mediaItems: read, isCollaboratorsRead };
   }
 
   /**
    * One post's collaborators when Meta refused the page's expansion (IM2): the pace check, then
    * `GET /{ig_media_id}/collaborators` — every failure (the pace saying wait, a refusal, an outage,
    * even a refused token: the next page read handles that) is logged and answers `null`, which the
-   * caller shows as `[]` (K3) and takes as the signal to stop the page's fallback.
+   * caller takes as "not known" (K3) and as the signal to stop the page's fallback.
    */
   private async readCollaboratorsFallback({
     input,
     session,
     instagramMediaId,
   }: {
-    input: InstagramMediaListInput;
+    input: InstagramLiveReadInput;
     session: InstagramLiveReadSession;
     instagramMediaId: string;
-  }): Promise<InstagramMediaCollaborator[] | null> {
+  }): Promise<InstagramMediaCollaboratorGraphItem[] | null> {
     try {
       await this.assertPaceAllowsRead({ scope: input.scope, access: session.access });
       const target = this.buildLiveReadTarget({ input, session });
-      const collaborators = await listInstagramMediaCollaborators({
+      return await listInstagramMediaCollaborators({
         encryptedAccessToken: target.encryptedAccessToken,
         instagramMediaId,
         requestId: input.requestId,
         recordUsage: target.recordUsage,
       });
-      return readInstagramMediaCollaborators(collaborators);
     } catch (error) {
       logger.warn(
         {

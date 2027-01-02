@@ -12,7 +12,7 @@ import {
   META_GRAPH_BASE_URL,
 } from '@/domains/app/sub-domains/channel-connection/channel-connection-meta/meta-graph.client.js';
 import { getEnv } from '@/shared/config/env.config.js';
-import { MILLISECONDS_PER_DAY } from '@/shared/constants/ttl.constants.js';
+import { MILLISECONDS_PER_DAY, MILLISECONDS_PER_MINUTE } from '@/shared/constants/ttl.constants.js';
 import { logger } from '@/shared/utils/infrastructure/logger.util.js';
 import {
   type InstagramTeamFixture,
@@ -259,19 +259,21 @@ export function commentChange({
   };
 }
 
-/** A DM as Meta delivers it (`messaging[]`) — a reply to a story when it names one. */
+/** A DM as Meta delivers it (`messaging[]`), sent now unless given — a reply to a story when it names one. */
 export function directMessageItem({
   person,
   text,
   storyId,
+  sentAt = new Date(),
 }: {
   person: TestInstagramPerson;
   text: string;
   storyId?: string;
+  sentAt?: Date;
 }): Record<string, unknown> {
   return {
     sender: { id: person.instagramUserId },
-    timestamp: Date.now(),
+    timestamp: sentAt.getTime(),
     message: {
       mid: `m_${nextInstagramObjectId()}`,
       text,
@@ -473,7 +475,8 @@ export interface PersonHistory {
 /**
  * Two comments over the webhook (a run waiting for the email with the second one saved on it), the
  * contact's collected data, a run of every other status with logs, and a DM the processing has not
- * read yet.
+ * read yet. That DM was sent a minute ago: an erase is dated by the database's clock, which can run
+ * behind this process's (a container's by 300 ms), and a DM sent now would then be newer than it.
  */
 export async function writeHistory({
   app,
@@ -554,7 +557,13 @@ export async function writeHistory({
   await deliverInstagramEvents({
     app,
     team,
-    messaging: [directMessageItem({ person, text: texts.unread })],
+    messaging: [
+      directMessageItem({
+        person,
+        text: texts.unread,
+        sentAt: new Date(Date.now() - MILLISECONDS_PER_MINUTE),
+      }),
+    ],
   });
   return {
     contact: await contactOf({ team, person }),

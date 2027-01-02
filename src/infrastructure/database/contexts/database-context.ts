@@ -13,7 +13,7 @@
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { runInCommitUnit } from '@/core/events/on-commit-scope.js';
-import { sql as drizzleSql } from 'drizzle-orm';
+import { sql as drizzleSql, type SQL } from 'drizzle-orm';
 import * as databaseConnection from '@/infrastructure/database/connection.js';
 import { database } from '@/infrastructure/database/connection.js';
 import type { MaintenanceBypassGuc } from '@/infrastructure/database/pg-schemas.js';
@@ -37,16 +37,17 @@ function resolveMaintenancePool(): typeof database {
   }
 }
 import {
-  applyWorkerStatementTimeout,
   assertTransactionNotFailed,
+  buildLocalConfigStatement,
+  buildMaintenanceRoleStatement,
+  buildWorkerTimeoutStatements,
   getOrganizationRequestDatabaseSession,
   isWorkerRuntime,
   runWithPinnedDatabaseHandle,
   runWithPinnedOrganizationDatabaseSession,
   runWithWorkerDatabaseContext,
-  setLocalMaintenanceRole,
-  exchangeLocalDatabaseConfig,
-  setLocalDatabaseConfig,
+  buildExchangeConfigStatement,
+  readExchangedConfig,
   workerDatabaseContextForOrganization,
   workerDatabaseContextForUser,
   type RequestScopedPostgresDatabase,
@@ -65,6 +66,7 @@ import {
   brandWorkerContextDatabaseHandle,
   type WorkerContextDatabaseHandle,
 } from '@/infrastructure/database/utils/database-handle.types.js';
+import { isPipelined, sendAhead } from '@/infrastructure/database/utils/pipelined-database.util.js';
 import { getEnv } from '@/shared/config/env.config.js';
 import { ConfigurationError, ServiceUnavailableError } from '@/shared/errors/index.js';
 import { logger } from '@/shared/utils/infrastructure/logger.util.js';
@@ -221,10 +223,18 @@ const principalIdentityReuseStorage = new AsyncLocalStorage<{
  * identity back when it ends.
  *
  * @remarks
- * A `SET LOCAL` lasts for the whole transaction (and RELEASE SAVEPOINT keeps it), so without the
- * restore the outer unit of work would carry on as the inner user. The restore runs whether the
- * callback succeeds or fails; when it failed and the transaction is already aborted, the restore's
- * own failure is dropped so the callback's error surfaces.
+ * - **Why:** a `SET LOCAL` lasts for the whole transaction (and RELEASE SAVEPOINT keeps it), so
+ *   without the restore the outer unit of work would carry on as the inner user.
+ * - **Algorithm:** the new identity is sent ahead of the callback's first statement and the restore
+ *   ahead of the outer unit's next one ({@link sendAhead}), so neither costs a round trip. Postgres
+ *   runs a connection's statements in the order they were sent: no statement of the callback runs
+ *   under the outer identity, and none of the outer unit's later statements under the inner one. A
+ *   connection that does not pipeline ({@link isPipelined}) waits for both answers.
+ * - **Failure modes:** a refused switch aborts the transaction, so every statement behind it is
+ *   refused too (25P02); the switch's own error surfaces. The restore runs whether the callback
+ *   succeeds or fails; a refused restore aborts the transaction the same way, and the unit of work
+ *   refuses to commit it (`assertTransactionNotFailed`). A callback that failed surfaces its own
+ *   error, never the restore's: an aborted transaction refuses the restore too.
  */
 async function runWithLayeredUserIdentity<T>(options: {
   databaseHandle: RequestScopedPostgresDatabase;
@@ -241,74 +251,153 @@ async function runWithLayeredUserIdentity<T>(options: {
     return options.callback();
   }
   if (original !== undefined) original.identityChanged = true;
-  const previousUserPublicId = await exchangeLocalDatabaseConfig({
-    databaseHandle: options.databaseHandle,
-    key: 'app.current_user_public_id',
-    value: options.userPublicId,
-  });
-  if (previousUserPublicId === options.userPublicId) return options.callback();
-  const restoreOuterIdentity = () =>
-    setLocalDatabaseConfig({
-      databaseHandle: options.databaseHandle,
-      key: 'app.current_user_public_id',
-      value: previousUserPublicId ?? '',
-    });
-  let result: T;
+  const switched = sendAhead(
+    options.databaseHandle.execute<{ previous: string | null }>(
+      buildExchangeConfigStatement({
+        key: 'app.current_user_public_id',
+        value: options.userPublicId,
+      }),
+    ),
+  );
+  let isCallbackDone = false;
   try {
-    result = await options.callback();
-  } catch (error) {
-    // An aborted transaction refuses the restore too; the callback's error is the one to surface.
-    await restoreOuterIdentity().catch(() => undefined);
-    throw error;
+    if (!isPipelined(options.databaseHandle)) await switched;
+    const result = await options.callback();
+    isCallbackDone = true;
+    return result;
+  } finally {
+    // Rejects with the switch's own error, the cause of the callback's when it was refused.
+    const previousUserPublicId = readExchangedConfig(await switched);
+    if (previousUserPublicId !== options.userPublicId) {
+      const restored = sendAhead(
+        options.databaseHandle.execute(
+          buildLocalConfigStatement({
+            key: 'app.current_user_public_id',
+            value: previousUserPublicId ?? '',
+          }),
+        ),
+      );
+      if (!isPipelined(options.databaseHandle)) {
+        // safe-catch: only behind a failed callback, whose own error is the one to surface.
+        await (isCallbackDone ? restored : restored.catch(() => undefined));
+      }
+    }
   }
-  await restoreOuterIdentity();
-  return result;
 }
 
-// The principal branch of withAppDatabaseContext: same-organization reuse, user-GUC
-// layering, and a fresh transaction with both identity GUCs in one round trip
-// otherwise. Only reachable through the exported app wrapper.
+/**
+ * Applies the settings of an opened transaction: sent together on a connection that pipelines
+ * ({@link isPipelined}), one after another on any other.
+ */
+async function applySettings(options: {
+  databaseHandle: RequestScopedPostgresDatabase;
+  settings: readonly SQL[];
+}): Promise<void> {
+  const { databaseHandle, settings } = options;
+  if (isPipelined(databaseHandle)) {
+    await Promise.all(settings.map((setting) => sendAhead(databaseHandle.execute(setting))));
+    return;
+  }
+  for (const setting of settings) await databaseHandle.execute(setting);
+}
+
+/** What a unit of work does once its transaction is open. */
+export interface OpenedTransaction<T> {
+  databaseHandle: RequestScopedPostgresDatabase;
+  /** Transaction-local settings (identity GUCs, role, timeouts) that precede every statement of `work`. */
+  settings: readonly SQL[];
+  work: () => Promise<T>;
+}
+
+/** Runs the body of an opened transaction; {@link runPooledUnitOfWork} hands it to `openTransaction`. */
+export type EnterTransaction<T> = (opened: OpenedTransaction<T>) => Promise<T>;
+
 /**
  * Runs one pooled transaction with what every unit of work shares: the in-flight checkout gauge the
- * overload guard reads, the hold-time sample, and a deadline on getting the connection.
+ * overload guard reads, the hold-time sample, a deadline on getting the connection, and settings
+ * that travel with the first statement.
  *
  * @remarks
- * node-postgres fails a checkout at once when the database refuses the connection, and after
- * `connectionTimeoutMillis` when it does not answer or no pooled connection frees up. A unit of work
- * that fails that way before its transaction started ({@link isDatabaseUnavailableError}) answers
- * 503 with `Retry-After`: the database is unavailable, the request is not wrong. `openTransaction`
- * calls `claimConnection` first thing inside the transaction. When `DATABASE_POOL_ACQUIRE_TIMEOUT_MS`
- * passes before it does, the unit of work is abandoned with the same 503, and a connection that
- * arrives later throws out of `claimConnection`, so the transaction rolls back before running
- * anything — a unit of work never outlives the request that started it and commits after the client
- * was told it failed. Once the transaction has started, neither applies; `statement_timeout` bounds
- * the work. The
- * gauge and the hold sample follow the transaction itself, so an abandoned waiter keeps counting as
- * in flight — and the overload guard keeps shedding — until the pool lets it go. Every pooled unit
- * counts, user-only and `withTransaction` ones included: an uncounted unit holds a connection the
- * guard cannot see. The wait itself is tracked until the connection is claimed, so the guard can
- * also shed on how long the oldest waiter has waited (`OVERLOAD_DB_ACQUIRE_WAIT_SHED_MS`).
+ * - **Algorithm:** `openTransaction` calls `enterTransaction` first thing inside the transaction. On
+ *   the application pool it sends the `settings` together and `work` behind them, without waiting
+ *   for their answers; Postgres runs a connection's statements in order, so no statement of `work`
+ *   can run before the settings, and a refused setting aborts the transaction, so none can run
+ *   without them. On a connection that does not pipeline (the maintenance pool, or
+ *   `DATABASE_PIPELINE_ENABLED=false`) each setting is awaited before `work` runs. The transaction
+ *   commits only after every setting was answered and no statement failed
+ *   ({@link assertTransactionNotFailed}).
+ * - **Read-only units** (`readOnly`) also send `BEGIN` without waiting for it, which only a unit that
+ *   writes nothing may do ({@link createPipelinedDatabase}), and answer the caller as soon as `work`
+ *   has succeeded inside an open transaction: there is nothing `COMMIT` could still refuse. The
+ *   gauge and the hold sample keep following the transaction itself until the connection is back.
+ * - **Unavailable database:** node-postgres fails a checkout at once when the database refuses the
+ *   connection, and after `connectionTimeoutMillis` when it does not answer or no pooled connection
+ *   frees up. A unit of work that fails that way before its transaction started
+ *   ({@link isDatabaseUnavailableError}) answers 503 with `Retry-After`: the database is
+ *   unavailable, the request is not wrong. When `DATABASE_POOL_ACQUIRE_TIMEOUT_MS` passes before the
+ *   transaction started, the unit of work is abandoned with the same 503: a connection that arrives
+ *   later throws out of `enterTransaction` before `work` runs, and a transaction whose opening is
+ *   answered later rolls back — a unit of work never outlives the request that started it and
+ *   commits after the client was told it failed. Once the transaction has started (its settings are
+ *   answered), neither applies; `statement_timeout` bounds the work.
+ * - **Side effects:** an abandoned waiter keeps counting as in flight — and the overload guard keeps
+ *   shedding — until the pool lets it go. Every pooled unit counts, user-only and `withTransaction`
+ *   ones included: an uncounted unit holds a connection the guard cannot see. The wait itself is
+ *   tracked until the connection is claimed, so the guard can also shed on how long the oldest
+ *   waiter has waited (`OVERLOAD_DB_ACQUIRE_WAIT_SHED_MS`).
  */
 export async function runPooledUnitOfWork<T>(options: {
   path: OrganizationRlsCheckoutPath;
-  openTransaction: (claimConnection: () => void) => Promise<T>;
+  readOnly?: boolean;
+  openTransaction: (enterTransaction: EnterTransaction<T>) => Promise<T>;
 }): Promise<T> {
   incrementOrganizationRlsCheckoutCount();
   const waitToken = beginConnectionWait();
   const checkoutStartedAtNanoseconds = process.hrtime.bigint();
   let started = false;
   let abandoned = false;
-  const claimConnection = () => {
+  let answerReadOnly: (result: T) => void = () => undefined;
+  const readOnlyAnswer = new Promise<T>((resolve) => {
+    answerReadOnly = resolve;
+  });
+  const refuseWhenAbandoned = () => {
     if (abandoned) {
       throw new Error('Unit of work abandoned: its connection arrived after the acquire deadline');
     }
-    started = true;
+  };
+  const enterTransaction: EnterTransaction<T> = async ({ databaseHandle, settings, work }) => {
+    refuseWhenAbandoned();
     endConnectionWait(waitToken);
+    const settled = applySettings({ databaseHandle, settings }).then(() => {
+      started = true;
+    });
+    // Awaited below, maybe only after `work`: a setting refused before that is not unhandled.
+    settled.catch(() => undefined);
+    if (!isPipelined(databaseHandle)) await settled;
+    const runWork = async () => {
+      let result: T;
+      try {
+        result = await work();
+      } catch (error) {
+        // A refused setting fails the work behind it too; the refusal is the error to surface.
+        await settled;
+        throw error;
+      }
+      await settled;
+      await assertTransactionNotFailed(databaseHandle);
+      refuseWhenAbandoned();
+      return result;
+    };
+    const result = await (options.readOnly === true ? runInCommitUnit(runWork) : runWork());
+    if (options.readOnly === true) answerReadOnly(result);
+    return result;
   };
   // Called from an async function, a synchronous throw from openTransaction becomes a rejection,
   // so the gauge below is still released, as the per-site try/finally did.
-  // The unit's after-commit tasks survive only if it commits (see runInCommitUnit).
-  const transaction = runInCommitUnit(() => options.openTransaction(claimConnection)).catch(
+  const openUnit = async () => options.openTransaction(enterTransaction);
+  // The unit's after-commit tasks survive only if it commits (see runInCommitUnit); a read-only
+  // unit answers before COMMIT, so its tasks follow its work instead.
+  const transaction = (options.readOnly === true ? openUnit() : runInCommitUnit(openUnit)).catch(
     (error: unknown) => {
       if (started || !isDatabaseUnavailableError(error)) throw error;
       logger.warn({ path: options.path, error }, 'database.acquire_failed');
@@ -324,10 +413,13 @@ export async function runPooledUnitOfWork<T>(options: {
         Number(process.hrtime.bigint() - checkoutStartedAtNanoseconds) / 1_000_000_000,
     });
   });
+  // Nothing awaits the unit of work any more once it was abandoned (it settles later: rolled back,
+  // or failed by the pool) or, read-only, has answered.
+  unitOfWork.catch(() => undefined);
 
   const deadlineMs = getEnv().DATABASE_POOL_ACQUIRE_TIMEOUT_MS;
   if (deadlineMs === 0) {
-    return unitOfWork;
+    return Promise.race([unitOfWork, readOnlyAnswer]);
   }
   let deadlineTimer: ReturnType<typeof setTimeout> | undefined;
   const deadline = new Promise<never>((_resolve, reject) => {
@@ -341,21 +433,23 @@ export async function runPooledUnitOfWork<T>(options: {
     }, deadlineMs);
   });
   try {
-    return await Promise.race([unitOfWork, deadline]);
+    return await Promise.race([unitOfWork, readOnlyAnswer, deadline]);
   } finally {
     clearTimeout(deadlineTimer);
-    // An abandoned unit of work settles later — rolled back, or failed by the pool — with nothing
-    // awaiting it any more.
-    unitOfWork.catch(() => undefined);
   }
 }
 
+// The principal branch of withAppDatabaseContext: same-organization reuse, user-GUC
+// layering, and a fresh transaction with both identity GUCs in one statement
+// otherwise. Only reachable through the exported app wrapper.
 async function runPrincipalDatabaseContext<T>({
   scope,
   callback,
+  readOnly,
 }: {
   scope: PrincipalDatabaseScope;
   callback: (databaseHandle: WorkerContextDatabaseHandle) => Promise<T>;
+  readOnly: boolean;
 }): Promise<T> {
   const { userPublicId, organizationPublicId } = scope;
   const workerContext =
@@ -406,45 +500,42 @@ async function runPrincipalDatabaseContext<T>({
     });
   }
 
-  return runPooledUnitOfWork({
+  return runPooledUnitOfWork<T>({
     path: 'scoped_context',
-    openTransaction: (claimConnection) =>
+    readOnly,
+    openTransaction: (enterTransaction) =>
       runWithWorkerDatabaseContext({
         context: workerContext,
         callback: () =>
-          database.transaction((transaction) =>
-            runPrincipalTransaction({
-              databaseHandle: transaction as unknown as RequestScopedPostgresDatabase,
-              claimConnection,
-              scope,
-              callback,
-            }),
+          database.transaction(
+            (transaction) =>
+              runPrincipalTransaction({
+                databaseHandle: transaction as unknown as RequestScopedPostgresDatabase,
+                enterTransaction,
+                scope,
+                callback,
+              }),
+            readOnly ? READ_ONLY_TRANSACTION : undefined,
           ),
       }),
   });
 }
 
+/** A transaction Postgres refuses to write in (25006). */
+const READ_ONLY_TRANSACTION = { accessMode: 'read only' } as const;
+
 /**
- * The body of a principal unit of work once its transaction is open: claim the connection, lift
- * the statement caps for workers, arm the identity GUCs in one round trip, and run the callback on
- * the pinned handle.
+ * The body of a principal unit of work once its transaction is open: lift the statement caps for
+ * workers, arm the identity GUCs in one statement, and run the callback on the pinned handle.
  */
 async function runPrincipalTransaction<T>(options: {
   databaseHandle: RequestScopedPostgresDatabase;
-  claimConnection: () => void;
+  enterTransaction: EnterTransaction<T>;
   scope: PrincipalDatabaseScope;
   callback: (databaseHandle: WorkerContextDatabaseHandle) => Promise<T>;
 }): Promise<T> {
   const { databaseHandle, callback } = options;
   const { userPublicId, organizationPublicId } = options.scope;
-  options.claimConnection();
-  // Worker runtime only: lift the HTTP statement/lock caps to the worker
-  // budget for job-scope units of work (sec-re-16 semantics). HTTP paths
-  // keep the connection-level caps — see PR #1122's rationale.
-  if (isWorkerRuntime()) {
-    await applyWorkerStatementTimeout(databaseHandle);
-  }
-  await databaseHandle.execute(buildIdentityGucStatement({ userPublicId, organizationPublicId }));
   // The cache is bookkeeping, never an authorization source. It follows nested
   // pinned savepoint handles too: layering there invalidates the outer shortcut,
   // since RELEASE SAVEPOINT preserves its identity settings.
@@ -454,15 +545,24 @@ async function runPrincipalTransaction<T>(options: {
       callback(brandWorkerContextDatabaseHandle(databaseHandle)),
     );
   try {
-    const result = await (organizationPublicId !== undefined
-      ? runWithPinnedOrganizationDatabaseSession({
-          organizationPublicId,
-          databaseHandle,
-          callback: runCallback,
-        })
-      : runWithPinnedDatabaseHandle({ databaseHandle, callback: runCallback }));
-    await assertTransactionNotFailed(databaseHandle);
-    return result;
+    return await options.enterTransaction({
+      databaseHandle,
+      settings: [
+        // Worker runtime only: lift the HTTP statement/lock caps to the worker
+        // budget for job-scope units of work (sec-re-16 semantics). HTTP paths
+        // keep the connection-level caps — see PR #1122's rationale.
+        ...(isWorkerRuntime() ? buildWorkerTimeoutStatements() : []),
+        buildIdentityGucStatement({ userPublicId, organizationPublicId }),
+      ],
+      work: () =>
+        organizationPublicId !== undefined
+          ? runWithPinnedOrganizationDatabaseSession({
+              organizationPublicId,
+              databaseHandle,
+              callback: runCallback,
+            })
+          : runWithPinnedDatabaseHandle({ databaseHandle, callback: runCallback }),
+    });
   } finally {
     originalIdentity.identityChanged = true;
   }
@@ -470,7 +570,7 @@ async function runPrincipalTransaction<T>(options: {
 
 /**
  * Builds the single `SELECT set_config(...)` statement for the identity GUCs a scope
- * carries — one round trip whether the scope has one identity or both. The two GUC
+ * carries — one statement whether the scope has one identity or both. The two GUC
  * keys named here are the ONLY keys this module can ever set.
  */
 function buildIdentityGucStatement(identity: {
@@ -565,28 +665,36 @@ export const SESSION_SCOPE: {
 async function runSessionDatabaseContext<T>({
   scope,
   callback,
+  readOnly,
 }: {
   scope: SessionDatabaseScope;
   callback: (databaseHandle: WorkerContextDatabaseHandle) => Promise<T>;
+  readOnly: boolean;
 }): Promise<T> {
   const armed =
     scope.sessionPublicId !== undefined
       ? { guc: SESSION_CONTEXTS.sessionPublicId.guc, value: scope.sessionPublicId }
       : { guc: SESSION_CONTEXTS.sessionTokenHash.guc, value: scope.sessionTokenHash as string };
-  return runPooledUnitOfWork({
+  const runPinned = (databaseHandle: RequestScopedPostgresDatabase) =>
+    runWithPinnedDatabaseHandle({
+      databaseHandle,
+      callback: () => callback(brandWorkerContextDatabaseHandle(databaseHandle)),
+    });
+  return runPooledUnitOfWork<T>({
     path: 'session_context',
-    openTransaction: (claimConnection) =>
-      database.transaction(async (transaction) => {
-        claimConnection();
-        const databaseHandle = transaction as unknown as RequestScopedPostgresDatabase;
-        await setLocalDatabaseConfig({ databaseHandle, key: armed.guc, value: armed.value });
-        const result = await runWithPinnedDatabaseHandle({
-          databaseHandle,
-          callback: () => callback(brandWorkerContextDatabaseHandle(databaseHandle)),
-        });
-        await assertTransactionNotFailed(databaseHandle);
-        return result;
-      }),
+    readOnly,
+    openTransaction: (enterTransaction) =>
+      database.transaction(
+        (transaction) => {
+          const databaseHandle = transaction as unknown as RequestScopedPostgresDatabase;
+          return enterTransaction({
+            databaseHandle,
+            settings: [buildLocalConfigStatement({ key: armed.guc, value: armed.value })],
+            work: () => runPinned(databaseHandle),
+          });
+        },
+        readOnly ? READ_ONLY_TRANSACTION : undefined,
+      ),
   });
 }
 
@@ -609,7 +717,7 @@ export type AppDatabaseScope = PrincipalDatabaseScope | SessionDatabaseScope;
  * - **Algorithm:** dispatches on the scope brand. Principal scopes reuse a
  *   pinned same-organization unit of work (user GUC layered, no second
  *   checkout) and otherwise open a fresh transaction setting both identity
- *   GUCs in one round trip; session scopes always open a fresh transaction
+ *   GUCs in the round trip of its first statement; session scopes always open a fresh transaction
  *   (pre-auth flows never nest) and set the artifact GUC via
  *   {@link SESSION_CONTEXTS}.
  * - **Failure modes:** any callback error rolls the transaction back; the GUCs
@@ -687,18 +795,25 @@ function recordScopeOnActiveSpan(
  * identity came from and runs under the principal context; a {@link SessionDatabaseScope} has no
  * source and runs under the session context. The scope is recorded on the active span before
  * either arm runs, so a query's tenancy stays visible in the trace even when the callback throws.
+ *
+ * `readOnly: true` opens a `READ ONLY` transaction that answers without waiting for `COMMIT`, which
+ * saves a round trip on a hot read. Set it only when nothing in the callback writes or locks rows:
+ * Postgres refuses that (25006), so a wrongly marked unit fails loudly. It has no effect on a unit
+ * that reuses a pinned transaction.
  */
 export async function withAppDatabaseContext<T>({
   scope,
   callback,
+  readOnly = false,
 }: {
   scope: AppDatabaseScope;
   callback: (databaseHandle: WorkerContextDatabaseHandle) => Promise<T>;
+  readOnly?: boolean;
 }): Promise<T> {
   recordScopeOnActiveSpan(scope);
   return 'source' in scope
-    ? runPrincipalDatabaseContext({ scope, callback })
-    : runSessionDatabaseContext({ scope, callback });
+    ? runPrincipalDatabaseContext({ scope, callback, readOnly })
+    : runSessionDatabaseContext({ scope, callback, readOnly });
 }
 
 /** One row of the maintenance-context registry — the GUC it arms and how its transaction is tuned. */
@@ -906,16 +1021,16 @@ export async function withMaintenanceDatabaseContext<T>({
         }),
     });
   }
-  return runPooledUnitOfWork({
+  return runPooledUnitOfWork<T>({
     path: 'maintenance_context',
-    openTransaction: (claimConnection) =>
+    openTransaction: (enterTransaction) =>
       runWithWorkerDatabaseContext({
         context: { kind: definition.workerContextKind },
         callback: () =>
           resolveMaintenancePool().transaction((transaction) =>
             runMaintenanceTransaction({
               databaseHandle: transaction as unknown as RequestScopedPostgresDatabase,
-              claimConnection,
+              enterTransaction,
               definition,
               useMaintenanceDatabaseRole: options?.useMaintenanceDatabaseRole === true,
               callback,
@@ -926,32 +1041,31 @@ export async function withMaintenanceDatabaseContext<T>({
 }
 
 /**
- * The body of a transactional maintenance unit of work once its transaction is open: claim the
- * connection, drop to the maintenance role when asked, lift the statement caps when the kind does,
- * arm the kind's bypass GUC, and run the callback on the pinned handle.
+ * The body of a transactional maintenance unit of work once its transaction is open: drop to the
+ * maintenance role when asked, lift the statement caps when the kind does, arm the kind's bypass
+ * GUC, and run the callback on the pinned handle.
  */
-async function runMaintenanceTransaction<T>(options: {
+function runMaintenanceTransaction<T>(options: {
   databaseHandle: RequestScopedPostgresDatabase;
-  claimConnection: () => void;
+  enterTransaction: EnterTransaction<T>;
   definition: MaintenanceContextDefinition;
   useMaintenanceDatabaseRole: boolean;
   callback: (databaseHandle: WorkerContextDatabaseHandle) => Promise<T>;
 }): Promise<T> {
   const { databaseHandle, definition, callback } = options;
-  options.claimConnection();
-  if (options.useMaintenanceDatabaseRole) {
-    await setLocalMaintenanceRole(databaseHandle);
-  }
-  if (definition.appliesWorkerStatementTimeout) {
-    await applyWorkerStatementTimeout(databaseHandle);
-  }
-  if (definition.guc !== null) {
-    await setLocalDatabaseConfig({ databaseHandle, key: definition.guc, value: 'true' });
-  }
-  const result = await runWithPinnedDatabaseHandle({
+  return options.enterTransaction({
     databaseHandle,
-    callback: () => callback(brandWorkerContextDatabaseHandle(databaseHandle)),
+    settings: [
+      ...(options.useMaintenanceDatabaseRole ? [buildMaintenanceRoleStatement()] : []),
+      ...(definition.appliesWorkerStatementTimeout ? buildWorkerTimeoutStatements() : []),
+      ...(definition.guc === null
+        ? []
+        : [buildLocalConfigStatement({ key: definition.guc, value: 'true' })]),
+    ],
+    work: () =>
+      runWithPinnedDatabaseHandle({
+        databaseHandle,
+        callback: () => callback(brandWorkerContextDatabaseHandle(databaseHandle)),
+      }),
   });
-  await assertTransactionNotFailed(databaseHandle);
-  return result;
 }

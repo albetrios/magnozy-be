@@ -456,20 +456,18 @@ export class AutomationService {
           };
         }
         const sort = query.sort ?? AUTOMATION_DEFAULT_SORT;
-        const page = await this.automationRepository.list({
-          organizationId: organization.id,
-          query: { ...query, sort, order: query.order ?? defaultAutomationOrder(sort) },
-        });
-        const { counts, totals } = await this.countService.readListCounts({
-          scope,
-          organizationId: organization.id,
-          automationIds: page.items.map((row) => row.id),
-        });
-        const runsStarted = await this.countService.readAccountRunsStarted({
-          scope,
-          organizationId: organization.id,
-          channelAccountId,
-        });
+        const [{ page, counts, totals }, runsStarted] = await Promise.all([
+          this.readListPage({
+            scope,
+            organizationId: organization.id,
+            query: { ...query, sort, order: query.order ?? defaultAutomationOrder(sort) },
+          }),
+          this.countService.readAccountRunsStarted({
+            scope,
+            organizationId: organization.id,
+            channelAccountId,
+          }),
+        ]);
         return {
           items: page.items.map((row) =>
             serializeAutomationListRow({
@@ -489,7 +487,27 @@ export class AutomationService {
           },
         };
       },
+      readOnly: true,
     });
+  }
+
+  /** Route 27's page with its rows' counts, inside the caller's unit. */
+  private async readListPage({
+    scope,
+    organizationId,
+    query,
+  }: {
+    scope: OrganizationPrincipalDatabaseScope;
+    organizationId: number;
+    query: Parameters<AutomationRepository['list']>[0]['query'];
+  }) {
+    const page = await this.automationRepository.list({ organizationId, query });
+    const { counts, totals } = await this.countService.readListCounts({
+      scope,
+      organizationId,
+      automationIds: page.items.map((row) => row.id),
+    });
+    return { page, counts, totals };
   }
 
   /**
@@ -523,6 +541,7 @@ export class AutomationService {
         if (channelAccountId === null) throw channelAccountNotFoundError();
         return serializeAutomationSuggestions(triggerTypes);
       },
+      readOnly: true,
     });
   }
 
@@ -552,6 +571,7 @@ export class AutomationService {
         if (row === null) throw automationNotFoundError();
         return this.serialize({ scope, organizationId: organization.id, row });
       },
+      readOnly: true,
     });
   }
 
@@ -724,7 +744,10 @@ export class AutomationService {
         assertAutomationDatesInOrder(merged);
         const isActive = stored.status !== 'draft';
         // One plan read for the save (change-plan-gates P24): the PRO-part check and the answer.
-        const entitlement = await this.readEntitlement({ scope });
+        const [entitlement, updatedByUserId] = await Promise.all([
+          this.readEntitlement({ scope }),
+          this.organizationService.resolveUserInternalIdByPublicId(updatedByUserPublicId),
+        ]);
         if (isActive) {
           await this.assertActiveSaveAllowed({
             scope,
@@ -746,8 +769,6 @@ export class AutomationService {
           excludedAutomationId: stored.id,
           fields: merged,
         });
-        const updatedByUserId =
-          await this.organizationService.resolveUserInternalIdByPublicId(updatedByUserPublicId);
         const isNext = AUTOMATION_NEXT_TARGET_SCOPES.includes(merged.target_scope) && isActive;
         const row = await withRefCodeRace(() =>
           this.automationRepository.update({
@@ -797,14 +818,10 @@ export class AutomationService {
             channelAccountPublicId: stored.channel_account_public_id,
           });
         }
-        const warnings =
-          stored.status === 'live' ? await this.listKeywordWarnings({ automation: row }) : [];
-        const automation = await this.serialize({
-          scope,
-          organizationId: organization.id,
-          row: { ...row, channel_account_public_id: stored.channel_account_public_id },
-          entitlement,
-        });
+        const [warnings, automation] = await Promise.all([
+          stored.status === 'live' ? this.listKeywordWarnings({ automation: row }) : [],
+          this.serializeSaved({ scope, stored, row, entitlement }),
+        ]);
         return { automation, warnings, isChanged: true };
       },
     });
@@ -1024,8 +1041,12 @@ export class AutomationService {
             (upload) => upload.uploadPublicId,
           ),
         });
+        const [keywordWarnings, automation] = await Promise.all([
+          this.listKeywordWarnings({ automation: row }),
+          this.serializeSaved({ scope, stored, row, account, entitlement }),
+        ]);
         const warnings = [
-          ...(await this.listKeywordWarnings({ automation: row })),
+          ...keywordWarnings,
           // Never fires: a connected account is professional and cannot be private (P120,
           // fix-is-private-fact). The real risk, a switch to a personal account, waits on owner
           // test PT-1 to become a health problem (fix-is-private-fact B).
@@ -1041,13 +1062,6 @@ export class AutomationService {
               ]
             : []),
         ];
-        const automation = await this.serialize({
-          scope,
-          organizationId: organization.id,
-          row: { ...row, channel_account_public_id: stored.channel_account_public_id },
-          account,
-          entitlement,
-        });
         return { automation, warnings, isChanged: true };
       },
     });
@@ -2399,6 +2413,29 @@ export class AutomationService {
     );
   }
 
+  /** Serializes a row a write just returned, on the account of the row it was read from. */
+  private serializeSaved({
+    scope,
+    stored,
+    row,
+    account,
+    entitlement,
+  }: {
+    scope: OrganizationPrincipalDatabaseScope;
+    stored: AutomationWithAccountRow;
+    row: AutomationRow;
+    account?: AutomationChannelAccount | undefined;
+    entitlement: EntitlementSnapshot;
+  }): Promise<AutomationOutput> {
+    return this.serialize({
+      scope,
+      organizationId: stored.organization_id,
+      row: { ...row, channel_account_public_id: stored.channel_account_public_id },
+      account,
+      entitlement,
+    });
+  }
+
   /**
    * Serializes one row: its users' public ids, counts, PRO parts off (`can()` over the request's
    * snapshot, else one resolve) and the account's username.
@@ -2420,39 +2457,35 @@ export class AutomationService {
     const userIds = [row.created_by_user_id, row.updated_by_user_id].filter(
       (userId): userId is number => userId !== null,
     );
-    const userPublicIds =
+    // None of these reads needs another's answer: sent together, they share one round trip.
+    const [userPublicIds, counts, snapshot, resolvedAccount, openBackfill] = await Promise.all([
       userIds.length === 0
         ? new Map<number, string>()
-        : await this.organizationService.resolveUserPublicIdsByInternalIds([...new Set(userIds)]);
+        : this.organizationService.resolveUserPublicIdsByInternalIds([...new Set(userIds)]),
+      this.countService.readCounts({ scope, organizationId, automationIds: [row.id] }),
+      this.readEntitlement({ scope, entitlement }),
+      account === undefined && row.trigger_type === 'ref_link'
+        ? this.channelAccountPort.readAutomationAccount({
+            scope,
+            organizationId,
+            account: { channelAccountId: row.channel_account_id },
+          })
+        : account,
+      this.ports.openBackfills?.findOpenAutomationBackfill({
+        scope,
+        organizationId,
+        automationId: row.id,
+        automationPublicId: row.public_id,
+      }),
+    ]);
     const userPublicIdOf = (userId: number | null) =>
       userId === null ? null : (userPublicIds.get(userId) ?? null);
-    const counts = await this.countService.readCounts({
-      scope,
-      organizationId,
-      automationIds: [row.id],
-    });
-    const snapshot = await this.readEntitlement({ scope, entitlement });
     const proPartsOff: ChannelFeature[] = listAutomationProFeatures(toWritableFields(row)).filter(
       (feature) => {
         const planSwitch = CHANNEL_FEATURES[feature].planSwitch;
         return planSwitch !== null && !can({ snapshot, key: planSwitch });
       },
     );
-    const resolvedAccount =
-      account === undefined && row.trigger_type === 'ref_link'
-        ? await this.channelAccountPort.readAutomationAccount({
-            scope,
-            organizationId,
-            account: { channelAccountId: row.channel_account_id },
-          })
-        : account;
-    const openBackfill =
-      (await this.ports.openBackfills?.findOpenAutomationBackfill({
-        scope,
-        organizationId,
-        automationId: row.id,
-        automationPublicId: row.public_id,
-      })) ?? null;
     return serializeAutomation({
       automation: row,
       channel_account_public_id: row.channel_account_public_id,
@@ -2461,7 +2494,7 @@ export class AutomationService {
       counts: counts.get(row.id),
       pro_parts_off: proPartsOff,
       username: resolvedAccount?.username ?? null,
-      open_backfill: openBackfill,
+      open_backfill: openBackfill ?? null,
     });
   }
 }

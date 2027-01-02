@@ -1209,7 +1209,13 @@ describe('the month recount from the DMs really sent (database)', () => {
     // A billing month that began two days ago: its first sends still have their attempts.
     const startsAt = new Date(Date.now() - 2 * DAY);
     if (startsAt.getUTCDate() === 1) startsAt.setTime(startsAt.getTime() - DAY);
-    await createOrganizationAt(addMonths({ base: startsAt, months: -1 }));
+    // A month without that day (31 December less one month is 30 November) would move the start.
+    const oneMonthBefore = addMonths({ base: startsAt, months: -1 });
+    await createOrganizationAt(
+      oneMonthBefore.getUTCDate() === startsAt.getUTCDate()
+        ? oneMonthBefore
+        : addMonths({ base: startsAt, months: -2 }),
+    );
     team.periodStartsAt = startsAt;
     await storeCount({ periodStart: dateOf(startsAt), count: 0 });
     const justAfter = new Date(startsAt.getTime() + 1_000);

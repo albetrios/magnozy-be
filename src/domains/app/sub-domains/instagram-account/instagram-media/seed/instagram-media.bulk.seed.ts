@@ -1,7 +1,8 @@
 /**
  * Stored-posts bulk seeder — gives every connected Instagram account of a registry organization a
- * few stored posts (`app.instagram_media`), as event processing leaves them when comments arrive
- * (IA17): owned by the account, types lowered, the Instagram object kept as `graph_data`.
+ * few stored posts (`app.instagram_media`), as a read of the account's posts leaves them (IA17): owned
+ * by the account, types lowered, in the account's post list, the Instagram object kept as `graph_data`
+ * — so the post picker of a seeded account opens with posts, though its Instagram login is not real.
  *
  * Idempotency: the media ids are derived from the organization id and the post's place (digits
  * behind a `7`, never a real Instagram id), and every insert is `ON CONFLICT DO NOTHING` on
@@ -39,7 +40,9 @@ function seededInstagramMediaId({
  * Parents read: `context.registry.organizations`, and the connected accounts the Instagram account
  * seeder wrote for them (this contribution is composed after it). Algorithm: list those
  * organizations' connected accounts, then insert {@link SEEDED_POSTS_PER_ACCOUNT} posts per account
- * (`ON CONFLICT DO NOTHING`, in batches of {@link splitIntoSeedBatches}). Side effects: inserts into `app.instagram_media`. Failure modes: warns
+ * (`ON CONFLICT DO NOTHING`, in batches of {@link splitIntoSeedBatches}), then record on the accounts
+ * that got posts that their whole post list was read. Side effects: inserts into
+ * `app.instagram_media`, updates `app.instagram_accounts`. Failure modes: warns
  * and returns early when the registry has no organizations, or they have no connected account;
  * otherwise propagates database errors.
  */
@@ -100,6 +103,7 @@ export async function seedInstagramMediaBulk(context: SeedContext): Promise<void
         published_at: publishedAt,
         comments_count: post.commentsCount,
         like_count: post.likeCount,
+        listed_at: new Date(now),
         graph_data: {
           id: instagramMediaId,
           caption: post.caption,
@@ -122,8 +126,20 @@ export async function seedInstagramMediaBulk(context: SeedContext): Promise<void
       .insert(instagram_media)
       .values(batch)
       .onConflictDoNothing()
-      .returning({ id: instagram_media.id });
+      .returning({ channelAccountId: instagram_media.channel_account_id });
+    if (inserted.length === 0) continue;
     created += inserted.length;
+    await database
+      .update(instagram_accounts)
+      .set({ media_synced_at: new Date(now) })
+      .where(
+        and(
+          inArray(instagram_accounts.organization_id, organizationIds),
+          inArray(instagram_accounts.channel_account_id, [
+            ...new Set(inserted.map((post) => post.channelAccountId)),
+          ]),
+        ),
+      );
   }
   context.logger.info(
     { accounts: accounts.length, created },

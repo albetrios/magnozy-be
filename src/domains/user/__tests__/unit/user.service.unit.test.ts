@@ -281,7 +281,7 @@ describe('UserService', () => {
   });
 
   it('getMe and updateMe return serialized user', async () => {
-    const me = await service.getMe(asUserScope(userRow.public_id));
+    const me = await service.getMe({ scope: asUserScope(userRow.public_id) });
     expect(me.id).toBe(userRow.public_id);
     await service.updateMe({
       scope: asUserScope(userRow.public_id),
@@ -296,7 +296,7 @@ describe('UserService', () => {
     const original = env.PERSONAL_ORGANIZATION_ENABLED;
     env.PERSONAL_ORGANIZATION_ENABLED = false;
     try {
-      const me = await service.getMe(asUserScope(userRow.public_id));
+      const me = await service.getMe({ scope: asUserScope(userRow.public_id) });
       expect(me.personal_organization_id).toBeNull();
       expect(ensurePersonalOrganizationPublicId).not.toHaveBeenCalled();
     } finally {
@@ -309,11 +309,32 @@ describe('UserService', () => {
     env.PERSONAL_ORGANIZATION_ENABLED = true;
     try {
       vi.mocked(ensurePersonalOrganizationPublicId).mockResolvedValueOnce('org_personalxxxxxxxxxx');
-      const me = await service.getMe(asUserScope(userRow.public_id));
+      const me = await service.getMe({ scope: asUserScope(userRow.public_id) });
       expect(me.personal_organization_id).toBe('org_personalxxxxxxxxxx');
       expect(ensurePersonalOrganizationPublicId).toHaveBeenCalledWith(
         expect.objectContaining({ id: userRow.id, public_id: userRow.public_id }),
       );
+    } finally {
+      env.PERSONAL_ORGANIZATION_ENABLED = original;
+    }
+  });
+
+  it('getMe provisions only once the reads that share its unit of work have answered', async () => {
+    const original = env.PERSONAL_ORGANIZATION_ENABLED;
+    env.PERSONAL_ORGANIZATION_ENABLED = true;
+    try {
+      vi.mocked(ensurePersonalOrganizationPublicId).mockClear();
+      let answer = () => {};
+      const provisionAfter = new Promise<void>((resolve) => {
+        answer = resolve;
+      });
+      const me = service.getMe({ scope: asUserScope(userRow.public_id), provisionAfter });
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(ensurePersonalOrganizationPublicId).not.toHaveBeenCalled();
+
+      answer();
+      await me;
+      expect(ensurePersonalOrganizationPublicId).toHaveBeenCalledOnce();
     } finally {
       env.PERSONAL_ORGANIZATION_ENABLED = original;
     }
@@ -621,7 +642,7 @@ describe('UserService', () => {
       ...userRow,
       deleted_at: new Date(),
     } as never);
-    await expect(service.getMe(asUserScope(userRow.public_id))).rejects.toBeInstanceOf(
+    await expect(service.getMe({ scope: asUserScope(userRow.public_id) })).rejects.toBeInstanceOf(
       NotFoundError,
     );
   });

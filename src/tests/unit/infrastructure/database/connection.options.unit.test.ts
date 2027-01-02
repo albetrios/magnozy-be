@@ -62,6 +62,14 @@ describe('postgres connection options', () => {
     });
   });
 
+  it('pipelines on the application pool only, and only while DATABASE_PIPELINE_ENABLED says so', () => {
+    expect(pool.options.pipeline).toBe(env.DATABASE_PIPELINE_ENABLED);
+    expect(env.DATABASE_PIPELINE_ENABLED).toBe(true);
+    // The maintenance pool, the seeds and the tests build their pools from these options.
+    const options = buildPostgresOptions('postgresql://user:pass@localhost:5432/magnozy');
+    expect(options.pipeline).toBeUndefined();
+  });
+
   describe('closeDatabase (EX-32)', () => {
     it('ends the pool and returns once it has drained', async () => {
       const endSpy = vi.spyOn(pool, 'end').mockResolvedValue(undefined);

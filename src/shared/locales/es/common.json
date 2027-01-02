@@ -6,6 +6,8 @@
     "invitationDeclinedMessage": "{{inviteeName}} rechazó tu invitación para unirse a {{organizationName}}.",
     "instagramReconnectRequiredTitle": "Vuelve a conectar Instagram",
     "instagramReconnectRequiredMessage": "Instagram dejó de aceptar la conexión con @{{username}}. Vuelve a conectar la cuenta para que tus automatizaciones sigan funcionando.",
+    "instagramAccountRefusedTitle": "Instagram rechazó el acceso a tu cuenta",
+    "instagramAccountRefusedMessage": "Instagram rechazó el acceso a @{{username}} {{refusalCount}} veces seguidas, así que sus automatizaciones están detenidas. Vuelve a conectar la cuenta y permite todos los permisos. Error de Instagram: HTTP {{httpStatus}}, código {{code}}/{{subcode}}.",
     "instagramAccountSetupFailedTitle": "Termina de configurar Instagram",
     "instagramAccountSetupFailedMessage": "Instagram no aceptó la configuración de @{{username}}, así que sus mensajes y comentarios pueden no llegar a tus automatizaciones. Abre la cuenta y vuelve a conectarla si sigue pasando.",
     "instagramMessagesWebhookMissingTitle": "Vuelve a conectar Instagram con su página de Facebook",

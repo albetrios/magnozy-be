@@ -1,5 +1,6 @@
 import type { OrganizationPrincipalDatabaseScope } from '@/infrastructure/database/contexts/database-context.js';
 import type { InstagramAccountProfile } from '@/domains/app/sub-domains/channel-connection/channel-connection-meta/meta-graph.client.js';
+import type { MetaAccountRefusal } from '@/domains/app/sub-domains/channel-connection/channel-connection-meta/meta-graph-error.util.js';
 import type {
   ChannelConnectionAdAccess,
   ChannelConnectionChannel,
@@ -272,13 +273,15 @@ export interface ChannelConnectionAccountPort {
   /**
    * CA4: one account `connected → error` alone (the token check found it missing from the
    * connection's assigned list — `account_not_shared`; Meta refused that account's read with a
-   * permission code — `wrong_permission`, P354), its lanes stopped and, for the winner, one
-   * reconnect notice after the commit (WC-46). `false` when it was not `connected` any more.
+   * permission code — `wrong_permission`, P354; Meta refused the account itself several times in a
+   * row — `metaRefusal`), its lanes stopped and, for the winner, one reconnect notice after the
+   * commit (WC-46). `false` when it was not `connected` any more.
    */
   markAccountBroken(
     options: ChannelConnectionAccountScope & {
       channelAccountId: number;
       requestId?: string | undefined;
+      metaRefusal?: MetaAccountRefusal | undefined;
       stopReason?: 'login_expired' | 'account_not_shared' | 'wrong_permission' | undefined;
     },
   ): Promise<boolean>;
@@ -300,7 +303,8 @@ export interface ChannelConnectionAccountPort {
   /**
    * After commit: starts each account's set-up at Meta — the eight core webhook fields (nine with `instagram_manage_insights`), its starter
    * questions, the message-access probe — as one `instagram-account-setup` task per account
-   * (WC-30, AC-1.7). Never throws: a failed add is logged and the account shows as not subscribed.
+   * (WC-30, AC-1.7), each account's refusals in a row set back to 0 first. Never throws: a failed
+   * add is logged and the account shows as not subscribed.
    */
   startAccountSetups(options: {
     scope: OrganizationPrincipalDatabaseScope;

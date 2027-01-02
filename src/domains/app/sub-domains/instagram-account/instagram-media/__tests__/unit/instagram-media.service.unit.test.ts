@@ -99,19 +99,17 @@ function accountAccess({
 }
 
 /**
- * The post and story pickers' service (routes-final § 2.C, IA15) without a database: the account
+ * The post and story pickers' live reads (routes-final § 2.C, IA15) without a database: the account
  * service and the connection's break are mocked, Meta is nock. Pins the paging pass-through, `kind`
  * and the picture fallback, every mapping of 2.C.9 — and that only Meta's 190 breaks the
- * connection (MC11).
+ * connection (MC11). The posts are read at Instagram's own cursor, the one list read that needs no
+ * stored post; what the database answers is proven over HTTP (instagram-media.integration.test.ts).
  */
 describe('InstagramMediaService pickers', () => {
   let findAccountReadAccess: ReturnType<typeof vi.fn>;
   let markConnectionBroken: InstagramMediaConnectionBreakPort['markConnectionBroken'] &
     ReturnType<typeof vi.fn>;
-  let mediaRepository: {
-    upsertForAccount: ReturnType<typeof vi.fn>;
-    findByInstagramMediaId: ReturnType<typeof vi.fn>;
-  };
+  let mediaRepository: { upsertManyForAccount: ReturnType<typeof vi.fn> };
   let readConnectionUsage: ReturnType<typeof vi.fn>;
   let recordUsage: ReturnType<typeof vi.fn>;
   let buildUsageRecorder: ReturnType<typeof vi.fn>;
@@ -121,10 +119,7 @@ describe('InstagramMediaService pickers', () => {
     await metaGraphCircuit.reset();
     findAccountReadAccess = vi.fn().mockResolvedValue(accountAccess());
     markConnectionBroken = vi.fn(async () => true);
-    mediaRepository = {
-      upsertForAccount: vi.fn(),
-      findByInstagramMediaId: vi.fn(async () => null),
-    };
+    mediaRepository = { upsertManyForAccount: vi.fn(async () => []) };
     readConnectionUsage = vi.fn(async () => ({ pace: 'normal', waitUntil: null, entries: [] }));
     recordUsage = vi.fn(async () => undefined);
     buildUsageRecorder = vi.fn(() => recordUsage);
@@ -133,6 +128,7 @@ describe('InstagramMediaService pickers', () => {
       { findAccountReadAccess } as unknown as InstagramAccountService,
       { markConnectionBroken },
       { readConnectionUsage, buildUsageRecorder } as unknown as InstagramMediaUsagePort,
+      {} as never,
     );
   });
 
@@ -158,7 +154,7 @@ describe('InstagramMediaService pickers', () => {
     scope,
     channelAccountPublicId: CHANNEL_ACCOUNT_PUBLIC_ID,
     limit: 2,
-    after: undefined,
+    after: 'QVFIUcursor',
     kind: undefined,
     mediaType: undefined,
     requestId: 'request-picker',
@@ -186,7 +182,7 @@ describe('InstagramMediaService pickers', () => {
         },
       });
 
-    const page = await service.listMedia({ ...listInput, after: 'QVFIUcursor' });
+    const page = await service.listMedia(listInput);
 
     expect(page).toEqual({
       items: [
@@ -208,9 +204,9 @@ describe('InstagramMediaService pickers', () => {
     expect(markConnectionBroken).not.toHaveBeenCalled();
   });
 
-  it('a post list whose store fails still answers the page, the failure logged (fix-lane-two D35, fail-open)', async () => {
+  it('a live page whose store fails still answers, the failure logged (fix-lane-two D35, fail-open)', async () => {
     const warn = vi.spyOn(logger, 'warn');
-    mediaRepository.findByInstagramMediaId.mockRejectedValue(new Error('database down'));
+    mediaRepository.upsertManyForAccount.mockRejectedValue(new Error('database down'));
     graph()
       .get(MEDIA_PATH)
       .query(true)
@@ -230,7 +226,6 @@ describe('InstagramMediaService pickers', () => {
     expect(page.items).toEqual([
       expect.objectContaining({ instagram_media_id: '18030000000000001' }),
     ]);
-    expect(mediaRepository.upsertForAccount).not.toHaveBeenCalled();
     expect(warn).toHaveBeenCalledWith(
       expect.objectContaining({ channelAccountPublicId: CHANNEL_ACCOUNT_PUBLIC_ID, postCount: 1 }),
       'app.instagram_media.posts_store_failed',
@@ -355,7 +350,7 @@ describe('InstagramMediaService pickers', () => {
 
   it('a story list whose store fails still answers the page, the failure logged (S-TRIG-42, fail-open)', async () => {
     const warn = vi.spyOn(logger, 'warn');
-    mediaRepository.upsertForAccount.mockRejectedValue(new Error('database down'));
+    mediaRepository.upsertManyForAccount.mockRejectedValue(new Error('database down'));
     graph()
       .get(STORIES_PATH)
       .query(true)
@@ -402,7 +397,6 @@ describe('InstagramMediaService pickers', () => {
         ],
       });
 
-    // Three items: the answer is capped at `limit` (IM4), so ask for all three.
     const page = await service.listMedia({ ...listInput, limit: 3 });
 
     expect(page.items.map((item) => [item.kind, item.media_url])).toEqual([
@@ -539,13 +533,11 @@ describe('InstagramMediaService post picker — partners, filters, carousel pict
     await metaGraphCircuit.reset();
     findAccountReadAccess = vi.fn().mockResolvedValue(accountAccess());
     service = new InstagramMediaService(
-      {
-        upsertForAccount: vi.fn(),
-        findByInstagramMediaId: vi.fn(async () => null),
-      } as unknown as InstagramMediaRepository,
+      { upsertManyForAccount: vi.fn(async () => []) } as unknown as InstagramMediaRepository,
       { findAccountReadAccess } as unknown as InstagramAccountService,
       { markConnectionBroken: vi.fn(async () => true) },
       createIdleInstagramMediaUsagePort(),
+      {} as never,
     );
   });
 
@@ -562,7 +554,7 @@ describe('InstagramMediaService post picker — partners, filters, carousel pict
     scope,
     channelAccountPublicId: CHANNEL_ACCOUNT_PUBLIC_ID,
     limit: 3,
-    after: undefined,
+    after: 'QVFIUcursor',
     kind: undefined,
     mediaType: undefined,
     requestId: 'request-collabs',
@@ -756,69 +748,23 @@ describe('InstagramMediaService post picker — partners, filters, carousel pict
     expect(page.nextCursor).toBe('CURSOR_A');
   });
 
-  it('a filter keeps the matches of up to 3 Meta pages, asking each next page only for the missing count (IM4)', async () => {
-    const next = 'https://graph.facebook.com/next';
+  it('keeps the matches of the one live page, with Meta’s next cursor, and combines kind and media_type (IM4)', async () => {
     graph()
       .get(MEDIA_PATH)
-      .query((query) => query.limit === '3' && query.after === undefined)
-      .reply(200, {
-        data: [
-          post('18030000000000041', 'REELS', 'VIDEO'),
-          post('18030000000000042', 'FEED'),
-          post('18030000000000043', 'FEED'),
-        ],
-        paging: { cursors: { after: 'CURSOR_B' }, next },
-      });
-    graph()
-      .get(MEDIA_PATH)
-      .query((query) => query.limit === '2' && query.after === 'CURSOR_B')
-      .reply(200, {
-        data: [post('18030000000000044', 'FEED'), post('18030000000000045', 'FEED')],
-        paging: { cursors: { after: 'CURSOR_C' }, next },
-      });
-    graph()
-      .get(MEDIA_PATH)
-      .query((query) => query.limit === '2' && query.after === 'CURSOR_C')
-      .reply(200, {
-        data: [post('18030000000000046', 'REELS', 'VIDEO'), post('18030000000000047', 'FEED')],
-        paging: { cursors: { after: 'CURSOR_D' }, next },
-      });
-
-    const page = await service.listMedia({ ...input, kind: 'reel' });
-
-    // 3 Meta pages read, 2 reels found: a short page that still has more.
-    expect(page.items.map((item) => item.instagram_media_id)).toEqual([
-      '18030000000000041',
-      '18030000000000046',
-    ]);
-    expect(page.nextCursor).toBe('CURSOR_D');
-  });
-
-  it('stops filling once the page is full, and combines kind and media_type (IM4)', async () => {
-    graph()
-      .get(MEDIA_PATH)
-      .query((query) => query.limit === '3')
+      .query((query) => query.limit === '3' && query.after === 'QVFIUcursor')
       .reply(200, {
         data: [
           post('18030000000000051', 'FEED', 'CAROUSEL_ALBUM'),
           post('18030000000000052', 'FEED', 'IMAGE'),
-          post('18030000000000053', 'FEED', 'CAROUSEL_ALBUM'),
+          post('18030000000000053', 'REELS', 'VIDEO'),
         ],
         paging: { cursors: { after: 'CURSOR_E' }, next: 'https://graph.facebook.com/next' },
       });
-    graph()
-      .get(MEDIA_PATH)
-      .query((query) => query.limit === '1' && query.after === 'CURSOR_E')
-      .reply(200, { data: [post('18030000000000054', 'FEED', 'CAROUSEL_ALBUM')] });
 
     const page = await service.listMedia({ ...input, kind: 'post', mediaType: 'carousel_album' });
 
-    expect(page.items.map((item) => item.instagram_media_id)).toEqual([
-      '18030000000000051',
-      '18030000000000053',
-      '18030000000000054',
-    ]);
-    expect(page.nextCursor).toBeNull();
+    expect(page.items.map((item) => item.instagram_media_id)).toEqual(['18030000000000051']);
+    expect(page.nextCursor).toBe('CURSOR_E');
   });
 
   it("a carousel without a thumbnail shows its first child's picture (IM5)", async () => {
@@ -908,6 +854,7 @@ describe('InstagramMediaService.upsertFromInstagram (mapping)', () => {
       {} as InstagramAccountService,
       { markConnectionBroken: vi.fn() },
       createIdleInstagramMediaUsagePort(),
+      {} as never,
     );
 
     await expect(

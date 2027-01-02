@@ -154,12 +154,17 @@ export const appRouteResponses: Record<string, ResponseDefinition> = {
     schema: wrapSuccess(schemas.appUsageSchema, schemas.appUsageExample),
     example: null,
   },
-  // ── Instagram media (the pickers, Instagram's cursor — no estimated_total, IA16) ──
+  // ── Instagram media (the pickers — no estimated_total, IA16) ──
   'GET /api/v1/app/social/instagram/accounts/{channel_account_id}/media': {
     statusCode: 200,
     schema: wrapUncountedPaginated(schemas.instagramMediaItemSchema, [
       schemas.instagramMediaItemExample,
     ]),
+    example: null,
+  },
+  'POST /api/v1/app/social/instagram/accounts/{channel_account_id}/media/refresh': {
+    statusCode: 200,
+    schema: wrapSuccess(schemas.instagramMediaRefreshSchema, schemas.instagramMediaRefreshExample),
     example: null,
   },
   'GET /api/v1/app/social/instagram/accounts/{channel_account_id}/stories': {

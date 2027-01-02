@@ -7,6 +7,8 @@ import { dlqReplayJobFieldsSchema } from '@/infrastructure/queue/dlq/dlq-replay-
  * opens (`organizationPublicId`, K8), the broken account, and the break itself — the status it
  * moved to and when (the channel account's `updated_at` at the break, ISO 8601 — R6), which names this break among the
  * account's breaks. Public ids only; the worker re-reads the account and finds the recipients.
+ * `metaRefusal` — Meta's status and codes, numbers only — is there when the account was stopped
+ * because Meta refused it several times in a row; the notice then names them.
  * Merges the trace-context fields and the dead-letter replay metadata.
  */
 export const instagramReconnectNoticeJobDataSchema = z
@@ -15,6 +17,13 @@ export const instagramReconnectNoticeJobDataSchema = z
     instagramAccountPublicId: z.string().min(1).max(28),
     connectionStatus: z.enum(['expired', 'error']),
     connectionStatusChangedAt: z.iso.datetime(),
+    metaRefusal: z
+      .object({
+        httpStatus: z.number().int(),
+        code: z.number().int(),
+        subcode: z.number().int(),
+      })
+      .optional(),
     requestId: z.string().min(1).max(128).optional(),
   })
   .extend(traceContextJobFieldsSchema.shape)

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  isInstagramMediaLinkEnded,
   readInstagramPostLink,
   readInstagramShortcodeCreatedAt,
 } from '@/domains/app/sub-domains/instagram-account/instagram-media/instagram-media-link.util.js';
@@ -94,5 +95,39 @@ describe('readInstagramShortcodeCreatedAt', () => {
     ['a time far ahead', '___________'],
   ])('reads no time from %s', (_case, shortcode) => {
     expect(readInstagramShortcodeCreatedAt({ shortcode, sharedAt })).toBeNull();
+  });
+});
+
+/** Whether a stored post's picture has to be read again: Instagram's links name their own end. */
+describe('isInstagramMediaLinkEnded', () => {
+  const readAt = new Date('2026-12-28T10:00:00.000Z');
+  const linkEnding = (at: string) =>
+    `https://scontent.cdninstagram.com/v/post.jpg?_nc_cat=1&oe=${Math.floor(Date.parse(at) / 1000).toString(16)}&_nc_sid=2`;
+  const isEnded = (links: (string | null)[], at: string) =>
+    isInstagramMediaLinkEnded({ links, readAt, now: Date.parse(at) });
+
+  it("goes by the link's own end, ten minutes early", () => {
+    const link = linkEnding('2027-01-01T10:00:00.000Z');
+    expect(isEnded([link], '2027-01-01T09:49:59.000Z')).toBe(false);
+    expect(isEnded([link], '2027-01-01T09:50:00.000Z')).toBe(true);
+  });
+
+  it('is ended as soon as one of the links is — a video before its cover', () => {
+    const links = [linkEnding('2027-01-02T10:00:00.000Z'), linkEnding('2026-12-29T22:00:00.000Z')];
+    expect(isEnded(links, '2026-12-29T12:00:00.000Z')).toBe(false);
+    expect(isEnded(links, '2026-12-30T00:00:00.000Z')).toBe(true);
+  });
+
+  it.each([
+    ['no end in it', 'https://cdn.example.com/post.jpg'],
+    ['an end that is no number', 'https://cdn.example.com/post.jpg?oe=soon'],
+    ['no address', 'post.jpg'],
+  ])('gives a link with %s one day from when it was read', (_case, link) => {
+    expect(isEnded([link], '2026-12-29T09:49:59.000Z')).toBe(false);
+    expect(isEnded([link], '2026-12-29T09:50:00.000Z')).toBe(true);
+  });
+
+  it('has nothing to end without a link', () => {
+    expect(isEnded([null, null], '2027-12-28T10:00:00.000Z')).toBe(false);
   });
 });

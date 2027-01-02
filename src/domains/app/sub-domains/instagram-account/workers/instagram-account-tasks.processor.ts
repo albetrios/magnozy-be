@@ -32,10 +32,17 @@ import {
   setInstagramIceBreakers,
   subscribeInstagramWebhookFields,
 } from '@/domains/app/sub-domains/channel-connection/channel-connection-meta/meta-graph.client.js';
-import { describeMetaGraphError } from '@/domains/app/sub-domains/channel-connection/channel-connection-meta/meta-graph-error.util.js';
+import {
+  type MetaAccountRefusal,
+  describeMetaGraphError,
+} from '@/domains/app/sub-domains/channel-connection/channel-connection-meta/meta-graph-error.util.js';
 import { createWorkerChannelConnectionTokenRepository } from '@/domains/app/sub-domains/channel-connection/channel-connection-token.repository.js';
 import { createWorkerChannelConnectionRepository } from '@/domains/app/sub-domains/channel-connection/channel-connection.repository.js';
 import { createWorkerChannelAccountRepository } from '@/domains/app/sub-domains/channel-account/channel-account.repository.js';
+import {
+  clearChannelAccountRefusals,
+  countChannelAccountRefusal,
+} from '@/domains/app/sub-domains/channel-account/channel-account-refusal-count.cache.js';
 import type { WorkerDatabaseHandle } from '@/infrastructure/queue/worker-runtime/worker-processor.util.js';
 import type {
   InstagramSendTicketContext,
@@ -71,7 +78,10 @@ import {
   isInstagramMessagesWebhookMissing,
 } from '@/domains/app/sub-domains/instagram-account/instagram-messages-webhook-watch.util.js';
 import type { InstagramReconnectNoticeServices } from './instagram-reconnect-notice.processor.js';
-import { classifyChannelConnectionTokenCheckFailure } from '@/domains/app/sub-domains/channel-connection/workers/channel-connection-token-check.processor.js';
+import {
+  classifyChannelConnectionTokenCheckFailure,
+  whileTokenUnchanged,
+} from '@/domains/app/sub-domains/channel-connection/workers/channel-connection-token-check.processor.js';
 import type { ChannelAccountService } from '@/domains/app/sub-domains/channel-account/channel-account.service.js';
 import { messageAccessOffStopUntil } from '@/domains/app/sub-domains/instagram-account/instagram-account-message-access.service.js';
 import type { InstagramSendLaneService } from '@/domains/app/sub-domains/instagram-sending/instagram-send-lane.service.js';
@@ -221,7 +231,8 @@ export type InstagramMessagesWebhookCheckOutcome =
  * what the messaging-webhook watch found (`messagesWebhook`, P358);
  * `resubscribing` — a field was off on a stamped account: stamp emptied, set-up started, team told,
  * missed comments looked for; `setup_pending` — fields off on an account its set-up's tries still own;
- * `unavailable` — Meta did not answer (safe to skip, the next window checks again); `broken`.
+ * `unavailable` — Meta did not answer, or refused the account once or twice in a row (safe to skip,
+ * the next window checks again); `broken` — a refused token, or the third refusal in a row.
  * Failure modes: none — a value. Side effects: none.
  */
 export type InstagramWebhookSubscriptionCheckResult =
@@ -367,6 +378,42 @@ async function breakAccount({
     }),
   );
   return { outcome: 'broken' };
+}
+
+/**
+ * Stops an account Meta refused itself for the last time in a row (`countChannelAccountRefusal`):
+ * the same guarded break as {@link breakAccount}, its notice naming Meta's codes — only while the
+ * connection still holds the token Meta refused ({@link whileTokenUnchanged}). `null` when a reconnect
+ * replaced it: the account goes on with its new login.
+ */
+async function stopRefusedAccount({
+  target,
+  metaRefusal,
+  services,
+  context,
+}: {
+  target: AccountTaskTarget;
+  metaRefusal: MetaAccountRefusal;
+  services: InstagramAccountTaskServices;
+  context: InstagramSendTicketContext;
+}): Promise<{ outcome: 'broken' } | null> {
+  const { organization_id: organizationId } = target.account;
+  const { isSuperseded } = await context.runInDatabaseSlot(() =>
+    whileTokenUnchanged({
+      organizationPublicId: target.organizationPublicId,
+      connection: { organizationId, channelConnectionId: target.account.channel_connection_id },
+      encryptedAccessToken: target.encryptedAccessToken,
+      write: () =>
+        services.channelAccountService.markAccountBroken({
+          scope: target.scope,
+          organizationId,
+          channelAccountId: target.account.channel_account_id,
+          requestId: target.requestId,
+          metaRefusal,
+        }),
+    }),
+  );
+  return isSuperseded ? null : { outcome: 'broken' };
 }
 
 /**
@@ -607,9 +654,10 @@ async function watchMessagesWebhook({
 }
 
 /**
- * A chain job's failed Meta call: a refused token breaks the account; anything else books the next
- * try on the ladder (1, 5, 15, 60 minutes, then hourly), and the set-up's last quick try tells the
- * owners once.
+ * A chain job's failed Meta call: a refused token breaks the account, and so does the set-up's call
+ * when it is Meta's third refusal of the account in a row (the starter questions are a setting of
+ * the account, so their refusal never counts); anything else books the next try on the ladder (1, 5,
+ * 15, 60 minutes, then hourly), and the set-up's last quick try tells the owners once.
  */
 async function handleChainFailure({
   target,
@@ -629,6 +677,17 @@ async function handleChainFailure({
   const breakReason = readAccountBreakReason(error);
   if (breakReason !== null) {
     return breakAccount({ target, error, services, context, stopReason: breakReason });
+  }
+  if (jobName === INSTAGRAM_ACCOUNT_SETUP_JOB_NAME) {
+    const { stopRefusal } = await countChannelAccountRefusal({
+      channelAccountPublicId: target.account.public_id,
+      error,
+    });
+    const stopped =
+      stopRefusal === null
+        ? null
+        : await stopRefusedAccount({ target, metaRefusal: stopRefusal, services, context });
+    if (stopped !== null) return stopped;
   }
   const delayMilliseconds = instagramAccountTaskRetryDelayMilliseconds(input.tryNumber);
   const nextTryNumber = input.tryNumber + 1;
@@ -710,8 +769,9 @@ async function writeStarterQuestions({
  *   stop on every lane (P354 — the owner's problem email).
  * - **Failure modes:** a refused token (code 190) → the guarded break (reconnect notice); another
  *   permission refusal (codes 10, 200–299) → the same break with the `wrong_permission` stop
- *   (P354); any other Meta failure at step 2 → the next try on the ladder (1, 5, 15, 60 minutes, then hourly) and, after the last
- *   quick try, one email to the owners and admins; database errors propagate (one attempt, dead
+ *   (P354); Meta refusing the account itself at step 2 (code 100, subcode 33) for the third time in a
+ *   row → the same break, its notice naming the codes; any other Meta failure at step 2 → the next
+ *   try on the ladder (1, 5, 15, 60 minutes, then hourly) and, after the last quick try, one email to the owners and admins; database errors propagate (one attempt, dead
  *   letter).
  * - **Side effects:** Meta calls; the account's stamps; at most one next-try job; the email once.
  * - **Notes:** safe to repeat — Meta takes the same subscription and list again, the stamps move.
@@ -751,6 +811,7 @@ export async function processInstagramAccountSetupTask({
       context,
     });
   }
+  await clearChannelAccountRefusals({ channelAccountPublicId: target.account.public_id });
   await context.runInDatabaseSlot(() =>
     services.extensionService.recordWebhookSubscribed({
       scope: target.scope,
@@ -1023,8 +1084,11 @@ async function reconcileOptionalAndExtraWebhookFields({
  *   item since, and Meta's conversations changed after the subscription → the account is flagged
  *   (`is_messages_webhook_missing`) and the owners told once to reconnect sharing the linked
  *   Facebook Page (route 40 with `with_page: true`).
- * - **Failure modes:** a refused token → the guarded break; any other Meta failure → `unavailable`,
- *   logged (safe to skip — the next window checks again).
+ * - **Failure modes:** a refused token → the guarded break; Meta refusing the account itself (code
+ *   100, subcode 33) → counted, and the third in a row → the same break, its notice naming the codes
+ *   (`countChannelAccountRefusal`, one count with the insights snapshot and the daily profile check;
+ *   a good answer sets it back to 0); any other Meta failure → `unavailable`, logged (safe to skip —
+ *   the next window checks again).
  * - **Side effects:** one Meta read (two in the watch's hourly window); at most the stamp, a set-up
  *   job, the missed-comment look, the flag and its one notice.
  */
@@ -1062,12 +1126,26 @@ export async function processInstagramWebhookSubscriptionCheckTask({
     if (breakReason !== null) {
       return breakAccount({ target, error, services, context, stopReason: breakReason });
     }
+    const { refusalsInARow, stopRefusal } = await countChannelAccountRefusal({
+      channelAccountPublicId,
+      error,
+    });
     logger.warn(
-      { organizationPublicId, channelAccountPublicId, failure: describeMetaGraphError(error) },
+      {
+        organizationPublicId,
+        channelAccountPublicId,
+        failure: describeMetaGraphError(error),
+        refusalsInARow,
+      },
       'app.instagram_account.webhook_subscription_check.unavailable',
     );
-    return { outcome: 'unavailable' };
+    const stopped =
+      stopRefusal === null
+        ? null
+        : await stopRefusedAccount({ target, metaRefusal: stopRefusal, services, context });
+    return stopped ?? { outcome: 'unavailable' };
   }
+  await clearChannelAccountRefusals({ channelAccountPublicId });
   // Only the eight core fields count as lost. The best-effort fields — `message_edit` (MF2, owner test
   // OT-2) and `story_insights` (N-D13, only with `instagram_manage_insights`, NO1) — are re-added one by
   // one when missing: never a lost subscription, never a new set-up.

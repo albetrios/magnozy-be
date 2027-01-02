@@ -223,14 +223,15 @@ const SERVER_VARS = {
         'Emit a Server-Timing response header carrying total server-side processing time.',
     },
   }),
-  // Dormant until the loop truly stalls (a long sync op / GC pause), since 250 ms is well above the
-  // tens-of-ms of normal load. Lower to shed sooner; raise to tolerate longer stalls.
+  // Dormant until the loop stays blocked: 250 ms is well above the tens-of-ms of normal load, and one
+  // pause (a long sync op / GC pause) fills one sample, not two. Lower to shed sooner; raise to
+  // tolerate longer stalls.
   OVERLOAD_MAX_EVENT_LOOP_DELAY_MS: envVar({
     schema: z.coerce.number().int().min(1).max(60_000).default(250),
     meta: {
       allowed: 'integer 1–60000',
       description:
-        'Overload-guard shed threshold: p99 event-loop delay (ms) above which requests get a 503.',
+        'Overload-guard shed threshold: p99 event-loop delay (ms) that two samples in a row (500 ms apart) must reach before requests get a 503.',
     },
   }),
   // DB-pool exhaustion shows as awaiting-promise time (the loop stays idle), so the event-loop valve
@@ -266,7 +267,7 @@ const SERVER_VARS = {
     meta: {
       allowed: 'integer 0–60000 (ms; 0 disables)',
       description:
-        'Event-loop delay (ms, the max over a 10-second window) at which the API logs one event_loop.stall warning naming the routes in flight, with CPU and heap use.',
+        'Event-loop delay (ms, the max over a 10-second window) at which the API logs one event_loop.stall warning naming its cause and the routes in flight, with garbage collection, CPU and memory use.',
     },
   }),
   DATABASE_POOL_ACQUIRE_TIMEOUT_MS: envVar({
@@ -275,6 +276,17 @@ const SERVER_VARS = {
       allowed: 'integer 0–60000 (ms; 0 disables)',
       description:
         'Deadline for a unit of work to get a pooled connection. Past it the caller gets 503 + Retry-After, and a connection that arrives later rolls the transaction back unrun.',
+    },
+  }),
+  // Off switch for a young node-postgres feature: false awaits every statement on its own, with the
+  // same results and more waiting, if the driver or a pooler ever misbehaves. The maintenance pool
+  // (RLS bypass) never pipelines, whatever this says.
+  DATABASE_PIPELINE_ENABLED: envVar({
+    schema: booleanString('true'),
+    meta: {
+      allowed: 'true | false (or 1 | 0)',
+      description:
+        'Let the application pool send a statement before the one ahead of it is answered, so a unit of work waits for fewer network round trips.',
     },
   }),
 } satisfies Record<string, EnvVarSpec>;

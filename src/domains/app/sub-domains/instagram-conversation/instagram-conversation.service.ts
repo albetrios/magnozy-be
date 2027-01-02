@@ -338,10 +338,10 @@ export class InstagramConversationService {
           scope: caller.scope,
           isWrite: false,
         });
-        const channelAccountId = await this.resolveChannelAccountFilter({
-          organizationId,
-          channelAccountPublicId,
-        });
+        const [channelAccountId, callerMembershipId] = await Promise.all([
+          this.resolveChannelAccountFilter({ organizationId, channelAccountPublicId }),
+          this.findCallerMembershipId({ organizationId, caller }),
+        ]);
         if (channelAccountId === null) {
           return serializeInstagramConversationCounts({
             unread: 0,
@@ -350,7 +350,6 @@ export class InstagramConversationService {
             waiting_on_us: 0,
           });
         }
-        const callerMembershipId = await this.findCallerMembershipId({ organizationId, caller });
         return serializeInstagramConversationCounts(
           await this.conversationRepository.counts({
             organizationId,
@@ -359,6 +358,7 @@ export class InstagramConversationService {
           }),
         );
       },
+      readOnly: true,
     });
   }
 

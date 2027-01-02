@@ -2104,15 +2104,15 @@ export class MembershipService {
     return withAppDatabaseContext({
       scope,
       callback: async () => {
-        const organization = await this.organizationService
-          .requireOrganizationRecordByPublicId(organizationPublicId)
-          .catch((error: unknown) => {
-            if (error instanceof NotFoundError) return null;
-            throw error;
-          });
-        const userId = await this.organizationService.resolveUserInternalIdByPublicId(
-          scope.userPublicId,
-        );
+        const [organization, userId] = await Promise.all([
+          this.organizationService
+            .requireOrganizationRecordByPublicId(organizationPublicId)
+            .catch((error: unknown) => {
+              if (error instanceof NotFoundError) return null;
+              throw error;
+            }),
+          this.organizationService.resolveUserInternalIdByPublicId(scope.userPublicId),
+        ]);
         if (!organization || userId === null) return null;
         const membership = await this.membershipRepository.findByUserAndOrganization(
           userId,
@@ -2144,6 +2144,7 @@ export class MembershipService {
           }),
         };
       },
+      readOnly: true,
     });
   }
 

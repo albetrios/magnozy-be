@@ -340,8 +340,8 @@ interface TransactionClientStatus {
 }
 
 /**
- * Throws when a statement of the transaction behind `databaseHandle` failed, so the transaction
- * never reaches COMMIT.
+ * Throws when a statement of the transaction behind `databaseHandle` failed, or when no transaction
+ * is open there, so neither reaches COMMIT.
  *
  * @remarks
  * - **Why:** one failed statement aborts a transaction (25P02), and Postgres answers COMMIT of an
@@ -352,9 +352,11 @@ interface TransactionClientStatus {
  * - **Algorithm:** node-postgres keeps the transaction status the server reports with every
  *   ReadyForQuery; `E` is a failed transaction. It rejects a failed statement on the error message,
  *   which can arrive before that ReadyForQuery: while the client is not ready yet, one `SELECT 1`
- *   (queued behind it) settles the status — the rare case; otherwise there is no round trip.
- * - **Failure modes:** throws `database.transaction.failed_statement_caught`. A connection that has
- *   dropped is left to COMMIT, which rejects.
+ *   (queued behind it) settles the status — the rare case; otherwise there is no round trip. `I`
+ *   is a connection with no transaction: a read-only unit sends its reads behind `BEGIN`, and when
+ *   the server refused it they ran without the identity of the unit.
+ * - **Failure modes:** throws `database.transaction.failed_statement_caught` or
+ *   `database.transaction.not_open`. A connection that has dropped is left to COMMIT, which rejects.
  * - **Notes:** call it at the end of every callback that opened the transaction, never inside a
  *   savepoint (RELEASE of a failed savepoint already rejects).
  */
@@ -366,7 +368,13 @@ export async function assertTransactionNotFailed(databaseHandle: unknown): Promi
     // safe-catch: the statement only waits for the status; a failed transaction rejects it (25P02).
     await client.query('SELECT 1').catch(() => undefined);
   }
-  if (client.getTransactionStatus() === 'E') {
+  const status = client.getTransactionStatus();
+  if (status === 'I') {
+    throw new Error(
+      'database.transaction.not_open: BEGIN was refused, so nothing read here counts',
+    );
+  }
+  if (status === 'E') {
     throw new Error(
       'database.transaction.failed_statement_caught: a statement in this transaction failed and ' +
         'its error was caught, so the transaction was rolled back. Run a statement that may fail ' +
@@ -390,7 +398,12 @@ export async function setLocalDatabaseConfig({
   key: string;
   value: string;
 }): Promise<void> {
-  await databaseHandle.execute(drizzleSql`SELECT set_config(${key}, ${value}, true)`);
+  await databaseHandle.execute(buildLocalConfigStatement({ key, value }));
+}
+
+/** The statement {@link setLocalDatabaseConfig} runs, for a unit of work that opens with it. */
+export function buildLocalConfigStatement({ key, value }: { key: string; value: string }): SQL {
+  return drizzleSql`SELECT set_config(${key}, ${value}, true)`;
 }
 
 /**
@@ -406,13 +419,24 @@ export async function exchangeLocalDatabaseConfig({
   key: string;
   value: string;
 }): Promise<string | null> {
-  const result = await databaseHandle.execute<{ previous: string | null }>(
-    drizzleSql`WITH previous AS MATERIALIZED (SELECT current_setting(${key}, true) AS value)
-      SELECT previous.value AS previous, set_config(${key}, ${value}, true) FROM previous`,
+  return readExchangedConfig(
+    await databaseHandle.execute<{ previous: string | null }>(
+      buildExchangeConfigStatement({ key, value }),
+    ),
   );
-  const rows = Array.isArray(result)
-    ? result
-    : ((result as { rows?: { previous: string | null }[] } | undefined)?.rows ?? []);
+}
+
+/** The statement {@link exchangeLocalDatabaseConfig} runs, for a caller that sends it ahead. */
+export function buildExchangeConfigStatement({ key, value }: { key: string; value: string }): SQL {
+  return drizzleSql`WITH previous AS MATERIALIZED (SELECT current_setting(${key}, true) AS value)
+      SELECT previous.value AS previous, set_config(${key}, ${value}, true) FROM previous`;
+}
+
+/** The previous value in the answer to {@link buildExchangeConfigStatement}; `null` when unset. */
+export function readExchangedConfig(result: unknown): string | null {
+  const rows = (
+    Array.isArray(result) ? result : ((result as { rows?: unknown[] } | undefined)?.rows ?? [])
+  ) as { previous: string | null }[];
   return rows[0]?.previous ?? null;
 }
 
@@ -452,20 +476,23 @@ export async function setLocalApplicationRole(databaseHandle: SqlStatementRunner
  * - **Notes:** backs the maintenance contexts' `useMaintenanceDatabaseRole` test option.
  */
 export async function setLocalMaintenanceRole(databaseHandle: SqlStatementRunner): Promise<void> {
-  await databaseHandle.execute(
-    drizzleSql`SET LOCAL ROLE ${drizzleSql.identifier(DATABASE_MAINTENANCE_ROLE)}`,
-  );
+  await databaseHandle.execute(buildMaintenanceRoleStatement());
+}
+
+/** The statement {@link setLocalMaintenanceRole} runs, for a unit of work that opens with it. */
+export function buildMaintenanceRoleStatement(): SQL {
+  return drizzleSql`SET LOCAL ROLE ${drizzleSql.identifier(DATABASE_MAINTENANCE_ROLE)}`;
 }
 
 /**
- * sec-D2: lift the connection-level HTTP-tuned `statement_timeout` (5 s) and `lock_timeout` (3 s)
- * for the duration of a worker transaction.
+ * sec-D2: the statements that lift the connection-level HTTP-tuned `statement_timeout` (5 s) and
+ * `lock_timeout` (3 s) for the duration of a worker transaction.
  *
  * `buildPostgresOptions` applies `statement_timeout` at connection time
  * tuned for HTTP traffic. Background work (retention deletes, GDPR scans,
  * DLQ sweeps) operates on much larger row counts and was being killed
- * mid-statement once the underlying table grew. Apply `SET LOCAL` at the
- * start of every worker context wrapper so the bump only affects that
+ * mid-statement once the underlying table grew. Every worker context wrapper opens its
+ * transaction with these `SET LOCAL`s so the bump only affects that
  * transaction; the connection-level cap immediately re-applies for the
  * next checkout.
  *
@@ -474,24 +501,20 @@ export async function setLocalMaintenanceRole(databaseHandle: SqlStatementRunner
  * across audit/session tables, small enough to bound a runaway query
  * holding a pool checkout.
  */
-export async function applyWorkerStatementTimeout(
-  databaseHandle: RequestScopedPostgresDatabase,
-): Promise<void> {
+export function buildWorkerTimeoutStatements(): SQL[] {
   const environment = getEnv();
-  await databaseHandle.execute(
+  return [
     drizzleSql.raw(
       `SET LOCAL statement_timeout = ${Number(environment.DATABASE_WORKER_STATEMENT_TIMEOUT_MS)}`,
     ),
-  );
-  // Same rationale for lock waits. The connection-level `lock_timeout` is tuned for HTTP (3s, a
-  // caller is waiting); a background job with a 5-minute statement budget that abandons a lock
-  // after 3s just converts contention into retries and DLQ churn. Lift it for this transaction
-  // only — the connection-level cap re-applies on the next checkout.
-  await databaseHandle.execute(
+    // Same rationale for lock waits. The connection-level `lock_timeout` is tuned for HTTP (3s, a
+    // caller is waiting); a background job with a 5-minute statement budget that abandons a lock
+    // after 3s just converts contention into retries and DLQ churn. Lift it for this transaction
+    // only — the connection-level cap re-applies on the next checkout.
     drizzleSql.raw(
       `SET LOCAL lock_timeout = ${Number(environment.DATABASE_WORKER_LOCK_TIMEOUT_MS)}`,
     ),
-  );
+  ];
 }
 
 const GUC_BY_CONTEXT_KIND: Record<

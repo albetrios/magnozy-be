@@ -1,6 +1,6 @@
 ================================================================================
   ROUTE CATALOG — Magnozy Backend
-  Total routes: 286
+  Total routes: 287
 ================================================================================
 
 Legend:
@@ -13,7 +13,7 @@ Legend:
 
 ================================================================================
   DOMAIN: APP (/api/v1/app)
-  Routes: 129
+  Routes: 130
 ================================================================================
 
   — Sub Domains —
@@ -121,6 +121,7 @@ Legend:
   GET    /api/v1/app/social/instagram/accounts/:channel_account_id/insights/media/:instagram_media_id  200  -    team  PERM: instagram-account:read
   GET    /api/v1/app/social/instagram/accounts/:channel_account_id/insights/stories  200  -    team  PERM: instagram-account:read
   GET    /api/v1/app/social/instagram/accounts/:channel_account_id/media  200  -    team  PERM: instagram-account:read
+  POST   /api/v1/app/social/instagram/accounts/:channel_account_id/media/refresh  200  -    team  PERM: instagram-account:read
   GET    /api/v1/app/social/instagram/accounts/:channel_account_id/mentions  200  -    team  PERM: instagram-account:read
   POST   /api/v1/app/social/instagram/accounts/:channel_account_id/message-access-checks  200  -    team  PERM: instagram-account:manage
   GET    /api/v1/app/social/instagram/accounts/:channel_account_id/sending-status  200  -    team  PERM: instagram-account:read
@@ -384,13 +385,13 @@ Legend:
   SUMMARY
 ================================================================================
 
-  Total routes    : 286
+  Total routes    : 287
   Public          : 21
   Authenticated   : 64
   Role-guarded    : 12
-  Perm-guarded    : 183
+  Perm-guarded    : 184
   Token-guarded   : 6
-  Team-only (O)   : 139
+  Team-only (O)   : 140
 
 ================================================================================
   IDEMPOTENCY-REQUIRED WRITES (46) — X-Idempotency-Key required

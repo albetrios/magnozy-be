@@ -1,5 +1,10 @@
 import { INSTAGRAM_ID_REGEX } from '@/shared/constants/instagram.constants.js';
-import { INSTAGRAM_MEDIA_SHORTCODE_MAX_LENGTH } from './instagram-media.constants.js';
+import { MILLISECONDS_PER_SECOND } from '@/shared/constants/ttl.constants.js';
+import {
+  INSTAGRAM_MEDIA_LINK_END_MARGIN_MS,
+  INSTAGRAM_MEDIA_LINK_FALLBACK_LIFETIME_MS,
+  INSTAGRAM_MEDIA_SHORTCODE_MAX_LENGTH,
+} from './instagram-media.constants.js';
 
 /** The hosts of a post's own page. A lookalike (`instagram.com.example`) or another subdomain is none. */
 const INSTAGRAM_POST_HOSTS: ReadonlySet<string> = new Set([
@@ -131,4 +136,48 @@ export function readInstagramShortcodeCreatedAt({
     createdAt >= INSTAGRAM_SHORTCODE_FIRST_TRUSTED_TIME &&
     createdAt <= sharedAt.getTime() + INSTAGRAM_SHORTCODE_CLOCK_MARGIN_MILLISECONDS;
   return isPlausible ? new Date(createdAt) : null;
+}
+
+/** The query field of Instagram's picture and video links that says when they end: Unix seconds in hex. */
+const INSTAGRAM_LINK_END_PARAMETER = 'oe';
+const INSTAGRAM_LINK_END_REGEX = /^[0-9a-f]{1,10}$/i;
+
+/** When a picture or video link says it ends (`oe`), in milliseconds; `null` when it does not say. */
+function readInstagramLinkEnd(link: string): number | null {
+  if (!URL.canParse(link)) return null;
+  const end = new URL(link).searchParams.get(INSTAGRAM_LINK_END_PARAMETER) ?? '';
+  return INSTAGRAM_LINK_END_REGEX.test(end)
+    ? Number.parseInt(end, 16) * MILLISECONDS_PER_SECOND
+    : null;
+}
+
+/**
+ * Whether one of a stored post's picture and video links has ended, so Instagram's servers no longer
+ * answer it — or ends within {@link INSTAGRAM_MEDIA_LINK_END_MARGIN_MS}.
+ *
+ * @remarks
+ * - **Algorithm:** each link's own end, its `oe` field; a link without one counts as ended
+ *   {@link INSTAGRAM_MEDIA_LINK_FALLBACK_LIFETIME_MS} after it was read. No link at all — nothing ended.
+ * - **Failure modes:** none — an unreadable link is one that does not say when it ends.
+ * - **Side effects:** none — pure.
+ * - **Notes:** Meta documents neither the field nor a lifetime ("the URL may expire"); the field is read
+ *   off the links it sends. Were it dropped, the fallback still refreshes every link once a day.
+ */
+export function isInstagramMediaLinkEnded({
+  links,
+  readAt,
+  now,
+}: {
+  links: readonly (string | null)[];
+  /** When Instagram gave the links — the stored post's `synced_at`. */
+  readAt: Date;
+  /** The current time in milliseconds. */
+  now: number;
+}): boolean {
+  return links.some((link) => {
+    if (link === null) return false;
+    const end =
+      readInstagramLinkEnd(link) ?? readAt.getTime() + INSTAGRAM_MEDIA_LINK_FALLBACK_LIFETIME_MS;
+    return end - INSTAGRAM_MEDIA_LINK_END_MARGIN_MS <= now;
+  });
 }

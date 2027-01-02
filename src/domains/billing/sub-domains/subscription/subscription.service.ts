@@ -636,6 +636,7 @@ export class SubscriptionService {
       : await withAppDatabaseContext({
           scope: PRINCIPAL_SCOPE.VERIFIED({ organizationPublicId }),
           callback: () => this.repository.findPlanAccessSubject(organizationPublicId),
+          readOnly: true,
         });
     return resolvePlanAccess({
       subject,

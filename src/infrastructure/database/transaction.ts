@@ -2,7 +2,6 @@ import { sql as drizzleSql } from 'drizzle-orm';
 import { runInCommitUnit } from '@/core/events/on-commit-scope.js';
 import { database } from '@/infrastructure/database/connection.js';
 import {
-  assertTransactionNotFailed,
   getOrganizationRequestDatabaseSession,
   runWithPinnedDatabaseHandle,
   type RequestScopedPostgresDatabase,
@@ -38,20 +37,18 @@ export async function withTransaction<T>({
   const timeoutMs = options?.timeoutMs ?? TEN_SECONDS_MS;
   const isolationLevel = options?.isolationLevel ?? 'read committed';
 
-  return runPooledUnitOfWork({
+  return runPooledUnitOfWork<T>({
     path: 'plain_transaction',
-    openTransaction: (claimConnection) =>
+    openTransaction: (enterTransaction) =>
       database.transaction(
-        async (transaction) => {
-          claimConnection();
-          await transaction.execute(
-            drizzleSql`SET LOCAL statement_timeout = ${drizzleSql.raw(String(timeoutMs))}`,
-          );
-
-          const result = await callback(transaction);
-          await assertTransactionNotFailed(transaction);
-          return result;
-        },
+        (transaction) =>
+          enterTransaction({
+            databaseHandle: transaction as unknown as RequestScopedPostgresDatabase,
+            settings: [
+              drizzleSql`SET LOCAL statement_timeout = ${drizzleSql.raw(String(timeoutMs))}`,
+            ],
+            work: () => callback(transaction),
+          }),
         {
           isolationLevel,
         },
@@ -70,7 +67,7 @@ export async function withTransaction<T>({
  *   rejects. After-commit tasks registered inside follow the same outcome ({@link runInCommitUnit}).
  * - **Why:** inside a transaction one failed statement aborts the whole transaction (25P02), and
  *   the unit of work refuses to commit a failed transaction even when the caller caught the error
- *   ({@link assertTransactionNotFailed}) — so a best-effort side write (webhook delivery attempts, a
+ *   (`assertTransactionNotFailed`) — so a best-effort side write (webhook delivery attempts, a
  *   notification, a lost-race insert) must run here or it fails the write that triggered it.
  * - **Failure modes:** rejects with `callback`'s error, the surrounding transaction still usable;
  *   throws when no transaction is pinned (there is nothing to save-point).

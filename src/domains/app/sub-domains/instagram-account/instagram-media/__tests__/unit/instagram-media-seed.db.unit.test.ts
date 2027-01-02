@@ -68,7 +68,10 @@ describe('Instagram media bulk seed (database)', () => {
     await instagramAccountSeedContribution.seedBulk?.(seedContext([organization]));
 
     const [account] = await database
-      .select({ channelAccountId: instagram_accounts.channel_account_id })
+      .select({
+        channelAccountId: instagram_accounts.channel_account_id,
+        mediaSyncedAt: instagram_accounts.media_synced_at,
+      })
       .from(instagram_accounts)
       .where(eq(instagram_accounts.organization_id, organization.id));
     const posts = await mediaOf(organization.id);
@@ -80,7 +83,10 @@ describe('Instagram media bulk seed (database)', () => {
       expect(post.media_product_type).toBe(post.media_type === 'video' ? 'reels' : 'feed');
       expect(post.published_at.getTime()).toBeLessThan(Date.now());
       expect(post.graph_data).toMatchObject({ id: post.instagram_media_id });
+      expect(post.listed_at).toBeInstanceOf(Date);
     }
+    // Its post picker opens from these, without a read its made-up login could not make.
+    expect(account!.mediaSyncedAt).toBeInstanceOf(Date);
   });
 
   it('is idempotent: a second run adds nothing', async () => {

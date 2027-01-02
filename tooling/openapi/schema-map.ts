@@ -163,6 +163,7 @@ import {
 } from '@/domains/app/sub-domains/channel-connection/channel-connection.dto.js';
 // ─── App: Instagram account ────────────────────────────────────────────
 import { UpdateInstagramAccountSettingsDto } from '@/domains/app/sub-domains/instagram-account/instagram-account-settings/instagram-account-settings.dto.js';
+import { RefreshInstagramMediaDto } from '@/domains/app/sub-domains/instagram-account/instagram-media/instagram-media.dto.js';
 import { MetaSignedRequestDto } from '@/domains/app/sub-domains/channel-connection/channel-connection-meta-callback.dto.js';
 
 // ─── App: automations ──────────────────────────────────────────────────
@@ -289,6 +290,8 @@ export const routeSchemaMap: Record<string, ZodTypeAny> = {
   // ── App: Instagram account ──
   'PATCH /api/v1/app/social/instagram/accounts/{channel_account_id}/settings':
     UpdateInstagramAccountSettingsDto,
+  'POST /api/v1/app/social/instagram/accounts/{channel_account_id}/media/refresh':
+    RefreshInstagramMediaDto,
   // Meta's callbacks (routes 7–8): form-encoded, not JSON — see FORM_ENCODED_REQUEST_BODY_ROUTE_KEYS.
   'POST /api/v1/app/social/channel-connections/{provider}/deauthorize': MetaSignedRequestDto,
   'POST /api/v1/app/social/channel-connections/{provider}/data-deletion': MetaSignedRequestDto,

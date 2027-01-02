@@ -54,6 +54,7 @@
   "GET /api/v1/app/social/channel-connections/:provider/connect-options": 200,
   "GET /api/v1/app/social/channel-connections/meta/webhooks/instagram": 200,
   "GET /api/v1/app/social/instagram/accounts/:channel_account_id/media": 200,
+  "POST /api/v1/app/social/instagram/accounts/:channel_account_id/media/refresh": 200,
   "GET /api/v1/app/social/instagram/accounts/:channel_account_id/mentions": 200,
   "GET /api/v1/app/analytics/channel-accounts/:channel_account_id": 200,
   "GET /api/v1/app/analytics/automations/:automation_id": 200,

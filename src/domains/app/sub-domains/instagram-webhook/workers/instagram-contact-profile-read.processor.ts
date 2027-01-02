@@ -9,6 +9,7 @@ import {
   type InstagramUserProfile,
   readInstagramUserProfile,
 } from '@/domains/app/sub-domains/channel-connection/channel-connection-meta/meta-graph.client.js';
+import { describeMetaGraphError } from '@/domains/app/sub-domains/channel-connection/channel-connection-meta/meta-graph-error.util.js';
 import type { ContactService } from '@/domains/app/sub-domains/contact/contact.service.js';
 import type { ContactProfileInput } from '@/domains/app/sub-domains/contact/contact.types.js';
 import type { InstagramAccountService } from '@/domains/app/sub-domains/instagram-account/instagram-account.service.js';
@@ -101,8 +102,10 @@ export interface InstagramContactProfileReadServices {
  *   live contact; outside any unit, `readInstagramUserProfile` (3 s budget of the `meta-graph`
  *   client, `metaGraphCircuit` per call); in a slot, `recordContactProfile`.
  * - **Failure modes:** fails open — a missing account, token or contact, or a failed read (an open
- *   circuit, a refusal) is logged and the task finishes; the contact keeps no profile. Database
- *   errors propagate (the queue's one attempt).
+ *   circuit, a refusal) is logged with Meta's class, codes and HTTP status — never the person's id —
+ *   and the task finishes; the contact keeps no profile. Meta refusing the person says nothing about
+ *   the account, so it never counts toward the account's refusals. Database errors propagate (the
+ *   queue's one attempt).
  * - **Side effects:** one Meta read; the contact's profile fields, and her follow answer with
  *   `follow_checked_at` when Meta said it (fix-instagram-automation-test-run CT1).
  * - **Notes:** `callsMeta` — the task asks `mayTakeTickets` first (AC-17.21); registered as
@@ -155,7 +158,11 @@ export function createInstagramContactProfileReadTaskHandler({
         });
       } catch (error) {
         logger.warn(
-          { ...logFields, errorName: error instanceof Error ? error.name : typeof error },
+          {
+            ...logFields,
+            errorName: error instanceof Error ? error.name : typeof error,
+            failure: describeMetaGraphError(error),
+          },
           'app.instagram_webhook.contact_profile_read_failed',
         );
         return;

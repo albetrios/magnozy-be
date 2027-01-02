@@ -56,6 +56,7 @@ describe('InstagramMediaService stored posts (database)', () => {
     {} as InstagramAccountService,
     { markConnectionBroken: async () => false },
     createIdleInstagramMediaUsagePort(),
+    {} as never,
   );
   let scope: OrganizationPrincipalDatabaseScope;
   let otherScope: OrganizationPrincipalDatabaseScope;

@@ -88,6 +88,7 @@ import {
   CHANNEL_CONNECTION_TOKEN_CHECK_INTERVAL_MS,
   CHANNEL_CONNECTION_TOKEN_CHECK_SWEEP_PAGE_SIZE,
 } from '@/domains/app/sub-domains/channel-connection/workers/channel-connection-token-check.constants.js';
+import { logger } from '@/shared/utils/infrastructure/logger.util.js';
 
 /**
  * The channel connection's daily token check (routes-final § 1 MC10, MC11; WC-34; P17; S26) with
@@ -487,6 +488,15 @@ describe('processChannelConnectionTokenCheckJob', () => {
       channelConnectionId: 5,
       lastCheckError: 'refused (code 100, HTTP 400)',
     });
+    // The codes are in the log too, not only in the row.
+    expect(logger.warn).toHaveBeenCalledWith(
+      {
+        organizationPublicId: ORGANIZATION_PUBLIC_ID,
+        channelConnectionPublicId: CONNECTION_PUBLIC_ID,
+        failure: 'refused (code 100, HTTP 400)',
+      },
+      'app.channel_connection.token_check.assigned_list_refused',
+    );
   });
 
   it('skips a refused profile read and carries on', async () => {

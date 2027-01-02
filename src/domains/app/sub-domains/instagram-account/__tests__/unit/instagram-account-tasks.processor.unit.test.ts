@@ -19,11 +19,18 @@ const {
         store.set(key, value);
         return 'OK';
       }),
+      // The increment-with-expiry script of the account's refusals in a row.
+      eval: vi.fn(async (_script: string, _keyCount: number, key: string) => {
+        const next = Number(store.get(key) ?? 0) + 1;
+        store.set(key, String(next));
+        return next;
+      }),
+      del: vi.fn(async (key: string) => (store.delete(key) ? 1 : 0)),
     },
     accountRepository: { findByPublicIdInOrganization: vi.fn() },
     tokenRepository: { findByConnection: vi.fn() },
     channelAccountRepository: { findById: vi.fn() },
-    connectionRepository: { findByIds: vi.fn() },
+    connectionRepository: { findByIds: vi.fn(), lockById: vi.fn() },
     instagramClient: {
       subscribeInstagramWebhookFields: vi.fn(),
       subscribeInstagramOptionalWebhookFields: vi.fn(),
@@ -136,6 +143,13 @@ const refusedError = () =>
   readMetaGraphErrorResponse({
     httpStatus: 400,
     body: JSON.stringify({ error: { message: 'Unsupported request', code: 100 } }),
+    retryAfterHeader: null,
+  });
+/** Meta refusing the account itself: code 100, subcode 33. */
+const accountRefusedError = () =>
+  readMetaGraphErrorResponse({
+    httpStatus: 400,
+    body: JSON.stringify({ error: { message: 'Gone.', code: 100, error_subcode: 33 } }),
     retryAfterHeader: null,
   });
 const tokenRefusedError = () =>
@@ -251,6 +265,7 @@ beforeEach(() => {
   tokenRepository.findByConnection.mockResolvedValue({ encryptedAccessToken: 'v1:ciphertext' });
   // The account's own scopes unset: the connection's stand for it, `instagram_manage_insights` granted.
   channelAccountRepository.findById.mockResolvedValue({ scopes: null });
+  connectionRepository.lockById.mockResolvedValue({ id: 5, organization_id: 7 });
   connectionRepository.findByIds.mockResolvedValue([
     {
       scopes: [
@@ -435,6 +450,52 @@ describe('the account set-up (WC-30, AC-1.7)', () => {
     expect(startLaneStop).not.toHaveBeenCalled();
   });
 
+  it('stops the account at the third refusal of the account itself: no further try, Meta’s codes kept for the notice', async () => {
+    instagramClient.subscribeInstagramWebhookFields.mockRejectedValue(accountRefusedError());
+    await expect(setup(0)).resolves.toMatchObject({ outcome: 'retrying', delayMinutes: 1 });
+    await expect(setup(1)).resolves.toMatchObject({ outcome: 'retrying', delayMinutes: 5 });
+    expect(markAccountBroken).not.toHaveBeenCalled();
+    taskQueue.enqueueInstagramTask.mockClear();
+
+    await expect(setup(2)).resolves.toEqual({ outcome: 'broken' });
+    expect(markAccountBroken).toHaveBeenCalledTimes(1);
+    expect(markAccountBroken).toHaveBeenCalledWith(
+      expect.objectContaining({ metaRefusal: { httpStatus: 400, code: 100, subcode: 33 } }),
+    );
+    expect(taskQueue.enqueueInstagramTask).not.toHaveBeenCalled();
+  });
+
+  it('a reconnect before the third refusal’s stop keeps the account: the set-up books its next try', async () => {
+    instagramClient.subscribeInstagramWebhookFields.mockRejectedValue(accountRefusedError());
+    await setup(0);
+    await setup(1);
+    // The refused call used the old token; the connection holds a new one when the stop looks.
+    tokenRepository.findByConnection
+      .mockResolvedValueOnce({ encryptedAccessToken: 'v1:ciphertext' })
+      .mockResolvedValue({ encryptedAccessToken: 'v1:reconnected-token-ciphertext' });
+
+    await expect(setup(2)).resolves.toMatchObject({ outcome: 'retrying', nextTryNumber: 3 });
+
+    expect(markAccountBroken).not.toHaveBeenCalled();
+    expect(connectionRepository.lockById).toHaveBeenCalledWith({
+      organizationId: 7,
+      channelConnectionId: 5,
+    });
+  });
+
+  it('counts the set-up and the subscription check together, and a good answer starts again at 0', async () => {
+    instagramClient.subscribeInstagramWebhookFields.mockRejectedValue(accountRefusedError());
+    instagramClient.readInstagramWebhookSubscribedFields.mockRejectedValueOnce(
+      accountRefusedError(),
+    );
+    await setup(0);
+    await expect(check()).resolves.toEqual({ outcome: 'unavailable' });
+    await expect(check()).resolves.toMatchObject({ outcome: 'subscribed' });
+    await expect(setup(1)).resolves.toMatchObject({ outcome: 'retrying' });
+    await expect(setup(2)).resolves.toMatchObject({ outcome: 'retrying' });
+    expect(markAccountBroken).not.toHaveBeenCalled();
+  });
+
   it('starts no lane stop when message access is on', async () => {
     await setup();
     expect(startLaneStop).not.toHaveBeenCalled();
@@ -519,6 +580,15 @@ describe('the starter-question sync (WC-31, AC-6.11)', () => {
     );
     expect(createOrganizationNotifications).not.toHaveBeenCalled();
     expect(extensionService.recordStarterQuestionsSet).not.toHaveBeenCalled();
+  });
+
+  it('a refused starter-question write never counts toward stopping the account', async () => {
+    instagramClient.deleteInstagramIceBreakers.mockRejectedValue(accountRefusedError());
+    for (let tryNumber = 0; tryNumber < 5; tryNumber += 1) {
+      await expect(sync(tryNumber)).resolves.toMatchObject({ outcome: 'retrying' });
+    }
+    expect(redisConnection.eval).not.toHaveBeenCalled();
+    expect(markAccountBroken).not.toHaveBeenCalled();
   });
 
   it('builds the ice breakers with the starter payload the webhook classifier reads', () => {

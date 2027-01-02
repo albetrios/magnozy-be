@@ -7,6 +7,8 @@ import type { OrganizationSettingsService } from '@/domains/tenancy/sub-domains/
 import type { SupportedLanguage } from '@/shared/constants/i18n.constants.js';
 import { logger } from '@/shared/utils/infrastructure/logger.util.js';
 import { APP_PERMISSIONS } from '@/domains/app/app.permissions.js';
+import { CHANNEL_ACCOUNT_REFUSALS_IN_A_ROW_MAX } from '@/domains/app/sub-domains/channel-account/channel-account.constants.js';
+import type { MetaAccountRefusal } from '@/domains/app/sub-domains/channel-connection/channel-connection-meta/meta-graph-error.util.js';
 import { INSTAGRAM_ACCOUNT_FRONTEND_PATH } from '@/domains/app/sub-domains/instagram-account/instagram-account.constants.js';
 import {
   type InstagramAccountRow,
@@ -84,7 +86,9 @@ export function isSameConnectionBreak({
  *
  * @remarks
  * - **Algorithm:** `common:notifications.instagramReconnectRequiredTitle` / `…Message` with the
- *   account's username, in `locale`.
+ *   account's username, in `locale`. With `metaRefusal` (Meta refused the account itself several
+ *   times in a row) the copy is `…instagramAccountRefusedTitle` / `…Message`: how many times, and
+ *   Meta's HTTP status and codes — numbers only, never Meta's text.
  * - **Failure modes:** none — a missing key falls back to English (i18next).
  * - **Side effects:** none.
  * - **Notes:** exported for the unit test.
@@ -92,11 +96,24 @@ export function isSameConnectionBreak({
 export function translateInstagramReconnectNotice({
   locale,
   username,
+  metaRefusal,
 }: {
   locale: SupportedLanguage;
   username: string;
+  metaRefusal?: MetaAccountRefusal | undefined;
 }): { title: string; message: string } {
   const plainText = { lng: locale, interpolation: { escapeValue: false } };
+  if (metaRefusal !== undefined) {
+    return {
+      title: i18next.t('common:notifications.instagramAccountRefusedTitle', plainText),
+      message: i18next.t('common:notifications.instagramAccountRefusedMessage', {
+        ...plainText,
+        username,
+        refusalCount: CHANNEL_ACCOUNT_REFUSALS_IN_A_ROW_MAX,
+        ...metaRefusal,
+      }),
+    };
+  }
   return {
     title: i18next.t('common:notifications.instagramReconnectRequiredTitle', plainText),
     message: i18next.t('common:notifications.instagramReconnectRequiredMessage', {
@@ -135,7 +152,10 @@ export async function processInstagramReconnectNoticeJob({
 }: {
   jobData: Pick<
     InstagramReconnectNoticeJobData,
-    'organizationPublicId' | 'instagramAccountPublicId' | 'connectionStatusChangedAt'
+    | 'organizationPublicId'
+    | 'instagramAccountPublicId'
+    | 'connectionStatusChangedAt'
+    | 'metaRefusal'
   >;
   services: InstagramReconnectNoticeServices;
 }): Promise<InstagramReconnectNoticeResult> {
@@ -165,6 +185,7 @@ export async function processInstagramReconnectNoticeJob({
       const { title, message } = translateInstagramReconnectNotice({
         locale,
         username: account.username ?? '',
+        metaRefusal: jobData.metaRefusal,
       });
       const notified = await services.notificationService.createOrganizationNotifications({
         scope,

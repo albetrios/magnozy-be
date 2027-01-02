@@ -345,6 +345,7 @@ src/
     │   │   │   │   └── unit/
     │   │   │   │   │   ├── channel-account-capabilities.constants.unit.test.ts
     │   │   │   │   │   ├── channel-account-feature-check.service.unit.test.ts
+    │   │   │   │   │   ├── channel-account-refusal-count.cache.unit.test.ts
     │   │   │   │   │   ├── channel-account.serializer.unit.test.ts
     │   │   │   │   │   ├── channel-account.service.unit.test.ts
     │   │   │   │   │   ├── channel-account.validator.unit.test.ts
@@ -356,6 +357,7 @@ src/
     │   │   │   ├── channel-account-entitlement.util.ts
     │   │   │   ├── channel-account-error.util.ts
     │   │   │   ├── channel-account-plan-stop.service.ts
+    │   │   │   ├── channel-account-refusal-count.cache.ts
     │   │   │   ├── channel-account.constants.ts
     │   │   │   ├── channel-account.controller.ts
     │   │   │   ├── channel-account.dto.ts
@@ -635,6 +637,7 @@ src/
     │   │   │   ├── __tests__/
     │   │   │   │   ├── e2e/
     │   │   │   │   │   ├── instagram-account-connection.e2e.test.ts
+    │   │   │   │   │   ├── instagram-account-refused-stop.e2e.test.ts
     │   │   │   │   │   └── instagram-messages-webhook-watch.e2e.test.ts
     │   │   │   │   ├── factories/
     │   │   │   │   │   └── instagram-account.factory.ts
@@ -773,6 +776,7 @@ src/
     │   │   │   │   │   └── unit/
     │   │   │   │   │   │   ├── instagram-media-link.util.unit.test.ts
     │   │   │   │   │   │   ├── instagram-media-seed.db.unit.test.ts
+    │   │   │   │   │   │   ├── instagram-media-unanswered.throttle.unit.test.ts
     │   │   │   │   │   │   ├── instagram-media.repository.db.unit.test.ts
     │   │   │   │   │   │   ├── instagram-media.serializer.unit.test.ts
     │   │   │   │   │   │   ├── instagram-media.service.db.unit.test.ts
@@ -784,6 +788,7 @@ src/
     │   │   │   │   │   └── instagram-media.faker.ts
     │   │   │   │   ├── instagram-media-link.util.ts
     │   │   │   │   ├── instagram-media-picker.cache.ts
+    │   │   │   │   ├── instagram-media-unanswered.throttle.ts
     │   │   │   │   ├── instagram-media.constants.ts
     │   │   │   │   ├── instagram-media.controller.ts
     │   │   │   │   ├── instagram-media.dto.ts
@@ -1167,6 +1172,7 @@ src/
     │   │   │   │   │       └── worker/
     │   │   │   │   │       │   └── instagram-webhook.worker.unit.test.ts
     │   │   │   │   │   ├── instagram-comment-intake-raise.db.unit.test.ts
+    │   │   │   │   │   ├── instagram-contact-profile-read.processor.unit.test.ts
     │   │   │   │   │   ├── instagram-missed-comment-check.processor.unit.test.ts
     │   │   │   │   │   ├── instagram-missed-comment-sweep-duty.db.unit.test.ts
     │   │   │   │   │   ├── instagram-next-post-linking.processor.unit.test.ts
@@ -1565,6 +1571,7 @@ src/
     │   │   │   │   ├── integration/
     │   │   │   │   │   └── auth-session.integration.test.ts
     │   │   │   │   └── unit/
+    │   │   │   │   │   ├── auth-session.one-connection.db.unit.test.ts
     │   │   │   │   │   ├── auth-session.place.db.unit.test.ts
     │   │   │   │   │   ├── auth-session.refresh-concurrency.db.unit.test.ts
     │   │   │   │   │   ├── auth-session.repository.db.unit.test.ts
@@ -2713,6 +2720,7 @@ src/
     │   │   │   ├── assert-database-tls-safety.unit.test.ts
     │   │   │   ├── database-context-runtime.unit.test.ts
     │   │   │   ├── maintenance-pool-selection.unit.test.ts
+    │   │   │   ├── pipelined-database.util.unit.test.ts
     │   │   │   ├── principal-checkout-accounting.unit.test.ts
     │   │   │   ├── principal-database-context.unit.test.ts
     │   │   │   └── worker-context-database-handle.unit.test.ts
@@ -2739,6 +2747,7 @@ src/
     │   │   ├── connection-url.util.ts
     │   │   ├── database-handle.types.ts
     │   │   ├── force-rls-tables.constants.ts
+    │   │   ├── pipelined-database.util.ts
     │   │   ├── sql-array.util.ts
     │   │   └── sql-literal.util.ts
     │   ├── connection.ts
@@ -3227,6 +3236,7 @@ src/
     │   │   ├── audit-request-context.util.ts
     │   │   ├── database-timestamp.util.ts
     │   │   ├── event-loop-monitor.ts
+    │   │   ├── event-loop-stall-evidence.ts
     │   │   ├── event-loop-stall-monitor.ts
     │   │   ├── gzip.util.ts
     │   │   ├── health-operational-metrics.util.ts
@@ -3524,6 +3534,7 @@ src/
     │   ├── git-repository.helper.ts
     │   ├── hardening-flags.helper.ts
     │   ├── harness-provider-env.ts
+    │   ├── held-connection-counter.helper.ts
     │   ├── idempotency-entry.helper.ts
     │   ├── iteration-repository.helper.ts
     │   ├── json-query.helper.ts
@@ -3732,6 +3743,7 @@ src/
     │   │   ├── session-invalidation.security.test.ts
     │   │   └── strong-step-up-gate-matrix.security.test.ts
     │   ├── authz/
+    │   │   ├── access-change-next-request.security.test.ts
     │   │   ├── admin-only.security.test.ts
     │   │   ├── auth-token-flow.security.test.ts
     │   │   ├── billing-privilege.security.test.ts
@@ -3869,6 +3881,7 @@ src/
     │   │   ├── docker-api-smoke.policy.unit.test.ts
     │   │   ├── docker-security-patch-epoch.policy.unit.test.ts
     │   │   ├── dockerfile-patches.policy.unit.test.ts
+    │   │   ├── dockerfile-young-generation.policy.unit.test.ts
     │   │   ├── dockerignore.policy.unit.test.ts
     │   │   ├── early-failure-alert.unit.test.ts
     │   │   ├── git-hook-environment.policy.unit.test.ts
@@ -3964,7 +3977,10 @@ src/
     │   │   │   ├── migration-execution-mode.unit.test.ts
     │   │   │   ├── migration-lock-timeout.db.unit.test.ts
     │   │   │   ├── migration-lock-timeout.unit.test.ts
+    │   │   │   ├── pipelining-switched-off.db.unit.test.ts
     │   │   │   ├── principal-scope-minting.policy.unit.test.ts
+    │   │   │   ├── read-only-unit-of-work.db.unit.test.ts
+    │   │   │   ├── refused-begin.db.unit.test.ts
     │   │   │   ├── rls-offboarding-regressions.db.unit.test.ts
     │   │   │   ├── rls-table-scope-map.db.unit.test.ts
     │   │   │   ├── role-taxonomy.db.unit.test.ts
@@ -4209,6 +4225,7 @@ src/
     │   │   │   └── uuid.util.unit.test.ts
     │   │   ├── infrastructure/
     │   │   │   ├── audit-request-context.util.unit.test.ts
+    │   │   │   ├── event-loop-stall-evidence.unit.test.ts
     │   │   │   ├── event-loop-stall-monitor.unit.test.ts
     │   │   │   ├── list-cap.util.unit.test.ts
     │   │   │   ├── logger.util.unit.test.ts

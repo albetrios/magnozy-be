@@ -60,6 +60,12 @@ describe('assertTransactionNotFailed', () => {
     expect(query).toHaveBeenCalledTimes(1);
   });
 
+  it('refuses a connection with no transaction open: its BEGIN was refused', async () => {
+    const { handle, query } = fakeTransaction({ state: { readyForQuery: true, status: 'I' } });
+    await expect(assertTransactionNotFailed(handle)).rejects.toThrow(/transaction\.not_open/);
+    expect(query).not.toHaveBeenCalled();
+  });
+
   it('does nothing for a handle that is not a node-postgres transaction', async () => {
     await expect(assertTransactionNotFailed({ execute: vi.fn() })).resolves.toBeUndefined();
     await expect(assertTransactionNotFailed(undefined)).resolves.toBeUndefined();

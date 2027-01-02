@@ -73,6 +73,7 @@ async function resolvePermissionsFromDatabase({
         organizationPublicId,
         databaseHandle as NodePgDatabase,
       ),
+    readOnly: true,
   });
 }
 

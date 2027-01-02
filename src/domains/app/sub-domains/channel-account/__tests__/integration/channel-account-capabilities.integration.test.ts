@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import nock from 'nock';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { database } from '@/infrastructure/database/connection.js';
 import { metaGraphCircuit } from '@/infrastructure/resilience/circuit-breaker.js';
 import { CREATOR_PLAN_FEATURES } from '@/domains/billing/sub-domains/plan/seed/plan.reference.seed.js';
 import { createTestSubscription } from '@/domains/billing/__tests__/factories/subscription.factory.js';
@@ -119,6 +120,20 @@ describe('Channel account capabilities (route 153)', () => {
   function featureOf(answer: CapabilitiesAnswer, feature: string) {
     return answer.features.find((item) => item.feature === feature);
   }
+
+  it('reads everything the answer needs in one transaction once the session is cached', async () => {
+    await useCreatorPlan();
+    const id = await connectOne();
+    expect((await capabilities(id)).statusCode).toBe(200);
+
+    const transaction = vi.spyOn(database, 'transaction');
+    try {
+      expect((await capabilities(id)).statusCode).toBe(200);
+      expect(transaction).toHaveBeenCalledTimes(1);
+    } finally {
+      transaction.mockRestore();
+    }
+  });
 
   it('lists every feature through the one check on Creator, no blocker, the connection permissions standing', async () => {
     await useCreatorPlan();

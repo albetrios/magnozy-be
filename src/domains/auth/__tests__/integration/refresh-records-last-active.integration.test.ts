@@ -1,5 +1,5 @@
 import { signInWithEmailCode } from '@/tests/helpers/test-auth.js';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { eq } from 'drizzle-orm';
 import { testApiPath } from '@/tests/helpers/test-api-prefix.helper.js';
@@ -8,7 +8,7 @@ import { cleanupDatabase } from '@/tests/helpers/test-database.js';
 import { getOperatorDatabase } from '@/tests/helpers/operator-database.js';
 import { createTestUser } from '@/tests/factories/user.factory.js';
 import { users } from '@/domains/user/user.schema.js';
-import { LAST_ACTIVE_WRITE_INTERVAL_SECONDS } from '@/domains/user/user.service.js';
+import { LAST_ACTIVE_WRITE_INTERVAL_SECONDS, UserService } from '@/domains/user/user.service.js';
 
 const ALLOWED_ORIGIN = 'http://localhost:3000';
 
@@ -70,11 +70,22 @@ describe("POST /auth/refresh — records the user's last activity (D12)", () => 
 
     const before = Date.now();
     const rotatedCookie = await refresh(sessionCookiePair(login.headers));
-    const firstWrite = await readLastActiveAt(user.id);
-    expect(firstWrite).not.toBeNull();
+    // The write runs after the response.
+    const firstWrite = await vi.waitFor(async () => {
+      const lastActiveAt = await readLastActiveAt(user.id);
+      expect(lastActiveAt).not.toBeNull();
+      return lastActiveAt;
+    });
     expect(firstWrite!.getTime()).toBeGreaterThanOrEqual(before - 5_000);
 
-    await refresh(rotatedCookie);
+    const attempts = vi.spyOn(UserService.prototype, 'recordLastActive');
+    try {
+      await refresh(rotatedCookie);
+      await vi.waitFor(() => expect(attempts).toHaveBeenCalledOnce());
+      await attempts.mock.results[0]!.value;
+    } finally {
+      attempts.mockRestore();
+    }
     expect(await readLastActiveAt(user.id)).toEqual(firstWrite);
   });
 
@@ -90,6 +101,8 @@ describe("POST /auth/refresh — records the user's last activity (D12)", () => 
 
     await refresh(sessionCookiePair(login.headers));
 
-    expect((await readLastActiveAt(user.id))!.getTime()).toBeGreaterThan(longAgo.getTime());
+    await vi.waitFor(async () => {
+      expect((await readLastActiveAt(user.id))!.getTime()).toBeGreaterThan(longAgo.getTime());
+    });
   });
 });

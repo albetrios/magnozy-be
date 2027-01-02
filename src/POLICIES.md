@@ -168,11 +168,21 @@ The canonical exports live under [src/shared/constants/](src/shared/constants/) 
 
 - **Value**: 60 seconds
 - **Source**: [src/shared/constants/ttl.constants.ts](src/shared/constants/ttl.constants.ts)
-- **Rationale**: One page of an Instagram account's post, story or collab-post picker (`app:instagram_picker:<organization>:<channel account>:<connection>:<generation>:<list>:<query hash>`, feat-instagram-collabs-and-media IM7, C-D11 — supersedes IA16's "no read cache"). Each page is one to three live Meta calls and the builder reopens the picker on every step. Read only after the database access check (organization, account, connection connected, token present); invalidated by the connection's list-cache generation (CC4), bumped after commit when a login or reconnect finishes, accounts are picked, the connection breaks or is disconnected; errors and `503`s are never cached; Redis down → Meta (fail-open). Its own literal.
+- **Rationale**: One page of an Instagram account's story or collab-post picker (`app:instagram_picker:<organization>:<channel account>:<connection>:<generation>:<list>:<query hash>`, feat-instagram-collabs-and-media IM7, C-D11 — supersedes IA16's "no read cache"; the post picker reads the stored posts and has no cache). Each page is one live Meta call and the builder reopens the picker on every step. Read only after the database access check (organization, account, connection connected, token present); invalidated by the connection's list-cache generation (CC4), bumped after commit when a login or reconnect finishes, accounts are picked, the connection breaks or is disconnected; errors and `503`s are never cached; Redis down → Meta (fail-open). Its own literal.
 - **Consequences of change**:
   - Decreasing → more Meta calls and usage on every picker reopen.
-  - Increasing → not allowed past 60 s (be-read-cache-guard); a deleted or new post would linger longer when a bump fails.
-- **Last reviewed**: 2026-12-11
+  - Increasing → not allowed past 60 s (be-read-cache-guard); a deleted or new story would linger longer when a bump fails.
+- **Last reviewed**: 2026-12-30
+
+## INSTAGRAM_MEDIA_UNANSWERED_THROTTLE_TTL_SECONDS
+
+- **Value**: 86400 seconds (1 day)
+- **Source**: [src/shared/constants/ttl.constants.ts](src/shared/constants/ttl.constants.ts)
+- **Rationale**: Not a cache TTL — how long Instagram is not asked again about a post it answered nothing for (`app:instagram_media_unanswered:<channel account>:<Instagram media id>`). A page that names a post which is gone from Instagram asks for its picture in the background; without the mark each open of that page would cost a Meta call. Nothing is answered from the mark, and Refresh does not read it. Redis down → the ids are asked about again (fail-open).
+- **Consequences of change**:
+  - Decreasing → more Meta calls for posts that are gone.
+  - Increasing → the picture of an archived post that was shown again takes longer to come back.
+- **Last reviewed**: 2026-12-30
 
 ## CHANNEL_CONNECTION_ADS_CACHE_TTL_SECONDS
 

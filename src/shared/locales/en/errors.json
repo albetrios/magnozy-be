@@ -167,6 +167,8 @@
     "insightRangeFuture": "Choose dates up to today",
     "contactTagName": "Write a tag name of 1 to 50 characters",
     "contactTagMergeSources": "Pick 1 to 20 different tags to merge, not the target tag",
+    "instagramMediaIds": "Up to 50 different Instagram post ids, comma-separated",
+    "instagramMediaIdsAlone": "Send instagram_media_ids alone, without after, kind or media_type",
     "contactTagNameTaken": "Another tag of this account already has this name, in any case"
   },
   "missingSessionCookie": "Missing session cookie",
